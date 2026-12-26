@@ -1,0 +1,33 @@
+--- a/src/fleet_fixture.rs
++++ b/src/fleet_fixture.rs
+@@ -8,4 +8,6 @@
+ #[path = "burst_fixture.rs"]
+ mod burst_fixture;
++#[path = "../benchmarks/encounters/fleet_live.rs"]
++mod fleet_live;
+
+ const FRAMES: usize = 120;
+--- a/src/physics_worker.rs
++++ b/src/physics_worker.rs
+@@ -2,4 +2,5 @@
+ //! complete presentation at frame start and retains it until its next read.
+ //! Frames may be skipped. Commands and physics ticks are never overwritten.
++use crate as astral_explorers;
+ use std::{
+     ops::{Deref, DerefMut},
+@@ -22,4 +23,5 @@
+     fn tick(&mut self) -> bool;
+     fn publish(&self, into: &mut Self::View);
++    fn published(&mut self, epoch: Instant);
+ }
+
+@@ -226,7 +228,8 @@
++        world.published(epoch);
+     }
+ }
+
+-#[cfg(test)]
++#[cfg(any())]
+ mod tests {
+     use super::*;
+     use crate::{

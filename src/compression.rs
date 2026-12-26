@@ -320,6 +320,10 @@ impl Flight {
     /// terrain and both navigation switches to preserve hysteresis.
     /// Callers still have to check for encounters with other bodies.
     pub(super) fn passive_coast(&self, dt: f64) -> bool {
+        self.passive_coast_above(dt, 0.)
+    }
+
+    pub(super) fn passive_coast_above(&self, dt: f64, warp_floor: f64) -> bool {
         self.no_coast_transients()
             && self.display_group().instances.iter().all(|p| {
                 let s = p.part.spec();
@@ -331,12 +335,12 @@ impl Flight {
                     && !s.fins
                     && !s.control_surface
             })
-            && self.clear_of_switches(dt)
+            && self.clear_of_switches(dt, warp_floor)
     }
 
-    pub(super) fn clear_of_switches(&self, dt: f64) -> bool {
+    pub(super) fn clear_of_switches(&self, dt: f64, warp_floor: f64) -> bool {
         self.arc()
-            .clear_through(2_000., self.body.navball_altitudes().1, dt)
+            .clear_through(2_000., self.body.navball_altitudes().1.max(warp_floor), dt)
     }
 }
 

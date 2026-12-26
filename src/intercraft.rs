@@ -24,6 +24,9 @@ mod contact_block;
 #[path = "manifold.rs"]
 mod manifold;
 pub(super) use manifold::History;
+#[cfg(test)]
+#[path = "drag_pass.rs"]
+mod drag_pass;
 #[path = "gear_load.rs"]
 mod gear_load;
 #[path = "sweep_bounds.rs"]
@@ -398,13 +401,16 @@ impl Flight {
 
     // A single inert part can be identified directly, even on restore.
     fn inert_companion(&self, dt: f64) -> bool {
+        dt <= CONTROL_DT + 1e-9 && self.inert_coast(dt, 0.)
+    }
+
+    fn inert_coast(&self, dt: f64, warp_floor: f64) -> bool {
         dt > 0.
-            && dt <= CONTROL_DT + 1e-9
             && self.display_group().instances.len() == 1
             && !self.display_group().instances[0].part.chute()
             && self.crew.pod.is_none()
             && self.settled_companion()
-            && self.passive_coast(dt)
+            && self.passive_coast_above(dt, warp_floor)
     }
 
     // Require one previous full step on this orbit to clear readings
@@ -424,6 +430,62 @@ impl Flight {
             && self.attitude.water.is_none()
             && self.attitude.wheel_fraction == 0.
             && self.open_releases() == 0
+    }
+
+    fn warp_controls_idle(&self) -> bool {
+        !self.autopilot
+            && self.hold == Hold::Inertial
+            && !self.docking.armed
+            && !self.docked()
+            && self.emitters.is_empty()
+            && self.compression.is_none()
+            && self.release_reason().is_none()
+    }
+
+    /// After the encounter index clears the interval, at most one
+    /// ship may interrupt it. Check each warp floor on its own primary.
+    pub(super) fn coast_fleet(&mut self, target: f64, band: usize) -> bool {
+        let dt = target - self.time;
+        let mut active = None;
+        for (i, ship) in self.companions.iter().enumerate() {
+            if ship.time != self.time {
+                return false;
+            }
+            if !ship.inert_at_warp(dt, band) {
+                // A single companion may need full updates after an
+                // impulse. Let it lead only if the pilot can coast.
+                if active.is_some()
+                    || !self.warp_controls_idle()
+                    || !self.inert_coast(dt, self.body.time_warp_altitudes()[band])
+                    || !ship.warp_controls_idle()
+                    || !ship.clear_of_switches(dt, ship.body.time_warp_altitudes()[band])
+                {
+                    return false;
+                }
+                active = Some(i);
+            }
+        }
+        if let Some(i) = active {
+            let ship = &mut self.companions[i];
+            ship.advance_vehicle(target, Some(band));
+            let end = ship.time;
+            if self.time < end {
+                self.advance_vehicle(end, Some(band));
+                assert_eq!(self.time, end);
+            }
+        } else {
+            self.advance_vehicle(target, Some(band));
+        }
+        // Sample only up to the accepted epoch, including an earlier
+        // pilot stop. A failed conic evaluation leaves the full step.
+        for ship in &mut self.companions {
+            if ship.time < self.time && !ship.sample_inert(self.time) {
+                ship.advance_vehicle(self.time, Some(band));
+                assert_eq!(ship.time, self.time);
+            }
+        }
+        self.finish_pieces();
+        true
     }
 
     // Only consecutive clear sweeps in the same control tick share
@@ -1385,6 +1447,7 @@ struct BodySweep {
     free: Option<swing::FreeTurn>,
     drift: Vec3,
     burn: Vec3,
+    air_dv: Option<Vec3>,
     projected: bool,
     folded: bool,
     unloads: bool,
@@ -1394,6 +1457,56 @@ struct BodySweep {
 }
 
 impl BodySweep {
+    // Match both endpoint velocities. With u = t/dt the correction
+    // to the chord is t (1-u) [drift - u C + u (1-u) Q].
+    fn drag_fit(drift: Vec3, change: Vec3, dt: f64) -> ([Vec3; 2], f64) {
+        let cubic = drift * 2. + change;
+        let square = cubic.dot(cubic);
+        // The cubic term peaks at 4/27 of dt * |C|.
+        if square * dt * dt <= (6.75 * encounter::LINK_SKIN).powi(2) {
+            return ([Vec3::ZERO; 2], dt);
+        }
+        // For dv/dt = -k v² and x = k v₀ dt, drift ≈ v₀ x/2,
+        // C ≈ v₀ x²/3 and Q ≈ -v₀ x³/4. Estimate x along the
+        // deceleration, and bound the correction for other forces.
+        let along = drift.dot(cubic);
+        let ratio = if along > 0. {
+            (along / drift.dot(drift)).min(0.125)
+        } else {
+            0.
+        };
+        let quartic = cubic * (-1.125 * ratio);
+        let mut limit = dt;
+        if dt > SHORT_IMPACT {
+            // The leading midpoint error of the cubic alone is about
+            // 9/128 dt |C|²/|drift|. Aim below half a skin per body.
+            // This estimate only sets the step, never clears a pair.
+            let high = dt * square;
+            let low = 5. * encounter::TOL * drift.len();
+            if high > low {
+                limit = (dt * 0.95 * (low / high).sqrt().sqrt()).max(SHORT_IMPACT);
+            }
+        }
+        ([cubic, quartic], limit)
+    }
+
+    fn drag_reversal(&self, other: &Self, d: Vec3, dv: Vec3, dt: f64) -> Option<([Vec3; 2], f64)> {
+        let (a, b) = (self.air_dv?, other.air_dv?);
+        // Extrapolate to the same control tick even on a short prefix.
+        // The relative motion itself must be braking. A rotating pair
+        // may have nearly zero radial speed while sliding past at speed.
+        let speed2 = dv.dot(dv);
+        if dv.dot(d) >= 0.
+            || speed2 * dt * dt <= encounter::LINK_SKIN.powi(2)
+            || -(b - a).dot(dv) * CONTROL_DT < speed2 * dt
+        {
+            return None;
+        }
+        let ([c, q], left) = Self::drag_fit(self.drift, a, dt);
+        let ([u, v], right) = Self::drag_fit(other.drift, b, dt);
+        Some(([u - c, v - q], left.min(right)))
+    }
+
     // In vacuum a steady engine's acceleration rises as it loses fuel.
     // Estimate jerk * dt² / 6 for the cubic sweep from the change in F/m.
     // The ship records its delivered delta-v including gimbal deflection.
@@ -2125,6 +2238,23 @@ impl Workspace {
             flex_jump,
             excursion,
             projected,
+            air_dv: if !projected
+                && collapse.is_none()
+                && !old.rest
+                && !new.rest
+                && new.coast.is_none()
+                && old.props.mass == new.props.mass
+                && old.body == new.body
+                && old.body.atmosphere() > 0.
+                && end.time > start.time
+                && dt > 0.
+            {
+                let r = old.pos - old.body.position(start.time);
+                (r.dot(r) < (old.body.radius() + old.body.atmosphere()).powi(2))
+                    .then_some(new.vel - old.vel)
+            } else {
+                None
+            },
             folded: collapse.is_some(),
             // A static elastic deflection disappears on the first
             // unloaded step, regardless of the length of that step.
@@ -2151,11 +2281,12 @@ impl Workspace {
             },
         };
         let sweep = &mut self.sweeps[id];
-        // The individual drift bounds also enclose their difference.
+        let cubic = sweep.air_dv.map_or(sweep.burn, |dv| sweep.drift * 2. + dv);
+        // The individual bounds enclose the difference. Even with the
+        // quartic, |C|·4/27 + |Q|/16 ≤ |C|/4 since |Q| ≤ |C|.
         // Keep the full support band on each side for roundoff.
-        let pad = 0.25 * dt * (sweep.drift.len() + sweep.burn.len())
-            + encounter::SUPPORT_BAND
-            + flex_jump;
+        let pad =
+            0.25 * dt * (sweep.drift.len() + cubic.len()) + encounter::SUPPORT_BAND + flex_jump;
         sweep.extent = extent + Vec3::new(pad, pad, pad);
     }
 
@@ -2287,7 +2418,8 @@ impl Workspace {
         dt: f64,
         supported: bool,
     ) -> Result<f64, f64> {
-        self.first_sweep(start, end, dt, supported, false)
+        let mut step = dt;
+        self.first_sweep(start, end, dt, supported, false, &mut step)
     }
 
     // Keep only the earliest simultaneous set. A resting or separating
@@ -2300,6 +2432,7 @@ impl Workspace {
         dt: f64,
         supported: bool,
         rebound: bool,
+        drag_step: &mut f64,
     ) -> Result<f64, f64> {
         self.contacts.clear();
         // A ground impulse breaks the smooth trajectory assumed by
@@ -2360,20 +2493,37 @@ impl Workspace {
             }
             let excursion = self.sweeps[a].excursion + self.sweeps[b].excursion;
             let jump = self.sweeps[a].flex_jump + self.sweeps[b].flex_jump;
-            // With u = t/dt, both chord corrections contain t * (1-u).
-            // Its maximum dt/4 also bounds the extra u factor on burn.
-            let drift = self.sweeps[b].drift - self.sweeps[a].drift;
-            let turns = [&self.sweeps[a], &self.sweeps[b]];
-            let precessing = turns.iter().any(|s| s.free.is_some());
-            let speed = drift.len() + (self.sweeps[b].burn - self.sweeps[a].burn).len();
-            let sag = speed * dt * 0.25;
             let first = self.loaded.partition_point(|p| p.ids < ids);
             let rest = &self.loaded[first..];
             let previous = &rest[..rest.partition_point(|p| p.ids == ids)];
-            // A fresh, powered approach can cross the support band
-            // below the resting speed limit. Keep its first crossing
-            // instead of treating the pair as loaded until the endpoint.
-            let powered = previous.is_empty() && turns.iter().any(|s| s.burn != Vec3::ZERO);
+            let drift = two.drift - one.drift;
+            let turns = [one, two];
+            let precessing = turns.iter().any(|s| s.free.is_some());
+            let drag = if previous.is_empty() {
+                one.drag_reversal(two, d, dv, dt)
+            } else {
+                None
+            };
+            // A clear prefix still sets the state at the next cast.
+            // Refine before discarding individual shapes. Compare epochs
+            // so a rounded step cannot request the same endpoint again.
+            if let Some((_, span)) = drag
+                && span < dt
+                && start.time + span < end.time
+                && start.time + span > start.time
+            {
+                *drag_step = drag_step.min(span);
+                return Err(span);
+            }
+            let curve = drag.map_or([two.burn - one.burn, Vec3::ZERO], |(curve, _)| curve);
+            // Each chord correction contains t * (1-u) ≤ dt/4.
+            let speed = drift.len() + curve[0].len() + curve[1].len();
+            let sag = speed * dt * 0.25;
+            // A fresh approach can cross the support band below the
+            // resting speed limit. Keep the first crossing under power
+            // or drag instead of applying the load at the endpoint.
+            let curved_start =
+                drag.is_some() || previous.is_empty() && turns.iter().any(|s| s.burn != Vec3::ZERO);
             const STEP: f64 = crate::craft::structure::RESPONSE_STEP;
             // A grid-aligned end and start + STEP can round to
             // adjacent clock values for the same material step.
@@ -2489,7 +2639,7 @@ impl Workspace {
                             .then_some(p.normal)
                         })
                     };
-                    let approach = if precessing || powered {
+                    let approach = if precessing || curved_start {
                         SweepPlan::Curved
                     } else {
                         x.approach(y, [dt, sag, travel], previous, initial)
@@ -2504,6 +2654,7 @@ impl Workspace {
                                 ids.map(|id| start.trial_id(end, id)),
                                 dt,
                                 turns,
+                                curve,
                             ))
                             .first([dt, earliest], prior, initial, finish)
                     };
@@ -3741,6 +3892,9 @@ impl Workspace {
             usize::MAX
         };
         let mut limit = 2_f64;
+        // Once a closing pair needs a shorter trial, keep that ceiling
+        // for the rest of this tick. Every prefix is still checked.
+        let mut drag_step = CONTROL_DT;
         #[derive(Clone, Copy, PartialEq)]
         enum Phase {
             Free,
@@ -3972,6 +4126,9 @@ impl Workspace {
                         until = next;
                     }
                 }
+                if !long {
+                    max_turn = max_turn.min(drag_step);
+                }
                 until = until.min(start + max_turn);
                 if until <= start {
                     break;
@@ -4016,7 +4173,14 @@ impl Workspace {
                     Self::accept_motion(world, &mut trial, true, 0);
                 } else {
                     match probe.and_then(|()| {
-                        self.first_sweep(world, &trial, dt, phase == Phase::Supported, rebound)
+                        self.first_sweep(
+                            world,
+                            &trial,
+                            dt,
+                            phase == Phase::Supported,
+                            rebound,
+                            &mut drag_step,
+                        )
                     }) {
                         Err(shorter) => {
                             self.stats.refinements += 1;
@@ -4453,6 +4617,109 @@ mod tests {
         last.displace(Vec3::ZERO);
         let trial = w.motion_snapshot(&formation, &VehicleStep::Free(CONTROL_DT), None, 0);
         assert_eq!(trial.companions.len(), 70);
+    }
+
+    #[test]
+    fn t02_single_part_warps_match_vehicle_steps_on_both_primaries() {
+        for body in [Body::Earth, Body::Moon] {
+            let mut checked = 0;
+            let mut tanks = 0;
+            // Include the scenario-only tanks absent from the editor tiles.
+            for part in (0..=u16::MAX).filter_map(Part::from_code) {
+                let mut craft = Craft::empty();
+                if craft.insert(part, 0).is_err() {
+                    continue;
+                }
+                let Ok(mut ship) = Flight::formation(&craft, Site::Orbit) else {
+                    continue;
+                };
+                ship.set_sas(false);
+                ship.body = body;
+                let center = body.center(ship.time);
+                let r = body.radius() + 1_200_000.;
+                ship.pos = center.r + Vec3::Y * r;
+                ship.vel = center.v + Vec3::Z * (body.mu() / r).sqrt();
+                ship.displace(Vec3::ZERO);
+                ship.advance_vehicle(CONTROL_DT, None);
+                let mut reference = ship.clone();
+                let mut ship = Companion::from(ship);
+                for (band, dt) in [(0, 20. * CONTROL_DT), (5, 64.), (7, 63.75)] {
+                    if !ship.inert_at_warp(dt, band) {
+                        continue;
+                    }
+                    let end = ship.time + dt;
+                    assert!(ship.sample_inert(end));
+                    reference.advance_vehicle(end, Some(band));
+                    assert!(
+                        bincode::serialize(&ship).unwrap()
+                            == bincode::serialize(&reference).unwrap(),
+                        "{body:?} part {} at {end}",
+                        part.spec().code
+                    );
+                    checked += 1;
+                    tanks += usize::from(part == Part::Tank);
+                }
+            }
+            eprintln!("{body:?}: {checked} inert advances");
+            assert_eq!(tanks, 3);
+        }
+    }
+
+    #[test]
+    fn t02_clear_warp_honors_the_first_ships_altitude_stop() {
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let band = TIME_WARP_RATES.len() - 1;
+        let warp = Some(band);
+        let end = 1.;
+        let ship = |altitude| {
+            let mut s = Flight::formation(&tank, Site::Orbit).unwrap();
+            s.set_sas(false);
+            s.pos = Vec3::Y * (EARTH_RADIUS + altitude);
+            s.vel = Vec3::Z * (EARTH_MU / s.pos.len()).sqrt() - Vec3::Y * 10.;
+            s.displace(Vec3::ZERO);
+            assert!(!s.inert_coast(end, 0.));
+            s.advance_vehicle(CONTROL_DT, None);
+            s
+        };
+        let low = Body::Earth.time_warp_altitudes()[band] + 5.;
+        for descending in [None, Some(0), Some(2)] {
+            let mut f = ship(if descending == Some(0) {
+                low
+            } else {
+                1_200_000.
+            });
+            f.companions.push(ship(1_220_000.).into());
+            f.companions.push(
+                ship(if descending == Some(2) {
+                    low
+                } else {
+                    1_240_000.
+                })
+                .into(),
+            );
+            let mut w = Workspace::default();
+            let mut budget = usize::MAX;
+            assert!(matches!(
+                w.index.screen(&f, end, &mut w.stats, &mut budget),
+                intercept::Screen::ClearTo(t) if t == end
+            ));
+            let reference = w.trial(&f, end, warp);
+            let accepted = w.index.advance_clear(&mut f, end, warp, &mut w.stats);
+            assert_eq!(accepted, descending != Some(2));
+            if !accepted {
+                assert!(f.ships().all(|s| s.time == CONTROL_DT));
+                w.forward(&mut f, VehicleStep::Free(end), warp);
+            }
+            if descending.is_some() {
+                assert!((0.49..0.51).contains(&f.time));
+            } else {
+                assert_eq!(f.time, end);
+            }
+            for (s, r) in f.ships().zip(reference.ships()) {
+                assert_eq!(s.time, f.time);
+                assert!(bincode::serialize(s).unwrap() == bincode::serialize(r).unwrap());
+            }
+        }
     }
 
     #[test]

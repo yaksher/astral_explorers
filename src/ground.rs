@@ -1205,8 +1205,8 @@ impl Flight {
         let mut cuts = self.structure.failed_release(row);
         let tear =
             self.structure
-                .split_wall(row, &mut cuts, &self.layout.groups[row].instances, |id| {
-                    self.ground.crush.whole(id)
+                .split_wall(row, &mut cuts, &self.layout.groups[row].instances, |slot| {
+                    self.ground.hulls[row].current_fold(slot, &self.ground.crush)
                 });
         self.last_break = if let Some(t) = &tear {
             self.ground.crush.divide(t.id, t.fore);

@@ -637,6 +637,12 @@ Models 361 and 362 [preserve spin energy](../../tracker/21.md#spin-during-positi
 
 Models 363 and 364 share the [sloping wall geometry](../../tracker/13.md#welds-between-tapered-tanks) between weld placement and bearing contact. KSS v40 and ALC v4 store the radius slope for each tank panel. All six KMR v12 recordings change only in the model ID and checksum from model 361. The contact log and all six lunar event ticks match.
 
+### Fittings on a torn tank
+
+Models 365 and 366 use the [surviving tank volume](../../tracker/21.md#fittings-on-a-torn-tank) to place the cut and evaluate each fragment’s inertia. The six KMR v12 recordings differ from model 363 only in the model ID and checksum. All six lunar event ticks and the contact log match.
+
+Models 367 and 368 follow [approaches that reverse under drag](../../tracker/11.md#close-passes-under-drag-11-s2). A clear start and a clear endpoint can bracket a short impact. The six reference flights keep the same commands and event ticks.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

@@ -448,13 +448,14 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     float3 fixed=readAxis(s,84)+offset;
     float aa=max(.0001f,max(length(dfdx(delta)),length(dfdy(delta))));
     float2 width=max(.0001f,fwidth(offset.xz));
-    // The host binds the material of the largest mapped globe or the
-    // local flight world. Other bodies keep their vertex palettes.
+    // The host binds the material of the chart's selected surface or
+    // the local flight world. Other bodies keep their vertex palettes.
     bool resolved=primary || (map && int(s[46])==in.key);
     bool mapped=resolved && albedo.get_width()>1 && (!home || aa>250.f);
-    // Body slots from src/platform/terrain_maps.rs. Vesta and
-    // Iapetus share palettes with Callisto and Ganymede.
+    // Body slots from src/platform/terrain_maps.rs distinguish worlds
+    // with shared palettes but different surface data.
     constexpr int europaSlot=12,ganymedeSlot=13,callistoSlot=14,ioSlot=15;
+    constexpr int mirandaSlot=22,titaniaSlot=23,tritonSlot=24,charonSlot=25;
     int slot=in.key>>7;
     float3 up=float3(0,1,0);
     float radius=max(1.f,map?s[49]:s[9]);
@@ -480,7 +481,10 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         }
         up=bodyAxes(normalize(local),rotation);
     }
-    float4 paint=float4(0.f);
+    float4 paint=float4(0.f),nearby=float4(0.f);
+    bool voyagerGray=slot==mirandaSlot || slot==titaniaSlot;
+    bool partialGray=voyagerGray || body==WorldDeimos;
+    bool outerColor=body==WorldPluto || slot==charonSlot;
     if(mapped || relief || survey){
         float2 uv=terrainUV(up);
         if(mapped){
@@ -488,6 +492,15 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
                                     filter::linear,mip_filter::linear);
             float lod=log2(max(.000001f,footprint)*float(albedo.get_width())/(2.f*M_PI_F));
             paint=albedo.sample(globe,uv,level(lod));
+            // Carry the nearby hue a little beyond a camera footprint.
+            // Normalize the 32-wide global level by its valid area. Below
+            // a tenth coverage, taper out rather than magnify byte error.
+            if((outerColor && paint.a<1.f) || (partialGray && paint.g<1.f)){
+                float coarse=log2(float(albedo.get_width())/32.f);
+                float4 field=albedo.sample(globe,uv,level(max(lod,coarse)));
+                float area=partialGray?field.g:field.a;
+                nearby=float4(field.rgb/max(.1f,area),smoothstep(.02f,.48f,area));
+            }
         }
         float2 localAngle=float2(0.f);
         if(survey){
@@ -513,6 +526,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             lit=dot(normal,sun);
         }
     }
+    float support=mapped?1.f:0.f;
     float3 soil;
     if(body==WorldMoon){
         float tone=mapped?.20f+1.48f*paint.r+.20f*(value-.45f):.45f+value;
@@ -531,6 +545,37 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
                 // the same coverage to the black point in the stretch.
                 float3 rock=max(1.28f*paint.rgb-.08f*paint.a,0.f);
                 soil=soil*(1.f-.91f*paint.a)+.91f*rock;
+                support=paint.a;
+            }else if(outerColor){
+                // Pluto, Triton and Charon carry color, grayscale where
+                // available, then a taper to the unsurveyed hemisphere.
+                support=paint.a;
+                float3 base=slot==tritonSlot?float3(.44f,.46f,.35f):
+                            slot==charonSlot?float3(.55f,.55f,.56f):float3(.53f,.48f,.44f);
+                float3 fill=mix(base*(.89f+.26f*value-.045f*in.land.z),nearby.rgb,.9f*nearby.a);
+                soil=fill*(1.f-support)+.93f*paint.rgb+.07f*soil*support;
+            }else if(voyagerGray){
+                // Voyager saw mostly the southern hemispheres. G is
+                // coverage. R is brightness multiplied by that coverage.
+                support=paint.g;
+                float3 tint=slot==mirandaSlot?float3(.99f,.96f,.94f):float3(.91f,.95f,1.f);
+                float gain=slot==mirandaSlot?1.27f:1.08f;
+                float mean=slot==mirandaSlot?.41f:.56f;
+                float fill=mix(mean+.13f*(value-.5f)-.04f*in.land.z,nearby.r,.9f*nearby.a);
+                soil=tint*saturate(gain*fill)*(1.f-support)+.86f*tint*min(support,gain*tone)+.14f*soil*support;
+            }else if(body==WorldPhobos){
+                soil=mix(soil,float3(.94f,.81f,.70f)*(.07f+.9f*tone),.84f);
+            }else if(body==WorldDeimos){
+                support=paint.g;
+                // Dark facets and missing facets have different masks.
+                // Extend only the broad tone through gaps in the SPC fit.
+                float fill=mix(.49f+.16f*(value-.5f),nearby.r,.9f*nearby.a);
+                float albedoTone=tone+(1.f-support)*fill;
+                soil=mix(soil,float3(.95f,.88f,.82f)*(.06f+.62f*albedoTone),.82f);
+            }else if(body==WorldVenus){
+                // Use radar power only to modulate the mineral palette.
+                support=paint.g;
+                soil*=1.f+.44f*(tone-.48f*support);
             }else if(slot==europaSlot){
                 // The normalized monochrome mosaic locates dark lineae.
                 float3 iceColor=mix(float3(.79f,.51f,.33f),float3(.94f,.97f,1.f),
@@ -561,6 +606,11 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         float3 sea=mix(deep,shallow,smoothstep(-310.f,0.f,value));
         sea+=float3(.64,.64,.55)*pow(saturate(dot(reflect(ray,normal),sun)),96.f)*saturate(3.f*lit);
         float3 land=mix(float3(.91,.79,.54),float3(.39,.37,.33),smoothstep(0.f,510.f,value));
+        if(mapped){
+            // Cassini ISS near-infrared contrast on dry terrain only.
+            land=mix(land,float3(1.f,.83f,.59f)*(.20f+.79f*paint.r),.78f);
+            support=step(0.f,value);
+        }
         soil=mix(sea,land,saturate(.5f+value/max(1.f,fwidth(value))));
         soil=mix(soil,float3(.82f,.905f,.97f),ice);
     }else{
@@ -598,12 +648,15 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         soil=mix(soil,bed,smoothstep(.01f,.16f,scar));
     }
     if(body>WorldMoon && resolved){
-        // Once a pixel spans a full texel, rely on the observed field.
-        // Keep the old field intact on bodies without a surface image.
+        // Fade procedural grain only where an image replaces it.
         float cells=footprint*float(albedo.get_width())/(2.f*M_PI_F);
-        if(!mapped || cells<1.f){
+        if(support<1.f || cells<1.f){
             float3 grain=orbitalDetail(soil,up,footprint,body,value,ground);
-            soil=mapped?mix(soil,grain,.32f*(1.f-smoothstep(.25f,1.f,cells))):grain;
+            float strength=.32f*(1.f-smoothstep(.25f,1.f,cells));
+            // Avoid a sudden jump to full grain at an image boundary.
+            // The same low-frequency estimate also controls this fade.
+            float missing=mapped && (outerColor || partialGray)?mix(.46f,.23f,nearby.a):1.f;
+            soil=mix(soil,grain,mix(missing,strength,support));
         }
     }
     // Only the shared flight world has a launch site. On the test track
@@ -671,13 +724,13 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             if(visible<1.f)light=sqrt(mix(ambient*ambient,light*light,visible));
         }
         soil*=light;
-        if(mapped && (slot==ioSlot || slot==europaSlot)){
+        if(mapped && (slot==ioSlot || slot==europaSlot || outerColor || voyagerGray)){
             // Preserve the color ratios and fine detail of sunlit frost
             // and sulfur deposits as the brightest channel approaches 1.
             float peak=max(soil.r,max(soil.g,soil.b));
             if(peak>.8f){
                 float excess=peak-.8f;
-                soil*=(.8f+excess/(1.f+5.f*excess))/peak;
+                soil*=mix(1.f,(.8f+excess/(1.f+5.f*excess))/peak,support);
             }
         }
     }

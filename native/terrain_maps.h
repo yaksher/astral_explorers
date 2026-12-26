@@ -40,7 +40,7 @@ static inline unsigned terrain_slope_bytes(SlopeLayout layout){
 static inline unsigned terrain_levels(const TerrainImage *image){
     unsigned w=image->width,c=image->channels;
     if(!image->pixels || image->body>=TerrainSlots || w<8 || w>8192 || (w&(w-1)) ||
-       (c!=1 && c!=4) || image->bytes!=2*(w*w-16)/3*c)return 0;
+       (c!=1 && c!=2 && c!=4) || image->bytes!=2*(w*w-16)/3*c)return 0;
     return terrain_mips(w);
 }
 

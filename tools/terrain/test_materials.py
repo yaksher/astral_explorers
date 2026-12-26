@@ -62,6 +62,27 @@ class MaterialTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "disagree"):
             new_horizons.merge(rgb, color, 1 - gray, visible)
 
+    def test_panchromatic_fill_uses_nearby_color_across_seam_and_pole(self):
+        gray = np.full((64, 128), .4)
+        gray[45:] = .6
+        rgb = gray[:, :, None] + np.array([.12, 0, -.12])
+        area = np.zeros_like(gray)
+        area[:, 64:] = 1
+        visible = np.ones_like(gray)
+        visible[25:40, 15:28] = 0
+        # Values outside the color footprint must never tint the estimate.
+        rgb[:, :64] = [.1, .2, .9]
+        image = new_horizons.merge(rgb, area, gray, visible)
+        np.testing.assert_allclose(image[32, 0], [.52, .4, .28, 1])
+        np.testing.assert_allclose(image[0, 32], [.52, .4, .28, 1])
+        np.testing.assert_allclose(image[32, 40], [.4, .4, .4, 1])
+        np.testing.assert_array_equal(image[32, 20], np.zeros(4))
+        full = new_horizons.taper(area) == 1
+        np.testing.assert_array_equal(image[full, :3], rgb[full])
+        gray[32, 0] += .1
+        detail = new_horizons.merge(rgb, area, gray, visible)[32, 0]
+        self.assertTrue(.04 < detail[1] - image[32, 0, 1] < .06)
+
     def test_read_albedo_separately_from_slope_and_ignore_unavailable_fits(self):
         header = b"X,Y,Z,Latitude,Longitude,Radius,Slope,Albedo\nkm,km,km,deg,deg,km,degrees,\n"
         rows = b"1,0,0,0,0,1,25,.065\n0,2,0,0,90,2,0,NaN\n"

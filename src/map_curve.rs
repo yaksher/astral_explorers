@@ -118,6 +118,7 @@ mod tests {
     fn projection() -> Projection {
         Projection {
             origin: Origin::new(Body::Earth, 0.),
+            terrain_focus: None,
             right: Vec3::X,
             up: Vec3::Y,
             forward: Vec3::Z,

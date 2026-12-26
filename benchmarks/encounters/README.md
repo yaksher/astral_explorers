@@ -145,6 +145,85 @@ Use one compiler and content revision for these digests. The archive
 includes cold request 1, and the report uses requests 2–120
 (10,234 warm requests per arm per scene and population).
 
+### Clearing a fleet at warp
+
+The [encounter index](../../src/intercept.rs) already limits its clearance
+to the earliest atmosphere, terrain or primary boundary. Recompute the
+horizon only after a key change or expiration. Before advancing a
+clear flight, check control state and each ship’s own altitude limit.
+An inert companion can sample its conic at the pilot’s accepted time.
+One changing companion can lead if the pilot and all other ships can
+follow. Multiple active guests, debris or an uncertain boundary retain
+the ordinary synchronized solver. A bystander can keep its unchanged
+hull during a speculative warp sweep. The participants still report
+their first force change.
+
+Use the two release library test executables [as above](#comparing-live-ships-at-warp).
+Build the baseline at `c7292579` and the candidate from the commit
+adding [the paired archive](warp-363.csv.gz). Compare the saved-state
+files before starting the timed run.
+
+```sh
+"$BEFORE" --ignored --nocapture --exact flight::intercept::fixture::warp_ship_workload > target/warp-reference.log
+python3 -B benchmarks/encounters/fleet_compare.py target/warp-363.csv.gz --warp \
+  --compare "$BEFORE" "$AFTER" --pairs 344 --seed 231208 --reference target/warp-reference.log
+python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/warp-363.csv.gz --warp
+```
+
+On Apple M3 Max, macOS 27.2.1, Rust 1.95.0, all 344 randomized process
+pairs matched the baseline’s work and motion digests. The two separate
+files with 1,440 full saved-state digests each had SHA-256
+`6aa11af6800166fce42d0e7f2c71adcb069976a61d0a62ab504aacd9f9b9ecb2`.
+Each build ran first 172 times. Each cell has 40,936 warm requests per
+build. The absolute times pool requests 2–120. The percentages use the
+median of per-pair percentile changes with 95% intervals from 10,000
+resamples of entire process pairs. Negative is faster. Other builds and
+a GPU readback benchmark ran on the same machine during collection.
+
+**Physics thread CPU**
+
+| Request | Companions | Pooled p95 (µs) | Paired p95 (%) | Paired p99 (%) |
+|---|---:|---:|---:|---:|
+| Step | 9 | 5.00 → 4.21 | −15.96 [−17.38, −14.01] | −18.85 [−23.06, −15.00] |
+| Cruise | 9 | 26.12 → 7.83 | −72.41 [−72.89, −71.95] | −72.49 [−74.75, −71.19] |
+| Reverse | 9 | 30.50 → 10.46 | −67.03 [−68.14, −66.01] | −15.10 [−16.43, −14.06] |
+| Seek | 9 | 35.25 → 13.96 | −65.00 [−65.36, −63.96] | −60.25 [−63.10, −56.37] |
+| Step | 500 | 150.83 → 118.25 | −21.89 [−23.38, −20.44] | −18.70 [−21.52, −13.08] |
+| Cruise | 500 | 1,735.12 → 310.46 | −83.76 [−84.25, −83.44] | −79.41 [−80.44, −78.57] |
+| Reverse | 500 | 1,793.54 → 319.79 | −80.75 [−81.58, −80.22] | −72.34 [−73.14, −71.39] |
+| Seek | 500 | 2,361.04 → 652.96 | −72.37 [−73.07, −71.53] | −70.39 [−71.50, −69.28] |
+| Step | 1,000 | 301.58 → 235.00 | −23.40 [−25.13, −21.52] | −13.81 [−19.23, −9.51] |
+| Cruise | 1,000 | 4,646.79 → 628.96 | −86.90 [−87.39, −86.33] | −81.64 [−82.70, −80.84] |
+| Reverse | 1,000 | 4,806.00 → 658.79 | −84.61 [−85.15, −83.97] | −77.32 [−78.04, −76.48] |
+| Seek | 1,000 | 5,851.46 → 1,493.00 | −75.00 [−75.84, −74.33] | −71.94 [−72.90, −71.33] |
+
+**Elapsed time**
+
+| Request | Companions | Pooled p95 (µs) | Paired p95 (%) | Paired p99 (%) |
+|---|---:|---:|---:|---:|
+| Step | 9 | 4.71 → 3.88 | −17.26 [−18.94, −16.31] | −20.31 [−25.84, −16.71] |
+| Cruise | 9 | 25.83 → 7.62 | −73.30 [−73.75, −72.97] | −74.08 [−75.90, −72.66] |
+| Reverse | 9 | 30.25 → 10.12 | −67.87 [−69.04, −66.79] | −15.46 [−16.79, −14.17] |
+| Seek | 9 | 35.12 → 13.71 | −65.57 [−66.10, −64.69] | −61.59 [−64.28, −58.24] |
+| Step | 500 | 150.67 → 118.04 | −22.18 [−23.89, −20.70] | −17.53 [−22.61, −13.36] |
+| Cruise | 500 | 1,772.08 → 310.46 | −83.78 [−84.28, −83.27] | −79.40 [−80.22, −78.71] |
+| Reverse | 500 | 1,866.62 → 320.42 | −80.83 [−81.78, −80.17] | −72.71 [−73.79, −71.95] |
+| Seek | 500 | 2,491.21 → 659.92 | −72.63 [−73.33, −71.76] | −70.64 [−71.56, −69.26] |
+| Step | 1,000 | 302.00 → 235.25 | −23.81 [−25.58, −21.43] | −18.09 [−21.39, −12.29] |
+| Cruise | 1,000 | 4,953.46 → 631.50 | −87.14 [−87.56, −86.50] | −82.16 [−83.10, −81.19] |
+| Reverse | 1,000 | 5,287.21 → 674.88 | −84.78 [−85.33, −84.28] | −77.94 [−78.45, −76.86] |
+| Seek | 1,000 | 6,425.12 → 1,534.96 | −75.51 [−76.15, −74.43] | −71.93 [−72.93, −70.95] |
+
+The collision request is only one of 119 warm samples and can fall beyond
+a process’s p99. For Reverse request 120, median CPU time fell from
+120.50 to 103.81 µs with nine companions, 2,381.46 to 1,099.33 µs with
+500, and 6,128.25 to 2,432.69 µs with 1,000. To reproduce, select
+`scene=Reverse` and `frame=120` in the archive and take the median
+of `cpu_us` by `distant` and `side`. Repeat for request 1 to measure
+cold initialization. The 1,000-companion Reverse cold median rose from
+2,906.42 to 2,981.04 µs. Its paired change was +2.93% [−0.60, +5.21].
+The warm results do not establish a cold-start gain or a display deadline.
+
 ## Close formation
 
 The formation row of `warp_population` places the same bodies 10 m apart along one prograde circular track. At `95954f5`, 64 bodies or more exhausted the search budget before advancing. With 1,001 bodies an ordinary tick took 20.72 ms median over five runs, including 610,773 curved intervals. After bounding relative acceleration it took 0.308 ms median over seven runs. The 64 s seek took 0.512 ms. The chosen axis admitted 1,478 pairs. All passed the simultaneous gap check without a curved subdivision.
@@ -1453,6 +1532,46 @@ between the two position, velocity, impulse and angular momentum vectors
 at each sample. Impulse and dissipated energy are pair totals repeated
 on both sides. Use the last row per case to compare their final values.
 Each of the 15 cases must keep both ships intact and register one contact.
+
+### Paced FLEET worker
+
+Check the live [60 Hz worker](../../src/physics_worker.rs) in a disposable
+worktree at each revision. Copy [fleet_live.rs](fleet_live.rs) and
+[fleet-live.patch](fleet-live.patch) into `benchmarks/encounters` if absent.
+The probe patch
+compiles the desktop worker into the headless test crate, leaves out its
+desktop-only tests and timestamps each publication just after the atomic
+exchange and clock update. Keep this instrumentation out of normal builds.
+
+```sh
+git apply benchmarks/encounters/fleet-live.patch
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib --no-run
+```
+
+Save each reported executable as `$BEFORE` or `$AFTER`. Use the
+[paired runner](worker_pairs.py) from this revision for both.
+
+```sh
+python3 -B benchmarks/encounters/worker_pairs.py worker.csv.gz \
+  --compare "$BEFORE" "$AFTER" --pairs 86 --seed 235002
+python3 -B benchmarks/encounters/worker_pairs.py worker.csv.gz
+```
+
+Each fresh process runs 593 updates with 1,011 ships. Transfer, Launch
+and Low last 120 frames each. Launch stages on frame 110 and registers
+one new contact per frame through 120. Approach runs through 233 with
+one impact at 114. Recovery reports the same Approach samples from 114
+onward. Exclude only the first frame in each window for the percentiles
+and counts. The archive retains every frame.
+
+CPU and wall work run from tick entry through publication. The receiver
+checks the latest complete state, with no drawing. Start and finish lags
+use the original worker epoch plus the control tick offset. A deadline
+miss means publication finished after the next tick was due. Keeping
+the initial epoch in the measurement makes accumulated delay visible
+even when a stop or overload resets the worker clock. All times are in
+microseconds. The session can step 1/60 s at once. Use the separate
+two-step publication test for the 120 Hz physics budget.
 
 ### FLEET recovery after contact
 

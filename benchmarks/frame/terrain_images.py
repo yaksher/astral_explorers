@@ -23,6 +23,14 @@ CASES["mars-pole"] = ["map", "0", "0", "5", "1.35", "--focus-body", "Mars"]
 CASES["earth-west"] = ["map", "0", "90", "90", "1.5", "--focus-body", "Earth"]
 BRIGHT = {body.lower() + "-lit": ["map", "0", "152", "70", "1.55", "--focus-body", body]
           for body in ("Io", "Europa", "Ganymede", "Callisto")}
+BRIGHT.update({body.lower() + "-lit": ["map", "0", "-55", "88", "1.65", "--focus-body", body]
+               for body in ("Miranda", "Titania", "Pluto", "Charon", "Venus")})
+BRIGHT["triton-lit"] = ["map", "0", "-115", "100", "1.55", "--focus-body", "Triton"]
+BRIGHT["titan-lit"] = ["map", "0", "60", "75", "1.7", "--focus-body", "Titan"]
+BRIGHT["phobos-lit"] = ["map", "0", "60", "75", "2.1", "--focus-body", "Phobos"]
+BRIGHT["deimos-lit"] = ["map", "0", "-55", "88", "2.15", "--focus-body", "Deimos"]
+CHECK_HIGHLIGHTS = ("io-lit", "europa-lit", "miranda-lit", "titania-lit",
+                    "triton-lit", "pluto-lit", "charon-lit")
 CASES.update(BRIGHT)
 MISSION = Path(__file__).resolve().parents[1] / "mission" / "lune.kmr"
 CASES["ascent"] = ["flight", "53"]
@@ -57,6 +65,53 @@ def oblique_sun(frame):
     out = frame.with_suffix(".oblique.kfr")
     out.write_bytes(data)
     return out
+
+
+def check_moon_focus(frame, args):
+    """The nearby parent must not take the material slot during inspection."""
+    slot = {"Phobos": 5, "Deimos": 8}.get(args[-1])
+    if slot is None:
+        return
+    with frame.open("rb") as stream:
+        if stream.read(4) != b"KFR\x19":
+            raise ValueError("check KFR layout before reading the terrain focus")
+        stream.seek(36)
+        scene = struct.unpack("<92f", stream.read(92 * 4))
+    if int(scene[46]) >> 7 != slot:
+        raise ValueError(f"{frame.stem}: missing moon material")
+    zoom = float(args[4]) if args[2] != "--focus-body" else 1.
+    distance = math.hypot(*scene[43:46]) / scene[49]
+    if not math.isclose(distance, 4.5 / zoom, rel_tol=1e-6):
+        raise ValueError(f"{frame.stem}: unexpected camera range {distance} radii")
+
+
+def grain_contrast(image, box):
+    # Compare fine contrast at a common angular separation. The panel
+    # captures have the same vertical field of view at a different aspect.
+    scale = image.shape[0] / 900
+    x, y, w, h = box
+    left = round(image.shape[1] / 2 + (x - 720) * scale)
+    top = round(y * scale)
+    patch = image[top:top + round(h * scale), left:left + round(w * scale)].mean(axis=2)
+    d = round(3 * scale)
+    center = patch[d:-d, d:-d]
+    nearby = (patch[:-2*d, d:-d] + patch[2*d:, d:-d]
+              + patch[d:-d, :-2*d] + patch[d:-d, 2*d:]) * .25
+    return (center - nearby).std()
+
+
+def check_grain(name, image):
+    # Two patches straddling the observation limit, outside the HUD.
+    # Neither a blank fill nor a sudden burst of noise should pass.
+    if name == "deimos-lit":
+        boxes = (365, 205, 140, 150), (617, 205, 140, 150)
+    elif name in ("pluto-lit", "charon-lit"):
+        boxes = (607, 466, 230, 61), (607, 551, 230, 58)
+    else:
+        return
+    measured, fill = (grain_contrast(image, box) for box in boxes)
+    if measured < .3 or not .45 * measured < fill < 1.8 * measured:
+        raise ValueError(f"{name}: contrast across survey edge {measured:.2f} to {fill:.2f}")
 
 
 def compare_sample(other, frame, reference, sample, env):
@@ -103,14 +158,22 @@ def check(binary, other, names, panel=False):
             replay = root / f"{name}-replay.png"
             run(binary, ["--capture", original, *CASES[name]],
                 {**env, "ASTRAL_EXPLORERS_RECORD_FRAME": str(frame)})
+            check_moon_focus(frame, CASES[name])
             run(binary, ["--replay-frame", frame, replay], replay_env)
             a, b = pixels(original, size), pixels(replay, size)
             if not np.array_equal(a, b):
                 raise ValueError(f"{name}: capture and replay RGB differ")
             if np.ptp(a[sample].reshape(-1, 3), axis=0).max() < 8:
                 raise ValueError(f"{name}: blank terrain sample")
-            if name in ("io-lit", "europa-lit") and np.mean(a[sample].max(axis=1) == 255) > .005:
+            check_grain(name, a)
+            if name in CHECK_HIGHLIGHTS and np.mean(a[sample].max(axis=1) == 255) > .005:
                 raise ValueError(f"{name}: over 0.5% of the sample clipped in at least one channel")
+            if name == "titania-lit":
+                # The unobserved northern hemisphere used to inherit
+                # Europa's saturated blue fissures at the camera edge.
+                north = a[sample & (y < cy - radius)]
+                if north[:, 0].mean() < .8 * north[:, 2].mean():
+                    raise ValueError("Titania inherited the Europa material")
             report = "matched capture and three replay frames"
             if other:
                 delta = compare_sample(other, frame, a, sample, replay_env)

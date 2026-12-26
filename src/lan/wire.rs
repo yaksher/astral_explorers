@@ -31,6 +31,8 @@ pub(super) fn poll_io(result: io::Result<usize>) -> io::Result<Option<usize>> {
 }
 
 pub(super) struct Link {
+    #[cfg(test)]
+    pub(super) writes: usize,
     socket: TcpStream,
     incoming: Vec<u8>,
     consumed: usize,
@@ -49,6 +51,8 @@ impl Link {
         socket.set_nonblocking(true)?;
         socket.set_nodelay(true)?;
         Ok(Self {
+            #[cfg(test)]
+            writes: 0,
             socket,
             incoming: Vec::new(),
             consumed: 0,
@@ -117,7 +121,22 @@ impl Link {
         Ok(())
     }
 
-    pub fn checkpoint_hint(&mut self, bytes: &[u8]) -> io::Result<bool> {
+    pub fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.queue(bytes)?;
+        self.flush()
+    }
+
+    pub fn queue_preview(&mut self, bytes: &[u8]) -> io::Result<()> {
+        // Give large orders and backlogged sockets an early write
+        // opportunity before testing the queue limit.
+        if !self.try_preview(bytes)? {
+            self.flush()?;
+            self.queue(bytes)?;
+        }
+        Ok(())
+    }
+
+    pub fn try_preview(&mut self, bytes: &[u8]) -> io::Result<bool> {
         if self.outgoing.len() - self.sent + 4 + bytes.len() >= CHUNK {
             return Ok(false);
         }
@@ -165,6 +184,10 @@ impl Link {
     pub fn flush(&mut self) -> io::Result<()> {
         if self.outgoing.is_empty() {
             return Ok(());
+        }
+        #[cfg(test)]
+        {
+            self.writes += 1;
         }
         match poll_io(self.socket.write(&self.outgoing[self.sent..]))? {
             Some(0) => return Err(io::ErrorKind::WriteZero.into()),
@@ -499,9 +522,9 @@ fn t10_stalled_journal_does_not_accumulate_stale_clocks() {
     // The initial welcome remains coalesced with the first journal chunk
     // so joining still delivers a verified clock on the accepting poll.
     link.queue(b"welcome").unwrap();
-    assert!(link.checkpoint_hint(b"control").unwrap());
+    assert!(link.try_preview(b"control").unwrap());
     let would_fill = vec![0; CHUNK - link.outgoing.len() - 4];
-    assert!(!link.checkpoint_hint(&would_fill).unwrap());
+    assert!(!link.try_preview(&would_fill).unwrap());
     link.stage_journal(&log, &mut cursor, pulse(1)).unwrap();
     let pending = link.outgoing.clone();
     let mut expected = Vec::new();
@@ -553,6 +576,38 @@ fn t10_stalled_journal_does_not_accumulate_stale_clocks() {
 
 #[test]
 #[ignore = "opens a loopback TCP socket"]
+fn t10_live_previews_flush_at_chunk_boundaries_and_stay_in_order() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let socket = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let mut sender = Link::new(socket).unwrap();
+    let mut receiver = Link::new(listener.accept().unwrap().0).unwrap();
+    let large = vec![0xA5; CHUNK];
+    let previews = [b"turn".as_slice(), b"burn", &large, b"cut"];
+    sender.queue_preview(previews[0]).unwrap();
+    sender.queue_preview(previews[1]).unwrap();
+    assert_eq!(sender.writes, 0);
+    sender.queue_preview(previews[2]).unwrap();
+    assert_eq!(sender.writes, 1);
+    sender.queue_preview(previews[3]).unwrap();
+
+    let mut scratch = receive_buffer();
+    let start = Instant::now();
+    let mut read = 0;
+    while read < previews.len() {
+        assert!(start.elapsed() < Duration::from_secs(3));
+        sender.flush().unwrap();
+        receiver.receive(Instant::now(), &mut scratch).unwrap();
+        while let Some(frame) = receiver.next().unwrap() {
+            assert_eq!(frame, previews[read]);
+            read += 1;
+        }
+        std::thread::yield_now();
+    }
+    assert!(sender.outgoing.is_empty());
+}
+
+#[test]
+#[ignore = "opens a loopback TCP socket"]
 fn t10_control_queue_reclaims_the_sent_journal_prefix() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let socket = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
@@ -598,7 +653,7 @@ fn t10_control_queue_reclaims_the_sent_journal_prefix() {
 
     // Once the socket is almost drained, a checkpoint hint fits again.
     link.sent = pending.len() - 1;
-    assert!(link.checkpoint_hint(b"pending burn").unwrap());
+    assert!(link.try_preview(b"pending burn").unwrap());
     frame(&mut pending, b"pending burn");
     assert_eq!(link.outgoing, pending);
 }

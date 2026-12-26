@@ -270,6 +270,61 @@ clock age stayed at five ticks. All 180 flights committed 1,440 inputs
 each, with matching final checkpoints and no repairs. Scheduling noise
 leaves the change in elapsed p99 uncertain across all three routes.
 
+### Sending simultaneous controls
+
+The [TCP relay test](../../src/lan/relay_bench.rs) connects two, three
+or four remote pilots to a headless authority on loopback. Each sends
+one stick sample aimed at the current open tick. A fourth case sends
+three samples per pilot in sequence for that tick. UDP is disabled.
+The timer starts when the first client flushes its prepared orders and
+ends after the last client receives and checks its last preview.
+It includes socket I/O and server scheduling, including retries on
+partial reads. Each recipient checks the contents and per-pilot order
+of every other pilot's previews. The host's tick and journal must stay
+fixed throughout. The host then executes the orders outside the timer.
+
+```sh
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib lan_relay_batch -- --ignored --nocapture --test-threads=1
+python3 benchmarks/lan/compare.py /tmp/relay.csv --relay --before /path/to/baseline --after /path/to/candidate --pairs 30 --ticks 1800
+```
+
+The test warms up for 40 ticks. `RELAY` reports player count, parts
+per craft, samples per pilot, committed orders, previews received,
+host write attempts, final fleet checksum, measurement count, timed
+physics steps (zero), mean thread CPU, elapsed p50/p95/p99 and CPU
+p95/p99 in ns. The thread runs both sides of the experiment. A write
+attempt can contain multiple frames and can cover part of a frame.
+Packet counts and physical link latency are outside this test.
+
+[The first comparison](relay-all.csv) grouped messages for any
+number of peers. With two guests, each got just one message. Grouping
+saved no writes and the paired p99 gain was −7.1% (−13.1 to +3.2%).
+We left the immediate write in place for one or two guests and for a
+single input. With three or more guests and several inputs, the host
+flushes at the end of the receive batch, before handling new arrivals
+or running physics. Full chunks can flush earlier.
+
+The [30-pair run](relay.csv) covers 1,800 polls per case and process.
+The [60-pair repeat](relay-long.csv) covers 3,600 and is summarized
+below. Run `python3 benchmarks/lan/compare.py benchmarks/lan/relay-long.csv`
+to regenerate it. The release binaries shared the same game and
+benchmark on 35d86846. Only the relay differed. Figures show medians
+of runs and median within-pair reductions with 95% bootstrap intervals.
+
+| Guests × samples | Host writes saved | Delivery p95 before → after | p95 reduction | p99 reduction |
+| --- | ---: | ---: | ---: | ---: |
+| 2 × 1 | 0% | 43.3 → 43.1 µs | −0.6% (−4.4 to 3.0%) | −0.8% (−9.3 to 6.1%) |
+| 3 × 1 | 49.4% | 76.7 → 61.7 µs | 22.1% (20.7–23.4%) | 14.1% (9.8–19.4%) |
+| 4 × 1 | 66.1% | 115.5 → 79.8 µs | 32.0% (30.4–33.2%) | 31.4% (24.8–36.8%) |
+| 4 × 3 | 88.7% | 212.5 → 86.5 µs | 58.8% (58.0–61.7%) | 55.7% (53.5–58.9%) |
+
+Each build in the repeat committed 4,536,000 measured orders and
+delivered 12,096,000 previews. Every matched case finished with the
+same fleet checksum. Scheduling on one shared Mac leaves timing
+changes for two guests unresolved. These measurements cover delivery
+within a poll. They exclude travel over a physical network and the
+server's deliberate wait to commit.
+
 ## Simultaneous checkpoint transfers
 
 ```sh
@@ -454,9 +509,9 @@ return to centre and release. The default duration is 600 polls.
 
 P2 has a 62-tick lead on the verified world. P2's own inputs arrive
 immediately. Other inputs arrive after 60 ticks by relay, with an
-optional direct copy after 30. Each poll allows 8, 12, 24, 36 or 64
-prediction steps. These counts replace the real time budget so the same
-interruption is reproducible. The trace measures accuracy under limited
+optional direct copy after 30. Each poll allows 2, 3, 4, 5, 6, 8, 12,
+24, 36 or 64 prediction steps. These counts replace the time budget to
+make interruptions reproducible. The trace measures accuracy under limited
 replay work. It excludes transport timing, jitter and host deadlines.
 
 At every measured poll, even if the picture is held, compare three
@@ -511,6 +566,64 @@ trace the peak changed by less than 3 mm in every case. All 20 cases
 per build matched on holds, maximum tick deficit and stale throttle
 counts. No displayed tick moved backward. A better estimate in a single
 encounter does not guarantee a smaller error on a different approach.
+
+### Comparing lag and position at the same tick
+
+Set `ASTRAL_LAN_TRACE=1` for per-poll records. Run the same steering
+profile on each build with the same catalogue and solver. The
+[comparison](pair-quality.py) checks coverage, verifies the host
+checksum and requested tick at each poll, and checks that the summary
+agrees with the trace. Its position columns compare only polls on which
+both builds showed the same tick. Empty cells mean no common tick.
+A lower-lag picture often predicts farther into an unknown future, so
+the two builds can face different errors on the other polls.
+
+```sh
+for build in before after; do
+    ASTRAL_LAN_TRACE=1 ASTRAL_LAN_TICKS=1800 ASTRAL_LAN_STEERING=stress \
+        "/path/to/$build" lan_prediction_quality --ignored --nocapture --test-threads=1 > "/tmp/$build.log" 2>&1
+done
+python3 benchmarks/lan/pair-quality.py /tmp/before.log /tmp/after.log
+```
+
+Each `VIEW` row records direct delivery, step budget, poll number,
+target tick, displayed tick, host checksum and largest remote error
+in metres. The script reports mean and p95 lag in ticks, longest run
+of repeated polls, exact-target count and common-tick coverage.
+Repeat with `ASTRAL_LAN_STEERING=turns` for the smooth turns.
+
+The [stress comparison](display-stress.csv) and [gradual turns](display-turns.csv)
+pair 1,800 polls per case. Both use the ordinary Cargo test profile
+with the same 09745a74 forecast, solver and per-poll measurements.
+The second build adds progress on a detached pass and a bounded
+one-step update of the held picture. The [complete summaries](display.csv)
+include all polls, even when the builds showed different ticks.
+
+| Stress case | Mean lag in ticks | p95 lag | Longest repeat in polls | Polls at target | Same tick in both |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Relay, 3 steps | 52.6 → 35.0 | 56 → 44 | 60 → 30 | 60 → 61 | 60 |
+| Relay, 5 steps | 47.3 → 6.8 | 51 → 13 | 60 → 12 | 61 → 61 | 60 |
+| Relay, 8 steps | 4.6 → 1.4 | 11 → 5 | 14 → 11 | 234 → 877 | 140 |
+| Relay, 12 steps | 2.4 → 0.2 | 5 → 2 | 5 → 7 | 350 → 1,637 | 364 |
+| Relay, 24 steps | 1.0 → 0.05 | 2 → 0 | 2 → 2 | 640 → 1,736 | 676 |
+| Direct, 4 steps | 5.0 → 1.1 | 10 → 6 | 13 → 12 | 158 → 1,255 | 130 |
+| Direct, 8 steps | 2.0 → 0.2 | 4 → 2 | 4 → 4 | 384 → 1,664 | 427 |
+
+Mean lag fell in 30 of the 40 cases and was unchanged in ten. No
+displayed tick moved backward. With only two steps, both builds could
+fall 59 ticks behind on the relay. At three to five steps the relay
+traces shared only the first 60 ticks, before remote input arrived.
+The later pictures have little comparable coverage. At five steps the
+new build repeated its picture on 1,391 polls instead of 1,182, though
+the longest freeze was shorter. Its throttle differed from fresh replay on
+336 polls, up from 83. It also predicted farther beyond known inputs.
+
+At four steps with direct hints, p95 error on matching ticks rose
+from 0.073 to 0.111 m in stress and from 0.074 to 0.114 m in turns.
+The corresponding peaks rose by about 9 mm. Around contacts at 36
+relay steps the peak across all polls rose from 1.159 to 1.222 m.
+Both peaks on the 956 common ticks were 1.159 m. Every promoted
+checkpoint matched the host bytes and every trace converged.
 
 ## Continuous control stress
 
@@ -657,6 +770,37 @@ and fell from 0.514 to 0.444 m with jitter and direct hints. The two
 builds compared 1,219,636 and 1,231,142 forecasts respectively. Real
 time budgets can expose different ticks on each flight. Concurrent
 work varied during these runs and the elapsed tails remain uncertain.
+
+### Steering in interrupted forecasts over sockets
+
+The [30 live pairs](steering-live.csv) compare the d1c3f4d1 and f874d17e
+steering rules on the same solver and catalogue. The live stress cases
+use 1,800 polls. Reproduce the summary with
+`python3 benchmarks/lan/compare.py benchmarks/lan/steering-live.csv`.
+For the corresponding fixed-budget tests see
+[Updating steering during a correction](#updating-steering-during-a-correction).
+
+Each build accepted all 1,537,200 inputs across 360 flights. Every guest
+finished at the host's cursor with matching checkpoint bytes. Neither build
+needed a repair or displayed a backward tick. The worst p95 local lag
+changed from 25 to 26 polls. The largest deficit behind the host's
+committed tick changed from 21 to 24 ticks.
+
+| Four pilots, 500 ms each way | Before | After | Median paired decrease (95% interval) |
+| --- | ---: | ---: | ---: |
+| Relay p95 input lag in polls | 4 | 4 | 0% (0–22.5%) |
+| Relay mean guest CPU | 1.550 ms | 1.510 ms | 3.5% (0.6–7.0%) |
+| Relay guest elapsed p99 | 2.44 ms | 2.76 ms | −5.0% (−26.0 to 0.8%) |
+| Jitter and direct hints p95 input lag in polls | 6 | 6 | 0% (−22.5 to 16.2%) |
+| Jitter and direct hints mean guest CPU | 1.677 ms | 1.663 ms | 1.1% (−1.6 to 4.3%) |
+| Jitter and direct hints guest elapsed p99 | 2.59 ms | 3.91 ms | −4.0% (−62.1 to 3.3%) |
+
+The largest measured position error in those relay flights fell from
+2.687 to 2.379 m. On the direct routes it rose from 0.445 to 0.457 m.
+Across all routes the builds compared 1,208,689 and 1,191,416 forecasts.
+Their time budgets exposed different ticks. Concurrent work on this Mac
+varied, and the p99 intervals admit substantial regressions. These
+results verify convergence under load. They establish no timing gain.
 
 ## Four remote pilots
 

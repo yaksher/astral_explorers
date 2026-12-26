@@ -1488,7 +1488,9 @@ impl Hull {
                     center = center + motion.direction(fold.center_offset(*f));
                 }
             }
-            air.reposition(row, i, center, axis, motion.direction(f.right));
+            air.reposition_fitted(row, i, center, axis, motion.direction(f.right), || {
+                Some((f.hardware(), self.shape.fold(i)))
+            });
         }
         air.refresh_changed_exposure(row, changed);
     }

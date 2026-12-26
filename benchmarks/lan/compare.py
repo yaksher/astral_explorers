@@ -22,6 +22,9 @@ CAPACITY = ("pair,first,build,players,ms,limit,up,down,age95,other_age95,recover
 DEADLINES = "pair,first,build,players,ms,jitter,sent,missed,delay50,delay95"
 CHECKPOINT = ("pair,first,build,players,parts,recipients,checkpoint_crc,bytes,n,steps,"
               "cpu_ns,p50_ns,p95_ns,p99_ns,cpu95_ns,cpu99_ns")
+RELAY = ("pair,first,build,players,parts,samples,accepted,previews,writes,end_crc,n,steps,"
+         "cpu_ns,p50_ns,p95_ns,p99_ns,cpu95_ns,cpu99_ns")
+RELAY_CASES = {("2", "3", "1"), ("3", "3", "1"), ("4", "3", "1"), ("4", "3", "3")}
 CHECKPOINT_CASES = {("4", "21", str(n)) for n in (0, 1, 3)}
 CASES = {(str(p), str(t), d) for p, d in [(2, "false"), (4, "false"), (4, "true")]
          for t in (20, 80, 180, 500)}
@@ -60,6 +63,8 @@ def run(binary, ticks, header):
         case, tag = "lan_discrete_deadlines", "DEADLINES,"
     elif header == CHECKPOINT:
         case, tag = "lan_checkpoint_batch", "CHECKPOINT,"
+    elif header == RELAY:
+        case, tag = "lan_relay_batch", "RELAY,"
     result = subprocess.run(
         [str(binary.resolve()), case, "--ignored", "--nocapture", "--test-threads=1"],
         env=env, capture_output=True, text=True,
@@ -90,6 +95,8 @@ def run(binary, ticks, header):
         rows = [["2", *row] for row in rows]
     elif header == CHECKPOINT:
         cases, size = CHECKPOINT_CASES, "n"
+    elif header == RELAY:
+        cases, size = RELAY_CASES, "n"
     fields = header.split(",")[3:]
     if header == STRESS:
         fields = fields[:-len(HEALTH_FIELDS)]
@@ -101,7 +108,20 @@ def run(binary, ticks, header):
         rows = [[*row, *health[tuple(row[:3])]] for row in rows]
     if header == CHECKPOINT:
         check_checkpoint([dict(zip(fields, row)) for row in rows], ticks)
+    if header == RELAY:
+        check_relay([dict(zip(fields, row)) for row in rows], ticks)
     return rows
+
+
+def check_relay(rows, ticks):
+    for row in rows:
+        players, samples = int(row["players"]), int(row["samples"])
+        accepted = ticks * players * samples
+        if (ticks <= 0 or int(row["n"]) != ticks or int(row["steps"]) != 0
+                or int(row["accepted"]) != accepted
+                or int(row["previews"]) != accepted * (players - 1)
+                or int(row["writes"]) <= 0 or int(row["end_crc"]) < 0):
+            raise ValueError("Invalid relay workload or counters")
 
 
 def check_checkpoint(rows, ticks):
@@ -143,6 +163,8 @@ def collect(args):
                         raise ValueError(f"Forecasts differed at pair {pair}, {key}")
                     if header == CHECKPOINT and expected.setdefault("fleet", row[3:5]) != row[3:5]:
                         raise ValueError(f"Checkpoint fleet differed at pair {pair}, {key}")
+                    if header == RELAY and expected.setdefault(key, row[6]) != row[6]:
+                        raise ValueError(f"Relay checksum differed at pair {pair}, {key}")
                     writer.writerow([pair, first, build, *row])
             out.flush()
             print(f"Completed pair {pair}/{args.pairs}", flush=True)
@@ -152,7 +174,9 @@ def summarize(path):
     with path.open(newline="") as source:
         rows = list(csv.DictReader(source))
     fields = rows[0] if rows else {}
-    if "recipients" in fields:
+    if "samples" in fields:
+        cases = RELAY_CASES
+    elif "recipients" in fields:
         cases = CHECKPOINT_CASES
     elif "limit" in fields:
         cases = capacity_cases((r["players"], r["ms"], r["limit"]) for r in rows)
@@ -164,7 +188,11 @@ def summarize(path):
     expected_builds = {(i, b) for i in range(1, n + 1) for b in ("before", "after")}
     rng = random.Random(SEED)
     draws = [rng.choices(range(n), k=n) for _ in range(10_000)]
-    if "recipients" in fields:
+    if "samples" in fields:
+        mode, identity = "samples", ("accepted", "previews", "end_crc", "n", "steps")
+        check_relay(rows, int(rows[0]["n"]))
+        metrics = ("writes", "cpu_ns", "p50_ns", "p95_ns", "p99_ns", "cpu95_ns", "cpu99_ns")
+    elif "recipients" in fields:
         mode, identity = "recipients", ("checkpoint_crc", "bytes", "n", "steps")
         check_checkpoint(rows, int(rows[0]["n"]))
         metrics = ("cpu_ns", "p50_ns", "p95_ns", "p99_ns", "cpu95_ns", "cpu99_ns")
@@ -206,7 +234,7 @@ def summarize(path):
     else:
         mode, identity = "direct", ("forecast_crc", "n")
         metrics = ("cpu_ns", "cpu95_ns", "cpu99_ns", "p50_ns", "p95_ns", "p99_ns")
-    middle = "parts" if mode == "recipients" else "ms"
+    middle = "parts" if mode in ("recipients", "samples") else "ms"
     print(f"players,{middle},{mode},metric,before,after,gain_pct,low95,high95")
     for key in sorted(cases, key=lambda k: (k[0], k[2], int(k[1]))):
         group = [r for r in rows if (r["players"], r[middle], r[mode]) == key]
@@ -250,6 +278,8 @@ if __name__ == "__main__":
                       help="collect control bandwidth runs over sockets")
     mode.add_argument("--deadlines", action="store_const", dest="header", const=DEADLINES,
                       help="measure discrete input deadlines on steady and jittery paths")
+    mode.add_argument("--relay", action="store_const", dest="header", const=RELAY,
+                      help="measure simultaneous control relays")
     mode.add_argument("--checkpoint", action="store_const", dest="header", const=CHECKPOINT,
                       help="measure simultaneous checkpoint publication")
     parser.add_argument("--ticks", type=int)

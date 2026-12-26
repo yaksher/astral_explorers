@@ -10,6 +10,7 @@ from urllib.parse import quote, urljoin
 import xml.etree.ElementTree as ET
 
 import damit
+import harmonics
 import pgda
 import spacecraft
 import surveys
@@ -254,6 +255,8 @@ def collect(read, include_damit):
     yield from surveys.landing_strips()
     yield from surveys.mosaics()
     yield from surveys.etopo(read)
+    yield from harmonics.planetary(read)
+    yield from harmonics.earth(read)
     yield from alternate_rows()
 
     for prefix in ("Ceres", "Charon", "Enceladus", "Mercury", "Moon/Apollo", "Moon/LRO",
