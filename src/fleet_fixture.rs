@@ -336,6 +336,163 @@ fn fleet_writer_recovery() {
     }
 }
 
+#[test]
+fn t07_large_hull_drag_keeps_trial_prefixes_and_opposes_a_reversed_wind() {
+    for count in [31, 32, 50, 500] {
+        let mut f = fleet(0, Scene::Low, [count, 50]);
+        let body = f.body;
+        let s = f.arc().local;
+        let props = f.airframe.properties(&f.stages);
+        let air = f.attitude.air(&f.airframe, props, f.gear);
+        let full = Burn {
+            air,
+            fluid: FluidForce::Initial(air.force(body, s)),
+            direction: Vec3::X,
+            force: 0.,
+            mass: f.mass(),
+            flow: 0.,
+        };
+        let mut fit = full;
+        fit.prepare_drag(body, s, CONTROL_DT);
+        assert_eq!(matches!(fit.fluid, FluidForce::Linear(..)), count >= 32);
+        for dt in [CONTROL_DT / 8., CONTROL_DT / 2., CONTROL_DT] {
+            let mut shorter = full;
+            shorter.prepare_drag(body, s, dt);
+            let end = fit.integrate(body, s, dt);
+            let retry = shorter.integrate(body, s, dt);
+            assert_eq!(end.r, retry.r);
+            assert_eq!(end.v, retry.v);
+            let reference = full.integrate(body, s, dt);
+            assert!((end.r - reference.r).len() < 1e-6);
+            assert!((end.v - reference.v).len() < 1e-5);
+        }
+        let wind = s.v - body.surface_velocity(s.r);
+        let reversed = State {
+            v: s.v - wind * 2.,
+            ..s
+        };
+        let direct = full.proper(body, reversed, CONTROL_DT);
+        assert!(direct.dot(wind) > 0.);
+        assert_eq!(fit.proper(body, reversed, CONTROL_DT), direct);
+        let still = State {
+            v: body.surface_velocity(s.r),
+            ..s
+        };
+        assert_eq!(
+            fit.proper(body, still, CONTROL_DT),
+            full.proper(body, still, CONTROL_DT)
+        );
+
+        let top = Vec3::Y * (body.radius() + body.atmosphere() - 5.);
+        f.attitude.momentum = f
+            .attitude
+            .basis
+            .world(props.inertia.body.apply(Vec3::X * 0.3));
+        let spinning = f.attitude.air(&f.airframe, props, f.gear);
+        for (mut trial, state, dt) in [
+            (full, s, 2. * CONTROL_DT),
+            (full, still, CONTROL_DT),
+            (
+                Burn {
+                    air: spinning,
+                    ..full
+                },
+                s,
+                CONTROL_DT,
+            ),
+            (
+                full,
+                State {
+                    r: top,
+                    v: body.surface_velocity(top) + wind,
+                },
+                CONTROL_DT,
+            ),
+            (
+                full,
+                State {
+                    v: s.v + wind * 3.,
+                    ..s
+                },
+                CONTROL_DT,
+            ),
+            (
+                Burn {
+                    force: 100. * full.mass,
+                    ..full
+                },
+                s,
+                CONTROL_DT,
+            ),
+            (
+                Burn {
+                    flow: full.mass,
+                    ..full
+                },
+                s,
+                CONTROL_DT,
+            ),
+        ] {
+            trial.fluid = FluidForce::Initial(trial.air.force(body, state));
+            trial.prepare_drag(body, state, dt);
+            assert!(matches!(trial.fluid, FluidForce::Initial(..)));
+        }
+    }
+}
+
+#[test]
+fn t07_large_hull_drag_across_a_change_of_wake_direction() {
+    let mut f = fleet(0, Scene::Low, [500, 50]);
+    f.attitude.basis = rotation::Basis {
+        nose: Vec3::X,
+        right: Vec3::Y,
+    };
+    let body = f.body;
+    let props = f.airframe.properties(&f.stages);
+    let sweep = f.sweep(props, None);
+    let air = f.attitude.air(&f.airframe, props, f.gear);
+    let r = f.arc().local.r;
+    for along in [-35., 35.] {
+        // Gravity takes the transverse wind past the axis inside the tick.
+        // Offset the crossing to graze different columns near the jets.
+        for lateral in [0., 0.02, -0.1, 1., -5., 25.] {
+            let v = body.surface_velocity(r) + Vec3::new(along, 0.08, lateral);
+            let start = Arc::new(body, 0., r, v, None);
+            let initial = air.force(body, start.local);
+            let mut burn = Burn {
+                air,
+                fluid: FluidForce::Initial(initial),
+                direction: Vec3::ZERO,
+                force: 0.,
+                mass: f.mass(),
+                flow: 0.,
+            };
+            let mut fit = burn;
+            fit.prepare_drag(body, start.local, CONTROL_DT);
+            assert!(matches!(fit.fluid, FluidForce::Linear(..)));
+            let mut trial = start;
+            let mut full = start;
+            assert!(
+                trial
+                    .advance_to(CONTROL_DT, fit, CONTROL_DT, &sweep, None)
+                    .unwrap()
+                    .is_none()
+            );
+            burn.fluid = FluidForce::Sample;
+            assert!(
+                full.advance_to(CONTROL_DT, burn, CONTROL_DT, &sweep, None)
+                    .unwrap()
+                    .is_none()
+            );
+            let end = full.local;
+            assert!((end.v - body.surface_velocity(end.r)).y < 0.);
+            assert!((trial.local.r - end.r).len() < 1e-6);
+            let error = (trial.local.v - end.v).len();
+            assert!(error < 1e-5, "{along} {lateral} {error}");
+        }
+    }
+}
+
 // Compare the eleven atmospheric ships numerically across models.
 // Keep the live writer and the two fixed integration schedules separate.
 #[test]

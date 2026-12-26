@@ -480,6 +480,8 @@ enum FluidForce {
     Sample,
     // Measured at the initial state, shared by all trials from that state.
     Initial(Vec3),
+    // Initial and predicted drag one control tick apart.
+    Linear(Vec3, Vec3),
     // Water and exposed air are held over the entire rate-limited step.
     Immersed(Vec3),
 }
@@ -494,6 +496,45 @@ struct Burn<'a> {
     flow: f64,
 }
 impl Burn<'_> {
+    // Evaluating all overlapping wakes dominates a short low-speed
+    // trajectory on a large hull. Keep the full initial loads for
+    // torque, heat and joint stress. For translation sample one more
+    // pose, at a fixed offset so every shorter trial sees the same line.
+    fn prepare_drag(&mut self, body: Body, start: State, dt: f64) {
+        let FluidForce::Initial(first) = self.fluid else {
+            return;
+        };
+        if dt <= 0.
+            || dt > CONTROL_DT + 1e-9
+            || !self.air.can_interpolate_drag()
+            || self.flow * CONTROL_DT > 0.01 * self.mass
+        {
+            return;
+        }
+        let wind = start.v - body.surface_velocity(start.r);
+        let radius = start.r.len();
+        if !(1.0..=80. * 80.).contains(&wind.dot(wind))
+            || radius + 10. >= body.radius() + body.atmosphere()
+        {
+            return;
+        }
+        let gravity = start.r * (-body.mu() / radius.powi(3));
+        let dv = (gravity + (self.direction * self.force + first) * self.mass.recip()) * CONTROL_DT;
+        if dv.dot(dv) > 0.75 * 0.75 {
+            return;
+        }
+        let predicted = State {
+            r: start.r + (start.v + dv * 0.5) * CONTROL_DT,
+            v: start.v + dv,
+        };
+        let last = self.air.force(body, predicted);
+        // Reject rapid changes between samples. A wake may still pass
+        // between the two endpoints.
+        if (last - first).len() * CONTROL_DT <= self.mass * 0.01 {
+            self.fluid = FluidForce::Linear(first, last);
+        }
+    }
+
     /// Bound every prefix of an atmospheric step, including its four
     /// Runge-Kutta stages. An endpoint check alone could miss a brief
     /// excursion through the top before the trajectory turns inward.
@@ -505,7 +546,12 @@ impl Burn<'_> {
             (0., 0., force.len())
         } else {
             let (k, offset) = self.air.force_bound(body, radius);
-            (k, offset, 0.)
+            // Enclose both the interpolant and any direct fallback.
+            let extra = match self.fluid {
+                FluidForce::Linear(a, b) => a.len().max(b.len()),
+                _ => 0.,
+            };
+            (k, offset, extra)
         };
         let applied = self.force * self.direction.len() + held;
         let speed = start.v.len();
@@ -526,10 +572,19 @@ impl Burn<'_> {
     fn proper(self, body: Body, s: State, dt: f64) -> Vec3 {
         let drag = match self.fluid {
             FluidForce::Immersed(force) => force,
-            FluidForce::Initial(force) if dt == 0. => {
+            FluidForce::Initial(force) | FluidForce::Linear(force, _) if dt == 0. => {
                 #[cfg(test)]
                 assert_eq!(force, self.air.force(body, s));
                 force
+            }
+            FluidForce::Linear(a, b) => {
+                let drag = a + (b - a) * (dt / CONTROL_DT).clamp(0., 1.);
+                // A change of wind direction must not turn drag into thrust.
+                if drag.dot(s.v - body.surface_velocity(s.r)) < 0. {
+                    drag
+                } else {
+                    self.air.force(body, s)
+                }
             }
             _ if body.atmosphere() > 0. => self.air.force(body, s),
             _ => Vec3::ZERO,
@@ -2649,6 +2704,9 @@ impl Flight {
                 )
             };
             let trial = predict(until);
+            // Keep one force curve for the original trial, any boundary
+            // probes and a retry at the accepted structural interval.
+            burn.prepare_drag(old.body, old.local, trial.end - old.time);
             let mut boundary = arc
                 .advance_to(trial.end, burn, CONTROL_DT, &sweep, warp_floor)
                 .expect("valid live flight trajectory");

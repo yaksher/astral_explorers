@@ -647,6 +647,8 @@ Models 367 and 368 follow [approaches that reverse under drag](../../tracker/11.
 
 Models 369 and 370 [shorten the load-bearing wall](../../tracker/21.md#bearing-after-a-tank-tears) on each side of a transverse cut. The saved panel already carries its centre, slope, radius and half-length. All six KMR v12 recordings retain the model 367 command bytes. The six lunar events and the contact log are unchanged.
 
+Models 371 and 372 [interpolate drag during short trials](../../tracker/20.md#drag-during-short-contact-trials) on large, slow bare hulls. All six KMR v12 recordings retain their model 369 commands. The lunar event ticks, six contact groups and short hop replay matched.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
