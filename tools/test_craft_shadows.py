@@ -17,7 +17,9 @@ def fixture(radius):
     s[20:35] = [0, 10, 0, 0, -1, 0, 1, 0, 0, 0, 0, -1, 64, 64, 100]
     s[39:43] = [.6, .8, 0, radius]
     s[43:52] = s[59:68] = axes
-    s[53] = s[55] = 1
+    # Place the receiver on bright ground at 30° east on Lune.
+    # At zero longitude the mapped surface is dark even in full sun.
+    s[53:56] = [1, -.5, .75 ** .5]
     s[57] = s[72] = -10
     vertices, indices = [], []
 
