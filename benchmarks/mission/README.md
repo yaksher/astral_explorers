@@ -22,7 +22,8 @@ current checkpoint and frame-window definitions, without rendering:
 python3 benchmarks/mission/replay_events.py target/mission/run.log
 ```
 
-Omit `--cpu` outside macOS. Add `--record-only` for timing the five
+Use `--cpu` on [platforms with a thread clock](../../examples/common/thread_clock.rs).
+Add `--record-only` for timing the five
 flights without the multi-worker replay. No window or graphics device
 is needed. Use the same build for exact comparisons. A physics change
 can legitimately change the contact log.
@@ -36,6 +37,40 @@ python3 -B benchmarks/mission/checkpoint_images.py target/debug/astral-explorers
 ```
 
 Use `--case NAME` to select a case. Use the same graphics backend and settings for both captures so the script can compare KFR and PNG bytes.
+
+## Paired solo replays
+
+To compare two physics revisions, build each in a separate checkout
+with `cargo build --frozen --release --no-default-features --example mission_replay`.
+Set `BASE` and `CANDIDATE` to the checkout directories. Run from a revision
+with the same stock catalogue. The two builds may use different flight
+models and event ticks.
+
+```sh
+python3 -B benchmarks/mission/paired_replay.py target/paired.csv \
+    --compare "$BASE/target/release/examples/mission_replay" \
+              "$CANDIDATE/target/release/examples/mission_replay" \
+    --reference "$BASE/benchmarks/mission" "$CANDIDATE/benchmarks/mission"
+python3 -B benchmarks/mission/paired_replay.py target/paired.csv
+python3 -B benchmarks/mission/paired_replay.py benchmarks/lan/solo-replay.csv
+```
+
+The [driver](paired_replay.py) runs each process with `--cpu --record-only`.
+It discards one warmup per build, then shuffles 30 process pairs with
+equal numbers in each order (`--pairs 30 --seed 5870`). Each flight must
+repeat its own warmup recording and physical event log. The optional
+`--reference` also checks all five KMR files and the contact groups against
+each build's checked-in results. Every CSV must have one thread timing per
+recorded tick. Use a fresh output filename.
+
+The report gives median thread nanoseconds per tick and median within-run
+percentiles. The first 12,000 lunar ticks cover the same number of steps
+even when touchdown moves. Each percentage compares a build with its
+paired baseline before taking the median. The 95% interval uses 10,000
+whole-pair resamples, following the [solo replay method](../lan/README.md#shared-solver-cost-in-solo-flight).
+A zero measurement on either side leaves the ratio and interval blank.
+Small cases can have fewer than 10,000 warm ticks. Treat these as controls
+when assessing a performance change.
 
 ## Historical recording updates
 
