@@ -245,6 +245,62 @@ fn trial(players: usize, ms: u64) {
 
 #[test]
 #[ignore = "impaired TCP and UDP loopback flight"]
+fn t10_a_guest_can_resume_after_an_idle_second_at_a_node() {
+    let path = Path {
+        ms: 500,
+        jitter: false,
+    };
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut lab = Lab::new(&craft, 2, path, false);
+    lab.until(|l| l.ready() && l.wall >= 180);
+    let stop = lab.host.session().world().time + 6.;
+    send_host(&mut lab, Command::Map(MapAction::Warp(stop)));
+    lab.until(|l| {
+        l.clients[0]
+            .guest
+            .predicted()
+            .is_some_and(|(s, _)| s.vote.is_some())
+    });
+    let now = lab.now();
+    lab.clients[0].send(
+        Command::WarpStep {
+            up: true,
+            physics: false,
+        },
+        now,
+        lab.wall,
+    );
+    lab.until(|l| {
+        l.clients[0]
+            .guest
+            .current()
+            .is_some_and(|(s, _)| s.run.warp() == Warp::AtNode)
+    });
+    let start = lab.clients[0].displayed.unwrap().tick;
+    for _ in 0..60 {
+        lab.tick(true);
+        let guest = &lab.clients[0].guest;
+        let (s, _) = guest.predicted().unwrap();
+        assert_eq!(s.world().time, stop);
+        assert_eq!(s.tick(), guest.current().unwrap().0.tick());
+    }
+    let now = lab.now();
+    let c = &mut lab.clients[0];
+    assert!(c.displayed.unwrap().tick > start);
+    let target = c.guest.sync.present(now);
+    c.send(Command::ResumeNode, now, lab.wall);
+    lab.until(|l| l.host.session().tick() >= target);
+    assert_eq!(lab.host.session().run.warp(), Warp::AtNode);
+    lab.until(|l| l.host.session().tick() > target);
+    assert_eq!(lab.host.session().run.warp(), Warp::REALTIME);
+    assert!(lab.host.session().world().time > stop);
+    lab.finish();
+    assert_eq!(lab.stats.rejections, 0);
+    assert_eq!(lab.stats.repairs, 0);
+}
+
+#[test]
+#[ignore = "impaired TCP and UDP loopback flight"]
 fn t10_impaired_rendezvous_rejoin_and_split() {
     for players in [2, 3, 4] {
         for ms in [20, 80, 180, 500] {

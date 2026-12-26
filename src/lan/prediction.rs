@@ -433,6 +433,17 @@ impl Prediction {
             // A pending rate decision can change the meaning of every
             // subsequent tick. Wait at its boundary for the host's clock.
             let first = self.inputs.partition_point(|s| s.tick < tick);
+            // A node stop freezes physics. Predict only far enough to
+            // apply queued controls. Idle stamps would jump backward
+            // on resume while the new trajectory is being rebuilt.
+            if tip.run.warp() == Warp::AtNode
+                && self
+                    .inputs
+                    .get(first)
+                    .is_none_or(|s| s.tick >= target || clock_input(&s.order))
+            {
+                break;
+            }
             let last = first + self.inputs[first..].partition_point(|s| s.tick == tick);
             if self.inputs[first..last]
                 .iter()
@@ -956,6 +967,67 @@ mod tests {
         let shown = branch.displayed(&base);
         assert!(shown.vote.is_some() && shown.world().time < target);
         assert_eq!(shown.tick(), base.tick());
+    }
+
+    #[test]
+    fn t10_a_node_stop_predicts_queued_controls_without_filling_idle_ticks() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut base = Session::new(&craft, Site::Orbit).unwrap();
+        base.join(&craft, Site::Orbit).unwrap();
+        let stop = base.world().time + 0.25;
+        for id in 0..2 {
+            let order = Order {
+                seen: base.brief(id).unwrap().seen,
+                sequence: 1,
+                input: Input::Flight(Command::Map(MapAction::Warp(stop))),
+            };
+            assert!(base.submit(id, order));
+        }
+        while base.run.warp() != Warp::AtNode {
+            assert!(base.tick() < 60);
+            base.advance();
+        }
+        let start = base.tick();
+        let target = start + 62;
+        let mut branch = Prediction::default();
+        branch.confirm(start, checkpoint::digest(&base));
+        branch.advance_while(&base, target, |_| true);
+        assert_eq!(branch.displayed(&base).tick(), start);
+        assert!(branch.frames.is_empty());
+
+        let sas = hint(&base, start + 3, 2, Command::Sas);
+        branch.relay(sas.clone());
+        branch.advance_while(&base, target, |_| true);
+        let shown = branch.displayed(&base);
+        assert_eq!(shown.world().time, stop);
+        assert_eq!(shown.tick(), start + 4);
+        assert_eq!(shown.seats[1].sequence, 2);
+        for t in start..start + 4 {
+            if t == sas.tick {
+                assert!(base.submit(1, sas.order.clone()));
+            }
+            base.advance();
+            let image = branch
+                .confirm(base.tick(), checkpoint::digest(&base))
+                .unwrap();
+            assert!(checkpoint::encode(&base).unwrap() == checkpoint::encode(&image).unwrap());
+        }
+
+        let resume = hint(&base, start + 6, 3, Command::ResumeNode);
+        branch.relay(resume.clone());
+        branch.advance_while(&base, target, |_| true);
+        assert_eq!(branch.displayed(&base).tick(), base.tick());
+        for _ in 0..3 {
+            if base.tick() == resume.tick {
+                assert!(base.submit(1, resume.order.clone()));
+            }
+            base.advance();
+            branch.confirm(base.tick(), checkpoint::digest(&base));
+        }
+        branch.advance_while(&base, target, |step| step < 2);
+        let shown = branch.displayed(&base);
+        assert_eq!(shown.tick(), base.tick() + 2);
+        assert!(shown.world().time > stop);
     }
 
     #[test]
