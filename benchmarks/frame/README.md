@@ -350,6 +350,39 @@ the series. Negative values mean faster. This keeps correlated frames together. 
 on representative and stress traces. Offscreen measurements exclude
 physical presentation and the live simulation worker.
 
+### Paired Vulkan replays
+
+Build both executables with Vulkan support. Use `--replay` with one
+or more immutable KFR files, as in the [VIEW matrix](view.md).
+Choose one sample count per output file. Use the same driver and
+device for both builds.
+
+```sh
+python3 -B benchmarks/frame/compare.py target/vk-4.csv.gz \
+    --compare "$BEFORE" "$AFTER" --vulkan-msaa 4 --pairs 30 --frames 360 \
+    --replay target/view/matrix/orbit-2048-1.kfr \
+    --replay target/view/matrix/launch-2048-95.kfr
+python3 -B benchmarks/frame/compare.py target/vk-4.csv.gz
+python3 -B -m unittest discover -s benchmarks/frame
+```
+
+Use `--vulkan-msaa 1` for a single sample. Every process checks
+all frames, including 30 warmups, against its first BGRA readback.
+The driver checks both PNGs, driver name, sample count, frame order,
+timing bounds and verification count. Only measured frames enter
+the CSV, starting at zero. The native limit is 36,000 including warmup.
+
+The [native clocks](../../native/vulkan/host.c) measure elapsed wall
+time. `replay_submit_ms` starts before the callback and runs through
+command buffer submission, including the requested texture download.
+`fence_wait_ms` measures the following wait. `readback_total_ms` spans
+both plus fence release, mapping, comparison and unmapping. PNG encoding
+happens afterward. The report applies the same paired statistics as the
+Metal driver. A zero baseline for submit or total invalidates the series.
+Fence waits can overlap work submitted earlier. GPU timestamps, CPU
+thread time, presentation, simulation and frame production need separate
+measurements.
+
 ## Atmospheric forecasts
 
 To measure flight dynamics without drawing, run the [headless forecast

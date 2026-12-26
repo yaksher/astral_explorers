@@ -7,10 +7,11 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from compare import CPU, TIMES, report
+from compare import CPU, TIMES, VK_TIMES, report
 
 
 FIELDS = ["scene", "pair", "first", "build", "frame", *TIMES, "patches"]
+VK_FIELDS = ["scene", "pair", "first", "build", "frame", *VK_TIMES, "msaa"]
 
 
 def pair_rows(pair=0, first=1, scene="flight", frames=2):
@@ -21,6 +22,12 @@ def pair_rows(pair=0, first=1, scene="flight", frames=2):
         for build in (first, 1 - first)
         for frame in range(frames)
     ]
+
+
+def vk_rows():
+    return [dict(scene="input.kfr", pair=0, first=1, build=build, frame=frame,
+                 replay_submit_ms=1, fence_wait_ms=2, readback_total_ms=4, msaa=4)
+            for build in (1, 0) for frame in range(2)]
 
 
 class ReportTest(unittest.TestCase):
@@ -116,6 +123,27 @@ class ReportTest(unittest.TestCase):
                     if row["build"] == 0 and row["frame"] < 19:
                         row[field] = 0
                 self.reject(pair_rows() + late_scene, f"scene 'map', pair 0: zero baseline {field} p95")
+
+    def test_vulkan_report_and_invalid_archives(self):
+        self.write(vk_rows(), VK_FIELDS)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            report(self.series)
+        self.assertIn("input.kfr (Vulkan 4×)", output.getvalue())
+        self.assertIn("replay_submit_ms 0", output.getvalue())
+        for field, value, message in (
+            ("msaa", 1, "inconsistent Vulkan MSAA"),
+            ("msaa", 2, "invalid or inconsistent Vulkan MSAA"),
+            ("readback_total_ms", 2, "intervals exceed total"),
+            ("fence_wait_ms", "nan", "invalid frame time"),
+        ):
+            with self.subTest(field=field, value=value):
+                rows = vk_rows()
+                rows[2][field] = value
+                self.reject(rows, message, VK_FIELDS)
+        self.reject(vk_rows(), "missing frame columns", VK_FIELDS[:-1] + ["msaa_wrong"])
+        self.reject(vk_rows(), "unexpected Vulkan columns", VK_FIELDS + ["extra"])
+        self.reject(vk_rows(), "unexpected Vulkan columns", VK_FIELDS + CPU)
 
 
 if __name__ == "__main__":
