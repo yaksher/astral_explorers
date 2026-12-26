@@ -398,13 +398,16 @@ impl Flight {
 
     // A single inert part can be identified directly, even on restore.
     fn inert_companion(&self, dt: f64) -> bool {
+        dt <= CONTROL_DT + 1e-9 && self.inert_coast(dt, 0.)
+    }
+
+    fn inert_coast(&self, dt: f64, warp_floor: f64) -> bool {
         dt > 0.
-            && dt <= CONTROL_DT + 1e-9
             && self.display_group().instances.len() == 1
             && !self.display_group().instances[0].part.chute()
             && self.crew.pod.is_none()
             && self.settled_companion()
-            && self.passive_coast(dt)
+            && self.passive_coast_above(dt, warp_floor)
     }
 
     // Require one previous full step on this orbit to clear readings
@@ -424,6 +427,62 @@ impl Flight {
             && self.attitude.water.is_none()
             && self.attitude.wheel_fraction == 0.
             && self.open_releases() == 0
+    }
+
+    fn warp_controls_idle(&self) -> bool {
+        !self.autopilot
+            && self.hold == Hold::Inertial
+            && !self.docking.armed
+            && !self.docked()
+            && self.emitters.is_empty()
+            && self.compression.is_none()
+            && self.release_reason().is_none()
+    }
+
+    /// After the encounter index clears the interval, at most one
+    /// ship may interrupt it. Check each warp floor on its own primary.
+    pub(super) fn coast_fleet(&mut self, target: f64, band: usize) -> bool {
+        let dt = target - self.time;
+        let mut active = None;
+        for (i, ship) in self.companions.iter().enumerate() {
+            if ship.time != self.time {
+                return false;
+            }
+            if !ship.inert_at_warp(dt, band) {
+                // A single companion may need full updates after an
+                // impulse. Let it lead only if the pilot can coast.
+                if active.is_some()
+                    || !self.warp_controls_idle()
+                    || !self.inert_coast(dt, self.body.time_warp_altitudes()[band])
+                    || !ship.warp_controls_idle()
+                    || !ship.clear_of_switches(dt, ship.body.time_warp_altitudes()[band])
+                {
+                    return false;
+                }
+                active = Some(i);
+            }
+        }
+        if let Some(i) = active {
+            let ship = &mut self.companions[i];
+            ship.advance_vehicle(target, Some(band));
+            let end = ship.time;
+            if self.time < end {
+                self.advance_vehicle(end, Some(band));
+                assert_eq!(self.time, end);
+            }
+        } else {
+            self.advance_vehicle(target, Some(band));
+        }
+        // Sample only up to the accepted epoch, including an earlier
+        // pilot stop. A failed conic evaluation leaves the full step.
+        for ship in &mut self.companions {
+            if ship.time < self.time && !ship.sample_inert(self.time) {
+                ship.advance_vehicle(self.time, Some(band));
+                assert_eq!(ship.time, self.time);
+            }
+        }
+        self.finish_pieces();
+        true
     }
 
     // Only consecutive clear sweeps in the same control tick share
@@ -4453,6 +4512,109 @@ mod tests {
         last.displace(Vec3::ZERO);
         let trial = w.motion_snapshot(&formation, &VehicleStep::Free(CONTROL_DT), None, 0);
         assert_eq!(trial.companions.len(), 70);
+    }
+
+    #[test]
+    fn t02_single_part_warps_match_vehicle_steps_on_both_primaries() {
+        for body in [Body::Earth, Body::Moon] {
+            let mut checked = 0;
+            let mut tanks = 0;
+            // Include the scenario-only tanks absent from the editor tiles.
+            for part in (0..=u16::MAX).filter_map(Part::from_code) {
+                let mut craft = Craft::empty();
+                if craft.insert(part, 0).is_err() {
+                    continue;
+                }
+                let Ok(mut ship) = Flight::formation(&craft, Site::Orbit) else {
+                    continue;
+                };
+                ship.set_sas(false);
+                ship.body = body;
+                let center = body.center(ship.time);
+                let r = body.radius() + 1_200_000.;
+                ship.pos = center.r + Vec3::Y * r;
+                ship.vel = center.v + Vec3::Z * (body.mu() / r).sqrt();
+                ship.displace(Vec3::ZERO);
+                ship.advance_vehicle(CONTROL_DT, None);
+                let mut reference = ship.clone();
+                let mut ship = Companion::from(ship);
+                for (band, dt) in [(0, 20. * CONTROL_DT), (5, 64.), (7, 63.75)] {
+                    if !ship.inert_at_warp(dt, band) {
+                        continue;
+                    }
+                    let end = ship.time + dt;
+                    assert!(ship.sample_inert(end));
+                    reference.advance_vehicle(end, Some(band));
+                    assert!(
+                        bincode::serialize(&ship).unwrap()
+                            == bincode::serialize(&reference).unwrap(),
+                        "{body:?} part {} at {end}",
+                        part.spec().code
+                    );
+                    checked += 1;
+                    tanks += usize::from(part == Part::Tank);
+                }
+            }
+            eprintln!("{body:?}: {checked} inert advances");
+            assert_eq!(tanks, 3);
+        }
+    }
+
+    #[test]
+    fn t02_clear_warp_honors_the_first_ships_altitude_stop() {
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let band = TIME_WARP_RATES.len() - 1;
+        let warp = Some(band);
+        let end = 1.;
+        let ship = |altitude| {
+            let mut s = Flight::formation(&tank, Site::Orbit).unwrap();
+            s.set_sas(false);
+            s.pos = Vec3::Y * (EARTH_RADIUS + altitude);
+            s.vel = Vec3::Z * (EARTH_MU / s.pos.len()).sqrt() - Vec3::Y * 10.;
+            s.displace(Vec3::ZERO);
+            assert!(!s.inert_coast(end, 0.));
+            s.advance_vehicle(CONTROL_DT, None);
+            s
+        };
+        let low = Body::Earth.time_warp_altitudes()[band] + 5.;
+        for descending in [None, Some(0), Some(2)] {
+            let mut f = ship(if descending == Some(0) {
+                low
+            } else {
+                1_200_000.
+            });
+            f.companions.push(ship(1_220_000.).into());
+            f.companions.push(
+                ship(if descending == Some(2) {
+                    low
+                } else {
+                    1_240_000.
+                })
+                .into(),
+            );
+            let mut w = Workspace::default();
+            let mut budget = usize::MAX;
+            assert!(matches!(
+                w.index.screen(&f, end, &mut w.stats, &mut budget),
+                intercept::Screen::ClearTo(t) if t == end
+            ));
+            let reference = w.trial(&f, end, warp);
+            let accepted = w.index.advance_clear(&mut f, end, warp, &mut w.stats);
+            assert_eq!(accepted, descending != Some(2));
+            if !accepted {
+                assert!(f.ships().all(|s| s.time == CONTROL_DT));
+                w.forward(&mut f, VehicleStep::Free(end), warp);
+            }
+            if descending.is_some() {
+                assert!((0.49..0.51).contains(&f.time));
+            } else {
+                assert_eq!(f.time, end);
+            }
+            for (s, r) in f.ships().zip(reference.ships()) {
+                assert_eq!(s.time, f.time);
+                assert!(bincode::serialize(s).unwrap() == bincode::serialize(r).unwrap());
+            }
+        }
     }
 
     #[test]

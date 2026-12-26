@@ -113,7 +113,7 @@ impl Companion {
 
     pub(super) fn passive_coast(&self, dt: f64) -> bool {
         if self.coast_copy.is_some() {
-            self.ship.clear_of_switches(dt)
+            self.ship.clear_of_switches(dt, 0.)
         } else {
             self.ship.passive_coast(dt)
         }
@@ -138,7 +138,7 @@ impl Companion {
 
     fn can_sample(&self, dt: f64) -> bool {
         if self.coast_copy.is_some() {
-            dt > 0. && dt <= CONTROL_DT + 1e-9 && self.ship.clear_of_switches(dt)
+            dt > 0. && dt <= CONTROL_DT + 1e-9 && self.ship.clear_of_switches(dt, 0.)
         } else {
             self.ship.inert_companion(dt)
         }
@@ -148,37 +148,34 @@ impl Companion {
         self.ship.sample_coast(end)
     }
 
-    pub(in crate::flight) fn advance_companion(
-        &mut self,
-        end: f64,
-        warp: Option<usize>,
-        sweep: bool,
-        boundary: Option<&mut f64>,
-    ) {
-        let start = self.ship.time;
-        if warp.is_none() && self.can_sample(end - start) && self.ship.sample_coast(end) {
-            if self.coast_copy.is_some() {
-                return;
-            }
-            self.ship.ground.hulls[self.ship.stages.len() - 1].begin_motion();
-        } else {
-            if sweep {
-                let mut stop = end;
-                self.advance_forces(VehicleStep::Sweep(&mut stop), warp, boundary.is_some());
-                // A participant's force change ends this sweep. The outer
-                // loop can then request the rest of the tick for every ship.
-                if let Some(until) = boundary
-                    && stop < end
-                {
-                    *until = stop;
-                }
-            } else {
-                self.advance_vehicle(end, warp);
-            }
-            if warp.is_some() || end <= start || self.time != end || !self.idle_after_step(start) {
-                return;
-            }
+    pub(super) fn inert_at_warp(&self, dt: f64, band: usize) -> bool {
+        // An ordinary inert step does not certify a warp rate. Check
+        // the extra stop conditions even when the hull is unchanged.
+        if !self.warp_controls_idle() {
+            return false;
         }
+        let floor = self.body.time_warp_altitudes()[band];
+        if self.coast_copy.is_some() {
+            dt > 0. && self.ship.clear_of_switches(dt, floor)
+        } else {
+            self.ship.inert_coast(dt, floor)
+        }
+    }
+
+    // Called only after checking the full inert predicate or renewing
+    // its horizon. A more general passive sweep cannot grant an identity.
+    pub(super) fn sample_inert(&mut self, end: f64) -> bool {
+        if !self.ship.sample_coast(end) {
+            return false;
+        }
+        if self.coast_copy.is_none() {
+            self.ship.ground.hulls[self.ship.stages.len() - 1].begin_motion();
+            self.remember_coast();
+        }
+        true
+    }
+
+    fn remember_coast(&mut self) {
         let view = self.ship.collider(0);
         if !view.rest && view.stationary.is_none() && view.thrust == 0. {
             let coast_radius = view.hull.coast_radius(view.props.center);
@@ -190,6 +187,48 @@ impl Companion {
                 }));
             }
         }
+    }
+
+    pub(in crate::flight) fn advance_companion(
+        &mut self,
+        end: f64,
+        warp: Option<usize>,
+        sweep: bool,
+        boundary: Option<&mut f64>,
+    ) {
+        let start = self.ship.time;
+        let dt = end - start;
+        let inert = match warp {
+            None => self.can_sample(dt),
+            // A bystander can keep its unchanged hull through a
+            // speculative sweep. The ships being cast must still report
+            // their first force change to the common endpoint.
+            Some(band) => {
+                boundary.is_none()
+                    && self.inert_at_warp(dt, band)
+                    && self.coast_radius_through(dt).is_some()
+            }
+        };
+        if inert && self.sample_inert(end) {
+            return;
+        }
+        if sweep {
+            let mut stop = end;
+            self.advance_forces(VehicleStep::Sweep(&mut stop), warp, boundary.is_some());
+            // A participant's force change ends this sweep. The outer
+            // loop can then request the rest of the tick for every ship.
+            if let Some(until) = boundary
+                && stop < end
+            {
+                *until = stop;
+            }
+        } else {
+            self.advance_vehicle(end, warp);
+        }
+        if warp.is_some() || end <= start || self.time != end || !self.idle_after_step(start) {
+            return;
+        }
+        self.remember_coast();
     }
 
     pub(super) fn advance_quiet(&mut self, end: f64, sweep: bool) {
@@ -359,6 +398,96 @@ mod tests {
             assert!(bincode::serialize(&view).unwrap() == bincode::serialize(&warm).unwrap());
         }
         assert!(cold.sim.companions.iter().all(|s| s.coast_copy.is_some()));
+    }
+
+    #[test]
+    fn t04_idle_assembly_retains_its_state_at_warp() {
+        let craft = Craft::decode("KSP7 0 AaLaBaDaEaIaFaHa").unwrap();
+        for high in [false, true] {
+            let mut full = Flight::formation(&craft, Site::Orbit).unwrap();
+            full.set_sas(false);
+            full.set_rcs(false);
+            if high {
+                full.pos = Vec3::Y * (EARTH_RADIUS + 1_200_000.);
+                full.vel = Vec3::Z * (EARTH_MU / full.pos.len()).sqrt();
+                full.displace(Vec3::ZERO);
+            }
+            let mut guest = Companion::from(full.clone());
+            for _ in 0..3 {
+                let end = full.time + CONTROL_DT;
+                full.advance_vehicle(end, None);
+                guest.advance_quiet(end, false);
+            }
+            assert!(guest.coast_copy.is_some());
+            for dt in [CONTROL_DT, 1., 20., 60.] {
+                let end = full.time + dt;
+                // A low orbit is too close to the atmosphere for the
+                // longest requests. Retain ordinary vehicle advancement.
+                if !high && dt >= 20. {
+                    assert!(!guest.inert_at_warp(dt, 0));
+                    guest.advance_companion(end, Some(0), false, None);
+                } else {
+                    assert!(guest.inert_at_warp(dt, 0));
+                    assert!(guest.sample_inert(end));
+                }
+                full.advance_vehicle(end, Some(0));
+                assert_eq!(full.time, end);
+                assert!(bincode::serialize(&guest).unwrap() == bincode::serialize(&full).unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn t04_only_a_bystander_keeps_its_inert_hull_during_a_warp_sweep() {
+        let mut f = fleet();
+        let ship = &mut f.companions[0];
+        let mut participant = ship.clone();
+        let identity = ship.coast_copy.clone().unwrap();
+        let end = ship.time + CONTROL_DT;
+        let mut until = end;
+        ship.advance_companion(end, Some(0), true, None);
+        participant.advance_companion(end, Some(0), true, Some(&mut until));
+        assert_eq!(until, end);
+        assert_eq!(ship.time, end);
+        assert!(Shared::ptr_eq(&identity, ship.coast_copy.as_ref().unwrap()));
+        assert!(participant.coast_copy.is_none());
+        assert!(bincode::serialize(&ship).unwrap() == bincode::serialize(&participant).unwrap());
+    }
+
+    #[test]
+    fn t04_inert_warp_renews_clearance_and_publishes_across_reload() {
+        let mut f = fleet();
+        let mut view = f.clone();
+        let identity = view.companions[0].coast_copy.clone().unwrap();
+        let mut cold: Flight = bincode::deserialize(&bincode::serialize(&f).unwrap()).unwrap();
+        for dt in [CONTROL_DT, 20. * CONTROL_DT, 1., CONTROL_DT] {
+            let end = f.time + dt;
+            assert!(f.coast_fleet(end, 0));
+            assert!(cold.coast_fleet(end, 0));
+            publish(&mut view, &f);
+            assert!(bincode::serialize(&view).unwrap() == bincode::serialize(&cold).unwrap());
+            assert!(Shared::ptr_eq(
+                &identity,
+                f.companions[0].coast_copy.as_ref().unwrap()
+            ));
+        }
+        // A previously inert hull cannot grant an unbounded interval,
+        // waive a higher altitude floor or hide a newly applied load.
+        let s = &mut f.companions[0];
+        assert!(!s.inert_at_warp(intercept::HORIZON + 1., 0));
+        assert!(!s.inert_at_warp(CONTROL_DT, TIME_WARP_RATES.len() - 1));
+        s.docking.armed = true;
+        s.advance_quiet(s.time + CONTROL_DT, false);
+        assert!(s.coast_copy.is_some());
+        assert!(!s.inert_at_warp(CONTROL_DT, 0));
+        s.docking.armed = false;
+        assert!(s.inert_at_warp(CONTROL_DT, 0));
+        s.ground.pending[0].torque = Vec3::X * 1e-12;
+        assert!(s.coast_copy.is_none());
+        assert!(!s.inert_at_warp(CONTROL_DT, 0));
+        s.attitude.momentum = Vec3::Z;
+        assert!(!s.quiet_in_vacuum());
+        publish(&mut view, &f);
     }
 
     #[test]

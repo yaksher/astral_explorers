@@ -371,6 +371,17 @@ pub(super) enum Screen {
 }
 
 impl Flight {
+    // The clearance key already contains the geometry. A search rebuild
+    // needs only the live position and velocity at the start of the arc.
+    fn track_state(&self, id: usize) -> State {
+        if let Some(s) = self.ship(id) {
+            State { r: s.pos, v: s.vel }
+        } else {
+            let p = self.piece(id);
+            State { r: p.pos, v: p.vel }
+        }
+    }
+
     // A recent pair can keep the rotation-safe spheres overlapping
     // for many ticks after the actual surfaces have separated. If a
     // ship is turning or vibrating, Gap::reach cannot certify a plane.
@@ -447,12 +458,16 @@ impl Index {
     ) -> bool {
         debug_assert!(f.time >= self.from && target <= self.through);
         // The index excludes ground, atmosphere and third-body contact.
-        // If only the pilot can interrupt, its actual endpoint is already
-        // the common clock. No full-fleet rollback copy is needed.
+        // When at most one ship can interrupt, its actual endpoint
+        // sets the common clock without a full-fleet rollback copy.
         if !f.companions.is_empty() {
-            if warp.is_some()
-                || target - f.time > CONTROL_DT + 1e-9
-                || !f.debris.is_empty()
+            if !f.debris.is_empty() {
+                return false;
+            }
+            if let Some(band) = warp {
+                return f.coast_fleet(target, band);
+            }
+            if target - f.time > CONTROL_DT + 1e-9
                 || !f.companions.iter().all(|s| s.quiet_in_vacuum())
             {
                 return false;
@@ -517,7 +532,6 @@ impl Index {
         {
             return Screen::Local;
         }
-        let mut dt = HORIZON;
         self.keys.clear();
         for id in 0..f.body_count() {
             if id > 0
@@ -529,7 +543,6 @@ impl Index {
                 if arc.in_air() {
                     return Screen::Local;
                 }
-                dt = dt.min(arc.horizon(radius, 0.));
                 self.keys.push(Key {
                     body: ship.body,
                     path: Path::Conic(coast),
@@ -547,10 +560,6 @@ impl Index {
             let Some(key) = Key::new(&view, start) else {
                 return Screen::Local;
             };
-            if let Path::Conic(_) = key.path {
-                let arc = Arc::new(view.body, start, view.pos, view.vel, view.coast);
-                dt = dt.min(arc.horizon(key.radius, 0.));
-            }
             self.keys.push(key);
         }
         if start >= self.from && start < self.through {
@@ -560,6 +569,17 @@ impl Index {
             }
             stats.invalidations += 1;
             self.through = start;
+        }
+        // The certified endpoint already includes each patch and air
+        // boundary. Only a rebuild needs another horizon from this
+        // epoch. Reuse the live states without rebuilding their hulls.
+        let mut dt = HORIZON;
+        for (id, key) in self.keys.iter().enumerate() {
+            if let Path::Conic(coast) = key.path {
+                let state = f.track_state(id);
+                let arc = Arc::new(key.body, start, state.r, state.v, Some(coast));
+                dt = dt.min(arc.horizon(key.radius, 0.));
+            }
         }
         if dt <= CONTROL_DT {
             return Screen::Local;
@@ -593,12 +613,12 @@ impl Index {
         let mut floor = Some(f64::INFINITY);
         let sag = dt * dt * 0.125;
         for (id, &key) in self.keys.iter().enumerate() {
-            let v = f.collider(id);
-            let a = v.pos;
+            let state = f.track_state(id);
+            let a = state.r;
             let Some(b) = key.at(end) else {
                 return Screen::Local;
             };
-            let (accel, lower) = key.bounds(State { r: a, v: v.vel }, start, dt);
+            let (accel, lower) = key.bounds(state, start, dt);
             floor = if key.body == f.body {
                 floor.zip(lower).map(|(x, y)| x.min(y))
             } else {

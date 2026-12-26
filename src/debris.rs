@@ -1563,7 +1563,7 @@ impl Flight {
         None
     }
 
-    fn finish_pieces(&mut self) {
+    pub(super) fn finish_pieces(&mut self) {
         self.sync_docks();
         // Pieces first exist at this accepted endpoint. Never fly a newly
         // shed component over an interval it spent on the parent ship.
