@@ -1,4 +1,4 @@
-//! Map lighting for the largest resolved globe. All positions here come
+//! Map lighting for the selected terrain surface. All positions here come
 //! from the displayed ephemeris, including any interpolated camera pose.
 use super::{BODIES, Body, Vec3};
 
@@ -91,7 +91,7 @@ mod tests {
         let offset = Earth.radius() + Moon.radius() + 1_000_000.;
         let moon = Vec3::new(offset, Moon.orbit_radius(), 0.);
         eyes[Moon as usize] = eyes[Earth as usize] - moon;
-        Sky::new(&eyes, &view).submit_map(&mut scene);
+        Sky::new(&eyes, &view, None).submit_map(&mut scene);
         assert_eq!(scene[46], f32::from(terrain_key(Earth)));
         assert_eq!(scene[59], (Sun.radius() / Earth.radius()) as f32);
         assert_eq!(scene[60], (offset / Earth.radius()) as f32);
@@ -103,7 +103,7 @@ mod tests {
             Vec3::Y * (Earth.orbit_radius() * 2.),
         ] {
             eyes[Moon as usize] = eyes[Earth as usize] - delta;
-            Sky::new(&eyes, &view).submit_map(&mut scene);
+            Sky::new(&eyes, &view, None).submit_map(&mut scene);
             assert_eq!(scene[56..68], [0.; 12]);
         }
     }

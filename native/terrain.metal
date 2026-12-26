@@ -448,8 +448,8 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     float3 fixed=readAxis(s,84)+offset;
     float aa=max(.0001f,max(length(dfdx(delta)),length(dfdy(delta))));
     float2 width=max(.0001f,fwidth(offset.xz));
-    // The host binds the material of the largest mapped globe or the
-    // local flight world. Other bodies keep their vertex palettes.
+    // The host binds the material of the chart's selected surface or
+    // the local flight world. Other bodies keep their vertex palettes.
     bool resolved=primary || (map && int(s[46])==in.key);
     bool mapped=resolved && albedo.get_width()>1 && (!home || aa>250.f);
     // Body slots from src/platform/terrain_maps.rs distinguish worlds

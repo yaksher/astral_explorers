@@ -406,13 +406,14 @@ fn ring_tilt(body: Body) -> Option<f64> {
 }
 
 impl Sky {
-    fn new(eyes: &[Vec3; BODIES], view: &View) -> Self {
+    fn new(eyes: &[Vec3; BODIES], view: &View, focus: Option<Body>) -> Self {
         let [right, up, forward] = view.axes;
         let camera = |v: Vec3| Vec3::new(v.dot(right), v.dot(up), v.dot(forward));
         let mut body = Body::Earth;
         let mut largest = 0.;
         let mut surface = Body::Earth;
         let mut disc = 0.;
+        let mut focused = false;
         let mut rings = None;
         let mut ring_size = 1. / view.focal;
         for candidate in Body::ALL {
@@ -430,9 +431,20 @@ impl Sky {
             if !view.in_frustum(delta, r + candidate.terrain_bounds().1) {
                 continue;
             }
-            if view.map && candidate.radius() / distance > disc {
-                disc = candidate.radius() / distance;
-                surface = candidate;
+            if view.map && !focused {
+                // A parent planet at the edge can loom larger than the
+                // selected moon. Prefer the target once its projected
+                // radius spans a patch and it covers the chart pivot.
+                let radius = candidate.radius();
+                let apparent = radius / distance;
+                focused = focus == Some(candidate)
+                    && apparent * view.focal >= N as f64
+                    && delta.dot(forward) > 0.
+                    && delta.cross(forward).len() <= radius;
+                if focused || apparent > disc {
+                    disc = apparent;
+                    surface = candidate;
+                }
             }
             let size = r / distance;
             if candidate.atmosphere() > 0. && size > largest && view.in_frustum(delta, r) {
@@ -492,7 +504,7 @@ impl Sky {
         ]);
         s[28] = (self.body.angular_speed() * self.time).rem_euclid(std::f64::consts::TAU) as f32;
         s[29] = self.body.atmosphere() as f32;
-        // Only the largest resolved globe needs sub-grid detail.
+        // The selected surface shares one orientation with its shadow receiver.
         let (surface, center) = self.surface;
         let (a, b) = (surface.angular_speed() * self.time).sin_cos();
         s[43..51].copy_from_slice(&[
@@ -682,7 +694,19 @@ impl Landscape {
     /// and the physical terrain snapshot. A frame can repeat while paused
     /// or when several draws consume one physics publication.
     pub fn draw_system(&mut self, terrain: &Terrain, eyes: [Vec3; BODIES], view: &View) -> Sky {
-        let sky = Sky::new(&eyes, view);
+        self.draw_focused_system(terrain, eyes, view, None)
+    }
+
+    pub(crate) fn draw_focused_system(
+        &mut self,
+        terrain: &Terrain,
+        eyes: [Vec3; BODIES],
+        view: &View,
+        focus: Option<Body>,
+    ) -> Sky {
+        // Focus changes the material and eclipse uniforms only. Geometry
+        // remains reusable with the same camera and terrain snapshot.
+        let sky = Sky::new(&eyes, view, focus);
         let key = (eyes, *view);
         if self.complete == Some(key)
             && self.terrain.same_snapshot(terrain)
@@ -1452,6 +1476,40 @@ mod tests {
     }
 
     #[test]
+    fn inspecting_phobos_keeps_its_texture_with_mars_on_the_edge() {
+        let mut view = view();
+        view.map = true;
+        let terrain = Terrain::default();
+        let mut mesh = Landscape::default();
+        let mut eyes = [Vec3::X * 1e14; BODIES];
+        let moon = Body::Phobos;
+        eyes[moon as usize] = Vec3::Y * (4.5 * moon.radius());
+        eyes[Body::Mars as usize] = Vec3::new(-2., 3., 0.) * Body::Mars.radius();
+        let mut before = [0.; 92];
+        mesh.begin();
+        mesh.draw_system(&terrain, eyes, &view)
+            .submit_map(&mut before);
+        assert_eq!(before[46], f32::from(terrain_key(Body::Mars)));
+        let revision = mesh.output_revision();
+        let mut scene = [0.; 92];
+        mesh.begin();
+        mesh.draw_focused_system(&terrain, eyes, &view, Some(moon))
+            .submit_map(&mut scene);
+        assert_eq!(mesh.output_revision(), revision);
+        assert_eq!(scene[46], f32::from(terrain_key(moon)));
+        assert_eq!(scene[49], moon.radius() as f32);
+        assert_eq!(scene[56..68], eclipse::shadows(moon, &eyes));
+        assert_eq!(scene[35..43], before[35..43]);
+
+        // During a camera cut and at system scale keep the larger disc.
+        for position in [Vec3::new(2., 4.5, 0.), Vec3::Y * 1000., Vec3::Y * -5.] {
+            eyes[moon as usize] = position * moon.radius();
+            let sky = Sky::new(&eyes, &view, Some(moon));
+            assert_eq!(sky.surface.0, Body::Mars);
+        }
+    }
+
+    #[test]
     fn system_views_select_visible_terrain_palettes_and_atmospheres() {
         let terrain = Terrain::default();
         let mut view = view();
@@ -1511,13 +1569,13 @@ mod tests {
         let mut eyes = [Vec3::Z * 1e14; BODIES];
         eyes[Body::Saturn as usize] = Vec3::new(5., 4., 0.) * Body::Saturn.radius();
         let mut scene = [0.; 92];
-        Sky::new(&eyes, &view).submit_flight(&mut scene, |v| v);
+        Sky::new(&eyes, &view, None).submit_flight(&mut scene, |v| v);
         assert!(scene[87] < 0.);
         view.axes[2] = Vec3::Y;
-        Sky::new(&eyes, &view).submit_map(&mut scene);
+        Sky::new(&eyes, &view, None).submit_map(&mut scene);
         assert_eq!(scene[87..92], [0.; 5]);
         scene[87] = 92.;
-        Sky::new(&eyes, &view).submit_flight(&mut scene, |v| v);
+        Sky::new(&eyes, &view, None).submit_flight(&mut scene, |v| v);
         assert_eq!(scene[87], 92.);
     }
 
