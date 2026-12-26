@@ -92,6 +92,17 @@ def alternate_rows():
            "https://astrogeology.usgs.gov/search/map/enceladus_cassini_iss_global_point_cloud",
            "CSV", "https://planetarymaps.usgs.gov/mosaic/Enceladus/"
            "enceladus_cassini_iss_shapemodel_bland_2019/enceladus_2019pm_point_cloud.csv")
+    # Despite the filenames, each sample has the 251,500 m mean radius removed.
+    page = surveys.ASTRO + "enceladus_cassini_iss_gridded_radius_2_2km"
+    ckan = "https://astrogeology.usgs.gov/ckan/dataset/435746d3-8c87-4717-a25e-01efeef81765/resource/"
+    for region, location in (
+        ("global", surveys.USGS + "Enceladus/enceladus_cassini_iss_shapemodel_bland_2019/"
+         "enceladus_2019pm_radius.tif"),
+        ("north", ckan + "e28d5d61-327b-46c7-b7aa-6d57c937b842/download/enceladus_2019pm_nps_radius.tif"),
+        ("south", ckan + "6166f2a8-6796-4d59-bcbd-2cccba528653/download/enceladus_2019pm_sps_radius.tif"),
+    ):
+        yield ("Enceladus", "satellite", "elevation", "Bland Cassini ISS 2.2 km " + region,
+               page, "TIF", location)
     yield ("Europa", "satellite", "elevation", "Matteoni Ménec Fossae shape from shading",
            "https://doi.org/10.35003/8CU23S", "TIF", MENEC)
     # The published band contains negative samples, so it cannot be used
@@ -237,6 +248,7 @@ def collect(read, include_damit):
     yield from spacecraft.phobos(read)
     yield from cassini_rows(read)
     yield from surveys.planetary(read)
+    yield from surveys.mercury_poles()
     yield from surveys.landing_strips()
     yield from surveys.mosaics()
     yield from surveys.etopo(read)

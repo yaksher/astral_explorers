@@ -167,14 +167,26 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Incomplete Phobos"):
             list(spacecraft.phobos(lambda *_: listing(["img", "lbl"])))
 
+    def test_mercury_poles_separate_shadow_estimates_and_exclude_masks(self):
+        rows = list(surveys.mercury_poles())
+        self.assertEqual(len({r[-1] for r in rows}), 6)
+        self.assertCountEqual([r[5] for r in rows], ["TIF"] * 4 + ["CUB", "ZIP"])
+        self.assertEqual({r[:3] for r in rows}, {("Mercury", "planet", "elevation")})
+        south = {r[3].split()[-1]: r[-1].split("/")[-1] for r in rows if "75S" in r[3]}
+        self.assertEqual(south, {"interpolated": "HDEM_75S250M_ref2439p4km.tif",
+                                 "filled": "HDEM_75S250M_ref2439p4km_filled.tif"})
+        self.assertTrue(all("mask" not in r[-1] and "HDEC" not in r[-1] for r in rows))
+
     def test_alternate_surveys_keep_distinct_scales_and_data_types(self):
         rows = list(catalog.alternate_rows())
-        self.assertEqual(len({row[-1] for row in rows}), 16)
+        self.assertEqual(len({row[-1] for row in rows}), 19)
         titan = [r for r in rows if r[-1].startswith(catalog.ECOMMONS)]
         self.assertEqual(len(titan), 5)
         self.assertEqual(sum("32PPD" in r[3] for r in titan), 3)
         self.assertTrue(all(r[5] == "CUB" and r[-1].endswith("/content") for r in titan))
         self.assertEqual({r[0] for r in rows if r[2] == "radius"}, {"162173 Ryugu", "Enceladus"})
+        self.assertCountEqual([(r[2], r[5]) for r in rows if r[0] == "Enceladus"],
+                              [("radius", "CSV")] + [("elevation", "TIF")] * 3)
         self.assertEqual([r[2] for r in rows if r[0] == "Ganymede"], ["synthetic relief"])
         self.assertEqual(sum(r[5] == "OBJ" for r in rows), 3)
 
@@ -188,6 +200,7 @@ class CatalogTests(unittest.TestCase):
         published = {tuple(r[field] for field in catalog.FIELDS) for r in rows}
         self.assertTrue(set(catalog.primary_rows()) <= published)
         self.assertTrue(set(catalog.alternate_rows()) <= published)
+        self.assertTrue(set(surveys.mercury_poles()) <= published)
         self.assertEqual({r["product"] for r in rows},
                          {"shape", "derived shape", "radius", "elevation", "synthetic relief"})
         for row in rows:
