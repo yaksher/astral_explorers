@@ -12,10 +12,8 @@ use designs::Title;
 mod floating;
 mod gizmo;
 mod legs;
-mod network;
-mod orbits;
-pub(crate) use network::Connection;
 mod loads;
+mod orbits;
 use gizmo::Tool;
 #[cfg(test)]
 mod performance;
@@ -111,7 +109,6 @@ impl Grip {
 pub enum Destination {
     Center,
     Flight(Departure),
-    Network(Connection),
 }
 
 pub enum Departure {
@@ -140,7 +137,6 @@ pub struct Editor {
     wind: Option<Box<wind::Preview>>,
     legs: Option<Box<legs::Preview>>,
     rendezvous: rendezvous::Setup,
-    network: network::Setup,
     orbit_selection: Option<usize>,
     selected: Option<usize>,
     grip: Option<Grip>,
@@ -209,7 +205,6 @@ impl Editor {
             wind: None,
             legs: None,
             rendezvous: rendezvous::Setup::default(),
-            network: network::Setup::default(),
             orbit_selection: None,
             selected: None,
             grip: None,
@@ -891,16 +886,6 @@ impl Editor {
             },
         );
         let center = key(g, rect(63., 32., 91., 25.), "Space Center", false);
-        key(
-            g,
-            network::button(),
-            if self.connected {
-                "LAN  Live"
-            } else {
-                "LAN    /"
-            },
-            self.connected,
-        );
         let launch = rect(g.w - 173., 3., 159., 34.);
         let files = launch.x - 194.;
         let idle = !self.part_window.is_some_and(config::Window::dragging)
@@ -1248,7 +1233,6 @@ impl Editor {
             && self.wind.is_none()
             && self.legs.is_none()
             && !self.rendezvous.open()
-            && !self.network.open
             && self.orbit_selection.is_none()
     }
 
@@ -1305,9 +1289,6 @@ impl Editor {
         if self.rendezvous.open() {
             return self.draw_rendezvous(g, time);
         }
-        if self.network.open {
-            return self.draw_network(g, time);
-        }
         if let Some(selected) = self.orbit_selection {
             return self.draw_orbits(g, time, selected);
         }
@@ -1320,17 +1301,6 @@ impl Editor {
             self.find_parts();
             self.draw_dialog(g, time, None);
             return None;
-        }
-        if ready && self.part_window.is_none() && (g.hit(b'/') || g.clicked(network::button())) {
-            if self.connected {
-                return Some(Destination::Center);
-            }
-            if let Err(reason) = self.report.stages() {
-                self.notify(reason);
-                return None;
-            }
-            self.network.show();
-            return self.draw_network(g, time);
         }
         if ready
             && self.part_window.is_none()

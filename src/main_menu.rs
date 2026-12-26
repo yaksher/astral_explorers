@@ -3,6 +3,8 @@
 use super::{Game, Screen, draw::*, editor, graphics, mission::World, platform, spatial};
 use astral_explorers::{craft::Craft, flight::Flight};
 
+mod multiplayer;
+pub(crate) use multiplayer::Connection;
 mod scenarios;
 use scenarios::Scenario;
 
@@ -18,6 +20,7 @@ pub(crate) struct Menu {
     notice: Option<&'static str>,
     pending: Option<World>,
     scene: Option<Box<Flight>>,
+    lobby: Option<Box<multiplayer::Lobby>>,
 }
 
 #[derive(Default)]
@@ -26,6 +29,8 @@ enum Page {
     Main,
     New(editor::TextField<()>, Vec<String>),
     Load(Vec<String>, editor::Scroll),
+    Multiplayer,
+    Disconnect,
     Scenarios,
     Prepare(Scenario, Box<editor::Editor>),
     Settings,
@@ -36,6 +41,8 @@ enum Choice {
     Resume,
     New,
     Load,
+    Multiplayer,
+    Disconnect,
     Scenarios,
     Settings,
 }
@@ -76,11 +83,11 @@ impl Menu {
     fn root(&mut self, g: &mut Canvas, x: f32, current: &str, online: bool) -> Option<Choice> {
         use Choice::*;
         let choices: &[Choice] = if online {
-            &[Resume, Settings]
+            &[Resume, Settings, Disconnect]
         } else if self.solo {
-            &[Resume, New, Load, Scenarios, Settings]
+            &[Resume, New, Load, Multiplayer, Scenarios, Settings]
         } else {
-            &[New, Load, Scenarios, Settings]
+            &[New, Load, Multiplayer, Scenarios, Settings]
         };
         let y = (g.h - 186. - 72. * choices.len() as f32) * 0.49;
         title(g, x, y);
@@ -102,6 +109,8 @@ impl Menu {
                 Resume => ("Resume", current),
                 New => ("New World", "Start a space program"),
                 Load => ("Load World", "Open a saved fleet"),
+                Multiplayer => ("Multiplayer", "Join or host a LAN game"),
+                Disconnect => ("Disconnect", "Leave the current session"),
                 Scenarios => ("Scenarios", "Practice flights, docking and rover driving"),
                 Settings => ("Settings", "Graphics and interface"),
             };
@@ -177,6 +186,23 @@ fn icon(g: &mut Canvas, item: Choice, x: f32, y: f32, c: Color) {
             ] {
                 g.line((x + a.0, y + a.1), (x + b.0, y + b.1), 2., c);
             }
+        }
+        Choice::Multiplayer => {
+            for (dx, dy) in [(-5., 0.), (7., -2.)] {
+                g.ring(x + dx, y - 5. + dy, 4., 1.9, c);
+                g.arc(
+                    (x + dx, y + 10. + dy),
+                    7.,
+                    std::f32::consts::PI,
+                    std::f32::consts::TAU,
+                    2.,
+                    c,
+                );
+            }
+        }
+        Choice::Disconnect => {
+            g.line((x - 10., y - 10.), (x + 10., y + 10.), 2., c);
+            g.line((x - 10., y + 10.), (x + 10., y - 10.), 2., c);
         }
         Choice::Scenarios => {
             g.line((x - 8., y + 12.), (x - 8., y - 12.), 2., c);
@@ -255,6 +281,10 @@ impl Game {
     }
 
     pub(super) fn draw_main_menu(&mut self, g: &mut Canvas) {
+        if matches!(self.menu.page, Page::Multiplayer) {
+            self.draw_multiplayer(g);
+            return;
+        }
         if matches!(self.menu.page, Page::Prepare(..)) {
             self.draw_preparation(g);
             return;
@@ -284,12 +314,15 @@ impl Game {
                 Some(Choice::Resume) => self.home(),
                 Some(Choice::New) => self.world_page(true),
                 Some(Choice::Load) => self.world_page(false),
+                Some(Choice::Multiplayer) => self.menu.multiplayer(),
+                Some(Choice::Disconnect) => self.menu.show(Page::Disconnect),
                 Some(Choice::Scenarios) => self.scenarios(),
                 Some(Choice::Settings) => self.menu.settings(),
                 None => {}
             },
             Page::Scenarios => self.draw_scenarios(g, x),
-            Page::Prepare(..) => unreachable!(),
+            Page::Disconnect => self.confirm_disconnect(g, x),
+            Page::Multiplayer | Page::Prepare(..) => unreachable!(),
             Page::New(field, names) => {
                 let y = g.h * 0.5 - 171.;
                 heading(g, x, y, "New World");

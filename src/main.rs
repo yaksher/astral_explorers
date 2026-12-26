@@ -220,7 +220,7 @@ impl Game {
                 Action::Stay => {}
                 Action::Revert => self.screen = Screen::Bay,
                 Action::Scenarios => self.scenarios(),
-                Action::LeaveNetwork => self.home(),
+                Action::LeaveNetwork => self.disconnect(),
                 Action::Return => self.return_to_center(),
                 Action::ResetWorld => {
                     self.world.save(None);
@@ -245,10 +245,6 @@ impl Game {
             match self.editor.draw(&mut c, self.elapsed) {
                 Some(Destination::Center) => self.home(),
                 Some(Destination::Flight(from)) => self.start_flight(from),
-                Some(Destination::Network(connection)) => {
-                    let result = Mission::network(&self.editor, connection);
-                    self.enter_flight(result);
-                }
                 None => {}
             }
             if c.f.scene[2] == 1. {
@@ -407,6 +403,7 @@ fn main() -> Result<(), &'static str> {
                 "" | "bay"
                     | "main-menu"
                     | "scenarios"
+                    | "multiplayer"
                     | "settings"
                     | "hangar"
                     | "center"
@@ -442,7 +439,7 @@ fn main() -> Result<(), &'static str> {
                     | "program"
             ) {
                 return Err(concat!(
-                    "Unknown view. Use main-menu, scenarios, settings, center, center-menu, center-fleet, tracking, bay, hangar, pad, runway, ",
+                    "Unknown view. Use main-menu, multiplayer, scenarios, settings, center, center-menu, center-fleet, tracking, bay, hangar, pad, runway, ",
                     "boarding, eva, flight, chute, entry, transonic, splash, range, arm, meteors, ",
                     "asteroids, crash, crumple, broadside, tear, nose, scrape, orbit, jets, ",
                     "rendezvous, slide, program, track, map, recording, timeline or saved-flight",
@@ -689,7 +686,10 @@ fn main() -> Result<(), &'static str> {
                 }
             }
             let replay = matches!(mode.as_str(), "recording" | "saved-flight");
-            if mode == "scenarios" {
+            if mode == "multiplayer" {
+                game.main_menu();
+                game.menu.multiplayer();
+            } else if mode == "scenarios" {
                 game.scenarios();
                 if let Some(flag) = args.next() {
                     game.menu.capture_scenario(&flag)?;
@@ -1189,7 +1189,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [main-menu|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--dock|--station]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--dock|--station]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

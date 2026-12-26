@@ -45,6 +45,118 @@ fn click(game: &mut Game, label: &str) {
 }
 
 #[test]
+fn t10_multiplayer_opens_on_join_and_can_borrow_a_craft_without_a_world() {
+    for scale in [UiScale::MIN, UiScale::MAX] {
+        let mut game = Game {
+            ui_scale: scale,
+            ..Game::default()
+        };
+        let bench = game.editor.craft.clone();
+        game.main_menu();
+        click(&mut game, "Multiplayer");
+        let form = render(&mut game, test_input());
+        assert!(has(&form, "HOST IPv4 ADDRESS") && has(&form, "Mercury RCS"));
+        click(&mut game, "JOIN    ENTER");
+        let form = render(&mut game, test_input());
+        assert!(has(&form, "Enter a complete IPv4 address"));
+        click(&mut game, "HOST    H");
+        click(&mut game, "AUTO");
+        click(&mut game, "JOIN    J");
+        click(&mut game, "ORBIT    I");
+        click(&mut game, "Load craft");
+        click(&mut game, "Use workbench");
+        let form = render(&mut game, test_input());
+        assert!(has(&form, game.editor.design_name()) && has(&form, "JOIN    ENTER"));
+        click(&mut game, "BACK    ESC");
+        assert!(!has(&render(&mut game, test_input()), "Resume"));
+        click(&mut game, "Multiplayer");
+        press(&mut game, 27);
+        assert!(matches!(game.menu.page, Page::Main));
+        assert_eq!(game.editor.craft, bench);
+        assert!(game.lan.is_none() && !game.world.persistent);
+    }
+}
+
+#[test]
+#[ignore = "opens a loopback TCP socket on the game port"]
+fn t10_menu_host_join_park_leave_and_rejoin_the_same_ship() {
+    use std::time::{Duration, Instant};
+    fn wait(game: &mut Game, ready: impl Fn(&Game) -> bool) {
+        let start = Instant::now();
+        loop {
+            let frame = render(game, test_input());
+            if ready(game) {
+                return;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "Last screen {:?}",
+                frame.texts[..frame.active_labels]
+                    .iter()
+                    .map(|t| &t.text)
+                    .collect::<Vec<_>>()
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    fn pilots(mask: u8) -> impl Fn(&Game) -> bool {
+        move |game| matches!(&game.screen, Screen::Flight(m) if m.brief().is_some_and(|b| b.active == mask))
+    }
+    let mut host = Game::default();
+    let mut guest = Game::default();
+    for (game, hosting) in [(&mut host, true), (&mut guest, false)] {
+        game.main_menu();
+        click(game, "Multiplayer");
+        if hosting {
+            click(game, "HOST    H");
+        }
+        click(game, "ORBIT    I");
+        let mut address = test_input();
+        address.address_edits[..10].copy_from_slice(b"\x01127.0.0.1");
+        render(game, address);
+        click(
+            game,
+            if hosting {
+                "HOST    ENTER"
+            } else {
+                "JOIN    ENTER"
+            },
+        );
+        wait(game, pilots(if hosting { 1 } else { 3 }));
+    }
+    wait(&mut host, pilots(3));
+    let first = guest.mission().brief().unwrap();
+    press(&mut guest, 27);
+    click(&mut guest, "RETURN TO SPACE CENTER");
+    wait(&mut guest, |game| {
+        game.lan.as_ref().is_some_and(|m| !m.lan_pending())
+    });
+    assert!(has(&press(&mut guest, 27), "PAUSE MENU"));
+    click(&mut guest, "MAIN MENU");
+    let online = render(&mut guest, test_input());
+    assert!(has(&online, "Resume") && !has(&online, "New World"));
+    click(&mut guest, "Disconnect");
+    click(&mut guest, "Leave Session");
+    wait(&mut host, pilots(1));
+    assert!(!has(&render(&mut guest, test_input()), "Resume"));
+    click(&mut guest, "Multiplayer");
+    click(&mut guest, "JOIN    ENTER");
+    wait(&mut guest, pilots(3));
+    let rejoined = guest.mission().brief().unwrap();
+    assert_eq!((rejoined.pilot, rejoined.ship), (first.pilot, first.ship));
+    assert_eq!(guest.mission().lan_ships().len(), 2);
+    for (game, label) in [
+        (&mut guest, "LEAVE FLIGHT"),
+        (&mut host, "END HOSTED FLIGHT"),
+    ] {
+        press(game, 27);
+        click(game, label);
+        assert!(matches!(game.screen, Screen::Menu));
+        assert!(game.lan.is_none() && !game.editor.connected && !game.world.persistent);
+    }
+}
+
+#[test]
 fn scenarios_run_from_the_title_screen_and_return_to_the_list_without_a_world() {
     for scale in [UiScale::MIN, UiScale::MAX] {
         let mut game = Game {
