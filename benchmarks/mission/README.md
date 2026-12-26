@@ -625,6 +625,8 @@ Models 349 and 350 use [SLDEM2015 and Kaguya at the lunar landing site](../../co
 
 Models 351 and 352 adapt [pressure and rebound timing](../../tracker/20.md#60-hz-fleet-recovery) for large assemblies. The five mission recordings and the short hop change only in model ID and checksum. All six contact groups and six lunar event ticks match model 349.
 
+Models 353 and 354 split [vibration energy on gentle contact](../../tracker/20.md#gentle-contact-on-large-frames) equally when either frame has at least 32 members. All six recordings changed only in the model ID and checksum. The six contact groups and six lunar event ticks match model 351.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
