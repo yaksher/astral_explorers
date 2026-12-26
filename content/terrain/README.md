@@ -1,6 +1,6 @@
 # Planetary terrain data
 
-The game uses compact elevation pyramids built offline. [Inner planets and the Moon](inner.md) gives the source products, alternate surveys, credits and rebake commands. Keep the source credits with any distributed derivatives.
+The game uses compact elevation pyramids built offline. [Inner planets and the Moon](inner.md) gives the source products, alternate surveys, credits and rebake commands. [Asteroids, the Martian moons, Pluto and Charon](shapes.md) covers conversion of stereo grids and shape meshes. Keep the source credits with any distributed derivatives.
 
 [Estimating height from images](photos.md) describes stereo reconstruction, calibrated photometric stereo and the single-mosaic approximation.
 
