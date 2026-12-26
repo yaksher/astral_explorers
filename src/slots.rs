@@ -31,7 +31,7 @@ impl Slots {
         s.insert(slot);
         s
     }
-    fn word(&self, i: usize) -> u64 {
+    pub(crate) fn word(&self, i: usize) -> u64 {
         if i == 0 {
             self.first
         } else {
