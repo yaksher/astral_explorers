@@ -666,6 +666,85 @@ fn t10_a_late_join_receives_the_uncommitted_controls_after_its_checkpoint() {
 
 #[test]
 #[ignore = "requires loopback sockets"]
+fn t10_a_four_second_downlink_gap_replays_live_controls_without_a_repair() {
+    let mut lab = Lab::new(
+        &Craft::decode("KSP7 0 AaBaDa").unwrap(),
+        4,
+        Path {
+            ms: 80,
+            jitter: true,
+        },
+        true,
+    );
+    lab.until(Lab::ready);
+    let id = lab.clients[0].guest.pilot.unwrap();
+    let ship = lab.host.session().seats[id].ship;
+    let now = lab.now();
+    lab.clients[0].send(Command::Throttle(0.5), now, lab.wall);
+    lab.until(|l| {
+        l.clients[0]
+            .guest
+            .current()
+            .is_some_and(|(s, _)| s.seats[id].sequence == 1)
+    });
+    let cursor = lab.host.writer.cursor;
+    let start = lab.wall;
+    lab.clients[0]
+        .relay
+        .hold_control_downlink_until(start + 241);
+    for frame in 0..240 {
+        let now = lab.now();
+        // The other pilots keep flying. Their direct hints can still
+        // arrive out of order while the reliable control stream is held.
+        for (i, client) in lab.clients[1..].iter_mut().enumerate() {
+            client.send(
+                Command::Sticks(Sticks {
+                    analog: [((frame + i) % 95) as i8 - 47, 0],
+                    ..Sticks::default()
+                }),
+                now,
+                lab.wall,
+            );
+        }
+        if frame == 180 {
+            // The displayed stamp is too old to stage or increase thrust.
+            // The same pilot can still cut the engine over the live uplink.
+            for cmd in [Command::Stage, Command::Throttle(1.), Command::Throttle(0.)] {
+                lab.clients[0].send(cmd, now, lab.wall);
+            }
+        }
+        lab.tick(true);
+    }
+    assert!(lab.stats.max_view_age > 180 && lab.stats.max_verified_age > 180);
+    assert_eq!(lab.host.session().seats[id].sequence, 4);
+    assert_eq!(lab.host.session().world().ship(ship).unwrap().throttle, 0.);
+    assert_eq!(lab.clients[0].guest.last_rejection(), 0);
+    lab.until(|l| {
+        let guest = &l.clients[0].guest;
+        guest.last_rejection() == 3
+            && guest.current().is_some_and(|(s, _)| {
+                s.seats[id].sequence == 4 && l.host.session().tick() - s.tick() <= 12
+            })
+    });
+    let recovered = lab.wall - start - 240;
+    let now = lab.now();
+    lab.clients[0].send(Command::Throttle(0.25), now, lab.wall);
+    for _ in 0..120 {
+        lab.tick(true);
+    }
+    lab.finish();
+    assert_eq!(lab.host.writer.cursor - cursor, 2 * 240 + 2);
+    assert_eq!(
+        lab.host.session().world().ship(ship).unwrap().throttle,
+        0.25
+    );
+    assert_eq!(lab.stats.rejections, 2);
+    assert_eq!(lab.stats.repairs, 0);
+    eprintln!("Downlink restored to within 12 committed ticks in {recovered} polls");
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
 fn t10_one_way_control_timeouts_release_the_pilot_and_allow_rejoin() {
     for uplink in [true, false] {
         one_way_timeout(uplink);
