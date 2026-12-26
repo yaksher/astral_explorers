@@ -219,6 +219,8 @@ struct Bed {
     turbulent: f32,
     spatter: f32,
     pressure: f32,
+    drift: f32,
+    surge: f32,
     sputter: f32,
 }
 
@@ -249,21 +251,19 @@ impl Bed {
                     .scrape
                     .strike(rough, 1.932 + 0.09 * grain.clamp(-0.18, 0.18));
         let drag = 0.72 * follow(&mut self.grit, rough, 0.145);
-        // A small puncture rasps and whistles. A large outflow adds
-        // low-frequency turbulence, irregular chuffs and fluid spatter.
-        let pressure = follow(&mut self.pressure, rng.next(), 0.001).clamp(-0.045, 0.045);
+        // Slow pressure changes bend the whistle at the lip of a puncture.
+        // The hiss continues between the wetter bursts of a larger leak.
+        let pressure = follow(&mut self.pressure, rng.next(), 0.000045);
+        let drift = (200. * follow(&mut self.drift, pressure, 0.0003)).clamp(-1., 1.);
         let vent = rng.next();
         let turbulence = follow(&mut self.turbulent, vent, 0.08);
-        let lip = self.leak_lip.strike(vent, 1.78 + 0.25 * pressure);
-        let leak = (0.38 * (vent - turbulence) + 0.007 * lip) * (0.8 + 7. * pressure);
-        let sputter = if rng.next() > 0.997 {
-            1.
-        } else {
-            self.sputter * 0.992
-        };
-        self.sputter = sputter;
-        let spray = 1.28 * turbulence * (0.7 + 0.56 * sputter - 6. * pressure)
-            + 0.4 * follow(&mut self.spatter, rng.next(), 0.36) * sputter;
+        let lip = self.leak_lip.strike(vent, 1.78 - 0.018 * drift);
+        let leak =
+            (0.36 * (vent - turbulence) + (0.005 + 0.002 * drift) * lip) * (0.86 + 0.16 * drift);
+        let surge = follow(&mut self.surge, rng.next(), 0.00022);
+        let sputter = follow(&mut self.sputter, (100. * surge).clamp(0., 1.), 0.0008);
+        let spray = 1.28 * turbulence * (0.70 + 0.30 * sputter - 0.08 * drift)
+            + 0.48 * follow(&mut self.spatter, rng.next(), 0.36) * sputter;
         for (i, x) in [fire, jet, air, scrape, drag, leak, spray]
             .into_iter()
             .enumerate()
@@ -754,21 +754,39 @@ mod tests {
         }
     }
 
+    fn rms_range(mix: Mix, buffers: usize, windows: usize) -> (f32, f32) {
+        let mut mixer = Mixer::new(Arc::default());
+        mixer.controls.update(mix);
+        listen(&mut mixer, buffers);
+        let (mut low, mut high) = (1_f32, 0_f32);
+        for _ in 0..windows {
+            mixer.controls.update(mix);
+            let rms = listen(&mut mixer, buffers);
+            low = low.min(rms);
+            high = high.max(rms);
+        }
+        (low, high)
+    }
+
+    #[test]
+    fn steady_leaks_vary_over_longer_intervals_without_cutting_out() {
+        for spray in [false, true] {
+            let mut mix = Mix::default();
+            let channel = if spray { &mut mix.spray } else { &mut mix.leak };
+            channel.add(0.8, 0., true);
+            // Average over 213 ms so individual noise peaks cannot pass
+            // for a change in the hiss or a swell in the spray.
+            let (low, high) = rms_range(mix, 40, 36);
+            assert!((1.35..2.5).contains(&(high / low)), "RMS {low} to {high}");
+        }
+    }
+
     #[test]
     fn steady_airflow_does_not_pulse_over_the_engine() {
         // Isolate the wind so the much louder engine cannot hide gusts.
         let mut mix = Mix::default();
         mix.air.add(0.75, 0., true);
-        let mut mixer = Mixer::new(Arc::default());
-        mixer.controls.update(mix);
-        listen(&mut mixer, 10);
-        let (mut low, mut high) = (1_f32, 0_f32);
-        for _ in 0..100 {
-            mixer.controls.update(mix);
-            let rms = listen(&mut mixer, 10);
-            low = low.min(rms);
-            high = high.max(rms);
-        }
+        let (low, high) = rms_range(mix, 10, 100);
         assert!(high < 1.7 * low, "wind RMS {low} to {high}");
     }
 

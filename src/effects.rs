@@ -343,8 +343,11 @@ impl Effects {
                 };
                 path.add(channel, level(slip.len(), 6.) * (1. - age / 0.085));
             }
-            Cue::Leak { rate, .. } if age < 0.17 => {
-                let fade = (1. - age / 0.17).powi(2);
+            Cue::Leak { rate, .. } if age < 0.3 => {
+                // Spray arrives every 100 ms. Three overlapping cosines a
+                // third of a cycle apart give constant summed power. Leave
+                // a little hiss on the first frame of an isolated vent.
+                let fade = 0.30 - 0.25 * (std::f64::consts::TAU * age / 0.3).cos();
                 let rush = level(rate, 4.);
                 path.add(
                     &mut mix.leak,
@@ -1163,6 +1166,39 @@ mod tests {
         spear.set_throttle(1.);
         let pitch = hear(&spear).turbine.frequency();
         assert!((1200.0..=1280.0).contains(&pitch), "{pitch}");
+    }
+
+    #[test]
+    fn steady_leak_does_not_pulse_with_the_spray_reports() {
+        let f = Flight::try_new(&Craft::default()).unwrap();
+        let path = Listener::new(&camera(12.), &f).path(f.pos, true);
+        let gains = |phase: f64| {
+            let mut mix = Mix::default();
+            for age in [phase, phase + 0.1, phase + 0.2] {
+                let event = Event {
+                    id: 1,
+                    time: f.time - age,
+                    pos: f.pos,
+                    vel: f.vel,
+                    cockpit: true,
+                    radius: 0.5,
+                    cue: Cue::Leak {
+                        part: Part::Tank,
+                        direction: Vec3::Y,
+                        rate: 4.,
+                    },
+                };
+                Effects::sample(&mut mix, &f, &event, path, age, false);
+            }
+            [mix.leak.gain(), mix.spray.gain()]
+        };
+        let steady = gains(0.);
+        for tick in 1..6 {
+            for (gain, reference) in gains(tick as f64 / 60.).into_iter().zip(steady) {
+                assert!(reference > 0.1 && (gain - reference).abs() < 1e-5);
+            }
+        }
+        assert_eq!(gains(0.3), [0., 0.]);
     }
 
     #[test]
