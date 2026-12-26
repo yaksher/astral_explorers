@@ -384,9 +384,21 @@ mod tests {
             assets.prepare_with_visuals(std::iter::empty(), path.into_iter());
             let skin = path.and_then(|p| assets.exterior(p, 0, instance, &mut [0; 2]));
             for upper in [true, false] {
+                // Needle uses the procedural lathe. Its closed tip has no socket.
+                let rim = if part == Part::NeedleNose {
+                    let shape = instance.hardware();
+                    !upper
+                        && shape.contour(&mut [[0.; 2]; 9])[8]
+                            == [shape.height, 0.5 * shape.bottom_width]
+                } else if matches!(part, Part::SparFuselage | Part::SwiftCockpit) {
+                    // The barrel and inline cabin have two circular ends.
+                    instance.hardware().top_width == instance.hardware().bottom_width
+                } else {
+                    skin.as_ref().is_some_and(|s| s.rim(upper))
+                };
                 assert_eq!(
                     instance.flush_face(upper),
-                    skin.as_ref().is_some_and(|s| s.rim(upper)),
+                    rim,
                     "{} upper={upper}",
                     part.spec().label
                 );

@@ -229,16 +229,18 @@ impl Member {
         let radius = f64::from(v.width()) * 0.5;
         // The wall station lies between the end fittings. Bake its
         // section independently of any smaller neighbour or radial lug.
-        let bore = if spec.tapered() {
+        let bore = if spec.nose_curve.is_some() {
+            f64::from(spec.contour(&mut [[0.; 2]; 9])[4][1])
+        } else if spec.tapered() {
             0.25 * f64::from(spec.top_width + spec.bottom_width)
         } else {
             radius
         };
-        let inv_force = yield_forces(bore, spec.imported).1.recip();
+        let inv_force = (yield_forces(bore, spec.imported).1 * v.frame_scale()).recip();
         let axis = vector(pose.direction([0., 1., 0.])).normalized();
         let taper = spec.tapered().then(|| {
             if matches!(spec.profile, crate::craft::Profile::Nose { .. }) {
-                return Tensor::revolved(axis, &spec.wall_profile);
+                return Tensor::revolved(axis, spec.contour(&mut [[0.; 2]; 9]));
             }
             Tensor::frustum(
                 axis,
@@ -465,7 +467,13 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
         // bearing area. The links within the side stack are full bore.
         let full = |p: Part| !p.separator() && !p.gear() && !p.robotic();
         let continuous = axial && full(part) && full(parts[parent].part);
-        let inv_force = if continuous { wall } else { fitting }.recip();
+        let inv_force = if continuous {
+            // A thick shell cannot reinforce a thinner neighbour across a seam.
+            wall * parts[child].frame_scale().min(parts[parent].frame_scale())
+        } else {
+            fitting
+        }
+        .recip();
         let mount_crush = f64::from(part.spec().mount_crush);
         let mount_crush = if continuous {
             mount_crush.max(0.06 * radius)
@@ -475,9 +483,22 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
         let normal = normal.normalized();
         let half = |v: Instance| {
             let spec = v.part.spec();
+            let arm = socket - vector(v.center());
+            let mut radius = f64::from(v.width()) * 0.5;
+            if (spec.liquid_only || v.part == Part::NeedleNose) && v.hardware().tapered() {
+                // Use the local bore midway along each beam half. The narrow
+                // end of a waisted fuselage bends more than its broad end.
+                let axis = vector(v.transform().direction([0., 1., 0.]));
+                let t = (0.5 - 0.5 * arm.dot(axis) / f64::from(v.height())).clamp(0., 1.);
+                let hull = v.hardware();
+                let f = t * (1. + 0.01 * f64::from(hull.nose_curve.unwrap_or(0)) * (1. - t));
+                radius = 0.5
+                    * (f64::from(hull.top_width)
+                        + f * f64::from(hull.bottom_width - hull.top_width));
+            }
             Compliance::beam(
-                socket - vector(v.center()),
-                Section::shell(f64::from(v.width()) * 0.5, spec.flex),
+                arm,
+                Section::shell(radius, spec.flex / v.frame_scale() as f32),
             )
         };
         // The opposite wrench on the child is subtracted at the same
@@ -1874,6 +1895,52 @@ mod tests {
             s.damage < 1. && s.plastic_energy > 0. && (end - start).abs() < 1e-6,
             "{s:?} {start} {end}"
         );
+    }
+
+    #[test]
+    fn t03_frame_gauge_trades_mass_for_wall_stiffness_and_strength() {
+        let solve = |gauges: [u8; 2]| {
+            let mut craft = Craft::empty();
+            for (i, frame_pct) in gauges.into_iter().enumerate() {
+                let part = Part::DoveLfFuselage;
+                craft.insert(part, i).unwrap();
+                let mut config = craft.config(i).unwrap();
+                let mut t = config.tank_shape(part).unwrap();
+                t.frame_pct = frame_pct;
+                t.height_um = 4_000_000;
+                config.tank = Some(t);
+                craft.set_config(i, config).unwrap();
+            }
+            let report = craft.check();
+            let frame = Structure::new(&craft, &report);
+            let stack = &frame.stacks[0];
+            let j = stack.joints[0];
+            let couple = Loads {
+                torque: Vec3::Z * 100_000.,
+                ..Default::default()
+            };
+            let tilt = j.shell.displacement(couple).rotation.z;
+            let load = j.sections_squared(couple, &stack.members);
+            (
+                report.mass,
+                report.instances()[0].hardware().fuel,
+                tilt,
+                load,
+            )
+        };
+        let thin = solve([50, 50]);
+        let stock = solve([100, 100]);
+        let thick = solve([200, 200]);
+        assert!(thin.0 < stock.0 && stock.0 < thick.0);
+        assert_eq!(thin.1, thick.1);
+        assert!((thin.2 / stock.2 - 2.).abs() < 1e-12);
+        assert!((thick.2 / stock.2 - 0.5).abs() < 1e-12);
+        for i in 0..3 {
+            assert!((thin.3[i] / thick.3[i] - 16.).abs() < 1e-10);
+        }
+        let mixed = solve([200, 50]);
+        assert_eq!(mixed.3[0], thin.3[0]);
+        assert!((mixed.2 - 0.5 * (thin.2 + thick.2)).abs() < 1e-12);
     }
 
     #[test]

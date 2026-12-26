@@ -713,7 +713,7 @@ impl Hull {
             };
             match spec.profile {
                 Profile::Nose { .. } => {
-                    for &[depth, radius] in &spec.wall_profile {
+                    for &[depth, radius] in spec.contour(&mut [[0.; 2]; 9]) {
                         ring(depth, radius);
                     }
                 }
@@ -2942,6 +2942,7 @@ mod tests {
             (Part::FriendshipCommand, Some(0.57)),
             (Part::ColumbiaCommand, Some(1.15)),
             (Part::ElectronNose, None),
+            (Part::NeedleNose, None),
             (Part::AtlasNose, None),
             (Part::Spike, None),
         ] {
@@ -2949,7 +2950,9 @@ mod tests {
             craft.insert(part, 0).unwrap();
             let report = craft.check();
             let slots = report.instances();
-            let shell = &part.spec().wall_profile;
+            let spec = slots[0].hardware();
+            let mut rings = [[0.; 2]; 9];
+            let shell = spec.contour(&mut rings);
             let hull = Hull::new(slots);
             assert_eq!(hull.solids().len() + 1, shell.len());
             assert_eq!(hull.shape.features.len(), shell.len());

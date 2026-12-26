@@ -93,6 +93,10 @@ Build stock and customized parts with the same deterministic generator. Normaliz
 
 Offer a batch weld preview. Check compatible surfaces, gap, alignment, positive overlap, excluded stage planes, intended clearances and the swept travel of nearby mechanisms. Highlight unintended alternate load paths that would prevent staging. On acceptance, revalidate the preview generation, reserve resources and apply a single undoable graph edit. Keep intentional self-contact between moving units. Reject stale redo operations even if the old and new parts look identical.
 
+For the adjustable [nose and fuselage](../src/craft/tank.rs), store lengths as integer micrometres and the curve and frame gauge as percentages. The nose uses eight conical bands with radius `tip + (base − tip) t (1 + curve (1 − t))` at normalized depth `t`, with curve in [0, 1]. The surface, contact rings, radial mounts and inertia use those stations. Tapered fuel sections keep the analytic frustum volume.
+
+For adjustable shells, 65% of stock dry mass scales with skin area and wall gauge. The balance scales with supported volume for tanks or area for dry parts. Crush work follows dry mass. Gauge scales [beam](../src/frame.rs) rigidity, wall yield and the weaker end of a continuous joint. A radial fitting keeps its own rating. Each half of a tapered LF fuselage uses its midpoint radius for stiffness. These are gameplay calibration choices. Local buckling, fatigue and flutter are outside this model.
+
 ### Solve and break
 
 **Stiff baseline.** Begin with one compound rigid motion per welded component for bulk movement and an unreduced three-dimensional elastic frame for internal displacement and load. Give part sections and seams separate axial, shear, bending and torsional responses. A rigid part can contain several load sockets and deformable members. A transverse weld must transfer moments where specified. A purely axial horizontal pin does not reproduce that behavior. Compare a dense small reference with the runtime sparse solve before reduction.

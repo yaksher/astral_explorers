@@ -601,6 +601,23 @@ probe = true
 drain = 0.12
 
 [[parts]]
+name = "SwiftCockpit"
+code = 770
+label = "Swift cockpit"
+title = "Swift inline cockpit"
+kind = "Round ends / 1 seat"
+category = "pods"
+flush_ends = "both"
+profile = { shape = "module" }
+height = 3.15
+width = 1.9
+dry = 405
+impact = 320000
+crew = 1
+cabin = false
+heat_limit = 1400
+
+[[parts]]
 name = "DoveFrontCabin"
 code = 605
 label = "Dove front"
@@ -1792,6 +1809,22 @@ face_cd = 0.12
 wall_profile = [[0,0.2],[0.26,0.655],[1.2,1.0],[2.3,1.45],[3.5,1.76],[4.8,1.96],[5.98,2.0955],[12.0137,2.0955]]
 
 [[parts]]
+name = "NeedleNose"
+code = 768
+flush_ends = "bottom"
+profile = { shape = "nose" }
+width = 1.9
+height = 5
+dry = 130
+impact = 51000
+label = "Needle nose"
+title = "Needle adjustable nose"
+kind = "Adjustable tip, curve and frame"
+face_cd = 0.82
+heat_limit = 1400
+wall_profile = [[0,0.02],[1.25,0.38328125],[2.5,0.659375],[3.75,0.84828125],[5,0.95]]
+
+[[parts]]
 name = "ElectronNose"
 code = 651
 flush_ends = "bottom"
@@ -2158,6 +2191,23 @@ title = "Saturn S-IC style fixed fin"
 kind = "Fixed fin / side mount"
 impact = 22000
 wing_sweep_deg = 16
+
+[[parts]]
+name = "SparFuselage"
+code = 769
+flush_ends = "both"
+profile = { shape = "tank" }
+height = 3
+width = 1.9
+dry = 355
+fuel = 2900
+liquid_only = true
+label = "Spar fuselage"
+title = "Spar round LF fuselage"
+kind = "Round ends / adjustable taper and frame"
+face_cd = 0.82
+impact = 210000
+heat_limit = 1400
 
 [[parts]]
 name = "DoveLfFuselage"

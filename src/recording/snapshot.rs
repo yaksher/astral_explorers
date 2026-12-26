@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x1f";
+const TAG: &[u8; 4] = b"KSS\x20";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -645,6 +645,7 @@ mod tests {
         let mut cfg = c.config(slot).unwrap();
         let mut t = cfg.tank_shape(c.part(slot).unwrap()).unwrap();
         t.height_um += 400_000;
+        t.frame_pct = 145;
         cfg.tank = Some(t);
         c.set_config(slot, cfg).unwrap();
         dock_and_resume(c);

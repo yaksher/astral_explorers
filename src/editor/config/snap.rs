@@ -68,7 +68,9 @@ impl Fine {
 
     pub(super) fn slide(&mut self, field: Field, x: f32, free: bool, sockets: Sockets) -> i32 {
         let (lo, hi) = field.range();
-        let rate = if field.dimension() {
+        let rate = if field == NoseTip {
+            if free { 100. } else { 1_000. }
+        } else if field.dimension() {
             if free { 1_000. } else { 25_000. }
         } else if free {
             1.
@@ -108,7 +110,13 @@ impl Field {
         }
         // The wing editor stores centimetres. Circular parts preserve
         // precise preset faces and use millimetres during a free drag.
-        let step = if self.dimension() { 250_000 } else { 25 };
+        let step = if self == NoseTip {
+            10_000
+        } else if self.dimension() {
+            250_000
+        } else {
+            25
+        };
         let quantize = |by: i32| ((value + by / 2) / by * by).clamp(lo, hi);
         if free {
             return if self.dimension() {

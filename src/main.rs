@@ -545,7 +545,13 @@ fn main() -> Result<(), &'static str> {
             if matches!(mode.as_str(), "bay" | "hangar")
                 && let Some(flag) = args.next()
             {
-                if flag == "--wind-roll" && assembly_craft_loaded {
+                if flag == "--configure" && assembly_craft_loaded {
+                    let slot = args
+                        .next()
+                        .and_then(|s| s.parse().ok())
+                        .ok_or("Expected part index")?;
+                    game.editor.capture_config(slot)?;
+                } else if flag == "--wind-roll" && assembly_craft_loaded {
                     game.editor.capture_wind_roll()?;
                 } else if flag == "--wind" && assembly_craft_loaded {
                     game.editor.open_wind()?;
@@ -560,7 +566,7 @@ fn main() -> Result<(), &'static str> {
                 } else {
                     if flag != "--hover-preview" || preview_hover.is_some() {
                         return Err(
-                            "Expected --hover-preview X Y SECONDS, --wind, --wind-roll, --airfoil, --optimize, --wind-compare or --legs SECONDS after --craft",
+                            "Expected --hover-preview X Y SECONDS, --configure INDEX, --wind, --wind-roll, --airfoil, --optimize, --wind-compare or --legs SECONDS after --craft",
                         );
                     }
                     preview_hover = Some(hover_args(&mut args)?);
@@ -615,7 +621,7 @@ fn main() -> Result<(), &'static str> {
                     }
                     args.next();
                 }
-                use astral_explorers::craft::{Config, Contents, Craft, Part, TankShape};
+                use astral_explorers::craft::{Config, Craft, Part, TankShape};
                 let mut craft = Craft::empty();
                 craft.insert(Part::FriendshipCommand, 0)?;
                 craft.insert(Part::DescentTank, 1)?;
@@ -629,7 +635,7 @@ fn main() -> Result<(), &'static str> {
                             top_um: diameter,
                             bottom_um: diameter,
                             height_um: 1_700_000,
-                            contents: Contents::Mixture,
+                            ..TankShape::for_part(Part::DescentTank).expect("adjustable tank")
                         }),
                         ..Config::for_part(Part::DescentTank)
                     },
@@ -1152,7 +1158,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--wind-roll|--airfoil|--optimize|--wind-compare|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--wind-roll|--airfoil|--optimize|--wind-compare|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

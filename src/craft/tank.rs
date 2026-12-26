@@ -23,17 +23,23 @@ impl Contents {
     }
 }
 
-/// Dry adapters use only dimensions. Solid motors have equal case diameters and include the nose and nozzle
-/// in their overall length. Config::solid selects a solid charge.
+/// Adjustable tanks, dry adapters, closed noses and solid motor cases.
+/// A motor has equal case diameters. Its length includes nose and nozzle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TankShape {
     pub top_um: i32,
     pub bottom_um: i32,
     pub height_um: i32,
     pub contents: Contents,
+    /// Relative load-bearing wall gauge. A stock shell is 100%.
+    pub frame_pct: u8,
+    /// Fullness of the adjustable nose, from conical to tangent at the base.
+    pub nose_curve: u8,
 }
 
 impl TankShape {
+    pub const TIP: RangeInclusive<i32> = 20_000..=180_000;
+    pub const FRAME: RangeInclusive<i32> = 50..=200;
     pub const DIAMETER: RangeInclusive<i32> = 200_000..=15_000_000;
     pub const HEIGHT: RangeInclusive<i32> = 250_000..=65_000_000;
 
@@ -50,13 +56,18 @@ impl TankShape {
         let spec = part.spec();
         if spec.imported
             || !spec.model.is_empty()
-            || !part.adapter() && ((!part.tank() && !part.booster()) || spec.fuel <= 0.)
+            || part != Part::NeedleNose
+                && !part.adapter()
+                && ((!part.tank() && !part.booster()) || spec.fuel <= 0.)
         {
             return None;
         }
         let diameter = Self::micrometres(spec.width);
         Some(Self {
+            frame_pct: 100,
+            nose_curve: if part == Part::NeedleNose { 75 } else { 0 },
             top_um: match spec.profile {
+                Profile::Nose { .. } => Self::micrometres(spec.wall_profile[0][1] * 2.),
                 Profile::Adapter { top_width } => Self::micrometres(top_width),
                 _ => diameter,
             },
@@ -70,13 +81,20 @@ impl TankShape {
         })
     }
     pub fn valid(self, part: Part) -> bool {
-        Self::for_part(part).is_some()
-            && Self::DIAMETER.contains(&self.top_um)
-            && Self::DIAMETER.contains(&self.bottom_um)
-            && Self::HEIGHT.contains(&self.height_um)
-            && (!part.adapter() || self.contents == Contents::Mixture)
-            && (!part.booster()
-                || self.top_um == self.bottom_um && self.contents == Contents::Mixture)
+        if Self::for_part(part).is_none()
+            || !Self::DIAMETER.contains(&self.bottom_um)
+            || !Self::HEIGHT.contains(&self.height_um)
+            || !Self::FRAME.contains(&i32::from(self.frame_pct))
+            || !part.tank() && self.contents != Contents::Mixture
+        {
+            return false;
+        }
+        if part == Part::NeedleNose {
+            return Self::TIP.contains(&self.top_um) && self.nose_curve <= 100;
+        }
+        Self::DIAMETER.contains(&self.top_um)
+            && self.nose_curve == 0
+            && (!part.booster() || self.top_um == self.bottom_um && self.frame_pct == 100)
     }
     pub fn top(self) -> f32 {
         Self::metres(self.top_um) as f32
@@ -90,14 +108,41 @@ impl TankShape {
     pub fn width(self) -> f32 {
         self.top().max(self.bottom())
     }
+    // The eight bands used by the mesh, mass tensor and collision rings.
+    // Integrate the surface and volume of those same frusta for ratings.
+    fn curved_measures(self) -> (f64, f64) {
+        let shell = Hardware::needle_shell(
+            self.height(),
+            0.5 * self.top(),
+            0.5 * self.bottom(),
+            self.nose_curve,
+        );
+        let mut area = 0.;
+        let mut volume = 0.;
+        for edge in shell.windows(2) {
+            let [y, a] = edge[0].map(f64::from);
+            let [z, b] = edge[1].map(f64::from);
+            area += (a + b) * (a - b).hypot(z - y);
+            volume += (z - y) * (a * a + a * b + b * b);
+        }
+        let ends = f64::from(shell[0][1]).powi(2) + f64::from(shell[8][1]).powi(2);
+        (PI * (area + ends), PI / 3. * volume)
+    }
+
     /// External volume in cubic metres. The preset loading accounts for
     /// domes, insulation, ullage and fairings.
     pub fn volume(self) -> f64 {
+        if self.nose_curve > 0 {
+            return self.curved_measures().1;
+        }
         let a = Self::metres(self.top_um);
         let b = Self::metres(self.bottom_um);
         PI / 12. * Self::metres(self.height_um) * (a * a + a * b + b * b)
     }
     fn area(self) -> f64 {
+        if self.nose_curve > 0 {
+            return self.curved_measures().0;
+        }
         let a = Self::metres(self.top_um) / 2.;
         let b = Self::metres(self.bottom_um) / 2.;
         let slant = (a - b).hypot(Self::metres(self.height_um));
@@ -109,6 +154,7 @@ impl TankShape {
 #[derive(Clone, Copy, Debug)]
 pub struct Hardware {
     base: &'static Spec,
+    pub(crate) nose_curve: Option<u8>,
     capped: bool,
     shrouded: bool,
     pub height: f32,
@@ -136,6 +182,7 @@ impl Hardware {
         let s = part.spec();
         let mut result = Self {
             base: s,
+            nose_curve: (part == Part::NeedleNose).then(|| shape.map_or(75, |t| t.nose_curve)),
             capped: false,
             shrouded: false,
             height: s.height,
@@ -167,14 +214,19 @@ impl Hardware {
             result.top_width = t.top();
             result.bottom_width = t.bottom();
             result.mount_depth = t.width();
-            let volume = t.volume() / stock.volume();
+            let volume = if s.fuel > 0. {
+                t.volume() / stock.volume()
+            } else {
+                1.
+            };
             let skin = t.area() / stock.area();
+            let gauge = f64::from(t.frame_pct) * 0.01;
             // Shell and fittings scale with area. Keep a structural
             // allowance proportional to the supported load at large scale.
-            let structure = if part.adapter() {
-                skin
+            let structure = if s.fuel == 0. {
+                skin * (0.65 * gauge + 0.35)
             } else {
-                0.65 * skin + 0.35 * volume
+                0.65 * skin * gauge + 0.35 * volume
             };
             result.dry *= structure;
             result.impact *= structure;
@@ -215,6 +267,32 @@ impl Hardware {
         (middle - a) / (b - a)
     }
 
+    pub(crate) fn needle_shell(h: f32, tip: f32, base: f32, curve: u8) -> [[f32; 2]; 9] {
+        let mut shell = std::array::from_fn(|i| {
+            let t = i as f32 / 8.;
+            let radius = tip + (base - tip) * t * (1. + 0.01 * f32::from(curve) * (1. - t));
+            [h * t, radius]
+        });
+        shell[8] = [h, base];
+        shell
+    }
+
+    /// Use caller storage only for a procedural contour. A stock fairing,
+    /// intake or pod borrows its catalogue rings directly.
+    pub fn contour<'a>(&'a self, scratch: &'a mut [[f32; 2]; 9]) -> &'a [[f32; 2]] {
+        if let Some(curve) = self.nose_curve {
+            *scratch = Self::needle_shell(
+                self.height,
+                self.top_width * 0.5,
+                self.bottom_width * 0.5,
+                curve,
+            );
+            scratch
+        } else {
+            &self.base.wall_profile
+        }
+    }
+
     pub fn adapter_shell(&self) -> [[f32; 2]; 4] {
         let top = self.top_width * 0.5;
         let base = self.bottom_width * 0.5;
@@ -250,7 +328,8 @@ impl Hardware {
 
     pub(crate) fn wall_at(&self, offset: i16) -> Wall {
         if matches!(self.profile, Profile::Nose { .. }) {
-            return self.base.wall_at(offset);
+            let depth = 0.5 * self.height + f32::from(offset) * 0.01;
+            return Wall::on_profile(depth, self.contour(&mut [[0.; 2]; 9]));
         }
         if matches!(self.profile, Profile::Adapter { .. }) {
             let depth = 0.5 * self.height + f32::from(offset) * 0.01;
@@ -288,6 +367,10 @@ impl Config {
 }
 
 impl Instance {
+    pub(crate) fn frame_scale(self) -> f64 {
+        self.tank.map_or(1., |t| f64::from(t.frame_pct) * 0.01)
+    }
+
     /// A stack node may carry a load without offering a circular joint.
     /// Motors gain flat faces from their installed mounts and sleeves.
     pub fn flush_face(self, top: bool) -> bool {
@@ -424,13 +507,62 @@ mod tests {
     }
 
     #[test]
+    fn needle_matches_its_socket_and_rebuilds_the_same_wall_at_all_curvatures() {
+        use crate::craft::{Placement, Source};
+        let host = Part::SparFuselage;
+        let mut seed = Craft::empty();
+        seed.insert(host, 0).unwrap();
+        let mut section = seed.config(0).unwrap();
+        let mut f = section.tank_shape(host).unwrap();
+        f.top_um = 1_250_000;
+        section.tank = Some(f);
+        seed.set_config(0, section).unwrap();
+        let nose = Part::NeedleNose;
+        let (mut craft, i) = seed
+            .placed(
+                Source::New(nose),
+                Placement::Node {
+                    index: 0,
+                    top: true,
+                },
+                false,
+            )
+            .unwrap();
+        let mut cfg = craft.config(i).unwrap();
+        let mut t = cfg.tank_shape(nose).unwrap();
+        assert_eq!(t.bottom(), f.top());
+        t.height_um = 4_000_000;
+        t.top_um = 120_000;
+        let mut last = (0., 0., 0.);
+        for curve in [0, 25, 75, 100] {
+            t.nose_curve = curve;
+            cfg.tank = Some(t);
+            craft.set_config(i, cfg).unwrap();
+            let report = craft.check();
+            let instance = report.instances()[0];
+            let shape = instance.hardware();
+            let mut buf = [[0.; 2]; 9];
+            let rings = shape.contour(&mut buf);
+            assert_eq!(rings[0], [0., 0.06]);
+            assert_eq!(rings[8], [4., f.top() * 0.5]);
+            assert!(rings.windows(2).all(|p| p[1][1] > p[0][1]));
+            let middle = shape.wall_at(0);
+            assert_eq!(middle.radius, rings[4][1]);
+            assert!(middle.radius > last.0 && t.volume() > last.1 && shape.dry > last.2);
+            last = (middle.radius, t.volume(), shape.dry);
+            assert_eq!(shape.fuel, 0.);
+            assert_eq!(Craft::decode(&craft.encode()).unwrap(), craft);
+        }
+    }
+
+    #[test]
     fn tank_shape_moves_sockets_centre_and_hull_with_the_wider_end() {
         let mut c = Craft::decode("KSP7 0 AaBaDa").unwrap();
         let t = TankShape {
             top_um: 1_250_000,
             bottom_um: 2_500_000,
             height_um: 3_400_000,
-            contents: Contents::Mixture,
+            ..TankShape::for_part(Tank).unwrap()
         };
         set(&mut c, 1, t).unwrap();
         let report = c.check();

@@ -479,7 +479,9 @@ impl Craft {
     ) -> bool {
         let mut changed = false;
         for (i, &here) in layout.iter().enumerate() {
-            if !(held.contains(here.index) && (here.part.tank() || here.part.adapter())) {
+            if !(held.contains(here.index)
+                && (here.part.tank() || here.part.adapter() || here.part == Part::NeedleNose))
+            {
                 continue;
             }
             let Some(stock) = TankShape::for_part(here.part) else {
@@ -1095,6 +1097,7 @@ mod tests {
             bottom_um: 800_000,
             height_um: 3_456_000,
             contents: Contents::Fuel,
+            ..TankShape::for_part(Part::SIVB).unwrap()
         };
         config.tank = Some(shape);
         config.fuel = 37;

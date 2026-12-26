@@ -328,7 +328,7 @@ impl Craft {
             top_um: TankShape::micrometres(port),
             bottom_um: TankShape::micrometres(shoulder),
             height_um: 500_000,
-            contents: Contents::Mixture,
+            ..TankShape::for_part(Part::LunarTaper).expect("adjustable adapter")
         });
         craft.set_config(0, collar).expect("fit port support");
         craft.insert(fitting, 0).expect("docking ring");

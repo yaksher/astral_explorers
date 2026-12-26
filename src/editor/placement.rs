@@ -85,6 +85,7 @@ fn wall(
     ];
     let booster;
     let adapter;
+    let mut scratch = [[0.; 2]; 9];
     let profile = if host.part.adapter() {
         adapter = spec.adapter_shell();
         &adapter[..]
@@ -94,7 +95,7 @@ fn wall(
     } else if spec.wall_profile.is_empty() {
         &cylinder[..]
     } else {
-        &spec.wall_profile[..]
+        spec.contour(&mut scratch)
     };
     let mut best = None;
     for pair in profile.windows(2) {

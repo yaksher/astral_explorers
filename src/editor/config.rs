@@ -38,12 +38,13 @@ pub(super) fn fitted_title(
 
 pub(super) fn editable(part: Part) -> bool {
     part.tank()
+        || part == Part::NeedleNose
         || (part.adapter() && TankShape::for_part(part).is_some())
         || (part.stageable() && !part.chute())
         || part.spec().wing_area > 0.
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum Field {
     Fuel,
     Oxidizer,
@@ -58,6 +59,9 @@ enum Field {
     BottomDiameter,
     CaseDiameter,
     Height,
+    NoseTip,
+    NoseCurve,
+    Frame,
 }
 use Field::*;
 
@@ -71,8 +75,11 @@ impl Field {
             return &[Fuel, Limit];
         }
         if let Some(t) = config.tank_shape(part) {
+            if part == Part::NeedleNose {
+                return &[NoseTip, BottomDiameter, Height, NoseCurve, Frame];
+            }
             if part.adapter() {
-                return &[TopDiameter, BottomDiameter, Height];
+                return &[TopDiameter, BottomDiameter, Height, Frame];
             }
             if part.tank() {
                 return match t.contents {
@@ -83,11 +90,17 @@ impl Field {
                         TopDiameter,
                         BottomDiameter,
                         Height,
+                        Frame,
                     ],
-                    Contents::Fuel => &[Fuel, Priority, TopDiameter, BottomDiameter, Height],
-                    Contents::Oxidizer => {
-                        &[Oxidizer, Priority, TopDiameter, BottomDiameter, Height]
-                    }
+                    Contents::Fuel => &[Fuel, Priority, TopDiameter, BottomDiameter, Height, Frame],
+                    Contents::Oxidizer => &[
+                        Oxidizer,
+                        Priority,
+                        TopDiameter,
+                        BottomDiameter,
+                        Height,
+                        Frame,
+                    ],
                 };
             }
             let motor: &[Self] = if config.solid {
@@ -120,11 +133,16 @@ impl Field {
         }
     }
     fn dimension(self) -> bool {
-        matches!(self, TopDiameter | BottomDiameter | CaseDiameter | Height)
+        matches!(
+            self,
+            TopDiameter | BottomDiameter | CaseDiameter | Height | NoseTip
+        )
     }
     fn value(self, c: Config, part: Part) -> i32 {
         match self {
-            TopDiameter | CaseDiameter => c.tank_shape(part).unwrap().top_um,
+            TopDiameter | CaseDiameter | NoseTip => c.tank_shape(part).unwrap().top_um,
+            NoseCurve => c.tank_shape(part).unwrap().nose_curve.into(),
+            Frame => c.tank_shape(part).unwrap().frame_pct.into(),
             BottomDiameter => c.tank_shape(part).unwrap().bottom_um,
             Height => c.tank_shape(part).unwrap().height_um,
             Fuel => c.fuel.into(),
@@ -143,6 +161,9 @@ impl Field {
             Priority => -10..=10,
             TopDiameter | BottomDiameter | CaseDiameter => TankShape::DIAMETER,
             Height => TankShape::HEIGHT,
+            NoseTip => TankShape::TIP,
+            Frame => TankShape::FRAME,
+            NoseCurve => 0..=100,
             Span => Wing::SPAN_CM,
             RootChord => Wing::ROOT_CM,
             TipChord => Wing::TIP_CM,
@@ -155,10 +176,12 @@ impl Field {
         let (lo, hi) = self.range();
         let value = value.clamp(lo, hi);
         match self {
-            TopDiameter | BottomDiameter | CaseDiameter | Height => {
+            TopDiameter | BottomDiameter | CaseDiameter | Height | NoseTip | NoseCurve | Frame => {
                 let mut t = c.tank_shape(part).unwrap();
                 match self {
-                    TopDiameter => t.top_um = value,
+                    TopDiameter | NoseTip => t.top_um = value,
+                    NoseCurve => t.nose_curve = value as u8,
+                    Frame => t.frame_pct = value as u8,
                     BottomDiameter => t.bottom_um = value,
                     CaseDiameter => {
                         t.top_um = value;
@@ -184,7 +207,11 @@ impl Field {
 
 const WIDTH: f32 = 302.;
 const HEADER: f32 = 39.;
-const ROW: f32 = 56.;
+// The mixture panel can contain seven sliders. Keep its header within
+// reach above the footer at the largest UI scale.
+fn row_height(part: Part) -> f32 {
+    if part.tank() { 52. } else { 56. }
+}
 const ROLE_ROW: f32 = 41.;
 const BURN_ROW: f32 = 58.;
 const ROLES: [(EngineRole, &str); 3] = [
@@ -269,7 +296,7 @@ impl Window {
 
     fn layout(self, w: f32, h: f32, part: Part, config: Config) -> Rect {
         let height = rows_top(part)
-            + ROW * Field::fields(part, config).len() as f32
+            + row_height(part) * Field::fields(part, config).len() as f32
             + 44.
             + if liquid_motor(part, config) {
                 ROLE_ROW
@@ -284,9 +311,9 @@ impl Window {
                 .tank_shape(part)
                 .is_some_and(|t| t.contents != Contents::Mixture)
         {
-            ROW
+            row_height(part)
         } else if part.spec().booster_titles.is_some() && config.solid {
-            2. * ROW + ROLE_ROW - BURN_ROW
+            2. * row_height(part) + ROLE_ROW - BURN_ROW
         } else {
             0.
         };
@@ -303,6 +330,9 @@ impl Window {
 }
 
 fn rows_top(part: Part) -> f32 {
+    if part == Part::NeedleNose {
+        return 78.;
+    }
     match part.spec().profile {
         Profile::Tank { .. } if TankShape::for_part(part).is_some() => 118.,
         Profile::Module { .. } if part.spec().wing_area > 0. => 158.,
@@ -394,7 +424,7 @@ fn toggle(r: Rect, enabled: bool) -> Rect {
 fn track(r: Rect, part: Part, row: usize) -> Rect {
     rect(
         r.x + 52.,
-        r.y + rows_top(part) + ROW * row as f32 + 19.,
+        r.y + rows_top(part) + row_height(part) * row as f32 + 19.,
         r.w - 104.,
         28.,
     )
@@ -425,6 +455,9 @@ impl Editor {
                 bottom_um: 600_000,
                 height_um: 6_000_000,
                 contents: Contents::Mixture,
+                ..config
+                    .tank_shape(Part::PSOM)
+                    .ok_or("Missing booster dimensions")?
             });
             craft.set_config(index, config)?;
             (index, "Scaled PSOM-XL")
@@ -450,17 +483,29 @@ impl Editor {
                 bottom_um: 1_150_000,
                 height_um: 5_300_000,
                 contents: Contents::Mixture,
+                ..config
+                    .tank_shape(Part::PSOM)
+                    .ok_or("Missing booster dimensions")?
             });
             craft.set_config(index, config)?;
             (i, "Tapered stage")
         };
         self.replace(craft);
         self.title = Title::new(title);
+        self.capture_config(index)
+    }
+
+    pub(crate) fn capture_config(&mut self, index: usize) -> Result<(), &'static str> {
+        let part = self.craft.part(index).ok_or("No part at this index")?;
         self.selected = Some(index);
-        let spec = self.craft.part(index).unwrap().spec();
+        let spec = part.spec();
         self.part_window = Some(Window {
             index,
-            at: (318., 176.),
+            at: if self.is_hangar() && index == 0 {
+                (1060., 176.)
+            } else {
+                (318., 176.)
+            },
             drag: None,
             thrust: [0., 1.].map(|atm| spec.thrust_at_pressure(atm)),
         });
@@ -901,9 +946,21 @@ impl Editor {
             );
             return;
         }
-        if part.tank()
+        if (part.tank() || part.adapter() || part == Part::NeedleNose)
             && let Some(t) = config.tank_shape(part)
         {
+            if let Some(row) = Field::fields(part, config).iter().position(|&f| f == Frame)
+                && g.over(track(r, part, row))
+            {
+                g.txt(
+                    x,
+                    r.bottom() - 18.,
+                    11.,
+                    STEEL,
+                    NORMAL,
+                    "Heavier / stiffer / stronger",
+                );
+            }
             g.txt(
                 x,
                 r.bottom() - 33.,
@@ -972,9 +1029,16 @@ impl Field {
             thrust
         };
         let (name, color, amount) = match self {
+            NoseTip => ("Tip diameter", MINT, TankShape::metres(value)),
+            NoseCurve => ("Nose shape", BLUE, 0.),
+            Frame => ("Frame", AMBER, 0.),
             TopDiameter => ("Top diameter", MINT, TankShape::metres(value)),
+            BottomDiameter if part == Part::NeedleNose => {
+                ("Base diameter", MINT, TankShape::metres(value))
+            }
             BottomDiameter => ("Bottom diameter", MINT, TankShape::metres(value)),
             CaseDiameter => ("Case diameter", MINT, TankShape::metres(value)),
+            Height if part == Part::NeedleNose => ("Length", MINT, TankShape::metres(value)),
             Height => ("Height", MINT, TankShape::metres(value)),
             Fuel if spec.ion_kw > 0. => ("Xenon", MINT, solid),
             Fuel if c.solid => ("Solid fuel", AMBER, solid),
@@ -1040,6 +1104,22 @@ impl Field {
                 MONO,
                 format_args!("{:.*} m", precision(value), amount),
             );
+        } else if matches!(self, NoseCurve | Frame) {
+            let hint = if self == NoseCurve {
+                match value {
+                    0 => "Cone",
+                    100 => "Tangent",
+                    _ => "Cone / tangent",
+                }
+            } else {
+                match value.cmp(&100) {
+                    std::cmp::Ordering::Less => "Lighter",
+                    std::cmp::Ordering::Equal => "Standard",
+                    std::cmp::Ordering::Greater => "Stronger",
+                }
+            };
+            g.right(right - 59., y, 12., STEEL, NORMAL, hint);
+            g.right(right, y, 13., color, MONO, format_args!("{value}%"));
         } else if matches!(self, Sweep) {
             let direction = if value < 0 { "Forward" } else { "Aft" };
             if value != 0 {
@@ -1786,6 +1866,96 @@ mod tests {
                 assert_eq!(trace.len(), 24, "four segments in the PSOM trace");
                 assert!(trace[0].y - trace[1].y > 20. * g.scale, "ignition rise");
                 assert!(trace[19].y - trace[18].y > 16. * g.scale, "tail-off");
+            }
+        }
+    }
+
+    #[test]
+    fn frame_and_nose_fields_use_distinct_bounds_and_preserve_other_settings() {
+        let nose = Part::NeedleNose;
+        let mut c = Config::for_part(nose);
+        let original = c.tank_shape(nose).unwrap();
+        assert_eq!((original.nose_curve, original.frame_pct), (75, 100));
+        assert_eq!(
+            Field::fields(nose, c),
+            &[NoseTip, BottomDiameter, Height, NoseCurve, Field::Frame]
+        );
+        NoseTip.set(&mut c, nose, i32::MAX);
+        NoseCurve.set(&mut c, nose, 0);
+        Field::Frame.set(&mut c, nose, i32::MAX);
+        let shape = c.tank_shape(nose).unwrap();
+        assert_eq!(shape.top_um, *TankShape::TIP.end());
+        assert_eq!(shape.bottom_um, original.bottom_um);
+        assert_eq!((shape.nose_curve, shape.frame_pct), (0, 200));
+        NoseTip.set(&mut c, nose, 0);
+        Field::Frame.set(&mut c, nose, 0);
+        let shape = c.tank_shape(nose).unwrap();
+        assert_eq!(shape.top_um, *TankShape::TIP.start());
+        assert_eq!(shape.frame_pct, 50);
+        assert_eq!(
+            NoseTip.drag(NoseTip.position(100_000), false, Sockets::default()),
+            100_000
+        );
+
+        for part in [Tank, Part::SIITaper, Part::PSOM, nose] {
+            let fields = Field::fields(part, Config::for_part(part));
+            assert_eq!(fields.contains(&Field::Frame), part != Part::PSOM);
+        }
+    }
+
+    #[test]
+    fn frame_slider_updates_live_mass_and_undo() {
+        let mut e = Editor::default();
+        let initial = e.craft.clone();
+        let original = e.craft.config(1).unwrap();
+        let mass = e.report.mass;
+        let panel = open(&mut e, 1);
+        let fields = Field::fields(Tank, original);
+        let row = fields.iter().position(|&f| f == Field::Frame).unwrap();
+        let frame = click(&mut e, step_key(track(panel, Tank, row), true));
+        assert_eq!(
+            e.craft
+                .config(1)
+                .unwrap()
+                .tank_shape(Tank)
+                .unwrap()
+                .frame_pct,
+            101
+        );
+        assert!(e.report.mass > mass);
+        assert!(frame.texts.iter().any(|t| t.text == "Frame"));
+        assert_eq!(e.undo.len(), 1);
+        hit(&mut e, b'Z');
+        assert_eq!(e.craft, initial);
+    }
+
+    #[test]
+    fn nose_and_frame_windows_keep_controls_separate_at_ui_scale_limits() {
+        use crate::ui_scale::UiScale;
+        for part in [Tank, Part::SIITaper, Part::PSOM, Part::NeedleNose] {
+            let config = Config::for_part(part);
+            let window = Window {
+                index: 0,
+                at: (318., 176.),
+                drag: None,
+                thrust: [0.; 2],
+            };
+            for scale in [UiScale::MIN, UiScale::MAX] {
+                let mut frame = Frame::default();
+                let input = test_input();
+                let g = Canvas::scaled(&mut frame, &input, scale);
+                let r = window.bounds(&g, part, config);
+                assert!(r.bottom() <= g.h - FOOT);
+                let fields = Field::fields(part, config);
+                for row in 0..fields.len() {
+                    let bar = track(r, part, row);
+                    assert!(bar.bottom() < reset(r).y);
+                    assert!(step_key(bar, false).right() < bar.x);
+                    assert!(step_key(bar, true).x > bar.right());
+                    if row + 1 < fields.len() {
+                        assert!(bar.bottom() < track(r, part, row + 1).y - 20.);
+                    }
+                }
             }
         }
     }

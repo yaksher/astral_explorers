@@ -3,6 +3,8 @@ use astral_explorers::craft::{EngineDesign, Instance, Part, Profile, Spec, WingC
 use astral_explorers::flight::gear::{HINGE_DEPTH, Linkage};
 use astral_explorers::flight::{Gear, PartCrush, PartPose, ShellSection, Vec3};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
+#[path = "aircraft_mesh.rs"]
+mod aircraft_mesh;
 #[path = "airfoil_mesh.rs"]
 mod airfoil_mesh;
 #[path = "assembly_mesh.rs"]
@@ -2538,7 +2540,11 @@ fn generate(
             }
             Profile::Nose { .. } if part.docking_port() => b.docking_ring(&spec),
             Profile::Nose { .. } => {
-                let shell = &spec.wall_profile;
+                let mut scratch = [[0.; 2]; 9];
+                let shell = spec.contour(&mut scratch);
+                if part == Part::NeedleNose {
+                    b.sides = 24;
+                }
                 b.lathe(&[(0., 0., STEEL), (0., shell[0][1], HULL)]);
                 for edge in shell.windows(2) {
                     let [[d, a], [end, r]] = [edge[0], edge[1]];
@@ -2569,6 +2575,8 @@ fn generate(
                         fold.section == ShellSection::Fore,
                         banded,
                     );
+                } else if part == Part::SparFuselage && fold.axial == 0. && fold.radial() == 0. {
+                    b.spar_fuselage(r, rim);
                 } else {
                     b.tank(r, rim, banded, fold, 2.399963 * instance.index as f32);
                 }
@@ -2606,6 +2614,7 @@ fn generate(
             Profile::Module { .. } if part == Part::Slew => b.slew_housing(r, h),
             Profile::Module { .. } if part == Part::Elbow => b.elbow_housing(r, h),
             Profile::Module { .. } if part == Part::Ram => b.ram_housing(r, h),
+            Profile::Module { .. } if part == Part::SwiftCockpit => b.swift_cockpit(r, h),
             Profile::Module { .. } if instance.wing.is_some() => {
                 let wing = instance.wing.unwrap();
                 b.lifting_panel(wing, flap_tag);

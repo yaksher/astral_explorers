@@ -213,10 +213,10 @@ reuse_clone!(Stack {
 fn site_tensor(
     center: Vec3,
     axis: Vec3,
-    width: f64,
-    height: f64,
+    [width, height]: [f64; 2],
     taper: f32,
     part: crate::craft::Part,
+    nose_curve: Option<u8>,
     panel: Option<&Panel>,
 ) -> (Vec3, Tensor) {
     if part.spec().shaft_power_kw() > 0. {
@@ -242,12 +242,15 @@ fn site_tensor(
     if taper != 0. {
         let a = width * 0.5 - f64::from(taper.max(0.));
         let b = width * 0.5 + f64::from(taper.min(0.));
-        let (shift, mut tensor) =
-            if matches!(part.spec().profile, crate::craft::Profile::Nose { .. }) {
-                Tensor::revolved(axis, &part.spec().wall_profile)
-            } else {
-                Tensor::frustum(axis, a, b, height)
-            };
+        let (shift, mut tensor) = if let Some(curve) = nose_curve {
+            let rings =
+                crate::craft::Hardware::needle_shell(height as f32, a as f32, b as f32, curve);
+            Tensor::revolved(axis, &rings)
+        } else if matches!(part.spec().profile, crate::craft::Profile::Nose { .. }) {
+            Tensor::revolved(axis, &part.spec().wall_profile)
+        } else {
+            Tensor::frustum(axis, a, b, height)
+        };
         let mass_center = center + axis * shift;
         tensor.accumulate(Tensor::shift(mass_center), 1.);
         return (mass_center, tensor);
@@ -267,6 +270,7 @@ struct Site {
     // Bottom radius minus top radius. The envelope uses the larger end.
     taper: f32,
     part: crate::craft::Part,
+    nose_curve: Option<u8>,
     center: Vec3,
     axis: Vec3,
     dry: f64,
@@ -436,7 +440,7 @@ impl Airframe {
         s.dry = kg;
         s.half = height * 0.5;
         s.radius = radius as f32;
-        s.tensor = site_tensor(s.center, s.axis, width, height, 0., s.part, None).1;
+        s.tensor = site_tensor(s.center, s.axis, [width, height], 0., s.part, None, None).1;
         s.fore = PI * radius * radius * spec.face_cd;
         s.aft = BASE_DRAG * (PI * radius * radius);
         s.side = spec.side_cd * height * width;
@@ -515,8 +519,15 @@ impl Airframe {
                     Panel::new(i, wing, axis, vector(pose.direction([1., 0., 0.])))
                 });
                 let taper = 0.5 * (spec.bottom_width - spec.top_width);
-                let (mass_center, tensor) =
-                    site_tensor(p, axis, 2. * radius, height, taper, part, panel.as_ref());
+                let (mass_center, tensor) = site_tensor(
+                    p,
+                    axis,
+                    [2. * radius, height],
+                    taper,
+                    part,
+                    spec.nose_curve,
+                    panel.as_ref(),
+                );
                 if let Some(panel) = panel {
                     panels.push(panel);
                 }
@@ -534,6 +545,7 @@ impl Airframe {
                     mass_center,
                     taper,
                     part,
+                    nose_curve: spec.nose_curve,
                     axis,
                     dry: instance.dry(),
                     half: 0.5 * height,
@@ -544,7 +556,7 @@ impl Airframe {
                         * if matches!(spec.profile, crate::craft::Profile::Nose { .. })
                             || instance.exposed && spec.shaft_power_kw() > 0.
                         {
-                            spec.wall_profile
+                            spec.contour(&mut [[0.; 2]; 9])
                                 .windows(2)
                                 .map(|s| {
                                     f64::from(s[1][0] - s[0][0]) * f64::from(s[1][1] + s[0][1])
@@ -672,10 +684,10 @@ impl Airframe {
         (site.mass_center, site.tensor) = site_tensor(
             center,
             axis,
-            2. * f64::from(site.radius),
-            height,
+            [2. * f64::from(site.radius), height],
             site.taper,
             site.part,
+            site.nose_curve,
             panel,
         );
         site.center = center;
@@ -761,10 +773,10 @@ impl Airframe {
                 site_tensor(
                     center,
                     axis.normalized(),
-                    width,
-                    height,
+                    [width, height],
                     site.taper,
                     site.part,
+                    site.nose_curve,
                     panel,
                 )
             },
