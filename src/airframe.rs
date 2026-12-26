@@ -906,6 +906,15 @@ impl Airframe {
         self.moments(stack, stages[stack].loads.iter().copied())
     }
 
+    /// Body axes at the cut, before the two assemblies relax. The stored
+    /// tensor includes the parallel-axis term about the design origin.
+    pub(crate) fn member_mass_frame(&self, row: usize, slot: usize) -> (Vec3, Tensor) {
+        let site = &self.stacks[row].sites[slot];
+        let mut own = site.tensor;
+        own.accumulate(Tensor::shift(site.mass_center), -1.);
+        (site.mass_center, own)
+    }
+
     pub fn moments(&self, stack: usize, fuel: impl Iterator<Item = f64>) -> Properties {
         self.moments_at(
             stack,

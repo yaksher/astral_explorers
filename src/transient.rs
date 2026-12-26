@@ -1169,7 +1169,7 @@ fn t04_unloaded_branch_vibration_preserves_momentum() {
     for (member, rate) in frame.stacks[row].members.iter().zip(rates) {
         assert_eq!(frame.rates[member.id], rate);
     }
-    let vibration = frame.carried(row, fuel, origin, &Slots::all(n));
+    let vibration = frame.carried(row, fuel, origin, &Slots::all(n), None);
     assert!(vibration.linear.len() < 1e-9, "{vibration:?}");
     assert!(vibration.angular.len() < 1e-6, "{vibration:?}");
 

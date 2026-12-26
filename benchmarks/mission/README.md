@@ -653,6 +653,10 @@ Models 371 and 372 [interpolate drag during short trials](../../tracker/20.md#dr
 
 Models 373 and 374 [register Mercury ground heights](../../tracker/51.md#mercury-longitude-registration) with the camera mosaic. All six KMR v12 files differ from model 371 only in the model ID and checksum. The event ticks and contact groups are unchanged.
 
+### Velocity of a detached shell section
+
+Models 375 and 376 [transfer local motion using the mass centre and inertia of a detached tank or adapter section](../../tracker/21.md#velocity-of-a-detached-shell-section). All six KMR v12 streams keep their model 373 commands. The lunar event ticks and the contact log match. The flight and world save layouts are unchanged.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
