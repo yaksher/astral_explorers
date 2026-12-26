@@ -202,6 +202,7 @@ impl Side {
     const SLOPE_SQ: f64 = 0.4 * 0.4;
     const SHIFT: f64 = 0.015;
     const TURN: f64 = 0.002;
+    const MOTION: f64 = 2. * Self::SHIFT + 1e-6;
 
     // A tank can shift a long way before a fresh search pays off. For a
     // close bank of small fittings that distance can span the whole bank.
@@ -228,7 +229,7 @@ impl Side {
     fn include(&mut self, j: usize, d: Vec3, half: f64, width: f64) {
         self.nearby.insert(j);
         let distance = d.len();
-        let motion = 2. * Self::SHIFT + 1e-6;
+        let motion = Self::MOTION;
         let margin = motion + distance * Self::TURN;
         let r = (self.axis.cross(d).len() - margin).max(0.);
         let depth_sq = (r * r - width * width).max(0.);
@@ -339,6 +340,115 @@ pub(super) struct Shadow {
 #[path = "wake.rs"]
 mod wake;
 
+#[derive(Debug)]
+struct WakeRow {
+    wind: Vec3,
+    slope: f64,
+    ids: std::ops::Range<usize>,
+}
+
+// Share the ordered blocker lists across trajectory trials and snapshots.
+// They depend on the immutable side geometry, never on a trial's live loads.
+#[derive(Debug)]
+pub(super) struct WakeCone {
+    flow: Vec3,
+    rows: Vec<WakeRow>,
+    ids: Vec<usize>,
+}
+
+impl super::Airframe {
+    pub(crate) fn prepare_wakes(&mut self, stage: usize, velocity: impl FnOnce() -> Vec3) {
+        let stack = &mut self.stacks[stage];
+        if stack.sides.len() < 32 || !stack.shifted.is_empty() || !stack.unbounded.is_empty() {
+            return;
+        }
+        // Rebuild only when the bulk direction has changed appreciably.
+        // This heuristic controls cost. Every site tests its actual local
+        // flow including spin and every intermediate Runge-Kutta sample.
+        let flow = velocity().normalized();
+        if flow == Vec3::ZERO
+            || stack.cone.as_ref().is_some_and(|c| {
+                let dv = c.flow - flow;
+                dv.dot(dv) < (0.6 * WakeCone::SPAN).powi(2)
+            })
+        {
+            return;
+        }
+        stack.cone = Some(std::sync::Arc::new(WakeCone::new(&stack.sides, flow)));
+    }
+}
+
+impl WakeCone {
+    // Bound the chord between transverse unit vectors and the change
+    // in axial speed per unit transverse speed independently.
+    const SPAN: f64 = 0.05;
+
+    fn new(sides: &[Side], flow: Vec3) -> Self {
+        let mut ids = Vec::new();
+        let rows = sides
+            .iter()
+            .map(|p| {
+                let along = p.axis.dot(flow);
+                let cross = flow - p.axis * along;
+                let speed = cross.len();
+                let start = ids.len();
+                // A nearly axial flow is sensitive to small pose changes.
+                // Limit storage to a linear number of indices even on dense
+                // stacks. A zero wind cannot match an incoming unit vector.
+                if speed < 0.5 || p.nearby.len() > 128 {
+                    return WakeRow {
+                        wind: Vec3::ZERO,
+                        slope: 0.,
+                        ids: start..start,
+                    };
+                }
+                let wind = cross * speed.recip();
+                let slope = along / speed;
+                let across = p.axis.cross(wind);
+                for j in p.nearby.iter() {
+                    let d = sides[j].center - p.center;
+                    let depth = wind.dot(d);
+                    let width = p.radius + sides[j].radius;
+                    let length = d.len();
+                    // Both centres can shift. A change in wind direction
+                    // moves the projected depth by at most |d| times SPAN.
+                    let margin = Side::MOTION + length * Self::SPAN;
+                    if depth <= -margin || depth >= 3. * width + margin {
+                        continue;
+                    }
+                    if across.dot(d).abs() >= width + margin + length * Side::TURN {
+                        continue;
+                    }
+                    let height = p.axis.dot(d) - depth * slope;
+                    // Bound the two terms of depth * slope separately.
+                    // A live blocker has depth below three widths.
+                    let delta = Side::MOTION
+                        + length * Side::TURN
+                        + margin * slope.abs()
+                        + (3. * width) * Self::SPAN;
+                    if height.abs() < p.half + sides[j].half + delta {
+                        ids.push(j);
+                    }
+                }
+                WakeRow {
+                    wind,
+                    slope,
+                    ids: start..ids.len(),
+                }
+            })
+            .collect();
+        Self { flow, rows, ids }
+    }
+
+    #[inline]
+    fn candidates(&self, i: usize, cross: Vec3, speed: f64, along: f64) -> Option<&[usize]> {
+        let row = &self.rows[i];
+        let dw = cross * speed.recip() - row.wind;
+        (dw.dot(dw) <= Self::SPAN.powi(2) && (along / speed - row.slope).abs() <= Self::SPAN)
+            .then(|| &self.ids[row.ids.clone()])
+    }
+}
+
 fn interval(center: f64, half: f64, wall: f64) -> [f64; 2] {
     [(center - half).max(-wall), (center + half).min(wall)]
 }
@@ -368,8 +478,20 @@ pub(super) fn shadow(
     let shifted = &stack.shifted;
     let moved = &stack.unbounded;
     let clear = lateral < target.clear_slope2[dir] * axial;
-    if clear && shifted.is_empty() && moved.is_empty() {
-        return None;
+    // When either endpoint moves outside the cone's allowances,
+    // the general search below brings it back into consideration.
+    if shifted.is_empty() && moved.is_empty() {
+        if clear {
+            return None;
+        }
+        if let Some(cone) = &stack.cone
+            && let Some(ids) = cone.candidates(i, cross, speed, along)
+        {
+            if ids.is_empty() {
+                return None;
+            }
+            return integrate(sites, i, cross, speed, along, ids.iter().copied());
+        }
     }
     if sites.len() <= 64 {
         let nearby = target.nearby.word(0);
@@ -751,6 +873,83 @@ mod tests {
         ));
         assert!(!near_tangent(sides, Vec3::new(0.1, 1., 0.099).normalized()));
         assert!(!near_tangent(sides, Vec3::Y));
+    }
+
+    #[test]
+    fn t07_wake_cone_checks_each_incident_ray_and_both_moving_ends() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::TestTank, 0).unwrap();
+        let tank = craft.check().instances()[0];
+        // Stagger the columns across both slot-set representations.
+        let mut pruned_hits = 0;
+        let mut outside = 0;
+        for n in [32, 65, 130] {
+            let mut parts = vec![tank; n];
+            for (i, part) in parts.iter_mut().enumerate() {
+                part.column = i;
+                part.x = (i % 7) as f32 * 1.19;
+                part.z = (i / 7 % 5) as f32 * 1.07;
+                part.depth = (i / 35) as f32 * 1.3;
+                part.pose.rotation[0] = (i % 9) as i16 * 3 - 12;
+            }
+            let mut frame = Airframe::fragment(&parts);
+            let original = frame.stacks[0].sites.clone();
+            for sign in [-1., 1.] {
+                let flow = Vec3::new(sign, 0.18, -0.15);
+                frame.prepare_wakes(0, || flow);
+                let bytes = bincode::serialize(&frame).unwrap();
+                let mut restored: Airframe = bincode::deserialize(&bytes).unwrap();
+                assert!(restored.stacks[0].cone.is_none());
+                for shift in [0., 0.01499, 0.01501, 4., 0.] {
+                    for (i, p) in original.iter().enumerate() {
+                        let s = if i % 2 == 0 { 1. } else { -1. };
+                        for f in [&mut frame, &mut restored] {
+                            f.reposition(
+                                0,
+                                i,
+                                p.center + Vec3::X * (s * shift),
+                                p.axis.rotated(Vec3::X, s * 0.00199),
+                                p.right,
+                            );
+                        }
+                    }
+                    let stack = &frame.stacks[0];
+                    let cone = stack.cone.as_ref().unwrap();
+                    for (i, p) in stack.sites.iter().enumerate() {
+                        let row = &cone.rows[i];
+                        if row.wind == Vec3::ZERO {
+                            continue;
+                        }
+                        for k in [-1.1, -0.95, 0., 0.95, 1.1] {
+                            let delta = k * WakeCone::SPAN;
+                            let ray = row.wind.rotated(p.axis, delta);
+                            let cross = ray - p.axis * ray.dot(p.axis);
+                            let speed = cross.len();
+                            let along = speed * (row.slope + delta);
+                            let all = stack.sides[i].other_columns.iter();
+                            let exact = integrate(&stack.sites, i, cross, speed, along, all);
+                            let hit = shadow(stack, i, cross, speed, along);
+                            let read = |s: Shadow| (s.fraction, s.centroid);
+                            assert_eq!(hit.map(read), exact.map(read), "{n} {shift} {i} {k}");
+                            let cold = shadow(&restored.stacks[0], i, cross, speed, along);
+                            assert_eq!(cold.map(read), exact.map(read));
+                            if stack.shifted.is_empty() {
+                                if let Some(ids) = cone.candidates(i, cross, speed, along) {
+                                    pruned_hits += usize::from(
+                                        hit.is_some() && ids.len() < stack.sides[i].nearby.len(),
+                                    );
+                                } else {
+                                    outside += 1;
+                                }
+                            }
+                        }
+                    }
+                    restored.prepare_wakes(0, || flow);
+                }
+                assert!(restored.stacks[0].cone.is_some());
+            }
+        }
+        assert!(pruned_hits > 0 && outside > 0);
     }
 
     #[test]
