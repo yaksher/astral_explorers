@@ -89,6 +89,15 @@ impl Path {
         channel.add(self.gain * volume as f32, self.pan, self.cockpit);
     }
 
+    fn hit(self, channel: &mut Channel, volume: f64, intensity: f64) {
+        channel.add_with_intensity(
+            self.gain * volume as f32,
+            self.pan,
+            self.cockpit,
+            intensity as f32,
+        );
+    }
+
     fn vehicle(
         self,
         mix: &mut Mix,
@@ -324,25 +333,40 @@ impl Effects {
             } if fresh => {
                 // A gentle coupled impact starts before its impulse accrues.
                 let weight = level(impulse, 400.);
-                path.add(&mut mix.impact, level(closing, 4.) * (0.35 + 0.65 * weight));
+                let energy = level(0.5 * closing * impulse, 24_000.);
+                path.hit(
+                    &mut mix.impact,
+                    level(closing, 4.) * (0.35 + 0.65 * weight),
+                    energy,
+                );
                 rumble(
                     mix,
                     0.67 * level(impulse, 65_000.).powi(2) * level(closing, 40.),
                 );
                 if metallic(f, e, part, other) {
-                    path.add(&mut mix.clang, level(closing, 1.8) * (1. - 0.35 * weight));
+                    path.hit(
+                        &mut mix.clang,
+                        level(closing, 1.8) * (1. - 0.35 * weight),
+                        energy,
+                    );
+                }
+                if let Some(kg) = e.cue.impact_flash_kg() {
+                    // A flash adds a short pressure front under the collision.
+                    // A simultaneous tank release shares the same voice.
+                    path.hit(&mut mix.explosion, 0.52 * level(kg, 280.), level(kg, 1800.));
                 }
             }
             Cue::Failure { part } if fresh => {
-                path.add(&mut mix.fracture, level(part.spec().dry, 200.))
+                let size = level(part.spec().dry, 200.);
+                path.hit(&mut mix.fracture, size, size)
             }
-            Cue::Fracture if fresh => path.add(&mut mix.fracture, 0.42),
+            Cue::Fracture if fresh => path.hit(&mut mix.fracture, 0.42, 0.4),
             Cue::Shot { .. } if fresh => {
                 path.add(&mut mix.explosion, 0.42);
                 path.add(&mut mix.clang, 0.56);
             }
             Cue::Explosion { kg, .. } if fresh => {
-                path.add(&mut mix.explosion, level(kg, 280.));
+                path.hit(&mut mix.explosion, level(kg, 280.), level(kg, 1800.));
                 rumble(mix, level(kg, 2600.).powi(2));
             }
             _ => {}
@@ -805,6 +829,18 @@ mod tests {
         let weak = impact(3., 5.);
         assert_eq!(packet(event(weak, 0.1)).unwrap().kind, Effect::METAL);
         assert!(packet(event(weak, 0.4)).is_none());
+
+        let hear = |cue, fresh| {
+            let path = Listener::new(&cam, &f).path(f.pos, true);
+            let mut mix = Mix::default();
+            Effects::sample(&mut mix, &f, &event(cue, 0.), path, 0., fresh);
+            mix
+        };
+        assert_eq!(hear(weak, true).explosion.gain(), 0.);
+        let crash = hear(strong, true);
+        assert!(crash.impact.gain() > 0. && crash.explosion.gain() > 0.);
+        assert_eq!(crash.rumble.gain(), 0.);
+        assert_eq!(hear(strong, false), Mix::default());
 
         let shot = packet(event(Cue::Shot { axis: f.east() }, 0.05)).unwrap();
         assert_eq!(shot.kind, Effect::EXPLOSION);

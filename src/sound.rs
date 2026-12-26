@@ -22,14 +22,22 @@ pub struct Channel {
     power: f32,
     right: f32,
     cabin: f32,
+    intensity: f32,
 }
 
 impl Channel {
     pub fn add(&mut self, gain: f32, pan: f32, cockpit: bool) {
+        self.add_with_intensity(gain, pan, cockpit, 0.);
+    }
+
+    // Source intensity changes timbre independently of listener distance.
+    // Weight simultaneous sources by their audible power, just like pan.
+    pub fn add_with_intensity(&mut self, gain: f32, pan: f32, cockpit: bool, intensity: f32) {
         if gain > 0. && pan.is_finite() {
             let power = gain.min(1.).powi(2);
             self.power += power;
             self.right += power * (0.5 + 0.5 * pan.clamp(-1., 1.));
+            self.intensity += power * intensity.clamp(0., 1.);
             if cockpit {
                 self.cabin += power;
             }
@@ -48,10 +56,16 @@ impl Channel {
         }
         let scale = self.power.max(1.);
         let quantize = |v: f32| (v * 65535.).round() as u16 as u64;
+        let fraction = |v: f32| (255. * v / self.power).round() as u8 as u64;
         quantize(self.gain()) << 48
             | quantize(((self.power - self.right) / scale).sqrt()) << 32
             | quantize((self.right / scale).sqrt()) << 16
-            | quantize(self.cabin / self.power)
+            | fraction(self.intensity) << 8
+            | fraction(self.cabin)
+    }
+
+    fn intensity(word: u64) -> f32 {
+        (word >> 8) as u8 as f32 / 255.
     }
 }
 
@@ -132,7 +146,7 @@ impl Level {
         Self {
             left: unit(word >> 32),
             right: unit(word >> 16),
-            cabin: unit(word),
+            cabin: word as u8 as f32 / 255.,
         }
     }
 
@@ -251,6 +265,34 @@ impl Bed {
     }
 }
 
+/// Resident mono 24 kHz signed PCM. Interpolate at the device rate so pitch
+/// changes need no allocation, file access or decoder in the callback.
+#[derive(Clone, Copy)]
+struct Clip(&'static [u8]);
+
+impl Clip {
+    const STEP: f32 = 24_000. / RATE as f32;
+
+    fn len(self) -> usize {
+        self.0.len() / 2
+    }
+
+    fn sample(self, position: f32) -> f32 {
+        let i = position as usize;
+        if i >= self.len() {
+            return 0.;
+        }
+        let read = |i| i16::from_le_bytes([self.0[2 * i], self.0[2 * i + 1]]) as f32;
+        let a = read(i);
+        let b = read(if i + 1 < self.len() { i + 1 } else { 0 });
+        (a + (b - a) * (position - i as f32)) / 32768.
+    }
+}
+
+const STRIKE: Clip = Clip(include_bytes!("../content/audio/strike.s16le"));
+const FRAGMENTS: Clip = Clip(include_bytes!("../content/audio/fragments.s16le"));
+const BLAST: Clip = Clip(include_bytes!("../content/audio/blast.s16le"));
+
 #[derive(Clone, Copy, Default)]
 struct Burst {
     level: Level,
@@ -258,12 +300,11 @@ struct Burst {
     age: usize,
     phase: f32,
     pitch: f32,
+    intensity: f32,
     body: f32,
     crack: f32,
     low: f32,
     ring: Ring,
-    panel: Ring,
-    seam: Ring,
     wash: [f32; 3],
     stopping: bool,
 }
@@ -274,38 +315,53 @@ impl Burst {
         self.age += 1;
         let attack = (self.age as f32 / 45.).min(1.);
         self.crack *= 0.998;
+        let force = self.intensity;
+        let position = self.age as f32 * Clip::STEP * self.pitch;
+        // The synthetic attack dies out before the end of each recording.
+        // Retire the voice there instead of running an inaudible filter tail.
+        let mut finished = false;
+        let mut layer = |clip: Clip, rate: f32| {
+            let index = position * rate;
+            finished = index >= clip.len() as f32;
+            clip.sample(index)
+        };
         let x = match kind {
             0 => {
-                // Blunt blow, followed by a brief falling hull resonance.
-                self.body *= 0.99975;
-                self.phase += self.pitch * (0.0105 + 0.027 * self.crack);
-                let thud = self.phase.sin() * (0.74 + 0.14 * (self.phase * 1.72).cos());
-                let grit = follow(&mut self.low, white, 0.064);
-                thud + 1.9 * grit + 0.48 * self.crack * white
+                // A light knock springs back quickly. A heavy blow excites a
+                // deeper flex of the hull with a rougher, longer crush.
+                self.body *= 0.99935 + 0.00049 * force;
+                self.phase += self.pitch * (0.018 - 0.011 * force + 0.014 * self.crack);
+                let thud = 0.52 * self.phase.sin() + 0.22 * (self.phase * 1.63).sin();
+                let grit = follow(&mut self.low, white, 0.08);
+                let crush = follow(&mut self.wash[0], white, 0.017);
+                thud * self.body + 1.5 * grit + 4. * force * crush + 0.22 * self.crack * white
             }
             1 => {
-                // Short metallic shards catch and ring as the panel tears.
-                self.body *= 0.99978;
+                // Sharp tear, then loose fragments tumble against the hull.
+                self.body *= 0.99988 + 0.000075 * force;
                 let shards = if white > 0.993 { 1. } else { 0. };
                 let ring = self.ring.strike(shards, 1.895 + 0.05 * (self.pitch - 1.));
-                0.19 * ring + (0.32 + 0.62 * self.crack) * white
+                let tear = 0.16 * ring + (0.25 + 0.58 * self.crack) * white;
+                let debris = layer(FRAGMENTS, 1.26 - 0.54 * force);
+                tear * self.body.powi(5) + 1.45 * debris
+            }
+            2 => {
+                // Keep the cannon report short. Larger releases stretch the
+                // pressure wave and bring up the rolling fireball behind it.
+                self.body *= 0.99982 + 0.00015 * force;
+                self.phase += self.pitch * (0.012 - 0.006 * force + 0.015 * self.crack);
+                let punch = 0.46 * self.phase.sin() + 3.8 * follow(&mut self.low, white, 0.03);
+                let front = (0.8 * white + punch) * self.crack + punch * self.body.powi(5);
+                let wave = layer(BLAST, 1.45 - 0.65 * force);
+                front + 1.45 * force.sqrt() * wave
             }
             3 => {
-                // A second transient excites several inharmonic modes of
-                // the skin. The two smaller peaks are secondary rattles.
-                self.body *= 0.99979;
-                let hit = match self.age {
-                    1 => 1.,
-                    892 => 0.32,
-                    2211 => 0.19,
-                    _ => 0.,
-                };
-                let tap = hit + 0.12 * white * self.crack;
-                let k = self.pitch * self.pitch;
-                let bell = self.ring.strike(tap, 1.992 - 0.0056 * k);
-                let panel = self.panel.strike(tap, 1.992 - 0.033 * k);
-                let seam = self.seam.strike(tap, 1.992 - 0.154 * k);
-                0.057 * bell + 0.087 * panel + 0.12 * seam + 0.25 * self.crack * white
+                // A metal strike rings over the common impact voice.
+                self.body *= 0.99988 + 0.00008 * force;
+                let rate = 1.25 - 0.56 * force;
+                self.phase += 0.086 * self.pitch * rate;
+                let ring = self.phase.sin() + 0.62 * (2.41 * self.phase).sin();
+                0.19 * ring * self.body.powi(4) + (0.68 + 0.72 * force) * layer(STRIKE, rate)
             }
             4 => {
                 // Diffuse low roar arrives after the sharp direct sound.
@@ -322,22 +378,14 @@ impl Burst {
                     * rise
                     * (0.94 + 19. * surge)
             }
-            _ => {
-                // Detonation front, descending sub-bass and rolling noise tail.
-                self.body *= 0.9999;
-                self.phase += self.pitch * (0.005 + 0.022 * self.crack);
-                let boom = self.phase.sin() * self.body;
-                0.48 * boom
-                    + 4.5 * follow(&mut self.low, white, 0.021)
-                    + (0.17 + 0.76 * self.crack) * white
-            }
+            _ => unreachable!(),
         };
         if self.stopping {
             self.body *= 0.995;
         }
         self.level
             .mix(frame, &mut self.filter, attack * x * self.body);
-        if self.body < 0.0005 {
+        if finished || self.body < 0.0005 {
             self.body = 0.;
         }
     }
@@ -393,6 +441,7 @@ impl Mixer {
                 *quietest = Burst {
                     level: Level::read(hit),
                     pitch: 1. + self.noise.next() * 0.14,
+                    intensity: Channel::intensity(hit),
                     body: 1.,
                     crack: 1.,
                     ..Burst::default()
@@ -772,6 +821,40 @@ mod tests {
         mixer.controls.stop();
         listen(&mut mixer, 12);
         assert_eq!(listen(&mut mixer, 1), 0.);
+    }
+
+    #[test]
+    fn impact_weight_and_blast_size_change_decay_at_equal_gain() {
+        let tail = |blast: bool, intensity| {
+            let mut mixer = Mixer::new(Arc::default());
+            let event = |gain, pan, strength| {
+                let mut mix = Mix::default();
+                let hit = if blast {
+                    &mut mix.explosion
+                } else {
+                    &mut mix.impact
+                };
+                hit.add_with_intensity(gain, pan, false, strength);
+                mix
+            };
+            mixer.controls.update(event(0.8, -1., intensity));
+            // A quieter, newer event must not steal the pending timbre or pan.
+            mixer.controls.update(event(0.1, 1., 1. - intensity));
+            let mut onset = [[0.; 2]; 512];
+            mixer.fill(&mut onset);
+            assert!(onset.iter().all(|v| v[1] == 0.));
+            assert!(onset.iter().any(|v| v[0].abs() > 0.1));
+            listen(&mut mixer, if blast { 70 } else { 20 });
+            let late = listen(&mut mixer, 10);
+            listen(&mut mixer, 400);
+            assert_eq!(listen(&mut mixer, 1), 0.);
+            late
+        };
+        for blast in [false, true] {
+            let light = tail(blast, 0.05);
+            let heavy = tail(blast, 1.);
+            assert!(heavy > 0.01 && heavy > 5. * light, "{light} -> {heavy}");
+        }
     }
 
     #[test]
