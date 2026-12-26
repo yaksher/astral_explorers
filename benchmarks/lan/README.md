@@ -24,7 +24,11 @@ The matrix uses a player host and one or three guests flying three-part
 craft in orbit. The four-player jitter case also enables direct hints.
 After 240 warmup polls including an SAS toggle, every guest changes the stick
 at 15 Hz and alternates throttle at 1 Hz for 360 polls. Set
-`ASTRAL_LAN_TICKS` to lengthen the measured interval. After 120 quiet polls
+`ASTRAL_LAN_TICKS` to lengthen the measured interval. Choose
+`ASTRAL_LAN_CRAFT=small` (the default), `trainer` (21-part docking trainer)
+or `lunar` (19-part lunar stack). `ASTRAL_LAN_PERIOD` sets the interval
+between stick samples in polls, from 1 for 60 Hz to 4 for the default
+15 Hz or higher values for slower updates. After 120 quiet polls
 the host stops and each guest must drain to exactly the host's event cursor
 and serialized checkpoint. Each `LAN` row contains these fields in order.
 
@@ -37,7 +41,8 @@ LAN,players,ms,jitter,join_polls,end_crc,up,down,udp,backwards,behind,lag95,max_
 - Backwards counts guest polls where the visible prediction tick decreased.
   Behind sums tick deficits against each guest's estimated present. Lag is
   the 95th percentile poll count until a guest sees its own sequence or a
-  later one, for inputs observed within the sample.
+  later one. Count every input sent during the sample, even if it first
+  appears during the quiet tail. The test fails if any remain outstanding.
 - Position error compares the first displayed forecast with the eventual
   committed ship positions at the same control tick and simulation time.
   The comparison count reports how often such a forecast was available.
@@ -82,7 +87,28 @@ and a percentile 95% interval from 10,000 resamples of whole pairs.
 Positive gain means less time. CPU tails help identify scheduling noise.
 The socket matrix separately tests live poll budgets and lost packets.
 
-### Reusing predictions
+## Continuous control stress
+
+Run this separately from the matched replay. Both builds need the
+same socket workload and the same physics code.
+
+```sh
+ASTRAL_LAN_CRAFT=trainer ASTRAL_LAN_PERIOD=1 RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib lan_latency_matrix -- --ignored --nocapture --test-threads=1
+python3 benchmarks/lan/compare.py /tmp/stress.csv --stress --before /path/to/baseline --after /path/to/candidate
+python3 benchmarks/lan/compare.py /tmp/stress.csv
+```
+
+Each guest changes the stick every poll. The stress CSV prefixes each
+socket row with the pair number, first build and measured build. The
+summary compares local input lag in polls, guest simulation advances,
+mean guest thread CPU time and guest elapsed p95 and p99 in ns. It
+uses the same pairing and bootstrap procedure as the replay benchmark.
+The real sockets and time budgets can change which tick receives an
+input. Each run must match its own host's checkpoint bytes and cursor.
+End checksums can differ between runs. Use the matched replay for
+comparisons that require identical forecasts.
+
+## Reusing predictions
 
 [Raw blocks](reuse.csv) from an Apple M3 Max, macOS 27.2.1, arm64,
 rustc 1.95.0, Cargo release profile without default features. Both isolated

@@ -55,6 +55,7 @@ struct Client {
     sent: VecDeque<(u64, u64)>,
     last: u64,
     last_time: Option<f64>,
+    displayed: Option<Stamp>,
 }
 
 impl Client {
@@ -70,14 +71,17 @@ impl Client {
             sent: VecDeque::new(),
             last: 0,
             last_time: None,
+            displayed: None,
         }
     }
 
     fn send(&mut self, command: Command, now: Instant, wall: u64) {
-        let (s, id) = self.guest.predicted().unwrap();
+        // As in the desktop cockpit, keep using the last displayed stamp
+        // when a partial journal frame spans multiple polls.
+        let seen = self.displayed.expect("send before first verified frame");
         self.sequence += 1;
         let order = Order {
-            seen: s.brief(id).unwrap().seen,
+            seen,
             sequence: self.sequence,
             input: Input::Flight(command),
         };
@@ -123,6 +127,7 @@ impl Stats {
         let Some((s, id)) = c.guest.predicted() else {
             return;
         };
+        c.displayed = Some(s.brief(id).unwrap().seen);
         if c.last > s.tick() {
             self.backward += 1;
         }
@@ -269,14 +274,22 @@ impl Lab {
 #[ignore = "release benchmark with loopback sockets"]
 fn lan_latency_matrix() {
     let n = std::env::var("ASTRAL_LAN_TICKS").map_or(360, |s| s.parse::<u64>().unwrap());
+    let period = std::env::var("ASTRAL_LAN_PERIOD").map_or(4, |s| s.parse::<u64>().unwrap());
+    assert!(n > 0 && period > 0);
+    let craft = match std::env::var("ASTRAL_LAN_CRAFT").as_deref() {
+        Err(_) | Ok("small") => Craft::decode("KSP7 0 AaBaDa").unwrap(),
+        Ok("trainer") => Craft::docking_trainer(),
+        Ok("lunar") => Craft::lunar(),
+        Ok(value) => panic!("unknown benchmark craft {value}"),
+    };
+    eprintln!(
+        "{} parts per craft, one stick sample every {period} poll{}",
+        craft.count(),
+        if period == 1 { "" } else { "s" }
+    );
     for (players, direct, jitter) in [(2, false, false), (4, false, false), (4, true, true)] {
         for ms in [20, 80, 180, 500] {
-            let mut lab = Lab::new(
-                &Craft::decode("KSP7 0 AaBaDa").unwrap(),
-                players,
-                Path { ms, jitter },
-                direct,
-            );
+            let mut lab = Lab::new(&craft, players, Path { ms, jitter }, direct);
             lab.until(Lab::ready);
             let join = lab.wall;
             // Exercise the join separately from steady-state measurements.
@@ -307,7 +320,7 @@ fn lan_latency_matrix() {
                             lab.wall,
                         );
                     }
-                    if (frame + i as u64).is_multiple_of(4) {
+                    if (frame + i as u64).is_multiple_of(period) {
                         c.send(
                             Command::Sticks(Sticks {
                                 analog: [((frame * 11) % 95) as i8 - 47, 0],
@@ -327,6 +340,10 @@ fn lan_latency_matrix() {
                 lab.tick(true)
             }
             lab.finish();
+            // Include controls that did not become visible until the
+            // quiet tail. Dropping them would hide a starved predictor.
+            measured.input_lag.extend(&lab.stats.input_lag);
+            assert!(lab.clients.iter().all(|c| c.sent.is_empty()));
             measured.input_lag.sort_unstable();
             let lag95 = measured.input_lag[(measured.input_lag.len() * 95).div_ceil(100) - 1];
             let digest = checkpoint::digest(lab.host.session());
