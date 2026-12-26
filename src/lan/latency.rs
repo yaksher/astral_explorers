@@ -501,6 +501,84 @@ fn lan_control_capacity() {
 }
 
 #[test]
+#[ignore = "release benchmark with a bandwidth-limited checkpoint socket"]
+fn lan_checkpoint_capacity() {
+    const LIMIT: usize = 2048;
+    let path = Path {
+        ms: 80,
+        jitter: false,
+    };
+    for (players, craft) in [
+        (2, Craft::decode("KSP7 0 AaBaDa").unwrap()),
+        (4, Craft::docking_trainer()),
+        (4, Craft::lunar()),
+    ] {
+        let mut lab = Lab::new(&craft, players - 1, path, false);
+        lab.until(Lab::ready);
+        for _ in 0..120 {
+            lab.tick(true);
+        }
+        let cursor = lab.host.writer.cursor;
+        let mut client = Client::new(&lab.host, &craft, Ticket([9; 16]), path, lab.now());
+        client.relay.limit_checkpoint_download(LIMIT);
+        lab.clients.push(client);
+        let last = lab.clients.len() - 1;
+        let mut sequence = 0;
+        let mut samples = [(0, 0); 3];
+        for (i, sample) in samples.iter_mut().enumerate() {
+            // Start with a late join, then repair a damaged state using
+            // its block manifest, then request an independent image.
+            let c = &mut lab.clients[last];
+            let bytes = c.relay.checkpoint_bytes();
+            if i == 1 {
+                c.guest.replay.game.as_mut().unwrap().run.sim.throttle = 0.9;
+                c.guest.repair(true).unwrap();
+            } else if i == 2 {
+                c.guest.repair(false).unwrap();
+            }
+            let start = lab.wall;
+            for frame in 0..260 {
+                if frame < 60 {
+                    sequence += 1;
+                    lab.host
+                        .send(Order {
+                            seen: lab.host.predicted().brief(0).unwrap().seen,
+                            sequence,
+                            input: Input::Flight(Command::Sticks(Sticks {
+                                analog: [(frame % 31) as i8 - 15, 0],
+                                ..Sticks::default()
+                            })),
+                        })
+                        .unwrap();
+                }
+                lab.tick(true);
+                let c = &lab.clients[last];
+                if sample.1 == 0
+                    && c.guest
+                        .current()
+                        .is_some_and(|(s, _)| lab.host.session().tick() - s.tick() <= 8)
+                {
+                    *sample = (c.relay.checkpoint_bytes() - bytes, lab.wall - start);
+                }
+            }
+            assert!(sample.0 > 0, "checkpoint did not catch up");
+            assert_eq!(lab.clients[last].guest.checkpoints_started(), i as u64 + 1);
+            assert_eq!(lab.host.session().seats[0].sequence, sequence);
+        }
+        lab.finish();
+        let accepted = lab.host.writer.cursor - cursor - 1; // Exclude the join.
+        assert_eq!(accepted, 180);
+        assert_eq!(lab.stats.repairs, 2);
+        let [(jb, jp), (pb, pp), (fb, fp)] = samples;
+        eprintln!(
+            "BULK,{players},{},{LIMIT},{accepted},{},{jb},{jp},{pb},{pp},{fb},{fp}",
+            craft.count(),
+            lab.stats.repairs
+        );
+    }
+}
+
+#[test]
 #[ignore = "release deadline probe with loopback sockets"]
 fn lan_discrete_deadlines() {
     let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();

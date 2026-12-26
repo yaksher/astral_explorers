@@ -416,6 +416,31 @@ changes for two guests unresolved. These measurements cover delivery
 within a poll. They exclude travel over a physical network and the
 server's deliberate wait to commit.
 
+## Checkpoint stream capacity
+
+```sh
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib lan_checkpoint_capacity -- --ignored --nocapture --test-threads=1
+python3 benchmarks/lan/compare.py /tmp/bulk.csv --bulk --before /path/to/baseline --after /path/to/candidate
+```
+
+The last pilot joins a formation in orbit, requests a repair using a
+block manifest after a simulated throttle mismatch, then requests an
+independent image. The link takes 80 ms each way (five polls) with
+direct datagrams disabled. Only that guest's downstream checkpoint
+socket is limited to 2,048 bytes per poll (120 KiB/s). Every operation
+runs for 260 polls. The host changes its stick at 60 Hz for the first
+second each time and keeps advancing the simulation throughout.
+
+Each `BULK` row lists pilot count, parts per craft, limit, accepted
+controls, repair requests and three pairs of byte and poll counts in
+the order above. Bytes count downstream checkpoint traffic seen at the
+relay. Polls run from the connection or repair request until the pilot
+first has a verified view within eight ticks of the moving host.
+The manifest can lead to a full image if the delta would cost more.
+The comparison requires 180 committed controls and only the two explicit
+repairs. The Rust test also checks the marker count, the final event
+cursor and the serialized session of every guest.
+
 ## Simultaneous checkpoint transfers
 
 ```sh
