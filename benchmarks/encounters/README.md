@@ -224,6 +224,32 @@ cold initialization. The 1,000-companion Reverse cold median rose from
 2,906.42 to 2,981.04 µs. Its paired change was +2.93% [−0.60, +5.21].
 The warm results do not establish a cold-start gain or a display deadline.
 
+### Multi-part bystanders at warp
+
+The `--assembly-warp` variant of [the live workload](#comparing-live-ships-at-warp)
+keeps the pilot and the last ship unchanged. All other companions start
+as identical eight-part assemblies (`KSP7 0 AaLaBaDaEaIaFaHa`), with
+SAS and RCS off. Start each scene fresh, without a preliminary control
+tick. There are 66, 3,994 or 7,994 parts in flight. The four scenes use
+the `Stack` prefix so the tools can reject a single-part archive even
+when the sample counts and clocks match. StackReverse still has one
+cast and one collision in request 120.
+
+```sh
+for arm in before after; do
+  bin="$BEFORE"
+  if [ "$arm" = after ]; then bin="$AFTER"; fi
+  "$bin" --ignored --nocapture --exact flight::intercept::fixture::warp_assembly_workload > "target/$arm.log" || exit 1
+  "$bin" --ignored --nocapture --exact flight::intercept::fixture::warp_assembly_saved_states > "target/$arm.full" &&
+    grep '^complete,' "target/$arm.full" > "target/$arm.states" || exit 1
+done
+cmp target/before.states target/after.states || exit 1
+python3 -B benchmarks/encounters/fleet.py --assembly-warp target/before.log target/after.log
+python3 -B benchmarks/encounters/fleet_compare.py target/assembly.csv.gz --assembly-warp \
+  --compare "$BEFORE" "$AFTER" --pairs 86 --seed 231302 --reference target/before.log
+python3 -B benchmarks/encounters/fleet_compare.py target/assembly.csv.gz --assembly-warp
+```
+
 ## Close formation
 
 The formation row of `warp_population` places the same bodies 10 m apart along one prograde circular track. At `95954f5`, 64 bodies or more exhausted the search budget before advancing. With 1,001 bodies an ordinary tick took 20.72 ms median over five runs, including 610,773 curved intervals. After bounding relative acceleration it took 0.308 ms median over seven runs. The 64 s seek took 0.512 ms. The chosen axis admitted 1,478 pairs. All passed the simultaneous gap check without a curved subdivision.
