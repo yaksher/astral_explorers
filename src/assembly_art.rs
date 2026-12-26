@@ -1,6 +1,6 @@
 //! Desktop-only fitted exterior. A draw is reserved before either end is
 //! flattened so a missing model or a full art budget cannot open a seam.
-use super::super::{Instance, PartCrush, Profile, taper_tank};
+use super::super::{Collar, Instance, PartCrush, Profile, TankBands, folded_art, taper_tank, unit};
 use super::{
     AssemblyArt, Assets, MAX_ASSEMBLY_ART_INDICES, MAX_ASSEMBLY_ART_VERTICES, TEXTURED, Vertex,
     read,
@@ -181,6 +181,9 @@ pub(crate) struct Exterior<'a> {
     instance: Instance,
     flush_upper: bool,
     flush_lower: bool,
+    fold: PartCrush,
+    collars: [Option<Collar>; 2],
+    wear: u8,
 }
 
 impl Assets {
@@ -224,11 +227,21 @@ impl Assets {
             instance,
             flush_upper: false,
             flush_lower: false,
+            fold: PartCrush::default(),
+            collars: [None; 2],
+            wear: 0,
         })
     }
 }
 
 impl Exterior<'_> {
+    pub(crate) fn fit_damage(&mut self, parts: &[Instance], folds: &[PartCrush], wear: &[u8]) {
+        let slot = self.slot as usize;
+        self.fold = folds.get(slot).copied().unwrap_or_default();
+        self.collars = Collar::pair(parts, folds, slot);
+        self.wear = wear.get(slot).copied().unwrap_or(0);
+    }
+
     fn rim(&self, upper: bool) -> bool {
         let Some(s) = &self.art.seams else {
             return false;
@@ -277,11 +290,54 @@ impl Exterior<'_> {
         }
     }
 
+    fn crumple(
+        &self,
+        hardware: &Hardware,
+        drawn: &mut [Vertex],
+        added: &mut [usize; 2],
+    ) -> Option<Vec<Vertex>> {
+        let Profile::Tank { banded } = hardware.profile else {
+            return None;
+        };
+        if self.fold == PartCrush::default() {
+            return None;
+        }
+        let model = &self.art.model;
+        let h = hardware.height - self.fold.axial;
+        let r = hardware.width * 0.5 - self.fold.radial();
+        let bands = TankBands::new(banded, r, h, self.fold.axial);
+        let wall =
+            folded_art::Wall::new(&bands, r, self.fold, 2.399963 * self.instance.index as f32);
+        let axial = h / hardware.height;
+        let radial = r / (hardware.width * 0.5);
+        let [ox, oz] = self.fold.inset;
+        for v in &mut *drawn {
+            let [x, y, z] = v.pos;
+            v.pos = [ox + x * radial, y * axial, oz + z * radial];
+            v.normal[1] *= radial / axial;
+            v.normal = unit(v.normal);
+        }
+        // Charge extra facets to the same frame budget as the original
+        // exterior. At the limit keep the fitted, textured source mesh.
+        let limit = (MAX_ASSEMBLY_ART_VERTICES - added[0] + drawn.len())
+            .min(MAX_ASSEMBLY_ART_INDICES - added[1] + model.indices.len());
+        let Some(facets) = wall.facets(drawn, &model.indices, limit) else {
+            for v in drawn {
+                wall.bend(v);
+            }
+            return None;
+        };
+        added[0] = added[0] - drawn.len() + facets.len();
+        added[1] = added[1] - model.indices.len() + facets.len();
+        Some(facets)
+    }
+
     pub(crate) fn append(
         self,
         next: Option<&mut Self>,
         vertices: &mut Vec<Vertex>,
         indices: &mut Vec<u32>,
+        added: &mut [usize; 2],
     ) {
         let flush_lower = self.flush_lower
             || next.is_some_and(|below| {
@@ -343,6 +399,7 @@ impl Exterior<'_> {
             )
         };
         let adapter = art.seams.as_ref().filter(|_| instance.part.adapter());
+        let soot = (u32::from(self.wear.min(100)) * 3 + 50) / 100;
         for v in drawn.iter_mut() {
             if let Some(cone) = adapter {
                 cone.fit_adapter(art, &hardware, v);
@@ -353,12 +410,21 @@ impl Exterior<'_> {
             let length = v.normal.into_iter().map(|x| x * x).sum::<f32>().sqrt();
             v.normal = v.normal.map(|x| x / length);
             if v.part != 0 {
-                v.part = TEXTURED | (model.layers[v.part as usize - 1] << 8);
+                v.part = TEXTURED | (model.layers[v.part as usize - 1] << 8) | (soot << 25);
             }
         }
-        if matches!(hardware.profile, Profile::Tank { .. }) && hardware.tapered() {
-            taper_tank(drawn, &hardware, PartCrush::default());
+        if let Some(facets) = self.crumple(&hardware, drawn, added) {
+            vertices.truncate(base);
+            vertices.extend(facets);
+            indices.extend(base as u32..vertices.len() as u32);
+        } else {
+            indices.extend(model.indices.iter().map(|index| base as u32 + index));
         }
+        let drawn = &mut vertices[base..];
+        if matches!(hardware.profile, Profile::Tank { .. }) && hardware.tapered() {
+            taper_tank(drawn, &hardware, self.fold);
+        }
+        Collar::fit(self.collars, drawn, hardware.height - self.fold.axial);
         let transform = instance.transform();
         for vertex in drawn {
             vertex.pos = transform.point(vertex.pos);
@@ -367,7 +433,6 @@ impl Exterior<'_> {
             vertex.logical = instance.index as u32;
             vertex.part |= u32::from(instance.floating) << 28;
         }
-        indices.extend(model.indices.iter().map(|index| base as u32 + index));
     }
 }
 
@@ -420,6 +485,36 @@ mod tests {
     }
 
     #[test]
+    fn crumpling_tank_at_art_budget_keeps_its_texture_and_shortened_profile() {
+        let path = crate::visual_art::assembly_model(Part::SIC).unwrap();
+        let mut assets = Assets::default();
+        assets.prepare_with_visuals(std::iter::empty(), [path].into_iter());
+        let model = &assets.assembly_models[path].model;
+        let report = Craft::decode("KSP7 0 ~0191a").unwrap().check();
+        let parts = report.instances();
+        let mut spent = [MAX_ASSEMBLY_ART_VERTICES - model.vertices.len(), 0];
+        let mut skin = assets.exterior(path, 0, parts[0], &mut spent).unwrap();
+        let fold = PartCrush {
+            axial: 3.,
+            ..Default::default()
+        };
+        skin.fit_damage(parts, &[fold], &[0]);
+        let (mut vertices, mut indices) = (Vec::new(), Vec::new());
+        skin.append(None, &mut vertices, &mut indices, &mut spent);
+        assert_eq!(spent, [MAX_ASSEMBLY_ART_VERTICES, model.indices.len()]);
+        assert_eq!(indices, model.indices);
+        assert_eq!(vertices.len(), model.vertices.len());
+        assert!(
+            vertices
+                .iter()
+                .zip(&model.vertices)
+                .all(|(v, source)| v.part & TEXTURED != 0 && v.color == source.color)
+        );
+        let height = vertices.iter().map(|v| -v.pos[1]).fold(0., f32::max);
+        assert!((height - parts[0].height() + fold.axial).abs() < 1e-4);
+    }
+
+    #[test]
     fn stale_or_missing_metadata_and_exhausted_art_budget_keep_the_free_bevel() {
         let source = crate::visual_art::assembly_model(Part::SIC).unwrap();
         let mut assets = Assets::default();
@@ -447,7 +542,7 @@ mod tests {
         assert!(second.is_none());
         let mut vertices = Vec::new();
         let mut indices = Vec::new();
-        first.append(second.as_mut(), &mut vertices, &mut indices);
+        first.append(second.as_mut(), &mut vertices, &mut indices, &mut spent);
         assert_eq!(indices, art.model.indices);
         let bottom = vertices
             .iter()

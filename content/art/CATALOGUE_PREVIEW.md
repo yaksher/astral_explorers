@@ -166,9 +166,17 @@ modules use the same exterior in assembly and flight. Radial solar arrays
 map the cell face to the broad side of the deployed plate. Their span,
 chord and thickness each have their own scale. Recovery canopies
 and EVA draw independently. Picking and strut attachments keep the
-procedural triangles. Missing or malformed art, damage, working
-nozzles, gear, ports, the open cockpit and controls use procedural geometry.
-The picker retains its independent art and memory limits.
+procedural triangles. The picker retains its independent art and memory limits.
+
+Whole tanks keep their fitted artwork when they buckle or dent. The
+[renderer](../../src/folded_art.rs) divides long panels at the creases and
+interpolates both texture coordinates. If the shared mesh budget cannot
+fit the extra triangles, the original textured mesh still shortens and
+dents at its existing vertices. Painted markings on procedural tanks
+follow the same folds. A torn half uses its own open shell. The choice is
+local to each part, so a neighbouring tank can keep its artwork. Missing
+or malformed art, wear without a fold, damaged non-tanks, working nozzles,
+gear, ports, the open cockpit and controls use procedural geometry.
 
 Atlas and Electron fairings use shaped contact hulls. The artwork supplies
 the exterior appearance while the installed part definition determines its

@@ -329,12 +329,13 @@ fn assembly_art_eligible(instance: Instance) -> bool {
     }
 }
 
-// Resolve eligibility independently for each hull. A crushed stage
-// must not strip the pilot's skin or the undamaged craft beside it.
+// Resolve eligibility per physical slot. A folding tank keeps its own
+// exterior, and cannot change which artwork its neighbours use.
 #[derive(Clone, Copy)]
 struct HullArt<'a> {
     instances: &'a [Instance],
     damage: &'a [u8],
+    folds: &'a [PartCrush],
     enabled: bool,
 }
 
@@ -342,15 +343,14 @@ impl<'a> HullArt<'a> {
     fn new(
         instances: &'a [Instance],
         damage: &'a [u8],
-        folds: &[PartCrush],
+        folds: &'a [PartCrush],
         site: SiteView,
     ) -> Self {
-        // Folded collars can press the adjacent member's skin as well.
         Self {
             instances,
             damage,
-            enabled: !matches!(site, SiteView::Overview { .. })
-                && folds.iter().all(|fold| *fold == PartCrush::default()),
+            folds,
+            enabled: !matches!(site, SiteView::Overview { .. }),
         }
     }
 
@@ -359,10 +359,15 @@ impl<'a> HullArt<'a> {
     }
 
     fn path(self, slot: usize, instance: Instance) -> Option<&'static std::path::Path> {
-        if self.enabled
-            && self.damage.get(slot).copied().unwrap_or(0) == 0
-            && assembly_art_eligible(instance)
-        {
+        let fold = self.folds.get(slot).copied().unwrap_or_default();
+        let supported = if fold == PartCrush::default() {
+            self.damage.get(slot).copied().unwrap_or(0) == 0
+        } else {
+            // A torn half has a cut rim and an open interior of its own.
+            matches!(instance.part.spec().profile, Profile::Tank { .. })
+                && fold.section == flight::ShellSection::Whole
+        };
+        if self.enabled && supported && assembly_art_eligible(instance) {
             crate::visual_art::assembly_model(instance.part)
         } else {
             None
@@ -394,6 +399,9 @@ impl<'a> HullArt<'a> {
                 let mut skin =
                     mesh.imports
                         .exterior(self.path(i, instance)?, slot, instance, added)?;
+                if !self.folds.is_empty() {
+                    skin.fit_damage(self.instances, self.folds, self.damage);
+                }
                 for (j, upper) in [(i.wrapping_sub(1), true), (i + 1, false)] {
                     if let Some(&mate) = self.instances.get(j)
                         && self.damage.get(j).copied().unwrap_or(0) == 0
@@ -407,7 +415,12 @@ impl<'a> HullArt<'a> {
                 Some(skin)
             });
             if let Some(previous) = std::mem::replace(&mut pending, candidate) {
-                previous.append(pending.as_mut(), &mut mesh.vertices, &mut mesh.indices);
+                previous.append(
+                    pending.as_mut(),
+                    &mut mesh.vertices,
+                    &mut mesh.indices,
+                    added,
+                );
             }
             if pending.is_none() {
                 mesh.indices.extend_from_slice(&original[start..end]);
@@ -415,7 +428,7 @@ impl<'a> HullArt<'a> {
             start = end;
         }
         if let Some(last) = pending {
-            last.append(None, &mut mesh.vertices, &mut mesh.indices);
+            last.append(None, &mut mesh.vertices, &mut mesh.indices, added);
         }
         vehicle::append_jet_mounts(mesh, first..mesh.indices.len(), self.instances);
         for (slot, instance) in mounts {
@@ -2280,6 +2293,88 @@ mod tests {
     }
 
     #[test]
+    fn crumpling_tank_keeps_its_uvs_neighbour_and_pick_hull() {
+        use std::collections::BTreeSet;
+        let report = Craft::decode("KSP7 0 ~0191a~0191a").unwrap().check();
+        let slots = report.instances();
+        let mut model = Model::default();
+        let draw = |model: &Model, slot| {
+            model
+                .mesh
+                .indices
+                .iter()
+                .filter_map(|&i| {
+                    let v = model.mesh.vertices[i as usize];
+                    (v.slot == slot).then_some(v)
+                })
+                .collect::<Vec<_>>()
+        };
+        let uvs = |drawn: &[Vertex]| drawn.iter().map(|v| v.color).collect::<BTreeSet<_>>();
+        model.update(slots, [], Configuration::default(), (&[0, 0], &[]), []);
+        let original = draw(&model, 0);
+        let neighbour = draw(&model, 1);
+        let layer = original[0].part;
+        assert_ne!(layer & (1 << 24), 0);
+        let revision = model.mesh.imports.revision;
+        for (axial, inset, wear) in [
+            (3., [0.; 2], 0),
+            (0., [0.4, -0.2], 100),
+            (2., [0., 0.5], 34),
+        ] {
+            let folds = [
+                PartCrush {
+                    axial,
+                    inset,
+                    ..Default::default()
+                },
+                PartCrush::default(),
+            ];
+            let damage = [wear, 0];
+            let mut physical = Mesh::default();
+            vehicle::build(&mut physical, slots, false, &damage, &folds, None);
+            model.update(slots, [], Configuration::default(), (&damage, &folds), []);
+            assert_eq!(model.mesh.imports.revision, revision);
+            assert_eq!(model.hardware_triangles(), physical.indices);
+            let folded = draw(&model, 0);
+            assert!(folded.len() > original.len());
+            assert!(uvs(&original).is_subset(&uvs(&folded)));
+            assert_eq!(uvs(&draw(&model, 1)), uvs(&neighbour));
+            assert!(folded.iter().all(|v| {
+                let length = v.normal.into_iter().map(|x| x * x).sum::<f32>();
+                v.logical == slots[0].index as u32
+                    && v.part & !(3 << 25) == layer
+                    && v.pos.into_iter().all(f32::is_finite)
+                    && (length - 1.).abs() < 1e-4
+            }));
+            let h = slots[0].height() - axial;
+            let r = slots[0].width() * 0.5 - folds[0].radial();
+            assert!(
+                folded.iter().any(|v| {
+                    let [x, y, z] = v.pos;
+                    let d = -y - slots[0].depth;
+                    (0.05 * h..0.95 * h).contains(&d)
+                        && (x - inset[0]).hypot(z - inset[1]) < r - 0.15
+                }),
+                "missing creases at {axial} and {inset:?}"
+            );
+        }
+
+        // Neither separated half may acquire an intact draw over its open rim.
+        for section in [flight::ShellSection::Fore, flight::ShellSection::Aft] {
+            let folds = [
+                PartCrush {
+                    section,
+                    ..Default::default()
+                },
+                PartCrush::default(),
+            ];
+            model.update(slots, [], Configuration::default(), (&[100, 0], &folds), []);
+            assert!(draw(&model, 0).iter().all(|v| v.part & (1 << 24) == 0));
+            assert_eq!(uvs(&draw(&model, 1)), uvs(&neighbour));
+        }
+    }
+
+    #[test]
     fn fitted_tank_skin_keeps_the_socket_radii_and_pick_hull() {
         let template = Instance {
             part: Part::from_code(694).unwrap(), // Service tank with a fitted skin.
@@ -2296,26 +2391,43 @@ mod tests {
                 tank: Some(shape),
                 ..template
             };
-            let mut procedural = Mesh::default();
-            vehicle::build(&mut procedural, &[instance], false, &[0], &[], None);
-            model.update(&[instance], [], Configuration::default(), (&[0], &[]), []);
-            assert_eq!(model.hardware_triangles(), procedural.indices);
-            let mut reach = [0_f32; 2];
-            for &i in &model.mesh.indices {
-                assert!(i as usize >= procedural.vertices.len());
-                let v = model.mesh.vertices[i as usize];
-                let [x, y, z] = v.pos;
-                let fraction = -y / shape.height();
-                let radius = 0.5 * (shape.top() + fraction * (shape.bottom() - shape.top()));
-                let fit = x.hypot(z) / radius;
-                assert!((-0.00001..=1.00001).contains(&fraction));
-                assert!(fit <= 1.00001);
-                let end = usize::from(fraction > 0.5);
-                reach[end] = reach[end].max(fit);
-                let length = v.normal.into_iter().map(|x| x * x).sum::<f32>();
-                assert!((length - 1.).abs() < 1e-4);
+            for fold in [
+                PartCrush::default(),
+                PartCrush {
+                    axial: 0.8,
+                    inset: [0.06, -0.08],
+                    ..Default::default()
+                },
+            ] {
+                let mut procedural = Mesh::default();
+                vehicle::build(&mut procedural, &[instance], false, &[0], &[fold], None);
+                model.update(
+                    &[instance],
+                    [],
+                    Configuration::default(),
+                    (&[0], &[fold]),
+                    [],
+                );
+                assert_eq!(model.hardware_triangles(), procedural.indices);
+                let mut reach = [0_f32; 2];
+                for &i in &model.mesh.indices {
+                    assert!(i as usize >= procedural.vertices.len());
+                    let v = model.mesh.vertices[i as usize];
+                    let [x, y, z] = v.pos;
+                    let fraction = -y / (shape.height() - fold.axial);
+                    let radius = 0.5 * (shape.top() + fraction * (shape.bottom() - shape.top()));
+                    let fit =
+                        (x - fold.inset[0]).hypot(z - fold.inset[1]) / (radius - fold.radial());
+                    assert_ne!(v.part & (1 << 24), 0);
+                    assert!((-0.00001..=1.00001).contains(&fraction));
+                    assert!(fit <= 1.00001);
+                    let end = usize::from(fraction > 0.5);
+                    reach[end] = reach[end].max(fit);
+                    let length = v.normal.into_iter().map(|x| x * x).sum::<f32>();
+                    assert!((length - 1.).abs() < 1e-4);
+                }
+                assert!(reach.into_iter().all(|x| x > 0.95));
             }
-            assert!(reach.into_iter().all(|x| x > 0.95));
         }
     }
 

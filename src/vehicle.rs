@@ -17,6 +17,8 @@ mod engine_mesh;
 mod fairing_mesh;
 pub(crate) use assembly_mesh::AssemblyCache;
 pub use fairing_mesh::fairing_panel;
+#[path = "folded_art.rs"]
+mod folded_art;
 #[path = "imported_mesh.rs"]
 mod imported;
 pub(crate) use imported::{open_regular, render_thumbnail, render_visual_thumbnail, visual_mesh};
@@ -182,8 +184,23 @@ struct Collar {
 }
 
 impl Collar {
+    fn pair(instances: &[Instance], folds: &[PartCrush], slot: usize) -> [Option<Self>; 2] {
+        [slot, slot + 1].map(|lower| Self::joint(instances, folds, lower))
+    }
+
+    fn fit(ends: [Option<Self>; 2], vertices: &mut [Vertex], base: f32) {
+        let reach = (0.40 * base).min(0.46);
+        for (end, d) in ends.into_iter().zip([0., base]) {
+            if let Some(seam) = end {
+                for vertex in &mut *vertices {
+                    seam.press(vertex, -vertex.pos[1] - d, reach);
+                }
+            }
+        }
+    }
+
     fn joint(instances: &[Instance], folds: &[PartCrush], lower: usize) -> Option<Self> {
-        if lower == 0 || lower >= instances.len() || folds.is_empty() {
+        if lower == 0 || lower >= instances.len() || lower >= folds.len() {
             return None;
         }
         let (a, b) = (instances[lower - 1], instances[lower]);
@@ -229,7 +246,7 @@ impl Collar {
     }
 
     fn press(self, v: &mut Vertex, distance: f32, reach: f32) {
-        if distance.abs() >= reach || v.part & (SOLE | STRUT | imported::TEXTURED) != 0 {
+        if distance.abs() >= reach || v.part & (SOLE | STRUT) != 0 {
             return;
         }
         let [x, _, z] = v.pos;
@@ -252,7 +269,89 @@ impl Collar {
         v.pos[0] *= pinch;
         v.pos[2] *= pinch;
         v.pos[1] += k * (0.045 * lobe + 0.06 * (c * u - s * w));
-        v.color = crate::draw::mix(v.color, 0x342c29ff, k * (0.12 + 0.56 * crease));
+        // The color word on a textured vertex is a pair of packed UVs.
+        if v.part & imported::TEXTURED == 0 {
+            v.color = crate::draw::mix(v.color, 0x342c29ff, k * (0.12 + 0.56 * crease));
+        }
+    }
+}
+
+// The painted shell and the fitted exterior share shoulder, buckle and
+// foot stations, even on a short or resized tank.
+struct TankBands {
+    k: f32,
+    shoulder: f32,
+    foot: f32,
+    plain: f32,
+    mark: f32,
+    size: f32,
+}
+
+impl TankBands {
+    fn new(banded: bool, r: f32, h: f32, crush: f32) -> Self {
+        // Compress end fittings on short tanks so the two collars never cross.
+        let (height, collar, base, mark, size) = if banded {
+            (5.8, 1.15, 1.16, 2.45, 1.18)
+        } else {
+            (3.45, 0.56, 0.61, 1.31, 0.62)
+        };
+        let k = (h / height).min(1.);
+        let crushed = (crush / r).min(1.);
+        let shoulder = k * (collar - (collar - 0.35) * crushed);
+        let foot = h - k * (base - (base - 0.405) * crushed);
+        let plain =
+            foot - (crush * 1.8).min((foot - shoulder - 0.095 * k) * (0.78 + 0.12 * crushed));
+        Self {
+            k,
+            shoulder,
+            foot,
+            plain,
+            mark,
+            size,
+        }
+    }
+}
+
+struct Dent {
+    top: f32,
+    bottom: f32,
+    r: f32,
+    inward: [f32; 2],
+    depth: f32,
+}
+
+impl Dent {
+    fn severity(&self) -> f32 {
+        (self.depth * 4. / self.r).min(1.)
+    }
+
+    fn point(&self, angle: f32, j: u32) -> (V, f32) {
+        let Self {
+            top,
+            bottom,
+            r,
+            inward,
+            depth,
+        } = *self;
+        let severity = self.severity();
+        let layers = Buckle::LAYERS as u32;
+        let (x, z) = angle.sin_cos();
+        let facing = (0.55 - 0.6 * (x * inward[0] + z * inward[1])).clamp(0., 1.);
+        let t = j as f32 / layers as f32;
+        let mut d = top + (bottom - top) * t;
+        let mut radius = r;
+        if j != 0 && j != layers {
+            let (k, l) = (angle * 5. + j as f32 * 1.73).sin_cos();
+            let pinch = if j % 2 == 1 {
+                0.72 + 0.28 * k
+            } else {
+                0.12 * (1. + l)
+            };
+            let ripple = (9. * angle + 3.3 * j as f32).sin();
+            radius -= depth * pinch * (1.13 + 0.21 * ripple) * facing * facing;
+            d += (bottom - top) * (0.052 * l + 0.014 * ripple) * facing * severity;
+        }
+        ([x * radius, -d, z * radius], facing)
     }
 }
 
@@ -267,6 +366,16 @@ struct Buckle {
 
 impl Buckle {
     const LAYERS: usize = 6;
+
+    fn new(start: (f32, f32), end: (f32, f32), crush: f32, phase: f32) -> Self {
+        Self {
+            start,
+            end,
+            depth: (crush / end.1 * 0.72).min(0.31),
+            phase,
+        }
+    }
+
     fn column(&self, a: f32) -> [V; 7] {
         let (top, r) = self.start;
         let (bottom, s) = self.end;
@@ -831,13 +940,7 @@ impl Builder<'_> {
         ridge: u32,
         phase: f32,
     ) -> Buckle {
-        let severity = crush / end.1;
-        let skin = Buckle {
-            start,
-            end,
-            depth: (severity * 0.72).min(0.31),
-            phase,
-        };
+        let skin = Buckle::new(start, end, crush, phase);
         let mut left = skin.column(0.);
         for k in 1..=self.sides {
             let right = skin.column(TAU * k as f32 / self.sides as f32);
@@ -874,28 +977,16 @@ impl Builder<'_> {
         bands: [u32; 6],
     ) {
         let layers = bands.len() as u32;
-        let severity = (depth * 4. / r).min(1.);
-        let sides = self.sides;
-        let point = |i: u32, j: u32| {
-            let angle = TAU * i as f32 / sides as f32;
-            let (x, z) = angle.sin_cos();
-            let facing = (0.55 - 0.6 * (x * inward[0] + z * inward[1])).clamp(0., 1.);
-            let t = j as f32 / layers as f32;
-            let mut d = top + (bottom - top) * t;
-            let mut radius = r;
-            if j != 0 && j != layers {
-                let (k, l) = (angle * 5. + j as f32 * 1.73).sin_cos();
-                let pinch = if j % 2 == 1 {
-                    0.72 + 0.28 * k
-                } else {
-                    0.12 * (1. + l)
-                };
-                let ripple = (9. * angle + 3.3 * j as f32).sin();
-                radius -= depth * pinch * (1.13 + 0.21 * ripple) * facing * facing;
-                d += (bottom - top) * (0.052 * l + 0.014 * ripple) * facing * severity;
-            }
-            ([x * radius, -d, z * radius], facing)
+        let dent = Dent {
+            top,
+            bottom,
+            r,
+            inward,
+            depth,
         };
+        let severity = dent.severity();
+        let sides = self.sides;
+        let point = |i: u32, j: u32| dent.point(TAU * i as f32 / sides as f32, j);
         for i in 0..self.sides {
             let (mut a, facing) = point(i, 0);
             let mut b = point(i + 1, 0).0;
@@ -1108,18 +1199,15 @@ impl Builder<'_> {
             let (s, c) = a.sin_cos();
             inset > 0. && s * inward[0] + c * inward[1] < 0.55
         };
-        // Compress end fittings on short tanks so the two collars never cross.
-        let (height, collar, base, mark, size) = if banded {
-            (5.8, 1.15, 1.16, 2.45, 1.18)
-        } else {
-            (3.45, 0.56, 0.61, 1.31, 0.62)
-        };
-        let k = (h / height).min(1.);
-        let crushed = (crush / r).min(1.);
-        let shoulder = k * (collar - (collar - 0.35) * crushed);
-        let foot = h - k * (base - (base - 0.405) * crushed);
-        let plain =
-            foot - (crush * 1.8).min((foot - shoulder - 0.095 * k) * (0.78 + 0.12 * crushed));
+        let bands = TankBands::new(banded, r, h, crush);
+        let TankBands {
+            k,
+            shoulder,
+            foot,
+            plain,
+            mark,
+            size,
+        } = bands;
         self.lathe(&[
             (0., 0., IRON),
             (0., r - 0.07, STEEL),
@@ -1151,33 +1239,45 @@ impl Builder<'_> {
             (h, r - 0.05, INK),
             (h, 0., 0),
         ]);
+        // Draw the markings in material coordinates. Subdivide them at
+        // every crease so a long stripe cannot bridge a collapsed panel.
+        let first = self.out.vertices.len();
+        let start = self.out.indices.len();
         for i in 0..16 {
             let a = i as f32 * TAU / 16.;
-            if !hit(a) {
-                self.paint(a, r + 0.008, shoulder + 0.095 * k, plain, 0.009, PANEL);
-            }
+            self.paint(a, r + 0.008, shoulder + 0.095 * k, foot, 0.009, PANEL);
             if banded && i % 2 == 0 {
                 self.paint(a + PI / 16., r + 0.011, foot, h - 0.34 * k, PI / 8., INK);
             }
             self.block(a, h - 0.135 * k, r, [0.10, 0.16 * k, 0.05], STEEL);
         }
-        for d in [shoulder + 0.30 * k, plain - 0.22 * k] {
-            if inset <= 0. && d > shoulder && d + 0.025 * k < plain {
+        for d in [shoulder + 0.30 * k, foot - 0.22 * k] {
+            if d > shoulder && d + 0.025 * k < foot {
                 self.band(d, d + 0.025 * k, r + 0.005, STEEL);
             }
         }
         for a in [0., PI] {
-            if k * (mark + size) < plain && !hit(a) {
-                self.pennant(a, r, k * mark, (k * size).min(r));
-            }
-            if !hit(a + 0.61) {
-                for j in 0..4 {
-                    let d = plain - (0.65 - j as f32 * 0.085) * k;
-                    if d > shoulder {
-                        self.paint(a + 0.61, r + 0.01, d, d + 0.042 * k, 0.23, IRON);
-                    }
+            self.pennant(a, r, k * mark, (k * size).min(r));
+            for j in 0..4 {
+                let d = foot - (0.65 - j as f32 * 0.085) * k;
+                if d > shoulder {
+                    self.paint(a + 0.61, r + 0.01, d, d + 0.042 * k, 0.23, IRON);
                 }
             }
+        }
+        if inset > 0. || crush > 0. {
+            let wall = folded_art::Wall::new(&bands, r, fold, phase);
+            let paint = wall
+                .facets(&self.out.vertices, &self.out.indices[start..], usize::MAX)
+                .expect("fixed tank markings");
+            self.out.vertices.truncate(first);
+            self.out.vertices.extend(paint);
+            self.out.indices.truncate(start);
+            self.out
+                .indices
+                .extend(first as u32..self.out.vertices.len() as u32);
+        }
+        for a in [0., PI] {
             let a = a - 0.96;
             if hit(a) {
                 continue;
@@ -2932,14 +3032,11 @@ fn generate(
             } else {
                 rim
             };
-            let reach = (0.40 * base).min(0.46);
-            for (lower, d) in [(slot, 0.), (slot + 1, base)] {
-                if let Some(seam) = Collar::joint(instances, folds, lower) {
-                    for vertex in &mut out.vertices[start..] {
-                        seam.press(vertex, -vertex.pos[1] - d, reach);
-                    }
-                }
-            }
+            Collar::fit(
+                Collar::pair(instances, folds, slot),
+                &mut out.vertices[start..],
+                base,
+            );
         }
         let transform = instance.transform();
         if destroyed && let Some(scale) = spec.failed_rail_scale() {
@@ -3208,6 +3305,36 @@ mod tests {
                 }
                 assert_eq!(metal, 12 * 8);
             }
+        }
+    }
+
+    #[test]
+    fn crumpling_tank_carries_painted_emblems_into_the_folds() {
+        for (axial, inset) in [(1.3, [0.; 2]), (0., [0., -0.24]), (1.3, [0.15, 0.])] {
+            let fold = PartCrush {
+                axial,
+                inset,
+                ..Default::default()
+            };
+            let mut mesh = Mesh::default();
+            Builder {
+                out: &mut mesh,
+                origin: [0.; 3],
+                part: 0,
+                sides: 48,
+            }
+            .tank(1.5, 5.8 - axial, true, fold, 0.);
+            // The pennant has a gold bar on each face, below the shoulder band.
+            let bars = mesh
+                .vertices
+                .iter()
+                .filter(|v| v.color == GOLD && v.pos[1] < -1.5);
+            for side in [1., -1.] {
+                assert!(bars.clone().any(|v| v.pos[2] * side > 0.5));
+            }
+            assert!(bars.clone().any(|v| {
+                (v.pos[0] - inset[0]).hypot(v.pos[2] - inset[1]) < 1.5 - fold.radial() - 0.01
+            }));
         }
     }
 
