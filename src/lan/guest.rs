@@ -85,6 +85,12 @@ impl Guest {
         self.replay.receipt
     }
 
+    /// Checkpoint markers received on this connection, including the
+    /// initial join and any replacement while a transfer is in progress.
+    pub fn checkpoints_started(&self) -> u64 {
+        self.checkpoints
+    }
+
     pub fn last_rejection(&self) -> u64 {
         self.refusals.latest
     }

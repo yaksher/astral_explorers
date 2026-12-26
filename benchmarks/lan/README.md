@@ -852,6 +852,30 @@ The server must execute exactly one fleet advance per committed tick.
 inside the relay harness. The [process tests](../../tests/headless_server.rs)
 cover startup and connection to the actual executable.
 
+## Four processes from two builds
+
+The [example](../../examples/lan_loopback.rs) normally starts three
+copies of itself. To check two builds on one computer, pass a local
+path to the second example executable. Use the same physics revision,
+catalogue and source on both sides. For example, with both Rust targets
+installed on an Apple silicon Mac that can run Intel applications, use
+
+```sh
+cargo build --frozen --no-default-features --example lan_loopback
+cargo build --frozen --no-default-features --example lan_loopback --target x86_64-apple-darwin
+arm=target/debug/examples/lan_loopback
+intel=target/x86_64-apple-darwin/debug/examples/lan_loopback
+"$arm" --guest-bin "$intel"
+"$intel" --guest-bin "$arm"
+```
+
+A second checkpoint marker after joining fails the test. Otherwise a
+repair could mask a disagreement. Each run requires four unique pilots
+on one verified tick at 10× after a unanimous increase and a unilateral
+brake. This is a short loopback flight. Also compare the checksum column
+in the [matched replay](#matched-replay-comparison) for longer flights
+with contacts and engine restarts.
+
 ## Reusing predictions
 
 [Raw blocks](reuse.csv) from an Apple M3 Max, macOS 27.2.1, arm64,
