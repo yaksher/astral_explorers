@@ -101,11 +101,11 @@ impl Bridge {
         }
     }
 
-    fn pump(&mut self, path: Path, tick: u64, lane: u64) {
+    fn pump(&mut self, uplink: Path, downlink: Path, tick: u64, lane: u64) {
         // Capture all writes from the preceding poll. FIFO delivery also
         // models head-of-line blocking when a packet has a longer delay.
-        let up = path.arrival(tick - 1, lane, true);
-        let down = path.arrival(tick - 1, lane + 1, true);
+        let up = uplink.arrival(tick - 1, lane, true);
+        let down = downlink.arrival(tick - 1, lane + 1, true);
         self.up.pump(&self.a, &self.b, up, tick);
         self.down.pump(&self.b, &self.a, down, tick);
     }
@@ -169,9 +169,9 @@ impl Relay {
         )
     }
 
-    pub fn pump(&mut self, path: Path, now: u64, lane: u64) {
-        self.control.pump(path, now, lane * 4);
-        self.bulk.pump(path, now, lane * 4 + 2);
+    pub fn pump(&mut self, uplink: Path, downlink: Path, now: u64, lane: u64) {
+        self.control.pump(uplink, downlink, now, lane * 4);
+        self.bulk.pump(uplink, downlink, now, lane * 4 + 2);
     }
 
     pub fn endpoint(&self) -> SocketAddr {
