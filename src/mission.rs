@@ -271,17 +271,17 @@ impl Mission {
     }
 
     fn command(&mut self, command: Command) {
+        self.loader.on_input(&command);
         if let Some(network) = &mut self.network {
             match command {
                 Command::Suspend(true) => {
                     network.send(NetworkInput::Flight(Command::Sticks(Sticks::default())))
                 }
-                Command::Suspend(false) | Command::Program { .. } | Command::Terrain(_) => {}
+                Command::Suspend(false) | Command::Terrain(_) => {}
                 command => network.send(NetworkInput::Flight(command)),
             }
             return;
         }
-        self.loader.on_input(&command);
         if let Some(worker) = &self.worker {
             worker.send(Writer::Control(command));
         } else {
@@ -617,8 +617,7 @@ impl Mission {
         if self.paused() || self.run.sim.status == Status::Crashed {
             return;
         }
-        if self.network.is_none()
-            && g.hit(b'1')
+        if g.hit(b'1')
             && matches!(self.run.sim.status, Status::Flying | Status::Landed)
             && self.run.sim.has_rcs()
         {
@@ -714,9 +713,7 @@ impl Mission {
         if !g.i.pressed || self.files.notice != crate::checkpoint_jobs::Notice::Loading {
             self.poll_files();
         }
-        if self.network.is_none() {
-            self.pilot_files(g.i);
-        }
+        self.pilot_files(g.i);
         let moved_suit_camera = self.suit_controls(g);
         // A click can cancel or edit the target. Let the controls handle it
         // before a high-warp frame could advance past the requested stop.

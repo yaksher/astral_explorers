@@ -9,7 +9,7 @@ use crate::{
 use bincode::Options;
 use std::io::{self, BufWriter, Write};
 
-const TAG: &[u8; 4] = b"ALC\x01";
+const TAG: &[u8; 4] = b"ALC\x02";
 const HEADER: usize = 13;
 const TRAILER: usize = 4;
 pub(super) const MAX_BYTES: usize = 256 * 1024 * 1024;
@@ -164,6 +164,7 @@ pub(super) fn digest(session: &Session) -> u32 {
 mod tests {
     use super::*;
     use crate::{
+        control::program::Program,
         craft::Craft,
         flight::{DockState, Site},
         pilot::{
@@ -234,6 +235,32 @@ mod tests {
         let bytes = encode(&live).unwrap();
         assert_same(&restored, &bytes);
         assert_same(&cloned, &bytes);
+    }
+
+    #[test]
+    fn t10_checkpoint_resumes_a_guest_program_through_its_wake() {
+        let mut live = pair(&Craft::decode("KSP7 0 AaBaDa").unwrap());
+        let command = Command::Program {
+            revision: live.brief(1).unwrap().seen.topology,
+            code: Program::compile("wait until 0.1\nthrottle = 0.2")
+                .unwrap()
+                .into(),
+        };
+        assert!(live.submit(1, edge(&live, 1, command)));
+        live.advance();
+        assert!(live.seats[1].computer.active());
+        assert_eq!(live.world().ship(1).unwrap().throttle, 0.);
+
+        let bytes = encode(&live).unwrap();
+        let mut restored = decode(&bytes).unwrap();
+        assert_same(&restored, &bytes);
+        for session in [&mut live, &mut restored] {
+            for _ in 0..12 {
+                session.advance();
+            }
+            assert_eq!(session.world().ship(1).unwrap().throttle, 0.2);
+        }
+        assert_same(&restored, &encode(&live).unwrap());
     }
 
     #[test]

@@ -1,6 +1,6 @@
-//! File selection is presentation state. The writer receives immutable
-//! bytecode only after the user asks for a run, the entire source validates
-//! and no later manual input has withdrawn that request.
+//! File selection is presentation state. The writer receives a compiled
+//! program after the user asks for a run, provided the source validates
+//! and the original pilot still has control.
 use super::{Command, Mission};
 use crate::platform::Input;
 use astral_explorers::control::program::{Error, Fault, Program, SOURCE_LIMIT};
@@ -51,6 +51,7 @@ fn compile_file(path: &Path) -> Loaded {
 struct Request {
     worker: JoinHandle<Loaded>,
     revision: Option<u64>,
+    lease: Option<(usize, u64)>,
 }
 #[derive(Default)]
 pub(super) struct Loader {
@@ -95,7 +96,7 @@ impl Loader {
         }
     }
 
-    pub(super) fn start(&mut self, path: &Path, revision: u64) {
+    pub(super) fn start(&mut self, path: &Path, revision: u64, lease: Option<(usize, u64)>) {
         if self.task.is_some() {
             self.show(Notice::Busy, 3.);
             return;
@@ -109,6 +110,7 @@ impl Loader {
                 self.task = Some(Request {
                     worker,
                     revision: Some(revision),
+                    lease,
                 });
                 self.show(Notice::Reading, f32::INFINITY);
             }
@@ -116,7 +118,14 @@ impl Loader {
         }
     }
 
-    fn poll(&mut self, input: &Input) -> Option<Command> {
+    fn poll(&mut self, input: &Input, lease: Option<(usize, u64)>) -> Option<Command> {
+        if self
+            .task
+            .as_ref()
+            .is_some_and(|job| job.revision.is_some() && job.lease != lease)
+        {
+            self.withdraw();
+        }
         if input.pilot_changed {
             self.withdraw();
             self.show(Notice::Selected, 4.);
@@ -162,9 +171,31 @@ impl Mission {
     }
 
     pub(super) fn pilot_files(&mut self, input: &Input) {
-        if let Some(command) = self.loader.poll(input) {
+        let lease = self.pilot_file_lease();
+        if let Some(command) = self.loader.poll(input, lease) {
             self.command(command);
         }
+    }
+
+    pub(super) fn pilot_file_lease(&self) -> Option<(usize, u64)> {
+        self.brief().map(|brief| (brief.ship, brief.seen.lease))
+    }
+}
+
+#[test]
+fn t10_file_completion_cannot_install_on_a_new_lease() {
+    let mut loader = Loader::default();
+    loader.start(Path::new("examples/settle.pilot"), 1, Some((2, 3)));
+    assert!(loader.task.is_some());
+    assert!(
+        loader
+            .poll(&crate::platform::test_input(), Some((2, 4)))
+            .is_none()
+    );
+    assert!(loader.notice.is_none());
+    if let Some(job) = loader.task.take() {
+        assert!(job.revision.is_none());
+        assert!(job.worker.join().unwrap().is_ok());
     }
 }
 
@@ -250,6 +281,7 @@ fn dropped_file_needs_run_and_can_be_replaced_or_cancelled_in_flight() {
     m.loader.start(
         Path::new("examples/vernier.craft"),
         m.run.sim.topology_revision(),
+        None,
     );
     finish(&mut m);
     assert!(matches!(

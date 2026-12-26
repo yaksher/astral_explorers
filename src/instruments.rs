@@ -1923,8 +1923,7 @@ impl Mission {
         let pilot = self.view == View::Pilot;
         let bottom = if pilot { crew::pilot_top(g.h, f) } else { g.h };
         let file = g.i.pilot_file().filter(|_| {
-            self.network.is_none()
-                && !self.paused()
+            !self.paused()
                 && matches!(f.status, Status::Flying | Status::Landed)
                 && !f.blacked_out()
         });
@@ -1967,7 +1966,8 @@ impl Mission {
                 && !g.hit(b'X')
                 && self.sticks == Default::default()
             {
-                self.loader.start(path, f.topology_revision());
+                self.loader
+                    .start(path, f.topology_revision(), self.pilot_file_lease());
             }
         }
         let e = f.electricity();
@@ -2423,18 +2423,16 @@ impl Mission {
                     ("Click path", "Add maneuver in map"),
                     ("Right-click node", "Shift orbit / delete"),
                     ("Right-click part", "Inspect in flight"),
-                    if lan {
+                    if lan && rcs {
+                        ("1 / 5", "Slide program / next ship")
+                    } else if lan {
                         ("5", "Next ship")
                     } else if rcs {
                         ("1", "Run slide program")
                     } else {
                         omitted
                     },
-                    if lan {
-                        (". / ,", "Agree / decline warp")
-                    } else {
-                        ("Run File", "Run selected program")
-                    },
+                    ("Run File", "Run selected program"),
                 ]
             };
             for (i, (key, name)) in keys.iter().filter(|(key, _)| !key.is_empty()).enumerate() {

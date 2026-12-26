@@ -650,9 +650,36 @@ impl Run {
         }
     }
 
+    #[inline]
+    fn sample_pilot(&mut self) {
+        if self.computer.active() && self.sticks != Sticks::default() {
+            self.computer.cancel(&mut self.sim);
+        }
+        if self.computer.active() {
+            self.sim.drive_wheels([0; 2]);
+            self.computer.sample(&mut self.sim);
+            if !self.computer.active() {
+                self.end_warp(WarpStop::Program);
+            }
+        } else {
+            self.sample_sticks();
+        }
+    }
+
     /// One fixed 60 Hz tick, including a possible fractional stop at a
     /// maneuver. Return whether a queued catch-up interval must end here.
+    #[inline]
     pub fn tick(&mut self) -> bool {
+        self.tick_with_program_constraints::<false>(None, f64::INFINITY, f64::INFINITY)
+    }
+
+    // Calls without additional controllers compile without checking these bounds.
+    fn tick_with_program_constraints<const ADDITIONAL: bool>(
+        &mut self,
+        rate_override: Option<f64>,
+        step_limit: f64,
+        wake: f64,
+    ) -> bool {
         if let Some((_, ticks)) = &mut self.stop {
             *ticks -= 1;
             if *ticks == 0 {
@@ -667,18 +694,7 @@ impl Run {
             );
             return false;
         }
-        if self.computer.active() && self.sticks != Sticks::default() {
-            self.computer.cancel(&mut self.sim);
-        }
-        if self.computer.active() {
-            self.sim.drive_wheels([0; 2]);
-            self.computer.sample(&mut self.sim);
-            if !self.computer.active() {
-                self.end_warp(WarpStop::Program);
-            }
-        } else {
-            self.sample_sticks();
-        }
+        self.sample_pilot();
         if self.sim.waiting_on_pad() {
             if self.time_selected() {
                 self.sim.advance_clamped(self.warp_rate() / 60.);
@@ -695,12 +711,21 @@ impl Run {
             self.cancel_node(WarpStop::Pilot);
         }
         let mode = self.warp_selection().0;
-        let rate = self.warp_rate();
+        let rate = if ADDITIONAL && let Some(rate) = rate_override {
+            rate
+        } else {
+            self.warp_rate()
+        };
         let f = &mut self.sim;
         let was_flying = f.status == Status::Flying;
         let impacts = f.collision_count;
         let previous_pair = f.last_collision.map(|hit| hit.bodies);
         let target = self.computer.target(f.time + rate / 60.);
+        let target = if ADDITIONAL {
+            target.min(step_limit)
+        } else {
+            target
+        };
         let stop = match self.warp {
             Warp::ToNode(time) => target.min(time),
             _ => target,
@@ -710,7 +735,7 @@ impl Run {
         } else {
             f.step_to(stop);
         }
-        let boundary = self.computer.finish_step(f);
+        let boundary = self.computer.finish_step(f) || ADDITIONAL && f.time >= wake;
         let reason = if f.encounters.limited {
             Some(WarpStop::EncounterLimit)
         } else if self.warp.manual_physics().is_some() {

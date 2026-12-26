@@ -1,7 +1,7 @@
 //! One host clock and at most one live control lease per station. A transport
 //! supplies the connection slot. Only its own ships can receive that lease.
 //! The same accepted events drive headless tests and remote playback.
-use super::{Command, MapAction, Run, Sticks, Warp, WarpMode, WarpStop};
+use super::{Command, Computer, MapAction, Run, Sticks, Warp, WarpMode, WarpStop};
 use crate::{
     craft::Craft,
     flight::{Body, Flight, Site, Status},
@@ -119,6 +119,7 @@ struct Station {
     sequence: u64,
     #[serde(with = "LiveSticks")]
     sticks: Sticks,
+    computer: Computer,
     target: Option<usize>,
 }
 
@@ -199,7 +200,11 @@ impl Session {
         } else {
             self.run.warp_selection()
         };
-        let (limit, reason, slot) = self.run.limiting_ship(selection.0);
+        let program = self.seats.iter().find(|seat| seat.computer.sampling());
+        let (limit, reason, slot) = program.map_or_else(
+            || self.run.limiting_ship(selection.0),
+            |seat| (1., "Flight program", seat.ship),
+        );
         Some(Brief {
             pilot,
             ship: self.vehicles[seat.ship].id,
@@ -217,7 +222,11 @@ impl Session {
             target_ship: seat.target.map(|i| self.vehicles[self.seats[i].ship].id),
             vote: self.vote,
             selection,
-            rate: self.run.warp_rate(),
+            rate: if program.is_some() {
+                1.
+            } else {
+                self.run.warp_rate()
+            },
             limit: (limit, reason, self.vehicles[slot].owner),
         })
     }
@@ -232,6 +241,7 @@ impl Session {
         into.warp = self.run.warp;
         into.stop = self.run.stop;
         into.sticks = self.seats[id].sticks;
+        into.computer.clone_from(&self.seats[id].computer);
         Some(brief)
     }
 
@@ -316,6 +326,7 @@ impl Session {
         let seat = &mut self.seats[id];
         seat.sticks = Sticks::default();
         let ship = self.run.sim.ship_mut(seat.ship).unwrap();
+        seat.computer.cancel(ship);
         ship.neutralize();
         ship.dock_command(crate::flight::DockState::Closed);
         ship.tracked_ship = None;
@@ -382,8 +393,8 @@ impl Session {
     }
 
     // Reuse the ordinary edge and stick interpreters. Temporarily lend them
-    // the selected hull and its held sample. The encounter workspace, clock
-    // and fragment list stay with ship zero across the whole operation.
+    // the selected hull, held sample and computer. The encounter workspace,
+    // clock and fragment list stay with ship zero across the whole operation.
     fn control(&mut self, id: usize, apply: impl FnOnce(&mut Run)) {
         let seat = &mut self.seats[id];
         let mut others = std::mem::take(&mut self.run.sim.companions);
@@ -391,7 +402,9 @@ impl Session {
             std::mem::swap(&mut self.run.sim, &mut others[seat.ship - 1]);
         }
         std::mem::swap(&mut seat.sticks, &mut self.run.sticks);
+        std::mem::swap(&mut seat.computer, &mut self.run.computer);
         apply(&mut self.run);
+        std::mem::swap(&mut seat.computer, &mut self.run.computer);
         std::mem::swap(&mut seat.sticks, &mut self.run.sticks);
         if seat.ship != 0 {
             std::mem::swap(&mut self.run.sim, &mut others[seat.ship - 1]);
@@ -589,7 +602,6 @@ impl Session {
                 | Command::Select(..)
                 | Command::ReducePhysics(_)
                 | Command::ResumeNode
-                | Command::Program { .. }
                 | Command::Board
                 | Command::Eva
                 | Command::BrakeSuit
@@ -597,6 +609,15 @@ impl Session {
                 | Command::SuitSticks(_)
                 | Command::Suspend(_)
                 | Command::Terrain(_) => return false,
+                Command::Program { revision, .. } => {
+                    if !topology || revision != now.seen.topology {
+                        return false;
+                    }
+                    self.control(id, |run| run.command(cmd));
+                    if self.seats[id].computer.sampling() {
+                        self.next_round();
+                    }
+                }
                 Command::Stage if topology && ship_on_pad => {
                     self.control(id, |run| run.command(cmd));
                     if self.world().ship(self.seats[id].ship).unwrap().status != Status::Pad {
@@ -655,30 +676,59 @@ impl Session {
         for (v, ship) in self.vehicles.iter_mut().zip(self.run.sim.ships()) {
             v.was_flying = ship.status == Status::Flying;
         }
+        let mut primary = None;
+        let mut sampling = false;
+        let mut program_target = f64::INFINITY;
+        let mut wake = f64::INFINITY;
         if !self.run.paused() {
             for i in 0..self.seats.len() {
                 let seat = &self.seats[i];
+                if seat.in_bay || self.active & (1 << i) == 0 {
+                    continue;
+                }
                 if seat.ship == 0 {
-                    // Run::tick samples the root exactly once. Its owner
-                    // can be any station, or no one after a handoff.
                     self.run.sticks = seat.sticks;
-                } else if !seat.in_bay && self.active & (1 << i) != 0 {
-                    self.control(i, Run::sample_sticks);
+                    primary = Some(i);
+                } else {
+                    self.control(i, Run::sample_pilot);
+                    let computer = &self.seats[i].computer;
+                    if let Computer::Active(program) = computer {
+                        program_target = program_target.min(program.boundary());
+                        sampling |= computer.sampling();
+                        if program.sleeping() {
+                            wake = wake.min(program.boundary());
+                        }
+                    }
                 }
             }
         }
         let stepped = self.run.running() || !self.run.paused() && self.vehicles.len() > 1;
         if stepped {
-            self.run.tick();
+            // The ordinary step samples the primary computer exactly once.
+            if let Some(id) = primary {
+                std::mem::swap(&mut self.seats[id].computer, &mut self.run.computer);
+            }
+            self.run.tick_with_program_constraints::<true>(
+                sampling.then_some(1.),
+                program_target,
+                wake,
+            );
+            if let Some(id) = primary {
+                std::mem::swap(&mut self.seats[id].computer, &mut self.run.computer);
+            }
         }
         // Neither old stick samples nor queued commands may cross a
         // change of docking authority. Owners retain their original hull.
         let mut changed = false;
         for (i, seat) in self.seats.iter_mut().enumerate() {
-            if joined[i] != self.run.sim.ship(seat.ship).is_some_and(Flight::docked) {
+            let ship = self.run.sim.ship_mut(seat.ship).unwrap();
+            if joined[i] != ship.docked() {
+                seat.computer.cancel(ship);
                 seat.term += 1;
                 seat.sticks = Sticks::default();
                 changed = true;
+            } else if stepped && Some(i) != primary && seat.computer.finish_step(ship) {
+                self.run.end_warp(WarpStop::Program);
             }
         }
         if changed {
@@ -742,6 +792,81 @@ mod tests {
 
     fn press(s: &mut Session, i: usize, cmd: Command) {
         assert!(s.submit(i, order(s, i, cmd)));
+    }
+
+    fn program(s: &Session, i: usize, text: &str) -> Command {
+        Command::Program {
+            revision: s.brief(i).unwrap().seen.topology,
+            code: crate::control::program::Program::compile(text)
+                .unwrap()
+                .into(),
+        }
+    }
+
+    #[test]
+    fn t10_pilots_run_independent_computers_and_release_their_own_authority() {
+        let mut session = start(2);
+        let host = program(&session, 0, "throttle = 0.25");
+        let guest = program(&session, 1, "throttle = 0.75");
+        let mut bytes = Vec::new();
+        crate::recording::write_input(&mut bytes, &guest).unwrap();
+        for n in 0..bytes.len() {
+            assert!(crate::recording::read_input(&bytes[..n]).is_err());
+        }
+        let guest = crate::recording::read_input(&bytes).unwrap();
+        let len = crate::control::program::SOURCE_LIMIT as u32 + 1;
+        bytes[9..13].copy_from_slice(&len.to_le_bytes());
+        assert!(matches!(
+            crate::recording::read_input(&bytes),
+            Err(crate::recording::Error::Limit)
+        ));
+        press(&mut session, 0, host);
+        press(&mut session, 1, guest);
+        assert!(session.advance());
+        assert_eq!(session.world().throttle, 0.25);
+        assert_eq!(session.world().ship(1).unwrap().throttle, 0.75);
+
+        press(&mut session, 0, Command::Throttle(0.5));
+        assert!(session.advance());
+        let mut view = Run::new(Flight::formation(&craft(), Site::Orbit).unwrap());
+        session.publish(0, &mut view).unwrap();
+        assert_eq!(view.sim.throttle, 0.5);
+        assert!(!view.computer().active());
+        session.publish(1, &mut view).unwrap();
+        assert_eq!(view.sim.throttle, 0.75);
+        assert!(view.computer().active());
+
+        assert!(session.leave(1));
+        assert!(session.advance());
+        assert_eq!(session.world().ship(1).unwrap().throttle, 0.);
+        assert!(session.rejoin(1));
+        session.publish(1, &mut view).unwrap();
+        assert!(!view.computer().active());
+    }
+
+    #[test]
+    fn t10_fleet_warp_stops_at_the_guest_program_wake() {
+        let mut session = start(2);
+        let wake = session.world().time + 0.2;
+        let guest = program(&session, 1, "wait until 0.2\nthrottle = 0.3");
+        press(&mut session, 1, guest);
+        session.advance();
+        assert!(!session.seats[1].computer.sampling());
+
+        for i in 0..2 {
+            press(&mut session, i, Command::Select(WarpMode::Time, 3));
+        }
+        assert!(session.brief(0).unwrap().rate > 1.);
+        session.advance();
+        assert_eq!(session.world().time, wake);
+        assert_eq!(session.world().ship(1).unwrap().time, wake);
+        assert_eq!(session.run.warp_stop(), Some(WarpStop::Program));
+        assert_eq!(session.brief(0).unwrap().rate, 1.);
+
+        session.advance();
+        assert!(session.seats[1].computer.sampling());
+        assert_eq!(session.world().ship(1).unwrap().throttle, 0.3);
+        assert_eq!(session.brief(0).unwrap().limit, (1., "Flight program", 1));
     }
 
     #[test]

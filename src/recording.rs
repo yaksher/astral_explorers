@@ -560,13 +560,12 @@ impl Playback<'_> {
     }
 }
 
-// LAN input reuses KMR's checked pilot edges. Reject variable-size file
-// operations before decoding, including programs and terrain replacement.
+// LAN input reuses KMR's checked pilot edges and bounded program source.
+// Terrain replacement and local player controls are not flight orders.
 pub(crate) fn write_input(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
     if matches!(
         cmd,
         Command::Terrain(_)
-            | Command::Program { .. }
             | Command::Suspend(_)
             | Command::ReducePhysics(_)
             | Command::SuitSticks(_)
@@ -577,7 +576,7 @@ pub(crate) fn write_input(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
 }
 
 pub(crate) fn read_input(data: &[u8]) -> Result<Command> {
-    if !matches!(data.first(), Some(0..=3 | 5..=20 | 35..=37)) {
+    if !matches!(data.first(), Some(0..=3 | 5..=20 | 22 | 35..=37)) {
         return Err(Error::Command);
     }
     let mut r = Reader(data);
