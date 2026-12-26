@@ -307,6 +307,52 @@ def patch_projected(km, heights, coverage, x0, y0, dx, dy, radius, lat0, lon0, r
     heights.flat[cells], coverage.flat[cells] = region, support
 
 
+def iapetus_fill(stereo, known, background):
+    """Relax gaps toward the stereo constraints and a distant photo boundary."""
+    # Keep the real support mask untouched. Limit extrapolation to ten
+    # cells, well clear of the poles and antimeridian in this survey.
+    patch = known.copy()
+    for _ in range(10):
+        patch |= (np.roll(patch, 1, 0) | np.roll(patch, -1, 0)
+                  | np.roll(patch, 1, 1) | np.roll(patch, -1, 1))
+    y, x = np.where(patch & ~known)
+    if (np.any((y == 0) | (y == len(patch) - 1))
+            or np.any((x == 0) | (x == patch.shape[1] - 1))):
+        raise ValueError("Iapetus stereo patch reaches the map boundary")
+    z = np.where(known, stereo, background).astype(float)
+    # Jacobi relaxation. Weight the shorter east-west interval by its
+    # inverse squared length. Each update reads only the previous pass.
+    east = 1 / np.sin(np.pi * (y + .5) / len(z)) ** 2
+    for _ in range(60):
+        across = z[y, x - 1] + z[y, x + 1]
+        z[y, x] = (z[y - 1, x] + z[y + 1, x] + east * across) / (2 + 2 * east)
+    return z, patch
+
+
+def iapetus_background(photo):
+    def smooth(a, b, x):
+        t = ((x - a) / (b - a)).clip(0, 1)
+        return t * t * (3 - 2 * t)
+
+    # Approximate the unsurveyed western ridge with a 70 km wide arc
+    # centered on 130° W. This is part of the fallback, never an offset
+    # added on top of the stereo measurements.
+    rows, cols = photo.shape
+    lat = np.pi * (.5 - (np.arange(rows)[:, None] + .5) / rows)
+    lon = np.pi * ((np.arange(cols) + .5) * 2 / cols - 1)
+    along = np.cos(lat) * np.cos(lon + np.deg2rad(130))
+    arc = smooth(.5, np.cos(np.deg2rad(40)), along)
+    crest = 1 - smooth(0, 35000 / 734300, abs(np.sin(lat)))
+    return photo + 13000 * arc * crest
+
+
+def iapetus_dem(photo, area):
+    background = iapetus_background(photo)
+    with np.load(ROOT / "content/terrain/iapetus-stereo.npz") as data:
+        h, mask = iapetus_fill(data["heights_m"], data["support"] > 0, background)
+    return h, np.where(mask, 1., area)
+
+
 def bake(world, cache, fetch):
     if world == "titan":
         return titan_dem(source_path(cache, TITAN, TITAN_HASH, fetch), 1024)
@@ -314,6 +360,8 @@ def bake(world, cache, fetch):
         return enceladus_dem(source_path(cache, ENCELADUS, ENCELADUS_HASH, fetch), 1024)
     spec = PHOTOS[world]
     heights, area = mosaic(source_path(cache, spec.url, spec.sha256, fetch), spec)
+    if world == "iapetus":
+        return iapetus_dem(heights, area)
     if world in ("miranda", "titania", "triton"):
         return blend(*survey(world, cache, fetch, spec.width), heights, area)
     if world == "io":

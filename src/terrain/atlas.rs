@@ -231,6 +231,9 @@ mod tests {
             (Mars, 18.65, -133.8, 18500., 22000.),  // Olympus Mons
             (Venus, 64.75, 3.25, 8900., 11000.),    // Maxwell Montes
             (Io, -10., 88.77, 12000., 16500.),      // Boösaule Montes
+            (Iapetus, 29., -90., -8600., -7500.),   // Falsaron
+            (Iapetus, 1.2, -95., 6700., 8000.),     // surveyed ridge
+            (Iapetus, 0., -130., 12000., 14500.),   // fallback ridge
             (Titan, 79., 112., -1200., -1000.),
             (Vesta, 0., 0., 26000., 29000.),
         ] {
@@ -242,6 +245,24 @@ mod tests {
         let gap = sample(Miranda, site(75., -80.), 0.);
         assert!(covered.missing < 0.01 && covered.metres > 1900.);
         assert_eq!((gap.metres, gap.missing), (0., 1.));
+    }
+
+    #[test]
+    fn iapetus_contact_adds_the_reference_figure_once() {
+        let body = Body::Iapetus;
+        let terrain = crate::terrain::Terrain::default();
+        for (lat, lon) in [(29., -90.), (1.2, -95.), (0., -130.), (85., 120.)] {
+            let up = site(lat, lon);
+            let radius = ((1. - up.z * up.z) / 745700_f64.powi(2)
+                + up.z * up.z / 712100_f64.powi(2))
+            .sqrt()
+            .recip();
+            let relief = sample(body, up, 0.).metres;
+            let contact = terrain.height(body, up, 0.);
+            let detail = contact + body.radius() - radius - relief;
+            assert!(detail.abs() < 600., "at {lat}, {lon} got {detail} m");
+            assert_eq!(terrain.mesh_sample(body, up, 1.).height, contact);
+        }
     }
 
     #[test]
