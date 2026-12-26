@@ -34,6 +34,47 @@ Put the last part on the pilot's orbit in the opposite direction with coincident
 Both 1,001-body Vale flights find the correct pair with 31 curved intervals and one detailed cast. A smaller ten-body control repeats the YZ encounter around both primaries. It stops on the first encounter at 31.999054053897 s around Vale and 31.993034799705 s around Lune for strides of 1, 20 and 3,840 ticks. Use the stride to control observation cadence with event stopping enabled. There is no new selectable warp rate. Dynamic powered traffic, articulated motion and full multi-vehicle playback remain separate checks.
 
 
+## Reversing a distant target
+
+Run these checks in a release build. The first includes a ten-body control
+with an independent circular-track sampler. The second repeats the same
+encounter with 1,000 released parts and compares it with disjoint shells.
+
+```sh
+cargo test --frozen --release --no-default-features --lib t02_reversal_matches_sampled_tracks -- --nocapture
+cargo test --frozen --release --no-default-features --lib warp_population_trace -- --ignored --nocapture
+```
+
+At 4 s a central impulse reverses the last target's orbit. All other
+shells stay at least 1,750 m apart. The reference follows the pilot
+forwards and retraces the target's original circle backwards after
+the turn, sampling at most half a diameter of relative travel at a
+time. It bisects first entry to 0.1 ns. All schedules found one contact
+at 32.006913863 s, within 50 ns and 1 µm/s of the reference. Only the
+target's old orbit was replaced. The search detected the stale fleet
+clearance on the next request.
+
+The one-tick control uses ordinary flight. The 20-tick requests model
+20× cadence with event stopping. The UI has no 20× rate. A direct
+64 s request splits only at the scripted turn. Each body has one
+primitive, so the comparison counts one exact test per unordered pair
+per request (500,500 tests), less the actual detailed casts. The swept
+column counts broad-phase axis overlaps across the run.
+
+[Seven runs](warp-trace.csv) on an M3 Max with Rust 1.95.0 and the
+simulation at `0b4d6094` yielded these median simulated seconds per
+elapsed second. Times include flight advancement, with setup and the
+reference sampler outside the clock. Other counts agreed on every run.
+
+| Scene | Ticks/request | Calls | Sim s/s | Batches | Cache hits | Invalidations | Swept | Casts | Tests avoided |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Disjoint | 1 | 3,840 | 126.3 | 1 | 3,839 | 0 | 14,647 | 0 | 1,921,920,000 |
+| Disjoint | 20 | 192 | 2,333.6 | 1 | 191 | 0 | 14,647 | 0 | 96,096,000 |
+| Disjoint | 3,840 | 1 | 185,350.4 | 1 | 0 | 0 | 14,647 | 0 | 500,500 |
+| Reversal | 1 | 1,921 | 125.6 | 4 | 1,919 | 1 | 42,840 | 1 | 961,460,499 |
+| Reversal | 20 | 97 | 2,079.5 | 4 | 95 | 1 | 42,915 | 1 | 48,548,499 |
+| Reversal | 3,840 | 2 | 17,010.3 | 4 | 0 | 1 | 43,266 | 1 | 1,000,999 |
+
 ## Close formation
 
 The formation row of `warp_population` places the same bodies 10 m apart along one prograde circular track. At `95954f5`, 64 bodies or more exhausted the search budget before advancing. With 1,001 bodies an ordinary tick took 20.72 ms median over five runs, including 610,773 curved intervals. After bounding relative acceleration it took 0.308 ms median over seven runs. The 64 s seek took 0.512 ms. The chosen axis admitted 1,478 pairs. All passed the simultaneous gap check without a curved subdivision.

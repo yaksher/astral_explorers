@@ -200,6 +200,172 @@ fn t02_fleet_warp_schedules_share_the_same_first_hit() {
     }
 }
 
+// A velocity reversal at four seconds turns a certified clear coast into
+// a collision between control ticks. All other radii differ by >= 1,750 m.
+const TURN_TICK: usize = 240;
+const END_TICK: usize = 3840;
+
+fn reversing_target(n: usize) -> Flight {
+    let (mut f, _, _) = crossing(n, true, Body::Earth, 28.007);
+    let target = f.debris.last_mut().unwrap();
+    target.vel = target.vel * -1.;
+    f
+}
+
+// Sample the two circular tracks directly from their initial positions and
+// velocities, independently of the conic propagator and collision search.
+// Reversing the tangent makes the target retrace its circular arc.
+fn sampled_reversal() -> (f64, f64) {
+    let f = reversing_target(1);
+    let a = f.collider(0);
+    let b = f.collider(1);
+    let speed = (EARTH_MU / R).sqrt();
+    let w = speed / R;
+    let width = f64::from(Part::Tank.spec().width);
+    let turn = TURN_TICK as f64 * CONTROL_DT;
+    let state = |r: Vec3, v: Vec3, t: f64| {
+        let (s, c) = (w * t).sin_cos();
+        (r * c + v * (s / w), v * c - r * (w * s))
+    };
+    let relative = |t: f64| {
+        let (p, u) = state(a.pos, a.vel, t);
+        let (q, v) = state(b.pos, b.vel, 2. * turn - t);
+        (q - p, u + v)
+    };
+    // At most half a diameter of relative travel between samples. The
+    // head-on crossing cannot enter and exit between two samples.
+    let mut lo = turn;
+    let mut hi = turn;
+    while relative(hi).0.len() > width {
+        lo = hi;
+        hi += width / (4. * speed);
+        assert!(hi < END_TICK as f64 * CONTROL_DT);
+    }
+    while hi - lo > 1e-10 {
+        let mid = (lo + hi) * 0.5;
+        if relative(mid).0.len() > width {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let (r, v) = relative(hi);
+    (hi, v.dot(r.normalized()))
+}
+
+fn warp_trace(n: usize, stride: usize, reference: Option<(f64, f64)>) {
+    let mut f = if reference.is_some() {
+        reversing_target(n)
+    } else {
+        fleet(n, false, true)
+    };
+    let mut calls = 0;
+    let mut elapsed = 0.;
+    let mut total = EncounterStats::default();
+    let mut tick = 0;
+    while tick < END_TICK {
+        let mut next = (tick + stride).min(END_TICK);
+        if reference.is_some() {
+            if tick < TURN_TICK {
+                next = next.min(TURN_TICK);
+            } else if tick == TURN_TICK {
+                let target = f.debris.last_mut().unwrap();
+                // A central impulse replaces the target's conic. Leave
+                // the fleet clearance intact for the search to validate.
+                assert!(target.coast_epoch().is_some());
+                target.strike(intercraft::Strike {
+                    slot: 0,
+                    arm: Vec3::ZERO,
+                    impulse: target.vel * (-2. * target.mass()),
+                    joules: 0.,
+                    work: 0.,
+                });
+                assert_eq!(target.coast_epoch(), None);
+            }
+        }
+        let end = next as f64 * CONTROL_DT;
+        let start = Instant::now();
+        if stride == 1 {
+            f.step_to(end);
+        } else {
+            // Twenty ticks per request is a cadence, not a new UI warp rate.
+            f.time_warp_to(end, if stride == END_TICK { 1000. } else { 1. });
+        }
+        elapsed += start.elapsed().as_secs_f64();
+        assert!(!f.encounters.limited);
+        assert!(f.debris.iter().all(|b| b.time == f.time));
+        calls += 1;
+        total.batches += f.encounters.batches;
+        total.cache_hits += f.encounters.cache_hits;
+        total.invalidations += f.encounters.invalidations;
+        total.swept_pairs += f.encounters.swept_pairs;
+        total.casts += f.encounters.casts;
+        if f.collision_count > 0 {
+            break;
+        }
+        assert_eq!(f.time, end);
+        tick = next;
+    }
+    let scene = if let Some((time, closing)) = reference {
+        let hit = f.last_collision.unwrap();
+        assert_eq!(f.collision_count, 1);
+        assert_eq!(hit.bodies, [0, n]);
+        assert!((hit.time - time).abs() < 5e-8, "{hit:?} {time}");
+        assert!((hit.closing_speed - closing).abs() < 1e-6);
+        if stride > 1 {
+            assert_eq!(hit.time, f.time);
+        }
+        assert_eq!(total.invalidations, 1);
+        assert_eq!(total.casts, 1);
+        "reverse"
+    } else {
+        assert_eq!(f.collision_count, 0);
+        assert_eq!(total.invalidations, 0);
+        assert_eq!(total.casts, 0);
+        "shells"
+    };
+    if stride < END_TICK {
+        assert!(total.cache_hits > 0);
+    }
+    // One primitive per body. Count savings against one exact test per
+    // unordered pair on every request, even for the longest stride.
+    let pairs = calls * (n + 1) * n / 2;
+    assert!(total.swept_pairs < pairs);
+    println!(
+        "{scene} {n} {stride} {calls} {:.9} {:.1} {} {} {} {} {} {}",
+        f.time,
+        f.time / elapsed,
+        total.batches,
+        total.cache_hits,
+        total.invalidations,
+        total.swept_pairs,
+        total.casts,
+        pairs - total.casts
+    );
+}
+
+#[test]
+fn t02_reversal_matches_sampled_tracks() {
+    let reference = sampled_reversal();
+    for stride in [1, 20, END_TICK] {
+        warp_trace(9, stride, Some(reference));
+    }
+}
+
+#[test]
+#[ignore]
+fn warp_population_trace() {
+    let reference = sampled_reversal();
+    println!(
+        "scene distant stride calls seconds sim_s/s batches cached resets swept casts avoided"
+    );
+    for scene in [None, Some(reference)] {
+        for stride in [1, 20, END_TICK] {
+            warp_trace(1000, stride, scene);
+        }
+    }
+}
+
 // Coasting, controllable civilian tanks, not released debris. The two
 // equal-radius counter-orbits have a closed-form first contact as in crossing().
 fn controlled_crossing(n: usize, meeting: f64) -> (Flight, f64) {
