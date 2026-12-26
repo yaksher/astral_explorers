@@ -1175,11 +1175,25 @@ static void reset_edges(Input *in){
     memset(in->hits,0,sizeof(in->hits));memset(in->textEdits,0,sizeof(in->textEdits));memset(in->addressEdits,0,sizeof(in->addressEdits));
     in->pilotChanged=false;in->pressed=false;in->released=false;in->rightPressed=false;in->scroll=0;
 }
+#include "lifecycle.h"
+
 static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
     Input in={0};bool running=true,ok=true;uint64_t last=SDL_GetTicksNS();
     const bool force_blit=getenv("ASTRAL_EXPLORERS_FORCE_PRESENT_BLIT")!=NULL;
     unsigned long frames=0,limit=0;const char *smoke=getenv("ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES");
     if(smoke){char *end;limit=strtoul(smoke,&end,10);if(*end||!limit)return false;}
+    const char *exercise=getenv("ASTRAL_EXPLORERS_VULKAN_LIFECYCLE");
+    WindowCheck check={0};
+    if(exercise){
+        check.require_focus=!strcmp(exercise,"focus");
+        if(!check.require_focus&&strcmp(exercise,"resize")){
+            fprintf(stderr,"Vulkan lifecycle expects resize or focus\n");return false;
+        }
+        if(limit!=4){fprintf(stderr,"Vulkan lifecycle requires four smoke frames\n");return false;}
+        check.id=SDL_GetWindowID(r->window);
+        check.started=SDL_GetTicks();
+        if(check.require_focus&&!SDL_RaiseWindow(r->window))return fail("focus window");
+    }
     // Optional, bounded host-wall trace. Do not synchronize the GPU or print
     // inside the measured window. Submission is not a physical presentation.
     struct WindowTime { uint64_t loop,acquire,callback,encode,submit; uint32_t w,h; int scene; };
@@ -1193,6 +1207,7 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
         uint64_t begin=times?SDL_GetTicksNS():0;
         SDL_Event e;
         while(SDL_PollEvent(&e)){
+            if(exercise)check_event(&check,&e,frames);
             switch(e.type){
                 case SDL_EVENT_QUIT:case SDL_EVENT_WINDOW_CLOSE_REQUESTED:running=false;break;
                 case SDL_EVENT_WINDOW_FOCUS_LOST:{
@@ -1237,8 +1252,11 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
             }
         }
         if(!running||!ok)break;
-        int w,h;SDL_GetWindowSize(r->window,&w,&h);
-        if(w<=0||h<=0||(SDL_GetWindowFlags(r->window)&SDL_WINDOW_MINIMIZED)){SDL_Delay(30);continue;}
+        int w,h;
+        if(!SDL_GetWindowSize(r->window,&w,&h)){ok=fail("window size");break;}
+        bool ready=true;
+        if(exercise&&!check_ready(&check,r->window,frames,w,h,&ready)){ok=false;break;}
+        if(w<=0||h<=0||(SDL_GetWindowFlags(r->window)&SDL_WINDOW_MINIMIZED)||!ready){SDL_Delay(30);continue;}
         in.w=(float)w;in.h=(float)h;
         uint64_t now=SDL_GetTicksNS();in.dt=fminf((float)(now-last)*1e-9f,.1f);last=now;
         if(!in.pressed&&!in.rightPressed&&!in.hits[139])SDL_GetMouseState(&in.x,&in.y);
@@ -1267,8 +1285,10 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
             times[frames]=(struct WindowTime){end-begin,acquired-acquire_start,cb_done-cb_start,encoded-cb_done,end-encoded,pw,ph,(int)p.scene[2]};
         }
         s->width=pw;s->height=ph;s->pointsWide=w;s->pointsHigh=h;
-        if(limit&&++frames>=limit){fprintf(stderr,"Presented %lu Vulkan smoke frames\n",frames);running=false;}
+        if(exercise&&ok)ok=check_submit(&check,r->window,frames,w,h,pw,ph);
+        if(ok&&limit&&++frames>=limit){fprintf(stderr,"Presented %lu Vulkan smoke frames\n",frames);running=false;}
     }
+    if(exercise&&frames!=limit)ok=false;
     if(times&&ok)for(unsigned long i=0;i<frames;i++){
         struct WindowTime t=times[i];
         fprintf(stderr,"window_ns,%lu,%u,%u,%d,%llu,%llu,%llu,%llu,%llu\n",i,t.w,t.h,t.scene,

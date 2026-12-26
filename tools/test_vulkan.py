@@ -7,6 +7,7 @@ oracle. This script uses stock parts for the other captures.
 import argparse
 import os
 from pathlib import Path
+import re
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
@@ -79,6 +80,7 @@ def check_window_timings(err, frames):
     rows = [line for line in err.splitlines() if line.startswith("window_ns")]
     if len(rows) != frames:
         raise ValueError(f"expected {frames} window timings, got {len(rows)}")
+    sizes = []
     for i, line in enumerate(rows):
         fields = line.split(",")
         if len(fields) != 10 or fields[0] != "window_ns" or any(
@@ -89,6 +91,35 @@ def check_window_timings(err, frames):
             raise ValueError(f"invalid window frame or dimensions: {line}")
         if total <= 0 or total < acquire + cb + enc + sub:
             raise ValueError(f"invalid window timing totals: {line}")
+        sizes.append((w, h))
+    return sizes
+
+
+def check_lifecycle(err, mode):
+    pixels = check_window_timings(err, 4)
+    prefix = "Vulkan lifecycle: "
+    rows = [line[len(prefix):] for line in err.splitlines()
+            if line.startswith(prefix) and not line.startswith(prefix + "waiting for ")]
+    if len(rows) != 6 or mode not in ("resize", "focus"):
+        raise ValueError(f"incomplete window lifecycle: {rows}")
+    sizes = []
+    for i, row in enumerate((rows[0], rows[1], rows[2], rows[4]), 1):
+        match = re.fullmatch(rf"submit {i} at ([0-9]+)x([0-9]+) points, ([0-9]+)x([0-9]+) pixels", row)
+        if not match:
+            raise ValueError(f"expected window submission {i}: {row}")
+        size = tuple(map(int, match.groups()))
+        if min(size) <= 0 or size[2:] != pixels[i - 1]:
+            raise ValueError(f"inconsistent window size: {row}")
+        sizes.append(size)
+    first, changed, returned, restored = sizes
+    if (changed[0] == first[0] or changed[1] != first[1] or changed[2] == first[2]
+            or returned != first or restored != first):
+        raise ValueError(f"expected a width change and return to original size: {sizes}")
+    event = "1" if mode == "focus" else "[01]"
+    result = "passed" if mode == "focus" else "not requested"
+    if not (re.fullmatch(f"minimized and suspended, focus lost={event}", rows[3]) and
+            re.fullmatch(f"restored and submitted, focus gained={event}, focus check={result}", rows[5])):
+        raise ValueError(f"missing {mode} events during minimize and restore: {rows}")
 
 
 def check_record(path, dimensions):
@@ -106,15 +137,13 @@ def check_png(path, dimensions):
         validate_png(stream, dimensions=dimensions)
 
 
-def qualify(binary, out, window=False, fixture_only=False):
-    if fixture_only and window:
-        raise ValueError("--fixture-only excludes --window")
+def qualify(binary, out, window=False, fixture_only=False, lifecycle=None):
     env = dict(os.environ)
     for key in ("ASTRAL_EXPLORERS_RECORD_FRAME", "ASTRAL_EXPLORERS_VERIFY_REPLAY",
                 "ASTRAL_EXPLORERS_FIRST_FRAME", "ASTRAL_EXPLORERS_PANEL",
                 "ASTRAL_EXPLORERS_VERIFY_CAPTURE", "ASTRAL_EXPLORERS_REPLAY_TIMINGS",
                 "ASTRAL_EXPLORERS_PROFILE", "ASTRAL_EXPLORERS_VULKAN_WINDOW_TIMINGS",
-                "ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES"):
+                "ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES", "ASTRAL_EXPLORERS_VULKAN_LIFECYCLE"):
         env.pop(key, None)
     env["ASTRAL_EXPLORERS_VULKAN_DEBUG"] = "1"
 
@@ -142,10 +171,14 @@ def qualify(binary, out, window=False, fixture_only=False):
             repeats = extra["ASTRAL_EXPLORERS_VERIFY_REPLAY"]
             if f"{repeats} identical Vulkan replay frames" not in err.splitlines():
                 raise ValueError(f"missing {repeats}-frame replay confirmation: {err}")
-        if not argv and "Presented 3 Vulkan smoke frames" not in err:
-            raise ValueError("window closed before presenting three frames")
-        if extra and extra.get("ASTRAL_EXPLORERS_VULKAN_WINDOW_TIMINGS"):
-            check_window_timings(err, int(extra["ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES"]))
+        if not argv:
+            count = int(extra["ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES"])
+            if f"Presented {count} Vulkan smoke frames" not in err.splitlines():
+                raise ValueError(f"window closed before presenting {count} frames")
+            if lifecycle:
+                check_lifecycle(err, lifecycle)
+            else:
+                check_window_timings(err, count)
         print(err.strip())
         return result.stdout
 
@@ -181,18 +214,25 @@ def qualify(binary, out, window=False, fixture_only=False):
         run("--replay-frame", kfr, replay, extra={"ASTRAL_EXPLORERS_VERIFY_REPLAY": "2"})
         if replay.read_bytes() != png.read_bytes():
             raise ValueError(f"{name}: capture and replay PNGs differ")
-    if window:
+    if lifecycle:
+        for samples in ("1", "4"):
+            run(extra={"ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES": "4",
+                       "ASTRAL_EXPLORERS_VULKAN_WINDOW_TIMINGS": "1",
+                       "ASTRAL_EXPLORERS_VULKAN_LIFECYCLE": lifecycle,
+                       "ASTRAL_EXPLORERS_VULKAN_REPORT": "1",
+                       "ASTRAL_EXPLORERS_VULKAN_MSAA": samples})
+    elif window:
         run(extra={"ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES": "3",
                    "ASTRAL_EXPLORERS_VULKAN_WINDOW_TIMINGS": "1"})
 
 
-def publish(binary, out, window=False, fixture_only=False):
+def publish(binary, out, window=False, fixture_only=False, lifecycle=None):
     """Check fresh evidence on each run, leaving earlier results alone on failure."""
     out = out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".vulkan-check-", dir=out) as tmp:
         scratch = Path(tmp)
-        qualify(binary, scratch, window, fixture_only)
+        qualify(binary, scratch, window, fixture_only, lifecycle)
         for path in scratch.iterdir():
             path.replace(out / path.name)
 
@@ -201,17 +241,20 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
     parser.add_argument("--out", type=Path, default=Path("target/vulkan-check"))
-    parser.add_argument("--window", action="store_true", help="also acquire and submit three swapchain images")
-    parser.add_argument("--fixture-only", action="store_true", help="only the independent depth/HUD fixture")
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--window", action="store_true", help="also acquire and submit three swapchain images")
+    options.add_argument("--fixture-only", action="store_true", help="only the independent depth/HUD fixture")
+    options.add_argument("--lifecycle", choices=("resize", "focus"),
+                         help="resize, minimize and restore at 1x and 4x, optionally requiring keyboard focus events")
     args = parser.parse_args()
-    if args.fixture_only and args.window:
-        parser.error("--fixture-only excludes --window")
     try:
-        publish(args.binary, args.out, args.window, args.fixture_only)
+        publish(args.binary, args.out, args.window, args.fixture_only, args.lifecycle)
     except (OSError, ValueError, AssertionError, subprocess.SubprocessError) as error:
         parser.exit(1, f"{error}\n")
     print("Vulkan depth/HUD and orientation fixture passed at 1x and 4x." if args.fixture_only else
           "Vulkan depth/HUD, record guards, stock capture and repeat replay checks passed.")
+    if args.lifecycle:
+        print(f"Vulkan window lifecycle ({args.lifecycle}) passed at 1x and 4x.")
 
 
 if __name__ == "__main__":

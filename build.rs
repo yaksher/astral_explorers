@@ -129,6 +129,7 @@ fn build_vulkan(out: &std::path::Path) {
         "scenery_residency.h",
         "ui_residency.h",
         "device_report.h",
+        "lifecycle.h",
         "font_bitmap.h",
         "scenery_stage.h",
         "mipmap.hlsl",

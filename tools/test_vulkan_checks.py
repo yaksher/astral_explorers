@@ -123,5 +123,46 @@ class VulkanChecks(unittest.TestCase):
                 vulkan.check_record(path, (64, 64))
 
 
+class LifecycleChecks(unittest.TestCase):
+    def evidence(self, focus=False):
+        lines = [
+            "Vulkan lifecycle: submit 1 at 1440x900 points, 2880x1800 pixels",
+            "Vulkan lifecycle: submit 2 at 1360x900 points, 2720x1800 pixels",
+            "Vulkan lifecycle: submit 3 at 1440x900 points, 2880x1800 pixels",
+            f"Vulkan lifecycle: minimized and suspended, focus lost={int(focus)}",
+            "Vulkan lifecycle: submit 4 at 1440x900 points, 2880x1800 pixels",
+            f"Vulkan lifecycle: restored and submitted, focus gained={int(focus)}, "
+            f"focus check={'passed' if focus else 'not requested'}",
+        ]
+        for i, width in enumerate((2880, 2720, 2880, 2880)):
+            lines.append(f"window_ns,{i},{width},1800,1,100,10,20,30,40")
+        return lines
+
+    def test_valid_modes(self):
+        for mode in ("resize", "focus"):
+            with self.subTest(mode=mode):
+                vulkan.check_lifecycle("\n".join(self.evidence(mode == "focus")), mode)
+
+    def test_rejects_broken_sequence(self):
+        lines = self.evidence()
+        cases = [
+            lines[:3] + lines[4:],  # missing suspension
+            [line.replace("1360x900", "1440x900").replace("2720", "2880") for line in lines],
+            [line.replace("window_ns,1,2720", "window_ns,1,2880") for line in lines],
+            [lines[1], lines[0], *lines[2:]],
+        ]
+        for bad in cases:
+            with self.subTest(bad=bad[:3]), self.assertRaises(ValueError):
+                vulkan.check_lifecycle("\n".join(bad), "resize")
+
+    def test_requires_both_focus_events_and_pass(self):
+        lines = self.evidence(True)
+        for old, new in (("focus lost=1", "focus lost=0"),
+                         ("focus gained=1", "focus gained=0"),
+                         ("focus check=passed", "focus check=not requested")):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                vulkan.check_lifecycle("\n".join(lines).replace(old, new), "focus")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -221,6 +221,28 @@ optional window smoke test exercises three actual swapchain submissions
 and exits without requiring a click. It is not physical display validation
 when running under SDL's offscreen driver.
 
+### Window resize, minimize and focus
+
+On a windowed desktop, replace `--window` with `--lifecycle resize`.
+This repeats the stock checks and runs a four-submission test at
+each of 1× and 4×. The first image establishes the original logical
+size and swapchain dimensions. The host requests an 80-point width
+change and the original size in turn. It waits for SDL resize events
+and compares every acquired size with the current window in pixels.
+After submission three it requests minimization. Require both the SDL
+event and minimized flag, a suspended loop, restoration and a fourth
+submission at the original size. The test prints each transition.
+
+Use `--lifecycle focus` for the stricter run. Keep the game in the
+foreground and click its title bar if the window manager needs help
+granting keyboard focus. This run requires focus before minimization,
+a real focus-loss event through the input callback, and focus regained
+after restoration. An incomplete sequence fails after 45 seconds.
+Neither mode injects events. The resize run records observed focus
+events but leaves focus qualification open. Both modes enable the
+[device report](#record-the-selected-device). Do not interpret their
+window timings as steady-state rendering costs.
+
 Set `ASTRAL_EXPLORERS_VULKAN_DEBUG=1` to request SDL and Vulkan validation.
 The test script requests it automatically and fails on Vulkan validation
 errors. `ASTRAL_EXPLORERS_VULKAN_MSAA=1` forces 1x. Existing KFR
