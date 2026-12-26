@@ -13,6 +13,9 @@ use crate::{
     inertia::Tensor,
 };
 use std::ops::Range;
+#[path = "companion.rs"]
+mod companion;
+pub(crate) use companion::Companion;
 #[path = "compression.rs"]
 mod compression;
 pub(super) use compression::{Compression, ContactLoad};
@@ -415,24 +418,6 @@ impl Flight {
             && self.attitude.wheel_fraction == 0.
             && self.open_releases() == 0
             && self.passive_coast(dt)
-    }
-
-    pub(super) fn advance_companion(&mut self, end: f64, warp: Option<usize>, sweep: bool) {
-        if warp.is_none() && self.inert_companion(end - self.time) && self.sample_coast(end) {
-            self.ground.hulls[self.stages.len() - 1].begin_motion();
-            return;
-        }
-        if sweep {
-            let mut stop = end;
-            self.advance_loaded(VehicleStep::Sweep(&mut stop), warp);
-        } else {
-            self.advance_vehicle(end, warp);
-        }
-    }
-
-    fn advance_quiet(&mut self, end: f64, sweep: bool) {
-        self.advance_companion(end, None, sweep);
-        assert_eq!(self.time, end);
     }
 
     // Only consecutive clear sweeps in the same control tick share
@@ -1706,7 +1691,7 @@ pub(super) struct Workspace {
     spare: Option<Box<Flight>>,
     reserved: Option<PilotPath>,
     local_piece: Vec<Debris>,
-    local_ship: Vec<Flight>,
+    local_ship: Vec<Companion>,
     factors: [crate::craft::structure::PressureFactor; 2],
     tracks: Vec<Track>,
     pairs: Vec<[usize; 2]>,
@@ -3106,7 +3091,7 @@ impl Workspace {
             if let Some(sample) = Constraint::feedback(patch, world, &self.motion) {
                 world.feedback.contact(sample);
                 for (i, ship) in world.companions.iter_mut().enumerate() {
-                    ship.feedback.contact(feedback::Contact {
+                    ship.observations().contact(feedback::Contact {
                         cockpit: patch[0].ids.contains(&(i + 1)),
                         ..sample
                     });
@@ -4145,7 +4130,7 @@ mod tests {
         assert!(station.dock_command(DockState::Armed));
         station.bus.drain_test();
         assert!(!station.has_control() && station.quiet_in_vacuum());
-        f.companions = vec![tank.clone(), station, tank.clone()];
+        f.companions = vec![tank.clone().into(), station.into(), tank.clone().into()];
         let mut w = Workspace {
             trial: Some(Box::new(f.clone())),
             ..Workspace::default()
@@ -4158,7 +4143,7 @@ mod tests {
         // other pilots nor the new release can go on to the trial end.
         for pilot in [0, 2] {
             let mut f = tank.clone();
-            f.companions = vec![tank.clone(); 3];
+            f.companions = vec![tank.clone().into(); 3];
             let s = f.ship_mut(pilot).unwrap();
             s.copy_vehicle(&orbit(&Craft::decode("KSP7 0 BaEa").unwrap()));
             s.set_autopilot(true);
@@ -4184,8 +4169,8 @@ mod tests {
             ship.advance_vehicle(CONTROL_DT, None);
             ship
         };
-        let mut tank = orbit("KSP7 0 Ba");
-        let mut full = tank.clone();
+        let mut full = orbit("KSP7 0 Ba");
+        let mut tank = Companion::from(full.clone());
         for i in 1..=32 {
             let end = CONTROL_DT + (i as f64) * CONTROL_DT / 8.;
             assert!(tank.inert_companion(end - tank.time));
@@ -4240,7 +4225,7 @@ mod tests {
                 _ => orbit("KSP7 0 Ba"),
             };
             ship.displace(Vec3::Z * ((i as f64 - 4.) * 150.));
-            f.companions.push(ship);
+            f.companions.push(ship.into());
         }
         // First use must trim the same quiet tail as later warm trials.
         let mut w = Workspace::default();
@@ -4286,11 +4271,11 @@ mod tests {
             for i in 1..=4 {
                 let mut guest = tank.clone();
                 guest.displace(Vec3::Z * (200. * i as f64));
-                f.companions.push(guest);
+                f.companions.push(guest.into());
             }
             let [a, b] = pair;
             if a == 2 {
-                f.companions[1] = f.clone_vehicle();
+                f.companions[1] = f.clone_vehicle().into();
                 f.displace(Vec3::Z * -500.);
             } else if a == 5 {
                 let mut left = f.debris[0].clone();
@@ -4341,7 +4326,7 @@ mod tests {
                 tank.clone()
             };
             s.pos = formation.pos + Vec3::Z * (i as f64 * 150.);
-            formation.companions.push(s);
+            formation.companions.push(s.into());
         }
         let mut w = Workspace {
             trial: Some(Box::new(formation.clone())),
@@ -4357,7 +4342,7 @@ mod tests {
                 let full = rocket.layout.routing.pulse(0, 1.);
                 rocket.consume(&full, full.duration - 0.5 * CONTROL_DT);
                 rocket.pos = f.companions[67].pos;
-                f.companions[67] = rocket;
+                f.companions[67] = rocket.into();
             }
             let mut until = CONTROL_DT;
             let mut end = until;
@@ -4460,7 +4445,7 @@ mod tests {
             .sleeping
             .extend([0, 1, 3].map(|member| rest::Link { member, group: 0 }));
         f.focus_ship(remote).unwrap();
-        assert!(!f.grounded() && f.companions.iter().all(Flight::grounded));
+        assert!(!f.grounded() && f.companions.iter().all(|s| s.grounded()));
         f.remove_debris(&[0]).unwrap();
         assert!(f.ships().all(|s| !s.grounded()));
         assert!(f.supports.is_empty());
@@ -4573,7 +4558,7 @@ mod tests {
         let mut tank =
             Flight::formation(&Craft::decode("KSP7 0 Ba").unwrap(), Site::Orbit).unwrap();
         tank.set_sas(false);
-        fleet.companions.push(tank);
+        fleet.companions.push(tank.into());
         let mut compact = Workspace::default();
         compact.candidates(&fleet, span);
         let mut until = span;
@@ -5603,7 +5588,7 @@ mod tests {
         let craft = Craft::decode("KSP7 0 BaDa").unwrap();
         let mut f = Flight::formation(&craft, Site::Orbit).unwrap();
         f.set_throttle(1.);
-        f.companions.push(tank_crossing(0., false));
+        f.companions.push(tank_crossing(0., false).into());
         f.gather_releases();
 
         f.step(CONTROL_DT);
@@ -5760,7 +5745,7 @@ mod tests {
         // The same split on a guest must transfer its free section
         // exactly once to the common list.
         other.pos = neighbour.pos;
-        other.companions.push(f.clone());
+        other.companions.push(f.clone().into());
         other.step_to(solo.time);
         assert_eq!(other.time, solo.time);
         assert_eq!(other.debris.len(), 1);

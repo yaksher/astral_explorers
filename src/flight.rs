@@ -81,6 +81,7 @@ mod intercraft;
 use crate::thread_clock;
 pub use fleet::Site;
 pub use intercraft::Collision;
+use intercraft::Companion;
 #[cfg(test)]
 #[path = "orbit_fixture.rs"]
 mod orbit_fixture;
@@ -1032,7 +1033,7 @@ pub struct Flight {
     pub cut_energy: f64,
     // During a fleet step, additional piloted hulls precede all fragments.
     #[serde(skip)]
-    pub(crate) companions: Vec<Flight>,
+    pub(crate) companions: Vec<Companion>,
     debris: Vec<Debris>,
     // Released bodies keep their slot through later staging and cuts.
     target: Option<TargetSlot>,

@@ -877,6 +877,7 @@ impl Flight {
         for ship in self
             .companions
             .iter_mut()
+            .map(|s| &mut **s)
             .chain(self.crew.supported.as_deref_mut())
         {
             ship.set_terrain(self.terrain.clone());

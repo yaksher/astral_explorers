@@ -1140,7 +1140,7 @@ mod tests {
             let mut other = Flight::formation(craft, Site::Orbit).unwrap();
             other.set_sas(false);
             other.pos = f.pos + Vec3::Z * (500. * i as f64);
-            f.companions.push(other);
+            f.companions.push(other.into());
         }
         let other = &mut f.companions[0];
         other.attitude.basis.nose = Vec3::X * -1.;

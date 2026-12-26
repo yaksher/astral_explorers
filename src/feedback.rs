@@ -197,10 +197,10 @@ impl History {
     /// An observation has one world pose but a different sound path
     /// for a participant and a nearby spectator. Each history assigns
     /// its own monotonically increasing IDs after coalescing.
-    pub(super) fn share(&mut self, companions: &mut [Flight], bodies: &[usize], event: Event) {
+    pub(super) fn share(&mut self, companions: &mut [Companion], bodies: &[usize], event: Event) {
         self.push(event);
         for (i, ship) in companions.iter_mut().enumerate() {
-            ship.feedback.push(Event {
+            ship.observations().push(Event {
                 cockpit: bodies.contains(&(i + 1)),
                 ..event
             });
@@ -345,7 +345,7 @@ impl Flight {
         }
         self.feedback.expire(self.time);
         for ship in &mut self.companions {
-            ship.feedback.expire(self.time);
+            ship.observations().expire(self.time);
         }
     }
 }

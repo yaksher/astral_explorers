@@ -29,8 +29,7 @@ impl Flight {
     }
 
     fn ruptures_from(&self, first: usize) -> impl Iterator<Item = (usize, usize, Rupture)> + '_ {
-        std::iter::once(self)
-            .chain(&self.companions)
+        self.ships()
             .enumerate()
             .skip(first)
             .flat_map(|(id, ship)| {
