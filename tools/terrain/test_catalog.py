@@ -229,6 +229,24 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual([r[2] for r in rows if r[0] == "Ganymede"], ["synthetic relief"])
         self.assertEqual(sum(r[5] == "OBJ" for r in rows), 3)
 
+    def test_birch_topography_keeps_distinct_products(self):
+        rows = list(catalog.birch_rows())
+        page = "https://data.astro.cornell.edu/titan_polar_mapping_birch/full_dataset/Topography%20Data/"
+        self.assertEqual(len({r[-1] for r in rows}), 7)
+        self.assertEqual({r[:3] for r in rows}, {("Titan", "satellite", "elevation")})
+        self.assertTrue(all(r[4:6] == (page, "CUB") and r[-1].startswith(page) for r in rows))
+        self.assertEqual(sum("DTM" in r[3] for r in rows), 3)
+        self.assertEqual(sum("SARtopo" in r[3] for r in rows), 1)
+        self.assertEqual({r[-1].removeprefix(page) for r in rows}, {
+            "MOSAIC_DTM_EquiCylindrical_Global_PPD_64_2.cub",
+            "MOSAIC_DTM_NPOLA_180W180E_55N90N_064PPD_v1.cub",
+            "MOSAIC_DTM_SPOLA_180W180E_90S55S_064PPD_v1.cub",
+            "North_DEM_LegeiaLevel_MRG_64-29_25-28_25-29_64-28.cub",
+            "North_DEM_t48_t58_1404m_FINAL.cub",
+            "SARTOPO_MOSAIC_032PPD_180W180E_90S90N.cub",
+            "SOUTH_SPOLA_t57_t58_t65_mrg_grid_05May10_flat_lake_neg702_grid.cub",
+        })
+
     def test_coefficients_keep_frames_and_reject_partial_or_mislabelled_records(self):
         def meta(name, url):
             record = int(url.rsplit("/", 1)[1])
@@ -276,6 +294,7 @@ class CatalogTests(unittest.TestCase):
         published = {tuple(r[field] for field in catalog.FIELDS) for r in rows}
         self.assertTrue(set(catalog.primary_rows()) <= published)
         self.assertTrue(set(catalog.alternate_rows()) <= published)
+        self.assertTrue(set(catalog.birch_rows()) <= published)
         self.assertTrue(set(surveys.mercury_poles()) <= published)
         self.assertEqual({r["product"] for r in rows},
                          {"shape", "derived shape", "radius", "elevation", "synthetic relief",
