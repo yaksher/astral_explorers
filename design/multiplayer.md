@@ -65,7 +65,7 @@ At a maneuver stop the verified control clock keeps ticking while physics stays 
 
 Committed catch-up admits up to 30 steps and 128 journal records per poll. Prediction can cover the whole 80-tick window if it fits the soft 2 ms budget. Both replay and prediction can start a second step if less than 6 ms has elapsed. This lets replay close a gap while the host adds one tick per poll. Once replay has taken at least two steps and spent the normal budget, prediction waits for the next poll. A single expensive step can exceed the budget.
 
-While the guest still has an ordered prefix to replay, it does not extend its forecast. A received clock can already have retired the preview of an input in that prefix. The guest first applies the authoritative input and verifies the clock, then resumes prediction from the corrected world.
+The guest replays through the last complete clock in its queue. Receiving that clock can retire input previews, so the guest checks the ordered prefix before extending its forecast. If the TCP read also contains orders from the next publication, they stay in the ring until their own clock arrives. The latest verified picture and receipt remain available. A preview can still show those controls immediately.
 
 If a correction spans multiple polls, a stream of late stick or throttle samples could restart it every poll. The predictor queues those samples in tick order and finishes the current pass before replaying from the earliest changed tick. This can leave a remote control briefly out of date on screen. Discrete actions, retimed samples and refusals still invalidate affected prediction history immediately. The server relays inputs immediately and commits on its usual clock.
 
@@ -81,9 +81,11 @@ At 1× a pending warp proposal and additional votes leave the trajectory unchang
 
 A join or rejoin receives a current checkpoint with its tick and cursor. The [guest](../src/lan/guest.rs) continues to receive live orders on the first connection while the [second connection](../src/lan/bulk.rs) transfers up to 1 MiB per poll. After checking the snapshot it replays only the suffix after that cursor. The host drops journal bytes once every peer has queued them. The 16 MiB limit applies to outstanding history, so session duration no longer determines join work.
 
+If a publication spans multiple control chunks, the host saves its clock and remaining byte count for that peer. The peer receives this clock after those events even when new orders keep arriving. A replacement checkpoint supersedes any unfinished publication. A blocked socket retains at most one staged journal chunk and one such clock.
+
 If several pilots need a checkpoint during one publication, the host serializes the fleet once and uses its checksum for that clock. Full transfers share the immutable bytes. Each connection has its own patch, progress and timeout. A new publication can change the roster at the same tick, so it captures a fresh image when needed. A clock alone uses the streaming checksum.
 
-On the guest a single 16 MiB byte ring holds ordered events and clocks, including their length words. A partially replayed frame stays at the head until the guest reaches its boundary. If a frame would overflow the ring, the guest releases the entire suffix, finishes draining any checkpoint already in flight and requests a fresh image. Immediate previews and clock probes keep flowing.
+On the guest a single 16 MiB byte ring holds ordered events and clocks, including their length words. A partially replayed frame stays at the head until the guest reaches its boundary. If a poll verifies a clock but runs out of time or frames partway through the next publication, replay yields at the next verified clock so the cockpit gets a complete view. If a frame would overflow the ring, the guest releases the entire suffix, finishes draining any checkpoint already in flight and requests a fresh image. Immediate previews and clock probes keep flowing.
 
 Each received host clock moves the window for admitting hints, even during a download. The corresponding ordered events are already on the control stream or covered by the incoming checkpoint. Only replay and a matching host checksum advance the verified world. A slow download therefore keeps the newest inputs without filling the predictor with obsolete hints.
 

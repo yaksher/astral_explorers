@@ -181,6 +181,13 @@ def summarize(path):
     elif "jitter" in fields:
         mode, identity = "jitter", ("host_n", "guest_n")
         metrics = ("lag95", "guest_steps", "guest_cpu", "guest_p95", "guest_p99")
+        metrics += tuple(field for field in ("max_m", "backwards", "behind", "comparisons")
+                         if field in fields)
+        if "backwards" in fields:
+            for build in ("before", "after"):
+                backwards = sum(int(r["backwards"]) for r in rows if r["build"] == build)
+                if backwards:
+                    print(f"{build}: backwards={backwards}", file=sys.stderr)
         if any(field in fields for field in HEALTH_FIELDS):
             if not all(field in fields for field in HEALTH_FIELDS):
                 raise ValueError("Incomplete HEALTH columns")
@@ -209,14 +216,24 @@ def summarize(path):
         if index.keys() != expected_builds:
             raise ValueError(f"Incomplete or duplicate pairs for {key}")
         for metric in metrics:
-            old, new = [[int(index[i, b][metric]) for i in range(1, n + 1)]
+            if (metric == "max_m" and "comparisons" in fields
+                    and any(int(r["comparisons"]) == 0 for r in group)):
+                # A flight with no matching ticks reports the default zero.
+                print(f"Skipping max_m for {key} due to missing observations", file=sys.stderr)
+                continue
+            number = float if metric == "max_m" else int
+            old, new = [[number(index[i, b][metric]) for i in range(1, n + 1)]
                         for b in ("before", "after")]
-            if 0 in old or metric in ("sent", "accepted"):
-                print(*key, metric, median(old), median(new), "", "", "", sep=",")
+            medians = (median(old), median(new))
+            if metric == "max_m":
+                # A median can fall halfway between two six-decimal samples.
+                medians = tuple(round(value, 7) for value in medians)
+            if 0 in old or metric in ("sent", "accepted", "comparisons"):
+                print(*key, metric, *medians, "", "", "", sep=",")
                 continue
             gains = [100 * (1 - b / a) for a, b in zip(old, new)]
             samples = sorted(median(gains[i] for i in block) for block in draws)
-            print(*key, metric, median(old), median(new), f"{median(gains):.1f}",
+            print(*key, metric, *medians, f"{median(gains):.1f}",
                   f"{samples[249]:.1f}", f"{samples[9749]:.1f}", sep=",")
 
 

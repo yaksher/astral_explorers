@@ -244,6 +244,10 @@ struct Replay {
     // One byte ring holds the entire ordered suffix, including a frame
     // whose simulation boundary takes more than one poll to reach.
     pending: VecDeque<u8>,
+    // A TCP read can end after the first event of the next publication.
+    // Leave those events in the ring until their clock has also arrived.
+    queued_clocks: usize,
+    publish_next_clock: bool,
     verified: bool,
     verifying_repair: bool,
     receipt: (u64, bool),
@@ -253,6 +257,8 @@ impl Replay {
     fn abandon_suffix(&mut self) {
         self.verified = false;
         self.pending = VecDeque::new();
+        self.queued_clocks = 0;
+        self.publish_next_clock = false;
     }
 
     fn queue(&mut self, frame: &[u8]) -> bool {
@@ -268,25 +274,39 @@ impl Replay {
         }
         self.pending.extend((frame.len() as u32).to_le_bytes());
         self.pending.extend(frame);
+        self.queued_clocks += usize::from(frame.first() == Some(&CLOCK));
         true
     }
 
+    fn verified_clock(&mut self, clock: wire::Clock) {
+        self.queued_clocks -= 1;
+        self.receipt = clock.receipt;
+        self.verified = true;
+        self.verifying_repair = false;
+    }
+
     fn catch_up(&mut self, elapsed: impl Fn(usize) -> Duration) -> io::Result<usize> {
+        let clocks = self.queued_clocks;
         let mut budget = REPLAY_STEPS_PER_POLL;
         let time_left = |left| {
             let steps = REPLAY_STEPS_PER_POLL - left;
             elapsed(steps) < step_budget(steps)
         };
         for _ in 0..JOURNAL_FRAMES_PER_POLL {
-            if !self.apply_while(&mut budget, time_left)? {
+            if self.queued_clocks == 0 || !self.apply_while(&mut budget, time_left)? {
                 break;
             }
-            if self.verified {
-                self.verifying_repair = false;
-                if budget == 0 || !time_left(budget) {
-                    break;
-                }
+            if self.verified && (self.publish_next_clock || budget == 0 || !time_left(budget)) {
+                break;
             }
+        }
+        // A frame or time limit can repeatedly interrupt the same part
+        // of each publication. If we passed a clock but cannot show it,
+        // yield on the next verified one, even if it takes several polls.
+        if self.verified {
+            self.publish_next_clock = false;
+        } else if self.queued_clocks < clocks {
+            self.publish_next_clock = true;
         }
         Ok(REPLAY_STEPS_PER_POLL - budget)
     }
@@ -328,8 +348,7 @@ impl Replay {
                 // checksum. The ordered events and cursor were checked above.
                 let old = self.game.replace(predicted).unwrap();
                 self.prediction.recycle(old);
-                self.receipt = clock.receipt;
-                self.verified = true;
+                self.verified_clock(clock);
                 self.pending.drain(..end);
                 return Ok(true);
             }
@@ -361,8 +380,7 @@ impl Replay {
                 ));
             }
             self.prediction.verified(base, bytes);
-            self.receipt = clock.receipt;
-            self.verified = true;
+            self.verified_clock(clock);
         } else {
             self.cursor += 1;
             let id = usize::from(take::<1>(&mut data)?[0]);
