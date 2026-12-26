@@ -341,6 +341,31 @@ pub(super) enum Screen {
 }
 
 impl Flight {
+    // A recent pair can keep the rotation-safe spheres overlapping
+    // for many ticks after the actual surfaces have separated. If a
+    // ship is turning or vibrating, Gap::reach cannot certify a plane.
+    // In that case a fleet-wide conic search would immediately return
+    // to the local sweep. The latter still tests every body.
+    fn recovering_pair(&self) -> bool {
+        let Some(hit) = self.last_collision else {
+            return false;
+        };
+        let [Some(a), Some(b)] = hit.bodies.map(|id| self.ship(id)) else {
+            return false;
+        };
+        if a.status != Status::Flying || b.status != Status::Flying {
+            return false;
+        }
+        let [x, y] = [a.collider(0), b.collider(0)];
+        let delta = y.pos - x.pos;
+        let radius = x.hull.coast_radius(x.props.center) + y.hull.coast_radius(y.props.center);
+        delta.dot(delta) <= radius * radius
+            && (x.spin != Vec3::ZERO
+                || y.spin != Vec3::ZERO
+                || a.structure.vibrating()
+                || b.structure.vibrating())
+    }
+
     // Given a clear vacuum arc, this ship cannot shorten an ordinary
     // control tick. Still run its full step for power, crew, navigation
     // and any change in command authority as the batteries run down.
@@ -454,6 +479,9 @@ impl Index {
         budget: &mut usize,
     ) -> Screen {
         let start = f.time;
+        if start >= self.through && target - start <= CONTROL_DT + 1e-9 && f.recovering_pair() {
+            return Screen::Local;
+        }
         if std::iter::once(f)
             .chain(&f.companions)
             .any(|s| s.autopilot || s.under_thrust() || s.status == Status::Pad)

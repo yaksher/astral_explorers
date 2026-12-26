@@ -410,6 +410,42 @@ fn t04_branching_frames_keep_pressure_through_rebound() {
 }
 
 #[test]
+fn t04_rebound_sweep_retries_a_second_strike() {
+    let mut f = first_touch([50, 50], 1.);
+    for _ in 0..24 {
+        f.step_to(f.time + 0.5 * CONTROL_DT);
+        if !f.compression_active() {
+            break;
+        }
+    }
+    assert!(!f.compression_active());
+    // Put the noses back on a collision course while the two airframes
+    // are still vibrating. Establish both free arcs before the test.
+    let span = f.collider(0).reach(Vec3::X) + f.collider(1).reach(Vec3::X * -1.);
+    let target = &mut f.companions[0];
+    target.vel = f.vel - Vec3::X;
+    target.displace(f.pos + Vec3::X * (span + 0.003) - target.pos);
+    f.step_to(f.time + 0.0001);
+    assert!(f.ships().all(|s| s.coast.is_some()));
+    assert!(f.ships().any(|s| s.stress.vibration_energy > 1e-9));
+    assert_eq!(f.collision_count, 1);
+    let start = f.time;
+    let mut fine = f.clone();
+    for i in 1..=8 {
+        fine.step_to(start + f64::from(i) * crate::craft::structure::RESPONSE_STEP);
+    }
+    f.step_to(start + 0.5 * CONTROL_DT);
+    assert!(!f.encounters.limited && f.encounters.refinements > 0);
+    assert_eq!(f.collision_count, 2);
+    assert_eq!(fine.collision_count, 2);
+    let hit = f.last_collision.unwrap();
+    let other = fine.last_collision.unwrap();
+    assert!(start < hit.time && hit.time < f.time);
+    assert!((hit.time - other.time).abs() < 1e-6);
+    assert!(hit.impulse.len() > 0.);
+}
+
+#[test]
 #[ignore]
 fn t04_fleet_pressure_convergence() {
     for speed in [0.5, 1., 1.8] {
@@ -557,11 +593,22 @@ fn record_rebound<const MOTION: bool>() {
 
 #[test]
 fn t04_fleet_rebound_momentum() {
-    // Include the whole roster and both 120 Hz ticks of every recovery frame.
+    // Exercise the two fixed epochs in the benchmark and the live
+    // writer's successive 60 Hz commands. Their endpoints can round
+    // differently near the instant a pressure pulse releases.
+    check_rebound(2);
+    check_rebound(1);
+}
+
+fn check_rebound(substeps: usize) {
     let mut f = fleet(1000, Scene::Approach, [500, 50]);
-    let start = 2 * (FIRST_CONTACT - 1);
+    let start = substeps * (FIRST_CONTACT - 1);
+    let next = |time, tick| match substeps {
+        1 => time + CONTROL_DT,
+        _ => tick as f64 / 120.,
+    };
     for tick in 1..=start {
-        f.step_to(tick as f64 / 120.);
+        f.step_to(next(f.time, tick));
     }
     assert_eq!(f.collision_count, 0);
     let masses = [f.mass(), f.companions[0].mass()];
@@ -586,13 +633,15 @@ fn t04_fleet_rebound_momentum() {
     };
     let (mut expected_p, mut expected_l, mut force, mut torque) = sample(&f);
     let (mut peak_p, mut peak_l) = (0_f64, 0_f64);
-    let mut steps = 0;
-    for tick in start + 1..=start + 2 * FRAMES {
-        let end = tick as f64 / 120.;
+    let (mut steps, mut trials, mut peak_trials) = (0, 0, 0);
+    for tick in start + 1..=start + substeps * FRAMES {
+        let end = next(f.time, tick);
         let half = 0.5 * (end - f.time);
         f.step_to(end);
         assert!(f.time == end && !f.encounters.limited);
         steps += f.encounters.coupled_steps;
+        trials += f.encounters.trials;
+        peak_trials = peak_trials.max(f.encounters.trials);
         let (p, l, new_force, new_torque) = sample(&f);
         // Only the external gravitational impulse and tidal torque should
         // change the pair totals. Integrate both independently of the solver.
@@ -611,8 +660,16 @@ fn t04_fleet_rebound_momentum() {
     assert_eq!(f.collision_count, 1);
     let hit = f.last_collision.unwrap();
     assert_eq!(hit.bodies, [0, 1]);
-    assert!(steps > 0 && hit.impulse.len() > 0. && !f.compression_active());
+    assert!(hit.impulse.len() > 0. && !f.compression_active());
+    // Bound work on the fixture independently of the speed of the host.
+    assert!((1..=48).contains(&steps), "{steps} pressure steps");
+    assert!(
+        peak_trials <= 8 && trials <= 260,
+        "{peak_trials} of {trials} trials"
+    );
     let other = &f.companions[0];
     assert!((other.vel - f.vel).dot(other.pos - f.pos) > 0.);
-    println!("pressure steps {steps}, peak residuals {peak_p:e} N s, {peak_l:e} N m s");
+    println!(
+        "{substeps} steps/frame, {steps} pressure steps, {trials} trials (peak {peak_trials}), peak residuals {peak_p:e} N s, {peak_l:e} N m s"
+    );
 }

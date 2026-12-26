@@ -623,6 +623,8 @@ Models 347 and 348 track [loaded sliding caps](../../tracker/21.md#sliding-conta
 
 Models 349 and 350 use [SLDEM2015 and Kaguya at the lunar landing site](../../content/terrain/landing.md). The guided descent starts at tick 83,357 (six ticks earlier) and ends 70 ticks later than on model 347. The six command streams and six contact groups are unchanged.
 
+Models 351 and 352 adapt [pressure and rebound timing](../../tracker/20.md#60-hz-fleet-recovery) for large assemblies. The five mission recordings and the short hop change only in model ID and checksum. All six contact groups and six lunar event ticks match model 349.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

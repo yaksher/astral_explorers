@@ -1752,6 +1752,7 @@ impl Hull {
             dt,
             coupled,
             excursion: collect.then_some(&mut self.excursion),
+            rebound: false,
         }
     }
 

@@ -2,7 +2,7 @@
 //! time. The contact disk and both frame responses are recomputed from
 //! the last accepted state. Other impacts keep the general patch solver.
 use super::*;
-use crate::craft::structure::{Mobility, Pad, Port, PressureFactor};
+use crate::craft::structure::{LARGE_FRAME_STEP, Mobility, Pad, Port, PressureFactor};
 
 /// The frame sees the same mean force as the trajectory and attitude.
 /// These forces consume neither fuel nor a second residual pulse.
@@ -36,6 +36,7 @@ const OMEGA: f64 = 80.;
 const DAMPING_RATE: f64 = 8. * OMEGA;
 const RISE: f64 = 0.0005;
 const CRUISE: f64 = CONTROL_DT / 20.;
+const SLIP_DISTANCE: f64 = 5e-6;
 // During a pulse the pressure integral can represent partial coverage.
 // Allow up to two millimetres of height change from a tilting cap.
 // First contact still has to produce a flat four-point patch.
@@ -45,7 +46,7 @@ const MAX_RIM_RISE: f64 = 0.002;
 // can drop a loaded, tilting disk well below the rim rise limit.
 const TRACK_ALIGNMENT: f64 = 0.99999;
 const CLEARANCE: f64 = 0.025;
-const ENTRY_SPIN: f64 = 0.02;
+pub(super) const ENTRY_SPIN: f64 = 0.02;
 pub(super) const STEP: f64 = CONTROL_DT / 64.;
 // The fastest local damping time is 0.25 ms. Large stacks can carry
 // axial waves for much longer than a nominal collision duration.
@@ -199,10 +200,11 @@ impl Compression {
             // Friction can turn the vehicle faster after capture. Limit
             // tilt over a full cruise interval to the cap tolerance and
             // leave half the clearance for motion of other fittings.
-            if body.spin.len() > ENTRY_SPIN
-                && (body.spin.cross(n).len() * CRUISE * disk.radius > encounter::PATCH_GAP
+            let cruise = self.cruise_step.max(CRUISE);
+            if (cruise > CRUISE || body.spin.len() > ENTRY_SPIN)
+                && (body.spin.cross(n).len() * cruise * disk.radius > encounter::PATCH_GAP
                     || body.spin.len()
-                        * CRUISE
+                        * cruise
                         * (arms[i].len() + body.hull.radius(body.props.center))
                         > CLEARANCE * 0.5)
             {
@@ -414,13 +416,19 @@ impl Workspace {
         // Resolve the ramp even when there is almost no lateral slip.
         let cap = if closing < RISE * DAMPING_RATE {
             CONTROL_DT / 40.
+        } else if face.slip_speed() * LARGE_FRAME_STEP <= SLIP_DISTANCE
+            && c.ids
+                .iter()
+                .all(|&id| world.ship(id).is_some_and(Flight::large_frame))
+        {
+            LARGE_FRAME_STEP
         } else {
             CRUISE
         };
         // Aim for 5 µm of lateral travel in a slow approach. At higher
         // speeds let the measured compression error refine the step. The
         // contact arms already include the mean lateral motion.
-        pulse.cruise_step = (0.000005 / face.slip.len()).clamp(STEP, cap);
+        pulse.cruise_step = (SLIP_DISTANCE / face.slip.len()).clamp(STEP, cap);
         let event = Collision {
             time: world.time,
             bodies: c.ids,
@@ -779,7 +787,9 @@ impl Workspace {
         if pulse.count < 4 + usize::from(pieces[0].is_some())
             || world.status == Status::Pad
             || world.body != pulse.primary
-            || dt <= STEP
+            // Even a short first interval can require copying an entire
+            // formation. Keep the old cutoff for loose parts alone.
+            || dt <= STEP && world.companions.is_empty()
             || dt > CONTROL_DT + 1e-9
             || world
                 .target
@@ -958,12 +968,19 @@ impl Workspace {
         target: f64,
         guard: Option<&Reservation>,
     ) -> bool {
-        // Resolve the force rise on the surface masses first. After
-        // two and twelve local damping times the bonded members dominate.
-        // The final interval still fits one 960 Hz material step. Every
-        // trial below checks the actual deformed gap before committing.
+        // Resolve the pressure rise on the local masses first. On two
+        // large, nearly axial frames, resolve the first 1.5 damping
+        // times at 9600 Hz, then let measured gap error set the rate.
+        // Growth is capped at twofold and every trial checks the actual
+        // deformed gap. Keep the finer ramp for slow and sliding impacts.
         let age = world.time - world.last_collision.expect("coupled impact").time;
-        let step = if age < 2. / MAX_LOCAL_RATE {
+        let step = if pulse.cruise_step > CRUISE {
+            if age < 1.5 / MAX_LOCAL_RATE {
+                CONTROL_DT / 160.
+            } else {
+                pulse.cruise_step
+            }
+        } else if age < 2. / MAX_LOCAL_RATE {
             CONTROL_DT / 384.
         } else if age < 12. / MAX_LOCAL_RATE {
             CONTROL_DT / 56.

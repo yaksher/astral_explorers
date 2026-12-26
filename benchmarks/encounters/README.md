@@ -1489,6 +1489,43 @@ crowded case still exceeds the 5 ms p95 physics budget. No comparable
 gain is established for smaller rosters or the other flight scenes.
 The 11-ship recovery wall p99 interval is wide on this shared machine.
 
+### Large ships with publication
+
+The [recovery run at `77ba2ee0`](rebound-publication-77ba2ee0.csv.gz) compares
+the combined collision changes with `d45ff8cf`. For the earlier build,
+apply the publication fixture from `0a9f5921` to `src/fleet_fixture.rs`.
+The original and instrumented workloads agreed on all 1,200 ordinary
+and recovery frames. The intermediate model 347 build at `cf585366`
+also matched all 2,400 saved ticks and 3,990 rebound observations
+before the change to the [material clock](../../tracker/20.md#60-hz-fleet-recovery).
+
+Use the [two release executables](#comparing-two-fleet-builds) on
+the same host. Keep the fixture's fixed epochs and include publication
+on both sides. Generate references outside the paired capture.
+
+```sh
+"$BEFORE" --ignored --nocapture fleet_recovery_workload > before.log
+"$AFTER" --ignored --nocapture fleet_recovery_workload > after.log
+python3 -B benchmarks/encounters/fleet_compare.py new.csv.gz --recovery --publication \
+  --compare "$BEFORE" "$AFTER" --pairs 86 --seed 235001 \
+  --reference before.log --after-reference after.log
+python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/rebound-publication-77ba2ee0.csv.gz --recovery
+```
+
+On an M3 Max with Rust 1.95.0 each cell uses 10,234 warm frames per
+build. Times are pooled milliseconds. Percentage changes are paired
+medians with 95% bootstrap intervals.
+
+| Ships and clock | p95 before → after | Paired p95 | p99 before → after | Paired p99 |
+|---|---:|---:|---:|---:|
+| 11 CPU | 8.447 → 1.805 | −79.57% [−80.16, −78.22] | 15.243 → 4.248 | −60.75% [−62.77, −59.05] |
+| 1,011 CPU | 18.731 → 6.255 | −71.40% [−72.56, −69.89] | 31.054 → 9.907 | −61.21% [−64.20, −58.25] |
+| 1,011 wall | 24.371 → 8.551 | −71.24% [−72.87, −68.41] | 47.458 → 23.154 | −57.55% [−61.91, −55.79] |
+
+The 1,011-ship case exceeded 1/60 s in 724 → 6 warm CPU samples
+and 1,080 → 178 wall samples. The host also ran other development
+work. This run alone still misses the 5 ms and 7 ms physics targets.
+
 ### Reusing hull bounds after rebound
 
 On stock model 347, a [trial patch](envelope-347.patch) kept the fixed

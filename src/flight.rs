@@ -979,6 +979,8 @@ impl Crew {
 enum VehicleStep<'a> {
     Free(f64),
     Sweep(&'a mut f64),
+    /// A swept, isolated pair can use longer unloaded vibration steps.
+    Rebound(&'a mut f64),
     Contact(f64, &'a intercraft::ContactLoad),
 }
 
@@ -2395,9 +2397,10 @@ impl Flight {
     }
 
     fn advance_loaded(&mut self, step: VehicleStep<'_>, warp_band: Option<usize>) {
+        let rebound = matches!(step, VehicleStep::Rebound(_));
         let (mut target, contact, mut sweep_end) = match step {
             VehicleStep::Free(t) => (t, None, None),
-            VehicleStep::Sweep(end) => (*end, None, Some(end)),
+            VehicleStep::Sweep(end) | VehicleStep::Rebound(end) => (*end, None, Some(end)),
             VehicleStep::Contact(t, load) => (t, Some(load), None),
         };
         // A restrained stack can wait on the rotating apron while another
@@ -2611,16 +2614,18 @@ impl Flight {
             let mut elapsed = arc.time - self.time;
             let dynamic = transient && elapsed > 0.;
             if dynamic {
+                let mut interval = self.ground.hulls[row].response_interval(
+                    elapsed,
+                    contact.map(|load| &load.factor),
+                    || sweep_end.is_some() && force == 0. && !old.in_air(),
+                );
+                interval.rebound = rebound;
                 let (response, accepted) = self.structure.respond(
                     &self.stages,
                     self.attitude.omega(props.inertia),
                     &self.attitude.parts,
                     &mut self.ground.pending,
-                    self.ground.hulls[row].response_interval(
-                        elapsed,
-                        contact.map(|load| &load.factor),
-                        || sweep_end.is_some() && force == 0. && !old.in_air(),
-                    ),
+                    interval,
                     |g, h| self.crew.advance(g, h),
                 );
                 self.stress = response;

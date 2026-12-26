@@ -2,6 +2,17 @@
 //! contiguous range preserves contact order and needs no scratch storage.
 use super::{Proxy, Vec3, encounter};
 
+// Over a straight chord each axis can close by at most its inward
+// component. The margin already covers both rotations, elastic travel,
+// departure from the chord and the full neighbour band.
+#[inline]
+pub(super) fn envelopes_overlap(delta: Vec3, travel: Vec3, half: Vec3, margin: f64) -> bool {
+    let near = |d: f64, v: f64, r: f64| d.abs() <= r + margin + (-d.signum() * v).max(0.);
+    near(delta.x, travel.x, half.x)
+        && near(delta.y, travel.y, half.y)
+        && near(delta.z, travel.z, half.z)
+}
+
 #[inline]
 pub(super) fn candidates(
     sides: [&[Proxy]; 2],
@@ -94,6 +105,20 @@ fn retained(pieces: &[Proxy], possible: impl Fn(&Proxy) -> bool) -> &[Proxy] {
 mod tests {
     use super::super::{ContactFeature, Path};
     use super::*;
+
+    #[test]
+    fn outbound_motion_does_not_hide_inward_flex() {
+        let half = Vec3::new(1., 1., 1.);
+        for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+            for d in [axis, axis * -1.] {
+                let gap = d * 1.5;
+                assert!(!envelopes_overlap(gap, d, half, 0.25));
+                assert!(envelopes_overlap(gap, d, half, 0.5));
+                assert!(envelopes_overlap(gap, d * -0.25, half, 0.25));
+                assert!(envelopes_overlap(gap, d * -4., half, 0.));
+            }
+        }
+    }
 
     #[test]
     fn every_potential_box_pair_survives_trimming() {

@@ -1524,9 +1524,23 @@ impl Flight {
     // No survivor may run past another body's first break. Return the
     // earlier endpoint for a retry on the unpublished world.
     pub(super) fn advance_pieces(&mut self, warp: Option<usize>, sweep: bool) -> Option<f64> {
+        self.advance_pieces_with(warp, sweep, None)
+    }
+
+    pub(super) fn advance_pieces_with(
+        &mut self,
+        warp: Option<usize>,
+        sweep: bool,
+        rebound: Option<[usize; 2]>,
+    ) -> Option<f64> {
         let mut earliest = self.time;
-        for ship in &mut self.companions {
-            ship.advance_companion(earliest, warp, sweep);
+        for (i, ship) in self.companions.iter_mut().enumerate() {
+            if rebound.is_some_and(|pair| pair.contains(&(i + 1))) {
+                let mut stop = earliest;
+                ship.advance_loaded(VehicleStep::Rebound(&mut stop), warp);
+            } else {
+                ship.advance_companion(earliest, warp, sweep);
+            }
             earliest = earliest.min(ship.time);
         }
         for piece in &mut self.debris {
