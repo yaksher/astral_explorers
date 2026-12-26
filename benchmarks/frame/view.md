@@ -94,3 +94,47 @@ The camera test reverses the view and restores it without replacing the
 population or output buffer. The full [VIEW gate](../../design/validation.md#frame-budget)
 still needs live camera cuts with terrain streaming, competing compute
 and an active FLEET simulation. A frozen replay cannot measure those costs.
+
+## Repeated secondary hulls
+
+[The hull workload](../../src/hull_workload.rs) starts with one pilot
+and 10 or 1,000 single-tank render proxies, half ahead of the camera.
+It reverses the view every four frames and removes or returns the last
+tank every eight. It times model updates, culling, pose construction
+and draw extraction, including all rebuilds. Proxies already exist at
+the start of the clock. Simulation, submission and GPU work are separate.
+
+```sh
+cargo test --frozen --bin astral-explorers repeated_hulls
+cargo test --frozen --release --bin astral-explorers retained_hull_workload -- --ignored --nocapture
+python3 -B benchmarks/frame/hull_pairs.py "$BEFORE" "$AFTER" pairs.csv.gz
+python3 -B benchmarks/frame/hull_pairs.py benchmarks/frame/hulls-25.csv.gz
+```
+
+Set `BEFORE` and `AFTER` to the two release **test executables** printed
+by Cargo. The [recorded series](hulls-25.csv.gz) used `d3d79fb5` with
+this fixture on both sides and the shared-geometry change on the second.
+Both builds contained the same in-progress Metal batching code. The
+fixture makes no graphics calls. Run on an M3 Max, macOS 27.2.1, Rust
+1.95.0, with other jobs including the Metal replay running concurrently.
+
+The [driver](hull_pairs.py) balances 30 process pairs with seed 235000.
+Discard the first 16 of 368 frames per population, leaving 10,560 warm
+frames per side, including 1,320 rebuilds. Pooled percentiles use nearest
+ranks. Paired changes are medians of the within-pair changes at the stated
+percentile. The 95% intervals resample whole pairs 10,000 times with
+seed 733. A zero denominator leaves the relative fields blank.
+
+| Tanks | Clock | Pooled p95, ms | Paired p95 change [95% interval] | Paired p99 change [95% interval] |
+|---:|---|---:|---:|---:|
+| 10 | CPU | 0.384 → 0.292 | −36.51% [−40.99, −36.19] | −34.80% [−39.24, −30.10] |
+| 10 | Wall | 0.384 → 0.292 | −36.53% [−41.02, −36.22] | −34.90% [−38.69, −29.65] |
+| 1,000 | CPU | 18.639 → 0.344 | −98.06% [−98.16, −97.96] | −98.09% [−98.33, −97.86] |
+| 1,000 | Wall | 21.893 → 0.358 | −98.39% [−98.67, −98.18] | −98.45% [−99.12, −98.26] |
+
+At 1,000 tanks the peak vertex and index payload fell from 110,883,624
+to 1,553,064 bytes, counting 40 bytes per vertex and four per index.
+This excludes capacity, textures and driver allocations. The driver
+also splits frames with and without rebuilds. Between rebuilds CPU p95
+fell 42.24% [31.70, 54.11] at 1,000 tanks. At ten tanks the comparable
+change was inconclusive at +3.04% [−11.26, +11.31] around 2 µs.

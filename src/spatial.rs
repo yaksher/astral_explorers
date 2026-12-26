@@ -45,6 +45,7 @@ struct DebrisMesh {
     folds: Vec<PartCrush>,
     first: u32,
     count: u32,
+    draw: Option<usize>,
 }
 
 impl DebrisMesh {
@@ -52,10 +53,10 @@ impl DebrisMesh {
         // A valve closing at burnout changes only the exhaust packets.
         self.instances.len() == d.instances().len()
             && self.instances.iter().zip(d.instances()).all(|(a, b)| {
-                *a == Instance {
+                a.same_assembly_geometry(Instance {
                     firing: a.firing,
                     ..*b
-                }
+                })
             })
             && self.damage == d.impact_damage()
             && self.folds == d.part_crush()
@@ -556,6 +557,7 @@ impl Model {
         }
         self.buildings = first..self.mesh.indices.len() as u32;
         self.debris.resize_with(count, DebrisMesh::default);
+        let mut previous: Option<(&DebrisMesh, [usize; 2])> = None;
         for (cached, d) in self.debris.iter_mut().zip(debris) {
             cached.instances.clear();
             cached.instances.extend_from_slice(d.instances());
@@ -565,6 +567,18 @@ impl Model {
             cached.damage.extend_from_slice(d.impact_damage());
             cached.folds.clear();
             cached.folds.extend_from_slice(d.part_crush());
+            // Reuse only consecutive spans. Charge the same skin budget
+            // as the previous hull. Rejected skins still cannot fit, and
+            // a partial fit needs a new span with the usual fallbacks.
+            if let Some((last, cost)) = previous
+                && last.matches(d)
+                && self.mesh.imports.reserve_exterior(&mut added, cost)
+            {
+                cached.first = last.first;
+                cached.count = last.count;
+                continue;
+            }
+            let before = added;
             cached.first = self.mesh.indices.len() as u32;
             let end = vehicle::append_debris(
                 &mut self.mesh,
@@ -591,6 +605,7 @@ impl Model {
                 );
             }
             cached.count = self.mesh.indices.len() as u32 - cached.first;
+            previous = Some((cached, [added[0] - before[0], added[1] - before[1]]));
         }
     }
     fn hardware_triangles(&self) -> &[u32] {
@@ -732,9 +747,9 @@ impl Model {
         let (indices, flex) = if let Some(peer) = peer {
             // The cached peers follow the actual debris in the mesh.
             let start = self.debris.len().checked_sub(self.peers.len())?;
-            let first = self.debris.get(start..)?.get(peer)?.first;
-            let draw = self.draws.iter().rfind(|draw| draw.first == first)?;
-            let first = first as usize;
+            let cached = self.debris.get(start..)?.get(peer)?;
+            let draw = self.draws.get(cached.draw?)?;
+            let first = draw.first as usize;
             let flex_start = draw.flex_start as usize;
             (
                 self.mesh.indices.get(first..first + draw.count as usize)?,
@@ -776,7 +791,7 @@ impl Model {
         let range = 2. * cam.eye.len();
         let mut reach = 0_f64;
         let hulls = pieces.iter().chain(&self.peers);
-        for (i, (cached, d)) in self.debris.iter().zip(hulls).enumerate() {
+        for (i, (cached, d)) in self.debris.iter_mut().zip(hulls).enumerate() {
             let center = local(d.pos - origin);
             let delta = center - cam.eye;
             // One air sample drives both the hull and the wake. The plume
@@ -789,6 +804,7 @@ impl Model {
             };
             let radius = d.radius();
             if !cam.visible(delta, radius, size.0, size.1) {
+                cached.draw = None;
                 continue;
             }
             let distance = center.len();
@@ -820,6 +836,8 @@ impl Model {
                 |i| d.part_heat(i),
             );
             let flex_count = self.flex.len() as u32 - flex_start;
+            // Equal spans still have independent poses and visibility.
+            cached.draw = Some(self.draws.len());
             self.draws.push(DebrisDraw {
                 first: cached.first,
                 count: cached.count,
@@ -1555,6 +1573,10 @@ pub fn pilot_scene(
     };
     (model, cam)
 }
+
+#[cfg(test)]
+#[path = "hull_workload.rs"]
+mod hull_workload;
 
 #[cfg(test)]
 mod tests {

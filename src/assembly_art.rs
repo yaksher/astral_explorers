@@ -184,6 +184,17 @@ pub(crate) struct Exterior<'a> {
 }
 
 impl Assets {
+    /// Count the same exterior work even when another draw can address
+    /// an existing span. A failed reservation leaves the budget untouched.
+    pub(crate) fn reserve_exterior(&self, added: &mut [usize; 2], cost: [usize; 2]) -> bool {
+        let next = [added[0] + cost[0], added[1] + cost[1]];
+        if next[0] > MAX_ASSEMBLY_ART_VERTICES || next[1] > MAX_ASSEMBLY_ART_INDICES {
+            return false;
+        }
+        *added = next;
+        true
+    }
+
     pub(crate) fn exterior(
         &self,
         path: &Path,
@@ -197,18 +208,16 @@ impl Assets {
         } else {
             [0; 2]
         };
-        let next = [
-            added[0] + art.model.vertices.len() + extra[0],
-            added[1] + art.model.indices.len() + extra[1],
+        let cost = [
+            art.model.vertices.len() + extra[0],
+            art.model.indices.len() + extra[1],
         ];
         if instance.part.adapter() && !art.seams.as_ref().is_some_and(|s| s.can_adapt)
-            || next[0] > MAX_ASSEMBLY_ART_VERTICES
-            || next[1] > MAX_ASSEMBLY_ART_INDICES
             || instance.part.radial_module() && art.size.iter().any(|x| *x < 1e-4)
+            || !self.reserve_exterior(added, cost)
         {
             return None;
         }
-        *added = next;
         Some(Exterior {
             art,
             slot,

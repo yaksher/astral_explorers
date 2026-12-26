@@ -234,11 +234,13 @@ fn draw_glow(out: &mut Vec<Effect>, model: &Model, scene: &crate::platform::Scen
         &model.flex[..model.active_flex],
         &scene[56..68],
     );
-    for draw in model.draws.iter().filter(|d| d.flex_count > 0) {
-        if let Ok(i) = model.debris.binary_search_by_key(&draw.first, |d| d.first) {
+    for cached in &model.debris {
+        if let Some(draw) = cached.draw.and_then(|i| model.draws.get(i))
+            && draw.flex_count > 0
+        {
             let start = draw.flex_start as usize;
             hull(
-                &model.debris[i].instances,
+                &cached.instances,
                 &model.flex[start..start + draw.flex_count as usize],
                 &draw.pose,
             );
