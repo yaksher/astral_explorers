@@ -1102,6 +1102,10 @@ impl Workspace {
 }
 
 #[cfg(test)]
+#[path = "tilted_caps.rs"]
+mod tilted_caps;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

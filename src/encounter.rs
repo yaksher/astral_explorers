@@ -1120,15 +1120,20 @@ pub(crate) fn cap_disk(a: Path, b: Path, h: Touch, tolerance: f64, min_dot: f64)
         n.cross(if n.x.abs() < 0.8 { Vec3::X } else { Vec3::Y })
             .normalized()
     };
-    let center = u
-        + along * ((distance - rb).max(-ra) + (distance + rb).min(ra)) * 0.5
-        + n * (0.5 * gap.dot(n));
+    let span = along * ((distance - rb).max(-ra) + (distance + rb).min(ra)) * 0.5;
+    let slope = (na + nb) * na.dot(n).recip();
+    // Along the bisector, the planes have opposite height gradients
+    // (-slope/2 and +slope/2). Their mean height includes the offset
+    // between the cap axes. Their separation at the centre of the
+    // inscribed disk also depends on how far it lies from halfway.
+    let axial = gap.dot(n);
+    let center = u + span + n * (0.5 * axial - 0.25 * slope.dot(d));
     Some(Disk {
         arm: center,
         normal: n,
         radius: r,
-        gap: gap.dot(n),
-        slope: (na + nb) * na.dot(n).recip(),
+        gap: axial + (span - d * 0.5).dot(slope),
+        slope,
         along,
     })
 }
@@ -2702,6 +2707,58 @@ fn advance_convex(
 mod tests {
     use super::*;
     use std::f64::consts::{PI, TAU};
+
+    #[test]
+    fn t04_tilted_cap_planes_agree_at_the_contact_disk() {
+        let path = |axis: Vec3, length, base, top, center| Path {
+            piece: Piece::tapered(Vec3::ZERO, axis, length, base, top),
+            center,
+            velocity: Vec3::ZERO,
+            spin: Vec3::ZERO,
+        };
+        for tilt in [-0.0002_f64, 0.0002] {
+            let axis_b = Vec3::Y.rotated(Vec3::Z, tilt);
+            for (offset, radius_b) in [(0.12, 0.35), (0.75, 0.65)] {
+                let a = path(Vec3::Y, 2., 0.9, 0.8, Vec3::ZERO);
+                let b = path(axis_b, 1.4, radius_b, 0.5, Vec3::new(offset, 1.70005, 0.));
+                let cap_a = a.center + Vec3::Y;
+                let cap_b = b.center - axis_b * 0.7;
+                for (first, second, normal) in [(a, b, Vec3::Y), (b, a, Vec3::Y * -1.)] {
+                    let touch = Touch {
+                        time: 0.,
+                        normal,
+                        arm_a: Vec3::ZERO,
+                        arm_b: Vec3::ZERO,
+                        penetration: 0.,
+                    };
+                    let disk = cap_disk(first, second, touch, 0.001, CAP_ALIGNMENT).unwrap();
+                    let p = first.center + disk.arm;
+                    // Intersect p + t*n with each original cap plane.
+                    let (plane_first, plane_second) = if normal.y > 0. {
+                        ((cap_a, Vec3::Y), (cap_b, axis_b))
+                    } else {
+                        ((cap_b, axis_b), (cap_a, Vec3::Y))
+                    };
+                    let intersect = |(origin, axis): (Vec3, Vec3)| {
+                        (origin - p).dot(axis) / disk.normal.dot(axis)
+                    };
+                    let t_first = intersect(plane_first);
+                    let t_second = intersect(plane_second);
+                    assert!(
+                        (t_first + t_second).abs() <= 1e-9,
+                        "{p:?} midpoint residual {}",
+                        t_first + t_second
+                    );
+                    assert!(
+                        (disk.gap - (t_second - t_first)).abs() <= 1e-9,
+                        "gap {} vs {}",
+                        disk.gap,
+                        t_second - t_first
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn cross_sections_follow_the_local_axis_and_stop_at_the_caps() {
