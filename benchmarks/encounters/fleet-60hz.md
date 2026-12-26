@@ -23,7 +23,9 @@ keeps the released stage pushing for another four seconds. Both clocks
 exceeded the wall-time targets in the initial run. With
 [grouped vibration](#grouped-vibration-during-sustained-contact), the
 two-step wall p95 and p99 reached **2.41 and 2.64 ms**. Two of 10,000
-warm frames crossed 1/60 s.
+warm frames crossed 1/60 s. In the [paced staging test](#paced-worker-under-sustained-contact)
+the updated worker published **9,998 of 10,000** warm ticks before
+the next tick was due. That includes time waiting to start.
 
 Compare `d45ff8cf` (stock model 345) with `5320487e` (371) on the same
 14-core Apple M3 Max, 36 GiB, macOS 27.2.1, arm64, Rust 1.95.0 release
@@ -276,6 +278,70 @@ frames 150 and 212. The slowest was pair 61 frame 150, at 58.356 ms of wall
 time and 1.376 ms of CPU. No CPU sample exceeded 1/60 s, including
 first frames. None of the 86 initial impacts in either recovery test
 missed that deadline on the wall clock.
+
+## Paced worker under sustained contact
+
+The [six-second worker](README.md#paced-worker-after-staging) uses the
+same 1,011 ships, a live command queue, a 60 Hz pilot, three view buffers
+and a concurrent reader. It excludes rendering and presentation. Each
+flight reported 251 impacts including frame 110. All 80 staging frames
+published on time. The [archive](fleet-worker-staging-17aa5026.csv.gz)
+holds all 28,800 frames. The tables use the 10,000 warm frames per build
+from frames 111–360. Times are in ms.
+
+| Clock | Before p95 / p99 | After p95 / p99 | Paired p95 | Paired p99 |
+|---|---:|---:|---:|---:|
+| CPU work | 5.070 / 5.501 | 4.022 / 4.737 | −21.7% [−23.9, −16.8] | −21.5% [−24.9, −14.5] |
+| Wall work | 5.289 / 6.391 | 4.232 / 5.107 | −21.6% [−25.3, −18.0] | −23.8% [−27.9, −14.2] |
+| Start lag | 1.318 / 42.639 | 0.266 / 1.206 | — | — |
+| Finish lag | 7.374 / 49.590 | 4.577 / 5.701 | −20.4% [−24.6, −17.6] | −20.7% [−34.1, −14.7] |
+
+| Build | Work over 1/60 s | Work over 1/30 s | Max work | Late finishes | Runs with reset | Gaps over 1/30 s | Max gap |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Before | 6 | 2 | 51.592 | 428 | 3 | 5 | 61.003 |
+| After | 0 | 0 | 15.237 | 2 | 0 | 2 | 37.111 |
+
+Wall work ends when the writer exchanges the view and updates its clock.
+Finish lag also counts time waiting to start, relative to the original
+schedule. Resetting the clock after a late contact can leave the rest of
+a flight behind that schedule. The original worker reset in pairs 4, 19
+and 32. Those three runs account for all 428 late finishes. The five
+publication gaps over 1/30 s ended in pair 4 at frame 233 and pair 32
+at frames 179, 263, 267 and 274.
+
+The updated worker finished late twice after staging. In pair 6, frame 188 started
+8.84 ms late and took 15.03 ms, including 2.42 ms of thread CPU time.
+In pair 18, frame 351 started 11.72 ms late and took 10.18 ms, including
+3.49 ms of CPU time. These were the two gaps over 1/30 s (37.11 and
+35.76 ms). In both cases the next frame finished on time. Only a few flights
+encountered long stalls. The pooled finish p99 is sensitive to those
+runs.
+
+Across the entire flight, frames 1–360, the updated worker missed
+three of 14,400 deadlines. The extra miss occurred before staging in
+pair 34, frame 45. It started 12.86 ms late, used 2.41 ms of CPU in
+17.36 ms of wall time and produced a 42.90 ms gap. The next frame
+finished on time. Including this earlier window, wall p95/p99 were
+4.073/5.026 ms and finish lag was 4.396/5.567 ms. The old worker met
+every deadline before staging.
+
+See the [controlled pause](../../tracker/20.md#bounded-catch-up-during-repeated-contact)
+for the scheduling change alone.
+
+Use `8b748ee9` for the first build and `5e0b7f35` with the scheduling
+change below for the second. Both use the same catalogue. In both
+checkouts, use the worker probe and patch from `eb3c6732` and follow
+the [paced staging procedure](README.md#paced-worker-after-staging)
+with 40 pairs and seed 235010. The host's one-minute load averages
+at start and finish were 6.23 and 11.82.
+
+```sh
+# Apply to the second checkout only, before the worker probe.
+git diff 17aa5026^ 17aa5026 -- src/pilot.rs src/fleet_fixture.rs | git apply -
+```
+
+The measured build omitted a test for a reversed impulse and used
+earlier comments. Its production logic matches this patch.
 
 ## Accuracy
 

@@ -1799,7 +1799,9 @@ frame 110 as the first frame of the window. The 250 warm frames from
 111 through 360 give 10,000 observations per build in 40 pairs. The
 worker records one impact per tick after staging. For impulses below
 the logging threshold and the two-step clock, use the separate
-[momentum probe](#sustained-thrust-after-staging).
+[momentum probe](#sustained-thrust-after-staging). The [paced staging
+report](fleet-60hz.md#paced-worker-under-sustained-contact) includes the
+builds, the raw timings and the three missed deadlines across the full flights.
 
 ### FLEET recovery after contact
 
