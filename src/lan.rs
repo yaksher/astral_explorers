@@ -55,6 +55,15 @@ const REPAIR: u8 = 10;
 const ENDPOINTS: u8 = 11;
 const REJECT: u8 = 12;
 const MAX_HISTORY: usize = 16 * 1024 * 1024;
+const REPLAY_STEPS_PER_POLL: usize = 30;
+const JOURNAL_FRAMES_PER_POLL: usize = 128;
+
+// One step per poll only keeps pace with the host. Both replay and
+// prediction can start a second step if the first fit comfortably in a
+// 16.7 ms control tick. Subsequent steps share the normal soft limit.
+fn step_budget(completed: usize) -> Duration {
+    Duration::from_millis(if completed == 1 { 6 } else { 2 })
+}
 
 // Piloting orders get an immediate preview and individual cancellation.
 // Fleet edits instead get a single outstanding receipt on the clock.
@@ -233,6 +242,7 @@ struct Replay {
     // whose simulation boundary takes more than one poll to reach.
     pending: VecDeque<u8>,
     verified: bool,
+    verifying_repair: bool,
     receipt: (u64, bool),
 }
 
@@ -258,7 +268,38 @@ impl Replay {
         true
     }
 
+    fn catch_up(&mut self, elapsed: impl Fn(usize) -> Duration) -> io::Result<usize> {
+        let mut budget = REPLAY_STEPS_PER_POLL;
+        let time_left = |left| {
+            let steps = REPLAY_STEPS_PER_POLL - left;
+            elapsed(steps) < step_budget(steps)
+        };
+        for _ in 0..JOURNAL_FRAMES_PER_POLL {
+            if !self.apply_while(&mut budget, time_left)? {
+                break;
+            }
+            if self.verified {
+                self.verifying_repair = false;
+                if budget == 0 || !time_left(budget) {
+                    break;
+                }
+            }
+        }
+        Ok(REPLAY_STEPS_PER_POLL - budget)
+    }
+
+    #[cfg(test)]
     fn apply(&mut self, budget: &mut usize, started: Instant) -> io::Result<bool> {
+        self.apply_while(budget, |left| {
+            started.elapsed() < step_budget(REPLAY_STEPS_PER_POLL - left)
+        })
+    }
+
+    fn apply_while(
+        &mut self,
+        budget: &mut usize,
+        time_left: impl Fn(usize) -> bool,
+    ) -> io::Result<bool> {
         if self.pending.is_empty() {
             return Ok(false);
         }
@@ -298,7 +339,7 @@ impl Replay {
                 return Err(invalid());
             }
             while s.tick() < tick {
-                if *budget == 0 || started.elapsed() >= Duration::from_millis(2) {
+                if *budget == 0 || !time_left(*budget) {
                     return Ok(false);
                 }
                 advance_timed(s);

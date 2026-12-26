@@ -53,7 +53,7 @@ Prediction spans at most 80 ticks. It keeps recent fleet images within a 32 MiB 
 
 Warp also limits prediction to 80/60 simulated seconds ahead of the last verified state. A 50× step covers 5/6 s, so only one such step fits. If even one step exceeds the horizon, the cockpit waits for a verified clock. A pending clock command stops replay at its target tick until the host accepts or rejects it. This may briefly hold the view during a vote. The relay and timestamped input stream keep running.
 
-Committed catch-up admits 30 steps per poll. Prediction can cover the whole 80-tick window if it fits the soft 2 ms budget, so one late relay can be corrected in the same poll. Prediction can always start one step and start a second if less than 6 ms has elapsed. A single expensive step can exceed the budget.
+Committed catch-up admits up to 30 steps and 128 journal records per poll. Prediction can cover the whole 80-tick window if it fits the soft 2 ms budget. Both replay and prediction can start a second step if less than 6 ms has elapsed. This lets replay close a gap while the host adds one tick per poll. Once replay has taken at least two steps and spent the normal budget, prediction waits for the next poll. A single expensive step can exceed the budget.
 
 While the guest still has an ordered prefix to replay, it does not extend its forecast. A received clock can already have retired the preview of an input in that prefix. The guest first applies the authoritative input and verifies the clock, then resumes prediction from the corrected world.
 
