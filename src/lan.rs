@@ -157,7 +157,7 @@ impl Writer {
     fn begin(&mut self, kind: u8, id: usize) {
         self.event.clear();
         self.event.push(kind);
-        self.event.extend(self.game.tick().to_le_bytes());
+        wire::put_number(&mut self.event, self.game.tick());
         self.event.push(id as u8);
     }
 
@@ -234,9 +234,9 @@ impl Replay {
         self.verified = false;
         let mut data = self.pending.as_slice();
         let [kind] = take(&mut data)?;
-        let tick = u64::from_le_bytes(take(&mut data)?);
+        let tick = wire::number(&mut data)?;
         let clock = if kind == CLOCK {
-            let clock = wire::Clock::decode(&self.pending)?;
+            let clock = wire::Clock::read(tick, data)?;
             if clock.cursor != self.cursor || self.game.as_ref().is_none_or(|s| s.tick() > tick) {
                 return Err(invalid());
             }

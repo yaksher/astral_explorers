@@ -71,7 +71,7 @@ fn trial(players: usize, ms: u64, direct: bool, n: u64) {
             digest: checkpoint::digest(&writer.game),
             ..Default::default()
         };
-        wire::frame(&mut writer.history, &clock.encode());
+        clock.frame(&mut writer.history);
         let target = tick + lead;
         work.measure(|| {
             // P2 sees its own control immediately. Other guests' controls

@@ -24,11 +24,15 @@ fn t10_wire_rejects_invalid_rates_untrusted_files_and_trailing_data() {
     let index = bytes.len() - 1;
     bytes[index] = 255;
     assert!(wire::decode(&bytes).is_err());
-    bytes[index] = 0;
+    bytes[index] = 2;
     bytes.push(0);
     assert!(wire::decode(&bytes).is_err());
+    bytes.pop();
+    let mut payload = bytes.as_slice();
+    wire::header(&mut payload).unwrap();
+    let action = bytes.len() - payload.len();
     for tag in [4, 21, 22] {
-        bytes[40] = tag;
+        bytes[action] = tag;
         assert!(wire::decode(&bytes).is_err());
     }
     bytes.clear();
@@ -71,8 +75,7 @@ fn t10_replay_never_publishes_a_partial_or_diverging_boundary() {
         tick: 80,
         ..Default::default()
     }
-    .encode()
-    .to_vec();
+    .encode();
     assert!(!replay.apply(&mut 30, Instant::now()).unwrap());
     assert!(replay.game.as_ref().unwrap().tick() <= 30);
     assert!(!replay.verified);
@@ -150,6 +153,25 @@ fn t10_replay_applies_host_physics_warp_reduction_at_the_same_tick() {
 }
 
 #[test]
+fn t10_programs_only_travel_on_the_ordered_stream() {
+    let s = Session::new(&Craft::default(), Site::Apron).unwrap();
+    let command = Command::Program {
+        revision: 1234,
+        code: crate::control::program::Program::compile("throttle = 0.2")
+            .unwrap()
+            .into(),
+    };
+    let mut request = edge(&s, 0, command);
+    request.sequence = 1 << 48;
+    let mut bytes = Vec::new();
+    wire::encode(&mut bytes, &request).unwrap();
+    assert!(wire::decode_direct(&bytes).is_err());
+    let mut encoded = Vec::new();
+    wire::encode(&mut encoded, &wire::decode(&bytes).unwrap()).unwrap();
+    assert_eq!(encoded, bytes);
+}
+
+#[test]
 fn t10_fleet_orders_round_trip_and_validate_later_designs() {
     let session = Session::new(&Craft::default(), Site::Apron).unwrap();
     for input in [
@@ -167,13 +189,17 @@ fn t10_fleet_orders_round_trip_and_validate_later_designs() {
         request.input = input;
         let mut bytes = Vec::new();
         wire::encode(&mut bytes, &request).unwrap();
+        assert!(wire::decode_direct(&bytes).is_err());
         let mut encoded = Vec::new();
         wire::encode(&mut encoded, &wire::decode(&bytes).unwrap()).unwrap();
         assert_eq!(encoded, bytes);
         if matches!(request.input, Input::Launch(..)) {
-            bytes[41] ^= 1;
+            let mut payload = bytes.as_slice();
+            wire::header(&mut payload).unwrap();
+            let model = bytes.len() - payload.len() + 1;
+            bytes[model] ^= 1;
             assert!(wire::decode(&bytes).is_err());
-            bytes[41] ^= 1;
+            bytes[model] ^= 1;
         }
         bytes.push(0);
         assert!(wire::decode(&bytes).is_err());
@@ -388,7 +414,7 @@ fn t10_delayed_journal_converges_despite_missing_and_reordered_hints() {
                     delay: delay as u8,
                     ..Default::default()
                 };
-                incoming.push_back((wall + lag, clock.encode().to_vec()));
+                incoming.push_back((wall + lag, clock.encode()));
             }
             while incoming.front().is_some_and(|(due, _)| *due <= wall) {
                 replay.pending = incoming.pop_front().unwrap().1;

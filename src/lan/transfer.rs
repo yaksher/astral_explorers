@@ -208,6 +208,9 @@ mod tests {
         let ticket = Ticket([1; 16]);
         let attempt = Ticket([2; 16]);
         let mut greeting = header(ticket, attempt, BULK);
+        let mut previous = greeting.clone();
+        previous[3] = 7;
+        assert!(parse(ip, &previous).is_err());
         for n in 0..greeting.len() {
             assert!(parse(ip, &greeting[..n]).is_err());
         }

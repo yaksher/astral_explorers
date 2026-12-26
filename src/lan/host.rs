@@ -5,8 +5,9 @@ fn hint(input: &Scheduled) -> io::Result<Option<Vec<u8>>> {
     if !matches!(input.order.input, Input::Flight(_) | Input::NextTarget) {
         return Ok(None);
     }
-    let mut frame = vec![HINT, input.pilot as u8];
-    frame.extend(input.tick.to_le_bytes());
+    let mut frame = Vec::with_capacity(48);
+    frame.extend([HINT, input.pilot as u8]);
+    wire::put_number(&mut frame, input.tick);
     wire::encode(&mut frame, &input.order)?;
     Ok(Some(frame))
 }
@@ -20,6 +21,46 @@ struct Peer {
     rtt: timing::Rtt,
     repair: Option<Vec<u8>>,
     upload: Option<bulk::Upload>,
+}
+
+#[test]
+fn t10_four_pilots_at_one_hour_fit_a_15_kib_per_second_control_link() {
+    let tick = 60 * 60 * 60;
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut writer = Writer::new(&craft, Site::Orbit).unwrap();
+    for _ in 1..4 {
+        writer.game.join(&craft, Site::Orbit).unwrap();
+    }
+    writer.game.tick = tick;
+    writer.cursor = 4 * tick;
+    writer.history.clear();
+    let mut stream = Vec::new();
+    for pilot in 0..4 {
+        let order = Order {
+            seen: writer.game.brief(pilot).unwrap().seen,
+            sequence: tick,
+            input: Input::Flight(Command::Sticks(Sticks {
+                analog: [17, -3],
+                ..Default::default()
+            })),
+        };
+        let input = Scheduled { tick, pilot, order };
+        wire::frame(&mut stream, &hint(&input).unwrap().unwrap());
+        assert!(writer.submit(pilot, input.order).unwrap());
+    }
+    stream.extend(&writer.history);
+    wire::Clock {
+        tick,
+        cursor: writer.cursor,
+        receipt: (tick, true),
+        ..Default::default()
+    }
+    .frame(&mut stream);
+    assert!(
+        stream.len() * 60 <= 15 * 1024,
+        "{} bytes per tick",
+        stream.len()
+    );
 }
 
 impl Peer {
@@ -41,7 +82,7 @@ impl Peer {
                 }
                 [ORDER, bytes @ ..] => {
                     let mut bytes = bytes;
-                    let tick = u64::from_le_bytes(take(&mut bytes)?);
+                    let tick = wire::number(&mut bytes)?;
                     let order = wire::decode(bytes)?;
                     batch.push(Scheduled {
                         tick,
@@ -97,8 +138,7 @@ impl Peer {
             probe: self.rtt.probe(now),
             ..clock
         };
-        self.link
-            .journal(&writer.history, &mut self.cursor, &pulse.encode())
+        self.link.journal(&writer.history, &mut self.cursor, pulse)
     }
 }
 

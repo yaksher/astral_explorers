@@ -78,6 +78,31 @@ and guest work counters and timings. The comparison requires all 1,440
 orders and zero repairs. Every guest must match its host's final journal
 cursor and serialized checkpoint. The byte counts exclude transport headers.
 
+### Compact control messages
+
+The [raw results](capacity.csv) compare AEL v7 with AEL v8 using the
+9e6b9f40 simulation and a05be4fa workload in separate release builds.
+Run `python3 benchmarks/lan/compare.py benchmarks/lan/capacity.csv` to
+reproduce the summary. The 30 balanced process pairs cover 10,800 warm
+polls per build and condition. Values below are medians of run statistics.
+Intervals use the [paired bootstrap](#matched-replay-comparison).
+
+| Measure at 15 KiB/s | v7 | v8 | Median paired decrease (95% interval) |
+| --- | ---: | ---: | ---: |
+| TCP bytes offered downstream | 191,520 | 78,745 | 58.9% (58.9–58.9%) |
+| Slow guest p95 clock age in ticks | 174 | 5.5 | 96.8% (96.6–97.1%) |
+| Second guest p95 clock age in ticks | 5 | 5 | 0% (0–0%) |
+| Extra recovery polls | 517 | 0 | 100% (100–100%) |
+| Guest poll p95 across all three guests | 896 µs | 162 µs | 81.9% (81.5–82.2%) |
+| Guest poll p99 across all three guests | 1,051 µs | 194 µs | 81.4% (81.0–81.6%) |
+
+With v8 the slow guest recovered immediately in 28 runs, in one poll
+once and in three polls once. All 120 flights accepted every input and
+matched the host without repairs. Without the cap, median downstream
+traffic fell from 197,028 to 78,745 bytes. There was no clear change
+in guest CPU or elapsed tails on that path. The improvement under load
+comes from avoiding the backlog and the extra prediction work it causes.
+
 ## Matched replay comparison
 
 Build both revisions with the same toolchain and test harness. Keep the

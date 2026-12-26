@@ -1,10 +1,11 @@
-//! AEL v7. All integers and KMR scalars are little endian. Every frame
-//! starts with a checked u32 payload length. Never allocate a claimed size.
+//! AEL v8. Each frame starts with a checked little-endian u32 payload
+//! length. Hot path counters use unsigned LEB128. Other integers and KMR
+//! scalars stay little endian. Never allocate a claimed size.
 use super::*;
 use crate::recording::{self, Start};
 use std::io::{Read, Write};
 
-pub(super) const TAG: &[u8; 4] = b"AEL\x07";
+pub(super) const TAG: &[u8; 4] = b"AEL\x08";
 pub(super) const MAX_FRAME: usize = Craft::MAX_SAVE_BYTES + 96;
 const CHUNK: usize = 64 * 1024;
 
@@ -104,12 +105,12 @@ impl Link {
     // The journal is already framed. A peer advances its cursor only
     // after the whole prefix is privately queued. A blocked socket keeps
     // one chunk, never a growing trail of stale clock anchors.
-    pub fn journal(&mut self, log: &[u8], cursor: &mut usize, pulse: &[u8]) -> io::Result<()> {
+    pub fn journal(&mut self, log: &[u8], cursor: &mut usize, pulse: Clock) -> io::Result<()> {
         self.stage_journal(log, cursor, pulse)?;
         self.flush()
     }
 
-    fn stage_journal(&mut self, log: &[u8], cursor: &mut usize, pulse: &[u8]) -> io::Result<()> {
+    fn stage_journal(&mut self, log: &[u8], cursor: &mut usize, pulse: Clock) -> io::Result<()> {
         // sent == 0 alone also describes a fully stalled socket. Track
         // whether a journal prefix is already staged separately, so an
         // initial welcome can still be coalesced with the first chunk.
@@ -131,7 +132,7 @@ impl Link {
             self.outgoing.extend_from_slice(&log[*cursor..end]);
             *cursor = end;
             if end == log.len() {
-                self.queue(pulse)?;
+                pulse.frame(&mut self.outgoing);
             }
             self.journal_pending = true;
         }
@@ -172,6 +173,32 @@ pub(super) fn take<const N: usize>(bytes: &mut &[u8]) -> io::Result<[u8; N]> {
     Ok(*v)
 }
 
+// Each order is self-contained even after a dropped datagram or checkpoint.
+pub(super) fn put_number(out: &mut Vec<u8>, mut n: u64) {
+    while n >= 128 {
+        out.push(n as u8 | 0x80);
+        n >>= 7;
+    }
+    out.push(n as u8);
+}
+
+pub(super) fn number(data: &mut &[u8]) -> io::Result<u64> {
+    let mut value = 0;
+    for shift in (0..64).step_by(7) {
+        let [b] = take(data)?;
+        // The tenth byte has one bit left. Reject overflow, continuation
+        // past the tenth byte and redundant terminal groups of zero.
+        if (shift == 63 && b > 1) || (shift != 0 && b == 0) {
+            return Err(invalid());
+        }
+        value |= u64::from(b & 127) << shift;
+        if b < 128 {
+            return Ok(value);
+        }
+    }
+    Err(invalid())
+}
+
 pub(super) fn craft(out: &mut Vec<u8>, c: &Craft, site: Site) {
     let (model, catalogue) = recording::model_and_catalogue(c, &Start::Pad);
     out.extend(model.to_le_bytes());
@@ -204,7 +231,7 @@ pub(super) fn encode(out: &mut Vec<u8>, order: &Order) -> io::Result<()> {
         round,
     } = order.seen;
     for n in [tick, lease, topology, round, order.sequence] {
-        out.extend(n.to_le_bytes());
+        put_number(out, n);
     }
     match &order.input {
         Input::Launch(c, site) => {
@@ -230,15 +257,31 @@ pub(super) fn encode(out: &mut Vec<u8>, order: &Order) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn decode(mut bytes: &[u8]) -> io::Result<Order> {
-    let mut number = || Ok::<_, io::Error>(u64::from_le_bytes(take(&mut bytes)?));
+pub(super) fn header(bytes: &mut &[u8]) -> io::Result<(Stamp, u64)> {
     let seen = Stamp {
-        tick: number()?,
-        lease: number()?,
-        topology: number()?,
-        round: number()?,
+        tick: number(bytes)?,
+        lease: number(bytes)?,
+        topology: number(bytes)?,
+        round: number(bytes)?,
     };
-    let sequence = number()?;
+    Ok((seen, number(bytes)?))
+}
+
+pub(super) fn decode(mut bytes: &[u8]) -> io::Result<Order> {
+    let (seen, sequence) = header(&mut bytes)?;
+    decode_action(seen, sequence, bytes)
+}
+
+pub(super) fn decode_direct(mut bytes: &[u8]) -> io::Result<Order> {
+    let (seen, sequence) = header(&mut bytes)?;
+    // Never parse programs or fleet operations from best-effort datagrams.
+    if matches!(bytes.first(), Some(22 | 249..=254)) {
+        return Err(invalid());
+    }
+    decode_action(seen, sequence, bytes)
+}
+
+fn decode_action(seen: Stamp, sequence: u64, bytes: &[u8]) -> io::Result<Order> {
     let index = |data: &[u8]| -> io::Result<usize> {
         let n = u64::from_le_bytes(data.try_into().map_err(|_| invalid())?);
         n.try_into().map_err(|_| invalid())
@@ -268,7 +311,7 @@ pub(super) fn decode(mut bytes: &[u8]) -> io::Result<Order> {
 
 /// A seal covers all orders up to the cursor, including an interval
 /// with no new orders. Its last fields only synchronize the input clock.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub(super) struct Clock {
     pub tick: u64,
     pub digest: u32,
@@ -280,16 +323,29 @@ pub(super) struct Clock {
 }
 
 impl Clock {
-    pub fn encode(self) -> [u8; 40] {
-        let mut bytes = [CLOCK; 40];
-        bytes[1..9].copy_from_slice(&self.tick.to_le_bytes());
-        bytes[9..13].copy_from_slice(&self.digest.to_le_bytes());
-        bytes[13..21].copy_from_slice(&self.cursor.to_le_bytes());
-        bytes[21..29].copy_from_slice(&self.receipt.0.to_le_bytes());
-        bytes[29] = u8::from(self.receipt.1);
-        bytes[30] = self.delay;
-        bytes[31] = self.rtt;
-        bytes[32..].copy_from_slice(&self.probe.to_le_bytes());
+    fn write(self, out: &mut Vec<u8>) {
+        out.push(CLOCK);
+        put_number(out, self.tick);
+        out.extend(self.digest.to_le_bytes());
+        put_number(out, self.cursor);
+        put_number(out, self.receipt.0);
+        out.extend([u8::from(self.receipt.1), self.delay, self.rtt]);
+        out.extend(self.probe.to_le_bytes());
+    }
+
+    // Append directly to the existing output buffer, once per peer per tick.
+    pub fn frame(self, out: &mut Vec<u8>) {
+        let start = out.len();
+        out.extend([0; 4]);
+        self.write(out);
+        let len = (out.len() - start - 4) as u32;
+        out[start..start + 4].copy_from_slice(&len.to_le_bytes());
+    }
+
+    #[cfg(test)]
+    pub fn encode(self) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        self.write(&mut bytes);
         bytes
     }
 
@@ -297,10 +353,14 @@ impl Clock {
         let [CLOCK] = take(&mut data)? else {
             return Err(invalid());
         };
-        let tick = u64::from_le_bytes(take(&mut data)?);
+        let tick = number(&mut data)?;
+        Self::read(tick, data)
+    }
+
+    pub fn read(tick: u64, mut data: &[u8]) -> io::Result<Self> {
         let digest = u32::from_le_bytes(take(&mut data)?);
-        let cursor = u64::from_le_bytes(take(&mut data)?);
-        let sequence = u64::from_le_bytes(take(&mut data)?);
+        let cursor = number(&mut data)?;
+        let sequence = number(&mut data)?;
         let [accepted @ 0..=1, delay, rtt] = take(&mut data)? else {
             return Err(invalid());
         };
@@ -324,6 +384,70 @@ impl Clock {
 pub(super) use super::checkpoint::digest;
 
 #[test]
+fn t10_counters_are_canonical_bounded_and_independent() {
+    for n in [
+        0,
+        1,
+        127,
+        128,
+        16383,
+        16384,
+        u32::MAX as u64,
+        1 << 63,
+        u64::MAX,
+    ] {
+        let mut bytes = Vec::new();
+        put_number(&mut bytes, n);
+        assert_eq!(
+            bytes.len(),
+            (64 - n.leading_zeros()).max(1).div_ceil(7) as usize
+        );
+        for i in 0..bytes.len() {
+            assert!(number(&mut &bytes[..i]).is_err());
+        }
+        bytes.push(42);
+        let mut data = bytes.as_slice();
+        assert_eq!(number(&mut data).unwrap(), n);
+        assert_eq!(data, [42]);
+    }
+    for malformed in [&[0x80, 0][..], &[0xff, 0], &[0xff; 11], &[0x80; 10]] {
+        assert!(number(&mut &malformed[..]).is_err());
+    }
+    let mut overflow = [0xff; 10];
+    overflow[9] = 2;
+    assert!(number(&mut overflow.as_slice()).is_err());
+}
+
+#[test]
+fn t10_clock_round_trips_full_width_counters_and_checks_the_tail() {
+    for clock in [
+        Clock::default(),
+        Clock {
+            tick: u64::MAX,
+            digest: 0xfedcba98,
+            cursor: 1 << 63,
+            receipt: (1 << 48, true),
+            delay: timing::MAX_DELAY,
+            rtt: 2 * timing::MAX_DELAY,
+            probe: u64::MAX,
+        },
+    ] {
+        let mut bytes = clock.encode();
+        assert_eq!(Clock::decode(&bytes).unwrap(), clock);
+        for n in 0..bytes.len() {
+            assert!(Clock::decode(&bytes[..n]).is_err());
+        }
+        for i in 9..=11 {
+            let mut bad = bytes.clone();
+            bad[bytes.len() - i] = 255;
+            assert!(Clock::decode(&bad).is_err());
+        }
+        bytes.push(0);
+        assert!(Clock::decode(&bytes).is_err());
+    }
+}
+
+#[test]
 #[ignore = "opens a loopback TCP socket"]
 fn t10_stalled_journal_does_not_accumulate_stale_clocks() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -332,6 +456,10 @@ fn t10_stalled_journal_does_not_accumulate_stale_clocks() {
     let mut link = Link::new(socket).unwrap();
     let mut log = Vec::new();
     frame(&mut log, b"first");
+    let pulse = |tick| Clock {
+        tick,
+        ..Clock::default()
+    };
     let mut cursor = 0;
     // The initial welcome remains coalesced with the first journal chunk
     // so joining still delivers a verified clock on the accepting poll.
@@ -339,13 +467,13 @@ fn t10_stalled_journal_does_not_accumulate_stale_clocks() {
     assert!(link.checkpoint_hint(b"control").unwrap());
     let would_fill = vec![0; CHUNK - link.outgoing.len() - 4];
     assert!(!link.checkpoint_hint(&would_fill).unwrap());
-    link.stage_journal(&log, &mut cursor, b"clock 1").unwrap();
+    link.stage_journal(&log, &mut cursor, pulse(1)).unwrap();
     let pending = link.outgoing.clone();
     let mut expected = Vec::new();
     frame(&mut expected, b"welcome");
     frame(&mut expected, b"control");
     expected.extend_from_slice(&log);
-    frame(&mut expected, b"clock 1");
+    frame(&mut expected, &pulse(1).encode());
     assert_eq!(pending, expected);
     let initial_cursor = log.len();
     assert_eq!(cursor, initial_cursor);
@@ -353,11 +481,11 @@ fn t10_stalled_journal_does_not_accumulate_stale_clocks() {
     // Model WouldBlock before the first byte, leaving sent at zero and
     // the exact framed journal/clock queued for a retry.
     for _ in 0..64 {
-        link.stage_journal(&log, &mut cursor, b"clock 2").unwrap();
+        link.stage_journal(&log, &mut cursor, pulse(2)).unwrap();
         assert_eq!(link.outgoing, pending);
     }
     frame(&mut log, b"second");
-    link.stage_journal(&log, &mut cursor, b"clock 3").unwrap();
+    link.stage_journal(&log, &mut cursor, pulse(3)).unwrap();
     assert_eq!(link.outgoing, pending);
     assert_eq!(cursor, initial_cursor);
 
@@ -365,7 +493,7 @@ fn t10_stalled_journal_does_not_accumulate_stale_clocks() {
     // cursor cannot change until the remainder is sent.
     link.socket.write_all(&pending[..1]).unwrap();
     link.sent = 1;
-    link.stage_journal(&log, &mut cursor, b"clock 3b").unwrap();
+    link.stage_journal(&log, &mut cursor, pulse(33)).unwrap();
     assert_eq!(link.outgoing, pending);
     assert_eq!(cursor, initial_cursor);
 
@@ -379,10 +507,10 @@ fn t10_stalled_journal_does_not_accumulate_stale_clocks() {
     assert_eq!(received, pending);
     assert!(link.outgoing.is_empty());
     let previous = cursor;
-    link.journal(&log, &mut cursor, b"clock 4").unwrap();
+    link.journal(&log, &mut cursor, pulse(4)).unwrap();
     assert_eq!(cursor, log.len());
     let mut expected = log[previous..].to_vec();
-    frame(&mut expected, b"clock 4");
+    frame(&mut expected, &pulse(4).encode());
     let mut received = vec![0; expected.len()];
     peer.read_exact(&mut received).unwrap();
     assert_eq!(received, expected);

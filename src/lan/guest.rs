@@ -81,13 +81,14 @@ impl Guest {
     fn send_at(&mut self, order: Order, now: Instant) -> io::Result<()> {
         let pilot = self.pilot.ok_or(io::ErrorKind::NotConnected)?;
         let tick = self.sync.present(now).max(order.seen.tick);
-        let mut bytes = vec![ORDER];
-        bytes.extend(tick.to_le_bytes());
+        let mut bytes = Vec::with_capacity(48);
+        bytes.push(ORDER);
+        wire::put_number(&mut bytes, tick);
         wire::encode(&mut bytes, &order)?;
         self.link.queue(&bytes)?;
         self.link.flush()?;
         if let Some(direct) = &self.direct {
-            direct.send(tick, &order);
+            direct.send(&order, &bytes[1..]);
         }
         self.replay
             .prediction
@@ -149,7 +150,7 @@ impl Guest {
                 }
                 [HINT, id, bytes @ ..] => {
                     let mut data = bytes;
-                    let tick = u64::from_le_bytes(take(&mut data)?);
+                    let tick = wire::number(&mut data)?;
                     self.replay.prediction.relay(Scheduled {
                         tick,
                         pilot: *id as usize,
@@ -401,7 +402,7 @@ mod tests {
             order.sequence = sequence;
             order.input = Input::Flight(command);
             let mut bytes = vec![ORDER];
-            bytes.extend(order.seen.tick.to_le_bytes());
+            wire::put_number(&mut bytes, order.seen.tick);
             wire::encode(&mut bytes, &order).unwrap();
             guest.link.queue(&bytes).unwrap();
         }

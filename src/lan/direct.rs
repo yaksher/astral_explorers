@@ -6,7 +6,7 @@ use std::{
     net::{SocketAddr, UdpSocket},
 };
 
-const TAG: &[u8; 4] = b"AED\x01";
+const TAG: &[u8; 4] = b"AED\x02";
 const MAX_PACKET: usize = 96;
 const ORDERS_PER_POLL: usize = 64;
 
@@ -53,21 +53,21 @@ impl Direct {
         }
     }
 
-    pub(super) fn send(&self, tick: u64, order: &Order) {
+    pub(super) fn send(&self, order: &Order, payload: &[u8]) {
         if matches!(order.input, Input::Flight(Command::Program { .. }))
             || !speculative(order)
+            || payload.len() > MAX_PACKET - TAG.len()
             || self.peers.iter().all(Option::is_none)
         {
             return;
         }
-        let mut packet = Vec::with_capacity(MAX_PACKET);
-        packet.extend(TAG);
-        packet.extend(tick.to_le_bytes());
-        if wire::encode(&mut packet, order).is_err() || packet.len() > MAX_PACKET {
-            return;
-        }
+        // Reuse the exact tick and order already queued for the server.
+        let mut packet = [0; MAX_PACKET];
+        let packet = &mut packet[..TAG.len() + payload.len()];
+        packet[..TAG.len()].copy_from_slice(TAG);
+        packet[TAG.len()..].copy_from_slice(payload);
         for peer in self.peers.iter().flatten() {
-            let _ = self.socket.send_to(&packet, peer);
+            let _ = self.socket.send_to(packet, peer);
         }
     }
 
@@ -94,14 +94,10 @@ impl Direct {
 }
 
 fn decode(packet: &[u8]) -> Option<(u64, Order)> {
-    let (tick, data) = packet.strip_prefix(TAG)?.split_first_chunk::<8>()?;
-    // The five order stamp words precede the action tag. Leave programs
-    // and fleet operations on the ordered stream.
-    if matches!(data.get(5 * size_of::<u64>())?, 22 | 249..=254) {
-        return None;
-    }
-    let order = wire::decode(data).ok()?;
-    speculative(&order).then_some((u64::from_le_bytes(*tick), order))
+    let mut data = packet.strip_prefix(TAG)?;
+    let tick = wire::number(&mut data).ok()?;
+    let order = wire::decode_direct(data).ok()?;
+    speculative(&order).then_some((tick, order))
 }
 
 #[cfg(test)]
@@ -124,6 +120,29 @@ mod tests {
     }
 
     #[test]
+    fn t10_direct_datagrams_decode_in_isolation_and_require_the_current_version() {
+        let mut input = order(Input::Flight(Command::Throttle(0.5)));
+        input.seen.tick = u64::MAX - 1;
+        input.seen.lease = 1 << 45;
+        input.seen.topology = 128;
+        input.seen.round = 16384;
+        input.sequence = u64::MAX;
+        let mut packet = TAG.to_vec();
+        wire::put_number(&mut packet, u64::MAX);
+        wire::encode(&mut packet, &input).unwrap();
+        assert!(packet.len() <= MAX_PACKET);
+        let (tick, decoded) = decode(&packet).unwrap();
+        assert_eq!(tick, u64::MAX);
+        assert_eq!(decoded.seen, input.seen);
+        assert_eq!(decoded.sequence, input.sequence);
+        for n in 0..packet.len() {
+            assert!(decode(&packet[..n]).is_none());
+        }
+        packet[3] = 1;
+        assert!(decode(&packet).is_none());
+    }
+
+    #[test]
     #[ignore = "opens loopback UDP sockets"]
     fn t10_direct_hint_uses_only_the_advertised_endpoint() {
         let loopback = "127.0.0.1:0".parse().unwrap();
@@ -137,7 +156,7 @@ mod tests {
         let command = order(Input::Flight(Command::Throttle(0.5)));
         let mut packet = Vec::new();
         packet.extend(TAG);
-        packet.extend(30u64.to_le_bytes());
+        wire::put_number(&mut packet, 30);
         wire::encode(&mut packet, &command).unwrap();
         let mut oversized = packet.clone();
         oversized.resize(MAX_PACKET + 1, 0);
@@ -148,13 +167,16 @@ mod tests {
 
         let mut fleet = Vec::new();
         fleet.extend(TAG);
-        fleet.extend(30u64.to_le_bytes());
+        wire::put_number(&mut fleet, 30);
         wire::encode(&mut fleet, &order(Input::Return)).unwrap();
         sender.socket.send_to(&fleet, receiver_endpoint).unwrap();
 
         let stranger = UdpSocket::bind(loopback).unwrap();
         stranger.send_to(&packet, receiver_endpoint).unwrap();
-        sender.send(31, &command);
+        let mut payload = Vec::new();
+        wire::put_number(&mut payload, 31);
+        wire::encode(&mut payload, &command).unwrap();
+        sender.send(&command, &payload);
 
         let deadline = Instant::now() + Duration::from_secs(1);
         let mut seen = false;
@@ -178,7 +200,7 @@ mod tests {
         assert!(seen);
 
         receiver.update(1, None);
-        sender.send(32, &command);
+        sender.send(&command, &payload);
         receiver.poll(|_, _, _| panic!("removed endpoint was accepted"));
     }
 }
