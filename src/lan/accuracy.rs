@@ -111,6 +111,7 @@ impl Trace {
     }
 
     fn run(&self, direct: bool, budget: u64) {
+        let trace = std::env::var_os("ASTRAL_LAN_TRACE").is_some();
         let mut game = self.start.clone();
         let mut branch = Prediction::default();
         branch.confirm(0, checkpoint::digest(&game));
@@ -198,7 +199,13 @@ impl Trace {
             } else {
                 clear_error = clear_error.max(remote(view, truth));
             }
-            shown_errors.push(remote(view, truth));
+            let error = remote(view, truth);
+            if trace {
+                // Compare builds at an identical host boundary. A more
+                // current cockpit often shows a different physical tick.
+                eprintln!("VIEW,{direct},{budget},{poll},{target},{tick},{digest},{error:.9}");
+            }
+            shown_errors.push(error);
             fresh_errors.push(remote(reference, truth));
             stale_errors.push(remote(view, reference));
             stale_burns += usize::from((0..PILOTS).any(|p| {
@@ -241,7 +248,7 @@ fn lan_prediction_quality() {
     };
     let trace = Trace::new(polls, turns);
     for direct in [false, true] {
-        for budget in [8, 12, 24, 36, 64] {
+        for budget in [2, 3, 4, 5, 6, 8, 12, 24, 36, 64] {
             trace.run(direct, budget);
         }
     }
