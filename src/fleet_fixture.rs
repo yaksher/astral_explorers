@@ -86,7 +86,7 @@ fn fleet(distant: usize, scene: Scene, parts: [usize; 2]) -> Flight {
         } else {
             place(&mut guest, R, 400. * i as f64 / R);
         }
-        pilot.companions.push(guest);
+        pilot.companions.push(guest.into());
     }
     // Distinct orbital shells keep the moving background clear in every scene.
     let target = Flight::formation(&Craft::decode("KSP7 0 Ba").unwrap(), Site::Orbit).unwrap();
@@ -97,7 +97,7 @@ fn fleet(distant: usize, scene: Scene, parts: [usize; 2]) -> Flight {
             R + 1750. * i as f64,
             i as f64 * 0.61803398875 * TAU,
         );
-        pilot.companions.push(guest);
+        pilot.companions.push(guest.into());
     }
     pilot
 }
@@ -422,7 +422,7 @@ fn t04_rebound_sweep_retries_a_second_strike() {
     // Put the noses back on a collision course while the two airframes
     // are still vibrating. Establish both free arcs before the test.
     let span = f.collider(0).reach(Vec3::X) + f.collider(1).reach(Vec3::X * -1.);
-    let target = &mut f.companions[0];
+    let target = &mut *f.companions[0];
     target.vel = f.vel - Vec3::X;
     target.displace(f.pos + Vec3::X * (span + 0.003) - target.pos);
     f.step_to(f.time + 0.0001);

@@ -81,7 +81,7 @@ impl Flight {
     /// Only the Station exercise installs a live second controller.
     pub fn live_target(&self) -> Option<&Flight> {
         match self.target? {
-            TargetSlot::Station => self.companions.first(),
+            TargetSlot::Station => self.ship(1),
             TargetSlot::Debris(_) => None,
         }
     }

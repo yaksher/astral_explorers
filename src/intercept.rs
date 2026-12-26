@@ -423,7 +423,7 @@ impl Index {
             if warp.is_some()
                 || target - f.time > CONTROL_DT + 1e-9
                 || !f.debris.is_empty()
-                || !f.companions.iter().all(Flight::quiet_in_vacuum)
+                || !f.companions.iter().all(|s| s.quiet_in_vacuum())
             {
                 return false;
             }
@@ -482,8 +482,7 @@ impl Index {
         if start >= self.through && target - start <= CONTROL_DT + 1e-9 && f.recovering_pair() {
             return Screen::Local;
         }
-        if std::iter::once(f)
-            .chain(&f.companions)
+        if f.ships()
             .any(|s| s.autopilot || s.under_thrust() || s.status == Status::Pad)
         {
             return Screen::Local;

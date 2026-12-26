@@ -1106,7 +1106,7 @@ mod tests {
                 let mut guest = pair.clone();
                 guest.debris.clear();
                 guest.target = None;
-                fleet.companions.push(guest);
+                fleet.companions.push(guest.into());
                 let end = w.trial(&fleet, dt, None);
                 w.candidates(&fleet, dt);
                 w.first(&fleet, &end, dt, false).unwrap();

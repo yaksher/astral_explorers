@@ -666,9 +666,9 @@ impl Flight {
     /// The stored orientation, time and both vehicle states roll back as one.
     pub(super) fn sync_docks(&mut self) {
         for first in 0..=self.companions.len() {
-            let s = self.ship_mut(first).unwrap();
+            let s = self.ship(first).unwrap();
             if s.docking.armed && (!s.ready() || s.dock_telemetry().is_none()) {
-                s.docking.armed = false;
+                self.ship_mut(first).unwrap().docking.armed = false;
             }
             let Some(mut joint) = self.ship(first).unwrap().docking.joint else {
                 continue;

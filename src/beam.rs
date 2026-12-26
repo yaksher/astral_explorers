@@ -524,7 +524,7 @@ mod tests {
         let mut probe = Flight::try_new(&Craft::decode("KSP7 0 Pa").unwrap()).unwrap();
         probe.orbit_test_at(body);
         place(&mut probe, rotation.carry(site(24.), time));
-        f.companions.push(probe);
+        f.companions.push(probe.into());
         f.set_terrain(terrain.clone());
         let mut open = f.clone();
         terrain.excavate(body, site(0.), 32., 6.).unwrap();
@@ -563,7 +563,7 @@ mod tests {
         f.attitude.basis.right = Vec3::X;
         f.attitude.basis.nose = up.cross(Vec3::X);
         b.attitude.basis = f.attitude.basis;
-        f.companions.push(b);
+        f.companions.push(b.into());
         let ray = Ray {
             offset: Vec3::ZERO,
             axis: up * (-1.),
@@ -609,7 +609,7 @@ mod tests {
                 };
                 set(&mut f, -130.);
                 set(&mut receiver, -40.);
-                f.companions.push(receiver);
+                f.companions.push(receiver.into());
                 let mut screens = Vec::new();
                 let cast = f.cast(Target { body: 0, member: 0 }, ray, CONTROL_DT, &mut screens);
                 let (hit, dt) = cast.interval(CONTROL_DT);
@@ -622,7 +622,7 @@ mod tests {
                     assert_eq!(hit, Some(Target { body: 1, member: 0 }));
                     assert!((distance - 89.375).abs() < 1e-7);
                 }
-                receiver = f.companions.pop().unwrap();
+                receiver = f.companions.pop().unwrap().into_ship();
             }
         }
     }
@@ -643,7 +643,7 @@ mod tests {
         f.ground.release();
         f.pos = probe - ray.offset - ray.axis * 18.;
         f.vel = Body::Earth.surface_velocity(f.pos);
-        f.companions.push(receiver);
+        f.companions.push(receiver.into());
         let mut waiting = f.clone();
         waiting.step(CONTROL_DT);
         assert_eq!(waiting.companions[0].status, Status::Pad);
@@ -737,7 +737,7 @@ mod tests {
         target.orbit_test();
         let (ray, _) = f.muzzle(f.emitters[0].member).unwrap();
         target.pos = f.pos + ray.offset + ray.axis * 10.;
-        f.companions.push(target);
+        f.companions.push(target.into());
         assert_eq!(f.time_warp_limit().0, 1.);
         let mut control = f.clone();
         // Another pair collides away from the ray. Discarding the

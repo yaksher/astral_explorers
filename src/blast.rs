@@ -744,7 +744,7 @@ mod tests {
         let mut screen = Flight::try_new(&design(&[Part::Tank])).unwrap();
         screen.pos = waiting.pos + Vec3::Y * 2.5;
         let clear = strike(waiting.clone());
-        waiting.companions.push(screen);
+        waiting.companions.push(screen.into());
         let stopped = strike(waiting);
         assert!(stopped > 0. && stopped < clear * 0.08);
 

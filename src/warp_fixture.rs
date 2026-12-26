@@ -267,7 +267,7 @@ fn live_background(f: &mut Flight) {
         ship.pos = part.pos;
         ship.vel = part.vel;
         ship.displace(Vec3::ZERO);
-        f.companions.push(ship);
+        f.companions.push(ship.into());
     }
 }
 
@@ -283,7 +283,8 @@ fn reverse_last(f: &mut Flight) {
     };
     if let Some(target) = f.companions.last_mut() {
         assert!(target.coast.is_some());
-        target.strike(strike(target.vel, target.mass()));
+        let hit = strike(target.vel, target.mass());
+        target.strike(hit);
         assert!(target.coast.is_none());
     } else {
         let target = f.debris.last_mut().unwrap();
@@ -559,7 +560,7 @@ fn controlled_crossing(n: usize, meeting: f64) -> (Flight, f64) {
             * (EARTH_MU / radius).sqrt()
             * if i == n { -1. } else { 1. };
         guest.displace(Vec3::ZERO);
-        pilot.companions.push(guest);
+        pilot.companions.push(guest.into());
     }
     let width = f64::from(Part::Tank.spec().width);
     (pilot, meeting - (width / (2. * R)).asin() * R / speed)
@@ -610,7 +611,7 @@ fn t02_controlled_fleet_schedules_and_path_change() {
         let (mut changed, expected) = controlled_crossing(n, 24.);
         changed.time_warp_to(12., 1.);
         let other = &changed.companions[n - 1];
-        let guest = &mut f.companions[n - 1];
+        let guest = &mut *f.companions[n - 1];
         guest.displace(other.pos - guest.pos);
         guest.vel = other.vel;
         f.time_warp_to(64., 1.);
@@ -640,7 +641,7 @@ fn t02_remote_fleet() {
         let (mut original, expected) = controlled_crossing(bystanders + 1, 32.);
         let mut guests = std::mem::take(&mut original.companions);
         let reverse = guests.pop().unwrap();
-        guests.extend([reverse, original.clone()]);
+        guests.extend([reverse, original.clone().into()]);
         original.companions = guests;
         let radius = R + 1750. * (bystanders + 1) as f64;
         original.pos = Vec3::Y * radius;

@@ -32,7 +32,7 @@ impl Flight {
         if id == 0 {
             Some(self)
         } else {
-            self.companions.get(id - 1)
+            self.companions.get(id - 1).map(|s| &**s)
         }
     }
 
@@ -40,7 +40,7 @@ impl Flight {
         if id == 0 {
             Some(self)
         } else {
-            self.companions.get_mut(id - 1)
+            self.companions.get_mut(id - 1).map(|s| &mut **s)
         }
     }
 
@@ -53,8 +53,7 @@ impl Flight {
     }
 
     pub(super) fn below_warp_band(&self, band: usize) -> bool {
-        std::iter::once(self)
-            .chain(&self.companions)
+        self.ships()
             .any(|s| TIME_WARP_RATES[band] > s.time_warp_limit().0)
     }
 
@@ -203,7 +202,7 @@ impl Flight {
     }
 
     pub fn ships(&self) -> impl Iterator<Item = &Flight> {
-        std::iter::once(self).chain(&self.companions)
+        std::iter::once(self).chain(self.companions.iter().map(|s| &**s))
     }
 
     /// The suit and practice target have special slots. Finite contact
@@ -317,7 +316,7 @@ impl Flight {
     fn append_vehicle(&mut self, next: Self) -> usize {
         let slot = 1 + self.companions.len();
         self.insert_ship_slot(slot);
-        self.companions.push(next);
+        self.companions.push(next.into());
         self.gather_releases();
         slot
     }
@@ -964,7 +963,7 @@ mod tests {
         column.vel = pair.vel + along * 10.;
         column.displace(Vec3::ZERO);
         let mut fleet = pair.clone();
-        fleet.companions.push(column.clone());
+        fleet.companions.push(column.clone().into());
         for f in [&mut pair, &mut fleet] {
             f.time_warp_to(0.1, 1.);
             assert_eq!(f.collision_count, 1);
@@ -1023,7 +1022,7 @@ mod tests {
         let mut free = fleet.clone();
         let mut left = pair.clone();
         fleet.companions = std::mem::take(&mut left.companions);
-        fleet.companions.insert(0, left);
+        fleet.companions.insert(0, left.into());
         for f in [&mut pair, &mut fleet] {
             f.time_warp_to(1., 1.);
             assert!(f.compression.is_some());

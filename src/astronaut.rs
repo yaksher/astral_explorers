@@ -185,10 +185,7 @@ impl Flight {
     /// On a surface or handrail the controller supplies its support constraint.
     pub fn suit(&self) -> Option<&Flight> {
         self.eva()?;
-        self.crew
-            .supported
-            .as_deref()
-            .or_else(|| self.companions.first())
+        self.crew.supported.as_deref().or_else(|| self.ship(1))
     }
 
     /// Catalogue masses include one suited pilot. Apply the same absolute
@@ -299,7 +296,7 @@ impl Flight {
         }
         if motion == Motion::Jetpack {
             self.insert_ship_slot(1);
-            self.companions.push(suit);
+            self.companions.push(suit.into());
         } else {
             // Launch clamps hold the vehicle while the crew approach.
             if walk_up {
@@ -314,7 +311,10 @@ impl Flight {
 
     fn take_free_suit(&mut self) -> Flight {
         self.remove_ship_slot(1);
-        self.companions.pop().expect("free EVA spacecraft")
+        self.companions
+            .pop()
+            .expect("free EVA spacecraft")
+            .into_ship()
     }
 
     pub(crate) fn board(&mut self) {
@@ -347,7 +347,7 @@ impl Flight {
         if self.eva().is_some_and(|e| e.motion == Motion::Gripping) {
             let ship = self.crew.supported.take().unwrap();
             self.insert_ship_slot(1);
-            self.companions.push(*ship);
+            self.companions.push((*ship).into());
             self.crew.outside.as_mut().unwrap().motion = Motion::Jetpack;
         } else if self.eva().is_some_and(|e| e.motion == Motion::Jetpack) && self.can_board() {
             let ship = self.take_free_suit();
