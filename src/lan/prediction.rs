@@ -98,18 +98,27 @@ impl Prediction {
 
     pub fn displayed<'a>(&'a self, base: &'a Session) -> &'a Session {
         let tip = self.view(base);
-        // A changed roster, lease or vote must be visible immediately.
+        // A peer can drop out or return while another cockpit is rebuilding.
+        // Keep that cockpit's whole previous frame and its old input stamp
+        // across the gap. A new ship, ballot or change of pilot authority on
+        // an occupied station still supersedes the previous frame.
         self.held
             .as_ref()
             .filter(|s| {
+                let changed = s.active ^ base.active;
                 s.tick() > tip.tick()
-                    && s.active == base.active
-                    && s.round == base.round
+                    && (s.round == base.round
+                        || (changed != 0
+                            && s.vote == base.vote
+                            && s.run.warp() == base.run.warp()
+                            && s.next_id == base.next_id
+                            && s.vehicles.len() == base.vehicles.len()))
                     && s.seats.len() == base.seats.len()
                     && s.seats
                         .iter()
                         .zip(&base.seats)
-                        .all(|(a, b)| a.term == b.term)
+                        .enumerate()
+                        .all(|(id, (a, b))| a.term == b.term || changed & (1 << id) != 0)
             })
             .unwrap_or(tip)
     }
@@ -404,9 +413,12 @@ mod tests {
             0.7
         );
 
-        // No old cockpit may survive a replacement checkpoint or lease.
+        // A dropped peer can hold the last whole frame in another cockpit.
+        // A new lease on a continuously occupied station cannot.
         branch.hint(hint(&game, 0, 3, Command::Sas));
-        assert!(game.leave(1) && game.rejoin(1));
+        assert!(game.leave(1));
+        assert_eq!(branch.displayed(&game).tick(), 64);
+        assert!(game.rejoin(1));
         assert_eq!(branch.displayed(&game).tick(), 0);
         branch.rebase();
         assert!(branch.held.is_none());
