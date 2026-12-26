@@ -365,6 +365,27 @@ impl Flight {
         assert_eq!(self.time, end);
     }
 
+    // Only consecutive clear sweeps in the same control tick share
+    // this suffix. New arrivals must run the ordinary step once to
+    // reset steering, instruments and unloaded hull readings.
+    fn passive_tail(&self, first: usize, previous: usize, target: f64) -> usize {
+        let quiet = &self.companions[first..];
+        let mut n = quiet.len().saturating_sub(previous);
+        let remaining = target - self.time;
+        while n > 0 {
+            let ship = &quiet[n - 1];
+            if !ship.auto_orbit
+                || !ship.quiet_in_vacuum()
+                || !ship.passive_coast(remaining)
+                || ship.coast_radius_through(remaining).is_none()
+            {
+                break;
+            }
+            n -= 1;
+        }
+        quiet.len() - n
+    }
+
     pub(super) fn collider(&self, id: usize) -> View<'_> {
         if id != 0 {
             return match self.ship(id) {
@@ -3204,6 +3225,7 @@ impl Workspace {
         world: &Flight,
         step: &VehicleStep<'_>,
         warp: Option<usize>,
+        passive: usize,
     ) -> Box<Flight> {
         if world.companions.is_empty()
             || !world.debris.is_empty()
@@ -3225,6 +3247,10 @@ impl Workspace {
         let dt = end - world.time;
         let mut n = world.companions.len();
         if dt <= CONTROL_DT + 1e-9 {
+            // The previous clear sweep already certified these ships
+            // to the end of this tick. Any new candidate still belongs
+            // to the trial, even when it was passive on the last sweep.
+            n = last.max(n - passive);
             while n > last {
                 let ship = &world.companions[n - 1];
                 if ship.time != world.time
@@ -3253,19 +3279,35 @@ impl Workspace {
         trial
     }
 
-    fn accept_motion(world: &mut Flight, trial: &mut Flight, sweep: bool) {
+    fn accept_motion(world: &mut Flight, trial: &mut Flight, sweep: bool, passive: usize) -> usize {
+        let mut carried = 0;
         let n = trial.companions.len();
         if n < world.companions.len() {
             // A retry at an earlier interruption may have already
             // restored the full roster. Only advance the missing ships.
             let (active, quiet) = world.companions.split_at_mut(n);
-            for ship in quiet {
-                ship.advance_quiet(trial.time, sweep);
+            let full = quiet.len().saturating_sub(passive);
+            for (i, ship) in quiet.iter_mut().enumerate() {
+                if i >= full
+                    && let Some(local) = ship.coast.and_then(|p| p.at(trial.time))
+                {
+                    // Keep the original epoch. The next broad phase
+                    // still reads the motion of every distant body.
+                    let state = local.translated_by(ship.body.center(trial.time));
+                    ship.time = trial.time;
+                    ship.pos = state.r;
+                    ship.vel = state.v;
+                    carried += 1;
+                } else {
+                    carried = 0;
+                    ship.advance_quiet(trial.time, sweep);
+                }
             }
             active.swap_with_slice(&mut trial.companions);
             std::mem::swap(&mut world.companions, &mut trial.companions);
         }
         std::mem::swap(world, trial);
+        carried
     }
 
     #[cfg(test)]
@@ -3366,10 +3408,10 @@ impl Workspace {
     fn forward(&mut self, world: &mut Flight, step: VehicleStep<'_>, warp: Option<usize>) {
         if !world.companions.is_empty() || world.debris.iter().any(Debris::can_interrupt) {
             let sweep = matches!(step, VehicleStep::Sweep(_));
-            let mut trial = self.motion_snapshot(world, &step, warp);
+            let mut trial = self.motion_snapshot(world, &step, warp, 0);
             self.advance_trial(world, &mut trial, step, warp, None)
                 .expect("only a speculative sweep can stop at a floor limit");
-            Self::accept_motion(world, &mut trial, sweep);
+            Self::accept_motion(world, &mut trial, sweep, 0);
             self.trial = Some(trial);
         } else {
             // Parked bodies and inert singletons cannot interrupt the pilot.
@@ -3507,7 +3549,10 @@ impl Workspace {
         } else {
             world.time
         };
+        let mut passive = 0;
         while world.time < target {
+            // A retry, topology change or pressure step ends the run.
+            let previous = std::mem::take(&mut passive);
             // Only accepted common epochs reach this point. Return before
             // another sweep can carry a new source past its neighbours.
             if (world.time != began || world.collision_count != initial_hits)
@@ -3698,7 +3743,7 @@ impl Workspace {
                 // A candidate involving the pilot must use the same
                 // pre-cut geometry on the trial and any shorter replay.
                 let step = self.pair_step(world, &mut until);
-                let mut trial = self.motion_snapshot(world, &step, warp);
+                let mut trial = self.motion_snapshot(world, &step, warp, previous);
                 // Avoid the extra pass on ordinary first attempts. A
                 // repeated floor strike can reject a sweep before all
                 // the loose parts have reached the trial endpoint.
@@ -3715,7 +3760,7 @@ impl Workspace {
                     continue;
                 }
                 if dt <= 0. || trial.debris.len() != count {
-                    Self::accept_motion(world, &mut trial, true);
+                    Self::accept_motion(world, &mut trial, true, 0);
                 } else {
                     match probe
                         .and_then(|()| self.first(world, &trial, dt, phase == Phase::Supported))
@@ -3741,7 +3786,12 @@ impl Workspace {
                         }
                         Ok(t) => {
                             if t >= dt {
-                                Self::accept_motion(world, &mut trial, true);
+                                let first = trial.companions.len();
+                                let carried =
+                                    Self::accept_motion(world, &mut trial, true, previous);
+                                if !long && world.time < target && self.contacts.is_empty() {
+                                    passive = world.passive_tail(first, carried, target);
+                                }
                             } else if start + t > start {
                                 self.trial = Some(trial);
                                 let mut end = start + t;
@@ -3935,6 +3985,73 @@ mod tests {
     }
 
     #[test]
+    fn t02_short_sweeps_keep_a_changing_passive_suffix_on_its_original_orbit() {
+        let orbit = |code| {
+            let mut ship = Flight::formation(&Craft::decode(code).unwrap(), Site::Orbit).unwrap();
+            ship.set_sas(false);
+            ship
+        };
+        let mut f = orbit("KSP7 0 Ba");
+        for i in 1..=7 {
+            let mut ship = match i {
+                3 => orbit("KSP7 0 PaWa"),
+                4 | 5 => {
+                    let mut moon = Flight::try_new(&Craft::decode("KSP7 0 Ba").unwrap()).unwrap();
+                    moon.orbit_test_at(Body::Moon);
+                    moon.set_sas(false);
+                    if i == 4 {
+                        // Change navball reference during the third sweep.
+                        let body = moon.body;
+                        let center = body.center(0.);
+                        let r = body.radius()
+                            + body.navball_altitudes().0
+                            + 100. * CONTROL_DT * 2.5 / 8.;
+                        moon.pos = center.r + Vec3::Y * r;
+                        moon.vel = center.v - Vec3::Y * 100.;
+                        assert!(moon.auto_orbit);
+                    }
+                    moon
+                }
+                6 => orbit("KSP7 0 BaBa"),
+                _ => orbit("KSP7 0 Ba"),
+            };
+            ship.displace(Vec3::Z * ((i as f64 - 4.) * 150.));
+            f.companions.push(ship);
+        }
+        let mut w = Workspace {
+            trial: Some(Box::new(f.clone())),
+            ..Workspace::default()
+        };
+        let mut passive = 0;
+        let mut baseline = f.clone();
+        for (j, last) in [1, 1, 6, 2, 1, 7, 1, 1].into_iter().enumerate() {
+            let mut end = (j + 1) as f64 * CONTROL_DT / 8.;
+            let dt = end - f.time;
+            let expected =
+                Workspace::default().trial_until(&baseline, VehicleStep::Sweep(&mut end), None);
+            w.pairs = vec![[0, last]];
+            let step = VehicleStep::Sweep(&mut end);
+            let mut trial = w.motion_snapshot(&f, &step, None, passive);
+            let first = trial.companions.len();
+            assert_eq!(first, last);
+            w.advance_trial(&f, &mut trial, step, None, None).unwrap();
+            assert_eq!(w.first(&f, &trial, dt, false), Ok(dt));
+            assert!(w.contacts.is_empty());
+            let carried = Workspace::accept_motion(&mut f, &mut trial, true, passive);
+            assert_eq!(carried, passive.min(7 - last));
+            passive = f.passive_tail(first, carried, CONTROL_DT);
+            assert_eq!(f.companions[3].auto_orbit, j < 2, "sweep {j}");
+            assert_eq!(passive, 7 - last.max(4));
+            for (s, r) in f.ships().zip(expected.ships()) {
+                assert_eq!(s.time, end);
+                assert!(bincode::serialize(s).unwrap() == bincode::serialize(r).unwrap());
+            }
+            w.trial = Some(trial);
+            baseline = *expected;
+        }
+    }
+
+    #[test]
     fn t02_short_trials_keep_high_ship_ids_and_replay_a_remote_cutoff() {
         let orbit = |code| {
             let mut ship = Flight::formation(&Craft::decode(code).unwrap(), Site::Orbit).unwrap();
@@ -3973,7 +4090,7 @@ mod tests {
             let reference =
                 Workspace::default().trial_until(&f, VehicleStep::Sweep(&mut end), None);
             let step = VehicleStep::Sweep(&mut until);
-            let mut trial = w.motion_snapshot(&f, &step, None);
+            let mut trial = w.motion_snapshot(&f, &step, None, 0);
             assert_eq!(trial.companions.len(), if cutoff { 68 } else { 65 });
             w.advance_trial(&f, &mut trial, step, None, None).unwrap();
             assert_eq!(w.first(&f, &trial, trial.time, false), Ok(trial.time));
@@ -3982,7 +4099,7 @@ mod tests {
                 assert!((trial.time - 0.5 * CONTROL_DT).abs() < 1e-12);
                 assert_eq!(trial.companions.len(), 70);
             }
-            Workspace::accept_motion(&mut f, &mut trial, true);
+            Workspace::accept_motion(&mut f, &mut trial, true, 0);
             w.trial = Some(trial);
             assert_eq!(f.companions.len(), 70);
             for (s, r) in f.ships().zip(reference.ships()) {
@@ -3997,7 +4114,7 @@ mod tests {
         last.pos = Vec3::Y * (EARTH_RADIUS + last.body.atmosphere() + 3.);
         last.vel = Vec3::Y * -1000.;
         last.displace(Vec3::ZERO);
-        let trial = w.motion_snapshot(&formation, &VehicleStep::Free(CONTROL_DT), None);
+        let trial = w.motion_snapshot(&formation, &VehicleStep::Free(CONTROL_DT), None, 0);
         assert_eq!(trial.companions.len(), 70);
     }
 

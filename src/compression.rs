@@ -285,11 +285,11 @@ impl Compression {
 }
 
 impl Flight {
-    /// reserve_coasts has already checked quiet_in_vacuum, the orbit
-    /// and every possible neighbour. Only defer passive assemblies with
-    /// no timers, stored charge or moving controls. Keep a margin above
+    /// In addition to quiet_in_vacuum and a clear orbit, require no
+    /// timers, stored charge or moving controls. Keep a margin above
     /// terrain and both navigation switches to preserve hysteresis.
-    fn passive_coast(&self, dt: f64) -> bool {
+    /// Callers still have to check for encounters with other bodies.
+    pub(super) fn passive_coast(&self, dt: f64) -> bool {
         self.coast.is_some()
             && self.pack_force == Vec3::ZERO
             && self.crew.strain == 0.
