@@ -713,6 +713,37 @@ builds compared 1,219,636 and 1,231,142 forecasts respectively. Real
 time budgets can expose different ticks on each flight. Concurrent
 work varied during these runs and the elapsed tails remain uncertain.
 
+### Steering in interrupted forecasts over sockets
+
+The [30 live pairs](steering-live.csv) compare the d1c3f4d1 and f874d17e
+steering rules on the same solver and catalogue. The live stress cases
+use 1,800 polls. Reproduce the summary with
+`python3 benchmarks/lan/compare.py benchmarks/lan/steering-live.csv`.
+For the corresponding fixed-budget tests see
+[Updating steering during a correction](#updating-steering-during-a-correction).
+
+Each build accepted all 1,537,200 inputs across 360 flights. Every guest
+finished at the host's cursor with matching checkpoint bytes. Neither build
+needed a repair or displayed a backward tick. The worst p95 local lag
+changed from 25 to 26 polls. The largest deficit behind the host's
+committed tick changed from 21 to 24 ticks.
+
+| Four pilots, 500 ms each way | Before | After | Median paired decrease (95% interval) |
+| --- | ---: | ---: | ---: |
+| Relay p95 input lag in polls | 4 | 4 | 0% (0–22.5%) |
+| Relay mean guest CPU | 1.550 ms | 1.510 ms | 3.5% (0.6–7.0%) |
+| Relay guest elapsed p99 | 2.44 ms | 2.76 ms | −5.0% (−26.0 to 0.8%) |
+| Jitter and direct hints p95 input lag in polls | 6 | 6 | 0% (−22.5 to 16.2%) |
+| Jitter and direct hints mean guest CPU | 1.677 ms | 1.663 ms | 1.1% (−1.6 to 4.3%) |
+| Jitter and direct hints guest elapsed p99 | 2.59 ms | 3.91 ms | −4.0% (−62.1 to 3.3%) |
+
+The largest measured position error in those relay flights fell from
+2.687 to 2.379 m. On the direct routes it rose from 0.445 to 0.457 m.
+Across all routes the builds compared 1,208,689 and 1,191,416 forecasts.
+Their time budgets exposed different ticks. Concurrent work on this Mac
+varied, and the p99 intervals admit substantial regressions. These
+results verify convergence under load. They establish no timing gain.
+
 ## Four remote pilots
 
 ```sh
