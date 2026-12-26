@@ -301,21 +301,38 @@ mod tests {
         assert!(energy > 0.1 && energy < gear::TORQUE * 1.625 * start);
         assert!(f.gear.under_load());
         let run = |mut f: Flight, rate: u32| {
-            for i in 1..=rate / 5 {
-                let end = f64::from(i) / f64::from(rate);
+            let mut trials = 0;
+            for i in 1..=rate.div_ceil(5) {
+                let end = (f64::from(i) / f64::from(rate)).min(0.2);
                 f.step_to(end);
                 assert_eq!(f.time, end);
                 assert!(!f.encounters.limited);
+                trials += f.encounters.trials;
             }
             assert_eq!((f.debris.len(), f.collision_count), (1, 0));
-            (f.debris[0].vel - f.vel).dot(radial)
+            let speed = (f.debris[0].vel - f.vel).dot(radial);
+            eprintln!("{rate} Hz, {speed:.7} m/s, {trials} trials");
+            speed
         };
-        let speed = run(initial.clone(), 60);
-        let fine = run(initial, 3840);
-        assert!(
-            speed > 1. && (speed - fine).abs() < 0.01 * fine,
-            "{speed}, {fine}"
-        );
+        let fine = run(initial.clone(), 3840);
+        for rate in [24, 30, 50, 60, 90, 120, 144, 240, 360, 480, 960, 1920] {
+            let speed = run(initial.clone(), rate);
+            assert!(
+                speed > 1. && (speed - fine).abs() < 0.01 * fine,
+                "{rate} Hz gave {speed} m/s, reference {fine} m/s"
+            );
+        }
+    }
+
+    #[test]
+    fn t05_free_stroke_near_another_frame_keeps_the_material_step() {
+        let (mut f, radial) = pushing(false);
+        f.debris[0].pos = f.debris[0].pos + radial * 0.05;
+        f.step_to(CONTROL_DT);
+        assert!(f.gear.moving() && !f.gear.under_load());
+        assert_eq!(f.time, CONTROL_DT);
+        assert!(!f.encounters.limited);
+        assert!((1..=16).contains(&f.encounters.trials));
     }
 
     #[test]

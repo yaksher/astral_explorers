@@ -3708,6 +3708,7 @@ impl Workspace {
                     CONTROL_DT
                 };
                 let mut track_material = false;
+                let mut driven_flex = false;
                 participants.clear();
                 for &id in self.pairs.iter().flatten() {
                     if !participants.insert(id) {
@@ -3720,20 +3721,24 @@ impl Workspace {
                             until = until.min(change);
                         }
                     }
-                    track_material |= !view.rest
-                        && (view.gear.under_load()
-                            || view.gear.moving()
-                            || view.field.mode().active() && view.coast.is_some());
+                    if !view.rest {
+                        let driving = view.gear.requested();
+                        let vibrating = view.field.mode().active();
+                        track_material |= driving || vibrating && view.coast.is_some();
+                        driven_flex |= driving && vibrating;
+                    }
                     let rate = view.spin.len();
                     if rate * max_turn > 0.12 {
                         max_turn = 0.12 / rate;
                     }
                 }
                 if track_material {
-                    // A foot and its frame must use the same clock even
-                    // when the first touch falls partway through a tick.
+                    // Flex can unload the foot and let the drive recover
+                    // between impulses. Resolve that cycle at half steps,
+                    // still aligned to the frame clock after a partial hit.
                     const STEP: f64 = crate::craft::structure::RESPONSE_STEP;
-                    let next = ((start / STEP + 1e-7).floor() + 1.) * STEP;
+                    let step = if driven_flex { 0.5 * STEP } else { STEP };
+                    let next = ((start / step + 1e-7).floor() + 1.) * step;
                     if next > start && next + 1e-9 < until {
                         until = next;
                     }
