@@ -340,6 +340,30 @@ pub(super) enum Screen {
     Limit(f64),
 }
 
+impl Flight {
+    // Given a clear vacuum arc, this ship cannot shorten an ordinary
+    // control tick. Still run its full step for power, crew, navigation
+    // and any change in command authority as the batteries run down.
+    pub(super) fn quiet_in_vacuum(&self) -> bool {
+        self.status == Status::Flying
+            && !self.sas()
+            && !self.rcs()
+            && self.throttle == 0.
+            && self.controls_idle()
+            && self.attitude.momentum == Vec3::ZERO
+            && !self.gear.requested()
+            && !self.driving()
+            && !self.ground.on_pad()
+            && self.ground.stationary().is_none()
+            && !self.ground.transmitting
+            && !self.ground.crush.forming()
+            && !self.thermal.active()
+            && !self.structure.vibrating()
+            && self.stress.elastic_energy == 0.
+            && self.stress.damage < 1.
+    }
+}
+
 impl Index {
     /// A cached frontier selects the first local step. Rebuilding it
     /// from a later epoch can change the rounding of a subsequent hit.
@@ -367,10 +391,20 @@ impl Index {
         stats: &mut EncounterStats,
     ) -> bool {
         debug_assert!(f.time >= self.from && target <= self.through);
-        // A second active controller can hit a cutoff or stage change.
-        // Advance all ships on the synchronized trial path in that case.
+        // The index excludes ground, atmosphere and third-body contact.
+        // If only the pilot can interrupt, its actual endpoint is already
+        // the common clock. No full-fleet rollback copy is needed.
         if !f.companions.is_empty() {
-            return false;
+            if warp.is_some()
+                || target - f.time > CONTROL_DT + 1e-9
+                || !f.debris.is_empty()
+                || !f.companions.iter().all(Flight::quiet_in_vacuum)
+            {
+                return false;
+            }
+            f.advance_vehicle(target, None);
+            assert!(f.advance_pieces(None, false).is_none());
+            return true;
         }
         debug_assert_eq!(f.debris.len() + 1, self.certified.len());
         if f.debris.iter().any(Debris::can_split) {

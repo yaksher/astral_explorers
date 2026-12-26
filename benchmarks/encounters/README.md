@@ -1436,3 +1436,32 @@ Without the distant ships the same percentile fell from 152.30 to
 21.88 ms, with a median change of −85.35%. Other builds and sweeps
 ran concurrently. This is a short diagnostic across different physical
 outcomes. Neither result meets the sustained 7 ms p99 target.
+
+### Clear orbits with live controls
+
+A current [coast certificate](../../src/intercept.rs) protects one
+normal control tick against ground, air and intercraft contact. When
+there are no fragments and every guest is idle, cool, unloaded and
+at rest in its own axes, only the pilot can interrupt that tick.
+Advance it first, then run each ship’s normal systems to the accepted
+time in place. Time warp, longer intervals, active guidance, steering,
+hot parts and structural motion keep the rollback path.
+
+Run `cargo test --frozen --lib t02_clear_fleet`. Two probes and a tank
+coast with the pilot through four successive clearances. Each ship’s
+serialized state matches a synchronized trial on every tick, including
+probe charge. A warm part or a new steering input disables the shortcut
+even under an unchanged path certificate. The wheel command adds
+angular momentum at the shared endpoint.
+
+For the [12-pair pilot](clear-orbits.csv.gz), use the
+[paired procedure](#comparing-two-fleet-builds) with `--pairs 12` on an M3
+Max with Rust 1.95.0. Start from `eeaabfe9` with the pressure change
+`6d909b3b` applied. Add the clear-orbit change only to the second build.
+All 23,040 frames matched the model 327 reference. In Transfer the median
+within-pair change in thread CPU p95 was −49.57% with 11 live ships and
+−39.62% with 1,011. At the larger population the pooled median fell from
+2.350 to 1.431 ms. Concurrent builds affected the longer tails. This
+pilot does not qualify atmospheric flight, contact or the display loop.
+Read it with
+`python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/clear-orbits.csv.gz`.

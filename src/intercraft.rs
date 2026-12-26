@@ -3751,6 +3751,60 @@ mod tests {
     use super::*;
 
     #[test]
+    fn t02_clear_fleet_keeps_vehicle_updates_and_rechecks_controls() {
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let probe = Craft::decode("KSP7 0 PaWa").unwrap();
+        let mut f = Flight::formation(&tank, Site::Orbit).unwrap();
+        for craft in [&tank, &probe, &probe] {
+            let id = f.add_ship(craft, Site::Orbit).unwrap();
+            f.ship_mut(id).unwrap().set_sas(false);
+        }
+        let mut w = Workspace::default();
+        let charge = f.companions[1].electricity().charge;
+        for tick in 1..=4 {
+            let t = tick as f64 * CONTROL_DT;
+            let mut budget = usize::MAX;
+            assert!(matches!(
+                w.index.screen(&f, t, &mut w.stats, &mut budget),
+                intercept::Screen::ClearTo(end) if end == t
+            ));
+            let expected = w.trial(&f, t, None);
+            assert!(w.index.advance_clear(&mut f, t, None, &mut w.stats));
+            // Companions are serialized individually in a flight save.
+            for (ship, ordinary) in f.ships().zip(expected.ships()) {
+                assert_eq!(ship.time, t);
+                assert!(bincode::serialize(ship).unwrap() == bincode::serialize(ordinary).unwrap());
+            }
+        }
+        assert!(f.companions[1].electricity().charge < charge);
+        assert!(w.stats.cache_hits > 0);
+
+        let t = f.time + CONTROL_DT;
+        let mut budget = usize::MAX;
+        assert!(matches!(
+            w.index.screen(&f, t, &mut w.stats, &mut budget),
+            intercept::Screen::ClearTo(end) if end == t
+        ));
+        assert!(!w.index.advance_clear(&mut f, t, Some(1), &mut w.stats));
+        let mut hot = f.clone();
+        hot.companions[0].thermal.illuminate(0, 1.);
+        assert!(!w.index.advance_clear(&mut hot, t, None, &mut w.stats));
+
+        // Steering can change without invalidating the enclosing sphere.
+        // The cached clearance alone cannot authorize an in-place step.
+        f.companions[2].steer(1., 0., 0.);
+        assert!(matches!(
+            w.index.screen(&f, t, &mut w.stats, &mut budget),
+            intercept::Screen::ClearTo(end) if end == t
+        ));
+        assert!(!w.index.advance_clear(&mut f, t, None, &mut w.stats));
+        assert!(f.ships().all(|s| s.time < t));
+        f.step_to(t);
+        assert!(f.ships().all(|s| s.time == t));
+        assert_ne!(f.companions[2].angular_momentum(), Vec3::ZERO);
+    }
+
+    #[test]
     fn persistent_stack_wakes_when_its_base_is_culled_after_pilot_change() {
         let tank = Craft::decode("KSP7 0 Ba").unwrap();
         let mut f = Flight::formation(&tank, Site::Orbit).unwrap();
