@@ -10,6 +10,36 @@ frames. The test checkpoint has its own little-endian version, HEAT0001.
 A frame here is thermal state. There is no renderer, conduction graph,
 flight clock or multiplayer session in this test.
 
+## Decision
+
+Keep checkpoint restart in the game. Leave live physics replacement in
+this experiment. With [distinct binaries](distinct.csv.gz), the typical
+host cleared the [20% p95 target](../../../design/validation.md#t09--replay-transactions-and-live-changes).
+Across all 600 edits the gain was 20.27%, with a 95% interval from 16.37%
+to 26.19%. The pooled result leaves that target uncertain. A full flight
+would also need a safe handover while the simulation advances.
+
+These are wall times on an M3 Max, macOS 27.2.1, Rust 1.95.0, opt-level 1,
+panic abort. Times per host are medians of the host percentiles. Paired
+changes are medians of the percentage differences, so they can differ
+from the ratio of the two time columns. Negative values mean less time.
+
+| Measurement | Clean restart (ms) | Replacement (ms) | Change [95% interval] |
+|---|---:|---:|---:|
+| Build and signature check, p95 per host | 193.87 | 122.43 | −36.16% [−37.09, −35.06] |
+| Edit to correct frame, p50 per host | 279.22 | 206.07 | −26.01% [−26.27, −25.70] |
+| Edit to correct frame, p95 per host | 296.48 | 220.10 | −25.76% [−26.69, −24.75] |
+| Edit to correct frame, p95 pooled | 353.10 | 281.51 | −20.27% [−26.19, −16.37] |
+| Edit to correct frame, p95 per host with [repeated IDs](repeated.csv.gz) | 259.79 | 234.08 | −4.53% [−5.69, −2.01] |
+
+Publication took 0.121 ms at p99 and 0.246 ms at worst over the 600 edits.
+The separate 100-edit run matched 2,100 frames with 107 threshold crossings
+on the accepted steps. Resident memory grew from 2.23 MiB to 3.09 MiB by
+edit 31 and stayed there through edit 100. The loader observed every
+valid retired image disappear from dyld. During fault testing, one library
+with a thread-local destructor stayed mapped after a successful close.
+The disposable probe stopped it before publication.
+
 ## Run
 
 Use Rust 1.95.0 with Clippy, rustfmt and the macOS SDK. Run from the
@@ -30,6 +60,44 @@ generation. Multiples of 1,250 repeat the same coefficient sequence
 with distinct generation IDs. The directory keeps every generated source
 and binary so that a rejected build can be inspected. The test programs
 are outside the Cargo targets. Release builds link the heat calculation directly.
+
+## Paired measurement
+
+The [collector](collect.py) uses 30 independent processes, each with 20
+edits in balanced random order. Both methods evaluate 12,600 frames. A
+separate host does 100 successive edits for the residency check. Each host
+gets a distinct starting generation on the same coefficient cycle. The
+collector checks the contents of all 1,400 binaries after timing and rejects
+any duplicate. The `--repeat` diagnostic deliberately reuses IDs across
+hosts. On this Mac, the same restart source built in two different directories
+produced byte-identical programs. The library files differed because the
+linker embedded their absolute install names. That asymmetry could affect
+first-use costs. Keep the repeated series separate from the decision.
+
+The [report](report.py) computes nearest-rank times per host and the median
+of the paired percentage changes. A second estimate pools all 600 edits per
+method before taking p95. This gives every slow edit its full weight even
+when several occur within a single busy process. Both 95% intervals use
+10,000 resamples of whole paired hosts. The 100-edit memory run is excluded
+from both estimates. Publication times include unloading and the dyld check.
+
+To analyse the recordings or collect new ones, run from the checkout root.
+The two capture commands compile 2,800 timed programs and libraries in total.
+Each process uses a private temporary directory.
+
+```sh
+set -eu
+src=benchmarks/restart/thermal
+python3 -B "$src/test_report.py"
+python3 -B "$src/report.py" "$src/distinct.csv.gz"
+python3 -B "$src/report.py" "$src/repeated.csv.gz"
+work="$(mktemp -d)"
+sh "$src/check.sh" "$work/tool"
+python3 -B "$src/collect.py" "$work/tool/compare" "$work/distinct.csv.gz"
+python3 -B "$src/collect.py" "$work/tool/compare" "$work/repeated.csv.gz" --repeat
+python3 -B "$src/report.py" "$work/distinct.csv.gz"
+python3 -B "$src/report.py" "$work/repeated.csv.gz"
+```
 
 ## What a pair measures
 
