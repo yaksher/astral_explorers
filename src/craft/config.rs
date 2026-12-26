@@ -158,7 +158,7 @@ impl Craft {
             Side(b, i) => &mut self.rings[b].stack[i].config,
         };
         let old = std::mem::replace(dst, config);
-        if config.wing.is_some() || config.tank != old.tank {
+        if config.wing.is_some() || config.tank != old.tank || config.engine != old.engine {
             let validate = || {
                 self.validate_attachments()?;
                 if !self.welds.is_empty() {

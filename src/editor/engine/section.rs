@@ -1,5 +1,5 @@
 //! Side section at a fixed scale for each fitting, so the handles stay
-//! under the pointer as the exit grows and the chamber moves.
+//! under the pointer as the exit grows or moves away from the throat.
 use super::*;
 
 struct Section {
@@ -13,15 +13,22 @@ struct Section {
 
 impl Section {
     fn new(r: Rect, part: Part, design: EngineDesign) -> Self {
-        let max_radius = design.exit_radius(part) as f32 * 100. / design.exit as f32;
-        let height = design.length(part) as f32 * 100. / design.length as f32;
+        let largest = EngineDesign {
+            length: *EngineDesign::LENGTH.end(),
+            exit: *EngineDesign::EXIT.end(),
+            ..design
+        };
+        let max_radius = largest.exit_radius(part) as f32;
+        let chamber = EngineDesign::chamber_length(part) as f32;
+        let height = chamber + largest.length(part) as f32;
         let scale = ((r.w - 42.) / (2. * max_radius)).min((r.h - 90.) / height);
-        let bottom = r.cy() + scale * height * 0.5 - 4.;
+        let top = r.cy() - scale * height * 0.5 - 4.;
+        let neck = top + scale * chamber;
         Self {
             x: r.cx(),
-            top: bottom - scale * height,
-            neck: bottom - scale * design.length(part) as f32,
-            bottom,
+            top,
+            neck,
+            bottom: neck + scale * design.length(part) as f32,
             scale,
             radius: max_radius * scale,
         }
@@ -79,6 +86,18 @@ impl Designer {
             let py = r.cy() + 20. * i as f32;
             g.line((r.x + 2., py), (r.right() - 2., py), 0.8, GRID);
         }
+        // Mark the original exit plane while the bell moves at fixed scale.
+        let stock = neck
+            + (part.spec().height
+                - part.spec().nozzles().shoulder
+                - EngineDesign::chamber_length(part) as f32)
+                * scale;
+        if stock - bottom > 30. || bottom - stock > 8. {
+            for i in 0..30 {
+                let left = r.x + 6. + i as f32 * 10.;
+                g.line((left, stock), (left + 5., stock), 1., STEEL);
+            }
+        }
         let chamber = d.chamber_radius(part) as f32 * scale;
         let throat = d.radius_at(part, 0.) as f32 * scale;
         let flare = top + (neck - top) * 0.7;
@@ -129,7 +148,14 @@ impl Designer {
             }
         }
         g.center(x, top - 27., 12., AMBER, BOLD, "CHAMBER");
-        g.center(x, bottom + 14., 12., BLUE, BOLD, "EXIT");
+        g.center(
+            x,
+            bottom + 12.,
+            12.,
+            BLUE,
+            BOLD,
+            format_args!("EXIT    /    {:.0} mm overall", d.height(part) * 1000.),
+        );
         let y = r.bottom() + 13.;
         g.center(
             x,
@@ -168,6 +194,24 @@ impl Designer {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn custom_engine_shortening_moves_only_the_exit_handles() {
+    let r = rect(0., 0., 308., 337.);
+    for part in [Part::LMDE, Part::Merlin, Part::FiveF1, Part::TwinRL10] {
+        let long = EngineDesign {
+            length: 85,
+            ..EngineDesign::for_part(part).unwrap()
+        };
+        let short = EngineDesign { length: 35, ..long };
+        let a = Section::new(r, part, long);
+        let b = Section::new(r, part, short);
+        assert_eq!((a.top, a.scale), (b.top, b.scale));
+        assert_eq!(a.point(long, Throat, 1), b.point(short, Throat, 1));
+        let travel = (long.length(part) - short.length(part)) as f32 * a.scale;
+        assert!((a.bottom - b.bottom - travel).abs() < 0.001);
     }
 }
 

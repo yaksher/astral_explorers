@@ -1,5 +1,5 @@
 //! Shared dimensions for the editor, spun mesh, contact rim and thrust.
-use super::{Part, Profile};
+use super::Part;
 use crate::flight::G0;
 use std::{f64::consts::PI, ops::RangeInclusive};
 
@@ -46,7 +46,7 @@ impl Propellant {
 }
 
 /// Radii are percentages of the available rim radius, length is a
-/// percentage of the axial space below the thrust frame.
+/// percentage of the stock span below the thrust frame. Only the exit moves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct EngineDesign {
     pub propellant: Propellant,
@@ -74,38 +74,58 @@ impl EngineDesign {
             && spec.model.is_empty()
     }
 
+    // Fraction of the installed length below the bearing occupied by the
+    // divergent section. Vacuum extensions leave less room for the powerhead.
+    fn stock_length_percent(part: Part) -> u8 {
+        match part {
+            Part::F1 | Part::J2 | Part::J2Engine => 82,
+            Part::FiveF1 => 80,
+            Part::Rutherford | Part::NineRutherford => 57,
+            Part::Merlin | Part::NineMerlin => 60,
+            Part::MerlinVac | Part::RutherfordVac => 79,
+            Part::RS25 => 72,
+            Part::RL10 | Part::TwinRL10 => 74,
+            Part::LMDE | Part::AJ10 => 85,
+            Part::LMAPS => 68,
+            _ => 78,
+        }
+    }
+
     pub fn for_part(part: Part) -> Option<Self> {
         let spec = part.spec();
-        let cluster = matches!(spec.profile, Profile::Engine { cluster: true });
         if !Self::supports(part) {
             return None;
         }
         // Starting dimensions on the installed Saturn mounts.
         // All performance and mass estimates still come from the solver.
-        let (propellant, pressure_bar, throat, exit, length) = match part {
-            Part::F1 => (Propellant::Kerosene, 68, 26, 100, 82),
-            Part::FiveF1 => (Propellant::Kerosene, 70, 28, 100, 80),
-            Part::FiveJ2 => (Propellant::Hydrogen, 56, 13, 70, 78),
-            Part::J2 => (Propellant::Hydrogen, 56, 13, 70, 82),
-            Part::J2Engine => (Propellant::Hydrogen, 56, 18, 99, 82),
-            Part::RS25 => (Propellant::Hydrogen, 207, 0, 78, 78),
-            Part::RL10 | Part::TwinRL10 => (Propellant::Hydrogen, 60, 0, 78, 78),
-            Part::Merlin | Part::MerlinVac => (Propellant::Kerosene, 108, 0, 78, 78),
-            Part::NineMerlin => (Propellant::Kerosene, 108, 0, 60, 78),
-            _ if cluster => (Propellant::Kerosene, 100, 0, 60, 78),
-            _ => (Propellant::Kerosene, 60, 0, 78, 78),
+        let (propellant, pressure_bar, throat, exit) = match part {
+            Part::F1 => (Propellant::Kerosene, 68, 26, 100),
+            Part::FiveF1 => (Propellant::Kerosene, 70, 28, 100),
+            Part::FiveJ2 | Part::J2 => (Propellant::Hydrogen, 56, 13, 70),
+            Part::J2Engine => (Propellant::Hydrogen, 56, 18, 99),
+            Part::RS25 => (Propellant::Hydrogen, 207, 0, 0),
+            Part::RL10 | Part::TwinRL10 => (Propellant::Hydrogen, 60, 0, 0),
+            Part::Merlin | Part::NineMerlin | Part::MerlinVac => (Propellant::Kerosene, 108, 0, 0),
+            Part::Main => (Propellant::Kerosene, 100, 0, 0),
+            // Approximate the pressure-fed engines within the available
+            // pressure range. The bench only offers oxygen-fed mixtures.
+            Part::LMDE | Part::LMDPS | Part::LMAPS | Part::AJ10 => (Propellant::Kerosene, 30, 0, 0),
+            _ => (Propellant::Kerosene, 60, 0, 0),
         };
         let mut design = Self {
             propellant,
             pressure_bar,
             throat,
             exit,
-            length,
+            length: Self::stock_length_percent(part),
             contour: 75,
         };
         if throat > 0 {
             return Some(design);
         }
+        let diameter = f64::from(spec.nozzles().diameter);
+        design.exit = ((50. * diameter / design.max_radius(part)).round() as u8)
+            .clamp(*Self::EXIT.start(), *Self::EXIT.end());
         // Start near the installed vacuum thrust with a typical
         // thrust coefficient of 1.8.
         let area = spec.thrust / (1.8 * design.pressure_pa() * design.bells(part) as f64);
@@ -138,23 +158,38 @@ impl EngineDesign {
         f64::from((0.96 * n.clearance(spec.width)).min(n.diameter * 0.72))
     }
 
-    /// The chamber sits inside the bell footprint at the thrust frame.
+    /// Fixed contraction ratio, independent of the divergent section.
     pub fn chamber_radius(self, part: Part) -> f64 {
-        (1.8 * self.radius_at(part, 0.)).min(self.exit_radius(part))
+        1.8 * self.radius_at(part, 0.)
     }
 
     pub fn exit_radius(self, part: Part) -> f64 {
         self.max_radius(part) * f64::from(self.exit) / 100.
     }
 
+    fn span(part: Part) -> f64 {
+        let spec = part.spec();
+        f64::from(spec.height) - f64::from(spec.nozzles().shoulder)
+    }
+
+    /// Distance from the gimbal bearing to the throat, in metres.
+    pub fn chamber_length(part: Part) -> f64 {
+        Self::span(part) * f64::from(100 - Self::stock_length_percent(part)) / 100.
+    }
+
     pub fn length(self, part: Part) -> f64 {
-        let shoulder = part.spec().nozzles().shoulder;
-        f64::from(part.spec().height - shoulder) * f64::from(self.length) / 100.
+        Self::span(part) * f64::from(self.length) / 100.
+    }
+
+    /// Depth of the exit plane from the top stack socket.
+    pub fn height(self, part: Part) -> f32 {
+        (f64::from(part.spec().nozzles().shoulder) + Self::chamber_length(part) + self.length(part))
+            as f32
     }
 
     pub fn radius_at(self, part: Part, t: f64) -> f64 {
         let r = self.max_radius(part) / 100.;
-        let u = t + self.curvature() * t * (1. - t);
+        let u = flare(t, self.curvature());
         r * (f64::from(self.throat) + u * (f64::from(self.exit) - f64::from(self.throat)))
     }
 
@@ -253,16 +288,29 @@ struct Nozzle {
     bells: f64,
 }
 
+fn flare(t: f64, curvature: f64) -> f64 {
+    t + curvature * t * (1. - t)
+}
+
 impl Nozzle {
+    // Integrate the spun skin 2π r ds along the same contour as the
+    // displayed bell. Four-point Gauss-Legendre quadrature on [0, 1].
+    fn surface_area(self) -> f64 {
+        let dr = self.exit - self.throat;
+        let integrand = |t: f64| {
+            let r = self.throat + dr * flare(t, self.curvature);
+            let slope = dr * (1. + self.curvature * (1. - 2. * t));
+            r * (self.length * self.length + slope * slope).sqrt()
+        };
+        let pair = |t| integrand(t) + integrand(1. - t);
+        PI * (0.347854845137454 * pair(0.069431844202974)
+            + 0.652145154862546 * pair(0.330009478207572))
+    }
+
     fn dry_mass(self) -> f64 {
-        // Two frusta meet at the midpoint of the same quadratic as the mesh.
-        let mid = self.throat + (self.exit - self.throat) * (0.5 + 0.25 * self.curvature);
-        let skin =
-            |a: f64, b: f64| PI * (a + b) * ((b - a).powi(2) + (0.5 * self.length).powi(2)).sqrt();
-        let area = skin(self.throat, mid) + skin(mid, self.exit);
         // Empirical allowances for cooling jacket, chamber, pumps and
         // fittings. Calibration and limitations in design/engine-model.md.
-        let jacket = area * (6. + 10. * self.exit);
+        let jacket = self.surface_area() * (6. + 10. * self.exit);
         let load_kn = self.pressure * PI * self.throat.powi(2) * 0.001;
         let feed = match self.propellant {
             Propellant::Kerosene => 1.,
@@ -294,14 +342,18 @@ impl Nozzle {
         let throat = PI * self.throat * self.throat * self.bells;
         let flow = throat * pc * (gamma / (gas * temp)).sqrt() * (2. / (gamma + 1.)).powf(power);
         let exit = (1. + 0.5 * (gamma - 1.) * mach * mach).powf(-gamma / (gamma - 1.));
-        // Cone divergence factor, using a blend of mean and lip slope
-        // for curved bells. A small fixed velocity loss covers friction.
-        let slope = (self.exit - self.throat) / self.length;
-        let angle = (slope * (1. - 0.8 * self.curvature)).atan();
-        let efficiency = 0.965 * 0.5 * (1. + angle.cos());
-        // mdot * Ve = gamma * Pe * Me^2 * Ae. Add pressure thrust once.
+        // Approximate the jet as a cone tangent to the last attached
+        // station. For u = t + c t(1-t), (du/dt)^2 = (1+c)^2 - 4cu.
+        // A separated jet never receives the final turn at the lip.
         let force = |m: f64, ratio: f64, ambient: f64, expansion: f64| {
-            pc * throat * expansion * (ratio * (1. + efficiency * gamma * m * m) - ambient)
+            let dr = self.exit - self.throat;
+            let u = ((self.throat * expansion.sqrt() - self.throat) / dr).clamp(0., 1.);
+            let slope_sq = (dr / self.length).powi(2)
+                * ((1. + self.curvature).powi(2) - 4. * self.curvature * u);
+            let divergence = 0.5 * (1. + (1. + slope_sq).sqrt().recip());
+            // mdot * Ve = gamma * Pe * Me^2 * Ae. The velocity allowance
+            // and divergence affect momentum only, never pressure thrust.
+            pc * throat * expansion * (ratio * (1. + 0.965 * divergence * gamma * m * m) - ambient)
         };
         let vacuum = force(mach, exit, 0., expansion);
         let start = exit / 0.4;
@@ -310,10 +362,10 @@ impl Nozzle {
             // local pressure falls below 40% of ambient. Fade the unchoked
             // regime to zero as ambient approaches chamber pressure.
             let p = start + (1. - start) * (i as f64 / (POINTS - 1) as f64).powi(2);
-            let a = p.min(0.5);
+            let a = p.min(0.5_f64.max(start));
             let q = 0.4 * a;
             let m = (2. * (q.powf((1. - gamma) / gamma) - 1.) / (gamma - 1.)).sqrt();
-            force(m, q, a, area(m)) * (2. * (1. - p)).clamp(0., 1.)
+            force(m, q, a, area(m)) * (1. - p) / (1. - a)
         });
         EngineCurve {
             flow,
@@ -333,6 +385,80 @@ mod reference;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_engine_length_sets_installed_height_and_shroud() {
+        use crate::craft::Craft;
+        for &part in crate::craft::parts()
+            .iter()
+            .filter(|&&p| EngineDesign::supports(p))
+        {
+            let nominal = EngineDesign::for_part(part).unwrap();
+            assert_eq!(nominal.height(part), part.spec().height);
+            let mut craft = Craft::empty();
+            craft.insert(part, 0).unwrap();
+            craft.insert(Part::Split, 1).unwrap();
+            for length in [35, 85] {
+                let d = EngineDesign { length, ..nominal };
+                let mut config = craft.config(0).unwrap();
+                config.engine = Some(d);
+                craft.set_config(0, config).unwrap();
+                let report = craft.check();
+                let [motor, ring] = report.instances() else {
+                    panic!("expected a shrouded engine")
+                };
+                assert!(!motor.exposed);
+                assert_eq!(motor.height(), ring.depth);
+                assert_eq!(motor.height(), motor.hardware().height);
+                let throat = f64::from(motor.height()) - d.length(part);
+                let fixed =
+                    f64::from(part.spec().nozzles().shoulder) + EngineDesign::chamber_length(part);
+                assert!((throat - fixed).abs() < 1e-6);
+                assert_eq!(d.curve(part).flow, nominal.curve(part).flow);
+                assert_eq!(d.curve(part).exit_atm, nominal.curve(part).exit_atm);
+                assert_eq!(Craft::decode(&craft.encode()).unwrap(), craft);
+            }
+        }
+    }
+
+    #[test]
+    fn custom_engine_area_and_separated_flow_follow_the_wall() {
+        let mut n = EngineDesign::for_part(Part::MerlinVac)
+            .unwrap()
+            .nozzle(Part::MerlinVac);
+        n.curvature = 0.;
+        let expected = PI * (n.exit + n.throat) * n.length.hypot(n.exit - n.throat);
+        assert!((n.surface_area() - expected).abs() < 1e-10);
+        n.curvature = 0.9;
+        let r = |t| n.throat + (n.exit - n.throat) * flare(t, n.curvature);
+        let steps = 4096;
+        let area: f64 = (0..steps)
+            .map(|i| {
+                let a = r(i as f64 / steps as f64);
+                let b = r((i + 1) as f64 / steps as f64);
+                PI * (a + b) * (n.length / steps as f64).hypot(b - a)
+            })
+            .sum();
+        assert!((n.surface_area() / area - 1.).abs() < 1e-5);
+        let curve = n.curve();
+        let knee = curve.exit_atm / 0.4;
+        let at_knee = curve.at_pressure(knee).thrust;
+        assert!((curve.at_pressure(knee + 1e-9).thrust / at_knee - 1.).abs() < 1e-7);
+        // At the same separation radius, a truncated copy of this
+        // parabola has the same tangent and therefore the same thrust.
+        let t = 0.5;
+        let truncated = Nozzle {
+            exit: r(t),
+            length: n.length * t,
+            curvature: n.curvature * t * t / flare(t, n.curvature),
+            ..n
+        }
+        .curve();
+        let atm = truncated.exit_atm / 0.4;
+        assert!(
+            (curve.at_pressure(atm).thrust / truncated.at_pressure(atm).thrust - 1.).abs() < 0.01
+        );
+    }
 
     #[test]
     fn custom_engine_extremes_and_propellant_tradeoffs() {
@@ -375,7 +501,9 @@ mod tests {
                     (0.6..1.5).contains(&(vacuum.thrust / part.spec().thrust)),
                     "{part:?} {d:?} {vacuum:?}"
                 );
-                for (throat, exit, length, contour) in [(5, 100, 35, 0), (32, 40, 85, 100)] {
+                for (throat, exit, length, contour) in
+                    [(5, 100, 35, 0), (5, 100, 35, 100), (32, 40, 85, 100)]
+                {
                     let design = EngineDesign {
                         throat,
                         exit,

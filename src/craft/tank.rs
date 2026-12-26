@@ -189,6 +189,11 @@ impl Hardware {
         let mut hardware = Self::new(part, tank);
         if let Some(design) = engine {
             hardware.dry = design.dry_mass(part);
+            let shoulder = hardware.nozzles().shoulder;
+            let height = design.height(part);
+            // The bearing is rigid. Only the hardware below it can fold.
+            hardware.crush_depth *= (height - shoulder) / (hardware.height - shoulder);
+            hardware.height = height;
         }
         hardware
     }

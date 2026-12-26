@@ -149,9 +149,21 @@ struct Frame {
     axis: Vec3,
     right: Vec3,
     kind: Part,
-    tank_shape: Option<crate::craft::TankShape>,
+    fit: Fit,
     reach: f64,
     id: usize,
+}
+
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+enum Fit {
+    Stock,
+    Tank(crate::craft::TankShape),
+    // Avoid integrating a custom bell's mass in every contact iteration.
+    Engine {
+        height: f32,
+        crush_depth: f32,
+        dry: f64,
+    },
 }
 
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
@@ -159,7 +171,21 @@ struct Leg(u8);
 
 impl Frame {
     fn hardware(self) -> crate::craft::Hardware {
-        crate::craft::Hardware::new(self.kind, self.tank_shape)
+        if let Fit::Tank(shape) = self.fit {
+            return crate::craft::Hardware::new(self.kind, Some(shape));
+        }
+        let mut hardware = crate::craft::Hardware::new(self.kind, None);
+        if let Fit::Engine {
+            height,
+            crush_depth,
+            dry,
+        } = self.fit
+        {
+            hardware.height = height;
+            hardware.crush_depth = crush_depth;
+            hardware.dry = dry;
+        }
+        hardware
     }
 }
 
@@ -584,7 +610,15 @@ impl Hull {
                 nose,
                 host: None,
                 kind: v.part,
-                tank_shape: v.tank,
+                fit: if v.engine.is_some() {
+                    Fit::Engine {
+                        height: spec.height,
+                        crush_depth: spec.crush_depth,
+                        dry: spec.dry,
+                    }
+                } else {
+                    v.tank.map_or(Fit::Stock, Fit::Tank)
+                },
                 reach: v
                     .wing
                     .map_or_else(
@@ -2950,18 +2984,24 @@ mod tests {
             (Part::TwinRL10, 2),
             (Part::NineMerlin, 9),
         ] {
-            let design = crate::craft::EngineDesign::for_part(part).unwrap();
+            let mut design = crate::craft::EngineDesign::for_part(part).unwrap();
+            design.length = 35;
             let mut craft = Craft::empty();
             craft.insert(part, 0).unwrap();
             let mut config = craft.config(0).unwrap();
             config.engine = Some(design);
             craft.set_config(0, config).unwrap();
             let hull = Hull::new(craft.check().instances());
+            let fitted = hull.shape.frames[0].hardware();
+            assert_eq!(fitted.height, design.height(part));
+            assert_eq!(fitted.dry, design.dry_mass(part));
+            assert!(fitted.crush_depth < fitted.height - fitted.nozzles().shoulder);
             let rims = hull.shape.features.iter().filter(|f| f.moving_end);
             let bells = hull.solids().iter().filter(|s| s.end == End::Bell);
             assert_eq!(rims.clone().count(), count);
             assert_eq!(bells.clone().count(), count);
             for (rim, bell) in rims.zip(bells) {
+                assert!((rim.at.y + f64::from(fitted.height)).abs() < 1e-6);
                 assert!((rim.radius - design.exit_radius(part)).abs() < 1e-6);
                 let offset = if count >= 5 && rim.at.x == 0. && rim.at.z == 0. {
                     0.

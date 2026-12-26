@@ -78,6 +78,9 @@ impl Wing {
 
 impl Instance {
     pub fn height(self) -> f32 {
+        if let Some(engine) = self.engine {
+            return engine.height(self.part);
+        }
         self.wing.map_or_else(
             || {
                 self.tank

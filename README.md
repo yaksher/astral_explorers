@@ -416,7 +416,7 @@ total tank capacity in kilograms for all fuels.
 
 Each engine draws its own mixture. Throttling engines separately or releasing a stage can leave excess fuel or oxygen. That excess still weighs something, and the engine stops as soon as either resource runs out.
 
-Drag the blue points on the cross-section to change throat and exit diameters. The sliders also set chamber pressure, bell length and curvature. At zero curvature the bell is a straight cone. A larger throat passes more propellant. A wider exit expands the exhaust farther, which can improve vacuum performance but cost thrust in air. Compare the solid lines with the dashed stock curves.
+Drag the blue points on the cross-section to change throat and exit diameters. The sliders also set chamber pressure, bell length and curvature. The throat stays fixed when you shorten the bell. The exit moves up, shortening the engine and its shroud. The overall length includes the mount. At zero curvature the bell is a straight cone. A larger throat passes more propellant. A wider exit expands the exhaust farther, which can improve vacuum performance but cost thrust in air. Compare the solid lines with the dashed stock curves.
 
 - **Pressure** plots thrust in kN and specific impulse in seconds from vacuum to one atmosphere. Hover over either graph to read both values. **Vacuum** and **1 atm** select an endpoint.
 - **10 s burn** plots steady thrust and accumulated impulse in kN·s at the selected pressure. This test assumes full throttle and enough propellant for ten seconds. Both views show the whole engine, including every bell, before its thrust limiter.

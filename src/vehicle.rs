@@ -2411,7 +2411,7 @@ fn generate(
         let transform = engine.transform();
         let pivot = transform.point([
             0.,
-            1.05 * Spec::FIN_HEIGHT_SCALE as f32 - engine.part.spec().height,
+            1.05 * Spec::FIN_HEIGHT_SCALE as f32 - engine.height(),
             0.,
         ]);
         for station in 0..4 {
@@ -3388,7 +3388,7 @@ mod tests {
                 exposed: true,
                 ..template
             };
-            for axial in [0., part.crush_depth()] {
+            for axial in [0., motor.hardware().crush_depth] {
                 let folds = [PartCrush {
                     axial,
                     ..Default::default()
@@ -3400,7 +3400,7 @@ mod tests {
                         .iter()
                         .all(|v| v.normal.into_iter().all(f32::is_finite))
                 );
-                let rim = part.spec().height - axial;
+                let rim = motor.height() - axial;
                 let mut i = 0;
                 each_bell(0, motor, folds[0], |bell, center, exit_radius| {
                     let retained = &mesh.gimbals[i];
