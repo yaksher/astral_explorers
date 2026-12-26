@@ -27,6 +27,7 @@ IO_RANGE = (159892540, 272073816)  # Local ZIP record of DEM_White-Schenk/IoDEM.
 IO_HASH = "9a2710fdba202fd5389ad7aae8a96bfb282f3260a2a2b880554eb1b65557a7ba"
 TITAN = "https://data.astro.cornell.edu/titan_topo_corlies/titan_topo_corlies.zip"
 TITAN_HASH = "b398841e75c879240d4aaeabf3156478fcc2ef1342d449b36975644380ad2659"
+TITAN_MISSING = np.uint32(0xFF7FFFFC).view(np.float32)
 ENCELADUS = ("https://asc-astropedia.s3.us-west-2.amazonaws.com/Enceladus/Cassini/"
              "Enceladus_Cassini_DEM_global_200m_schenk2024.tif")
 ENCELADUS_HASH = "7c08c46238cde6528c9143f0c667d42cd3bc6ac60c572595a7e6cad2d6775f91"
@@ -154,19 +155,27 @@ def io_dem(path, width):
     return km * 1000, area
 
 
-def titan_dem(path, width):
+def titan_nodes(path, *, interpolated):
     with ZipFile(path) as source:
-        cube = source.read("topo_4PPD_interp.cub")
+        cube = source.read("topo_4PPD_interp.cub" if interpolated else "topo_4PPD.cub")
     # ISIS3 StartByte 65537, six 480x360 tiles, binary32 metres.
     tiles = np.frombuffer(cube, "<f4", count=1440 * 720, offset=65536)
     data = tiles.reshape(2, 3, 360, 480).transpose(0, 2, 1, 3).reshape(720, 1440)
     # UpperLeftCorner / PixelResolution = (-719.5, 359.5). Nodes run
     # from 179.75 W to 180 E, 89.75 N to 90 S. Complete the north pole.
     nodes = np.roll(data, 1, axis=1)
-    nodes = np.vstack([np.full(1440, nodes[0].mean()), nodes])
-    if not np.all(np.abs(nodes) < 3000):
-        raise ValueError("Expected complete Titan interpolated grid in metres")
-    return reduce_grid(nodes, 0, ISIS_NULL, width, nodes=True)
+    # The unfilled companion uses a different sentinel from Io. The north
+    # pole added to the full model has no independent measurement.
+    north = nodes[0].mean() if interpolated else TITAN_MISSING
+    nodes = np.vstack([np.full(1440, north), nodes])
+    valid = np.abs(nodes) < 3000
+    if not np.all(valid if interpolated else valid | (nodes == TITAN_MISSING)):
+        raise ValueError("Unexpected Titan elevation or missing value")
+    return nodes
+
+
+def titan_dem(path, width):
+    return reduce_grid(titan_nodes(path, interpolated=True), 0, TITAN_MISSING, width, nodes=True)
 
 
 def enceladus_dem(path, width):
@@ -313,14 +322,19 @@ def patch_projected(km, heights, coverage, x0, y0, dx, dy, radius, lat0, lon0, r
     heights.flat[cells], coverage.flat[cells] = region, support
 
 
-def iapetus_fill(stereo, known, background):
-    """Relax gaps toward the stereo constraints and a distant photo boundary."""
+def iapetus_patch(known):
     # Keep the real support mask untouched. Limit extrapolation to ten
     # cells, well clear of the poles and antimeridian in this survey.
     patch = known.copy()
     for _ in range(10):
         patch |= (np.roll(patch, 1, 0) | np.roll(patch, -1, 0)
                   | np.roll(patch, 1, 1) | np.roll(patch, -1, 1))
+    return patch
+
+
+def iapetus_fill(stereo, known, background):
+    """Relax gaps toward the stereo constraints and a distant photo boundary."""
+    patch = iapetus_patch(known)
     y, x = np.where(patch & ~known)
     if (np.any((y == 0) | (y == len(patch) - 1))
             or np.any((x == 0) | (x == patch.shape[1] - 1))):
@@ -373,6 +387,11 @@ def bake(world, cache, fetch):
     if world == "io":
         path = source_path(cache, IO_DB, IO_HASH, fetch, byte_range=IO_RANGE)
         return blend(*io_dem(path, spec.width), heights, area)
+    return regional_patches(world, heights, area, cache, fetch)
+
+
+def regional_patches(world, heights, area, cache, fetch):
+    """Apply local models in order, accumulating their blend coverage."""
     if world == "europa":
         for region, sha in EUROPA.items():
             url = f"{STEREO}{region}/{region}.tif"

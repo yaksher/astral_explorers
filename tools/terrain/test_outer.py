@@ -3,13 +3,14 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from zipfile import ZipFile
 
 import numpy as np
 from PIL import Image
 
 from atlas import HEADER
-from outer import (CRATER_CUBES, ISIS_NULL, PHOTOS, ROOT, iapetus_fill,
-                   patch_europa, patch_projected)
+from outer import (CRATER_CUBES, ISIS_NULL, PHOTOS, ROOT, TITAN_MISSING,
+                   iapetus_fill, patch_europa, patch_projected, titan_nodes)
 
 
 def read_atlas(world):
@@ -27,6 +28,29 @@ def read_atlas(world):
 
 
 class OuterTerrain(unittest.TestCase):
+    def test_titan_sparse_grid_registration_and_missing_pole(self):
+        # The upper left tile starts one post east and south of the corner.
+        # The final column holds the seam. Both grids use that convention.
+        tiles = np.full((2, 3, 360, 480), 17, dtype="<f4")
+        tiles[0, -1, 0, -1] = -501
+        tiles[1, 1, 0, 0] = -307
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "radar.zip"
+            with ZipFile(path, "w") as src:
+                src.writestr("topo_4PPD_interp.cub", bytes(65536) + tiles.tobytes())
+                tiles[0, 0, 0, 0] = TITAN_MISSING
+                src.writestr("topo_4PPD.cub", bytes(65536) + tiles.tobytes())
+            raw = titan_nodes(path, interpolated=False)
+            full = titan_nodes(path, interpolated=True)
+        for grid in [raw, full]:
+            self.assertEqual(grid.shape, (721, 1440))
+            self.assertEqual(grid[1, 0], -501)
+            self.assertEqual(grid[361, 481], -307)
+        self.assertTrue(np.all(raw[0] == TITAN_MISSING))
+        self.assertTrue(np.all(full[0] == full[1].mean()))
+        self.assertEqual(raw[1, 1], TITAN_MISSING)
+        self.assertEqual(full[1, 1], 17)
+
     def test_iapetus_fill_respects_observations_and_distant_terrain(self):
         rows, cols = np.indices((64, 128))
         mask = (abs(rows - 32) < 10) & (abs(cols - 64) < 10)

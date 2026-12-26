@@ -4,6 +4,8 @@ The game uses compact elevation pyramids built offline. These notes list product
 
 See [grid spacing and stored elevations](resolution.md) for all 21 worlds. Rebuild the table with `python3 -B tools/terrain/stats.py > content/terrain/resolution.md`.
 
+The [source breakdown](provenance.md) separates published elevations, local stereo, interpolation, single-image estimates and procedural gap filling by surface area.
+
 Run [the offline search](archives.md#search-the-collections-together) with Python 3. A bare query lists the playable worlds. Pass a name or number for data and source links, or coordinates for a lunar or Martian site.
 
 ```sh

@@ -29,6 +29,17 @@ def world_radii(source):
     return radii
 
 
+def area_percent(mask, width):
+    """Area-weighted percentage of a north-up, byte-valued global grid."""
+    rows = width // 2
+    # Equal longitude widths cancel. Each row spans a spherical latitude band.
+    return 100 * sum(
+        sum(mask[row * width:(row + 1) * width])
+        * (math.cos(math.pi * row / rows) - math.cos(math.pi * (row + 1) / rows))
+        for row in range(rows)
+    ) / (2 * width * 255)
+
+
 def atlas_stats(data):
     """Return width, height, stored height range in metres and packed support %."""
     if len(data) < HEADER.size:
@@ -51,12 +62,7 @@ def atlas_stats(data):
     coverage = 100.0
     if flags:
         mask = memoryview(data)[HEADER.size + 2 * count:]
-        # Equal longitude widths cancel. Each row spans a spherical latitude band.
-        coverage = 100 * sum(
-            sum(mask[row * width:(row + 1) * width])
-            * (math.cos(math.pi * row / rows) - math.cos(math.pi * (row + 1) / rows))
-            for row in range(rows)
-        ) / (2 * width * 255)
+        coverage = area_percent(mask, width)
     return width, rows, min(heights) * scale, max(heights) * scale, coverage
 
 
