@@ -68,6 +68,15 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing label"):
             list(catalog.cassini_rows(lambda name, url: '<a href="dione_eqradius_g.tif">'))
 
+    def test_primary_numeric_products(self):
+        rows = list(catalog.primary_rows())
+        self.assertEqual(len(rows), 19)
+        self.assertEqual(len({row[-1] for row in rows}), len(rows))
+        labels = [row[4] for row in rows if row[2] in {"radius", "shape"} or row[5] == "IMG"]
+        self.assertEqual(len(labels), 7)
+        for label in labels:
+            self.assertTrue(label.endswith((".CAT", ".lbl", ".xml")))
+
     def test_published_downloads(self):
         path = catalog.ROOT / "content/terrain/catalog.csv"
         with path.open(encoding="utf-8", newline="") as f:
@@ -75,13 +84,18 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(tuple(reader.fieldnames), catalog.FIELDS)
             rows = list(reader)
         self.assertEqual(len(rows), len({r["download"] for r in rows}))
+        published = {tuple(r[field] for field in catalog.FIELDS) for r in rows}
+        self.assertTrue(set(catalog.primary_rows()) <= published)
         self.assertEqual({r["product"] for r in rows},
                          {"shape", "derived shape", "radius", "elevation"})
         for row in rows:
             for url in (row["source"], row["download"]):
                 self.assertEqual(urlsplit(url).scheme, "https")
                 self.assertTrue(urlsplit(url).hostname)
-            ext = Path(row["download"]).suffix[1:].upper()
+            url = row["download"]
+            ext = Path(url).suffix[1:].upper()
+            if url.startswith(catalog.FIGSHARE):
+                ext = "ZIP" if url == catalog.FIGSHARE + "44494754" else "TIF"
             self.assertEqual("DSK" if ext == "BDS" else ext, row["format"])
             if row["product"] in ("radius", "elevation"):
                 self.assertNotRegex(row["download"].lower(), r"shade|slope|ortho|mosaic")
