@@ -7,6 +7,7 @@ mod controls;
 mod draw;
 mod editor;
 mod frame_stats;
+mod free_cam;
 mod graphics;
 mod landscape;
 mod main_menu;
@@ -119,6 +120,7 @@ impl Game {
 
     fn render_with_controls(&mut self, input: &Input, frame: &mut Frame, controls: Controls<'_>) {
         frame.effects.clear();
+        frame.capture_mouse = false;
         // A host changing sources must not carry a draft, gesture or held
         // steering demand into the next control path.
         let touch = matches!(controls, Controls::Touch(_));
@@ -132,9 +134,13 @@ impl Game {
         if input.focus_lost {
             self.audio.stop();
             match &mut self.screen {
-                Screen::Flight(mission) => mission.release_controls(),
+                Screen::Flight(mission) => {
+                    mission.release_controls();
+                    mission.free_cam.release_pointer();
+                }
+                Screen::Center => self.center.free_cam.release_pointer(),
                 Screen::Track(track) => track.release(),
-                Screen::Bay | Screen::Menu | Screen::Center => {}
+                Screen::Bay | Screen::Menu => {}
             }
             frame.active_labels = 0;
             return;
@@ -152,6 +158,8 @@ impl Game {
             right_down: false,
             right_pressed: false,
             scroll: 0.,
+            mouse_dx: 0.,
+            mouse_dy: 0.,
             keys: [0; 256],
             hits: [0; 256],
             text_edits: [0; 256],

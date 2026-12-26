@@ -945,6 +945,7 @@ impl Mission {
             location,
             clouds,
             &mut overlays,
+            &mut self.free_cam,
             frame_stats,
         ) else {
             self.set_menu(false);

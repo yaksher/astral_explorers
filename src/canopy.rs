@@ -41,7 +41,7 @@ impl Inflation {
 pub(super) fn draw(
     model: &mut Model,
     cam: &mut Camera,
-    camera: &mut FlightCamera,
+    camera: Option<&mut FlightCamera>,
     group: &Group,
     f: &Flight,
 ) -> f64 {
@@ -81,7 +81,7 @@ pub(super) fn draw(
 
     // A small capsule's normal framing crops out a full-size canopy.
     // Keep manual modes unchanged and retain the player's zoom in Auto.
-    if camera.mode == Follow::Auto {
+    if let Some(camera) = camera.filter(|c| c.mode == Follow::Auto) {
         let h = f64::from(group.size.height());
         let scale = ((h + 2.35 * length) / h.max(9.)).max(1.);
         let target = cam.eye + cam.forward * camera.distance + trail * (0.87 * length);

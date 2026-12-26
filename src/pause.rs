@@ -31,6 +31,7 @@ pub(crate) fn draw(
     location: Location,
     clouds: &mut CloudQuality,
     overlays: &mut Overlays,
+    free_cam: &mut crate::free_cam::FreeCam,
     frame_stats: &mut Option<FrameStats>,
 ) -> Option<Rect> {
     let network = matches!(location, Location::NetworkFlight);
@@ -59,7 +60,7 @@ pub(crate) fn draw(
     g.fill(rect(0., 0., g.w, g.h), 0x040c1588);
     let h = match tab {
         Tab::Graphics => graphics::HEIGHT,
-        Tab::Debug => 186.,
+        Tab::Debug => 238.,
         Tab::Session if network => 182.,
         Tab::Session => 169.,
     };
@@ -93,13 +94,15 @@ pub(crate) fn draw(
             if toggle(g, row(104.), "FRAME STATS   F", on, Some(b'F')) != on {
                 *frame_stats = (!on).then(FrameStats::new);
             }
+            let enabled = toggle(g, row(156.), "FREE CAM", free_cam.enabled(), None);
+            free_cam.set_enabled(enabled);
             g.center(
                 r.cx(),
-                body.y + 165.,
+                body.y + 217.,
                 13.,
                 MUTED,
                 NORMAL,
-                "Diagnostics appear in the external flight view.",
+                "Free cam detaches here. Close the menu to fly.",
             );
         }
         Tab::Session => {}

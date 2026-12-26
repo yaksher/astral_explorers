@@ -26,6 +26,9 @@ mod flight_camera;
 #[path = "flight_pick.rs"]
 mod flight_pick;
 pub(crate) use flight_camera::{FlightCamera, Follow, SuitAxes};
+#[path = "observer.rs"]
+mod observer;
+pub(crate) use observer::free_scene;
 #[path = "spaceport.rs"]
 mod spaceport;
 pub(crate) use spaceport::SpaceportCamera;
@@ -1502,7 +1505,17 @@ pub fn pilot_scene(
     group: &Group,
     f: &Flight,
 ) -> (Camera, Camera) {
-    let mut cam = camera.view(area, group.size, f, f64::from(g.i.dt.clamp(0., 0.1)));
+    let cam = camera.view(area, group.size, f, f64::from(g.i.dt.clamp(0., 0.1)));
+    draw_pilot(g, cam, group, f, Some((camera, area)))
+}
+
+fn draw_pilot(
+    g: &mut Canvas,
+    mut cam: Camera,
+    group: &Group,
+    f: &Flight,
+    mut follow: Option<(&mut FlightCamera, Rect)>,
+) -> (Camera, Camera) {
     let up = f.up();
     let east = f.east();
     let south = east.cross(up);
@@ -1526,9 +1539,12 @@ pub fn pilot_scene(
     let canopy = if f.pressure_loss() {
         0.
     } else {
+        let camera = follow.as_mut().map(|(camera, _)| &mut **camera);
         canopy::draw(&mut g.f.model, &mut cam, camera, group, f)
     };
-    camera.aim(g, &mut cam, group.size, area);
+    if let Some((camera, area)) = follow {
+        camera.aim(g, &mut cam, group.size, area);
+    }
     let s = &mut g.f.scene;
     s[8] = altitude as f32;
     s[13] = f.altitude() as f32;

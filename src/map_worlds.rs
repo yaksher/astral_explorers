@@ -45,7 +45,7 @@ impl Worlds {
             let Some(parent) = body.parent() else {
                 continue;
             };
-            let radius = body.orbit_radius() * map.scale;
+            let radius = map.orbit_span(parent, body.orbit_radius());
             if radius < 12. || radius > g.w as f64 * 6. {
                 continue;
             }

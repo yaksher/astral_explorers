@@ -1,6 +1,7 @@
 //! A perspective orbit camera. Fit in *world* coordinates so dragging never
 //! changes the pivot or magnification. Keep all large distances in f64.
 use super::*;
+use crate::free_cam::Pose;
 use crate::platform;
 use crate::view_bytes::{Input, Output};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -476,6 +477,7 @@ impl MapCamera {
             lens,
             center: (area.cx(), area.cy()),
             scale,
+            detached: false,
             overview: false,
             show_paths: true,
         }
@@ -494,10 +496,65 @@ pub(super) struct Projection {
     pub(super) near: f64,
     center: Point,
     pub(super) scale: f64,
+    detached: bool,
     overview: bool,
     pub(super) show_paths: bool,
 }
 impl Projection {
+    pub(super) fn pose(&self) -> Pose {
+        Pose {
+            body: self.origin.body,
+            eye: self.eye,
+            right: self.right,
+            up: self.up,
+            forward: self.forward,
+            center: self.center,
+            focal: self.focal,
+        }
+    }
+
+    /// Overlay the existing scene without fitting a pivot, lifting the eye
+    /// over the surface, or replacing the original off-axis lens.
+    pub(super) fn detached(pose: &Pose, time: f64) -> Self {
+        Self {
+            origin: Origin::new(pose.body, time),
+            terrain_focus: None,
+            right: pose.right,
+            up: pose.up,
+            forward: pose.forward,
+            eye: pose.eye,
+            focal: pose.focal,
+            lens: 1.,
+            near: 0.1,
+            center: pose.center,
+            scale: pose.focal / pose.eye.len().max(1.),
+            detached: true,
+            overview: false,
+            show_paths: true,
+        }
+    }
+
+    /// Free flight has no common pivot. Resolve each orbit and its labels
+    /// at the range of its own primary, including when looking past a moon.
+    pub(super) fn scale_at(&self, body: Body) -> f64 {
+        if self.detached {
+            let center = body.relative_position(self.origin.body, self.origin.time);
+            self.view_scale((center - self.eye).len().max(1.))
+        } else {
+            self.scale
+        }
+    }
+
+    pub(super) fn orbit_span(&self, parent: Body, radius: f64) -> f64 {
+        let size = radius * self.scale_at(parent);
+        // An eye inside the orbit can still see arcs in front of it.
+        if self.detached {
+            size.min(self.focal)
+        } else {
+            size
+        }
+    }
+
     /// Beyond the outermost orbit, draw and hit-test the system as one object.
     pub(super) fn overview(&self) -> bool {
         self.overview
@@ -648,8 +705,9 @@ impl Projection {
 
     /// Hide moons that occupy the same few pixels as their parent.
     pub(super) fn resolved(&self, body: Body) -> bool {
-        body.parent()
-            .is_none_or(|parent| parent == Body::Sun || body.orbit_radius() * self.scale >= 9.)
+        body.parent().is_none_or(|parent| {
+            parent == Body::Sun || self.orbit_span(parent, body.orbit_radius()) >= 9.
+        })
     }
 
     pub(super) fn screen(&self, v: Vec3) -> Point {
@@ -744,6 +802,30 @@ impl Projection {
         if b.z < n {
             b = b + (a - b) * ((n - b.z) / (a.z - b.z));
             b.z = n;
+        }
+        if self.detached {
+            // At a 10 cm near plane a planet-sized chord can project to
+            // trillions of points. Clip against the sides before narrowing
+            // or the visible end is lost when subtracting the two endpoints.
+            let (x, y) = self.center;
+            for (axis, edge) in [
+                (Vec3::X, x),
+                (Vec3::X * -1., g.w - x),
+                (Vec3::Y * -1., y),
+                (Vec3::Y, g.h - y),
+            ] {
+                let normal = axis * self.focal + Vec3::Z * f64::from(edge + 6.);
+                let (u, v) = (a.dot(normal), b.dot(normal));
+                if u < 0. && v < 0. {
+                    return None;
+                }
+                if u < 0. {
+                    a = b + (a - b) * (v / (v - u));
+                } else if v < 0. {
+                    b = a + (b - a) * (u / (u - v));
+                }
+            }
+            return Some((self.screen(a), self.screen(b)));
         }
         let mut u = self.screen(a);
         let mut v = self.screen(b);

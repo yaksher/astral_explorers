@@ -198,7 +198,7 @@ impl Markers {
             if !viewport.has(anchor.0, anchor.1) {
                 return;
             }
-            let body = (map.scale * sample.body.radius() < 12.)
+            let body = (map.scale_at(sample.body) * sample.body.radius() < 12.)
                 .then(|| map.project(map.origin.center_at(sample.body, sample.time)))
                 .flatten();
             let point = place(

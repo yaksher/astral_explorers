@@ -117,6 +117,7 @@ pub struct Mission {
     menu: bool,
     menu_tab: MenuTab,
     pub(crate) camera: FlightCamera,
+    pub(crate) free_cam: crate::free_cam::FreeCam,
     pub(crate) effects: spatial::Effects,
     pub(crate) chart: Chart,
     burn_vector: Option<Vec3>,
@@ -244,6 +245,7 @@ impl Mission {
             menu: false,
             menu_tab: MenuTab::default(),
             camera: FlightCamera::default(),
+            free_cam: Default::default(),
             effects: Default::default(),
             chart: Chart::default(),
             burn_vector: None,
@@ -559,6 +561,14 @@ impl Mission {
             }
             return;
         }
+        if self.free_cam.enabled() && !self.menu {
+            if self.free_cam.menu_requested(g) {
+                self.set_menu(true);
+            } else if g.hit(b'P') {
+                self.toggle_pause();
+            }
+            return;
+        }
         if g.hit(27)
             && !self.menu
             && self.view == View::Pilot
@@ -695,7 +705,7 @@ impl Mission {
 
     fn suit_controls(&mut self, g: &Canvas) -> bool {
         self.suit_axes = None;
-        if self.run.sim.eva().is_none() || self.menu {
+        if self.run.sim.eva().is_none() || self.menu || self.free_cam.enabled() {
             self.suit_sticks = Vec3::ZERO;
             return false;
         }
@@ -763,20 +773,51 @@ impl Mission {
         if self.worker.is_none()
             && self.network.is_none()
             && !self.replaying
-            && !((g.i.pressed || g.i.right_pressed) && matches!(self.run.warp(), Warp::ToNode(_)))
+            && (self.free_cam.enabled()
+                || !((g.i.pressed || g.i.right_pressed)
+                    && matches!(self.run.warp(), Warp::ToNode(_))))
         {
             self.advance_with_stats(g.i.dt.clamp(0., 0.1) as f64, frame_stats.as_mut());
         }
         let viewport = rect(0., 0., g.w, g.h);
         let group = self.run.sim.display_group();
-        self.effects
-            .begin(&self.run, self.menu || self.view == View::Map, g.i.dt);
+        self.effects.begin(
+            &self.run,
+            self.menu || !self.free_cam.enabled() && self.view == View::Map,
+            g.i.dt,
+        );
+        if self.free_cam.enabled() {
+            self.free_cam.draw(
+                g,
+                Some(&self.run.sim),
+                true,
+                self.menu,
+                Some(&mut self.effects),
+            );
+            return if self.menu {
+                self.flight_menu(g, frame_stats, clouds)
+            } else {
+                Action::Stay
+            };
+        }
         // While the menu owns input the camera and map cannot receive
         // clicks through it. Keep the previous view and pause state.
         if self.menu {
             g.scene(1, viewport, time);
+            let mut preview = self.camera.clone();
             let (_, observer) =
-                spatial::pilot_scene(g, viewport, &mut self.camera.clone(), group, &self.run.sim);
+                spatial::pilot_scene(g, viewport, &mut preview, group, &self.run.sim);
+            // A restored flight can open directly on its pause screen.
+            if !self.free_cam.available() {
+                let pose = observer.pilot_pose(&self.run.sim);
+                self.free_cam.remember(
+                    g,
+                    pose,
+                    preview.distance * f64::from(g.h) / pose.focal,
+                    self.run.sim.time,
+                    false,
+                );
+            }
             self.effects.draw(g, &observer, &self.run.sim);
             return self.flight_menu(g, frame_stats, clouds);
         }
@@ -814,6 +855,14 @@ impl Mission {
                     prepare()
                 };
                 self.suit_axes = observer.suit_axes(sim);
+                let pose = observer.pilot_pose(sim);
+                self.free_cam.remember(
+                    g,
+                    pose,
+                    self.camera.distance * f64::from(g.h) / pose.focal,
+                    sim.time,
+                    false,
+                );
                 self.effects.listen(&observer, sim);
                 self.effects.draw(g, &observer, sim);
                 if sim.eva().is_none() {
@@ -851,6 +900,10 @@ impl Mission {
                     matches!(self.run.warp(), Warp::ToNode(_)),
                     roster,
                 );
+                if let Some((pose, span)) = self.chart.last_pose {
+                    self.free_cam
+                        .remember(g, pose, span, self.run.sim.time, true);
+                }
                 (g.mx, g.my) = cursor;
                 self.map_action(action);
             }

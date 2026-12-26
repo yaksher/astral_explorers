@@ -284,7 +284,11 @@ impl Game {
             .draw(g, pad.design_name(), &rows, seat, world, clock);
         if self.center.pause.is_some() {
             self.center_pause(g, world.map_or(0, |(_, count)| count));
-        } else if !self.center.tracking && self.lan.is_none() && self.world.persistent {
+        } else if !self.center.tracking
+            && !self.center.free_cam.enabled()
+            && self.lan.is_none()
+            && self.world.persistent
+        {
             g.txt(
                 492.,
                 27.,
@@ -312,6 +316,7 @@ impl Game {
             pause::Location::Center,
             &mut self.clouds,
             &mut self.overlays,
+            &mut self.center.free_cam,
             &mut self.frame_stats,
         ) else {
             self.center.pause = None;

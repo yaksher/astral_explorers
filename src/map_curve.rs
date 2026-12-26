@@ -128,6 +128,7 @@ mod tests {
             near: 1.,
             center: (VIEWPORT.cx(), VIEWPORT.cy()),
             scale: 1.,
+            detached: false,
             overview: false,
             show_paths: true,
         }

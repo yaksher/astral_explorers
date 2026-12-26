@@ -272,10 +272,24 @@ impl StationMap {
     }
 }
 
+fn parking_orbit(g: &mut Canvas, map: &Projection, disks: &[(Vec3, f64)], row: &Row) {
+    let tint = if matches!(row.id, Id::Debris(_)) {
+        alpha(MUTED, 155)
+    } else {
+        alpha(ORBIT, 195)
+    };
+    draw_ellipse(g, map, disks, row.sample, tint);
+}
+
 /// A bound vacuum ellipse can be drawn directly from its eccentricity vector.
 /// Don't close a path through atmosphere, a surface or a possible encounter.
-fn parking_orbit(g: &mut Canvas, map: &Projection, disks: &[(Vec3, f64)], row: &Row) {
-    let sample = row.sample;
+pub(super) fn draw_ellipse(
+    g: &mut Canvas,
+    map: &Projection,
+    disks: &[(Vec3, f64)],
+    sample: Sample,
+    tint: Color,
+) {
     let body = sample.body;
     let orbit = sample.orbit();
     let Some(apo) = orbit.apoapsis else { return };
@@ -283,7 +297,7 @@ fn parking_orbit(g: &mut Canvas, map: &Projection, disks: &[(Vec3, f64)], row: &
     let near = orbit.periapsis + body.radius();
     if orbit.periapsis <= body.atmosphere().max(body.terrain_bounds().1)
         || far >= body.soi()
-        || far * map.scale < 8.
+        || far * map.scale_at(body) < 8.
         || body
             .children()
             .iter()
@@ -308,11 +322,6 @@ fn parking_orbit(g: &mut Canvas, map: &Projection, disks: &[(Vec3, f64)], row: &
         map.view_vector(axis * major),
         map.view_vector(h.normalized().cross(axis) * minor),
     ];
-    let tint = if matches!(row.id, Id::Debris(_)) {
-        alpha(MUTED, 155)
-    } else {
-        alpha(ORBIT, 195)
-    };
     map.circle(rect(0., 0., g.w, g.h), center, axes, |a, b| {
         map.orbit_segment(g, disks, a.p, b.p, |g, a, b, hidden| {
             g.line(a, b, 1.4, orbit_color(tint, hidden));

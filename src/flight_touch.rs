@@ -127,7 +127,11 @@ impl Mission {
         h: f32,
         events: &[TouchEvent],
     ) -> Option<TouchCameraArea> {
-        if self.menu || self.hud.help || self.network.is_some() && self.brief().is_none() {
+        if self.menu
+            || self.free_cam.enabled()
+            || self.hud.help
+            || self.network.is_some() && self.brief().is_none()
+        {
             return None;
         }
         // Keep the lateral telemetry and planner panels, altimeter and
@@ -171,6 +175,7 @@ impl Mission {
 
     fn can_steer(&self) -> bool {
         self.view == View::Pilot
+            && !self.free_cam.enabled()
             && !self.paused()
             && !self.hud.help
             && !self.replaying

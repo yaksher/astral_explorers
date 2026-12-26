@@ -567,9 +567,19 @@ Press **V** or click the camera name to cycle modes. As the frame changes, the v
 
 The camera follows the center of mass and eases toward the remaining vehicle after separation. A ring marks the craft at planetary distances. The flight and map cameras keep separate settings.
 
+## Fly the debug camera
+
+At the space center or in flight, press **Esc → Debug → Free Cam**, then close the menu. You start at the same position, orientation and zoom, including when you open Debug from the flight map. The **Free** option in the **V** cycle still follows the craft. In Free Cam the movement keys control the camera and **P** still pauses or resumes a solo flight.
+
+- **W/S** fly forward and back, **A/D** strafe, **X/Y** move up and down, and **Q/E** roll left and right. These directions turn with the camera.
+- Drag with either mouse button to keep the point you grab under the pointer. The **arrow keys** turn the view too. Click **First Person** to look around by moving the mouse without holding a button. **Esc** releases the mouse and leaves Free Cam on.
+- Starting speed follows your zoom. You travel about a quarter of the visible height at the original focus each second. Scroll or hold **+** or **−** to adjust it. Hold **Shift** for 10× speed or **Ctrl** for one tenth. For a crash site, press **1** for 1 m/s. **2**, **3** and **4** set 1 km/s, 1,000 km/s and 1 AU/s.
+- **M** shows or hides craft and celestial orbits without moving the camera. In this map, **J** releases the mouse and opens **Jump**. Pick a world, use **[** or **]** to cycle through them, or choose **System** for the whole solar system. Each jump frames the destination and resets speed for its scale.
+- On a touchscreen, drag to look and hold the bottom buttons to fly, roll or change speed. Choose **Exit Free Cam** to return to the usual view.
+
 ## Read the instruments
 
-Press **Esc** at the space center or in flight to open the pause menu. **World** at the center and **Flight** in the cockpit contain the actions for that location. **Graphics** controls clouds, terrain, exhaust and heat lighting, heat distortion and UI scale. **Debug** holds the two force overlays and frame statistics. You can set them before launch at the space center. Press **Esc** to close the menu.
+Press **Esc** at the space center or in flight to open the pause menu. **World** at the center and **Flight** in the cockpit contain the actions for that location. **Graphics** controls clouds, terrain, exhaust and heat lighting, heat distortion and UI scale. **Debug** holds the two force overlays, frame statistics and Free Cam. You can set the overlays and statistics before launch at the space center. Press **Esc** to close the menu.
 
 **Exhaust & heat lighting** lets flames, incandescent parts and explosion flashes light the hull, pad and nearby ground. It defaults to on. Set `ASTRAL_EXPLORERS_LOCAL_LIGHTS=off` to start with it disabled, including for captures.
 

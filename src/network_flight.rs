@@ -375,6 +375,7 @@ impl Mission {
             self.set_menu(false);
             self.view = View::Pilot;
             self.camera = Default::default();
+            self.free_cam = Default::default();
             self.chart = Default::default();
             self.effects = Default::default();
             self.hud = Default::default();

@@ -107,6 +107,7 @@ pub struct Center {
     pub pause: Option<crate::pause::Tab>,
     pub tracking: bool,
     camera: crate::spatial::SpaceportCamera,
+    pub(crate) free_cam: crate::free_cam::FreeCam,
     map: Option<Box<StationMap>>,
     filters: Filters,
     cleanup: bool,
@@ -120,7 +121,7 @@ pub struct Center {
 
 impl Center {
     pub(crate) fn touch_camera_enabled(&self) -> bool {
-        self.confirm.is_none() && self.pause.is_none()
+        self.confirm.is_none() && self.pause.is_none() && !self.free_cam.enabled()
     }
     pub(crate) fn touch_scene_contains(&self, w: f32, h: f32, x: f32, y: f32) -> bool {
         self.touch_camera_enabled()
@@ -152,6 +153,7 @@ impl Center {
 
     pub fn home(&mut self) {
         self.pause = None;
+        self.free_cam = Default::default();
         self.tracking = false;
         self.map = None;
         self.clear_selection();
@@ -213,6 +215,21 @@ impl Center {
     ) -> Option<Action> {
         let confirming = self.confirm == Some(Action::Leave);
         let ships = world.map_or(0, |(_, count)| count);
+        if self.free_cam.enabled() {
+            if self.pause.is_some() && g.hit(27) {
+                self.pause = None;
+            } else if self.pause.is_none() && self.free_cam.menu_requested(g) {
+                self.pause = Some(crate::pause::Tab::default());
+            }
+            self.free_cam.draw(
+                g,
+                world.map(|(f, _)| f),
+                ships > 0,
+                self.pause.is_some(),
+                None,
+            );
+            return None;
+        }
         let x = if lan.is_some() {
             g.w - 344.
         } else {
@@ -227,6 +244,15 @@ impl Center {
             world.map(|(f, _)| f),
             ships > 0,
             self.touch_camera_enabled(),
+        );
+        let time = world.map_or(0., |(f, _)| f.time);
+        let pose = cam.center_pose(time);
+        self.free_cam.remember(
+            g,
+            pose,
+            cam.center_range() * f64::from(g.h) / pose.focal,
+            time,
+            false,
         );
         if self.pause.is_some() {
             return None;

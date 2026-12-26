@@ -5,6 +5,8 @@ mod apsis_ui;
 mod body_menu;
 #[path = "forecast_worker.rs"]
 mod forecast_worker;
+#[path = "free_map.rs"]
+mod free_map;
 #[path = "map_camera.rs"]
 mod map_camera;
 #[path = "map_details.rs"]
@@ -33,6 +35,7 @@ use crate::{draw::*, mission::MapAction};
 use astral_explorers::flight::{Body, Flight, Maneuver, Sample, Status, Vec3};
 #[cfg(test)]
 use astral_explorers::flight::{EARTH_RADIUS, MOON_ORBIT, MOON_RADIUS, MOON_SOI, moon_pos};
+pub(crate) use free_map::FreeMap;
 use map_camera::MapCamera;
 use map_frame::Origin;
 use map_track::{Path, Track};
@@ -79,6 +82,7 @@ enum Focus {
 
 pub struct Chart {
     pub(crate) camera: MapCamera,
+    pub(crate) last_pose: Option<(crate::free_cam::Pose, f64)>,
     planner: Planner,
     pins: Vec<apsis_ui::Pair>,
     details: Vec<map_details::Pin>,
@@ -106,6 +110,7 @@ impl Default for Chart {
     fn default() -> Self {
         Self {
             camera: MapCamera::default(),
+            last_pose: None,
             planner: Planner::default(),
             pins: Vec::new(),
             details: Vec::new(),
@@ -332,6 +337,7 @@ impl Chart {
             (&fit.points[start..], closed && first_burn.is_none()),
             g.i.dt,
         );
+        self.last_pose = Some((map.pose(), f64::from(g.h) / map.scale));
         let cursor = (g.mx, g.my);
         self.vessels.layout(g, &map, f, roster);
         let picked = self.double_click(g, area, &map, frame, f);
@@ -1043,7 +1049,7 @@ fn scale_length(scale: f64) -> f64 {
     }
 }
 
-fn distance_units(metres: f64) -> (f64, &'static str) {
+pub(crate) fn distance_units(metres: f64) -> (f64, &'static str) {
     if metres >= 1e12 {
         (metres / 1e12, "Tm")
     } else if metres >= 1e9 {
