@@ -36,6 +36,12 @@ fn twist(s: Row) -> Deflection {
     }
 }
 
+fn components(v: Deflection) -> Row {
+    let t = v.translation;
+    let r = v.rotation;
+    [t.x, t.y, t.z, r.x, r.y, r.z]
+}
+
 fn wrench(w: Loads, arm: Vec3) -> Row {
     let f = w.force;
     let m = w.torque + arm.cross(f);
@@ -187,28 +193,39 @@ impl Step<'_> {
         r: &[Loads],
         a: &mut [Deflection],
     ) -> bool {
-        let mut slots = Scratch::new(r.len(), MaybeUninit::uninit());
-        let z = init_slice(&mut slots, |i| wrench(r[i], Vec3::ZERO));
+        // A deflection and a right-hand side both have six components.
+        // Use the output to hold partially solved rows. Keep the original
+        // loads intact for the residual and a possible iterative retry.
+        let a = &mut a[..r.len()];
+        for (v, &load) in a.iter_mut().zip(r) {
+            *v = twist(wrench(load, Vec3::ZERO));
+        }
         for edge in self.springs {
             let e = edge.ends;
             let c = &blocks[e.b];
-            c.forward(&mut z[e.b]);
-            for (&g, scale) in c.gain.iter().zip(z[e.b]) {
-                add(&mut z[e.a], g, scale);
+            let mut child = components(a[e.b]);
+            let mut parent = components(a[e.a]);
+            c.forward(&mut child);
+            for (&g, scale) in c.gain.iter().zip(child) {
+                add(&mut parent, g, scale);
             }
+            a[e.b] = twist(child);
+            a[e.a] = twist(parent);
         }
-        blocks[0].forward(&mut z[0]);
-        blocks[0].backward(&mut z[0]);
-        a[0] = twist(z[0]);
+        let mut root = components(a[0]);
+        blocks[0].forward(&mut root);
+        blocks[0].backward(&mut root);
+        a[0] = twist(root);
         for edge in self.springs.iter().rev() {
             let e = edge.ends;
             let c = &blocks[e.b];
-            let parent = z[e.a];
-            for (x, &g) in z[e.b].iter_mut().zip(&c.gain) {
+            let mut child = components(a[e.b]);
+            let parent = components(a[e.a]);
+            for (x, &g) in child.iter_mut().zip(&c.gain) {
                 *x += dot(g, parent);
             }
-            c.backward(&mut z[e.b]);
-            a[e.b] = twist(z[e.b]);
+            c.backward(&mut child);
+            a[e.b] = twist(child);
         }
         self.check_solution::<false>(half, r, a)
     }
@@ -235,7 +252,9 @@ fn t04_tree_checks_all_six_axes_against_the_socket_operator() {
         damping: DAMPING,
     };
     let mut slots = storage(&masses, &stack.springs);
-    let mut a = vec![Deflection::default(); masses.len()];
+    // An earlier solve may have left anything in the output. The
+    // extra slot belongs to a different stage and must be left alone.
+    let mut a = vec![twist([f64::NAN; 6]); masses.len() + 1];
     for half in [0.5 / 9600., 0.5 / 360.] {
         let blocks = prepare(&masses, step.springs, half, DAMPING, &mut slots).unwrap();
         for j in 0..6 {
@@ -249,6 +268,7 @@ fn t04_tree_checks_all_six_axes_against_the_socket_operator() {
                 // tree checks the original matrix product. Calling it
                 // directly rules out a recovery by conjugate gradients.
                 assert!(step.tree(blocks, half, &loads, &mut a), "{half} {j} {i}");
+                assert!(components(a[masses.len()]).iter().all(|x| x.is_nan()));
             }
         }
     }
