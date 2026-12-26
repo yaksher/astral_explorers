@@ -421,13 +421,18 @@ executables must emit exactly one `HEALTH` row per route. The collector
 checks that each guest sent one stick per poll and one throttle sample
 per started second, with a decision for every order. It appends the
 five counts and ages to the matching socket row. The summary reports
-any rejections or repairs on standard error, including rare events
-that disappear from the medians. It also accepts the archived files
+backward ticks, rejections and repairs on standard error, including
+rare events that disappear from the medians. It also accepts the archived files
 without the extra columns.
 
-The summary compares local input lag in polls, guest simulation advances,
-mean guest thread CPU time and guest elapsed p95 and p99 in ns. It
-uses the same pairing and bootstrap procedure as the replay benchmark.
+The summary includes the maximum position error per flight, the count
+of forecasts compared, backward ticks and accumulated tick deficits.
+If a run has no matching forecasts, the script warns and omits that
+route's position result. The comparison count is descriptive and has no gain
+percentage. The summary also compares local input lag in polls, guest
+simulation advances, mean guest thread CPU time and guest elapsed p95
+and p99 in ns. It uses the same pairing and bootstrap procedure as the
+replay benchmark.
 The real sockets and time budgets can change which tick receives an
 input. Each run must match its own host's checkpoint bytes and cursor.
 End checksums can differ between runs. Use the matched replay for
