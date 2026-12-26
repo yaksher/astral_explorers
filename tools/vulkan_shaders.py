@@ -52,6 +52,12 @@ while m := match.search(source):
     entries[m[3]] = (m[1],m[2],source[m.end():end_params],source[start_body:end_body+1])
     source = source[:m.start()] + source[end_body+1:]
 
+# SDL GPU takes compiled modules. Mirror the Metal function constant and
+# TerrainFamily in terrain_maps.h, sharing the fragment body and bindings.
+TERRAIN_FAMILIES = ("terrainFragment", "terrainHomeFragment", "terrainLunarFragment", "terrainOtherFragment")
+for variant in TERRAIN_FAMILIES[1:]:
+    entries[variant] = entries["terrainFragment"]
+
 # HLSL matrix constructors list rows; the shared shader lists columns.
 def translate(text):
     text = re.sub(r"enum \w+\s*\{([^{}]+)\};",lambda m: "\n".join(f"static const int {v.strip()}={i};" for i,v in enumerate(m[1].split(","))),text)
@@ -235,6 +241,8 @@ def shader(name):
         # sky extent is not rounded to a workgroup
         if name=="skyView":local.append("if(gpuID.x>=texWidth(sky)||gpuID.y>=texHeight(sky))return;")
     else:prefix=""
+    if name in TERRAIN_FAMILIES:
+        prefix=f"#define terrainFamily {TERRAIN_FAMILIES.index(name)}\n"
     entry=prefix+ret+" main("+",".join(args)+")"+(" : SV_Target0" if stage=="fragment" else "")+"{\n"+"\n".join(local)+body[1:]
     entry=translate("\n"+entry)
     result=PRELUDE+SAMPLERS+"\n"+"\n".join(globals_)+"\n"+source+"\n"+"\n".join(decoders)+entry

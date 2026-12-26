@@ -25,12 +25,17 @@ static id<MTLTexture> bakeFaces(id<MTLTexture> cube){
 #endif
 }
 
+enum { GroundPipeline=5, BasePipelines=12 };
+static inline NSUInteger groundPipeline(enum TerrainFamily family){
+    return family==TerrainMixed?GroundPipeline:BasePipelines+family-1;
+}
+
 // One generation of the Metal pipelines and all the textures produced
 // from their code. The upload ring, model, font and draw targets have
 // independent lifetimes and stay with the renderer.
 @interface ShaderSet : NSObject {
 @public
-    id<MTLRenderPipelineState> _pipelines[12];
+    id<MTLRenderPipelineState> _pipelines[BasePipelines+TerrainFamilyCount-1];
     id<MTLComputePipelineState> _sky;
 #ifdef ASTRAL_EXPLORERS_DEV_SHADERS
     NSMutableDictionary *_layout;
@@ -165,14 +170,25 @@ static id<MTLTexture> bakeFaces(id<MTLTexture> cube){
     if(init.status!=MTLCommandBufferStatusCompleted)return NO;
 #endif
     NSArray *prefix=@[@"bg",@"shape",@"font",@"vehicle",@"nav",@"terrain",@"tree",@"billboard",@"course",@"effect",@"thumbnail",@"shadow"];
-    for(NSUInteger j=0;j<prefix.count;j++){
+    if(prefix.count!=BasePipelines)return NO;
+    for(NSUInteger j=0;j<BasePipelines+TerrainFamilyCount-1;j++){
         MTLRenderPipelineDescriptor *pd=[MTLRenderPipelineDescriptor new];
-        NSString *vertex=(j==8 || j==11)?@"vehicle":prefix[j];
+        BOOL terrain=j==GroundPipeline || j>=BasePipelines;
+        NSString *name=terrain?@"terrain":prefix[j];
+        NSString *vertex=(j==8 || j==11)?@"vehicle":name;
         pd.vertexFunction=[library newFunctionWithName:[vertex stringByAppendingString:@"Vertex"]];
-        pd.fragmentFunction=[library newFunctionWithName:[prefix[j] stringByAppendingString:@"Fragment"]];
+        NSString *fragment=[name stringByAppendingString:@"Fragment"];
+        if(terrain){
+            int family=j==GroundPipeline?TerrainMixed:(int)j-BasePipelines+1;
+            MTLFunctionConstantValues *values=[MTLFunctionConstantValues new];
+            [values setConstantValue:&family type:MTLDataTypeInt atIndex:0];
+            pd.fragmentFunction=[library newFunctionWithName:fragment constantValues:values error:&err];
+            // Each specialization can optimize out a different binding.
+            fragment=[fragment stringByAppendingFormat:@"-%d",family];
+        }else pd.fragmentFunction=[library newFunctionWithName:fragment];
         if(pd.vertexFunction.functionType!=MTLFunctionTypeVertex ||
            pd.fragmentFunction.functionType!=MTLFunctionTypeFragment){
-            NSLog(@"Missing Metal pipeline function for %@",prefix[j]);
+            NSLog(@"Missing Metal pipeline function for %@: %@",fragment,err);
             return NO;
         }
         pd.rasterSampleCount=j==11?1:samples;
@@ -201,7 +217,7 @@ static id<MTLTexture> bakeFaces(id<MTLTexture> cube){
         _pipelines[j]=[device newRenderPipelineStateWithDescriptor:pd options:Reflection
                                                reflection:&reflection error:&err];
         if(_pipelines[j] && (![self bindings:reflection.vertexBindings forFunction:pd.vertexFunction.name] ||
-           ![self bindings:reflection.fragmentBindings forFunction:pd.fragmentFunction.name]))return NO;
+           ![self bindings:reflection.fragmentBindings forFunction:fragment]))return NO;
 #else
         _pipelines[j]=[device newRenderPipelineStateWithDescriptor:pd error:&err];
 #endif

@@ -694,9 +694,11 @@ under the [adoption rule](../../design/validation.md#when-to-adopt-a-faster-path
 ## Live shader replacement
 
 The [development menu](../../README.md#edit-metal-shaders-during-play)
-builds a new Metal library, ten draw pipelines, the sky compute pipeline
-and five procedural textures. The new textures contain optical depth,
-cloud noise, ground noise, weather and tree silhouettes. The compiler
+builds a new Metal library, fifteen draw pipelines, the sky compute pipeline
+and six procedural textures. The new textures contain optical depth,
+cloud noise, ground noise, weather, cirrus and tree silhouettes. Four of
+the draw pipelines share the [terrain fragment shader](../../content/terrain/reflectance.md)
+and specialize it for different sets of visible bodies. The compiler
 uses a private command queue. It waits for the bake, checks an actual HUD
 color and reversed-depth vehicle projection, then rereads all sources to
 detect changes during the build. It compares argument types, names,

@@ -93,7 +93,8 @@ uint64_t kl_resident_bytes(void) {
     return ok==2?(uint64_t)rss*(uint64_t)sysconf(_SC_PAGESIZE):0;
 #endif
 }
-enum { BG,SHAPE,FONT,VEHICLE,NAV,TERRAIN,TREE,BILLBOARD,COURSE,EFFECT,THUMBNAIL,SHADOW,PIPE_COUNT };
+enum { BG,SHAPE,FONT,VEHICLE,NAV,TERRAIN,TREE,BILLBOARD,COURSE,EFFECT,THUMBNAIL,SHADOW,
+       TERRAIN_HOME,TERRAIN_LUNAR,TERRAIN_OTHER,PIPE_COUNT };
 enum { AIR,NOISE,GROUND,TREES,WEATHER,CIRRUS,SKY,SURFACE_LIGHT,SKY_CLOUD,ATLAS,ALBEDO,THUMBS,SHADOW_MASK,UNMAPPED,TEX_COUNT };
 enum { LAST_BAKE=WEATHER+SKY_HAS_CIRRUS, SKY_SAMPLERS=3+SKY_HAS_CIRRUS };
 enum { SHAPES,LETTERS,MODEL,INDEX,TERRAIN_BUF,TREE_BUF,SPRITES,EFFECTS,GRID,FLEX,STRAIGHT,BUF_COUNT };
@@ -515,6 +516,9 @@ static bool setup(Renderer *r){
        !pipeline(r,VEHICLE,VS(vehicleVertex,2,2),FS(vehicleFragment,2,2))||
        !pipeline(r,NAV,VS(navVertex,0,1),FS(navFragment,0,1))||
        !pipeline(r,TERRAIN,VS(terrainVertex,1,1),FS(terrainFragment,9,2))||
+       !pipeline(r,TERRAIN_HOME,VS(terrainVertex,1,1),FS(terrainHomeFragment,9,2))||
+       !pipeline(r,TERRAIN_LUNAR,VS(terrainVertex,1,1),FS(terrainLunarFragment,9,2))||
+       !pipeline(r,TERRAIN_OTHER,VS(terrainVertex,1,1),FS(terrainOtherFragment,9,2))||
        !pipeline(r,TREE,VS(treeVertex,1,1),FS(treeFragment,4,1))||
        !pipeline(r,BILLBOARD,VS(billboardVertex,1,1),FS(billboardFragment,5,1))||
        !pipeline(r,COURSE,VS(vehicleVertex,2,2),FS(courseFragment,0,1))||
@@ -995,7 +999,9 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
     if(p->patchCount){
         float ground_scene[92];
         terrain_vertex_scene(ground_scene,p->scene);
-        PIPE(TERRAIN);FRAG_SCENE();FRAG_LIGHTS();VERT_SCENE(ground_scene);
+        static const int terrain_pass[TerrainFamilyCount]={TERRAIN,TERRAIN_HOME,TERRAIN_LUNAR,TERRAIN_OTHER};
+        enum TerrainFamily family=terrain_family(p->terrain,p->patchCount);
+        PIPE(terrain_pass[family]);FRAG_SCENE();FRAG_LIGHTS();VERT_SCENE(ground_scene);
         SDL_GPUTexture *t[]={sky_tex,light,r->tex[NOISE],r->tex[GROUND],cloud,shadow};bool rep[]={false,false,true,true,false,false};
         bindtex(r,pass,t,rep,6);bindbuf(pass,r->buf[TERRAIN_BUF]);
         SDL_GPUTexture *map=r->terrain_maps[r->terrain.current],*slopes=r->slopes[r->terrain.current];

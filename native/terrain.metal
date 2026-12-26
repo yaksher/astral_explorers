@@ -538,6 +538,11 @@ vertex GroundRaster terrainVertex(uint vid [[vertex_id]],uint tile [[instance_id
     return {clip,v,src.normal,land,clip.xy*float2(.5f,-.5f)+.5f*v.z,daylight,key};
 }
 
+// Specialize the common single-world draws without splitting a mixed
+// chart into more draws. Vulkan supplies the same constant at build time.
+#ifdef __METAL_VERSION__
+constant int terrainFamily [[function_constant(0)]];
+#endif
 fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [[buffer(0)]],
                                  constant float4 *lights [[buffer(1)]],
                                  texture2d<float> sky [[texture(0)]],texture2d<float> surface [[texture(1)]],
@@ -548,6 +553,9 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
                                  texturecube<float> weather [[texture(7)]],
                                  texture2d<float> slopes [[texture(8)]]){
     int body=in.key&127;
+    if(terrainFamily==1)body=WorldEarth;
+    if(terrainFamily==2)body=WorldMoon;
+    if(terrainFamily==3)body=max(int(WorldSun),body);
     bool home=body==WorldEarth;
     bool ocean=home||body==WorldTitan;
     bool airless=!ocean && body!=WorldMars && body!=WorldVenus && !giantWorld(body);
@@ -577,7 +585,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     // with shared palettes but different surface data.
     constexpr int europaSlot=12,ganymedeSlot=13,callistoSlot=14,ioSlot=15;
     constexpr int mirandaSlot=22,titaniaSlot=23,tritonSlot=24,charonSlot=25;
-    int slot=in.key>>7;
+    int slot=terrainFamily==1?0:terrainFamily==2?1:in.key>>7;
     float3 up=float3(0,1,0);
     float radius=max(1.f,map?s[49]:s[9]);
     float footprint=aa/radius;
