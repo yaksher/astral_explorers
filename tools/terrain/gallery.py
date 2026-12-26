@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from PIL import Image
 
 import find
+import provenance
 import stats
 
 
@@ -48,6 +49,7 @@ def inventory():
             raise ValueError(f"Bad camera for {world['body']}")
         world["group"] = next(g for g, names in GROUPS.items() if world["body"] in names.split())
         world["source"] = Path(world["source"]).name
+        world["layers"] = list(provenance.SOURCES.get(world["body"].lower(), ("Published model",)))
     with (find.DATA / "catalog.csv").open(encoding="utf-8", newline="") as src:
         records = list(csv.DictReader(src))
     if any(urlparse(r[k]).scheme not in ("https", "http")
@@ -81,9 +83,14 @@ def write_grid(world, out):
     if magic != b"DEM\x01" or width != world["width"] or flags not in (0, 1) or not scale > 0:
         raise ValueError("Terrain changed while building atlas")
     name = world["body"]
+    weights = provenance.read_weights(name.lower(), source)
+    if flags and not weights:
+        raise ValueError(f"Missing source masks for partial terrain on {name}")
     with (out / f"{name}.js").open("wb") as stream:
         stream.write(f'loadTerrain("{name}","'.encode("ascii"))
         stream.write(base64.b64encode(source))
+        stream.write(b'","')
+        stream.write(base64.b64encode(weights))
         stream.write(b'");\n')
 
 

@@ -54,7 +54,7 @@ h1 {font:normal clamp(40px,3.8vw,68px)/1 Georgia,serif;letter-spacing:-.05em;ove
 .paging button:hover,#close:hover {border-color:var(--accent)}
 .stage {grid-area:1/1/3;align-self:center;min-width:0}
 .switch {justify-content:center;width:max-content;max-width:100%;margin:0 auto 18px;background:#101923;border-radius:30px;padding:4px}
-.switch button {font-size:14px;padding:7px 19px;border-radius:20px;color:var(--muted)}
+.switch button {font-size:14px;padding:7px clamp(10px,1.15vw,19px);border-radius:20px;color:var(--muted)}
 .switch button[aria-pressed=true] {background:var(--accent);color:#0b2224;font-weight:600}
 .switch button:hover:not([aria-pressed=true]) {color:white}
 #photo {container-type:inline-size}
@@ -81,6 +81,20 @@ footer a {color:var(--muted)}
   box-shadow:0 0 0 1.5px #111,inset 0 0 0 1.5px #111;pointer-events:none}
 .legend {gap:12px;margin-top:10px;letter-spacing:.05em;text-transform:none}
 .legend i {flex:1;height:8px;border-radius:2px}
+#shares {width:100%;margin-top:11px;border-collapse:collapse;line-height:1.3;
+  text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+#shares th {font-weight:500}
+#shares th:first-child {text-align:left}
+#shares thead {color:var(--muted);font-size:11px;letter-spacing:.07em;text-transform:uppercase}
+#shares th,#shares td {padding:5px 0}
+#shares tbody tr {border-top:1px solid var(--line)}
+#shares tbody td {min-width:5.3em;color:var(--muted)}
+#shares td:last-child {color:var(--text);min-width:4.6em}
+#shares th :is(button,span) {display:flex;align-items:center;gap:8px;text-align:left}
+#shares th :is(button,span)::before {content:"";display:block;flex:none;width:10px;height:10px;
+  background:var(--swatch);border-radius:2px}
+#shares button::after {content:"⌖";color:var(--muted)}
+#shares button:hover::after {color:var(--accent)}
 #sample {min-height:42px;align-items:flex-start;color:var(--text)}
 #grid label {font-size:14px}
 #level {font-size:12px;color:var(--accent);font-variant-numeric:tabular-nums}
@@ -131,7 +145,7 @@ dialog>a {font-size:13px}
   #frame {height:min(100cqw,460px)}
   #full {max-width:685px}
   .switch {margin-bottom:11px}
-  .switch button {padding:7px 15px}
+  .switch button {padding:7px 12px}
   .heading {align-self:stretch}
   .paging button {width:37px;height:37px}
   aside {width:100%}
@@ -142,7 +156,9 @@ dialog>a {font-size:13px}
 }
 @media(max-width:390px) {
   body {padding:0 13px}
-  .switch button {padding-inline:11px}
+  .switch button {font-size:13px;padding-inline:clamp(6px,2.5vw,10px)}
+  #shares {font-size:12px}
+  #shares button::after {display:none}
   .archive span {display:none}
   .paging button {width:32px;height:32px}
   .brand {font-size:15px}

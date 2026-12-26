@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from zipfile import ZipFile
 
 from PIL import Image
 
@@ -61,9 +62,18 @@ class GalleryTests(unittest.TestCase):
                     prefix = f'loadTerrain("{name}","'.encode("ascii")
                     suffix = b'");\n'
                     self.assertTrue(script.startswith(prefix) and script.endswith(suffix))
-                    payload = script[len(prefix):-len(suffix)]
+                    payload, weights = script[len(prefix):-len(suffix)].split(b'","')
                     self.assertEqual(base64.b64decode(payload, validate=True),
                                      (find.ROOT / world["download"]).read_bytes())
+                    extra = base64.b64decode(weights, validate=True)
+                    if len(world["layers"]) > 1:
+                        with ZipFile(find.DATA / "provenance.zip") as archive:
+                            self.assertEqual(extra, archive.read(name.lower() + ".weights"))
+                        cells = 2 * (world["width"]**2 - 16) // 3
+                        self.assertEqual(len(extra), (len(world["layers"]) - 1) * cells)
+                    else:
+                        self.assertEqual(world["layers"], ["Published model"])
+                        self.assertFalse(extra)
 
     def test_page_preserves_text_without_injecting_markup(self):
         fixture = {"worlds": [], "records": [{"dataset": "A </script> B"}]}

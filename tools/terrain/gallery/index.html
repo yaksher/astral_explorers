@@ -36,6 +36,7 @@
         <button id="globe" aria-pressed="true">Globe</button>
         <button id="height" aria-pressed="false">Elevation</button>
         <button id="mask" aria-pressed="false">Support</button>
+        <button id="origins" aria-pressed="false">Sources</button>
       </div>
       <figure id="photo">
         <a id="full" target="_blank" rel="noopener" title="Open the full-resolution game capture"><img id="frame" alt=""></a>
@@ -46,6 +47,10 @@
           <canvas id="map"></canvas><span id="cross"></span>
         </div>
         <div class="legend"><span id="low"></span><i></i><span id="high"></span></div>
+        <table id="shares" hidden aria-label="Source weights at this level">
+          <thead><tr><th scope="col">Source</th><th scope="col">Surface</th><th scope="col">Cell</th></tr></thead>
+          <tbody id="fractions" aria-live="polite"></tbody>
+        </table>
         <figcaption id="sample" aria-live="polite"></figcaption>
         <label for="lod"><span>Level of detail</span><output for="lod" id="level"></output></label>
         <input id="lod" type="range" min="0" step="1" value="0" max="7">
@@ -66,6 +71,7 @@
       <p class="note" id="help"></p>
       <div class="sources">
         <a id="notes" target="_blank" rel="noopener">Survey notes and credits ↗</a>
+        <a id="breakdown" target="_blank" rel="noopener" href="provenance.md.txt" hidden>How to read source weights ↗</a>
         <a id="landing" target="_blank" rel="noopener" href="landing.md.txt" hidden>Landing site surveys ↗</a>
         <button id="localRecords"></button>
       </div>
