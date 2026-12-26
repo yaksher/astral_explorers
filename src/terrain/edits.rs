@@ -588,6 +588,10 @@ impl Terrain {
 }
 
 #[cfg(test)]
+#[path = "edit_benchmark.rs"]
+mod edit_benchmark;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
