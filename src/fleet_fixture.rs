@@ -564,6 +564,92 @@ fn fleet_air_motion() {
     }
 }
 
+// The discarded engine can keep pushing the piloted stack. A transfer
+// slower than the impact log threshold must still conserve momentum.
+#[test]
+fn t05_fleet_staging_momentum() {
+    compare_staging::<false>(FRAMES);
+}
+
+#[test]
+#[ignore]
+fn fleet_staging_publication() {
+    println!(
+        "steps,frame,cpu_us,wall_us,hits,pushes,impulse_ns,peak_spin_nms,peak_linear_ns,peak_angular_nms"
+    );
+    compare_staging::<true>(360);
+}
+
+fn compare_staging<const PUBLISH: bool>(frames: usize) {
+    // Splitting the same sustained push into smaller impulses can change
+    // how many events cross the log threshold. Check the actual transfer.
+    let [live, fixed, fine] = [1, 2, 4].map(|steps| staged_launch::<PUBLISH>(steps, frames));
+    for impulse in [live, fixed] {
+        assert!(
+            (impulse / fine - 1.).abs() < 0.001,
+            "{impulse} vs {fine} N s"
+        );
+    }
+}
+
+fn staged_launch<const PUBLISH: bool>(steps: usize, frames: usize) -> f64 {
+    let mut run = Run::new(fleet(1000, Scene::Launch, [500, 50]));
+    let mut views: Option<[Box<Run>; 3]> =
+        PUBLISH.then(|| std::array::from_fn(|_| Box::new(run.clone())));
+    for frame in 1..=frames {
+        let start = PUBLISH.then(|| (thread_ns(), Instant::now()));
+        if frame == SEPARATE {
+            if steps == 1 {
+                run.command(crate::pilot::Command::Stage);
+            } else {
+                assert!(run.sim.stage());
+            }
+            run.sim.contacts.stage_balance = Some(Box::default());
+        }
+        if steps == 1 {
+            run.tick();
+        } else {
+            for tick in (frame - 1) * steps + 1..=frame * steps {
+                run.sim.step_to(tick as f64 / (60 * steps) as f64);
+                assert!(!run.sim.encounters.limited);
+            }
+        }
+        let f = &run.sim;
+        if let (Some(views), Some((cpu, wall))) = (views.as_mut(), start) {
+            let view = views[(frame - 1) % 3].as_mut();
+            view.clone_from(&run);
+            let wall_us = wall.elapsed().as_secs_f64() * 1e6;
+            let cpu_us = (thread_ns() - cpu) as f64 / 1000.;
+            let state = |s: &Flight| check_frame(s, 1000, frame >= SEPARATE);
+            assert_eq!(view.sim.time, f.time);
+            assert_eq!(view.sim.collision_count, f.collision_count);
+            assert_eq!(state(&view.sim), state(f));
+            if let Some(a) = &f.contacts.stage_balance {
+                println!(
+                    "{steps},{frame},{cpu_us:.3},{wall_us:.3},{},{},{},{},{},{}",
+                    f.collision_count, a.pushes, a.impulse, a.peak_spin, a.linear, a.angular
+                );
+            }
+        }
+        assert!((f.time - frame as f64 / 60.).abs() < 1e-10 && !f.encounters.limited);
+    }
+    let f = &run.sim;
+    check_frame(f, 1000, true);
+    let a = f.contacts.stage_balance.as_ref().unwrap();
+    assert!(a.pushes >= steps * (frames + 1 - SEPARATE));
+    assert!(a.impulse > 1e4 && a.peak_spin > 1.);
+    if steps == 4 {
+        assert_eq!(f.collision_count, 0);
+    } else {
+        assert_eq!(f.last_collision.unwrap().bodies, [0, 1011]);
+    }
+    println!(
+        "{steps} steps/frame, {} impacts, {} transfers, {} N s, peak residuals {:e} N s, {:e} N m s",
+        f.collision_count, a.pushes, a.impulse, a.linear, a.angular
+    );
+    a.impulse
+}
+
 fn closing_pair(parts: [usize; 2], speed: f64) -> Flight {
     let mut f = fleet(0, Scene::Approach, parts);
     f.companions.truncate(1);
