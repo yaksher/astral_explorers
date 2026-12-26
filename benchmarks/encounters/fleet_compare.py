@@ -28,7 +28,8 @@ def series(path, mode):
     return opener(path, mode, encoding="utf-8", newline="")
 
 
-def capture(path, executables, pairs, seed, reference=None, recovery=False, after_reference=None):
+def capture(path, executables, pairs, seed, reference=None, recovery=False, after_reference=None,
+            publication=False):
     if pairs < 2 or pairs % 2:
         raise ValueError("pairs must be positive and even")
     firsts = list(SIDES) * (pairs // 2)
@@ -47,6 +48,9 @@ def capture(path, executables, pairs, seed, reference=None, recovery=False, afte
         if change:
             raise ValueError(f"reference mismatch: {change}")
     command = RECOVERY_COMMAND if recovery else COMMAND
+    if publication:
+        name = "fleet_recovery_publication" if recovery else "fleet_publication"
+        command = (*COMMAND[:-1], "flight::fleet::workload::" + name)
     commands = {side: [str(Path(exe).resolve()), *command] for side, exe in zip(SIDES, executables)}
     with series(path, "xt") as stream:
         writer = csv.writer(stream, lineterminator="\n")
@@ -151,13 +155,17 @@ def main():
     parser.add_argument("--reference", help="fleet log or CSV for non-timing validation")
     parser.add_argument("--after-reference", help="separate full reference for a changed physics model")
     parser.add_argument("--recovery", action="store_true", help="compare the Approach recovery workload")
+    parser.add_argument("--publication", action="store_true",
+                        help="include publishing the fleet once per frame in both captures")
     args = parser.parse_args()
     if (args.reference or args.after_reference) and not args.compare:
         parser.error("references require --compare")
+    if args.publication and not args.compare:
+        parser.error("--publication requires --compare")
     try:
         if args.compare:
             capture(args.series, args.compare, args.pairs, args.seed, args.reference, args.recovery,
-                    args.after_reference)
+                    args.after_reference, args.publication)
         with series(args.series, "rt") as stream:
             runs, pairs = load(stream, args.recovery)
         report(runs, pairs, sys.stdout, args.recovery)

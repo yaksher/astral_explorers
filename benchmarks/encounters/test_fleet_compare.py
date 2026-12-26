@@ -109,6 +109,21 @@ class FleetCompareTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare.capture(Path(tmp) / "wrong.csv", ("before", "after"), 2, 123, ref)
 
+    def test_publication_uses_the_same_reference_and_window(self):
+        for recovery, test in [(False, "fleet_publication"), (True, "fleet_recovery_publication")]:
+            result = subprocess.CompletedProcess([], 0, stdout=fixture(recovery=recovery))
+            with self.subTest(recovery=recovery), tempfile.TemporaryDirectory() as tmp, patch.object(
+                    compare.subprocess, "run", return_value=result) as run:
+                path = Path(tmp) / "pairs.csv"
+                ref = Path(tmp) / "reference.csv"
+                ref.write_text(result.stdout)
+                compare.capture(path, compare.SIDES, 2, 123, ref, recovery=recovery, publication=True)
+                self.assertEqual(run.call_count, 4)
+                for call in run.call_args_list:
+                    self.assertEqual(call.args[0][-2:], ["--exact", "flight::fleet::workload::" + test])
+                with compare.series(path, "rt") as stream:
+                    self.assertEqual(compare.load(stream, recovery=recovery)[1], 2)
+
     def test_capture_rejects_digest_and_work(self):
         good = fixture()
         changed_digest = good.replace("0123456789abcdef", "1123456789abcdef", 1)

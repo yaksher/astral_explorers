@@ -1326,6 +1326,23 @@ on roster, active and released parts, and contact counts at every frame.
 Check momentum and the size of the motion change separately. Without
 `--after-reference`, all runs must still match one common reference.
 
+To charge publication to physics, add `--publication` to the capture
+command. The `fleet_publication` and `fleet_recovery_publication` tests
+rotate three preallocated [Run](../../src/pilot.rs) buffers, copying the
+whole fleet once after the two 120 Hz steps just as the
+[mission writer](../../src/mission.rs) does. After stopping the clocks,
+the fixture compares the published epoch, roster, contact count and
+motion digest to the simulation. Use the same non-clock references
+and report command as for a solver-only capture. Name these archives
+separately. They include the copy and exclude thread scheduling, the
+mailbox exchange, rendering and presentation.
+
+For the real-time command clock, run the test executable with
+`--ignored --nocapture --exact flight::fleet::workload::fleet_writer_recovery`.
+Pass the log to `fleet.py --recovery`. This case calls the recording
+session's tick and timing hooks and publishes a complete view. It can
+advance 1/60 s at once, so compare it only with the same command clock.
+
 The report excludes frame 1 of each scene and population in every
 process. With 86 pairs this leaves 10,234 warm frames per build in
 each cell. Absolute times are pooled nearest ranks in microseconds.

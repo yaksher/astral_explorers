@@ -1,7 +1,7 @@
 //! Headless FLEET control and full workload. Keep all distant vehicles
 //! in the live ship roster so that their system updates are charged too.
 use super::*;
-use crate::thread_clock::thread_ns;
+use crate::{pilot::Run, thread_clock::thread_ns};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::Instant;
 
@@ -137,12 +137,15 @@ fn check_frame(f: &Flight, distant: usize, separated: bool) -> (usize, usize, u6
     (active, released, hash.finish())
 }
 
-fn run<const TRACE: bool>(scene: Scene, distant: usize, first: usize) {
-    let mut f = fleet(distant, scene, [500, 50]);
+fn run<const TRACE: bool, const PUBLISH: bool>(scene: Scene, distant: usize, first: usize) {
+    let mut run = Run::new(fleet(distant, scene, [500, 50]));
+    let mut buffers: Option<[Box<Run>; 3]> =
+        PUBLISH.then(|| std::array::from_fn(|_| Box::new(run.clone())));
     let mut raw = Vec::new();
     // Replay the whole approach to preserve its evolving contact state.
     // Report absolute frame and tick numbers so both windows can be joined.
     for frame in 1..first + FRAMES {
+        let f = &mut run.sim;
         let mut starts = 0;
         let mut trials = 0;
         let mut casts = 0;
@@ -183,10 +186,23 @@ fn run<const TRACE: bool>(scene: Scene, distant: usize, first: usize) {
             trials += f.encounters.trials;
             casts += f.encounters.casts;
         }
+        let published = buffers.as_mut().map(|buffers| {
+            let slot = (frame - 1) % buffers.len();
+            let view = buffers[slot].as_mut();
+            view.clone_from(&run);
+            view
+        });
         let wall_us = wall.elapsed().as_secs_f64() * 1e6;
         let cpu_us = (thread_ns() - cpu) as f64 / 1000.;
+        let f = &run.sim;
         let separated = scene == Scene::Launch && frame >= SEPARATE;
-        let (active, released, digest) = check_frame(&f, distant, separated);
+        let state = check_frame(f, distant, separated);
+        if let Some(view) = published {
+            assert_eq!(view.sim.time, f.time);
+            assert_eq!(view.sim.collision_count, f.collision_count);
+            assert_eq!(check_frame(&view.sim, distant, separated), state);
+        }
+        let (active, released, digest) = state;
         if frame < first {
             assert_eq!(f.collision_count, 0);
             continue;
@@ -201,6 +217,7 @@ fn run<const TRACE: bool>(scene: Scene, distant: usize, first: usize) {
             );
         }
     }
+    let f = &run.sim;
     match scene {
         Scene::Transfer | Scene::Low => assert_eq!(f.collision_count, 0),
         Scene::Launch => {
@@ -226,19 +243,26 @@ fn header() {
 #[ignore]
 fn fleet_workload() {
     header();
-    scenes::<false>();
+    scenes::<false, false>();
+}
+
+#[test]
+#[ignore]
+fn fleet_publication() {
+    header();
+    scenes::<false, true>();
 }
 
 #[test]
 #[ignore]
 fn fleet_saved_states() {
-    scenes::<true>();
+    scenes::<true, false>();
 }
 
-fn scenes<const TRACE: bool>() {
+fn scenes<const TRACE: bool, const PUBLISH: bool>() {
     for distant in [0, 1000] {
         for scene in [Scene::Transfer, Scene::Launch, Scene::Low, Scene::Approach] {
-            run::<TRACE>(scene, distant, 1);
+            run::<TRACE, PUBLISH>(scene, distant, 1);
         }
     }
 }
@@ -247,16 +271,68 @@ fn scenes<const TRACE: bool>() {
 #[ignore]
 fn fleet_recovery_workload() {
     header();
-    for distant in [0, 1000] {
-        run::<false>(Scene::Approach, distant, FIRST_CONTACT);
-    }
+    recovery::<false, false>();
+}
+
+#[test]
+#[ignore]
+fn fleet_recovery_publication() {
+    header();
+    recovery::<false, true>();
 }
 
 #[test]
 #[ignore]
 fn fleet_recovery_saved_states() {
+    recovery::<true, false>();
+}
+
+fn recovery<const TRACE: bool, const PUBLISH: bool>() {
     for distant in [0, 1000] {
-        run::<true>(Scene::Approach, distant, FIRST_CONTACT);
+        run::<TRACE, PUBLISH>(Scene::Approach, distant, FIRST_CONTACT);
+    }
+}
+
+// Exercise the game clock as well. A real-time session can submit the
+// whole 60 Hz interval at once, giving different integration boundaries
+// from the two nominal steps in the fixed-epoch workload.
+#[test]
+#[ignore]
+fn fleet_writer_recovery() {
+    header();
+    for distant in [0, 1000] {
+        let run = Run::new(fleet(distant, Scene::Approach, [500, 50]));
+        let mut views: [Box<Run>; 3] = std::array::from_fn(|_| Box::new(run.clone()));
+        let mut session = crate::recording::Session::unrecorded(run);
+        for frame in 1..FIRST_CONTACT + FRAMES {
+            let view = &mut views[(frame - 1) % 3];
+            let cpu = thread_ns();
+            let wall = Instant::now();
+            session.tick();
+            session.account_step(wall.elapsed());
+            view.as_mut().clone_from(session.run());
+            let wall_us = wall.elapsed().as_secs_f64() * 1e6;
+            let cpu_us = (thread_ns() - cpu) as f64 / 1000.;
+            let f = &view.sim;
+            assert!((f.time - frame as f64 / 60.).abs() < 1e-10);
+            assert!(!f.encounters.limited);
+            assert_eq!(f.collision_count, u64::from(frame >= FIRST_CONTACT));
+            let state = check_frame(f, distant, false);
+            assert_eq!(state, check_frame(&session.run().sim, distant, false));
+            if frame >= FIRST_CONTACT {
+                let (active, released, digest) = state;
+                println!(
+                    "Approach,{distant},{frame},{cpu_us:.3},{wall_us:.3},{active},{released},{},{},{},{},{digest:016x}",
+                    session.run().sim.collision_starts().len(),
+                    f.collision_count,
+                    f.encounters.trials,
+                    f.encounters.casts,
+                );
+            }
+        }
+        let f = &session.run().sim;
+        assert_eq!(f.last_collision.unwrap().bodies, [0, 1]);
+        assert!(!f.compression_active() && f.debris.is_empty());
     }
 }
 
