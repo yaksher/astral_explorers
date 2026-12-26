@@ -1,5 +1,8 @@
 # Full-panel frame timing
 
+The [VIEW workload](view.md) adds a repeatable population to the
+launch and orbital cameras and checks the retained draw list.
+
 On macOS, build with `cargo build --release --locked`. The optional profile uses the regular capture arguments for the starting view. Run both tests with the same scene and build.
 
 ```sh
