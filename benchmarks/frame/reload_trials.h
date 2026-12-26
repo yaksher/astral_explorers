@@ -1,5 +1,7 @@
 // T09. Recreate each generation from a separate process. The source
 // files and fixed scene are the only inputs shared with that process.
+#import "reload_memory.h"
+
 static NSData *output(Renderer *r){
     NSMutableData *image=[draw(r) mutableCopy];
     [image appendData:table(r)];
@@ -20,10 +22,10 @@ static NSData *restart(NSString *root){
     return bytes;
 }
 
-static void repeat(id<MTLDevice> dev,NSString *root,NSUInteger samples){
+static void edits(Renderer *r,NSString *root,NSUInteger samples,FILE *log){
     NSString *file=[root stringByAppendingPathComponent:@"atmosphere.metal"];
     NSString *src=readText(file);
-    Renderer *r=renderer(dev,readShaders(root),samples);
+    id<MTLDevice> dev=r->_device;
     r->_shaderDirectory=root;
     // Alternate the same two revisions as a control for compiling a
     // different library every time. Still restart the reference each time.
@@ -33,6 +35,7 @@ static void repeat(id<MTLDevice> dev,NSString *root,NSUInteger samples){
         previous=output(r);
         require([previous isEqual:restart(root)],"initial reference");
     }
+    memorySample(log,"initial",0,dev);
     fprintf(stderr,"%s, %lux MSAA, %s\n",dev.name.UTF8String,samples,
             NSProcessInfo.processInfo.operatingSystemVersionString.UTF8String);
     printf("change,live_first,live_ms,restart_ms,publish_ms,resident_bytes,metal_bytes\n");
@@ -41,8 +44,7 @@ static void repeat(id<MTLDevice> dev,NSString *root,NSUInteger samples){
         __weak ShaderSet *last=r->_shaders;
         @autoreleasepool {
             NSUInteger edit=reuse?1+(i-1)%2:i;
-            NSString *factor=[NSString stringWithFormat:@"float4(mass*step*%.3ff)",1.+edit*.05];
-            writeText(file,change(src,@"float4(mass*step)",factor));
+            writeText(file,opticalEdit(src,edit));
             NSData *result[2];
             // Alternate which renderer first encounters the new source.
             for(int j=0;j<2;j++){
@@ -66,9 +68,38 @@ static void repeat(id<MTLDevice> dev,NSString *root,NSUInteger samples){
             previous=result[0];
         }
         require(!last,"previous generation retired");
+        memorySample(log,"edit",i,dev);
         printf("%lu,%lu,%.6f,%.6f,%.6f,%llu,%lu\n",i,1-(i&1),elapsed[0],elapsed[1],pause,
                kl_resident_bytes(),dev.currentAllocatedSize);
         fflush(stdout);
     }
     writeText(file,src);
+}
+
+static void repeat(id<MTLDevice> dev,NSString *root,NSUInteger samples){
+    FILE *log=openMemoryLog(NULL);
+    __weak Renderer *owner;
+    __weak ShaderSet *generation;
+    memorySample(log,"device",0,dev);
+    @autoreleasepool {
+        Renderer *r=renderer(dev,readShaders(root),samples);
+        edits(r,root,samples,log);
+        owner=r;
+        generation=r->_shaders;
+    }
+    if(!log)return;
+    require(!owner && !generation,"edited renderer and last generation retired");
+    memorySample(log,"released",100,dev);
+    @autoreleasepool {
+        Renderer *r=renderer(dev,readShaders(root),samples);
+        @autoreleasepool {
+            require([output(r) isEqual:restart(root)],"rebuilt renderer matches fresh process");
+        }
+        memorySample(log,"rebuilt",0,dev);
+        owner=r;
+        generation=r->_shaders;
+    }
+    require(!owner && !generation,"rebuilt renderer and generation retired");
+    memorySample(log,"final",0,dev);
+    finishMemoryLog(log,dev);
 }

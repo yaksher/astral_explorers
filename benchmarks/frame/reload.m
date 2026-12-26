@@ -196,6 +196,9 @@ int main(int argc,char **argv){
         if(!strcmp(argv[3],"repeat")){
             alarm(600);
             repeat(dev,root,samples);
+        }else if(!strcmp(argv[3],"libraries")){
+            alarm(600);
+            libraries(dev,root);
         }else{
             require(!strcmp(argv[3],"faults"),"mode");
             @autoreleasepool {faults(dev,root,1);}

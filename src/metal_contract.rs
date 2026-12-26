@@ -330,6 +330,12 @@ fn t09_shader_replacement_stress() {
 }
 
 #[test]
+#[ignore = "requires Metal and compiles 100 distinct sources twice"]
+fn t09_shader_library_residency() {
+    reload_shaders("libraries");
+}
+
+#[test]
 #[ignore = "requires an awake display, opens a temporary AppKit window"]
 fn t08_window_presentation_resize_and_minimize() {
     let (mut helper, dir) = metal_helper("window", "");
