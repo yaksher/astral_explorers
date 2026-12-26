@@ -239,7 +239,24 @@ impl Flight {
         } else {
             APRON_SLOTS_PER_SIDE
         };
-        for offset in offsets(per_side) {
+        // A tall stack can occupy several 80 m berths. Only after the
+        // normal search fails, try wider gaps farther along the orbit.
+        // The ground and runway still have a fixed physical extent.
+        let outer = orbit.into_iter().flat_map(|_| {
+            let radius = |fleet: &Self, id| {
+                let body = fleet.collider(id);
+                body.hull.radius(body.props.center)
+            };
+            let largest = (0..self.body_count())
+                .map(|id| radius(self, id))
+                .fold(0., f64::max);
+            let stride = ((largest + radius(&template, 0) + 1.) / SPACING).ceil();
+            (1..=per_side).flat_map(move |i| {
+                let east = SPACING * (per_side as f64 + stride * i as f64);
+                [east, -east]
+            })
+        });
+        for offset in offsets(per_side).chain(outer) {
             let mut next = template.clone();
             if runway {
                 next.place_runway()?;
@@ -506,6 +523,22 @@ mod tests {
         assert!(f.ground.stationary().is_none());
         assert_eq!((f.pos, f.vel, f.angular_momentum()), pose);
         assert_eq!(f.companions[0].status, Status::Pad);
+    }
+
+    #[test]
+    fn t10_four_lunar_stacks_can_join_the_same_orbit() {
+        let craft = Craft::lunar();
+        let mut flight = Flight::formation(&craft, Site::Orbit).unwrap();
+        for id in 1..4 {
+            assert_eq!(flight.add_ship(&craft, Site::Orbit), Ok(id));
+            let ship = flight.collider(id);
+            for other in 0..id {
+                let peer = flight.collider(other);
+                let reach =
+                    ship.hull.radius(ship.props.center) + peer.hull.radius(peer.props.center);
+                assert!((ship.pos - peer.pos).len() > reach + 1.);
+            }
+        }
     }
 
     #[test]
