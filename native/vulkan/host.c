@@ -40,6 +40,7 @@
 #include <pthread/qos.h>
 #endif
 #endif
+#include "device_report.h"
 
 void kl_frame_worker(void) {
 #ifdef __APPLE__
@@ -439,6 +440,8 @@ static bool setup(Renderer *r){
        SDL_GPUTextureSupportsSampleCount(r->gpu,SDL_GPU_TEXTUREFORMAT_D32_FLOAT,SDL_GPU_SAMPLECOUNT_4))r->samples=SDL_GPU_SAMPLECOUNT_4;
     fprintf(stderr,"Vulkan MSAA: %d\n",r->samples==SDL_GPU_SAMPLECOUNT_4?4:1);
     if(r->window&&!SDL_ClaimWindowForGPUDevice(r->gpu,r->window))return fail("claim window");
+    if(getenv("ASTRAL_EXPLORERS_VULKAN_REPORT"))
+        report_device(r->gpu,r->window,samples);
     r->clamp=sampler(r,false);r->repeat=sampler(r,true);
     if(!r->clamp||!r->repeat)return fail("samplers");
     if(!pipeline(r,BG,VS(bgVertex,0,0),FS(bgFragment,2,1))||

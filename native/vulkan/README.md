@@ -158,6 +158,23 @@ The tested Linux shared-library swap and header compilation provide
 focused compatibility evidence, not a native MSVC/discrete-GPU or
 full desktop platform qualification. Keep tracker 04 open.
 
+### Record the selected device
+
+Set `ASTRAL_EXPLORERS_VULKAN_REPORT=1` in the environment of
+`tools/test_vulkan.py` and pass `--window`. The host reports the SDL
+header and runtime versions, loaded library path, selected GPU, driver
+strings, video backend and requested sample count to stderr alongside
+the actual MSAA setting. The window process adds the display name,
+mode dimensions, pixel density and refresh rate. The fixture keeps
+stdout for raw pixels. The test script prints the diagnostic lines.
+
+Use the reported path to hash the loaded library. On Windows the
+lookup expects the documented SDL3.dll deployment. The optional device
+properties require SDL 3.4 or newer at runtime. Missing fields read
+`unavailable`. Record the GPU type independently and include OS and
+compiler details. A reported refresh rate is a display setting,
+independent of the presentation rate achieved by the game.
+
 ## Test on macOS with MoltenVK
 
 Install the macOS Vulkan SDK with MoltenVK, `glslangValidator` and the

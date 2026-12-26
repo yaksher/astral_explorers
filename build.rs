@@ -128,6 +128,7 @@ fn build_vulkan(out: &std::path::Path) {
         "packed_upload.h",
         "scenery_residency.h",
         "ui_residency.h",
+        "device_report.h",
         "font_bitmap.h",
         "scenery_stage.h",
         "mipmap.hlsl",
@@ -173,6 +174,10 @@ fn build_vulkan(out: &std::path::Path) {
     }
     if !windows {
         cc.define("_DEFAULT_SOURCE", None);
+    }
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        cc.define("_GNU_SOURCE", None); // dladdr in the opt-in SDL report
+        println!("cargo:rustc-link-lib=dl");
     }
     let prefix = env::var_os("ASTRAL_DEPS_ROOT").map(PathBuf::from);
     if let Some(prefix) = prefix {
