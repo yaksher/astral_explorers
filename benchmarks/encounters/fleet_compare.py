@@ -137,6 +137,20 @@ def interval(changes):
     return fleet.percentile(boot, .025), fleet.percentile(boot, .975)
 
 
+def comparison(values, p):
+    """Pooled nearest ranks and median changes between paired process percentiles."""
+    a, b = (fleet.percentile([v for block in values[side] for v in block], p) for side in SIDES)
+    times = (f"{a:.3f}", f"{b:.3f}")
+    if p in (.95, .99):
+        # A coarse thread clock may not resolve short frames. Keep the
+        # absolute times but omit the ratio if any baseline is zero.
+        before, after = ([fleet.percentile(block, p) for block in values[side]] for side in SIDES)
+        if all(before):
+            changes = [100 * (y / x - 1) for x, y in zip(before, after)]
+            return (*times, *(f"{v:+.2f}" for v in (median(changes), *interval(changes))))
+    return (*times, "", "", "")
+
+
 def report(runs, pairs, stream, recovery=False, warp=False, assembly_warp=False):
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(("scene", "distant", "clock", "pairs", "stat", "before_us", "after_us",
@@ -145,21 +159,8 @@ def report(runs, pairs, stream, recovery=False, warp=False, assembly_warp=False)
         for clock in fleet.TIMINGS:
             values = {side: [runs[pair, side, scene, distant][clock]
                              for pair in range(1, pairs + 1)] for side in SIDES}
-            pooled = {side: [v for block in values[side] for v in block] for side in SIDES}
             for name, p in (("p50", .5), ("p95", .95), ("p99", .99), ("max", 1.)):
-                a, b = (fleet.percentile(pooled[side], p) for side in SIDES)
-                change = low = high = ""
-                if name in ("p95", "p99"):
-                    # A coarse thread clock may not resolve short frames. Keep
-                    # absolute times but omit the ratio if any baseline is zero.
-                    before, after = ([fleet.percentile(block, p) for block in values[side]]
-                                     for side in SIDES)
-                    if all(before):
-                        changes = [100 * (y / x - 1) for x, y in zip(before, after)]
-                        lo, hi = interval(changes)
-                        change, low, high = (f"{v:+.2f}" for v in (median(changes), lo, hi))
-                writer.writerow((scene, distant, clock, pairs, name, f"{a:.3f}", f"{b:.3f}",
-                                 change, low, high))
+                writer.writerow((scene, distant, clock, pairs, name, *comparison(values, p)))
 
 
 def report_budget(runs, pairs, stream, recovery=False, warp=False, assembly_warp=False):

@@ -1599,13 +1599,16 @@ git apply benchmarks/encounters/fleet-live.patch
 RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib --no-run
 ```
 
-Save each reported executable as `$BEFORE` or `$AFTER`. Use the
+Save each reported executable as `$BEFORE` or `$AFTER`. Keep both
+checkouts until the capture finishes. Each executable loads the part
+catalogue at run time from its build location. Use the
 [paired runner](worker_pairs.py) from this revision for both.
 
 ```sh
 python3 -B benchmarks/encounters/worker_pairs.py worker.csv.gz \
   --compare "$BEFORE" "$AFTER" --pairs 86 --seed 235002
 python3 -B benchmarks/encounters/worker_pairs.py worker.csv.gz
+python3 -B benchmarks/encounters/worker_pairs.py worker.csv.gz --paired
 ```
 
 Each fresh process runs 593 updates with 1,011 ships. Transfer, Launch
@@ -1615,14 +1618,22 @@ one impact at 114. Recovery reports the same Approach samples from 114
 onward. Exclude only the first frame in each window for the percentiles
 and counts. The archive retains every frame.
 
-CPU and wall work run from tick entry through publication. The receiver
-checks the latest complete state, with no drawing. Start and finish lags
-use the original worker epoch plus the control tick offset. A deadline
-miss means publication finished after the next tick was due. Keeping
-the initial epoch in the measurement makes accumulated delay visible
-even when a stop or overload resets the worker clock. All times are in
-microseconds. The session can step 1/60 s at once. Use the separate
-two-step publication test for the 120 Hz physics budget.
+CPU and wall work run from tick entry through publication. The concurrent
+receiver checks the latest complete state, with no drawing. Start and
+finish lags use the original worker epoch plus the control tick offset.
+A deadline miss means publication finished after the next tick was due.
+Keeping the initial epoch makes accumulated delay visible even when a
+stop or overload resets the worker clock. A gap measures elapsed time
+between successive publications in the same window. A worker can miss
+its original deadlines while publishing at regular intervals.
+
+All times are in microseconds. The maximum wall time and maximum finish
+lag include the first frame. `first_wall_max_us` isolates that frame,
+including the impact at 114 for Recovery. `--paired` reports warm pooled
+p95 and p99, the median within-pair percentage change and its 95%
+interval from 10,000 resamples of whole pairs (seed 733). The session
+can step 1/60 s at once. Use the separate two-step publication test for
+the 120 Hz physics budget.
 
 ### FLEET recovery after contact
 
