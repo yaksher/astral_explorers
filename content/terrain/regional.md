@@ -13,6 +13,8 @@
 | CTX · strips | 44,628 | [USGS Mars Context Camera DTMs](https://stac.astrogeology.usgs.gov/docs/data/mars/ctxdtms/). Keep geoid-adjusted and unadjusted versions separate. |
 | Kaguya · strips | 155,889 | [USGS lunar Terrain Camera DTMs](https://stac.astrogeology.usgs.gov/docs/data/moon/kaguyatc_dtms/), version 2 equatorial and both polar collections. |
 
+The Moon search also checks [86 polar footprints](lunar_polar.csv) from the [direct download list](catalog.csv). These products already count toward the catalog total.
+
 ## Locate a site offline
 
 Search offline for Apollo 12 or Jezero crater. Arguments are body, latitude and east longitude, in degrees. Use −180° to 180° for longitude. The output lists product ID, series, nominal metres per pixel when available and a link to the elevation data or its archive record. Add `--strips` to include the stereo strip index. Results start with the finest stated spacing. Unknown spacings come last. Use `--max-spacing` in metres to restrict results to known spacings at or under that value.
@@ -30,6 +32,35 @@ The last query finds the 18.99383 m Kaguya strip used for the [guided Lune appro
 - **record** points to a detached label, an IMG with embedded metadata, an ODE product page or a USGS STAC item. **m_per_pixel** is nominal sample spacing when supplied. Confirm the vertical reference, units and accuracy before merging.
 - **primary** links to the mission file. For LROC GeoTIFFs the index lists the detached label. The builder uses its matching `.TIF` name. For HiRISE it keeps ODE's original IMG link. One tested Arizona IMG endpoint returned HTTP 500. Try **usgs_hirise** for a GeoTIFF when available.
 - The builder matches 1,370 ODE products and 1,262 STAC records to the [USGS object listing](https://astrogeo-ard.s3-us-west-2.amazonaws.com/?list-type=2&prefix=mars/mro/hirise/controlled/dtm/). Some STAC links omit the stereo directory. The listing supplies 1,268 exact DTE file paths. Six revisions have only a file link, so their bounds remain blank. Hillshades, orthoimages and quality layers are excluded.
+
+## Lunar polar coverage
+
+Find the 5 m Amundsen Rim grids and the northern cap with
+
+```sh
+python3 -B tools/terrain/regional.py --at Moon -84.225586 69.303844 --max-spacing 5
+python3 -B tools/terrain/regional.py --at Moon 88.2 -155 --max-spacing 5
+```
+
+The first search returns the DM1 LOLA surface and the 2022 Artemis candidate region A300. The second returns the 5 m northern GDR. Use the source labels and error maps to evaluate a site. The index tests for possible coverage, including interpolated or masked cells. Many Artemis sites share a footprint with their base laser survey.
+
+| Series | Files | Footprint source |
+|---|---:|---|
+| LOLA_GDR | 38 | [Polar maps of both hemispheres](https://ode.rsl.wustl.edu/moon/pagehelp/Content/Missions_Instruments/Lunar%20Reconnaissance%20Orbiter%20%28LRO%29/LOLA/GDR/GDRDEM.htm) using the grid dimensions, offsets, latitude range and scale of each [PDS label](https://imbrium.mit.edu/DATA/LOLA_GDR/POLAR/IMG/LDEM_875N_5M.LBL). |
+| LOLA_south | 8 | [Adjusted south polar grids](https://pgda.gsfc.nasa.gov/products/90) at 10 to 240 m. |
+| LOLA_site | 27 | [Local laser surfaces](https://pgda.gsfc.nasa.gov/products/78) at 5 m. The index includes both Site20 versions. |
+| NAC_SfS | 13 | [Camera shape from shading](https://pgda.gsfc.nasa.gov/products/104). Each [download](https://zenodo.org/records/17954508) includes a projected region boundary and a 5 m elevation file. Check the illumination and uncertainty layers. |
+
+[lunar_polar.py](../../tools/terrain/lunar_polar.py) projects the target onto the hemisphere's polar stereographic plane with sphere radius 1,737,400 m and central meridian 0°. It checks the projected rectangle in metres. For caps, it also restricts the search to advertised latitudes, excluding the square image corners beyond that range. Spacing is in the projection, true at the pole. Local sites use the full rectangle. Check reference frames before aligning grids.
+
+To reproduce the snapshot with Python 3 and curl, run
+
+```sh
+python3 -B tools/terrain/lunar_polar.py --fetch
+cmp target/terrain-archives/pgda-check/lunar_polar.csv content/terrain/lunar_polar.csv
+```
+
+About 4.8 MB of metadata suffices. The builder reads 38 detached labels, the georeferencing fields of 35 classic TIFF or BigTIFF files, and the ZIP directory and CRC-checked README for each of 13 sites. Use a new `--cache` path for a fresh download. Omit `--fetch` to reuse cached data. Set `--out` to change the output path.
 
 ## CTX and Kaguya coverage
 

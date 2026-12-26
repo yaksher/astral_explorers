@@ -176,6 +176,14 @@ class RegionalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(r.candidates(path, "Moon", lat, lon))
 
+    def test_polar_site_search(self):
+        pos = ("Moon", -84.225586, 69.303844, 5)
+        self.assertEqual({row["series"] for row in r.locate(*pos, strips=False)},
+                         {"LOLA_site", "NAC_SfS"})
+        path = r.ROOT / "content/terrain/regional.csv.gz"
+        self.assertFalse(list(r.locate(*pos, path=path)))
+        self.assertFalse(list(r.locate("Mars", *pos[1:], strips=False)))
+
     def test_site_on_both_sides_of_dateline(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "strip.csv.gz"

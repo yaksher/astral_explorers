@@ -67,7 +67,7 @@ The [survey indexer](../../tools/terrain/surveys.py) pairs gridded data with lab
 | Moon | [24 cylindrical](https://imbrium.mit.edu/DATA/LOLA_GDR/CYLINDRICAL/IMG/) and [38 polar](https://imbrium.mit.edu/DATA/LOLA_GDR/POLAR/IMG/) LOLA `LDEM` integer grids use 0.5 m steps. `LDEC` gives shot counts. The 40 [SLDEM2015](https://imbrium.mit.edu/DATA/SLDEM2015/) floating grids give heights in kilometres and extend only to ±60°. Both reference 1,737.4 km. The 512 pixel/degree products come in tiles. |
 | Mars | [MOLA MEGDR](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html) has 29 topography (`megt`) and 29 radius (`megr`) downloads. Each set has three globals, four 64 pixel/degree tiles, sixteen 128 pixel/degree tiles and six polar grids. Topography uses the areoid. Read offsets independently for the cylindrical and polar products. |
 
-For example, search the file for `LDEM_875S` to find polar coverage from 87.5°S at 5, 10 and 20 m per pixel. To find local camera stereo terrain by coordinates, use the [regional index](regional.md).
+For example, search the file for `LDEM_875S` to find polar coverage from 87.5°S at 5, 10 and 20 m per pixel. The [regional index](regional.md#lunar-polar-coverage) searches 86 of these lunar products by coordinates alongside the camera stereo terrain.
 
 ### Mercury's polar terrain
 

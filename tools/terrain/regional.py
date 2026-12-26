@@ -15,6 +15,8 @@ import xml.etree.ElementTree as ET
 from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
+import lunar_polar
+
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "target/terrain-regional"
 LROC = ("https://pds.mcp.nasa.gov/data/store/img/lunar_reconnaissance_orbiter/"
@@ -350,6 +352,19 @@ def candidates(path, body, lat, lon, max_spacing=None):
             yield row
 
 
+def locate(body, lat, lon, max_spacing=None, *, strips=True, path=None):
+    """Search checked-in footprints or a single replacement regional index."""
+    if path is not None:
+        yield from candidates(path, body, lat, lon, max_spacing)
+        return
+    data = ROOT / "content/terrain"
+    yield from candidates(data / "regional.csv.gz", body, lat, lon, max_spacing)
+    if body == "Moon":
+        yield from lunar_polar.candidates(lat, lon, max_spacing)
+    if strips:
+        yield from candidates(data / "strips.csv.gz", body, lat, lon, max_spacing)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, default=CACHE)
@@ -371,14 +386,9 @@ def main():
         return
     if args.at:
         body, lat, lon = args.at
-        paths = [ROOT / "content/terrain/regional.csv.gz"]
-        if args.strips:
-            paths.append(ROOT / "content/terrain/strips.csv.gz")
         try:
-            if args.out:
-                paths = [args.out]
-            matches = (row for path in paths
-                       for row in candidates(path, body, float(lat), float(lon), args.max_spacing))
+            matches = locate(body, float(lat), float(lon), args.max_spacing,
+                             strips=args.strips, path=args.out)
             for row in sorted(matches, key=lambda r: float(r["m_per_pixel"] or math.inf)):
                 print(row["id"], row["series"], row["m_per_pixel"] or "?",
                       row["usgs_hirise"] or row["primary"] or row["record"], sep="\t")
