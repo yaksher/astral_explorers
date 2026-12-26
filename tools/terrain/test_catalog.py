@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 import catalog
 import damit
+import pgda
 import spacecraft
 import surveys
 
@@ -92,6 +93,36 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "tile count"):
             list(surveys.etopo(lambda *_: '<a href="ETOPO_2022_v1_15s_N75W045_bed.tif">'))
 
+    def test_pgda_accepts_unquoted_links_and_ignores_quality_maps(self):
+        base = surveys.PGDA + "data/LOLA_5mpp/"
+        terrain = "Site20v2/Site20v2_final_adj_5mpp_surf.tif"
+        links = (f"<a href={base}{terrain}>LDEM</a>"
+                 f"<a HREF='/data/LOLA_5mpp/{terrain}'>same</a>"
+                 f'<a href="{base}{terrain.replace("surf", "toterr")}">error</a>'
+                 f"<a href=https://example.org/data/LOLA_5mpp/{terrain}>other</a>")
+        with self.assertRaisesRegex(ValueError, "expected 27"):
+            next(pgda.lunar(lambda *_: links))
+        listing = links + "".join(
+            f"<a href={base}LM{i}/LM{i}_final_adj_5mpp_surf.tif>" for i in range(26))
+        rows = pgda.lunar(lambda *_: listing)
+        urls = {next(rows)[-1] for _ in range(27)}
+        self.assertEqual(len(urls), 27)
+        self.assertIn(base + terrain, urls)
+        with self.assertRaisesRegex(ValueError, "expected 8"):
+            next(rows)
+
+    def test_artemis_requires_one_zip_for_each_site(self):
+        files = [{"key": f"A3CLR22_{i}_Site_number_{i}.zip"} for i in reversed(range(13))]
+        record = {"id": 17954508, "files": files + [{"key": "README.md"}]}
+        rows = list(pgda.artemis(record))
+        self.assertEqual(len(rows), 13)
+        self.assertIn("A300 Site number 0", rows[0][3])
+        self.assertEqual(rows[-1][-2], "ZIP")
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            list(pgda.artemis({**record, "files": files + files[:1]}))
+        with self.assertRaisesRegex(ValueError, "13 Artemis"):
+            list(pgda.artemis({**record, "files": files[1:]}))
+
     def test_survey_products_and_footprints(self):
         with (catalog.ROOT / "content/terrain/catalog.csv").open(encoding="utf-8", newline="") as f:
             records = list(csv.DictReader(f))
@@ -101,6 +132,12 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(sum("/LDEM_" in url for url in lunar), 62)
         self.assertEqual(sum("/SLDEM2015_" in url for url in lunar), 40)
         self.assertFalse(any("LDEC_" in url or "_QUALITY_" in url for url in lunar))
+        pgda_files = [r for r in records if r["body"] == "Moon" and r["source"].startswith(surveys.PGDA)]
+        self.assertCountEqual([r["format"] for r in pgda_files],
+                              ["TIF"] * 37 + ["GRD"] * 4 + ["TAR"])
+        self.assertEqual(sum("A3CLR22_" in url for url in files), 13)
+        for r in pgda_files:
+            self.assertNotRegex(r["download"], r"LDEC|LDSM|_ADJ_|_err|_ldec")
         for role in ("radius", "elevation"):
             mars = [r for r in records if r["download"].startswith(surveys.MOLA) and r["product"] == role]
             self.assertEqual(len(mars), 29)

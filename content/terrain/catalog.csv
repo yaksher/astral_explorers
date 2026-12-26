@@ -725,6 +725,47 @@ Moon,satellite,elevation,GMT 6 arcminute moon_relief,https://oceania.generic-map
 Moon,satellite,elevation,Kaguya TC v2 TC1W2B0_01_02781N005E2615__TC2W2B0_01_02781S002E2615,https://stac.astrogeology.usgs.gov/api/collections/kaguya_terrain_camera_usgs_dtms_v2_equi/items/TC1W2B0_01_02781N005E2615__TC2W2B0_01_02781S002E2615,TIF,https://astrogeo-ard.s3-us-west-2.amazonaws.com/moon/kaguya/terrain_camera/usgs_dtms_v2/TC1W2B0_01_02781N005E2615__TC2W2B0_01_02781S002E2615/TC1W2B0_01_02781N005E2615__TC2W2B0_01_02781S002E2615-DEM.tif
 Moon,satellite,elevation,Kaguya TC v2 TC1W2B0_01_04947S004E2618__TC2W2B0_01_04947N003E2618,https://stac.astrogeology.usgs.gov/api/collections/kaguya_terrain_camera_usgs_dtms_v2_equi/items/TC1W2B0_01_04947S004E2618__TC2W2B0_01_04947N003E2618,TIF,https://astrogeo-ard.s3-us-west-2.amazonaws.com/moon/kaguya/terrain_camera/usgs_dtms_v2/TC1W2B0_01_04947S004E2618__TC2W2B0_01_04947N003E2618/TC1W2B0_01_04947S004E2618__TC2W2B0_01_04947N003E2618-DEM.tif
 Moon,satellite,elevation,Kaguya TC v2 TC1W2B0_01_05791S002E2617__TC2W2B0_01_05791N001E2617,https://stac.astrogeology.usgs.gov/api/collections/kaguya_terrain_camera_usgs_dtms_v2_equi/items/TC1W2B0_01_05791S002E2617__TC2W2B0_01_05791N001E2617,TIF,https://astrogeo-ard.s3-us-west-2.amazonaws.com/moon/kaguya/terrain_camera/usgs_dtms_v2/TC1W2B0_01_05791S002E2617__TC2W2B0_01_05791N001E2617/TC1W2B0_01_05791S002E2617__TC2W2B0_01_05791N001E2617-DEM.tif
+Moon,satellite,elevation,LOLA MOON_PA DE421 LDEM128_PA_gridline_202405,https://pgda.gsfc.nasa.gov/products/95,GRD,https://pgda.gsfc.nasa.gov/data/LOLA_PA/LDEM128_PA_gridline_202405.grd
+Moon,satellite,elevation,LOLA MOON_PA DE421 LDEM128_PA_pixel_202405,https://pgda.gsfc.nasa.gov/products/95,GRD,https://pgda.gsfc.nasa.gov/data/LOLA_PA/LDEM128_PA_pixel_202405.grd
+Moon,satellite,elevation,LOLA MOON_PA DE421 LDEM128_PA_pixel_202405,https://pgda.gsfc.nasa.gov/products/95,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_PA/LDEM128_PA_pixel_202405.tif
+Moon,satellite,elevation,LOLA MOON_PA DE421 LDEM64_PA_gridline_202405,https://pgda.gsfc.nasa.gov/products/95,GRD,https://pgda.gsfc.nasa.gov/data/LOLA_PA/LDEM64_PA_gridline_202405.grd
+Moon,satellite,elevation,LOLA MOON_PA DE421 LDEM64_PA_pixel_202405,https://pgda.gsfc.nasa.gov/products/95,GRD,https://pgda.gsfc.nasa.gov/data/LOLA_PA/LDEM64_PA_pixel_202405.grd
+Moon,satellite,elevation,LOLA MOON_PA DE421 LDEM64_PA_pixel_202405,https://pgda.gsfc.nasa.gov/products/95,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_PA/LDEM64_PA_pixel_202405.tif
+Moon,satellite,elevation,LOLA site DM1_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/DM1/DM1_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site DM2_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/DM2/DM2_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site Haworth_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/Haworth/Haworth_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site LM1_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/LM1/LM1_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site LM2_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/LM2/LM2_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site LM3_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/LM3/LM3_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site LM4_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/LM4/LM4_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site LM5_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/LM5/LM5_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site LM6_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/LM6/LM6_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site LM7_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/LM7/LM7_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site LM8_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/LM8/LM8_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site NPA_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/NPA/NPA_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site NPB_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/NPB/NPB_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site NPC_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/NPC/NPC_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site NPD_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/NPD/NPD_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site SL2_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/SL2/SL2_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site SL3_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/SL3/SL3_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site Shoemaker_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/Shoemaker/Shoemaker_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site Site01_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/Site01/Site01_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site Site04_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/Site04/Site04_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site Site06_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/Site06/Site06_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site Site07_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/Site07/Site07_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site Site11_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/Site11/Site11_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site Site20_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/Site20/Site20_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site Site20v2_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/Site20v2/Site20v2_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site Site23_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/Site23/Site23_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA site Site42_final_adj_5mpp_surf,https://pgda.gsfc.nasa.gov/products/78,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/Site42/Site42_final_adj_5mpp_surf.tif
+Moon,satellite,elevation,LOLA south LDEM_60S_120MPP_ADJ,https://pgda.gsfc.nasa.gov/products/90,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_60S_120MPP_ADJ.TIF
+Moon,satellite,elevation,LOLA south LDEM_60S_240MPP_ADJ,https://pgda.gsfc.nasa.gov/products/90,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_60S_240MPP_ADJ.TIF
+Moon,satellite,elevation,LOLA south LDEM_60S_60MPP_ADJ,https://pgda.gsfc.nasa.gov/products/90,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_60S_60MPP_ADJ.TIF
+Moon,satellite,elevation,LOLA south LDEM_75S_30MPP_ADJ,https://pgda.gsfc.nasa.gov/products/90,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_75S_30MPP_ADJ.TIF
+Moon,satellite,elevation,LOLA south LDEM_80S_20MPP_ADJ,https://pgda.gsfc.nasa.gov/products/90,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_80S_20MPP_ADJ.TIF
+Moon,satellite,elevation,LOLA south LDEM_80S_40MPP_ADJ,https://pgda.gsfc.nasa.gov/products/90,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_80S_40MPP_ADJ.TIF
+Moon,satellite,elevation,LOLA south LDEM_80S_80MPP_ADJ,https://pgda.gsfc.nasa.gov/products/90,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_80S_80MPP_ADJ.TIF
+Moon,satellite,elevation,LOLA south LDEM_83S_10MPP_ADJ,https://pgda.gsfc.nasa.gov/products/90,TIF,https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_83S_10MPP_ADJ.TIF
 Moon,satellite,elevation,LOLA/Kaguya SLDEM2015_128_60S_60N_000_360_FLOAT,https://imbrium.mit.edu/DATA/SLDEM2015/GLOBAL/FLOAT_IMG/SLDEM2015_128_60S_60N_000_360_FLOAT.LBL,IMG,https://imbrium.mit.edu/DATA/SLDEM2015/GLOBAL/FLOAT_IMG/SLDEM2015_128_60S_60N_000_360_FLOAT.IMG
 Moon,satellite,elevation,LOLA/Kaguya SLDEM2015_256_0N_60N_000_120_FLOAT,https://imbrium.mit.edu/DATA/SLDEM2015/TILES/FLOAT_IMG/SLDEM2015_256_0N_60N_000_120_FLOAT.LBL,IMG,https://imbrium.mit.edu/DATA/SLDEM2015/TILES/FLOAT_IMG/SLDEM2015_256_0N_60N_000_120_FLOAT.IMG
 Moon,satellite,elevation,LOLA/Kaguya SLDEM2015_256_0N_60N_120_240_FLOAT,https://imbrium.mit.edu/DATA/SLDEM2015/TILES/FLOAT_IMG/SLDEM2015_256_0N_60N_120_240_FLOAT.LBL,IMG,https://imbrium.mit.edu/DATA/SLDEM2015/TILES/FLOAT_IMG/SLDEM2015_256_0N_60N_120_240_FLOAT.IMG
@@ -827,10 +868,24 @@ Moon,satellite,elevation,LRO LOLA LDEM_875N_5M,https://imbrium.mit.edu/DATA/LOLA
 Moon,satellite,elevation,LRO LOLA LDEM_875S_10M,https://imbrium.mit.edu/DATA/LOLA_GDR/POLAR/IMG/LDEM_875S_10M.LBL,IMG,https://imbrium.mit.edu/DATA/LOLA_GDR/POLAR/IMG/LDEM_875S_10M.IMG
 Moon,satellite,elevation,LRO LOLA LDEM_875S_20M,https://imbrium.mit.edu/DATA/LOLA_GDR/POLAR/IMG/LDEM_875S_20M.LBL,IMG,https://imbrium.mit.edu/DATA/LOLA_GDR/POLAR/IMG/LDEM_875S_20M.IMG
 Moon,satellite,elevation,LRO LOLA LDEM_875S_5M,https://imbrium.mit.edu/DATA/LOLA_GDR/POLAR/IMG/LDEM_875S_5M.LBL,IMG,https://imbrium.mit.edu/DATA/LOLA_GDR/POLAR/IMG/LDEM_875S_5M.IMG
+Moon,satellite,elevation,LROC NAC SfS 5 m A300 Amundsen Rim,https://doi.org/10.5281/zenodo.17954508,ZIP,https://zenodo.org/records/17954508/files/A3CLR22_0_Amundsen_Rim.zip
+Moon,satellite,elevation,LROC NAC SfS 5 m A301 Nobile Rim 2,https://doi.org/10.5281/zenodo.17954508,ZIP,https://zenodo.org/records/17954508/files/A3CLR22_1_Nobile_Rim_2.zip
+Moon,satellite,elevation,LROC NAC SfS 5 m A302 Haworth,https://doi.org/10.5281/zenodo.17954508,ZIP,https://zenodo.org/records/17954508/files/A3CLR22_2_Haworth.zip
+Moon,satellite,elevation,LROC NAC SfS 5 m A303 Faustini Rim A,https://doi.org/10.5281/zenodo.17954508,ZIP,https://zenodo.org/records/17954508/files/A3CLR22_3_Faustini_Rim_A.zip
+Moon,satellite,elevation,LROC NAC SfS 5 m A304 deGerlache Rim 2,https://doi.org/10.5281/zenodo.17954508,ZIP,https://zenodo.org/records/17954508/files/A3CLR22_4_deGerlache_Rim_2.zip
+Moon,satellite,elevation,LROC NAC SfS 5 m A305 Connecting Ridge Extension,https://doi.org/10.5281/zenodo.17954508,ZIP,https://zenodo.org/records/17954508/files/A3CLR22_5_Connecting_Ridge_Extension.zip
+Moon,satellite,elevation,LROC NAC SfS 5 m A306 Connecting Ridge,https://doi.org/10.5281/zenodo.17954508,ZIP,https://zenodo.org/records/17954508/files/A3CLR22_6_Connecting_Ridge.zip
+Moon,satellite,elevation,LROC NAC SfS 5 m A307 Nobile Rim 1,https://doi.org/10.5281/zenodo.17954508,ZIP,https://zenodo.org/records/17954508/files/A3CLR22_7_Nobile_Rim_1.zip
+Moon,satellite,elevation,LROC NAC SfS 5 m A308 Peak Near Shackleton,https://doi.org/10.5281/zenodo.17954508,ZIP,https://zenodo.org/records/17954508/files/A3CLR22_8_Peak_Near_Shackleton.zip
+Moon,satellite,elevation,LROC NAC SfS 5 m A309 deGerlache Rim,https://doi.org/10.5281/zenodo.17954508,ZIP,https://zenodo.org/records/17954508/files/A3CLR22_9_deGerlache_Rim.zip
+Moon,satellite,elevation,LROC NAC SfS 5 m A310 Leibnitz Beta Plateau,https://doi.org/10.5281/zenodo.17954508,ZIP,https://zenodo.org/records/17954508/files/A3CLR22_10_Leibnitz_Beta_Plateau.zip
+Moon,satellite,elevation,LROC NAC SfS 5 m A311 Malapert Massif,https://doi.org/10.5281/zenodo.17954508,ZIP,https://zenodo.org/records/17954508/files/A3CLR22_11_Malapert_Massif.zip
+Moon,satellite,elevation,LROC NAC SfS 5 m A312 deGerlache Kocher Massif,https://doi.org/10.5281/zenodo.17954508,ZIP,https://zenodo.org/records/17954508/files/A3CLR22_12_deGerlache_Kocher_Massif.zip
 Moon,satellite,elevation,LRO_LOLA_DEM_NPolar875_10m,https://asc-astropedia.s3.us-west-2.amazonaws.com/?list-type=2&prefix=Moon/LRO/,TIF,https://asc-astropedia.s3.us-west-2.amazonaws.com/Moon/LRO/LOLA/ancillary/LRO_LOLA_DEM_NPolar875_10m.tif
 Moon,satellite,elevation,LRO_LOLA_DEM_NPole75_30m,https://asc-astropedia.s3.us-west-2.amazonaws.com/?list-type=2&prefix=Moon/LRO/,TIF,https://asc-astropedia.s3.us-west-2.amazonaws.com/Moon/LRO/LOLA/ancillary/LRO_LOLA_DEM_NPole75_30m.tif
 Moon,satellite,elevation,LRO_LOLA_DEM_SPolar875_10m,https://asc-astropedia.s3.us-west-2.amazonaws.com/?list-type=2&prefix=Moon/LRO/,TIF,https://asc-astropedia.s3.us-west-2.amazonaws.com/Moon/LRO/LOLA/ancillary/LRO_LOLA_DEM_SPolar875_10m.tif
 Moon,satellite,elevation,LRO_LOLA_DEM_SPole75_30m,https://asc-astropedia.s3.us-west-2.amazonaws.com/?list-type=2&prefix=Moon/LRO/,TIF,https://asc-astropedia.s3.us-west-2.amazonaws.com/Moon/LRO/LOLA/ancillary/LRO_LOLA_DEM_SPole75_30m.tif
+Moon,satellite,elevation,LuNaMaps lunar approach SfS share_hls_v2_mar,https://pgda.gsfc.nasa.gov/products/92,TAR,https://pgda.gsfc.nasa.gov/data/LargeDEM/share_hls_v2_mar.tar
 Moon,satellite,elevation,MOON_LRO_NAC_DEM_89S210E_4mp,https://asc-astropedia.s3.us-west-2.amazonaws.com/?list-type=2&prefix=Moon/LRO/,TIF,https://asc-astropedia.s3.us-west-2.amazonaws.com/Moon/LRO/MOON_LRO_NAC_DEM_89S210E_4mp.tif
 Moon,satellite,elevation,USGS LOLA/Kaguya 60S to 60N 59 m,https://astrogeology.usgs.gov/search/map/moon_lro_lola_selene_kaguya_tc_dem_merge_60n60s_59m,TIF,https://planetarymaps.usgs.gov/mosaic/LolaKaguya_Topo/Lunar_LRO_LOLAKaguya_DEMmerge_60N60S_512ppd.tif
 Moon,satellite,elevation,USGS LRO LOLA 118 m March 2014,https://astrogeology.usgs.gov/search/map/moon_lro_lola_dem_118m,TIF,https://planetarymaps.usgs.gov/mosaic/Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif

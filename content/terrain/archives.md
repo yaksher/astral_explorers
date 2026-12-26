@@ -1,10 +1,10 @@
 # Terrain archives beyond the playable worlds
 
-Search [catalog.csv](catalog.csv) by body, product or file format. The December 2026 snapshot lists **912 distinct downloads** for additional bodies and some [playable worlds](README.md). It includes alternate resolutions, regional surveys, different spin solutions and duplicate coverage in different formats. No single index covers every release. The game never downloads these files.
+Search [catalog.csv](catalog.csv) by body, product or file format. The December 2026 snapshot lists **967 distinct downloads** for additional bodies and some [playable worlds](README.md). It includes alternate resolutions, regional surveys, different spin solutions and duplicate coverage in different formats. No single index covers every release. The game never downloads these files.
 
 | Product | Files | Interpretation |
 |---|---:|---|
-| `elevation` | 585 | DEM or DTM heights. Check the label for the vertical datum, units, missing pixels and any interpolation. |
+| `elevation` | 640 | DEM or DTM heights. Check the label for the vertical datum, units, missing pixels and any interpolation. |
 | `radius` | 55 | Distance from the body's center at grid, control or mesh points. Subtract the local reference radius to obtain relief. |
 | `shape` | 208 | Original model, including estimates from radar and imagery, laser data and SPICE digital shape kernels. Inspect coverage and uncertainty before treating a mesh as resolved terrain. |
 | `derived shape` | 63 | Alternate mesh format or reduced model from PDS or JAXA. Check the original dataset for resolution and provenance. |
@@ -35,6 +35,18 @@ For example, search the file for `LDEM_875S` to find polar coverage from 87.5°S
 * The [adjusted MLA grids](https://pgda.gsfc.nasa.gov/products/87) cover 65–90°N at 250 m and 55–90°N at 500 m. Both heights and projections reference 2,439.4 km. The companion `HDEC` files give observation counts.
 * For [Prokofiev crater](https://pgda.gsfc.nasa.gov/products/85), [Barker et al.](https://doi.org/10.3847/PSJ/ac7d5a) combined laser data with shape from shading. Read elevation in kilometres from band 1 of the [125 m stack](https://pgda.gsfc.nasa.gov/data/Barker_Prokofiev/Barker_Prokofiev_stack_125mpp_readme.pdf). The raw ZIP contains a separate 1,080 × 1,080 `run-DEM-final-Prokofiev.tif` with a 2,440 km projection sphere and −32,768 nulls. Check its transform before aligning with the trimmed 1,074 × 1,108 stack.
 * South of 75°S, [Bertone et al.](https://doi.org/10.3847/PSJ/acaddb) used MESSENGER camera images. Use the [revised 250 m grids](https://doi.org/10.5281/zenodo.19740142) under CC BY 4.0. In permanent shadow, [one model interpolates from neighbours and the other assumes crater profiles](https://pgda.gsfc.nasa.gov/products/88). Neither gives measured crater floors there. Both grids use a 2,439.4 km sphere. The [shadow mask](https://zenodo.org/records/19740142/files/HDEM_75S250M_mask.tif) covers a smaller area and has a 2,440 km projection sphere. Use nearest-neighbour reprojection at cell centres, preserving unknowns outside its bounds. See the [registration check](../../tracker/51.md#polar-surveys-and-cassini-heights).
+
+### Lunar laser and image products
+
+The [PGDA indexer](../../tools/terrain/pgda.py) adds 55 files. Some cover the same region at different scales or use a different reference frame. See the [file checks](../../tracker/51.md#lunar-laser-and-image-products).
+
+| Coverage | Which data to read |
+|---|---|
+| [27 south-polar site grids](https://pgda.gsfc.nasa.gov/products/78) | Use the 5 m `*_surf.tif` surfaces, including both Site20 versions. Pixel values are in metres. Consult shot counts and the total height error map. Interpolation between tracks limits the effective resolution. |
+| [Adjusted LOLA south pole](https://pgda.gsfc.nasa.gov/products/90) | Use `LDEM_*_ADJ.TIF` for heights in metres. Grids start at 60°S (240, 120, 60 m), 75°S (30 m), 80°S (80, 40, 20 m) and 83°S (10 m). The `EFFRES` layer estimates effective resolution. |
+| [Global principal axes](https://pgda.gsfc.nasa.gov/products/95) | The 64 and 128 pixels/degree grids store elevations relative to 1,737.4 km. Transform MOON_PA DE421 coordinates before combining with mean Earth/polar axis grids. Pixel-centred samples come in GeoTIFF and GMT. GMT also provides gridline registration. Check units in each container. [Harmonic expansions](https://doi.org/10.5281/zenodo.11533784) use the 128 pixels/degree gridline version. |
+| [LuNaMaps optical navigation](https://pgda.gsfc.nasa.gov/products/92) | The NASA TAR has 30 m polar stereographic GeoTIFFs for a lunar approach corridor. Select the shape-from-shading DEM, keeping its reference LOLA, disparity and overlap checks separate. The [Zenodo ZIP](https://doi.org/10.5281/zenodo.10258683) contains the associated software. |
+| [13 Artemis III candidate regions from 2022](https://pgda.gsfc.nasa.gov/products/104) | [Bertone et al.](https://doi.org/10.3847/PSJ/ae5b70) refine the laser terrain with differently lit NAC views. The [CC BY 4.0 ZIPs](https://doi.org/10.5281/zenodo.17954508) use site IDs 00–12. Select `A3nn_GLDELEV_005.tif` for 5 m elevations in metres relative to 1,737,400 m. Read `GLDMASK` for illuminated image counts and `GLDSIGM` for uncertainty. Use the [site bounds](https://zenodo.org/records/17954508/files/README.md) to shortlist downloads. |
 
 ## Additional moons
 
@@ -106,7 +118,7 @@ grep -i 'Pallas' target/terrain-archives/expanded.csv
 
 For the first 257 downloads, 252 returned HTTP 200 to HEAD requests, including retries after rate limiting. For the other five, Figshare redirected to the expected filenames but its storage host rejected HEAD with HTTP 403. The cached files matched the pinned SHA-256 hashes and formats. See the [survey checks](../../tracker/51.md#inner-system-archive-checks) for the additional 526 downloads. Reachability alone does not establish suitability. Check the files and their labels before importing.
 
-The [additional satellite and Ryugu checks](../../tracker/51.md#alternate-satellite-and-ryugu-checks) cover 14 entries in `alternate_rows()`. The [additional spacecraft checks](../../tracker/51.md#additional-spacecraft-archives) include both Pluto moons and the [spacecraft indexer](../../tools/terrain/spacecraft.py). `--damit` appends the local solution index to the catalog, giving 38,712 rows. A solution has a source page and empty format and download fields. It is counted separately from the 912 direct downloads.
+The [additional satellite and Ryugu checks](../../tracker/51.md#alternate-satellite-and-ryugu-checks) cover 14 entries in `alternate_rows()`. The [additional spacecraft checks](../../tracker/51.md#additional-spacecraft-archives) include both Pluto moons and the [spacecraft indexer](../../tools/terrain/spacecraft.py). `--damit` appends the local solution index to the catalog, giving 38,767 rows. A solution has a source page and empty format and download fields. It is counted separately from the 967 direct downloads.
 
 To refresh the asteroid snapshot, try `python3 -B tools/terrain/damit.py --tables --fetch` for the three [CSV exports](https://damit.cuni.cz/projects/damit/exports). If the bulk model table is unavailable, as it was in December, use `python3 -B tools/terrain/damit.py --pages --fetch`. This fallback reads the same asteroid and tumbler tables, then caches the model listing in ID order with a two-second delay between requests. The December run used 378 pages. It checks the total count on every page, ordering, foreign keys and uniqueness. Use an empty `--cache` for a new date. Omit `--fetch` to repeat from an intact cache. Both methods write `target/terrain-archives/damit/asteroids.csv.gz` by default. Review changes before replacing the tracked snapshot.
 

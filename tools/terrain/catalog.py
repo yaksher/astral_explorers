@@ -10,6 +10,7 @@ from urllib.parse import quote, urljoin
 import xml.etree.ElementTree as ET
 
 import damit
+import pgda
 import spacecraft
 import surveys
 
@@ -249,6 +250,7 @@ def collect(read, include_damit):
     yield from cassini_rows(read)
     yield from surveys.planetary(read)
     yield from surveys.mercury_poles()
+    yield from pgda.lunar(read)
     yield from surveys.landing_strips()
     yield from surveys.mosaics()
     yield from surveys.etopo(read)
