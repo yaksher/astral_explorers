@@ -16,7 +16,10 @@ rendezvous impacts finished on time.
 
 The separate [six-second Launch](#sustained-contact-after-staging)
 keeps the released stage pushing for another four seconds. Both clocks
-exceeded the wall-time targets in that run.
+exceeded the wall-time targets in the initial run. With
+[grouped vibration](#grouped-vibration-during-sustained-contact), the
+two-step wall p95 and p99 reached **2.41 and 2.64 ms**. Two of 10,000
+warm frames crossed 1/60 s.
 
 Compare `d45ff8cf` (stock model 345) with `5320487e` (371) on the same
 14-core Apple M3 Max, 36 GiB, macOS 27.2.1, arm64, Rust 1.95.0 release
@@ -187,6 +190,51 @@ git diff 0a9f5921^ 0a9f5921 -- src/fleet_fixture.rs | git apply -
 git diff -U1 bbc32966^ bbc32966 -- src/fleet_fixture.rs src/intercraft.rs | git apply -C1 -
 ```
 
+## Grouped vibration during sustained contact
+
+The [light-pulse solver](../../tracker/20.md#light-pulses-on-large-branches)
+combines later steps of a gentle internal vibration. The collision still
+delivers the full impulse at the same point on both hulls. Compare
+`8b748ee9` (model 391) with `5e0b7f35` (393). This isolates the change on
+top of the new tank mass model.
+
+The [paired archive](fleet-staging-5e0b7f35.csv.gz) uses the same 40-pair
+protocol and 10,000 warm frames per clock as the initial six-second run.
+The one-minute load average on the M3 Max fell from 8.19 to 6.11. Both
+builds ran faster than in the earlier, busier capture. Compare within
+each pair to isolate the effect of the solver. Times are in ms.
+
+| Clock | Before p95 / p99 | After p95 / p99 | Paired p95 | Paired p99 | Over 1/60 s | Over 1/30 s | After max |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 60 Hz wall | 2.185 / 2.360 | 1.674 / 1.863 | −23.4% [−24.7, −22.9] | −22.6% [−23.6, −20.5] | 0 → 0 | 0 → 0 | 15.172 |
+| 2 × 120 Hz wall | 3.041 / 3.282 | 2.413 / 2.642 | −20.2% [−21.3, −19.2] | −18.2% [−19.8, −16.9] | 0 → 2 | 0 → 1 | 38.250 |
+| 60 Hz CPU | 2.178 / 2.348 | 1.670 / 1.845 | −23.6% [−24.6, −22.9] | −22.3% [−23.3, −20.8] | 0 → 0 | 0 → 0 | 3.111 |
+| 2 × 120 Hz CPU | 3.028 / 3.244 | 2.405 / 2.622 | −20.3% [−21.4, −19.2] | −18.2% [−19.7, −17.1] | 0 → 0 | 0 → 0 | 6.130 |
+
+The two wall overruns happened in pair 1 at frames 217 and 218. They
+took 38.250 and 24.828 ms on the wall clock, with 3.446 and 6.130 ms
+on the physics thread. The four-step accuracy control stayed on fine
+steps with identical transfer records. Its paired wall p95 and p99
+changed by +0.30% [−0.36, +0.95] and +0.39% [−0.84, +1.24]. Its sole
+overrun occurred in pair 16 at frame 213 (19.804 ms wall, 12.530 ms CPU).
+
+All 753 samples in every process matched the original hit and transfer
+counts. The largest difference in cumulative impulse magnitude was
+0.079 N s or less. The new solver transferred 381,581.23, 381,607.27
+and 381,620.43 N s summed over the 251, 502 and 1,004 pushes on the
+three clocks. Each exchange balanced linear momentum within 2.17 × 10⁻⁹
+N s and angular momentum within 1.30 × 10⁻⁸ N m s. The [load and motion
+checks](../../tracker/20.md#light-pulses-on-large-branches) include a
+separate burst where two closing speeds fell below the logging threshold.
+
+Build the [release test executables](README.md#comparing-two-fleet-builds)
+directly at both revisions. The fixtures are included.
+
+```sh
+python3 -B benchmarks/encounters/staging_pairs.py grouped.csv.gz \
+    --compare "$BEFORE" "$AFTER" --pairs 40 --seed 235012
+```
+
 ## Accuracy
 
 [The momentum check](../../src/fleet_fixture.rs) integrates the external
@@ -269,4 +317,5 @@ python3 -B fleet_compare.py fleet-writer-5320487e.csv.gz --writer --budget
 python3 -B worker_pairs.py fleet-worker-5320487e.csv.gz
 python3 -B worker_pairs.py fleet-worker-5320487e.csv.gz --paired
 python3 -B staging_pairs.py fleet-staging-e5d5619d.csv.gz
+python3 -B staging_pairs.py fleet-staging-5e0b7f35.csv.gz
 ```
