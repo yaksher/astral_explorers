@@ -19,6 +19,9 @@ LROC = ("https://pds.mcp.nasa.gov/data/store/img/lunar_reconnaissance_orbiter/"
         "pds4/lroc/lro-l-lroc-5-rdr/LROLRC_2001/")
 ODE = ("https://oderest.rsl.wustl.edu/live2/?query=product&target=mars&ihid=MRO&iid=HIRISE"
        "&pt=DTM&results=mc&limit=5000&output=json")
+HRSC = "https://pds-geosciences.wustl.edu/mex/mex-m-hrsc-5-refdr-dtm-v1/mexhrs_2001/"
+HRSC_ODE = ("https://oderest.rsl.wustl.edu/live2/?query=product&target=mars&ihid=MEX&iid=HRSC"
+            "&pt=DTMRDR&results=mc&pdsid=*{code}4.IMG&limit=5000&output=json")
 STAC = "https://stac.astrogeology.usgs.gov/api/"
 ARD = "https://astrogeo-ard.s3-us-west-2.amazonaws.com/"
 HIRISE = "mro_hirise_socet_dtms"
@@ -152,6 +155,68 @@ def hirise_rows(results, items, files):
         yield ("Mars", "HiRISE", key, *models.get(key, ("",) * 7), files.get(key, ""))
 
 
+def hrsc_bounds(product):
+    # ODE may sort longitudes into a 0..360 box before unwrapping a
+    # prime-meridian crossing. Include the actual polygon vertices on
+    # the branch nearest its center. Keep the reported extrema as well.
+    w, s, e, n, center = (float(product[k]) for k in (
+        "Westernmost_longitude", "Minimum_latitude", "Easternmost_longitude",
+        "Maximum_latitude", "Center_longitude"))
+    geometry = product["Footprint_C0_geometry"]
+    # All three forms contain only 2D polygon rings in this release.
+    if not re.fullmatch(r"(?:POLYGON|MULTIPOLYGON|GEOMETRYCOLLECTION)\s*\(.*\)", geometry):
+        raise ValueError("Missing HRSC polygon")
+    points = list(map(float, re.findall(r"[+-]?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?", geometry)))
+    if len(points) < 8 or len(points) % 2:
+        raise ValueError("Malformed HRSC polygon")
+    x = [(lon - center + 180) % 360 - 180 for lon in [w, e, *points[::2]]]
+    y = [s, n, *points[1::2]]
+    return bounds(center + min(x), min(y), center + max(x), max(y))
+
+
+def hrsc_rows(records, products):
+    """Match HRSC Level 4 DA (areoid) and DT (spheroid) by exact file path."""
+    index = {}
+    for path, name, _, volume, _, _ in records:
+        if not name.endswith(("_DA4.IMG", "_DT4.IMG")):
+            continue
+        if (volume != "MEX-M-HRSC-5-REFDR-DTM-V1.0"
+                or not re.fullmatch(r"H\d{4}_\d{4}_D[AT]4\.IMG", name)
+                or path != f"DATA/{name[1:5]}/{name}" or name in index):
+            raise ValueError(f"Unexpected or duplicate HRSC product {path}")
+        index[name] = HRSC + path.lower()
+    rows = {}
+    for code, result in products.items():
+        series = {"DA": "HRSC_areoid", "DT": "HRSC_spheroid"}[code]
+        items = result["Products"]["Product"]
+        if int(result["Count"]) != len(items):
+            raise ValueError(f"Incomplete {series} response")
+        for item in items:
+            url = item["LabelURL"]
+            name = Path(url).name.upper()
+            scale = float(item["Map_scale"])
+            if (not name.endswith("_" + code + "4.IMG") or index.get(name) != url
+                    or name in rows or not 0 < scale <= 1000):
+                raise ValueError(f"Unmatched HRSC terrain file {url}")
+            rows[name] = ("Mars", series, Path(name).stem, *hrsc_bounds(item),
+                          scale, item["ProductURL"], url, "")
+    if not rows or rows.keys() != index.keys():
+        raise ValueError("The HRSC file index and ODE terrain footprints disagree")
+    for name in sorted(rows):
+        yield rows[name]
+
+
+def hrsc(cache, fetch):
+    path = metadata(cache, fetch, "hrsc-index.tab", HRSC + "index/index.tab", 3600000)
+    results = {}
+    for code in ("DA", "DT"):
+        query = HRSC_ODE.format(code=code)
+        src = metadata(cache, fetch, f"hrsc-{code}.json", query, 40000000)
+        results[code] = json.loads(src.read_bytes())["ODEResults"]
+    with path.open(encoding="ascii", newline="") as stream:
+        yield from hrsc_rows(csv.reader(stream), results)
+
+
 def item_url(item):
     return STAC + f"collections/{item['collection']}/items/{item['id']}"
 
@@ -192,6 +257,7 @@ def build(cache, fetch, strips):
     ode = metadata(cache, fetch, "hirise.json", ODE, 16000000)
     yield from hirise_rows(json.loads(ode.read_bytes())["ODEResults"],
                            stac_items(cache, fetch, HIRISE), hirise_files(cache, fetch))
+    yield from hrsc(cache, fetch)
     if strips:
         for collection in [CTX, *KAGUYA]:
             for item in stac_items(cache, fetch, collection):
@@ -233,7 +299,7 @@ def main():
         path = CACHE / "all.csv.gz" if args.strips else ROOT / "content/terrain/regional.csv.gz"
         try:
             for row in candidates(args.out or path, body, float(lat), float(lon)):
-                print(row["id"], row["m_per_pixel"] or "?",
+                print(row["id"], row["series"], row["m_per_pixel"] or "?",
                       row["usgs_hirise"] or row["primary"] or row["record"], sep="\t")
         except (ValueError, OSError) as exc:
             parser.error(str(exc))
