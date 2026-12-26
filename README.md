@@ -221,7 +221,7 @@ Use the same build and stock part definitions on all computers on a trusted loca
 |---|---|
 | **Period** or **Option-period** | Request the next rate, or agree to the proposal on screen. Option-period requests physics warp in space. |
 | **Clock strip** or **warp to maneuver** | Propose a specific rate or arrival time. The request shows who still needs to agree. The clock speeds up only after every pilot currently flying agrees. |
-| **Comma** | Decline or cancel a request and step down immediately. Any pilot can do this. |
+| **Comma** | Decline or cancel a request and step down without a vote. Any pilot can do this. |
 | **P** | Return to 1×. At a maneuver stop, **P** or **Space** resumes flight for everyone. |
 
 The slowest ship’s physical limit applies to everyone. Only a moving flight in the atmosphere requires physics warp. A ship on the pad or at rest on the surface lets the fleet use time warp when another ship is in space. Launch, joining and leaving reset the clock to 1×. A vote appears in flight, on the map and in the flight menu. Opening the menu releases your held controls while the simulation continues.
@@ -230,7 +230,9 @@ The slowest ship’s physical limit applies to everyone. Only a moving flight in
 
 **Leave flight** disconnects a guest and returns to the space center. The host keeps your ship in the world with its controls neutralized. Rejoin the same address in the same app to reclaim it. The app remembers tickets for the eight most recently attempted host addresses until it closes. **Previous Address** and **Next Address** in Join cycle through those addresses; only Join attempts a connection. **End hosted flight** closes the session for everyone. Flight saves and terrain tests are available in solo play. Each pilot can run a [flight program](#run-the-flight-computer) on their own ship. The program source travels to the other computers and the fleet clock stops accelerating for a scheduled wake.
 
-The [LAN experiment](design/multiplayer.md) uses unencrypted connections and in-memory replay. Keep it on a trusted network. Joining takes longer as the flight grows, and the session ends if its event log reaches 16 MiB. The LAN world lasts for the hosted session. It stays separate from each pilot’s solo world.
+Each cockpit simulates ahead of the host’s confirmed clock. The host forwards controls as soon as they arrive. Guests can also exchange small inputs directly over UDP. Flight still works if UDP is blocked. A late correction can move your ship or undo a predicted contact. If **Input rejected** appears, check the ship’s current state before trying the command again. Warp votes and fleet changes wait for the host.
+
+Joining or reconnecting loads a checkpoint of the current fleet. The [LAN experiment](design/multiplayer.md) uses unencrypted connections. Keep it on a trusted network. The shared world lasts for the hosted session and stays separate from each pilot’s solo world.
 
 ## Fly a rendezvous
 

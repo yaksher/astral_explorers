@@ -1,0 +1,360 @@
+//! Control messages identify the checkpoint boundary. The second TCP stream
+//! carries exactly the advertised payload while the journal continues.
+use super::*;
+use std::{
+    hash::{DefaultHasher, Hasher},
+    io::{Read, Write},
+};
+
+const BLOCK: usize = 4096;
+const MAX_MANIFEST: usize = checkpoint::MAX_BYTES.div_ceil(BLOCK) * 4;
+const IO_BUDGET: usize = 1024 * 1024;
+const TIMEOUT: Duration = Duration::from_secs(5);
+
+fn block_hash(block: &[u8]) -> [u8; 4] {
+    // Keep this independent of the checkpoint CRC. Hashing the last block
+    // with the same CRC would mask edits covered by its own trailing CRC.
+    let mut hash = DefaultHasher::new();
+    hash.write(block);
+    (hash.finish() as u32).to_le_bytes()
+}
+
+pub(super) fn manifest(bytes: &[u8]) -> Vec<u8> {
+    if bytes.len() > checkpoint::MAX_BYTES {
+        return Vec::new();
+    }
+    let mut hashes = Vec::with_capacity(bytes.len().div_ceil(BLOCK) * 4);
+    for block in bytes.chunks(BLOCK) {
+        hashes.extend(block_hash(block));
+    }
+    hashes
+}
+
+fn mask_size(size: usize) -> usize {
+    size.div_ceil(BLOCK * 8)
+}
+
+/// A shorter payload starts with one bit per destination block, low bit
+/// first. Set bits carry replacement bytes in ascending block order.
+fn pack(bytes: Vec<u8>, hashes: &[u8]) -> io::Result<Vec<u8>> {
+    if hashes.len() > MAX_MANIFEST || !hashes.len().is_multiple_of(4) {
+        return Err(invalid());
+    }
+    if hashes.is_empty() {
+        return Ok(bytes);
+    }
+    let mut mask = vec![0u8; mask_size(bytes.len())];
+    let mut changed = 0;
+    let mut known = hashes.chunks_exact(4);
+    for (index, block) in bytes.chunks(BLOCK).enumerate() {
+        if known.next().is_none_or(|hash| hash != block_hash(block)) {
+            mask[index / 8] |= 1 << (index % 8);
+            changed += block.len();
+        }
+    }
+    if mask.len() + changed >= bytes.len() {
+        return Ok(bytes);
+    }
+    let mut payload = Vec::with_capacity(mask.len() + changed);
+    payload.extend_from_slice(&mask);
+    for (index, block) in bytes.chunks(BLOCK).enumerate() {
+        if mask[index / 8] & (1 << (index % 8)) != 0 {
+            payload.extend_from_slice(block);
+        }
+    }
+    Ok(payload)
+}
+
+fn unpack(mut base: Vec<u8>, size: usize, payload: &[u8]) -> io::Result<Vec<u8>> {
+    let (mask, mut changes) = payload
+        .split_at_checked(mask_size(size))
+        .ok_or_else(invalid)?;
+    let used = size.div_ceil(BLOCK) % 8;
+    if used != 0 && mask[mask.len() - 1] >> used != 0 {
+        return Err(invalid());
+    }
+    // New blocks must arrive in full. Never fill missing base bytes with
+    // zeros or allocate the declared result on the strength of a mask alone.
+    let available = base.len();
+    if available > checkpoint::MAX_BYTES || size > available + changes.len() {
+        return Err(invalid());
+    }
+    base.resize(size, 0);
+    for (index, block) in base.chunks_mut(BLOCK).enumerate() {
+        if mask[index / 8] & (1 << (index % 8)) != 0 {
+            let (bytes, rest) = changes.split_at_checked(block.len()).ok_or_else(invalid)?;
+            block.copy_from_slice(bytes);
+            changes = rest;
+        } else if index * BLOCK + block.len() > available {
+            return Err(invalid());
+        }
+    }
+    if !changes.is_empty() {
+        return Err(invalid());
+    }
+    Ok(base)
+}
+
+fn complete(done: bool, last: Instant, now: Instant) -> io::Result<bool> {
+    if !done && now.saturating_duration_since(last) >= TIMEOUT {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    Ok(done)
+}
+
+pub(super) struct Upload {
+    bytes: Vec<u8>,
+    sent: usize,
+    last: Instant,
+}
+
+impl Upload {
+    pub fn start(
+        link: &mut Link,
+        session: &Session,
+        cursor: u64,
+        hashes: &[u8],
+        now: Instant,
+    ) -> io::Result<Self> {
+        let bytes = checkpoint::encode(session)?;
+        let size = bytes.len();
+        let bytes = pack(bytes, hashes)?;
+        let mut marker = vec![SNAPSHOT];
+        marker.extend(session.tick().to_le_bytes());
+        marker.extend(cursor.to_le_bytes());
+        marker.extend((size as u32).to_le_bytes());
+        marker.extend((bytes.len() as u32).to_le_bytes());
+        link.queue(&marker)?;
+        Ok(Self {
+            bytes,
+            sent: 0,
+            last: now,
+        })
+    }
+
+    pub fn poll(&mut self, socket: &mut TcpStream, now: Instant) -> io::Result<bool> {
+        let end = self.bytes.len().min(self.sent + IO_BUDGET);
+        while self.sent < end {
+            match socket.write(&self.bytes[self.sent..end]) {
+                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+                Ok(n) => {
+                    self.sent += n;
+                    self.last = now;
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => break,
+                Err(e) => return Err(e),
+            }
+        }
+        complete(self.sent == self.bytes.len(), self.last, now)
+    }
+}
+
+pub(super) struct Download {
+    pub tick: u64,
+    pub cursor: u64,
+    pub size: usize,
+    pub payload: usize,
+    bytes: Vec<u8>,
+    last: Instant,
+}
+
+impl Download {
+    pub fn start(mut marker: &[u8], now: Instant) -> io::Result<Self> {
+        let tick = u64::from_le_bytes(take(&mut marker)?);
+        let cursor = u64::from_le_bytes(take(&mut marker)?);
+        let size = u32::from_le_bytes(take(&mut marker)?) as usize;
+        let payload = u32::from_le_bytes(take(&mut marker)?) as usize;
+        if !marker.is_empty()
+            || !(1..=checkpoint::MAX_BYTES).contains(&size)
+            || !(mask_size(size)..=size).contains(&payload)
+        {
+            return Err(invalid());
+        }
+        Ok(Self {
+            tick,
+            cursor,
+            size,
+            payload,
+            bytes: Vec::new(),
+            last: now,
+        })
+    }
+
+    pub fn poll(
+        &mut self,
+        socket: &mut TcpStream,
+        scratch: &mut wire::ReceiveBuffer,
+        now: Instant,
+    ) -> io::Result<bool> {
+        let end = self.payload.min(self.bytes.len() + IO_BUDGET);
+        while self.bytes.len() < end {
+            let limit = scratch.len().min(end - self.bytes.len());
+            match socket.read(&mut scratch[..limit]) {
+                Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+                Ok(n) => {
+                    self.bytes.extend_from_slice(&scratch[..n]);
+                    scratch[..n].fill(0);
+                    self.last = now;
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => break,
+                Err(e) => return Err(e),
+            }
+        }
+        complete(self.bytes.len() == self.payload, self.last, now)
+    }
+
+    pub fn finish(self, base: Vec<u8>) -> io::Result<Session> {
+        if self.bytes.len() != self.payload {
+            return Err(invalid());
+        }
+        let bytes = if self.payload < self.size {
+            unpack(base, self.size, &self.bytes)?
+        } else {
+            self.bytes
+        };
+        let session = checkpoint::decode(&bytes)?;
+        if session.tick() != self.tick {
+            return Err(invalid());
+        }
+        Ok(session)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn marker(tick: u64, size: usize, payload: usize) -> Vec<u8> {
+        let mut bytes = tick.to_le_bytes().to_vec();
+        bytes.extend(42u64.to_le_bytes());
+        bytes.extend((size as u32).to_le_bytes());
+        bytes.extend((payload as u32).to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn t10_bulk_manifest_replaces_scattered_blocks_and_a_partial_tail() {
+        let base = vec![41; BLOCK * 9 + 31];
+        let hashes = manifest(&base);
+        assert_eq!(hashes.len(), 40);
+        let mut current = base[..BLOCK * 9 + 7].to_vec();
+        current[BLOCK + 3] ^= 1;
+        current[8 * BLOCK + 1] ^= 1;
+        let delta = pack(current.clone(), &hashes).unwrap();
+        assert_eq!(&delta[..2], &[0b10, 0b11]);
+        assert_eq!(delta.len(), 2 + 2 * BLOCK + 7);
+        assert_eq!(
+            unpack(base.clone(), current.len(), &delta).unwrap(),
+            current
+        );
+        let reverse = pack(base.clone(), &manifest(&current)).unwrap();
+        assert_eq!(unpack(current.clone(), base.len(), &reverse).unwrap(), base);
+        let short = &base[..BLOCK];
+        let growth = pack(current.clone(), &manifest(short)).unwrap();
+        assert_eq!(
+            unpack(short.to_vec(), current.len(), &growth).unwrap(),
+            current
+        );
+        assert_eq!(pack(current.clone(), &[]).unwrap(), current);
+        let replaced = vec![23; current.len()];
+        assert_eq!(pack(replaced.clone(), &hashes).unwrap(), replaced);
+        assert!(pack(current, &hashes[1..]).is_err());
+    }
+
+    #[test]
+    fn t10_bulk_rejects_truncated_or_inconsistent_patches() {
+        let base = vec![8; BLOCK * 2 + 17];
+        let mut current = base.clone();
+        current[0] = 9;
+        let size = current.len();
+        let mut patch = pack(current, &manifest(&base)).unwrap();
+        assert!(unpack(base.clone(), size, &[]).is_err());
+        assert!(unpack(base.clone(), size, &patch[..patch.len() - 1]).is_err());
+        assert!(unpack(base[..size - 1].to_vec(), size, &patch).is_err());
+        patch[0] |= 0x80;
+        assert!(unpack(base.clone(), size, &patch).is_err());
+        patch[0] &= 0x7f;
+        patch.push(0);
+        assert!(unpack(base, size, &patch).is_err());
+    }
+
+    #[test]
+    fn t10_bulk_finish_validates_marker_tick_and_reconstructed_checkpoint() {
+        let original = Session::new(&Craft::default(), Site::Apron).unwrap();
+        let bytes = checkpoint::encode(&original).unwrap();
+        let patch = pack(bytes.clone(), &manifest(&bytes)).unwrap();
+        assert_eq!(patch.len(), mask_size(bytes.len()));
+        let now = Instant::now();
+        let header = marker(original.tick(), bytes.len(), patch.len());
+        for n in 0..header.len() {
+            assert!(Download::start(&header[..n], now).is_err());
+        }
+        assert!(Download::start(&marker(0, checkpoint::MAX_BYTES + 1, 0), now).is_err());
+        assert!(Download::start(&marker(0, 8192, 8193), now).is_err());
+        assert!(Download::start(&marker(0, 9 * BLOCK, 1), now).is_err());
+        let mut transfer = Download::start(&header, now).unwrap();
+        assert_eq!(transfer.cursor, 42);
+        transfer.bytes = patch;
+        let restored = transfer.finish(bytes.clone()).unwrap();
+        assert_eq!(checkpoint::digest(&original), checkpoint::digest(&restored));
+
+        let mut full =
+            Download::start(&marker(original.tick() + 1, bytes.len(), bytes.len()), now).unwrap();
+        full.bytes = bytes.clone();
+        assert!(full.finish(Vec::new()).is_err());
+        let mut stale = Download::start(&header, now).unwrap();
+        stale.bytes = vec![0; stale.payload];
+        let mut damaged = bytes;
+        damaged[0] ^= 1;
+        assert!(stale.finish(damaged).is_err());
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_bulk_polls_bound_work_and_spare_the_next_transfer() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut server = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut client, _) = listener.accept().unwrap();
+        server.set_nonblocking(true).unwrap();
+        client.set_nonblocking(true).unwrap();
+        let size = IO_BUDGET + 123;
+        let mut scratch = wire::receive_buffer();
+        let start = Instant::now();
+        let header = marker(0, size, size);
+        let mut stalled = Download::start(&header, start).unwrap();
+        let error = stalled
+            .poll(&mut client, &mut scratch, start + TIMEOUT)
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        let mut down = Download::start(&header, start).unwrap();
+        let mut up = Upload {
+            bytes: vec![95; size + 1],
+            sent: 0,
+            last: start,
+        };
+        loop {
+            let now = Instant::now();
+            let sent = up.sent;
+            let received = down.bytes.len();
+            let uploaded = up.poll(&mut server, now).unwrap();
+            let downloaded = down.poll(&mut client, &mut scratch, now).unwrap();
+            assert!(up.sent - sent <= IO_BUDGET);
+            assert!(down.bytes.len() - received <= IO_BUDGET);
+            if uploaded && downloaded {
+                break;
+            }
+            assert!(start.elapsed() < Duration::from_secs(3));
+            std::thread::yield_now();
+        }
+        assert_eq!(down.bytes, &up.bytes[..size]);
+        client.set_nonblocking(false).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .unwrap();
+        let mut next = [0];
+        client.read_exact(&mut next).unwrap();
+        assert_eq!(next, [95]);
+    }
+}

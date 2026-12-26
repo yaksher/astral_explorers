@@ -413,8 +413,8 @@ impl Session {
         self.run.sim.gather_releases();
     }
 
-    /// Host assigns the next uncommitted boundary. No retiming of an
-    /// already committed tick. TCP orders edges, sequences suppress retries.
+    /// Validate an order against the world at its execution boundary.
+    /// Sequences suppress retries within each control lease.
     pub fn submit(&mut self, id: usize, order: Order) -> bool {
         let Some(now) = self.brief(id) else {
             return false;

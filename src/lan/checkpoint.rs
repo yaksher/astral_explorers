@@ -134,11 +134,15 @@ fn valid(session: &Session) -> bool {
     true
 }
 
-struct Digest(u32);
+struct Digest {
+    crc: u32,
+    bytes: usize,
+}
 
 impl Write for Digest {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0 = checksum_update(self.0, bytes);
+        self.crc = checksum_update(self.crc, bytes);
+        self.bytes += bytes.len();
         Ok(bytes.len())
     }
 
@@ -150,14 +154,23 @@ impl Write for Digest {
 /// Match the checksum of a checkpoint without allocating the full payload.
 /// Timing and disposable solver scratch are excluded by the shared serializer.
 pub(super) fn digest(session: &Session) -> u32 {
-    let mut out = BufWriter::new(Digest(u32::MAX));
+    fingerprint(session).0
+}
+
+/// Reuse the digest pass to size the prediction history as ships come and go.
+pub(super) fn fingerprint(session: &Session) -> (u32, usize) {
+    let mut out = BufWriter::new(Digest {
+        crc: u32::MAX,
+        bytes: 0,
+    });
     out.write_all(&header(session.world().uses_imported_parts()))
         .expect("checksum writer cannot fail");
     bincode::DefaultOptions::new()
         .serialize_into(&mut out, session)
         .expect("live fleet has a flat checkpoint layout");
     out.flush().expect("checksum writer cannot fail");
-    !out.get_ref().0
+    let state = out.get_ref();
+    (!state.crc, state.bytes + TRAILER)
 }
 
 #[cfg(test)]
@@ -190,6 +203,7 @@ mod tests {
     #[track_caller]
     fn assert_same(session: &Session, expected: &[u8]) {
         let actual = encode(session).unwrap();
+        assert_eq!(fingerprint(session).1, actual.len());
         let difference = actual.iter().zip(expected).position(|(a, b)| a != b);
         assert!(
             difference.is_none() && actual.len() == expected.len(),

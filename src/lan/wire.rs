@@ -1,11 +1,11 @@
-//! AEL v5. All integers and KMR scalars are little endian. Every frame
+//! AEL v6. All integers and KMR scalars are little endian. Every frame
 //! starts with a checked u32 payload length. Never allocate a claimed size.
 use super::*;
 use crate::recording::{self, Start};
 use std::io::{Read, Write};
 
-pub(super) const TAG: &[u8; 4] = b"AEL\x05";
-pub(super) const MAX_FRAME: usize = Craft::MAX_SAVE_BYTES + 64;
+pub(super) const TAG: &[u8; 4] = b"AEL\x06";
+pub(super) const MAX_FRAME: usize = Craft::MAX_SAVE_BYTES + 96;
 const CHUNK: usize = 64 * 1024;
 
 // A host reuses one initialized receive scratch across its peers; a
@@ -27,6 +27,10 @@ pub(super) struct Link {
 }
 
 impl Link {
+    pub(super) fn into_socket(self) -> TcpStream {
+        self.socket
+    }
+
     pub fn new(socket: TcpStream) -> io::Result<Self> {
         socket.set_nonblocking(true)?;
         socket.set_nodelay(true)?;
@@ -100,7 +104,20 @@ impl Link {
         // whether a journal prefix is already staged separately, so an
         // initial welcome can still be coalesced with the first chunk.
         if !self.journal_pending && self.sent == 0 && self.outgoing.len() < CHUNK {
-            let end = log.len().min(*cursor + CHUNK);
+            // A speculative input may be relayed between two polls. Never
+            // splice that frame into the middle of a large launch record.
+            let mut end = *cursor;
+            while end < log.len() && end - *cursor < CHUNK {
+                let mut rest = &log[end..];
+                let size = u32::from_le_bytes(take(&mut rest)?) as usize;
+                if size > MAX_FRAME || rest.len() < size {
+                    return Err(invalid());
+                }
+                if end != *cursor && end + 4 + size - *cursor > CHUNK {
+                    break;
+                }
+                end += 4 + size;
+            }
             self.outgoing.extend_from_slice(&log[*cursor..end]);
             *cursor = end;
             if end == log.len() {
@@ -237,6 +254,60 @@ pub(super) fn decode(mut bytes: &[u8]) -> io::Result<Order> {
         sequence,
         input,
     })
+}
+
+/// A seal covers all orders up to the cursor, including an interval
+/// with no new orders. Its last fields only synchronize the input clock.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Clock {
+    pub tick: u64,
+    pub digest: u32,
+    pub cursor: u64,
+    pub receipt: (u64, bool),
+    pub delay: u8,
+    pub rtt: u8,
+    pub probe: u64,
+}
+
+impl Clock {
+    pub fn encode(self) -> [u8; 40] {
+        let mut bytes = [CLOCK; 40];
+        bytes[1..9].copy_from_slice(&self.tick.to_le_bytes());
+        bytes[9..13].copy_from_slice(&self.digest.to_le_bytes());
+        bytes[13..21].copy_from_slice(&self.cursor.to_le_bytes());
+        bytes[21..29].copy_from_slice(&self.receipt.0.to_le_bytes());
+        bytes[29] = u8::from(self.receipt.1);
+        bytes[30] = self.delay;
+        bytes[31] = self.rtt;
+        bytes[32..].copy_from_slice(&self.probe.to_le_bytes());
+        bytes
+    }
+
+    pub fn decode(mut data: &[u8]) -> io::Result<Self> {
+        let [CLOCK] = take(&mut data)? else {
+            return Err(invalid());
+        };
+        let tick = u64::from_le_bytes(take(&mut data)?);
+        let digest = u32::from_le_bytes(take(&mut data)?);
+        let cursor = u64::from_le_bytes(take(&mut data)?);
+        let sequence = u64::from_le_bytes(take(&mut data)?);
+        let [accepted @ 0..=1, delay, rtt] = take(&mut data)? else {
+            return Err(invalid());
+        };
+        let probe = u64::from_le_bytes(take(&mut data)?);
+        if !data.is_empty() || delay > timing::MAX_DELAY || rtt > 2 * timing::MAX_DELAY {
+            return Err(invalid());
+        }
+        Ok(Self {
+            tick,
+            digest,
+            cursor,
+            receipt: (sequence, accepted == 1),
+            delay,
+            rtt,
+            probe,
+        })
+    }
 }
 
 pub(super) use super::checkpoint::digest;

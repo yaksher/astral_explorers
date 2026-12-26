@@ -1,21 +1,19 @@
 //! Keep socket service, the host clock and bounded guest replay off AppKit.
-//! Only complete, verified pilot views enter the existing frame mailbox.
+//! The LAN adapter builds each coherent pilot view for the frame mailbox.
 use super::*;
 use crate::editor::Connection;
 use astral_explorers::{
     craft::{Craft, Instance},
     flight::{Debris, Flight, Sample},
     pilot::multiplayer::{
-        Brief, Input, Order, PILOTS, Request, Ship, Stamp,
-        lan::{Guest, Host},
+        Brief, Input, Order, PILOTS, Request, Ship, Stamp, lan::Connection as FlightConnection,
     },
 };
 use std::{io, net::SocketAddr};
 
 enum Link {
     Opening(Connection, Craft),
-    Hosting(Box<Host>),
-    Joined(Box<Guest>),
+    Live(FlightConnection),
     Closed(&'static str),
 }
 
@@ -25,21 +23,16 @@ struct Snapshot {
     status: Result<Option<Brief>, &'static str>,
     ships: Vec<Ship>,
     receipt: (u64, bool),
+    rejected: u64,
 }
 
 impl Link {
     fn poll(&mut self) -> io::Result<()> {
         if let Self::Opening(c, craft) = self {
-            *self = match c.guest {
-                Some(ticket) => {
-                    Self::Joined(Box::new(Guest::connect(c.address, ticket, craft, c.site)?))
-                }
-                None => Self::Hosting(Box::new(Host::bind(c.address, craft, c.site)?)),
-            };
+            *self = Self::Live(FlightConnection::open(c.address, c.guest, craft, c.site)?);
         }
         match self {
-            Self::Hosting(s) => s.poll(Instant::now()),
-            Self::Joined(c) => c.poll(Instant::now()),
+            Self::Live(connection) => connection.poll(Instant::now()),
             _ => Ok(()),
         }
     }
@@ -67,8 +60,7 @@ impl physics_worker::Simulation for Link {
 
     fn command(&mut self, order: Order) {
         let result = match self {
-            Self::Hosting(host) => host.send(order),
-            Self::Joined(guest) => guest.send(order),
+            Self::Live(connection) => connection.send(order),
             _ => return,
         };
         if let Err(e) = result {
@@ -88,21 +80,15 @@ impl physics_worker::Simulation for Link {
     }
 
     fn publish(&self, view: &mut Self::View) {
-        let current = match self {
-            Self::Opening(..) => None,
-            Self::Hosting(s) => Some((s.session(), 0, s.receipt())),
-            Self::Joined(c) => c.current().map(|(s, id)| (s, id, c.receipt())),
-            Self::Closed(why) => {
-                view.status = Err(why);
-                return;
+        view.status = match self {
+            Self::Opening(..) => Ok(None),
+            Self::Live(connection) => {
+                view.receipt = connection.receipt();
+                view.rejected = connection.last_rejection();
+                Ok(connection.publish(&mut view.run, &mut view.ships))
             }
+            Self::Closed(why) => Err(why),
         };
-        view.status = Ok(current.and_then(|(s, id, receipt)| {
-            view.receipt = receipt;
-            view.ships.clear();
-            view.ships.extend(s.ships());
-            s.publish(id, &mut view.run)
-        }));
     }
 }
 
@@ -115,6 +101,7 @@ pub(super) struct Network {
     current: Option<Brief>,
     ships: Vec<Ship>,
     pending: Option<(u64, bool)>,
+    rejection: (u64, Option<Instant>),
 }
 
 impl Network {
@@ -150,6 +137,9 @@ impl Network {
         }
         match self.view.status {
             Ok(Some(b)) => {
+                if self.view.rejected != self.rejection.0 {
+                    self.rejection = (self.view.rejected, Some(Instant::now()));
+                }
                 self.current = Some(b);
                 std::mem::swap(run, &mut self.view.run);
                 std::mem::swap(&mut self.ships, &mut self.view.ships);
@@ -175,6 +165,7 @@ impl Mission {
             status: Ok(None),
             ships: Vec::new(),
             receipt: (0, false),
+            rejected: 0,
         };
         let writer = Worker::try_start(&initial, Link::Opening(connection, editor.craft.clone()))
             .map_err(|_| "Could not start the network worker")?;
@@ -187,6 +178,7 @@ impl Mission {
             current: None,
             ships: Vec::new(),
             pending: None,
+            rejection: (0, None),
         }));
         Ok(mission)
     }
@@ -349,6 +341,14 @@ impl Mission {
         let Some(b) = self.brief() else { return };
         let r = Self::lan_panel(g);
         panel(g, r);
+        if self
+            .network
+            .as_ref()
+            .and_then(|n| n.rejection.1)
+            .is_some_and(|time| time.elapsed() < std::time::Duration::from_secs(3))
+        {
+            g.center(r.cx(), r.y + r.h + 6., 12., GOLD, BOLD, "Input rejected");
+        }
         g.center(
             r.cx(),
             r.y + 8.,

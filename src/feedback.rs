@@ -283,6 +283,10 @@ impl Assembly<'_> {
 }
 
 impl Flight {
+    pub(crate) fn copy_observations(&mut self, source: &Self) {
+        self.feedback.clone_from(&source.feedback);
+    }
+
     /// Recent observations. IDs increase within one flight, including
     /// across cuts and subsequent failures on detached bodies.
     pub fn events(&self) -> &[Event] {

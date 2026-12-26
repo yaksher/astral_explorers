@@ -1,0 +1,551 @@
+//! Checkpoint traffic and live orders use independent connections.
+use super::*;
+
+const MAX_BACKLOG: u64 = 60;
+
+pub struct Guest {
+    link: Link,
+    bulk: TcpStream,
+    direct: Option<direct::Direct>,
+    replay: Replay,
+    pilot: Option<usize>,
+    sync: timing::Sync,
+    latest: u64,
+    lag: Option<(Instant, u64)>,
+    rejected: u64,
+    scratch: wire::ReceiveBuffer,
+    download: Option<bulk::Download>,
+    baseline: Vec<u8>,
+    waiting: bool,
+    verifying_repair: bool,
+    inbox: VecDeque<Vec<u8>>,
+    buffered: usize,
+    last_ping: Instant,
+    token: u64,
+}
+
+impl Guest {
+    pub fn connect(
+        address: SocketAddr,
+        ticket: Ticket,
+        craft: &Craft,
+        site: Site,
+    ) -> io::Result<Self> {
+        let (link, bulk, direct) = transfer::connect(address, ticket, craft, site)?;
+        Ok(Self {
+            link,
+            bulk,
+            direct,
+            replay: Replay::default(),
+            pilot: None,
+            sync: timing::Sync::default(),
+            latest: 0,
+            lag: None,
+            rejected: 0,
+            scratch: wire::receive_buffer(),
+            download: None,
+            baseline: Vec::new(),
+            waiting: true,
+            verifying_repair: false,
+            inbox: VecDeque::new(),
+            buffered: 0,
+            last_ping: Instant::now(),
+            token: 0,
+        })
+    }
+
+    /// The last completely verified host boundary. Headless observers can
+    /// compare this while the cockpit predicts ahead.
+    pub fn current(&self) -> Option<(&Session, usize)> {
+        if !self.replay.verified {
+            return None;
+        }
+        Some((self.replay.game.as_ref()?, self.pilot?))
+    }
+
+    pub fn predicted(&self) -> Option<(&Session, usize)> {
+        let (session, pilot) = self.current()?;
+        Some((self.replay.prediction.view(session), pilot))
+    }
+
+    pub fn receipt(&self) -> (u64, bool) {
+        self.replay.receipt
+    }
+
+    pub fn last_rejection(&self) -> u64 {
+        self.rejected
+    }
+
+    pub fn send(&mut self, order: Order) -> io::Result<()> {
+        let pilot = self.pilot.ok_or(io::ErrorKind::NotConnected)?;
+        let tick = self.sync.present(Instant::now()).max(order.seen.tick);
+        let mut bytes = vec![ORDER];
+        bytes.extend(tick.to_le_bytes());
+        wire::encode(&mut bytes, &order)?;
+        self.link.queue(&bytes)?;
+        self.link.flush()?;
+        if let Some(direct) = &self.direct {
+            direct.send(tick, &order);
+        }
+        self.replay
+            .prediction
+            .hint(Scheduled { tick, pilot, order });
+        Ok(())
+    }
+
+    fn repair(&mut self, partial: bool) -> io::Result<()> {
+        self.baseline.clear();
+        // A patch can decode correctly yet fail the host's first clock.
+        // In that case ask for an independent image, without the old base.
+        if partial
+            && !self.verifying_repair
+            && let Some(game) = &self.replay.game
+        {
+            self.baseline = checkpoint::encode(game)?;
+        }
+        let mut request = vec![REPAIR];
+        request.extend(bulk::manifest(&self.baseline));
+        self.link.queue(&request)?;
+        self.link.flush()?;
+        self.waiting = true;
+        self.verifying_repair = true;
+        self.lag = None;
+        self.replay.verified = false;
+        self.replay.pending.clear();
+        self.inbox.clear();
+        self.buffered = 0;
+        Ok(())
+    }
+
+    fn receive(&mut self, now: Instant) -> io::Result<()> {
+        self.link.receive(now, &mut self.scratch)?;
+        for _ in 0..256 {
+            let Some(mut frame) = self.link.next()? else {
+                break;
+            };
+            let Some(me) = self.pilot else {
+                if &take(&mut frame)? != TAG
+                    || frame.len() != 1
+                    || !(1..PILOTS).contains(&(frame[0] as usize))
+                {
+                    return Err(invalid());
+                }
+                self.pilot = Some(frame[0] as usize);
+                continue;
+            };
+            match frame {
+                [ENDPOINTS, endpoints @ ..] if endpoints.len() == (PILOTS - 1) * 6 => {
+                    if let Some(direct) = &mut self.direct {
+                        for (index, record) in endpoints.chunks_exact(6).enumerate() {
+                            let pilot = index + 1;
+                            let ip: [u8; 4] = record[..4].try_into().unwrap();
+                            let port = u16::from_le_bytes(record[4..].try_into().unwrap());
+                            direct.update(
+                                pilot,
+                                (pilot != me && port != 0).then(|| SocketAddr::from((ip, port))),
+                            );
+                        }
+                    }
+                }
+                [HINT, id, bytes @ ..] => {
+                    let mut data = bytes;
+                    let tick = u64::from_le_bytes(take(&mut data)?);
+                    self.replay.prediction.hint(Scheduled {
+                        tick,
+                        pilot: *id as usize,
+                        order: wire::decode(data)?,
+                    });
+                }
+                [REJECT, id, bytes @ ..] if bytes.len() == 16 => {
+                    let mut data = bytes;
+                    let lease = u64::from_le_bytes(take(&mut data)?);
+                    let sequence = u64::from_le_bytes(take(&mut data)?);
+                    self.replay.prediction.reject(*id as usize, lease, sequence);
+                    if *id as usize == me {
+                        self.rejected = sequence;
+                    }
+                }
+
+                [SNAPSHOT, marker @ ..] if self.download.is_none() => {
+                    self.download = Some(bulk::Download::start(marker, now)?);
+                    self.waiting = false;
+                    self.inbox.clear();
+                    self.buffered = 0;
+                    self.replay.pending.clear();
+                    self.replay.verified = false;
+                }
+                [CLOCK, ..] => {
+                    let clock = wire::Clock::decode(frame)?;
+                    self.latest = clock.tick;
+                    self.sync.observe(clock.tick, clock.delay, clock.rtt, now);
+                    self.token = clock.probe;
+                    if !self.waiting {
+                        self.buffered += frame.len();
+                        self.inbox.push_back(frame.to_vec());
+                    }
+                }
+                [SPAWN | RETURN | LEAVE | ORDER | WARP_REDUCTION, ..] => {
+                    if !self.waiting {
+                        self.buffered += frame.len();
+                        self.inbox.push_back(frame.to_vec());
+                    }
+                }
+                _ => return Err(invalid()),
+            }
+            if self.buffered > MAX_HISTORY {
+                // Consume the old payload before requesting another anchor.
+                self.inbox.clear();
+                self.buffered = 0;
+                self.waiting = true;
+                if self.download.is_none() {
+                    self.repair(false)?;
+                    break;
+                }
+            }
+        }
+        if self.token != 0
+            || now.saturating_duration_since(self.last_ping) >= Duration::from_secs(1)
+        {
+            let mut ping = [KEEPALIVE; 9];
+            ping[1..].copy_from_slice(&self.token.to_le_bytes());
+            self.link.queue(&ping)?;
+            self.last_ping = now;
+            self.token = 0;
+        }
+        self.link.flush()
+    }
+
+    fn restore(&mut self, now: Instant) -> io::Result<()> {
+        let Some(download) = &mut self.download else {
+            return Ok(());
+        };
+        if !download.poll(&mut self.bulk, &mut self.scratch, now)? {
+            return Ok(());
+        }
+        let download = self.download.take().unwrap();
+        if self.waiting {
+            return self.repair(false);
+        }
+        let patch = download.payload < download.size;
+        let cursor = download.cursor;
+        let game = match download.finish(std::mem::take(&mut self.baseline)) {
+            Ok(game) => game,
+            Err(_) if patch => return self.repair(false),
+            Err(e) => return Err(e),
+        };
+        if game.brief(self.pilot.ok_or_else(invalid)?).is_none() {
+            return Err(invalid());
+        }
+        self.replay.game = Some(game);
+        self.replay.cursor = cursor;
+        self.replay.prediction.rebase();
+        self.lag = None;
+        Ok(())
+    }
+
+    pub fn poll(&mut self, now: Instant) -> io::Result<()> {
+        self.receive(now)?;
+        self.restore(now)?;
+        if let Some(direct) = &self.direct {
+            direct.poll(|pilot, tick, order| {
+                self.replay
+                    .prediction
+                    .hint(Scheduled { pilot, tick, order });
+            });
+        }
+        if self.waiting || self.download.is_some() {
+            return Ok(());
+        }
+        let started = Instant::now();
+        let mut budget = 30;
+        for _ in 0..128 {
+            if self.replay.pending.is_empty() {
+                let Some(frame) = self.inbox.pop_front() else {
+                    break;
+                };
+                self.buffered -= frame.len();
+                self.replay.pending = frame;
+            }
+            match self.replay.apply(&mut budget, started) {
+                Err(e) if e.kind() == io::ErrorKind::InvalidData => return self.repair(true),
+                Err(e) => return Err(e),
+                Ok(false) => break,
+                Ok(true) => {}
+            }
+            if self.replay.verified {
+                self.verifying_repair = false;
+                if started.elapsed() >= Duration::from_millis(2) {
+                    break;
+                }
+            }
+        }
+        if let Some(base) = &self.replay.game {
+            let behind = self.latest.saturating_sub(base.tick());
+            if behind > MAX_BACKLOG {
+                // A slow transfer can itself take more than a second.
+                // Keep the snapshot while the buffered suffix is shrinking.
+                let (since, previous) = self.lag.get_or_insert((now, behind));
+                if now.saturating_duration_since(*since) >= Duration::from_secs(1) {
+                    if behind >= *previous {
+                        return self.repair(false);
+                    }
+                    self.lag = Some((now, behind));
+                }
+            } else {
+                self.lag = None;
+            }
+            if self.replay.verified {
+                self.replay
+                    .prediction
+                    .advance(base, self.sync.present(now), started);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn connect(count: usize) -> (Host, Vec<Guest>) {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut host = Host::bind("127.0.0.1:0".parse().unwrap(), &craft, Site::Orbit).unwrap();
+        for _ in 0..75 {
+            host.poll(Instant::now()).unwrap();
+        }
+        let mut guests = (1..=count)
+            .map(|id| {
+                Guest::connect(
+                    host.address().unwrap(),
+                    Ticket([id as u8; 16]),
+                    &craft,
+                    Site::Orbit,
+                )
+                .unwrap()
+            })
+            .collect::<Vec<_>>();
+        let until = Instant::now() + Duration::from_secs(5);
+        while guests
+            .iter()
+            .any(|g| g.current().is_none_or(|(s, _)| s.seats.len() != count + 1))
+        {
+            assert!(Instant::now() < until);
+            host.poll(Instant::now()).unwrap();
+            for g in &mut guests {
+                g.poll(Instant::now()).unwrap();
+            }
+        }
+        (host, guests)
+    }
+
+    fn throttle(guest: &Guest) -> Order {
+        let (s, id) = guest.current().unwrap();
+        Order {
+            seen: s.brief(id).unwrap().seen,
+            sequence: 1,
+            input: Input::Flight(Command::Throttle(0.6)),
+        }
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP and UDP sockets"]
+    fn t10_guests_predict_directly_while_the_host_is_idle() {
+        let (host, mut guests) = connect(2);
+        let id = guests[0].pilot.unwrap();
+        let order = throttle(&guests[0]);
+        guests[0].send(order).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let observer = &mut guests[1];
+        while observer
+            .predicted()
+            .is_none_or(|(s, _)| s.world().ship(id).unwrap().throttle != 0.6)
+        {
+            assert!(Instant::now() < deadline);
+            observer.poll(Instant::now()).unwrap();
+            std::thread::yield_now();
+        }
+        assert_eq!(host.session().world().ship(id).unwrap().throttle, 0.);
+        assert_eq!(
+            observer
+                .current()
+                .unwrap()
+                .0
+                .world()
+                .ship(id)
+                .unwrap()
+                .throttle,
+            0.
+        );
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_expired_stage_is_rejected_but_a_late_setpoint_can_still_take_effect() {
+        let (mut host, mut guests) = connect(1);
+        let guest = &mut guests[0];
+        let id = guest.pilot.unwrap();
+        let mut order = throttle(guest);
+        order.seen.tick -= 1;
+        let cursor = host.writer.cursor;
+        // Put the edge last so its rejection also proves the setpoint has
+        // arrived over the same pipe before we advance the host clock.
+        for (sequence, command) in [(1, Command::Throttle(0.6)), (2, Command::Stage)] {
+            order.sequence = sequence;
+            order.input = Input::Flight(command);
+            let mut bytes = vec![ORDER];
+            bytes.extend(order.seen.tick.to_le_bytes());
+            wire::encode(&mut bytes, &order).unwrap();
+            guest.link.queue(&bytes).unwrap();
+        }
+        guest.link.flush().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while guest.last_rejection() != 2 {
+            assert!(Instant::now() < deadline);
+            host.service(Instant::now()).unwrap();
+            guest.poll(Instant::now()).unwrap();
+        }
+        assert_eq!(host.writer.cursor, cursor);
+        host.poll(Instant::now()).unwrap();
+        assert_eq!(host.session().seats[id].sequence, 1);
+        assert_eq!(host.session().world().ship(id).unwrap().throttle, 0.6);
+        assert_eq!(host.writer.cursor, cursor + 1);
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_immediate_host_relay_predicts_before_the_control_deadline_without_udp() {
+        let (mut host, mut guests) = connect(2);
+        let id = guests[0].pilot.unwrap();
+        for guest in &mut guests {
+            guest.direct = None;
+        }
+        let order = throttle(&guests[0]);
+        let start = Instant::now();
+        guests[0].send(order).unwrap();
+        // Service sockets without granting the host even one physics tick.
+        let before = host.session().tick();
+        let deadline = start + Duration::from_secs(3);
+        for guest in &mut guests {
+            while guest
+                .predicted()
+                .is_none_or(|(s, _)| s.world().ship(id).unwrap().throttle != 0.6)
+            {
+                assert!(
+                    Instant::now() < deadline,
+                    "pilot {:?}, rejected {}, tip {:?}",
+                    guest.pilot,
+                    guest.rejected,
+                    guest
+                        .predicted()
+                        .map(|(s, _)| (s.tick(), s.world().ship(id).unwrap().throttle))
+                );
+                host.service(Instant::now()).unwrap();
+                guest.poll(Instant::now()).unwrap();
+                std::thread::yield_now();
+            }
+        }
+        assert_eq!(host.session().tick(), before);
+        assert_eq!(host.session().world().ship(id).unwrap().throttle, 0.);
+        host.poll(Instant::now()).unwrap();
+        assert_eq!(host.predicted().world().ship(id).unwrap().throttle, 0.6);
+        while host.session().world().ship(id).unwrap().throttle != 0.6 {
+            assert!(Instant::now() < deadline);
+            host.poll(Instant::now()).unwrap();
+        }
+        for guest in &mut guests {
+            while guest
+                .current()
+                .is_none_or(|(s, _)| s.tick() != host.session().tick())
+            {
+                assert!(Instant::now() < deadline);
+                guest.poll(Instant::now()).unwrap();
+            }
+            assert_eq!(
+                checkpoint::digest(guest.current().unwrap().0),
+                checkpoint::digest(host.session())
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_failed_post_repair_clock_requires_an_independent_checkpoint() {
+        let (mut host, mut peers) = connect(1);
+        let guest = &mut peers[0];
+        guest.repair(true).unwrap();
+        assert!(!guest.baseline.is_empty());
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while guest.waiting || guest.download.is_some() {
+            assert!(Instant::now() < deadline);
+            host.poll(Instant::now()).unwrap();
+            guest.receive(Instant::now()).unwrap();
+            guest.restore(Instant::now()).unwrap();
+        }
+        // Simulate a bad state surviving local decode, before the first
+        // corresponding host clock can validate it.
+        guest.replay.game.as_mut().unwrap().run.sim.throttle = 0.9;
+        while !guest.waiting {
+            assert!(Instant::now() < deadline);
+            guest.poll(Instant::now()).unwrap();
+        }
+        assert!(guest.baseline.is_empty());
+        while guest.current().is_none() {
+            assert!(Instant::now() < deadline);
+            host.poll(Instant::now()).unwrap();
+            guest.poll(Instant::now()).unwrap();
+        }
+        assert!(!guest.verifying_repair);
+        assert_eq!(guest.current().unwrap().0.world().throttle, 0.);
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_damaged_guest_repairs_then_catches_up_to_a_live_burn() {
+        let (mut host, mut peers) = connect(1);
+        let mut guest = peers.pop().unwrap();
+        let id = guest.pilot.unwrap();
+        // Destroy both the local checkpoint and the transient copies,
+        // forcing verified replay to detect a genuine desynchronization.
+        guest.replay.prediction = Prediction::default();
+        guest.replay.game.as_mut().unwrap().run.sim.throttle = 0.9;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !guest.waiting {
+            assert!(Instant::now() < deadline);
+            host.poll(Instant::now()).unwrap();
+            guest.poll(Instant::now()).unwrap();
+        }
+        assert!(!guest.baseline.is_empty());
+        assert!(guest.current().is_none());
+        let tick = host.session().tick();
+        // Keep advancing after the checkpoint is sent. The later input
+        // belongs to its suffix and must execute exactly once.
+        for _ in 0..4 {
+            host.poll(Instant::now()).unwrap();
+        }
+        let seen = host.session().brief(0).unwrap().seen;
+        host.send(Order {
+            seen,
+            sequence: 1,
+            input: Input::Flight(Command::Throttle(0.4)),
+        })
+        .unwrap();
+        for _ in 0..12 {
+            host.poll(Instant::now()).unwrap();
+        }
+        while guest
+            .current()
+            .is_none_or(|(s, _)| s.tick() != host.session().tick())
+        {
+            assert!(Instant::now() < deadline);
+            guest.poll(Instant::now()).unwrap();
+        }
+        let (game, pilot) = guest.current().unwrap();
+        assert_eq!(id, pilot);
+        assert!(game.tick() > tick);
+        assert_eq!(game.world().throttle, 0.4);
+        assert_eq!(guest.replay.cursor, host.writer.cursor);
+        assert_eq!(checkpoint::digest(game), checkpoint::digest(host.session()));
+        assert!(host.writer.history.is_empty());
+    }
+}

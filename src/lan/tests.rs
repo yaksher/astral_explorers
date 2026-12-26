@@ -67,10 +67,12 @@ fn t10_replay_never_publishes_a_partial_or_diverging_boundary() {
         game: Some(game),
         ..Replay::default()
     };
-    replay.pending.push(CLOCK);
-    replay.pending.extend(80u64.to_le_bytes());
-    replay.pending.extend(0u32.to_le_bytes());
-    replay.pending.extend([0; 9]);
+    replay.pending = wire::Clock {
+        tick: 80,
+        ..Default::default()
+    }
+    .encode()
+    .to_vec();
     assert!(!replay.apply(&mut 30, Instant::now()).unwrap());
     assert!(replay.game.as_ref().unwrap().tick() <= 30);
     assert!(!replay.verified);
@@ -277,9 +279,141 @@ fn t10_lan_four_pilots_rejoin_and_brake() {
     assert_eq!(host.session().world().ships().count(), 4);
     assert_eq!(host.session().world().ship(3).unwrap().throttle, 0.);
     eprintln!(
-        "{} ticks, {} bytes of join history, {} ships",
+        "{} ticks, {} undelivered journal bytes, {} ships",
         host.session().tick(),
         host.writer.history.len(),
         host.session().world().ships().count()
     );
+}
+
+#[test]
+#[ignore = "opens a loopback listener"]
+fn t10_host_validates_predicted_docking_lease_when_the_input_executes() {
+    use crate::flight::DockState;
+    let craft = Craft::docking_trainer();
+    let mut host = Host::bind("127.0.0.1:0".parse().unwrap(), &craft, Site::Orbit).unwrap();
+    let mut hello = TAG.to_vec();
+    hello.extend([7; 16]);
+    wire::craft(&mut hello, &craft, Site::Orbit);
+    host.writer.join(&hello).unwrap();
+    host.writer.game.run.sim.docking_fixture();
+    for pilot in 0..2 {
+        let arm = edge(host.session(), pilot, Command::Dock(DockState::Armed));
+        assert!(host.writer.submit(pilot, arm).unwrap());
+    }
+    while !host.predicted().world().docked() {
+        assert!(host.session().tick() < 420);
+        host.poll(Instant::now()).unwrap();
+    }
+    assert!(!host.session().world().docked());
+    let release = edge(host.predicted(), 0, Command::Dock(DockState::Release));
+    let stamp = release.seen;
+    assert!(stamp.lease > host.session().brief(0).unwrap().seen.lease);
+    host.send(release).unwrap();
+    while host.session().tick() < stamp.tick {
+        host.poll(Instant::now()).unwrap();
+    }
+    assert!(host.session().world().docked());
+    host.poll(Instant::now()).unwrap();
+    assert!(!host.session().world().docked());
+    assert_eq!(host.last_rejection(), 0);
+}
+
+#[test]
+fn t10_delayed_journal_converges_despite_missing_and_reordered_hints() {
+    // Delay the reliable stream in both directions. Lose the burn hint,
+    // duplicate the cutoff, and deliver a stage hint whose actual request
+    // misses its deadline. No sleeping or sockets are needed.
+    for millis in [20_u64, 80, 180, 500] {
+        let lag = (millis * 60).div_ceil(1000);
+        let delay = lag + 2;
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut writer = Writer::new(&craft, Site::Orbit).unwrap();
+        let mut hello = TAG.to_vec();
+        hello.extend([7; 16]);
+        wire::craft(&mut hello, &craft, Site::Orbit);
+        writer.join(&hello).unwrap();
+        let snapshot = checkpoint::encode(&writer.game).unwrap();
+        let mut replay = Replay {
+            game: Some(checkpoint::decode(&snapshot).unwrap()),
+            verified: true,
+            cursor: writer.cursor,
+            ..Replay::default()
+        };
+        writer.history.clear();
+        let request = |tick, seq, cmd| {
+            let mut order = edge(&writer.game, 1, cmd);
+            order.sequence = seq;
+            order.seen.tick = tick;
+            Scheduled {
+                pilot: 1,
+                tick,
+                order,
+            }
+        };
+        let burn = request(4, 1, Command::Throttle(0.7));
+        let cutoff = request(8, 2, Command::Throttle(0.));
+        let stage = request(12, 3, Command::Stage);
+        let mut incoming = VecDeque::new();
+        let mut promoted = 0;
+        for wall in 0..=delay + lag + 24 {
+            if wall == 8 + lag {
+                replay.prediction.hint(cutoff.clone());
+                replay.prediction.hint(cutoff.clone());
+            }
+            if wall == 12 + lag {
+                replay.prediction.hint(stage.clone());
+            }
+            if wall == 13 + lag {
+                replay.prediction.hint(burn.clone());
+            }
+            if (delay..delay + 24).contains(&wall) {
+                for input in [&burn, &cutoff] {
+                    if writer.game.tick() == input.tick {
+                        assert!(writer.submit(input.pilot, input.order.clone()).unwrap());
+                    }
+                }
+                writer.game.advance();
+                let mut log = writer.history.as_slice();
+                while !log.is_empty() {
+                    let n = u32::from_le_bytes(take(&mut log).unwrap()) as usize;
+                    incoming.push_back((wall + lag, log[..n].to_vec()));
+                    log = &log[n..];
+                }
+                writer.history.clear();
+                let clock = wire::Clock {
+                    tick: writer.game.tick(),
+                    cursor: writer.cursor,
+                    digest: checkpoint::digest(&writer.game),
+                    delay: delay as u8,
+                    ..Default::default()
+                };
+                incoming.push_back((wall + lag, clock.encode().to_vec()));
+            }
+            while incoming.front().is_some_and(|(due, _)| *due <= wall) {
+                replay.pending = incoming.pop_front().unwrap().1;
+                let mut budget = 30;
+                let clock = replay.pending[0] == CLOCK;
+                while !replay.apply(&mut budget, Instant::now()).unwrap() {
+                    budget = 30;
+                }
+                if clock && budget == 30 {
+                    promoted += 1;
+                }
+            }
+            let base = replay.game.as_ref().unwrap();
+            replay
+                .prediction
+                .advance(base, wall.min(24), Instant::now());
+        }
+        assert!(incoming.is_empty() && replay.verified);
+        assert_eq!(replay.cursor, writer.cursor);
+        let verified = replay.game.unwrap();
+        assert_eq!(verified.seats[1].sequence, 2);
+        assert_eq!(
+            checkpoint::digest(&verified),
+            checkpoint::digest(&writer.game)
+        );
+        eprintln!("{millis} ms one-way, {promoted} of 24 seals reused a forecast");
+    }
 }

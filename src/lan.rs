@@ -4,6 +4,7 @@
 use super::*;
 use crate::pilot::WarpBudget;
 use std::{
+    collections::VecDeque,
     io,
     net::{SocketAddr, TcpListener, TcpStream},
     time::{Duration, Instant},
@@ -15,6 +16,27 @@ use wire::{Link, TAG, invalid, take};
 #[path = "lan/checkpoint.rs"]
 mod checkpoint;
 
+#[path = "lan/bulk.rs"]
+mod bulk;
+#[path = "lan/connection.rs"]
+mod connection;
+#[path = "lan/direct.rs"]
+mod direct;
+#[path = "lan/guest.rs"]
+mod guest;
+#[path = "lan/host.rs"]
+mod host;
+#[path = "lan/prediction.rs"]
+mod prediction;
+#[path = "lan/timing.rs"]
+mod timing;
+#[path = "lan/transfer.rs"]
+mod transfer;
+pub use connection::Connection;
+pub use guest::Guest;
+pub use host::Host;
+use prediction::{MAX_LEAD, MAX_PENDING, Prediction, Scheduled, speculative};
+
 const SPAWN: u8 = 1;
 const RETURN: u8 = 2;
 const LEAVE: u8 = 3;
@@ -22,6 +44,11 @@ const ORDER: u8 = 4;
 const CLOCK: u8 = 5;
 const KEEPALIVE: u8 = 6;
 const WARP_REDUCTION: u8 = 7;
+const HINT: u8 = 8;
+const SNAPSHOT: u8 = 9;
+const REPAIR: u8 = 10;
+const ENDPOINTS: u8 = 11;
+const REJECT: u8 = 12;
 const MAX_HISTORY: usize = 16 * 1024 * 1024;
 
 // Time each local simulation step separately, outside socket and replay
@@ -72,17 +99,11 @@ impl Ticket {
     }
 }
 
-struct Peer {
-    link: Link,
-    pilot: Option<usize>,
-    cursor: usize,
-    connected: Instant,
-}
-
 struct Writer {
     game: Session,
     warp_budget: WarpBudget,
     tickets: Vec<Ticket>,
+    cursor: u64,
     history: Vec<u8>,
     event: Vec<u8>,
     // One outstanding fleet action per desktop. Include its receipt in
@@ -96,6 +117,7 @@ impl Writer {
             game: Session::new(craft, site).map_err(io::Error::other)?,
             warp_budget: WarpBudget::default(),
             tickets: Vec::new(),
+            cursor: 0,
             history: Vec::new(),
             event: Vec::new(),
             receipts: [(0, false); PILOTS],
@@ -127,6 +149,7 @@ impl Writer {
 
     fn commit(&mut self) {
         wire::frame(&mut self.history, &self.event);
+        self.cursor += 1;
     }
 
     fn join(&mut self, mut bytes: &[u8]) -> io::Result<usize> {
@@ -154,7 +177,7 @@ impl Writer {
         Ok(id)
     }
 
-    fn submit(&mut self, id: usize, order: Order) -> io::Result<()> {
+    fn submit(&mut self, id: usize, order: Order) -> io::Result<bool> {
         self.begin(ORDER, id);
         wire::encode(&mut self.event, &order)?;
         let sequence = order.sequence;
@@ -166,7 +189,7 @@ impl Writer {
         if accepted {
             self.commit();
         }
-        Ok(())
+        Ok(accepted)
     }
 
     fn leave(&mut self, id: usize) {
@@ -175,143 +198,13 @@ impl Writer {
             self.commit();
         }
     }
-
-    fn receive(
-        &mut self,
-        peer: &mut Peer,
-        now: Instant,
-        scratch: &mut wire::ReceiveBuffer,
-    ) -> io::Result<()> {
-        if peer.pilot.is_none()
-            && now.saturating_duration_since(peer.connected) > Duration::from_secs(5)
-        {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        peer.link.receive(now, scratch)?;
-        for _ in 0..64 {
-            let Some(bytes) = peer.link.next()? else {
-                break;
-            };
-            if let Some(id) = peer.pilot {
-                match bytes {
-                    [KEEPALIVE] => {}
-                    [ORDER, data @ ..] => self.submit(id, wire::decode(data)?)?,
-                    _ => return Err(invalid()),
-                }
-            } else {
-                let id = self.join(bytes)?;
-                peer.pilot = Some(id);
-                let mut welcome = TAG.to_vec();
-                welcome.push(id as u8);
-                peer.link.queue(&welcome)?;
-            }
-        }
-        Ok(())
-    }
-}
-
-pub struct Host {
-    listener: TcpListener,
-    writer: Writer,
-    peers: Vec<Peer>,
-    scratch: wire::ReceiveBuffer,
-}
-
-impl Host {
-    pub fn bind(address: SocketAddr, craft: &Craft, site: Site) -> io::Result<Self> {
-        let writer = Writer::new(craft, site)?;
-        let listener = TcpListener::bind(address)?;
-        listener.set_nonblocking(true)?;
-        Ok(Self {
-            listener,
-            writer,
-            peers: Vec::with_capacity(PILOTS),
-            scratch: wire::receive_buffer(),
-        })
-    }
-
-    pub fn address(&self) -> io::Result<SocketAddr> {
-        self.listener.local_addr()
-    }
-
-    pub fn session(&self) -> &Session {
-        &self.writer.game
-    }
-
-    pub fn send(&mut self, order: Order) -> io::Result<()> {
-        self.writer.submit(0, order)
-    }
-
-    pub fn receipt(&self) -> (u64, bool) {
-        self.writer.receipts[0]
-    }
-
-    pub fn poll(&mut self, now: Instant) -> io::Result<()> {
-        for _ in 0..PILOTS {
-            match self.listener.accept() {
-                Ok((socket, _)) => {
-                    // Reserve a small handshake allowance so an idle
-                    // connection cannot displace an established station.
-                    if self.peers.len() < PILOTS * 2
-                        && let Ok(link) = Link::new(socket)
-                    {
-                        self.peers.push(Peer {
-                            link,
-                            pilot: None,
-                            cursor: 0,
-                            connected: now,
-                        });
-                    }
-                }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
-                Err(e) => return Err(e),
-            }
-        }
-        let w = &mut self.writer;
-        let scratch = &mut self.scratch;
-        self.peers.retain_mut(|p| {
-            if w.receive(p, now, scratch).is_ok() {
-                return true;
-            }
-            if let Some(id) = p.pilot {
-                w.leave(id);
-            }
-            false
-        });
-        if w.history.len() > MAX_HISTORY {
-            return Err(io::Error::other("LAN replay limit reached"));
-        }
-        let elapsed = advance_timed(&mut w.game);
-        w.observe_physics(elapsed);
-        let mut clock = [CLOCK; 22];
-        clock[1..9].copy_from_slice(&w.game.tick().to_le_bytes());
-        clock[9..13].copy_from_slice(&wire::digest(&w.game).to_le_bytes());
-        // A failed write is a new boundary event. Do not append it
-        // between two peers receiving the same clock/checksum pair.
-        let mut lost = 0u8;
-        self.peers.retain_mut(|p| {
-            let Some(id) = p.pilot else { return true };
-            let (sequence, accepted) = w.receipts[id];
-            clock[13..21].copy_from_slice(&sequence.to_le_bytes());
-            clock[21] = u8::from(accepted);
-            if p.link.journal(&w.history, &mut p.cursor, &clock).is_ok() {
-                return true;
-            }
-            lost |= 1 << id;
-            false
-        });
-        for id in 1..PILOTS {
-            if lost & (1 << id) != 0 {
-                w.leave(id);
-            }
-        }
-        Ok(())
-    }
 }
 
 #[derive(Default)]
 struct Replay {
     game: Option<Session>,
+    cursor: u64,
+    prediction: Prediction,
     // Hold at most one decoded frame while catching up to its boundary.
     pending: Vec<u8>,
     verified: bool,
@@ -320,16 +213,28 @@ struct Replay {
 
 impl Replay {
     fn apply(&mut self, budget: &mut usize, started: Instant) -> io::Result<bool> {
+        self.verified = false;
         let mut data = self.pending.as_slice();
         let [kind] = take(&mut data)?;
         let tick = u64::from_le_bytes(take(&mut data)?);
+        let clock = if kind == CLOCK {
+            let clock = wire::Clock::decode(&self.pending)?;
+            if clock.cursor != self.cursor || self.game.as_ref().is_none_or(|s| s.tick() > tick) {
+                return Err(invalid());
+            }
+            if let Some(predicted) = self.prediction.confirm(tick, clock.digest) {
+                self.game = Some(predicted);
+            }
+            Some(clock)
+        } else {
+            None
+        };
         if let Some(s) = &mut self.game {
             if tick < s.tick() || tick - s.tick() > 60 * 60 * 24 * 60 {
                 return Err(invalid());
             }
             while s.tick() < tick {
                 if *budget == 0 || started.elapsed() >= Duration::from_millis(2) {
-                    self.verified = false;
                     return Ok(false);
                 }
                 advance_timed(s);
@@ -338,22 +243,17 @@ impl Replay {
         } else if kind != SPAWN || tick != 0 {
             return Err(invalid());
         }
-        if kind == CLOCK {
-            let expected = u32::from_le_bytes(take(&mut data)?);
-            let sequence = u64::from_le_bytes(take(&mut data)?);
-            let [accepted @ 0..=1] = data else {
-                return Err(invalid());
-            };
-            if wire::digest(self.game.as_ref().unwrap()) != expected {
+        if let Some(clock) = clock {
+            if wire::digest(self.game.as_ref().unwrap()) != clock.digest {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     "LAN flight diverged",
                 ));
             }
-            self.receipt = (sequence, *accepted != 0);
+            self.receipt = clock.receipt;
             self.verified = true;
         } else {
-            self.verified = false;
+            self.cursor += 1;
             let id = usize::from(take::<1>(&mut data)?[0]);
             if kind == SPAWN {
                 let (craft, site) = wire::design(data)?;
@@ -386,92 +286,6 @@ impl Replay {
         }
         self.pending.clear();
         Ok(true)
-    }
-}
-
-pub struct Guest {
-    link: Link,
-    replay: Replay,
-    pilot: Option<usize>,
-    last_ping: Instant,
-    scratch: wire::ReceiveBuffer,
-}
-
-impl Guest {
-    pub fn connect(
-        address: SocketAddr,
-        ticket: Ticket,
-        craft: &Craft,
-        site: Site,
-    ) -> io::Result<Self> {
-        let socket = TcpStream::connect_timeout(&address, Duration::from_secs(4))?;
-        let mut link = Link::new(socket)?;
-        let mut hello = TAG.to_vec();
-        hello.extend(ticket.0);
-        wire::craft(&mut hello, craft, site);
-        link.queue(&hello)?;
-        link.flush()?;
-        Ok(Self {
-            link,
-            replay: Replay::default(),
-            pilot: None,
-            last_ping: Instant::now(),
-            scratch: wire::receive_buffer(),
-        })
-    }
-
-    pub fn current(&self) -> Option<(&Session, usize)> {
-        if !self.replay.verified {
-            return None;
-        }
-        Some((self.replay.game.as_ref()?, self.pilot?))
-    }
-
-    pub fn receipt(&self) -> (u64, bool) {
-        self.replay.receipt
-    }
-
-    pub fn send(&mut self, order: Order) -> io::Result<()> {
-        let mut bytes = vec![ORDER];
-        wire::encode(&mut bytes, &order)?;
-        self.link.queue(&bytes)?;
-        self.link.flush()
-    }
-
-    pub fn poll(&mut self, now: Instant) -> io::Result<()> {
-        if now.saturating_duration_since(self.last_ping) >= Duration::from_secs(1) {
-            self.link.queue(&[KEEPALIVE])?;
-            self.last_ping = now;
-        }
-        self.link.flush()?;
-        self.link.receive(now, &mut self.scratch)?;
-        let started = Instant::now();
-        let mut budget = 30;
-        for _ in 0..128 {
-            if self.replay.pending.is_empty() {
-                let Some(mut frame) = self.link.next()? else {
-                    break;
-                };
-                if self.pilot.is_none() {
-                    if &take(&mut frame)? != TAG
-                        || frame.len() != 1
-                        || !(1..PILOTS).contains(&(frame[0] as usize))
-                    {
-                        return Err(invalid());
-                    }
-                    self.pilot = Some(frame[0] as usize);
-                    continue;
-                }
-                self.replay.pending.extend_from_slice(frame);
-            }
-            if !self.replay.apply(&mut budget, started)? {
-                break;
-            }
-            if self.replay.verified && started.elapsed() >= Duration::from_millis(2) {
-                break;
-            }
-        }
-        Ok(())
     }
 }
 
