@@ -24,7 +24,7 @@ cargo run --frozen -- --capture target/spear.png recording target/spear.kmr --ti
 cargo run --frozen -- --capture target/wheels.png hangar --craft examples/sonic-jet.craft --legs 1.2
 ```
 
-[The flight](../../examples/supersonic.rs) starts on the runway. It engages Stability, opens the throttle, pitches up at 95 m/s and releases the stick at 11°. Above 30 m it retracts the gear. The reference run held S from tick 187 to 252, pressed G at tick 336, crossed Mach 1 at 14.73 s and Mach 2 at 85.80 s. After five seconds above Mach 2 it was climbing through 7,438 m above sea level with 54.9% fuel. Peaks were 4.64 g, 118.0 kPa dynamic pressure, 347.4 K at the nose and 65.2% of structural yield. The replay reproduced the suspended snapshot byte for byte.
+[The flight](../../examples/supersonic.rs) starts on the runway. It engages Stability, opens the throttle, pitches up at 95 m/s and releases the stick at 11°. Above 30 m it retracts the gear. The reference run held S from tick 187 to 252, pressed G at tick 336, crossed Mach 1 at 14.73 s and Mach 2 at 85.80 s. After five seconds above Mach 2 it was climbing through 7,438 m above sea level with 54.9% fuel. Peaks were 4.64 g, 118.0 kPa dynamic pressure, 353.7 K in the hottest cell of the nose and 65.2% of structural yield. The replay reproduced the suspended snapshot byte for byte.
 
 With `--cruise` the pilot switches to [fine steering](../../tracker/32.md#fine-steering-and-supersonic-cruise) and holds W until TILT reaches 89.5°. With `--high-cruise` the pilot continues the climb until 150 s and releases fine W at 88.5°. Both runs keep Stability and full throttle. Allow ten seconds for level-off and settling, then measure one minute without further inputs.
 
@@ -33,7 +33,7 @@ With `--cruise` the pilot switches to [fine steering](../../tracker/32.md#fine-s
 | `--cruise` | 7,630–7,741 m | 2.147–2.153 | 121.5 kPa | 28.3% | 21.6% |
 | `--high-cruise` | 14,886–14,953 m | 2.169–2.209 | 42.1 kPa | 10.0% | 23.8% |
 
-The higher run starts its level-off with 35.6% fuel, down from 54.9% in the lower run. The thinner air reduces both available thrust and drag. The nose reached 368.9 K in the longer climb and 347.4 K in the shorter one. Capture the two flights using `cargo run --frozen -- --capture target/cruise.png recording target/cruise.kmr --tick 8400 --aero` and `cargo run --frozen -- --capture target/high.png recording target/high.kmr --tick 11700 --aero`.
+The higher run starts its level-off with 35.6% fuel, down from 54.9% in the lower run. The thinner air reduces both available thrust and drag. With eight thermal cells per part, peak nose temperature reached 377.1 K in the longer climb and 353.7 K in the shorter one. Capture the two flights using `cargo run --frozen -- --capture target/cruise.png recording target/cruise.kmr --tick 8400 --aero` and `cargo run --frozen -- --capture target/high.png recording target/high.kmr --tick 11700 --aero`.
 
 The longer test repeats the climb at 75, 85, 95 and 105 m/s with release angles of 10°, 11° and 12°. All twelve runs sustained Mach 2 for five seconds without strain, impact, heat or structural damage. Peak yield usage ranged from 52.3% to 76.0%. In a separate bank recovery test, the unpowered aircraft at 5 km and 160 or 560 m/s corrects a 0.12 rad disturbance to within 0.01 rad in three seconds. Stability uses the current wing control authority to estimate available braking torque and scale the hinges.
 
@@ -62,6 +62,8 @@ cargo run --frozen --release --no-default-features --example supersonic -- --hig
 The test measures D/q once per tick with the [flight instruments](../../src/atmosphere.rs). This isolates the drag change from the speed and density terms in dynamic pressure. The peak is specific to this aircraft and its moving controls. The Mach sweep in Wind holds incidence fixed. [Regression limits and replay checks](../../tracker/42.md#power-off-and-reacceleration).
 
 ## Flight loads
+
+The [paired release measurements](flight-cost.md) cover trajectory forces, full loads and heating, wind-tunnel sweeps, airfoil searches and an entire Mach 2 flight with replay. They include the input revisions, raw timings and commands to repeat the comparison.
 
 The `--flight` benchmark separates force-only trajectory work from a live sample with torque, member loads, stall flags and heat resolved across eight cells per part. It uses a fixed thermal state and thread CPU time. Each mode sweeps 256 combinations of speed, incidence and controls, with and without rotation. A process reports the median of seven batches of eight sweeps. `--same-physics` checks each accumulated force or force-plus-torque sum. Use the tests under `t07_` to check individual loads and temperatures.
 
