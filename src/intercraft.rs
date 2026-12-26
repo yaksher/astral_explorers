@@ -456,6 +456,18 @@ impl Flight {
         quiet.len() - n
     }
 
+    // Contacts and caches keep the IDs of the complete fleet. Only
+    // endpoint reads translate a released body's slot across a suffix
+    // of quiet companions that was left out of a speculative trial.
+    fn trial_id(&self, end: &Flight, id: usize) -> usize {
+        if id > self.companions.len() {
+            end.companions.len() + (id - self.companions.len())
+        } else {
+            debug_assert!(id <= end.companions.len());
+            id
+        }
+    }
+
     pub(super) fn collider(&self, id: usize) -> View<'_> {
         if id != 0 {
             return match self.ship(id) {
@@ -1833,11 +1845,12 @@ impl Workspace {
 
     fn build_proxy(&mut self, id: usize, start: &Flight, end: &Flight, dt: f64) {
         let old = start.collider(id);
-        let new = end.collider(id);
+        let new = end.collider(start.trial_id(end, id));
         let projected = new.hull.pushed_since(start.time);
         let collapse = new.hull.fold_center_since(start.time);
         self.has_fold |= collapse.is_some();
         let momentum = |f: &Flight| {
+            let id = start.trial_id(f, id);
             if let Some(ship) = f.ship(id) {
                 ship.angular_momentum()
             } else {
@@ -1851,6 +1864,7 @@ impl Workspace {
             && new.coast.is_some()
             && momentum(start) == momentum(end);
         let elastic = |f: &Flight| {
+            let id = start.trial_id(f, id);
             if let Some(ship) = f.ship(id) {
                 !ship.ground.transmitting
                     && !ship.structure.vibrating()
@@ -2137,9 +2151,12 @@ impl Workspace {
         for i in 0..self.pairs.len() {
             let ids = self.pairs[i];
             if let Some(t) = folded_since
-                && !ids
-                    .iter()
-                    .any(|&id| end.collider(id).hull.fold_center_since(t).is_some())
+                && !ids.iter().any(|&id| {
+                    end.collider(start.trial_id(end, id))
+                        .hull
+                        .fold_center_since(t)
+                        .is_some()
+                })
             {
                 continue;
             }
@@ -2209,14 +2226,12 @@ impl Workspace {
     // sequence on that piece alone. Only the next time limit leaves
     // this routine. The complete trial still runs before acceptance.
     fn refine_ground(&self, world: &Flight, trial: &mut Flight, mut time: f64) -> f64 {
-        if let Some(&id) = self
-            .pairs
-            .iter()
-            .flatten()
-            .find(|&&id| id > world.companions.len() && trial.piece(id).ground_onset() == time)
-        {
+        if let Some(&id) = self.pairs.iter().flatten().find(|&&id| {
+            id > world.companions.len()
+                && trial.piece(world.trial_id(trial, id)).ground_onset() == time
+        }) {
             let from = world.piece(id);
-            let probe = trial.piece_mut(id);
+            let probe = trial.piece_mut(world.trial_id(trial, id));
             for _ in 0..12 {
                 probe.clone_from(from);
                 probe.step_to(time, &world.terrain);
@@ -2258,6 +2273,7 @@ impl Workspace {
         // bodies before paying for any individual shape searches.
         let mut ground = end.time;
         for &id in self.pairs.iter().flatten() {
+            let id = start.trial_id(end, id);
             let t = match end.ship(id) {
                 Some(ship) if ship.status == Status::Pad => continue,
                 Some(ship) => ship.ground.hulls[ship.stages.len() - 1].onset(),
@@ -2414,8 +2430,8 @@ impl Workspace {
                     }
                     let initial = |h: Touch| dv + bv.surface(y, h.arm_b) - av.surface(x, h.arm_a);
                     let finish = |h: Touch| {
-                        let after = end.collider(b);
-                        let before = end.collider(a);
+                        let after = end.collider(start.trial_id(end, b));
+                        let before = end.collider(start.trial_id(end, a));
                         after.vel - before.vel + after.surface(y, h.arm_b)
                             - before.surface(x, h.arm_a)
                     };
@@ -2443,7 +2459,14 @@ impl Workspace {
                     let mut links = None;
                     let mut curved = || {
                         links
-                            .insert(swing::Pair::new([x, y], [&av, &bv], end, ids, dt, turns))
+                            .insert(swing::Pair::new(
+                                [x, y],
+                                [&av, &bv],
+                                end,
+                                ids.map(|id| start.trial_id(end, id)),
+                                dt,
+                                turns,
+                            ))
                             .first([dt, earliest], prior, initial, finish)
                     };
                     let candidate = match approach {
@@ -2597,6 +2620,20 @@ impl Workspace {
                 // uncover one neighbour and come to bear on another.
                 self.contacts
                     .retain(|c| !c.ids.iter().any(|&i| self.sweeps[i].folded));
+                // A fresh neighbour search needs all original slots and
+                // the actual endpoint of each previously excluded ship.
+                let mut full;
+                let end = if end.companions.len() < start.companions.len() {
+                    full = end.clone();
+                    for ship in &start.companions[end.companions.len()..] {
+                        let mut ship = ship.clone();
+                        ship.advance_quiet(end.time, true);
+                        full.companions.push(ship);
+                    }
+                    &full
+                } else {
+                    end
+                };
                 self.candidates(end, 0.);
                 let kept = self.contacts.len();
                 self.reset_proxies(end);
@@ -3309,8 +3346,8 @@ impl Workspace {
     }
 
     // Leave a quiet suffix in place on the published side of a trial.
-    // Keep every possible participant in its original slot. A fragment
-    // would change ID under truncation, so keep those worlds whole.
+    // Keep the prefix through the last participating ship, and every
+    // fragment. Restore the suffix before accepting a hit or a cut.
     fn motion_snapshot(
         &mut self,
         world: &Flight,
@@ -3319,7 +3356,6 @@ impl Workspace {
         passive: usize,
     ) -> Box<Flight> {
         if world.companions.is_empty()
-            || !world.debris.is_empty()
             || warp.is_some()
             || world.target.is_some()
             || !world.supports.is_empty()
@@ -3332,7 +3368,15 @@ impl Workspace {
         let (end, last) = match step {
             VehicleStep::Free(t) => (*t, 0),
             VehicleStep::Sweep(t) | VehicleStep::Rebound(t) => {
-                (**t, self.pairs.iter().map(|p| p[1]).max().unwrap())
+                let last = self
+                    .pairs
+                    .iter()
+                    .flatten()
+                    .copied()
+                    .filter(|&id| id <= world.companions.len())
+                    .max()
+                    .unwrap_or(0);
+                (**t, last)
             }
             VehicleStep::Contact(..) => unreachable!(),
         };
@@ -3359,7 +3403,6 @@ impl Workspace {
         }
         let mut trial = if let Some(mut trial) = self.trial.take() {
             trial.copy_vehicle(world);
-            trial.debris.clear();
             trial.companions.truncate(n);
             trial
         } else {
@@ -3367,6 +3410,7 @@ impl Workspace {
             // Clone the same participating prefix as on a warm step.
             Box::new(world.clone_vehicle())
         };
+        trial.debris.clone_from(&world.debris);
         let reused = trial.companions.len();
         trial
             .companions
@@ -3470,7 +3514,7 @@ impl Workspace {
             let earlier = if let Some(participants) = probe
                 && trial.time > world.time
                 && trial.debris.len() == world.debris.len()
-                && trial.companions.is_empty()
+                && world.companions.is_empty()
                 && !trial.has_docks()
             {
                 // A participating pilot already stopped at its first
@@ -3888,7 +3932,7 @@ impl Workspace {
                     && probe.is_ok()
                     && (start + STEP).next_up() < trial.time
                     && self.pairs[0].iter().any(|&id| {
-                        let end = trial.collider(id);
+                        let end = trial.collider(world.trial_id(&trial, id));
                         end.coast.is_none() || end.hull.pushed_since(start) || end.rest
                     })
                 {
@@ -4230,6 +4274,58 @@ mod tests {
     }
 
     #[test]
+    fn t02_short_trials_keep_released_body_ids_across_a_quiet_suffix() {
+        let mut tank =
+            Flight::formation(&Craft::decode("KSP7 0 Ba").unwrap(), Site::Orbit).unwrap();
+        tank.set_sas(false);
+        let mut w = Workspace::default();
+        // Change both the length of the retained prefix and the number of
+        // fragments while reusing the same trial allocation.
+        for pair in [[0, 5], [2, 5], [5, 6], [0, 5]] {
+            let mut f = crossing(0.);
+            for i in 1..=4 {
+                let mut guest = tank.clone();
+                guest.displace(Vec3::Z * (200. * i as f64));
+                f.companions.push(guest);
+            }
+            let [a, b] = pair;
+            if a == 2 {
+                f.companions[1] = f.clone_vehicle();
+                f.displace(Vec3::Z * -500.);
+            } else if a == 5 {
+                let mut left = f.debris[0].clone();
+                left.pos = f.pos;
+                left.vel = f.vel;
+                f.debris.insert(0, left);
+                f.displace(Vec3::Z * -500.);
+            }
+            let dt = 0.5 * CONTROL_DT;
+            w.candidates(&f, dt);
+            assert_eq!(w.pairs, [pair]);
+            let mut end = dt;
+            let step = w.pair_step(&f, &mut end);
+            let mut trial = w.motion_snapshot(&f, &step, None, 0);
+            assert_eq!(trial.companions.len(), if a == 2 { 2 } else { 0 });
+            assert_eq!(f.trial_id(&trial, b), trial.body_count() - 1);
+            w.advance_trial(&f, &mut trial, step, None, None).unwrap();
+            let first = w.first(&f, &trial, dt, false).unwrap();
+            assert!(first > 0. && first < dt);
+            assert!(!w.contacts.is_empty() && w.contacts.iter().all(|c| c.ids == pair));
+            let mut full = Workspace::default();
+            full.candidates(&f, dt);
+            let mut target = dt;
+            let step = full.pair_step(&f, &mut target);
+            let reference = full.trial_until(&f, step, None);
+            assert_eq!(full.first(&f, &reference, dt, false), Ok(first));
+            Workspace::accept_motion(&mut f, &mut trial, a < 5, 0);
+            for (ship, expected) in f.ships().zip(reference.ships()) {
+                assert!(bincode::serialize(ship).unwrap() == bincode::serialize(expected).unwrap());
+            }
+            w.trial = Some(trial);
+        }
+    }
+
+    #[test]
     fn t02_short_trials_keep_high_ship_ids_and_replay_a_remote_cutoff() {
         let orbit = |code| {
             let mut ship = Flight::formation(&Craft::decode(code).unwrap(), Site::Orbit).unwrap();
@@ -4470,6 +4566,29 @@ mod tests {
         assert!((0.00049..0.00051).contains(&earlier), "{earlier}");
         assert!(trial.collider(1).hull.onset() > earlier);
         assert_eq!(w.first(&both, &trial, span, false), Err(earlier));
+        // The same strike must win after compacting away distant ships.
+        // Keep the original fragment IDs through the ground retry too.
+        let mut fleet = both.clone();
+        fleet.target = None;
+        let mut tank =
+            Flight::formation(&Craft::decode("KSP7 0 Ba").unwrap(), Site::Orbit).unwrap();
+        tank.set_sas(false);
+        fleet.companions.push(tank);
+        let mut compact = Workspace::default();
+        compact.candidates(&fleet, span);
+        let mut until = span;
+        let step = VehicleStep::Sweep(&mut until);
+        let mut short = compact.motion_snapshot(&fleet, &step, None, 0);
+        assert!(short.companions.is_empty());
+        let participants = Slots::all(fleet.body_count());
+        compact
+            .advance_trial(&fleet, &mut short, step, None, Some(&participants))
+            .unwrap();
+        assert_eq!(compact.first(&fleet, &short, span, false), Err(earlier));
+        assert_eq!(
+            compact.refine_ground(&fleet, &mut short, earlier),
+            w.refine_ground(&both, &mut trial.clone(), earlier)
+        );
         // The speculative pass may leave an inert piece at the first
         // strike. It must reject exactly the same chord as a full trial.
         let mut probe = both.clone();
