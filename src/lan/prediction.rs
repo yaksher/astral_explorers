@@ -34,6 +34,13 @@ impl Scheduled {
     fn id(&self) -> (usize, u64, u64) {
         (self.pilot, self.order.seen.lease, self.order.sequence)
     }
+
+    fn continuous(&self) -> bool {
+        matches!(
+            self.order.input,
+            Input::Flight(Command::Sticks(_) | Command::Throttle(_))
+        )
+    }
 }
 
 pub(super) fn speculative(order: &Order) -> bool {
@@ -346,10 +353,7 @@ impl Prediction {
             return;
         }
         let index = self.inputs.partition_point(|s| s.key() < input.key());
-        let continuous = matches!(
-            input.order.input,
-            Input::Flight(Command::Sticks(_) | Command::Throttle(_))
-        );
+        let continuous = input.continuous();
         if let Some(held) = &self.held
             && self.restarted_for_throttle != Some(held.tick())
             && self.missed_throttle_change(&input)
@@ -581,7 +585,7 @@ impl Prediction {
             }
             if let Some(p) = &mut self.finishing {
                 if step == 0 {
-                    Self::refresh_sticks(&mut p.frame, &self.inputs[..first]);
+                    Self::refresh_controls(&mut p.frame, &self.inputs[..first]);
                 }
                 Self::step(&mut p.frame, &self.inputs[first..last]);
                 continue;
@@ -598,7 +602,7 @@ impl Prediction {
                 && let Some(game) = self.frames.back_mut()
             {
                 if deferred && step == 0 {
-                    Self::refresh_sticks(game, &self.inputs[..first]);
+                    Self::refresh_controls(game, &self.inputs[..first]);
                 }
                 Self::step(game, &self.inputs[first..last]);
                 continue;
@@ -621,12 +625,12 @@ impl Prediction {
         }
     }
 
-    // Only for an already invalidated, display-only suffix. Hold the
-    // newest steering received since this pass was interrupted. The
-    // next correction still applies each sample at its original tick.
-    fn refresh_sticks(game: &mut Session, past: &[Scheduled]) {
-        for input in past.iter().rev() {
-            if matches!(input.order.input, Input::Flight(Command::Sticks(_)))
+    // Only on a display-only suffix. Steering and throttle share
+    // one sequence per pilot. Taking the newest stick sample first
+    // could skip a cutoff that arrived for the same tick.
+    fn refresh_controls(game: &mut Session, past: &[Scheduled]) {
+        for input in past {
+            if input.continuous()
                 && game
                     .seats
                     .get(input.pilot)
@@ -823,6 +827,37 @@ mod tests {
             checkpoint::encode(branch.view(&game)).unwrap(),
             checkpoint::encode(&game).unwrap()
         );
+    }
+
+    #[test]
+    fn t10_a_newer_stick_sample_cannot_hide_a_deferred_throttle() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut game = Session::new(&craft, Site::Orbit).unwrap();
+        game.join(&craft, Site::Orbit).unwrap();
+        for (before, after) in [(0.6, 0.), (0., 0.6), (0.2, 0.7)] {
+            let mut branch = Prediction::default();
+            branch.confirm(0, checkpoint::digest(&game));
+            branch.relay(hint(&game, 1, 1, Command::Throttle(before)));
+            branch.advance_while(&game, 24, |step| step < 6);
+            assert_eq!(branch.view(&game).world().ship(1).unwrap().throttle, before);
+
+            // Both commands targeted tick two. A UDP preview can
+            // deliver the later steering sample first.
+            let turn = Sticks {
+                yaw: 1,
+                ..Sticks::default()
+            };
+            branch.hint(hint(&game, 2, 3, Command::Sticks(turn)));
+            branch.hint(hint(&game, 2, 2, Command::Throttle(after)));
+            branch.advance_while(&game, 24, |step| step < 1);
+            let shown = branch.displayed(&game);
+            assert_eq!(shown.tick(), 7);
+            assert_eq!(shown.seats[1].sequence, 3);
+            assert_eq!(shown.seats[1].sticks, turn);
+            assert_eq!(shown.world().ship(1).unwrap().throttle, after);
+            let digest = checkpoint::digest(shown);
+            assert!(branch.confirm(7, digest).is_none());
+        }
     }
 
     #[test]
