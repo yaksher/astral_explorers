@@ -3,7 +3,6 @@
 @interface GameView : MTKView <UIKeyInput> {
     TouchState _touchState;
     CGSize _lastBounds;
-    CGPoint _latestPrimary;
 }
 @property(nonatomic,assign) Input *controls;
 -(void)resetContacts;
@@ -58,11 +57,6 @@
 -(void)consumeContacts {
     if(_controls){
         touch_consumed(&_touchState,&_controls->touch);
-        if(!_controls->touch.pointerID)_controls->x=_controls->y=-1;
-        else{
-            _controls->x=(float)_latestPrimary.x;
-            _controls->y=(float)_latestPrimary.y;
-        }
     }
 }
 -(void)trackSubmission:(id<MTLCommandBuffer>)command {
@@ -74,30 +68,10 @@
     if(!_controls)return;
     for(UITouch *touch in touches){
         CGPoint p=[touch locationInView:self];
-        TouchResult r=touch_event(&_touchState,&_controls->touch,
+        // Rust derives both gestures and the ordinary UI pointer from the
+        // ordered contact batch, even for a press and release between draws.
+        touch_event(&_touchState,&_controls->touch,
             (uintptr_t)(__bridge void*)touch,(float)p.x,(float)p.y,phase);
-        if(_controls->touch.cancelled){
-            // Overflow or invalid coordinate fails closed. Do not generate
-            // a release-click, nor promote another contact.
-            _controls->down=_controls->pressed=_controls->released=false;
-            _controls->x=_controls->y=-1;
-        }else if(r.primary){
-            _latestPrimary=p;
-            // Like the desktop bridge, preserve the press's event location
-            // until consumed, even if movement or release follows before draw.
-            if(phase==TouchDown || !_controls->pressed){
-                _controls->x=(float)p.x;_controls->y=(float)p.y;
-            }
-            switch(phase){
-                case TouchDown:_controls->down=_controls->pressed=true;break;
-                case TouchUp:_controls->down=false;_controls->released=true;break;
-                case TouchCancel:
-                    _controls->down=_controls->pressed=_controls->released=false;
-                    _controls->x=_controls->y=-1;
-                    break;
-                default:break;
-            }
-        }
     }
 }
 -(void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {

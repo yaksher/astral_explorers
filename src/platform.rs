@@ -152,6 +152,23 @@ pub struct Text {
     pub text: String,
 }
 
+impl Input {
+    /// Select a control path at the host boundary, including on idle frames.
+    /// Another touch backend can supply a contact slice here with no UI changes.
+    pub(crate) fn controls(&self) -> crate::controls::Controls<'_> {
+        use crate::controls::{Controls, Touches};
+        if cfg!(target_os = "ios") {
+            Controls::Touch(Touches {
+                events: self.touches(),
+                primary: self.touch_pointer_id(),
+                cancelled: self.touches_cancelled(),
+            })
+        } else {
+            Controls::KeyboardMouse
+        }
+    }
+}
+
 pub struct Frame {
     pub vertices: Vec<Vertex>,
     pub thumbnails: crate::thumbnails::Thumbnails,

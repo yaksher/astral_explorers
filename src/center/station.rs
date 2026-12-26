@@ -162,7 +162,11 @@ impl Center {
             12.,
             MUTED,
             NORMAL,
-            "Drag to orbit     Scroll to zoom     Double-click a world to focus     C to reset",
+            if g.pointer.touch() {
+                "Drag to orbit     /     Pinch or spread two fingers to zoom"
+            } else {
+                "Drag to orbit     Scroll to zoom     Double-click a world to focus     C to reset"
+            },
         );
 
         title_bar(g, "TRACKING STATION");

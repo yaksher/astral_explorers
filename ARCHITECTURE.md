@@ -110,13 +110,29 @@ Keep a single-thread reference. Add a bounded persistent pool, fixed logical blo
 
 | Use | Initial choice | Limit |
 |---|---|---|
-| Platform | AppKit on macOS; SDL3 on Linux and Windows for input, window and native surface creation | No ownership of simulation time. Keep platform code behind a narrow adapter. |
-| Graphics | Metal and MetalKit on macOS; SDL3 GPU explicitly selecting Vulkan on Linux and Windows | Isolate unsafe code, native objects and queue completion. The Vulkan backend requires no Vulkan SDK at runtime; it loads precompiled SPIR-V through SDL3. |
+| Platform | AppKit on macOS, UIKit on iOS and iPadOS, SDL3 on Linux and Windows for input, window and native surface creation | No ownership of simulation time. Keep platform code behind a narrow adapter. |
+| Graphics | Metal and MetalKit on Apple platforms, SDL3 GPU explicitly selecting Vulkan on Linux and Windows | Isolate unsafe code, native objects and queue completion. The Vulkan backend requires no Vulkan SDK at runtime. It loads precompiled SPIR-V through SDL3. |
 | Shaders | Shared Metal Shading Language algorithms, translated to HLSL and SPIR-V for Vulkan | Specify buffer offsets, vertex formats, binding roles and conventions in testable data. No mandatory runtime compiler in release. |
 | Runtime math, scheduling, content, controls | Owned baseline using Rust standard facilities, analytic shapes and compact command programs | CSPICE and the independent 256-bit orbit solver are offline references. Eigen is an optional comparison for a suitable matrix class. Jolt is a scoped comparator for shape queries or local contact. |
 | Tools and networking | Cargo tests, owned traces and timers, in-process simulated links. Private LAN tests use standard TCP. The first production candidate is GameNetworkingSockets behind a message interface. | Require full T10 before adopting a production transport. Consider cgltf for offline import, Tracy for diagnosis and a debug-only UI library only when a specific need appears. Defer Lua, a second scheduler and general engines. |
 
 Before adoption, lock exact versions, native headers and build recipes. Check supported features, distribution terms, license notices, allocation behavior and replaceability. Compare against the simplest owned path at equal quality. See [L2](research/reports/L2.md), [L3](research/reports/L3.md), [L5 B1–B13](research/reports/L5.md) and [L6](research/reports/L6.md). No library was installed or benchmarked by this design.
+
+### Client input
+
+The [platform adapter](src/platform.rs) chooses a [control path](src/controls.rs)
+on every frame, including frames with no new input. Desktop hosts supply
+`Controls::KeyboardMouse` and the normal key, button, pointer and wheel fields.
+UIKit supplies `Controls::Touch` on iPhone and iPad. A new touch host can feed
+the same ordered down, move, up and cancel events in top-left safe-area points.
+Keep contact IDs stable, retain the primary ID through its release frame, and
+signal cancellation if contacts are lost. Leave secondary contacts secondary
+until the sequence ends.
+
+Rust derives the UI pointer from that stream. The [gesture router](src/touch_gesture.rs)
+tracks which contacts belong to the scene, controls or joystick. The editor
+and cameras share picking, previews, undo and zoom limits across input paths.
+The host only adapts input and never needs to know which scene is active.
 
 ## Rendering at full panel resolution
 

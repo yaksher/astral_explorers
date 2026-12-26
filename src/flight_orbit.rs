@@ -141,11 +141,15 @@ impl FlightOrbit {
             // wheel notch and 2% per key step. Compound fractional steps.
             let step: f64 = if scroll > 0. { 0.9 } else { 1.1 };
             let factor = 1.02_f64.powf(60. * dt * key) / step.powf(scroll.abs().min(200.));
-            self.displayed.get_or_insert(1. / f64::from(self.zoom));
-            self.zoom = (f64::from(self.zoom) * factor) as f32;
+            self.magnify(factor);
         }
         let limit = 0.5 * self.fov.to_radians();
         self.pan = self.pan.map(|a| a.clamp(-limit, limit));
+    }
+
+    pub(super) fn magnify(&mut self, factor: f64) {
+        self.displayed.get_or_insert(1. / f64::from(self.zoom));
+        self.zoom = (f64::from(self.zoom) * factor) as f32;
     }
 
     pub fn range(&mut self, near: f64, dt: f64) -> f64 {

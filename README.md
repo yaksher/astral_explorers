@@ -835,13 +835,22 @@ bundles stock content read-only. It does not request background execution.
 iPad multitasking size changes and all supported orientations use the same
 safe-area rule.
 
-In the idle **VAB**, **Plane Hangar**, **Space Center** overview, and
-**Tracking Station** observation map, drag with one finger to orbit the
-camera. Move two fingers together vertically to zoom (up to zoom in, down
-to zoom out); a stationary scene tap remains a click on release. A touch
-that began on a UI control never counts toward camera zoom, even if it
-crosses into the scene. Existing dialogs and pointer-owned edits retain
-their input.
+On **iPhone and iPad**, spread two fingers to zoom in and pinch them
+together to zoom out in construction, flight, the in-flight map and the
+Tracking Station map. Start both fingers in the scene. A finger that
+starts on a control stays with that control.
+
+In the **VAB** and **Plane Hangar (SPH)**, drag two fingers together to
+pan. Drag one finger on empty space to orbit. With the placement tool
+selected, drag a part from the catalogue or the craft and lift to drop
+it. Drop on a compatible attachment point to connect, or in clear space
+to park a group. Drag the root to move the whole vehicle. Dropping a
+held part on the catalogue grid removes it from the design. Quick-tap
+a placed part or its staging icon to open the part menu.
+
+One finger orbits the **Tracking Station** map and **Space Center**
+overview. In the overview, slide two fingers up to zoom in or down to
+zoom out. Desktop keyboard and mouse controls are unchanged.
 
 In **Flight**, drag the lower-left [joystick](design/touch-joystick.md)
 up to pitch the nose up, down to pitch down, and left or right to yaw.

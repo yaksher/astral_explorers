@@ -22,6 +22,7 @@ mod rendezvous;
 mod ruler;
 mod stages;
 mod strut;
+mod touch;
 #[cfg(test)]
 mod ui_performance;
 mod weld;
@@ -80,7 +81,7 @@ fn control(g: &Canvas) -> bool {
     }
 }
 
-// A pickup is a draft. Only the second click may change the design or history.
+// A pickup is a draft. Only a valid drop may change the design or history.
 struct Grip {
     source: Source,
     lifted: Box<Candidate>,
@@ -142,6 +143,7 @@ pub struct Editor {
     orbit_selection: Option<usize>,
     selected: Option<usize>,
     grip: Option<Grip>,
+    touch_part: Option<usize>,
     part_window: Option<config::Window>,
     engine: Option<Box<engine::Designer>>,
     right_click: Option<(usize, f32, f32)>,
@@ -208,6 +210,7 @@ impl Editor {
             orbit_selection: None,
             selected: None,
             grip: None,
+            touch_part: None,
             part_window: None,
             engine: None,
             right_click: None,
@@ -276,6 +279,7 @@ impl Editor {
         self.part_window = None;
         self.right_click = None;
         self.handle = None;
+        self.touch_part = None;
         self.grip = None;
         self.stage_scroll = 0;
         self.stage_drag = None;
@@ -624,10 +628,14 @@ impl Editor {
                                 13.,
                                 WHITE,
                                 BOLD,
-                                "Click to park in the bay",
+                                if g.pointer.touch() {
+                                    "Release to park in the bay"
+                                } else {
+                                    "Click to park in the bay"
+                                },
                             );
                         }
-                        if inside && g.i.pressed {
+                        if inside && g.pointer.place(g.i) {
                             self.commit_at(edit.craft, edit.report, Some(edit.index), edit.view);
                             return None;
                         }
@@ -688,7 +696,10 @@ impl Editor {
         if g.i.pressed && inside && !grabbed {
             self.selected = hover;
             self.copy = hover.map_or(0, |index| self.closest_copy(g, &camera, index));
-            if !transforming && let Some(index) = hover {
+            if !transforming
+                && !g.pointer.touch()
+                && let Some(index) = hover
+            {
                 let copying = g.i.hits[crate::platform::OPTION_CLICK] != 0;
                 if index == self.craft.root() && !copying && !control(g) {
                     self.pick_up_vehicle(g, &camera);
@@ -709,7 +720,11 @@ impl Editor {
                 14.,
                 MUTED,
                 NORMAL,
-                "Pick up a stack part to begin",
+                if g.pointer.touch() {
+                    "Drag a stack part here to begin"
+                } else {
+                    "Pick up a stack part to begin"
+                },
             );
         } else if self.balance.loads
             && show_ruler
@@ -1124,19 +1139,23 @@ impl Editor {
         // Four pixels of clearance on each side of the footer readout.
         let left = LEFT + 512.;
         let right = g.w - 431.;
-        let (first, second) = self.tools.hint(g).unwrap_or(
-            if self
-                .grip
-                .as_ref()
-                .is_some_and(|grip| grip.vehicle_grab.is_some())
-            {
-                ("Click  Move craft", "Esc  Cancel")
-            } else if self.grip.is_some() {
-                ("QWEASD  Rotate", "Ctrl  Insert")
+        let (first, second) = self.tools.hint(g).unwrap_or(if g.pointer.touch() {
+            if self.grip.is_some() {
+                ("Drag to position", "Release to drop")
             } else {
-                ("RMB  Inspect / orbit", "Opt+Click  Copy")
-            },
-        );
+                ("Tap part to edit", "Drag to move")
+            }
+        } else if self
+            .grip
+            .as_ref()
+            .is_some_and(|grip| grip.vehicle_grab.is_some())
+        {
+            ("Click  Move craft", "Esc  Cancel")
+        } else if self.grip.is_some() {
+            ("QWEASD  Rotate", "Ctrl  Insert")
+        } else {
+            ("RMB  Inspect / orbit", "Opt+Click  Copy")
+        });
         let center = (left + right) * 0.5;
         if let Some(sea) = [false, true]
             .into_iter()
@@ -1214,14 +1233,14 @@ impl Editor {
         self.balance.loads = true;
     }
 
-    /// Only the ordinary, idle scene may claim a camera gesture. The existing
-    /// UI and its ongoing pointer operations stay in charge of other touches.
+    /// A second scene contact may turn a provisional pickup into a camera
+    /// gesture. A control, tool or catalogue drag keeps its own capture.
     pub(crate) fn touch_camera_enabled(&self) -> bool {
         self.dialog.is_none()
-            && self.grip.is_none()
+            && (self.grip.is_none() || self.touch_part.is_some())
             && self.handle.is_none()
             && self.stage_drag.is_none()
-            && self.part_window.is_none()
+            && !self.part_window.is_some_and(config::Window::dragging)
             && self.struts.is_none()
             && self.welding.is_none()
             && self.engine.is_none()
@@ -1236,7 +1255,11 @@ impl Editor {
         self.touch_camera_enabled()
             && rect(LEFT, TOP, w - LEFT - RIGHT, h - TOP - FOOT).has(x, y)
             && !Tools::bounds().has(x, y)
-            && !(self.balance.loads && loads::bounds(h).has(x, y))
+            && !self
+                .part_window
+                .is_some_and(|window| window.covers(&self.craft, w, h, x, y))
+            && !(self.balance.loads && self.part_window.is_none() && loads::bounds(h).has(x, y))
+            && !self.touch_on_handle(rect(0., TOP, w, h - TOP - FOOT), (x, y))
     }
 
     pub(crate) fn touch_camera(&mut self, delta: crate::touch_gesture::Delta) {
@@ -1376,9 +1399,22 @@ impl Editor {
                 self.estimates.sea_level = sea;
             }
         }
+        // A catalogue press and drop may arrive in the same display frame.
+        // Hit-test the tile at Down, then preview/drop at the last position.
+        let before_drop = (g.mx, g.my);
+        if self.grip.is_some() {
+            (g.mx, g.my) = g.pointer.drop_position(g);
+        }
         // Text is composited after all plates, so hide the ruler behind the
         // open specification panel, including its floating height label.
         let preview = self.in_bay(g, bay, hover.is_none());
+        (g.mx, g.my) = before_drop;
+        if let crate::controls::PointerSource::Touch(Some(p)) = g.pointer
+            && p.released
+        {
+            // A rejected drop abandons only the uncommitted draft.
+            self.grip = None;
+        }
         self.balance.switches(g);
         let had_selection = self.selected.is_some() && preview.is_none() && self.grip.is_none();
         self.stages(g, preview.as_ref());
@@ -1711,6 +1747,7 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
             AMBER,
             BOLD,
             match p.spec().profile {
+                _ if g.pointer.touch() => "Tap a placed part to configure",
                 Profile::Booster if p.spec().booster_titles.is_none() => {
                     "Right-click a part to configure"
                 }
@@ -1720,9 +1757,7 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
                 Profile::Engine { .. } if craft::EngineDesign::supports(p) => {
                     "Right-click to design engine"
                 }
-                Profile::Module { .. } if p == Part::Turret => {
-                    "Aim with Swivel and Pitch, B fires"
-                }
+                Profile::Module { .. } if p == Part::Turret => "Aim with Swivel and Pitch, B fires",
                 Profile::Module { .. } if p == Part::Cannon => {
                     "Aim forward, B fires once per mount"
                 }

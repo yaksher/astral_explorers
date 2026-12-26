@@ -227,7 +227,11 @@ impl Center {
                 14.,
                 WHITE,
                 NORMAL,
-                "Drag to orbit     /     Scroll to zoom     /     C to reset view",
+                if g.pointer.touch() {
+                    "Drag to orbit     /     Slide two fingers up or down to zoom"
+                } else {
+                    "Drag to orbit     /     Scroll to zoom     /     C to reset view"
+                },
             );
         }
         if let Some(id) = lan {

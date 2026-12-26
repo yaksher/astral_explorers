@@ -211,14 +211,22 @@ impl MapCamera {
         if delta == crate::touch_gesture::Delta::default() {
             return;
         }
-        self.drag = None;
         self.angle = (self.angle + f64::from(delta.orbit_x) * MOUSE_RADIANS).rem_euclid(TAU);
         self.tilt = (self.tilt + f64::from(delta.orbit_y) * MOUSE_RADIANS)
             .clamp(FRAC_PI_2 - PITCH_LIMIT, FRAC_PI_2 + PITCH_LIMIT);
-        self.magnify((-0.006 * f64::from(delta.zoom_y)).clamp(-10., 10.).exp());
+        self.touch_pinch(delta.pinch);
+    }
+    pub(crate) fn touch_pinch(&mut self, pinch: f32) {
+        self.cancel_drag();
+        if pinch != 0. && pinch.is_finite() {
+            self.magnify(f64::from(pinch).clamp(-10., 10.).exp());
+        }
+    }
+    pub(crate) fn editing(&self) -> bool {
+        self.editing
     }
     #[cfg(test)]
-    pub(super) fn touch_camera_values(&self) -> (f64, f64, f64) {
+    pub(crate) fn touch_camera_values(&self) -> (f64, f64, f64) {
         (self.angle, self.tilt, self.zoom)
     }
 

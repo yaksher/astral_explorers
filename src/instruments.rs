@@ -405,6 +405,22 @@ pub(super) fn remove_maneuver(width: f32, height: f32) -> Rect {
 }
 
 impl Mission {
+    /// The instruments above the right side of the scene form one stack.
+    /// Its bottom depends on the vehicle's available controls.
+    pub(super) fn touch_equipment(&self, width: f32) -> Rect {
+        let f = &self.run.sim;
+        let last = if f.joints().next().is_some() {
+            joint_panel(width, f)
+        } else if f.ammunition().is_some() {
+            cannon_panel(width, f.dock_telemetry().is_some())
+        } else if f.dock_telemetry().is_some() {
+            docking_panel(width)
+        } else {
+            return Rect::default();
+        };
+        rect(last.x, 0., last.w, last.bottom())
+    }
+
     pub(super) fn over_dial(&self, g: &Canvas) -> bool {
         let center = g.w * 0.5;
         self.network.is_some() && (g.over(Self::lan_panel(g)) || g.over(rect(0., 0., 260., 82.)))

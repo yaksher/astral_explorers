@@ -371,7 +371,11 @@ impl Chart {
                 12.,
                 MUTED,
                 NORMAL,
-                if map.show_paths {
+                if g.pointer.touch() && map.show_paths {
+                    "Tap a path to add a maneuver"
+                } else if g.pointer.touch() {
+                    "Pinch to zoom"
+                } else if map.show_paths {
                     "Click a path to add a maneuver"
                 } else {
                     "Right-click a world to focus"

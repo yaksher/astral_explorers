@@ -340,7 +340,7 @@ impl Editor {
         self.balance
             .markers(g, &camera, self.estimates.report(&self.report));
         spatial::preview(g, self.craft.root());
-        if inside && g.i.pressed {
+        if inside && g.pointer.place(g.i) {
             self.commit_move(view);
         }
     }

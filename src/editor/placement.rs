@@ -287,7 +287,12 @@ impl Editor {
                 let hot = (g.mx - x).hypot(g.my - y) < 64.;
                 marker(g, x, y, MINT, hot);
                 if !hot {
-                    return Err("Click the green socket to restart the stack".into());
+                    return Err(if g.pointer.touch() {
+                        "Drop on the green socket to restart the stack"
+                    } else {
+                        "Click the green socket to restart the stack"
+                    }
+                    .into());
                 }
             }
             First
@@ -301,6 +306,7 @@ impl Editor {
                 (true, true) => "Aim at a node or hull wall",
                 (false, true) if p.rail() => "Aim at a hull wall",
                 (false, true) => "Aim at a hull wall or blue rail",
+                _ if p.inline() && g.pointer.touch() => "Drop on a free node",
                 _ if p.inline() && !ctrl => "Aim at a free node or hold Ctrl to insert",
                 _ => "Aim at a compatible node",
             }));

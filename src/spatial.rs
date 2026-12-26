@@ -865,6 +865,8 @@ pub struct Orbit {
     pub elevation: f64,
     pub zoom: f32,
     lift: f64,
+    // Screen-space offset in logical points, independent of model scale.
+    pan: (f32, f32),
     drag: Option<(f32, f32, bool)>,
 }
 impl Default for Orbit {
@@ -875,6 +877,7 @@ impl Default for Orbit {
             elevation: 0.16,
             zoom: 1.,
             lift: 0.,
+            pan: (0., 0.),
             drag: None,
         }
     }
@@ -899,8 +902,8 @@ impl Orbit {
             Self::bay()
         }
     }
-    /// Direct visual camera navigation in layout points. A two-finger
-    /// upward swipe zooms in; the existing desktop drag/scroll path is unchanged.
+    /// Construction uses pinch distance and centroid motion. The Space
+    /// Center converts its vertical swipe to a zoom ratio instead.
     pub(crate) fn touch_camera(&mut self, delta: crate::touch_gesture::Delta, zoom: (f32, f32)) {
         if delta == crate::touch_gesture::Delta::default() {
             return;
@@ -908,8 +911,10 @@ impl Orbit {
         self.drag = None;
         self.yaw -= f64::from(delta.orbit_x) * 0.008;
         self.elevation = (self.elevation + f64::from(delta.orbit_y) * 0.007).clamp(-1.48, 1.48);
-        self.zoom =
-            (self.zoom * (-0.006 * delta.zoom_y).clamp(-10., 10.).exp()).clamp(zoom.0, zoom.1);
+        self.pan.0 += delta.pan_x;
+        self.pan.1 += delta.pan_y;
+        let log_zoom = delta.pinch - 0.006 * delta.zoom_y;
+        self.zoom = (self.zoom * log_zoom.clamp(-10., 10.).exp()).clamp(zoom.0, zoom.1);
     }
 
     pub fn update_bay(&mut self, g: &Canvas, area: Rect, allow_left_drag: bool) {
@@ -919,6 +924,15 @@ impl Orbit {
             self.navigate(g, area, allow_left_drag, (self.zoom, self.zoom), 0.);
         } else {
             self.navigate(g, area, allow_left_drag, (0.4, 3.), 0.048);
+        }
+        // Allow inspection of either end of a magnified vehicle. Limit the
+        // stored shift too, so reversing at the edge works immediately.
+        if area.w > 0. && area.h > 0. {
+            let extent = area.h * self.zoom;
+            let x = area.w.max(extent) * 0.5;
+            let y = area.h.max(extent) * 0.5;
+            self.pan.0 = self.pan.0.clamp(-x, x);
+            self.pan.1 = self.pan.1.clamp(-y, y);
         }
     }
     fn navigate(
@@ -1191,7 +1205,11 @@ impl BayView {
     fn hangar_origin(self) -> Vec3 {
         Vec3::new(0., 4.5, self.focus.y + 1.)
     }
-    fn scene_camera(self, bay: Rect, orbit: &Orbit) -> Camera {
+    fn scene_camera(self, mut bay: Rect, orbit: &Orbit) -> Camera {
+        // Offset the projection shared by the renderer and the picking rays.
+        // Moving the craft itself would also move its sockets on the deck.
+        bay.x += orbit.pan.0;
+        bay.y += orbit.pan.1;
         let h = f64::from(self.height);
         // Preserve a working margin around short stacks without pushing
         // tiny probes out to the old ten-metre viewing distance.
@@ -1565,6 +1583,90 @@ mod tests {
         let target = Vec3::new(2.17, -11.5, -1.2);
         let hit = origin + direction * (target - origin).dot(camera.forward);
         assert!((hit - target).len() < 1e-5);
+    }
+
+    #[test]
+    fn touch_pan_and_pinch_keep_both_bays_in_step_with_picking() {
+        use crate::platform::{Frame, test_input};
+        use crate::touch_gesture::Delta;
+
+        let report = Craft::default().check();
+        let view = BayView::on_deck(report.size);
+        let mut frame = Frame::default();
+        let input = test_input();
+        let mut g = Canvas::new(&mut frame, &input);
+        let bay = rect(0., 64., g.w, g.h - 104.);
+        for horizontal in [false, true] {
+            let mut orbit = Orbit::assembly(horizontal);
+            let before = view.camera(bay, &orbit);
+            orbit.touch_camera(
+                Delta {
+                    pan_x: 62.,
+                    pan_y: -31.,
+                    pinch: 1.5_f32.ln(),
+                    ..Delta::default()
+                },
+                (0.4, 3.),
+            );
+            orbit.update_bay(&g, bay, true);
+            let camera = view.draw(
+                &mut g,
+                bay,
+                &orbit,
+                report.instances(),
+                std::iter::empty(),
+                false,
+            );
+            assert!((orbit.zoom - 1.5).abs() < 1e-6);
+            assert_eq!(camera.forward, before.forward);
+            assert_eq!(g.f.scene[32], bay.cx() + 62.);
+            assert_eq!(g.f.scene[33], bay.cy() - 31.);
+            let mut centered = Orbit::assembly(horizontal);
+            centered.zoom = orbit.zoom;
+            let center = view.camera(bay, &centered);
+            assert_ne!(center.projection_bits(), camera.projection_bits());
+            for depth in [0., report.size.axial * 0.5, report.size.axial] {
+                let (x, y) = center.socket(depth);
+                let (mx, my) = camera.socket(depth);
+                assert!((mx - x - 62.).abs() < 0.001);
+                assert!((my - y + 31.).abs() < 0.001);
+                let (origin, direction) = camera.ray(mx, my);
+                let target = Vec3::Y * -f64::from(depth);
+                let hit = origin + direction * (target - origin).dot(camera.forward);
+                assert!((hit - target).len() < 1e-4);
+            }
+        }
+    }
+
+    #[test]
+    fn bay_touch_pan_and_zoom_reverse_immediately_at_limits() {
+        use crate::platform::{Frame, test_input};
+        use crate::touch_gesture::Delta;
+
+        let mut frame = Frame::default();
+        let input = test_input();
+        let g = Canvas::new(&mut frame, &input);
+        let work = rect(300., 64., 720., 700.);
+        let mut orbit = Orbit::assembly(false);
+        let mut move_pair = |pan: f32, pinch: f32| {
+            orbit.touch_camera(
+                Delta {
+                    pan_x: pan,
+                    pan_y: -pan,
+                    pinch,
+                    ..Delta::default()
+                },
+                (0.4, 3.),
+            );
+            orbit.update_bay(&g, work, true);
+            (orbit.pan, orbit.zoom)
+        };
+        assert_eq!(move_pair(4000., 9.), ((1050., -1050.), 3.));
+        assert_eq!(move_pair(-1., 0.), ((1049., -1049.), 3.));
+        assert_eq!(move_pair(0., -9.), ((360., -350.), 0.4));
+        let (pan, zoom) = move_pair(-2., 0.1);
+        assert_eq!(pan, (358., -348.));
+        assert!(zoom > 0.4);
     }
 
     #[test]

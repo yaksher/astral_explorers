@@ -13,6 +13,18 @@ fn event(id: u64, phase: u32, x: f32, y: f32) -> TouchEvent {
     }
 }
 
+fn route(game: &mut Game, input: &Input, id: u64, events: &[TouchEvent]) -> Input {
+    game.route_touch(
+        input,
+        controls::Touches {
+            events,
+            primary: Some(id),
+            cancelled: false,
+        },
+        false,
+    )
+}
+
 fn draw_touch(
     game: &mut Game,
     frame: &mut Frame,
@@ -37,7 +49,7 @@ fn mobile_bay_and_hangar_camera_gesture_reaches_visual_callback() {
         input.width = 1608.;
         input.height = 1020.;
         let scale = Canvas::layout_scale(&input, game.ui_scale);
-        let (x, y) = (700. * scale, 350. * scale);
+        let (x, y) = (420. * scale, 230. * scale);
         let initial = game.editor.touch_camera_values();
         let original_name = game.editor.design_name().to_owned();
         let original_count = game.editor.craft.count();
@@ -78,6 +90,8 @@ fn mobile_bay_and_hangar_camera_gesture_reaches_visual_callback() {
             Some(1),
         );
         assert_eq!(game.editor.touch_camera_values(), moved);
+        let center = (frame.scene[32], frame.scene[33]);
+        input.mx += 25. * scale;
         input.my = y - 40. * scale;
         draw_touch(
             &mut game,
@@ -85,14 +99,32 @@ fn mobile_bay_and_hangar_camera_gesture_reaches_visual_callback() {
             &input,
             &[
                 event(1, platform::TOUCH_MOVE, input.mx, input.my),
-                event(2, platform::TOUCH_MOVE, x2, y2 - 40. * scale),
+                event(2, platform::TOUCH_MOVE, x2 + 25. * scale, y2 - 40. * scale),
+            ],
+            Some(1),
+        );
+        assert_eq!(game.editor.touch_camera_values(), moved);
+        assert!((frame.scene[32] - center.0 - 25.).abs() < 1e-4);
+        assert!((frame.scene[33] - center.1 + 40.).abs() < 1e-4);
+        draw_touch(
+            &mut game,
+            &mut frame,
+            &input,
+            &[
+                event(
+                    1,
+                    platform::TOUCH_MOVE,
+                    input.mx - 40. * scale,
+                    input.my - 10. * scale,
+                ),
+                event(2, platform::TOUCH_MOVE, x2 + 65. * scale, y2 - 30. * scale),
             ],
             Some(1),
         );
         let zoomed = game.editor.touch_camera_values();
         assert_eq!(zoomed.0, moved.0);
         assert_eq!(zoomed.1, moved.1);
-        assert!((zoomed.2 - moved.2 * 0.24_f32.exp()).abs() < 1e-5);
+        assert!((zoomed.2 - moved.2 * 2.).abs() < 1e-5);
         assert_eq!(game.editor.design_name(), original_name);
         assert_eq!(game.editor.craft.count(), original_count);
         assert!(game.editor.touch_camera_enabled());
@@ -163,58 +195,47 @@ fn center_camera_route_tap_and_resize_preserve_neutral_ui() {
     input.my = 350.;
     input.down = true;
     input.pressed = true;
-    let down = game
-        .route_camera_touches(
-            &input,
-            &[event(1, platform::TOUCH_DOWN, 700., 350.)],
-            Some(1),
-            false,
-            false,
-        )
-        .expect("camera owns the native mirror");
+    let down = route(
+        &mut game,
+        &input,
+        1,
+        &[event(1, platform::TOUCH_DOWN, 700., 350.)],
+    );
     assert!(!down.pressed && !down.down);
     input.pressed = false;
-    let _ = game.route_camera_touches(
+    route(
+        &mut game,
         &input,
+        1,
         &[event(1, platform::TOUCH_MOVE, 720., 350.)],
-        Some(1),
-        false,
-        false,
     );
     let moved = game.center.touch_camera_values();
     assert!(moved.0 < start.0);
     input.width += 200.;
-    let _ = game.route_camera_touches(
+    route(
+        &mut game,
         &input,
+        1,
         &[event(1, platform::TOUCH_MOVE, 900., 350.)],
-        Some(1),
-        false,
-        false,
     );
     assert_eq!(game.center.touch_camera_values(), moved);
-    let blocked = game
-        .route_camera_touches(
-            &input,
-            &[event(1, platform::TOUCH_UP, 900., 350.)],
-            Some(1),
-            false,
-            false,
-        )
-        .expect("old camera mirror remains blocked through release");
+    let blocked = route(
+        &mut game,
+        &input,
+        1,
+        &[event(1, platform::TOUCH_UP, 900., 350.)],
+    );
     assert!(!blocked.pressed);
     // A fresh stationary scene tap remains a click, delivered only on release.
-    let tap = game
-        .route_camera_touches(
-            &input,
-            &[
-                event(2, platform::TOUCH_DOWN, 700., 350.),
-                event(2, platform::TOUCH_UP, 700., 350.),
-            ],
-            Some(2),
-            false,
-            false,
-        )
-        .expect("scene tap produces a click");
+    let tap = route(
+        &mut game,
+        &input,
+        2,
+        &[
+            event(2, platform::TOUCH_DOWN, 700., 350.),
+            event(2, platform::TOUCH_UP, 700., 350.),
+        ],
+    );
     assert!(tap.pressed && tap.released && !tap.down);
     assert_eq!(tap.mx, 700.);
     assert_eq!(tap.my, 350.);
@@ -231,52 +252,47 @@ fn station_observer_touch_camera_reserves_controls_and_draws_neutral_map() {
     let input = test_input();
     // The station's right-hand selector and left-side list remain UI owned.
     assert!(
-        game.route_camera_touches(
+        route(
+            &mut game,
             &input,
-            &[event(20, platform::TOUCH_DOWN, 1250., 100.)],
-            Some(20),
-            false,
-            false,
+            20,
+            &[event(20, platform::TOUCH_DOWN, 1250., 100.)]
         )
-        .is_none()
+        .pressed
     );
     assert!(
-        game.route_camera_touches(
+        route(
+            &mut game,
             &input,
-            &[event(20, platform::TOUCH_UP, 1250., 100.)],
-            Some(20),
-            false,
-            false,
+            20,
+            &[event(20, platform::TOUCH_UP, 1250., 100.)]
         )
-        .is_none()
+        .released
     );
     assert!(
-        game.route_camera_touches(
+        route(
+            &mut game,
             &input,
-            &[event(21, platform::TOUCH_DOWN, 100., 400.)],
-            Some(21),
-            false,
-            false,
+            21,
+            &[event(21, platform::TOUCH_DOWN, 100., 400.)]
         )
-        .is_none()
+        .pressed
     );
     // The UI-held finger never counts. A second contact orbits the map.
-    let _ = game.route_camera_touches(
+    route(
+        &mut game,
         &input,
+        21,
         &[event(22, platform::TOUCH_DOWN, 700., 350.)],
-        Some(21),
-        false,
-        false,
     );
-    let _ = game.route_camera_touches(
+    route(
+        &mut game,
         &input,
+        21,
         &[
             event(21, platform::TOUCH_MOVE, 500., 500.),
             event(22, platform::TOUCH_MOVE, 724., 350.),
         ],
-        Some(21),
-        false,
-        false,
     );
     let before = game
         .center
@@ -285,28 +301,26 @@ fn station_observer_touch_camera_reserves_controls_and_draws_neutral_map() {
     assert!((before.0 - 0.1).abs() < 1e-8);
     assert_eq!(before.2, 1.);
     // A second camera finger (three total contacts including the UI thumb)
-    // moves the camera centroid upward; the UI thumb remains excluded.
-    let _ = game.route_camera_touches(
+    // spreads the two scene contacts. The UI thumb remains excluded.
+    route(
+        &mut game,
         &input,
+        21,
         &[event(23, platform::TOUCH_DOWN, 850., 380.)],
-        Some(21),
-        false,
-        false,
     );
-    let _ = game.route_camera_touches(
+    route(
+        &mut game,
         &input,
+        21,
         &[
-            event(22, platform::TOUCH_MOVE, 724., 320.),
-            event(23, platform::TOUCH_MOVE, 850., 350.),
+            event(22, platform::TOUCH_MOVE, 661., 335.),
+            event(23, platform::TOUCH_MOVE, 913., 395.),
         ],
-        Some(21),
-        false,
-        false,
     );
     let after = game.center.station_touch_camera_values().unwrap();
     assert_eq!(after.0, before.0);
     assert_eq!(after.1, before.1);
-    assert!((after.2 - 0.18_f64.exp()).abs() < 1e-10);
+    assert!((after.2 - 2.).abs() < 1e-6);
 
     // Render the actual center/station UI with an observer-only empty map,
     // no Flight, no rows, no clock or current world mutation.

@@ -125,6 +125,7 @@ pub struct Canvas<'a> {
     pub tr: Transform,
     pub scale: f32,
     pub ui_scale: crate::ui_scale::UiScale,
+    pub(crate) pointer: crate::controls::PointerSource,
     pub text_count: usize,
     retain_editor_shapes: bool,
 }
@@ -156,6 +157,7 @@ impl<'a> Canvas<'a> {
             tr: Transform::ID,
             scale,
             ui_scale,
+            pointer: crate::controls::PointerSource::Mouse,
             text_count: 0,
             retain_editor_shapes: false,
         }

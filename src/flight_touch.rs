@@ -1,7 +1,10 @@
 //! Touches use safe-area points. Only the HUD painter converts to Canvas
 //! units. No touch IDs or pixels enter the simulation.
 use super::{Command, Mission, Status, View};
-use crate::{draw::Canvas, platform::*};
+use crate::{
+    draw::{Canvas, Rect, rect},
+    platform::*,
+};
 use astral_explorers::touch_joystick::{Corner, Insets, Joystick, Layout, Point, Primitive};
 
 #[derive(Default)]
@@ -10,7 +13,27 @@ pub(crate) struct FlightTouch {
     hud: Option<HudFinger>,
 }
 
-// UIKit mirrors just the first finger. If it is steering, a new finger
+/// Pinches start on the exposed scene between the instruments. The
+/// primary pointer still owns ordinary camera drags and maneuver handles.
+#[derive(Clone, Copy)]
+pub(crate) struct TouchCameraArea {
+    view: View,
+    scene: Rect,
+    equipment: Rect,
+    target: Rect,
+}
+
+impl TouchCameraArea {
+    pub(crate) fn is_map(self) -> bool {
+        self.view == View::Map
+    }
+
+    pub(crate) fn contains(self, x: f32, y: f32) -> bool {
+        self.scene.has(x, y) && !self.equipment.has(x, y) && !self.target.has(x, y)
+    }
+}
+
+// The UI pointer follows the first finger. If it is steering, a new finger
 // can still press Stage, drag THR or open the menu. Never promote a move.
 struct HudFinger {
     id: u64,
@@ -98,6 +121,54 @@ impl FlightTouch {
 }
 
 impl Mission {
+    pub(crate) fn touch_camera_area(
+        &self,
+        w: f32,
+        h: f32,
+        events: &[TouchEvent],
+    ) -> Option<TouchCameraArea> {
+        if self.menu || self.hud.help || self.network.is_some() && self.brief().is_none() {
+            return None;
+        }
+        // Keep the lateral telemetry and planner panels, altimeter and
+        // bottom dial outside the initial pair. An ongoing node edit keeps
+        // its pointer even when a second contact begins on the chart.
+        let target = self.run.sim.target_sample().is_some();
+        let top = if target && self.view == View::Pilot {
+            170.
+        } else {
+            110.
+        };
+        let scene = if self.view == View::Map && self.chart.camera.editing() {
+            Rect::default()
+        } else {
+            rect(260., top, w - 524., h - top - 253.)
+        };
+        Some(TouchCameraArea {
+            view: self.view,
+            scene,
+            // Looking for installed hardware walks the display group.
+            // Only new contacts can query these bounds.
+            equipment: if events.iter().any(|e| e.phase == TOUCH_DOWN) {
+                self.touch_equipment(w)
+            } else {
+                Rect::default()
+            },
+            target: if target {
+                rect(w * 0.5 - 237., h - 288., 77., 36.)
+            } else {
+                Rect::default()
+            },
+        })
+    }
+
+    pub(crate) fn touch_pinch(&mut self, pinch: f32) {
+        match self.view {
+            View::Map => self.chart.camera.touch_pinch(pinch),
+            View::Pilot => self.camera.touch_pinch(pinch),
+        }
+    }
+
     fn can_steer(&self) -> bool {
         self.view == View::Pilot
             && !self.paused()
@@ -147,7 +218,7 @@ impl Mission {
         &mut self.touch
     }
 
-    pub(super) fn cancel_touch(&mut self) {
+    pub(crate) fn cancel_touch(&mut self) {
         if self.touch.has_hud_finger() {
             self.hud.dragging = false;
         }
@@ -202,6 +273,111 @@ mod tests {
             .layout()
             .unwrap();
         (game, i, layout)
+    }
+
+    fn camera_values(game: &mut Game) -> (f64, f64, f64) {
+        let m = game.mission();
+        match m.view {
+            View::Pilot => {
+                let (yaw, elevation, zoom) = m.camera.touch_camera_values();
+                (yaw, elevation, f64::from(zoom))
+            }
+            View::Map => m.chart.camera.touch_camera_values(),
+        }
+    }
+
+    #[test]
+    fn touch_flight_and_live_map_pinch_without_orbit_or_click() {
+        for view in [View::Pilot, View::Map] {
+            let (mut game, mut i, _) = phone();
+            game.mission().view = view;
+            let mut frame = Frame::default();
+            let mut draw = |game: &mut Game, phase, offset, y| {
+                let left = Point::new(i.width * 0.5 - offset, y);
+                let right = Point::new(i.width * 0.5 + offset, y);
+                (i.mx, i.my) = (left.x, left.y);
+                i.pressed = phase == TOUCH_DOWN;
+                i.released = phase == TOUCH_UP;
+                i.down = !i.released;
+                let events = [event(1, phase, left), event(2, phase, right)];
+                game.render_with_touches(&i, &mut frame, &events, Some(1), false);
+                camera_values(game)
+            };
+            let start = draw(&mut game, TOUCH_DOWN, 50., 120.);
+            let translated = draw(&mut game, TOUCH_MOVE, 50., 150.);
+            assert_eq!(translated, start);
+            let zoomed = draw(&mut game, TOUCH_MOVE, 100., 150.);
+            assert_eq!((zoomed.0, zoomed.1), (start.0, start.1));
+            assert!((zoomed.2 - start.2 * 2.).abs() < 1e-5);
+            let restored = draw(&mut game, TOUCH_MOVE, 50., 150.);
+            assert!((restored.2 - start.2).abs() < 1e-5);
+            assert_eq!(draw(&mut game, TOUCH_UP, 50., 150.), restored);
+            assert!(game.mission().chart.selected_node().is_none());
+            assert_eq!(game.mission().sticks.analog, [0; 2]);
+        }
+    }
+
+    #[test]
+    fn touch_flight_pinch_takes_over_a_single_pointer_until_release() {
+        let (mut game, mut i, _) = phone();
+        let mut frame = Frame::default();
+        let mut draw = |game: &mut Game, phase, x, extra: &[TouchEvent]| {
+            (i.mx, i.my) = (x, 130.);
+            i.pressed = phase == TOUCH_DOWN;
+            i.released = phase == TOUCH_UP;
+            i.down = !i.released;
+            let primary = event(1, phase, Point::new(x, i.my));
+            let events = [&[primary][..], extra].concat();
+            game.render_with_touches(&i, &mut frame, &events, Some(1), false);
+            camera_values(game)
+        };
+        let start = draw(&mut game, TOUCH_DOWN, 260., &[]);
+        let moved = draw(&mut game, TOUCH_MOVE, 290., &[]);
+        assert_ne!(moved.0, start.0);
+        let other = |phase| event(2, phase, Point::new(410., 130.));
+        assert_eq!(
+            draw(&mut game, TOUCH_MOVE, 290., &[other(TOUCH_DOWN)]),
+            moved
+        );
+        let zoomed = draw(&mut game, TOUCH_MOVE, 230., &[other(TOUCH_UP)]);
+        assert_eq!(zoomed.0, moved.0);
+        assert!((zoomed.2 - moved.2 * 1.5).abs() < 1e-5);
+        assert_eq!(draw(&mut game, TOUCH_MOVE, 340., &[]), zoomed);
+        assert_eq!(draw(&mut game, TOUCH_UP, 340., &[]), zoomed);
+    }
+
+    #[test]
+    fn touch_flight_and_map_exclude_reserved_contacts_and_block_view_transitions() {
+        for view in [View::Pilot, View::Map] {
+            let (mut game, i, _) = phone();
+            game.mission().view = view;
+            let route = |game: &mut Game, phase, a, b| {
+                let events = [event(1, phase, a), event(2, phase, b)];
+                game.route_touch(
+                    &i,
+                    crate::controls::Touches {
+                        events: &events,
+                        primary: Some(1),
+                        cancelled: false,
+                    },
+                    false,
+                )
+            };
+            let panel = Point::new(20., 20.);
+            let a = Point::new(300., 140.);
+            let b = Point::new(400., 140.);
+            let initial = camera_values(&mut game);
+            assert!(route(&mut game, TOUCH_DOWN, panel, b).pressed);
+            assert!(route(&mut game, TOUCH_MOVE, a, b).down);
+            assert_eq!(camera_values(&mut game), initial);
+            route(&mut game, TOUCH_UP, a, b);
+            let pressed = route(&mut game, TOUCH_DOWN, a, b);
+            assert!(!pressed.down && !pressed.pressed);
+            game.mission().toggle_view();
+            let next = camera_values(&mut game);
+            route(&mut game, TOUCH_MOVE, panel, b);
+            assert_eq!(camera_values(&mut game), next);
+        }
     }
 
     #[test]
@@ -389,9 +565,15 @@ mod tests {
                 let down = event(9, TOUCH_DOWN, p);
                 let up = event(9, TOUCH_UP, p);
                 for events in [&[down][..], &[], &[up]] {
-                    let routed = game
-                        .route_camera_touches(&i, events, Some(9), false, false)
-                        .unwrap();
+                    let routed = game.route_touch(
+                        &i,
+                        crate::controls::Touches {
+                            events,
+                            primary: Some(9),
+                            cancelled: false,
+                        },
+                        false,
+                    );
                     assert!(!routed.pressed && !routed.down && !routed.released);
                     assert_eq!((routed.mx, routed.my), (-1., -1.));
                 }

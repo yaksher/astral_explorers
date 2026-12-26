@@ -1061,7 +1061,7 @@ impl Editor {
                 "Use Find to change the filter.",
             );
         }
-        if discard && g.i.pressed {
+        if discard && g.pointer.place(g.i) {
             self.discard_held();
         }
         if let Some(p) = picked {
@@ -1093,9 +1093,12 @@ impl Editor {
             .or(hint)
             .or_else(|| self.balance.hint(g, &self.report))
             .unwrap_or_else(|| match self.grip.as_ref().map(|g| g.source) {
+                Some(Source::Existing(_)) if g.pointer.touch() => "Drop here to delete",
+                Some(Source::New(_)) if g.pointer.touch() => "Drop here to cancel",
                 Some(Source::Existing(_)) => "Click here to delete",
                 Some(Source::New(_)) => "Click here to cancel",
                 None if !filter.is_empty() => filter,
+                None if g.pointer.touch() => "Drag a part into the bay",
                 None => "Click to pick up",
             });
         g.center(

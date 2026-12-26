@@ -222,6 +222,7 @@ impl Editor {
             "Drag parts or stage numbers"
         };
         let drag = self.stage_drag;
+        let (drop_x, drop_y) = g.pointer.drop_position(g);
         let mut top_y = rack.y + HEADER;
         for (row, first, end) in visible {
             let group = &groups[row];
@@ -229,7 +230,7 @@ impl Editor {
             let height = ROW + WRAP * (end - first - 1) as f32;
             top_y += height;
             let r = rect(rack.x + 8., y, rack.w - 16., height - 4.);
-            if enabled && g.over(rect(r.x, y - 2., r.w, height)) {
+            if enabled && rect(r.x, y - 2., r.w, height).has(drop_x, drop_y) {
                 target = Some(row);
             }
             let receiving = drag.is_some_and(|d| d.row != row) && target == Some(row);
@@ -321,7 +322,10 @@ impl Editor {
                 if hot {
                     hover = Some(i);
                     hint = config::fitted_title(p, craft.config(i).unwrap(), r.w, 12., NORMAL);
-                    if g.i.right_pressed {
+                    if g.i.right_pressed
+                        || g.pointer.quick_tap()
+                            && (g.i.pressed || drag.is_some_and(|d| d.action == Some(i)))
+                    {
                         inspect = Some(i);
                     }
                     if g.clicked(tile) {

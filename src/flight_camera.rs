@@ -323,6 +323,18 @@ impl FlightCamera {
     pub fn cancel_drag(&mut self) {
         self.orbit.release();
     }
+    pub(crate) fn touch_pinch(&mut self, pinch: f32) {
+        // Drop the mirrored one-finger orbit even on the frame the second
+        // finger lands. Apply the same range limits and easing as wheel zoom.
+        self.cancel_drag();
+        if pinch != 0. && pinch.is_finite() {
+            self.orbit.magnify(f64::from(pinch).clamp(-10., 10.).exp());
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn touch_camera_values(&self) -> (f64, f64, f32) {
+        (self.orbit.yaw, self.orbit.elevation, self.orbit.zoom)
+    }
     pub fn update(&mut self, g: &Canvas, cycle: bool, captured: bool) {
         if cycle {
             self.mode = self.mode.next();

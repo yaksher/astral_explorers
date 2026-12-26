@@ -1,6 +1,5 @@
-//! Allocation-free scene-camera touch routing. Ownership is chosen at down,
-//! not by the finger's current position. UI fingers are never counted toward
-//! a camera gesture. This module knows nothing about the game or its actors.
+//! Allocation-free scene-camera routing for any ordered contact stream.
+//! Ownership is chosen on touch down. UI contacts stay outside the gesture.
 
 const CONTACTS: usize = 32;
 const TAP_SLOP: f32 = 4.;
@@ -40,36 +39,68 @@ pub(crate) struct Event {
     pub phase: Phase,
 }
 
-/// Deltas are in the same logical layout coordinates as the scene bounds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mode {
+    /// Space Center keeps its vertical two-finger zoom.
+    Overview,
+    Build,
+    /// The observation map owns single-finger orbits.
+    Map,
+    /// The flight HUD and live planner already handle single-finger input.
+    Flight,
+}
+
+/// Motion is measured in logical layout coordinates, except for the
+/// scale-independent ratio between successive two-finger spans.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Delta {
     pub orbit_x: f32,
     pub orbit_y: f32,
-    /// Positive down; the visual camera maps an upward swipe to zoom in.
+    /// Positive down. The overview maps an upward swipe to zoom in.
     pub zoom_y: f32,
+    pub pan_x: f32,
+    pub pan_y: f32,
+    /// ln(new span / old span), positive when spreading fingers apart.
+    pub pinch: f32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Outcome {
     pub delta: Delta,
-    /// The native pointer mirror belongs to a camera touch, not the UI.
+    /// Discard the primary pointer mirror for this callback.
     pub suppress_pointer: bool,
     /// A stationary primary scene tap can be delivered as a pointer click on
     /// release; camera drags and secondary taps never generate a click.
     pub tap: Option<Point>,
+    /// A primary contact began on the scene in this batch.
+    pub scene_down: Option<Point>,
+    /// At least two scene contacts overlapped, even if one already lifted.
+    pub paired: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Owner {
     Ui,
+    /// A flight contact passes through until a second scene finger joins.
+    Single,
     Camera,
     Blocked,
+}
+
+impl Owner {
+    fn scene(self) -> bool {
+        matches!(self, Self::Single | Self::Camera)
+    }
+    fn suppresses_pointer(self) -> bool {
+        matches!(self, Self::Camera | Self::Blocked)
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
 struct Contact {
     id: u64,
     pos: Point,
+    // Initial tap location, then the last shared baseline in a pair.
     start: Point,
     owner: Owner,
     // A fresh one-finger scene contact starts as a possible tap.
@@ -79,7 +110,7 @@ struct Contact {
 #[derive(Debug)]
 pub(crate) struct Gesture {
     contacts: [Option<Contact>; CONTACTS],
-    layout: Option<[u32; 4]>,
+    layout: Option<([u32; 4], Mode)>,
     overflow: bool,
 }
 
@@ -100,6 +131,7 @@ impl Gesture {
         *self = Self::default();
     }
 
+    #[cfg(test)]
     pub(crate) fn is_idle(&self) -> bool {
         !self.overflow && self.contacts.iter().all(Option::is_none)
     }
@@ -114,7 +146,7 @@ impl Gesture {
         self.contacts
             .iter()
             .flatten()
-            .filter(|c| c.owner == Owner::Camera)
+            .filter(|c| c.owner.scene())
             .count()
     }
 
@@ -122,7 +154,7 @@ impl Gesture {
         id.is_some_and(|id| {
             self.find(id)
                 .and_then(|i| self.contacts[i])
-                .is_some_and(|c| c.owner != Owner::Ui)
+                .is_some_and(|c| c.owner.suppresses_pointer())
         })
     }
 
@@ -141,18 +173,61 @@ impl Gesture {
 
     fn suspend(&mut self) {
         for c in self.contacts.iter_mut().flatten() {
-            if c.owner == Owner::Camera {
+            if c.owner.scene() {
                 c.owner = Owner::Blocked;
                 c.tap = false;
             }
         }
     }
 
-    fn end_taps(&mut self) {
+    /// A scene finger that joined a gesture cannot become a click or resume
+    /// a pointer drag. Rebase whenever the set of fingers changes.
+    fn rebase_scene(&mut self) {
         for c in self.contacts.iter_mut().flatten() {
-            if c.owner == Owner::Camera {
+            if c.owner.scene() {
+                c.owner = Owner::Camera;
                 c.tap = false;
+                c.start = c.pos;
             }
+        }
+    }
+
+    /// Backends report each moving finger separately. Measure the pair once
+    /// per uninterrupted segment of a batch so that a translation cannot
+    /// briefly collapse the span or hit a zoom limit between two moves.
+    fn finish_pair(&mut self, mode: Option<Mode>, delta: &mut Delta) {
+        let mut fingers = self
+            .contacts
+            .iter_mut()
+            .flatten()
+            .filter(|c| c.owner.scene());
+        let (Some(a), Some(b), None) = (fingers.next(), fingers.next(), fingers.next()) else {
+            return;
+        };
+        let old_a = std::mem::replace(&mut a.start, a.pos);
+        let old_b = std::mem::replace(&mut b.start, b.pos);
+        let (Some(da), Some(db)) = (a.pos.delta(old_a), b.pos.delta(old_b)) else {
+            return;
+        };
+        let dy = (da.y + db.y) * 0.5;
+        match mode {
+            Some(Mode::Overview) => {
+                delta.zoom_y += dy;
+                return;
+            }
+            Some(Mode::Build) => {
+                delta.pan_x += (da.x + db.x) * 0.5;
+                delta.pan_y += dy;
+            }
+            Some(Mode::Map | Mode::Flight) => {}
+            None => return,
+        }
+        let span = |p: Point, q: Point| (p.x - q.x).hypot(p.y - q.y);
+        let old = span(old_a, old_b);
+        let new = span(a.pos, b.pos);
+        // A near-coincident pair has no reliable scale. Rebase on separation.
+        if old.is_finite() && new.is_finite() && old.min(new) > TAP_SLOP {
+            delta.pinch += (new / old).ln();
         }
     }
 
@@ -164,27 +239,29 @@ impl Gesture {
         events: impl IntoIterator<Item = Event>,
         primary: Option<u64>,
         layout: [u32; 4],
-        enabled: bool,
+        mode: Option<Mode>,
         cancelled: bool,
         mut scene: impl FnMut(u64, Point) -> bool,
     ) -> Outcome {
         let mut out = Outcome {
             suppress_pointer: self.owns_pointer(primary),
+            paired: self.camera_count() >= 2,
             ..Outcome::default()
         };
 
         if cancelled {
             self.reset();
-            // A cancelled native frame can still contain a former primary
+            // A cancelled frame can still contain a former primary
             // pointer. Never deliver an artificial click on cancellation.
             out.suppress_pointer |= primary.is_some();
             return out;
         }
 
-        if self.layout != Some(layout) || !enabled {
+        let layout = mode.map(|m| (layout, m));
+        if self.layout != layout || mode.is_none() {
             self.suspend();
         }
-        self.layout = Some(layout);
+        self.layout = layout;
 
         for event in events {
             let Event { id, point, phase } = event;
@@ -206,31 +283,38 @@ impl Gesture {
                         self.overflow = true;
                         out.delta = Delta::default();
                         out.tap = None;
+                        out.scene_down = None;
                         out.suppress_pointer |= primary.is_some();
                         continue;
                     };
                     let owner = if matches!(phase, Phase::Captured) || !point.finite() {
                         Owner::Blocked
-                    } else if enabled && scene(id, point) {
-                        Owner::Camera
-                    } else {
+                    } else if mode.is_none() || !scene(id, point) {
                         Owner::Ui
+                    } else if mode == Some(Mode::Flight) {
+                        Owner::Single
+                    } else {
+                        Owner::Camera
                     };
-                    let tap = owner == Owner::Camera && self.camera_count() == 0;
+                    if owner.scene() && Some(id) == primary {
+                        out.scene_down = Some(point);
+                    }
+                    let joins = owner.scene() && self.camera_count() > 0;
+                    if joins {
+                        self.finish_pair(mode, &mut out.delta);
+                        out.paired = true;
+                    }
                     self.contacts[slot] = Some(Contact {
                         id,
                         pos: point,
                         start: point,
                         owner,
-                        tap,
+                        tap: owner == Owner::Camera && !joins,
                     });
-                    if owner == Owner::Camera && !tap {
-                        // Joining another camera finger means a gesture,
-                        // never a click. Merely changing the count emits no
-                        // camera delta.
-                        self.end_taps();
+                    if joins {
+                        self.rebase_scene();
                     }
-                    out.suppress_pointer |= Some(id) == primary && owner != Owner::Ui;
+                    out.suppress_pointer |= Some(id) == primary && owner.suppresses_pointer();
                 }
                 Phase::Move => {
                     let Some(slot) = self.find(id) else {
@@ -241,9 +325,10 @@ impl Gesture {
                         continue;
                     };
                     if !point.finite() {
-                        if c.owner == Owner::Camera {
+                        if c.owner.scene() {
                             c.owner = Owner::Blocked;
                             c.tap = false;
+                            self.rebase_scene();
                         }
                         continue;
                     }
@@ -257,36 +342,32 @@ impl Gesture {
                         // A discontinuous/invalid event rebases without jumps.
                         c.start = point;
                         c.tap = false;
+                        if count == 2 {
+                            self.rebase_scene();
+                        }
                         continue;
                     };
-                    match count {
-                        1 => {
-                            if c.tap {
-                                let Some(from_start) = point.delta(c.start) else {
-                                    c.start = point;
-                                    c.tap = false;
-                                    continue;
-                                };
-                                let distance = from_start.x.hypot(from_start.y);
-                                if distance <= TAP_SLOP {
-                                    continue;
-                                }
+                    if count == 1 && mode != Some(Mode::Flight) {
+                        if c.tap {
+                            let Some(from_start) = point.delta(c.start) else {
+                                c.start = point;
                                 c.tap = false;
-                                // Remove the touch slop itself, rather than
-                                // springing the camera by its full distance.
-                                let ratio = 1. - TAP_SLOP / distance;
-                                out.delta.orbit_x += from_start.x * ratio;
-                                out.delta.orbit_y += from_start.y * ratio;
-                            } else {
-                                out.delta.orbit_x += step.x;
-                                out.delta.orbit_y += step.y;
+                                continue;
+                            };
+                            let distance = from_start.x.hypot(from_start.y);
+                            if distance <= TAP_SLOP {
+                                continue;
                             }
+                            c.tap = false;
+                            // Remove the touch slop itself, rather than
+                            // springing the camera by its full distance.
+                            let ratio = 1. - TAP_SLOP / distance;
+                            out.delta.orbit_x += from_start.x * ratio;
+                            out.delta.orbit_y += from_start.y * ratio;
+                        } else {
+                            out.delta.orbit_x += step.x;
+                            out.delta.orbit_y += step.y;
                         }
-                        // Moving one of a pair moves their centroid by half
-                        // the vertical amount. A horizontal swipe or an
-                        // opposite-sided pinch gives no net zoom.
-                        2 => out.delta.zoom_y += step.y * 0.5,
-                        _ => {}
                     }
                 }
                 Phase::Up | Phase::Cancel => {
@@ -294,11 +375,21 @@ impl Gesture {
                         continue;
                     };
                     let count = self.camera_count();
+                    if count == 2
+                        && self.contacts[slot].is_some_and(|c| c.owner.scene())
+                        && matches!(phase, Phase::Up)
+                    {
+                        self.finish_pair(mode, &mut out.delta);
+                    }
                     let Some(c) = self.contacts[slot].take() else {
                         continue;
                     };
-                    if c.owner != Owner::Ui && Some(id) == primary {
-                        out.suppress_pointer = true;
+                    if Some(id) == primary {
+                        out.suppress_pointer |= c.owner.suppresses_pointer();
+                        if matches!(phase, Phase::Cancel) {
+                            out.suppress_pointer = true;
+                            out.scene_down = None;
+                        }
                     }
                     if c.owner != Owner::Camera {
                         continue;
@@ -316,9 +407,12 @@ impl Gesture {
                     }
                     // Remaining contacts start at their own current position.
                     // A finger-count transition is never an orbit or zoom.
-                    self.end_taps();
+                    self.rebase_scene();
                 }
             }
+        }
+        if out.paired {
+            self.finish_pair(mode, &mut out.delta);
         }
         out.suppress_pointer |= self.owns_pointer(primary) || (self.overflow && primary.is_some());
         out
@@ -342,10 +436,135 @@ mod tests {
             events.iter().copied(),
             primary,
             LAYOUT,
-            true,
+            Some(Mode::Overview),
             false,
             |_, p| p.x >= 100.,
         )
+    }
+
+    fn scene_frame(g: &mut Gesture, mode: Mode, events: &[Event]) -> Outcome {
+        g.route(
+            events.iter().copied(),
+            Some(1),
+            LAYOUT,
+            Some(mode),
+            false,
+            |_, p| p.x >= 100.,
+        )
+    }
+
+    #[test]
+    fn build_pan_and_pinch_are_independent_of_event_order() {
+        for reverse in [false, true] {
+            let mut g = Gesture::default();
+            let mut frame = |mut events: [Event; 2]| {
+                if reverse {
+                    events.reverse();
+                }
+                scene_frame(&mut g, Mode::Build, &events)
+            };
+            let down = frame([
+                ev(1, Phase::Down, 200., 200.),
+                ev(2, Phase::Down, 300., 200.),
+            ]);
+            assert_eq!(down.scene_down, Some(Point { x: 200., y: 200. }));
+            assert!(down.paired && down.suppress_pointer);
+            // One intermediate position can coincide exactly with the other
+            // finger. Only the final span matters for a pan.
+            let pan = frame([
+                ev(1, Phase::Move, 300., 200.),
+                ev(2, Phase::Move, 400., 200.),
+            ]);
+            assert_eq!(
+                pan.delta,
+                Delta {
+                    pan_x: 100.,
+                    ..Delta::default()
+                }
+            );
+            let both = frame([
+                ev(1, Phase::Move, 250., 180.),
+                ev(2, Phase::Move, 450., 180.),
+            ]);
+            assert_eq!(
+                both.delta,
+                Delta {
+                    pan_y: -20.,
+                    pinch: 2_f32.ln(),
+                    ..Delta::default()
+                }
+            );
+            let end = frame([ev(1, Phase::Up, 250., 180.), ev(2, Phase::Up, 450., 180.)]);
+            assert!(end.paired && end.tap.is_none() && end.suppress_pointer);
+            assert!(g.is_idle());
+        }
+    }
+
+    #[test]
+    fn map_and_flight_zoom_by_span_and_rebase_across_count_changes() {
+        for mode in [Mode::Map, Mode::Flight] {
+            let mut g = Gesture::default();
+            let mut frame = |events: &[Event]| scene_frame(&mut g, mode, events);
+            frame(&[
+                ev(1, Phase::Down, 200., 200.),
+                ev(2, Phase::Down, 200., 200.),
+            ]);
+            // Coincident fingers establish a useful baseline on separation.
+            assert_eq!(
+                frame(&[ev(1, Phase::Move, 200., 300.)]).delta,
+                Delta::default()
+            );
+            let shift = frame(&[
+                ev(1, Phase::Move, 200., 250.),
+                ev(2, Phase::Move, 200., 150.),
+            ]);
+            assert_eq!(shift.delta, Delta::default());
+            let crowded = frame(&[
+                ev(3, Phase::Down, 200., 300.),
+                ev(1, Phase::Move, 200., 350.),
+                ev(3, Phase::Up, 200., 300.),
+            ]);
+            assert_eq!(crowded.delta, Delta::default());
+            let pinch = frame(&[ev(1, Phase::Move, 200., 250.), ev(2, Phase::Up, 200., 150.)]);
+            assert_eq!(
+                pinch.delta,
+                Delta {
+                    pinch: 0.5_f32.ln(),
+                    ..Delta::default()
+                }
+            );
+            assert!(pinch.paired && pinch.suppress_pointer);
+            let up = frame(&[ev(1, Phase::Up, 200., 250.)]);
+            assert!(up.tap.is_none() && up.suppress_pointer);
+        }
+    }
+
+    #[test]
+    fn flight_preserves_single_touches_but_a_pinch_owns_the_pointer_until_release() {
+        let mut g = Gesture::default();
+        let mut frame = |events: &[Event]| scene_frame(&mut g, Mode::Flight, events);
+        for phase in [Phase::Down, Phase::Move, Phase::Up] {
+            let out = frame(&[ev(1, phase, 200., 200.)]);
+            assert!(!out.suppress_pointer && !out.paired && out.tap.is_none());
+        }
+        let ui = frame(&[
+            ev(1, Phase::Down, 200., 200.),
+            ev(2, Phase::Down, 40., 200.),
+            ev(2, Phase::Move, 300., 200.),
+            ev(1, Phase::Move, 210., 200.),
+        ]);
+        assert!(!ui.suppress_pointer && !ui.paired);
+        assert_eq!(ui.delta, Delta::default());
+        let pair = frame(&[ev(3, Phase::Down, 310., 200.)]);
+        assert!(pair.paired && pair.suppress_pointer);
+        let pinch = frame(&[ev(3, Phase::Move, 410., 200.)]);
+        assert_eq!(pinch.delta.pinch, 2_f32.ln());
+        assert!(frame(&[ev(3, Phase::Cancel, 410., 200.)]).suppress_pointer);
+        for phase in [Phase::Move, Phase::Up] {
+            let out = frame(&[ev(1, phase, 240., 200.)]);
+            assert!(out.suppress_pointer && !out.paired && out.tap.is_none());
+            assert_eq!(out.delta, Delta::default());
+        }
     }
 
     #[test]
@@ -467,7 +686,7 @@ mod tests {
             Delta {
                 orbit_x: 3.,
                 orbit_y: 2.,
-                zoom_y: 0.
+                ..Delta::default()
             }
         );
         assert!(resumed.tap.is_none());
@@ -481,7 +700,7 @@ mod tests {
             [ev(1, Phase::Move, 500., 500.)],
             Some(1),
             [2, 700, 800, 1],
-            true,
+            Some(Mode::Overview),
             false,
             |_, _| true,
         );
@@ -491,7 +710,7 @@ mod tests {
             [ev(1, Phase::Up, 500., 500.)],
             Some(1),
             [2, 700, 800, 1],
-            false,
+            None,
             false,
             |_, _| true,
         );
@@ -501,7 +720,7 @@ mod tests {
             [ev(2, Phase::Move, 500., 500.)],
             Some(2),
             LAYOUT,
-            true,
+            Some(Mode::Overview),
             true,
             |_, _| true,
         );
@@ -553,7 +772,9 @@ mod tests {
         assert!(route(&mut g, &[ev(1, Phase::Move, 200., 200.)], Some(1)).suppress_pointer);
         g.reset();
         let evs = (0..CONTACTS as u64 + 1).map(|id| ev(id, Phase::Down, 200., 200.));
-        let r = g.route(evs, Some(1), LAYOUT, true, false, |_, _| true);
+        let r = g.route(evs, Some(1), LAYOUT, Some(Mode::Overview), false, |_, _| {
+            true
+        });
         assert!(r.suppress_pointer);
         assert_eq!(r.delta, Delta::default());
         assert!(g.overflow);

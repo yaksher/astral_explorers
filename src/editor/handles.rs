@@ -320,6 +320,25 @@ impl Handles {
     }
 }
 
+impl Editor {
+    /// Reserve the same visible handles for touch drags as for a mouse press.
+    pub(in crate::editor) fn touch_on_handle(&self, bay: Rect, point: Point) -> bool {
+        if self.places_parts() {
+            return false;
+        }
+        let Some(v) = self
+            .selected
+            .and_then(|i| self.focus_part(&self.craft, &self.report, i))
+        else {
+            return false;
+        };
+        let camera = self.view.camera(bay, &self.orbit);
+        Handles::new(&camera, self.handle_frame(v), None)
+            .and_then(|handles| handles.pick(&camera, point))
+            .is_some_and(|piece| piece.axis.is_some())
+    }
+}
+
 /// One neutral construction gizmo. The sorted piece geometry and the
 /// emitted vertices are immutable for an exact camera/member/tool key.
 /// Pointer picking stays live and chooses one of the four shading states;

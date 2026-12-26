@@ -219,13 +219,13 @@ pub(super) struct Window {
 }
 
 impl Window {
-    fn x_limits(g: &Canvas) -> (f32, f32) {
+    fn x_limits(width: f32) -> (f32, f32) {
         let left = LEFT + 8.;
-        (left, (g.w - RIGHT - WIDTH - 8.).max(left))
+        (left, (width - RIGHT - WIDTH - 8.).max(left))
     }
 
     fn open(g: &Canvas, index: usize, thrust: [f64; 2]) -> Self {
-        let (left, right) = Self::x_limits(g);
+        let (left, right) = Self::x_limits(g.w);
         // Choose the outside of the stack once. Dragging across the
         // centre of the bay must not flip the window to the other side.
         let gap = if (g.mx - g.w * 0.5).abs() < 50. {
@@ -255,6 +255,17 @@ impl Window {
     }
 
     fn bounds(self, g: &Canvas, part: Part, config: Config) -> Rect {
+        self.layout(g.w, g.h, part, config)
+    }
+
+    pub(super) fn covers(self, craft: &Craft, w: f32, h: f32, x: f32, y: f32) -> bool {
+        match (craft.part(self.index), craft.config(self.index)) {
+            (Some(part), Some(config)) => self.layout(w, h, part, config).has(x, y),
+            _ => false,
+        }
+    }
+
+    fn layout(self, w: f32, h: f32, part: Part, config: Config) -> Rect {
         let height = rows_top(part)
             + ROW * Field::fields(part, config).len() as f32
             + 44.
@@ -277,9 +288,9 @@ impl Window {
         } else {
             0.
         };
-        let (left, right) = Self::x_limits(g);
+        let (left, right) = Self::x_limits(w);
         let lo = Tools::bounds().bottom() + 10.;
-        let hi = g.h - FOOT - 16. - height - reserve;
+        let hi = h - FOOT - 16. - height - reserve;
         rect(
             self.at.0.clamp(left, right),
             self.at.1.clamp(lo, hi.max(lo)),
@@ -506,16 +517,26 @@ impl Editor {
                 dy: g.my - r.y,
             });
         }
+        // Losing a touch (including a resize) leaves no pointer position.
+        // Finish a live slider at its last value and keep its one undo.
+        let lost = g.pointer.touch() && !g.i.down && !g.i.released;
         let start = match window.drag {
             Some(Drag::Move { dx, dy }) => {
-                window.at = (g.mx - dx, g.my - dy);
+                if !lost {
+                    window.at = (g.mx - dx, g.my - dy);
+                }
                 if g.i.released || !g.i.down {
                     window.drag = None;
                 }
                 self.part_window = (!g.hit(27)).then_some(window);
                 return true;
             }
-            Some(Drag::Slider(_, original, _)) => original,
+            Some(Drag::Slider(_, original, _)) => {
+                if lost {
+                    window.drag = None;
+                }
+                original
+            }
             None => current,
         };
         let mut next = current;
@@ -1722,6 +1743,36 @@ mod tests {
                 assert!(trace[19].y - trace[18].y > 16. * g.scale, "tail-off");
             }
         }
+    }
+
+    #[test]
+    fn touch_cancel_keeps_the_last_slider_value_and_one_undo() {
+        let mut e = Editor::default();
+        let bar = track(open(&mut e, 1), Tank, 0);
+        draw(
+            &mut e,
+            Input {
+                mx: bar.cx(),
+                my: bar.cy(),
+                pressed: true,
+                down: true,
+                ..test_input()
+            },
+        );
+        let mut frame = Frame::default();
+        let input = Input {
+            mx: -1.,
+            my: -1.,
+            ..test_input()
+        };
+        let mut g = Canvas::new(&mut frame, &input);
+        g.pointer = crate::controls::PointerSource::Touch(None);
+        assert!(e.configure(&g));
+        assert_eq!(e.craft.config(1).unwrap().fuel, 50);
+        assert!(!e.part_window.unwrap().dragging());
+        assert_eq!(e.undo.len(), 1);
+        e.history(true);
+        assert_eq!(e.craft, Craft::default());
     }
 
     #[test]
