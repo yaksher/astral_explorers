@@ -41,18 +41,40 @@ For up to 64 physical parts, bake two 64-bit masks per receiving side. Each reco
 
 Run `cargo test --frozen --lib t07_wake_masks` and `cargo test --frozen --lib t07_flexed_stack` to compare with testing every other column. The mask check exercises both boundaries and the high bit of the mask before and after a large displacement.
 
-For the [cold-skin timings](mach-kernel.csv), build `cargo test --release --frozen --no-default-features --lib aerodynamic_kernel_timing -- --ignored --nocapture --test-threads=1` on macOS. Copy [the timing test](../../src/air_performance.rs) with its module declaration into the starting revision `13ede4f8`. Alternate the two executables for eight pairs. Median wall times in ns per force evaluation include heat and part loads.
+In unshifted small stacks, the shallow-flow masks already exclude the receiver's column. Walk set bits in slot order and only enter the projection and union routine for a nonempty mask. A held hinge uses its stored angle directly. Run `cargo test --frozen --lib t07_aircraft_tunnel -- --nocapture` to check the held poses. Across 800 samples from Mach 0.05 to 5, the largest difference between the flight and tunnel forces or moments was under 4 × 10⁻⁹ N or N m. The comparison includes individual loads and their sums about the mass center.
+
+To reproduce the [cold-skin timings](mach-kernel.csv), copy [the timing test](../../src/air_performance.rs) and its module declaration in `src/airframe.rs` into the starting revision `13ede4f8`. In each checkout use `cargo test --release --frozen --no-default-features --lib --no-run`. Pass the printed executable paths to [compare_kernel.py](compare_kernel.py). Each binary uses its own checkout's catalogue with stock overrides unset.
+
+```sh
+python3 -B benchmarks/air/compare_kernel.py BEFORE AFTER 12 > target/kernel.csv
+python3 -B benchmarks/air/compare_kernel.py SAME_LAWS AFTER 24 --same-physics > target/control.csv
+```
+
+Median wall times on macOS in ns per evaluation include heat and per-part loads. The samples alternate execution order and omit assembly, the rest of the flight tick and rendering.
 
 | Craft | Original, steady | New, steady | Original, rotating | New, rotating |
 |---|---:|---:|---:|---:|
-| Kestrel | 1,010 | 823 | 1,266 | 1,207 |
-| Dove Jet Roll | 701 | 639 | 857 | 861 |
-| Cambered jet | 653 | 579 | 851 | 845 |
-| 64 parts | 4,878 | 3,535 | 6,807 | 6,188 |
+| Kestrel | 1,018 | 800 | 1,277 | 1,202 |
+| Dove Jet Roll | 708 | 615 | 860 | 842 |
+| Cambered jet | 655 | 558 | 855 | 850 |
+| 64 parts | 4,925 | 3,054 | 6,869 | 5,903 |
 
-The small rotating jet differences are within 1%. The design laws changed between these revisions. All eight accumulated force and torque checks matched `f0d50640`, the same physics before this optimization. Timings exclude assembly and the rest of a flight tick.
+The section, body and gear models changed after `13ede4f8`. For a [control with the same physics](mach-unchanged.csv), use `9fc90a56` for SAME_LAWS. All eight accumulated force and torque sums matched in every pair. Median paired wall time fell by 1.9–4.4% across the three smaller craft. The longer 64-part measurements varied widely while the machine was shared. Use the CPU comparisons below to assess sweep cost.
 
-For [complete sweeps](mach-panels.csv), build `cargo build --release --frozen --no-default-features --example panel_perf` at both revisions. Run `python3 -B benchmarks/air/compare_panels.py BEFORE AFTER 6` at the new revision with a BEFORE wrapper exporting `ASTRAL_STOCK_PARTS` to the old checkout’s absolute `content/parts.toml` path. Both binaries read the same craft. Median paired CPU time per sample fell by 24.6% on Kestrel, 20.1% on Survey and 22.8% on the 64-part stress craft. These local measurements include process startup.
+For [complete sweeps](mach-panels.csv), build `cargo build --release --frozen --no-default-features --example panel_perf` at all three revisions. Use that executable in place of the lib test in each checkout. Both binaries read the same input craft. These local CPU measurements include process startup.
+
+```sh
+python3 -B benchmarks/air/compare_panels.py BEFORE AFTER 16 --vary-layout --before-parts ../base/content/parts.toml > target/sweep.csv
+python3 -B benchmarks/air/compare_panels.py SAME_LAWS AFTER 16 --vary-layout --same-physics > target/sweep-control.csv
+```
+
+Use equal-length paths for the executables and stock catalogues. On this arm64 Mac, changing the program name by one byte shifted the same 64-part workload by about 12%. The [runner](compare_panels.py) varies the launch environment in 16-byte steps across four sizes and tests each size in both orders. Each saving below is the median of 100 × (1 − after / before) across pairs. The [same-physics control](mach-panels-unchanged.csv) also checks the accumulated lift, drag and pitch sums.
+
+| Aircraft | CPU saving since `13ede4f8` | CPU saving since `9fc90a56` |
+|---|---:|---:|
+| Kestrel | 26.2% | 2.1% |
+| Survey | 19.5% | 2.8% |
+| 64 parts | 28.7% | 2.0% |
 
 ## Custom wing sections
 

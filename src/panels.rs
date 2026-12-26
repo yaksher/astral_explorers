@@ -383,6 +383,11 @@ impl Panel {
         if !self.movable || self.locked {
             return 0.;
         }
+        // A frozen pose already has its hinge angle. Only mix a new
+        // demand when an actuator can advance or settle.
+        if hinges.travel == 0. {
+            return self.deflection;
+        }
         if self.aileron_gain > 0. {
             // Roll about the nose only. Mirrored panels have opposite
             // local normals, so the same signed hinge rotation banks the pair.

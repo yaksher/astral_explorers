@@ -111,6 +111,11 @@ impl Slots {
         })
     }
 
+    /// Visit one packed word in the same order as a full slot set.
+    pub(crate) fn in_word(mask: u64) -> impl Iterator<Item = usize> + Clone {
+        Self::bits(mask, std::iter::empty())
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = usize> + Clone + '_ {
         Self::bits(self.first, self.rest.iter().copied())
     }

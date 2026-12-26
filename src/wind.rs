@@ -435,3 +435,78 @@ fn t07_frozen_wind_matches_live_sites_across_staging() {
     eprintln!("worst live force, torque or power error {worst:e}");
     assert!(worst < 1e-6);
 }
+
+#[test]
+fn t07_aircraft_tunnel_matches_held_hinges_through_mach_one() {
+    use super::{AeroProbe, Body, Craft, EARTH_RADIUS, Flight};
+    let mut worst = 0_f64;
+    let mut cases = 0;
+    let mut measure = |v: Vec3| {
+        let error = v.len();
+        assert!(error < 1e-6, "tunnel and flight differ by {error:e}");
+        worst = worst.max(error);
+    };
+    for design in [
+        include_str!("../examples/sonic-jet.craft"),
+        include_str!("../benchmarks/air/cambered-jet.craft"),
+    ] {
+        let craft = Craft::decode(design).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        let mut probe = AeroProbe::default();
+        let mut tunnel = Tunnel::new(&f.layout).unwrap();
+        f.launch();
+        f.set_throttle(0.);
+        let row = f.stages.len() - 1;
+        let props = f.airframe.properties(&f.stages);
+        f.attitude.match_surface_spin(f.body, props.inertia);
+        for step in 1..=100 {
+            for (angle, roll, control, roll_control, gear_down) in [
+                (4_f64, 90_f64, 0., 0., false),
+                (-4., 90., -0.4, 0.5, false),
+                (7., 45., 0.5, -0.75, true),
+                (24., 90., 0., 0., false),
+            ] {
+                let w = Wind {
+                    mach: f64::from(step) / 20.,
+                    incidence: angle.to_radians(),
+                    roll: roll.to_radians(),
+                    control,
+                    roll_control,
+                    gear_down,
+                    ..Wind::default()
+                };
+                let expected = tunnel.sample(row, w).unwrap();
+                let [along, _, axis] = w.axes();
+                f.pos = Vec3::Y * (EARTH_RADIUS + w.altitude);
+                f.vel = Body::Earth.surface_velocity(f.pos)
+                    + f.attitude.basis.world(along * expected.speed);
+                f.gear = if gear_down {
+                    Gear::Deployed
+                } else {
+                    Gear::Stowed
+                };
+                // Install the settled control poses. The live probe must
+                // use those angles with no further actuator travel.
+                let command = axis * control + Vec3::Y * roll_control;
+                f.airframe.advance_surfaces(props, command.into());
+                let sample = probe.sample(&f);
+                assert!((sample.air.unwrap().mach - w.mach).abs() < 1e-11);
+                let loads = sample.loads();
+                assert_eq!(loads.len(), tunnel.sites().len());
+                let mut moment = Vec3::ZERO;
+                let mut force = Vec3::ZERO;
+                for (part, site) in loads.zip(tunnel.sites()) {
+                    let net = part.drag + part.lift;
+                    force = force + net;
+                    moment = moment + (part.center - props.center).cross(net) + part.couple;
+                    measure(site.force - net);
+                    measure(site.couple - part.couple);
+                }
+                measure(force - expected.force);
+                measure(moment - expected.moment);
+                cases += 1;
+            }
+        }
+    }
+    eprintln!("{cases} custom aircraft flow cases, worst force or moment error {worst:e}");
+}

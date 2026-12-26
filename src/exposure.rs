@@ -293,6 +293,7 @@ fn interval(center: f64, half: f64, wall: f64) -> [f64; 2] {
 
 /// Project nearby columns in the local incident direction. Each covered
 /// region weakens with depth and relative tilt before taking the union.
+#[inline(always)]
 pub(super) fn shadow(
     stack: &super::Stack,
     i: usize,
@@ -310,7 +311,6 @@ pub(super) fn shadow(
         return None;
     }
     let moved = &stack.unbounded;
-    let small;
     let eligible = if stack.shifted.is_empty() && moved.is_empty() && sites.len() <= 64 {
         let lateral = speed * speed;
         if lateral < target.clear_slope2 * along * along {
@@ -322,8 +322,10 @@ pub(super) fn shadow(
             if mask == 0 {
                 return None;
             }
-            small = Slots::from(mask);
-            &small
+            // With no displaced endpoints the baked word already excludes
+            // the target column. Visit blockers directly in slot order.
+            let blockers = Slots::in_word(mask);
+            return integrate(sites, i, cross, speed, along, blockers);
         } else {
             &target.nearby
         }
@@ -337,7 +339,21 @@ pub(super) fn shadow(
         }
         &stack.shifted
     };
-    let mut blockers = target.other_columns.in_either(eligible, moved);
+    let blockers = target.other_columns.in_either(eligible, moved);
+    integrate(sites, i, cross, speed, along, blockers)
+}
+
+// Keep the patch construction and union out of the per-site loop.
+// Most sites return from shadow before any projection is necessary.
+#[inline(never)]
+fn integrate(
+    sites: &[Site],
+    i: usize,
+    cross: Vec3,
+    speed: f64,
+    along: f64,
+    mut blockers: impl Iterator<Item = usize>,
+) -> Option<Shadow> {
     let p = &sites[i];
     let radius = f64::from(p.radius);
     let wind = cross * speed.recip();
