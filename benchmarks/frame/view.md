@@ -12,6 +12,7 @@ creates new files and refuses to replace existing cases.
 
 ```sh
 export RUSTC_WRAPPER=
+cargo test --frozen --bin astral-explorers visibility_tests
 cargo test --frozen --example view_workload
 cargo build --frozen --release --bin astral-explorers --example view_workload
 bin=target/release/astral-explorers

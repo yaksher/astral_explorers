@@ -1625,6 +1625,61 @@ pub fn pilot_scene(
 #[path = "hull_workload.rs"]
 mod hull_workload;
 
+// The VIEW example includes visibility.rs too. Run the frustum checks here once.
+#[cfg(test)]
+mod visibility_tests {
+    use super::{Vec3, visibility::Frustum};
+
+    fn camera() -> Frustum {
+        Frustum {
+            forward: Vec3::Z,
+            right: Vec3::X,
+            up: Vec3::Y,
+            center: (30., 40.),
+            focal: 100.,
+            viewport: [100., 90.],
+        }
+    }
+
+    #[test]
+    fn near_and_pixel_limits() {
+        let f = camera();
+        assert!(f.visible(Vec3::ZERO, 0.125));
+        assert!(!f.visible(Vec3::new(0., 0., -0.03), 0.125));
+        // Diameter at depth 16 is exactly one eighth of a pixel.
+        assert!(f.visible(Vec3::new(0., 0., 16.), 0.01));
+        assert!(!f.visible(Vec3::new(0., 0., 16.01), 0.01));
+    }
+
+    #[test]
+    fn asymmetric_viewport_edges() {
+        let f = camera();
+        // At depth 9 and radius 1, the far-face scale is 0.1.
+        for (edge, outside) in [
+            ((-4., 0.), (-4.01, 0.)),
+            ((8., 0.), (8.01, 0.)),
+            ((0., -6.), (0., -6.01)),
+            ((0., 5.), (0., 5.01)),
+        ] {
+            assert!(f.visible(Vec3::new(edge.0, edge.1, 9.), 1.));
+            assert!(!f.visible(Vec3::new(outside.0, outside.1, 9.), 1.));
+        }
+    }
+
+    #[test]
+    fn rotated_camera_uses_camera_axes() {
+        let f = Frustum {
+            forward: Vec3::X,
+            right: Vec3::Y,
+            up: Vec3::Z,
+            ..camera()
+        };
+        assert!(f.visible(Vec3::new(9., -4., 0.), 1.));
+        assert!(!f.visible(Vec3::new(9., -4.01, 0.), 1.));
+        assert!(!f.visible(Vec3::new(-9., 0., 0.), 1.));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
