@@ -385,6 +385,18 @@ measurements.
 
 ## Atmospheric forecasts
 
+For a recorded mission, use `--recording FILE`. The probe times each
+recorded control tick and a fresh passive forecast separately. Frame
+zero follows the first tick. All ticks are included so a collision
+during the first 30 frames stays visible. Use `--trace` and compare the
+files with `cmp` to check every forecast sample, patch and turn.
+
+```sh
+RUSTC_WRAPPER= cargo build --frozen --release --no-default-features --example forecast_perf
+target/release/examples/forecast_perf --recording benchmarks/mission/impact.kmr
+target/release/examples/forecast_perf --recording benchmarks/mission/impact.kmr --trace >target/impact-knots.txt
+```
+
 To measure flight dynamics without drawing, run the [headless forecast
 probe](../../examples/forecast_perf.rs). It advances the default Kestrel
 at 60 Hz, runs 30 warmup frames, then times 360 simulation and forecast
