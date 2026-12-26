@@ -20,9 +20,11 @@ impl Scheduled {
     }
 
     pub fn same_command(&self, other: &Self) -> bool {
-        self.pilot == other.pilot
-            && self.order.seen.lease == other.order.seen.lease
-            && self.order.sequence == other.order.sequence
+        self.id() == other.id()
+    }
+
+    fn id(&self) -> (usize, u64, u64) {
+        (self.pilot, self.order.seen.lease, self.order.sequence)
     }
 }
 
@@ -77,6 +79,8 @@ pub(super) struct Prediction {
     // invalidated tip to the solver or promote it on a host clock.
     held: Option<Session>,
     inputs: Vec<Scheduled>,
+    // TCP decisions can precede a duplicate on the unordered peer path.
+    rejected: VecDeque<(usize, u64, u64)>,
     anchor: Option<(u64, u32)>,
 }
 
@@ -152,6 +156,14 @@ impl Prediction {
     }
 
     pub fn hint(&mut self, input: Scheduled) {
+        self.insert(input, false);
+    }
+
+    pub fn relay(&mut self, input: Scheduled) {
+        self.insert(input, true);
+    }
+
+    fn insert(&mut self, input: Scheduled, from_host: bool) {
         if input.pilot >= PILOTS || !(speculative(&input.order) || clock_input(&input.order)) {
             return;
         }
@@ -160,7 +172,18 @@ impl Prediction {
         {
             return;
         }
-        if self.inputs.len() >= MAX_PENDING || self.inputs.iter().any(|s| s.same_command(&input)) {
+        if !from_host && self.rejected.contains(&input.id()) {
+            return;
+        }
+        if let Some(index) = self.inputs.iter().position(|s| s.same_command(&input)) {
+            // Late setpoints move to the first open boundary on the host.
+            // Only the ordered relay may replace an earlier timestamp.
+            if !from_host || self.inputs[index].tick == input.tick {
+                return;
+            }
+            let prior = self.inputs.remove(index);
+            self.invalidate_after(prior.tick);
+        } else if self.inputs.len() >= MAX_PENDING {
             return;
         }
         let index = self.inputs.partition_point(|s| s.key() < input.key());
@@ -169,9 +192,12 @@ impl Prediction {
     }
 
     pub fn reject(&mut self, pilot: usize, lease: u64, sequence: u64) {
-        if let Some(index) = self.inputs.iter().position(|s| {
-            s.pilot == pilot && s.order.seen.lease == lease && s.order.sequence == sequence
-        }) {
+        let id = (pilot, lease, sequence);
+        if self.rejected.len() == MAX_PENDING {
+            self.rejected.pop_front();
+        }
+        self.rejected.push_back(id);
+        if let Some(index) = self.inputs.iter().position(|s| s.id() == id) {
             let input = self.inputs.remove(index);
             self.invalidate_after(input.tick);
         }
@@ -345,6 +371,67 @@ mod tests {
         }
         branch.hint(burn);
         assert!(branch.inputs.is_empty());
+    }
+
+    #[test]
+    fn t10_relay_retimes_a_late_setpoint_even_if_udp_arrived_first() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut game = Session::new(&craft, Site::Orbit).unwrap();
+        game.join(&craft, Site::Orbit).unwrap();
+        let mut branch = Prediction::default();
+        branch.confirm(0, checkpoint::digest(&game));
+        let direct = hint(&game, 2, 1, Command::Throttle(0.6));
+        branch.hint(direct.clone());
+        reach(&mut branch, &game, 8);
+        assert_eq!(branch.view(&game).seats[1].sequence, 1);
+        let mut relay = direct.clone();
+        relay.tick = 6;
+        branch.relay(relay.clone());
+        branch.hint(direct);
+        branch.relay(relay.clone());
+        assert_eq!(branch.inputs.len(), 1);
+        assert_eq!(branch.inputs[0].tick, 6);
+        reach(&mut branch, &game, 6);
+        assert_eq!(branch.view(&game).seats[1].sequence, 0);
+        reach(&mut branch, &game, 8);
+        for t in 0..8 {
+            if t == 6 {
+                assert!(game.submit(1, relay.order.clone()));
+            }
+            game.advance();
+        }
+        assert_eq!(
+            checkpoint::encode(branch.view(&game)).unwrap(),
+            checkpoint::encode(&game).unwrap()
+        );
+    }
+
+    #[test]
+    fn t10_a_rejection_outlives_reordered_peer_copies_but_not_a_new_lease() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut game = Session::new(&craft, Site::Orbit).unwrap();
+        game.join(&craft, Site::Orbit).unwrap();
+        let mut branch = Prediction::default();
+        branch.confirm(0, checkpoint::digest(&game));
+        for sequence in 1..=2 {
+            let control = hint(&game, 3, sequence, Command::Sas);
+            if sequence == 1 {
+                branch.hint(control.clone());
+                reach(&mut branch, &game, 6);
+            }
+            branch.reject(1, control.order.seen.lease, sequence);
+            branch.hint(control);
+        }
+        assert!(branch.inputs.is_empty());
+        assert!(game.leave(1) && game.rejoin(1));
+        branch.rebase();
+        branch.hint(hint(&game, 3, 1, Command::Sas));
+        reach(&mut branch, &game, 6);
+        assert_eq!(branch.view(&game).seats[1].sequence, 1);
+        for i in 0..MAX_PENDING {
+            branch.reject(1, 1, i as u64);
+        }
+        assert_eq!(branch.rejected.len(), MAX_PENDING);
     }
 
     #[test]

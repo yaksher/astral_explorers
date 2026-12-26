@@ -152,7 +152,7 @@ impl Guest {
                 [HINT, id, bytes @ ..] => {
                     let mut data = bytes;
                     let tick = u64::from_le_bytes(take(&mut data)?);
-                    self.replay.prediction.hint(Scheduled {
+                    self.replay.prediction.relay(Scheduled {
                         tick,
                         pilot: *id as usize,
                         order: wire::decode(data)?,
