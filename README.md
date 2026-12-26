@@ -700,7 +700,9 @@ A vehicle carries bulk momentum as a rigid body while individual parts flex and 
 
 For a 3D snapshot of the suspension course, run `cargo run -- --capture target/range.png track 2.78 ramp`. Choose `steps`, `slick`, `ramp` or `pair` after the elapsed seconds. The rover starts at rest and drives straight ahead under full throttle. For a [restart check](benchmarks/restart/README.md#track-rendering), append `--save target/track-run` to capture a neutral input boundary. Run `cargo run -- --capture target/resumed.png track resume target/track-run` to render that checkpoint in a fresh process. Append `--menu` to either capture to see the pause menu.
 
-For a [portable single-frame replay](benchmarks/frame/FORMAT.md), set `ASTRAL_EXPLORERS_RECORD_FRAME=target/scene.kfr` on a capture. Add `ASTRAL_EXPLORERS_PANEL=1` for 3456 × 2234. Recreate the image with `target/release/astral-explorers --replay-frame target/scene.kfr target/replay.png`. The record includes final terrain, poses and UI. Use the same build for image comparisons.
+Inspect the [first stage over Earth](benchmarks/frame/FORMAT.md#first-stage-over-earth) without a GPU, or replay that frame in the desktop build.
+
+To [record your own frame](benchmarks/frame/FORMAT.md#desktop-capture-and-replay), set `ASTRAL_EXPLORERS_RECORD_FRAME=target/scene.kfr` on a capture. Add `ASTRAL_EXPLORERS_PANEL=1` for 3456 × 2234. Recreate the image with `target/release/astral-explorers --replay-frame target/scene.kfr target/replay.png`. The record includes final terrain, poses and UI. Use the same build for image comparisons.
 
 Capture the system with `target/release/astral-explorers --capture target/system.png map 0 --focus-body system`. Substitute a world name for `system` to center it. Use `target/release/astral-explorers --capture target/neptune.png orbit Neptune 1` for a view from orbit or `target/release/astral-explorers --capture target/orbits.png bay --orbits` for the destination picker.
 
