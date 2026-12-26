@@ -79,6 +79,66 @@ A zero measurement on either side leaves the ratio and interval blank.
 Small cases can have fewer than 10,000 warm ticks. Treat these as controls
 when assessing a performance change.
 
+### Lunar coast windows
+
+The [coast runs](frame-coasts-387.csv) repeat the [frame mass comparison](../../tracker/21.md#frame-mass-and-load-moments-after-a-tear)
+with six fixed tick windows. The reference and candidate both start at
+`8971476c`. The candidate uses the rebased load moments from `b4e4b1f4`
+and the next available replay tags at the time, 389/390. It excludes the
+Titan changes later shipped with those tags. To reproduce the source, run
+from this checkout with `base` and `candidate` set to absolute paths to two
+fresh worktrees at `8971476c`.
+
+```sh
+git diff -U1 b4e4b1f4^ b4e4b1f4 -- src ':(exclude)src/recording.rs' \
+    ':(exclude)src/ground/drops.rs' | git -C "$candidate" apply -C1 -
+git diff 8971476c f592fff5 -- src/recording.rs | git -C "$candidate" apply -
+export RUSTC_WRAPPER=
+for tree in "$base" "$candidate"; do
+  (
+    cd "$tree" || exit 1
+    cargo build --frozen --release --no-default-features --example mission_replay &&
+    mkdir -p target/reference &&
+    target/release/examples/mission_replay target/reference --record-only >target/events.txt &&
+    grep ContactGroup target/events.txt >target/reference/contacts.txt
+  ) || exit 1
+done
+bin=target/release/examples/mission_replay
+python3 -B benchmarks/mission/paired_replay.py target/coasts.csv \
+    --compare "$base/$bin" "$candidate/$bin" \
+    --reference "$base/target/reference" "$candidate/target/reference" \
+    --window 23645 36709 --window 36710 38000 --window 38001 41513 \
+    --window 58892 61133 --window 61875 82740 --window 83369 123300 \
+    --pairs 30 --seed 21390
+python3 -B benchmarks/mission/paired_replay.py benchmarks/mission/frame-coasts-387.csv
+```
+
+Collect work counts **after timing**. Apply the [counter patch](frame-coasts-work.patch)
+to each of the two worktrees with `git -C "$tree" apply -C1 "$patch"`,
+where `patch` is the absolute path to the file. Rebuild the same example
+and run with a fresh output directory and `--record-only`. Check all five
+KMR files and the lines containing `ContactGroup` against that build's
+reference. The [base](frame-coasts-base.csv.gz) and [candidate](frame-coasts-candidate.csv.gz)
+files contain the resulting `lune-work.csv` for each run. To sum any
+inclusive interval, adjust the first and last tick in this command.
+
+```sh
+for run in base candidate; do
+  gzip -dc "benchmarks/mission/frame-coasts-$run.csv.gz" |
+    awk -F, 'NR==1 {for(i=2;i<=NF;i++) name[i]=$i; next}
+      $1>=36710 && $1<=38000 {for(i=2;i<=NF;i++) total[i]+=$i}
+      END {for(i=2;i<=NF;i++) print name[i], total[i]+0}'
+done
+```
+
+Snapshots include reusable rollback buffers. The piece count sums the
+number of detached bodies copied into them. Searches count attempted
+pair trials, even if the trial ends early. A single debris pair means
+exactly two detached objects and no pilot or companion in the candidate
+set. Atmospheric steps count iterations for single-part pieces starting
+inside the atmosphere, including rejected work. See the [results and
+limits](../../tracker/23.md#lunar-coast-trials-after-rebasing-frame-loads).
+
 ## Historical recording updates
 
 The electrical equipment catalogue update preserved the landing tick and contact log.
