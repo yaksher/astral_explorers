@@ -4,6 +4,9 @@ Choose a method according to the observations. A single picture with unknown lig
 
 ## Overlapping viewpoints
 
+The [Iapetus reconstruction](iapetus.md) shows how this works on real
+spacecraft images, from camera registration to a masked height field.
+
 Prefer published stereo terrain tied to a control network. To build a new one, start with the calibrated images, camera models and acquisition geometry. [USGS ISIS](https://isis.astrogeology.usgs.gov/) supports planetary image calibration. Register tie points and bundle-adjust cameras, choose pairs with adequate convergence, match pixels in stereo, triangulate and project onto the body's datum. The [Ames Stereo Pipeline lunar example](https://stereopipeline.readthedocs.io/en/stable/examples/kaguya.html) walks through these steps. Mask occlusions, high intersection error, moving shadows and areas with little parallax. Align with altimetry, limb or other control heights before merging tiles. [Shape from shading](https://stereopipeline.readthedocs.io/en/stable/sfs_usage.html) can refine the small scales of a controlled DEM.
 
 For a small area with two known cameras, [stereo.py](../../tools/terrain/stereo.py) searches along the local vertical at each map grid point. It accepts a NumPy archive with these fields.
