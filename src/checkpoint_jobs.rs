@@ -60,6 +60,7 @@ impl<T: Send + 'static> Files<T> {
     pub fn fail(&mut self, error: io::Error) {
         eprintln!("{} checkpoint failed ({error})", self.family);
         self.notice = Notice::Error(match error.kind() {
+            io::ErrorKind::AlreadyExists => "A world with that name already exists",
             io::ErrorKind::NotFound => "No saved run found",
             io::ErrorKind::InvalidData => "Damaged or incompatible save",
             io::ErrorKind::WouldBlock => "Save in use by another session",

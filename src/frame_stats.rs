@@ -268,10 +268,10 @@ mod tests {
         game.render(&click(&frame, "DEBUG"), &mut frame);
         assert!(has(&frame, "OFF") && !has(&frame, "FPS"));
         game.render(&click(&frame, "FRAME STATS   F"), &mut frame);
-        assert!(has(&frame, "ON") && has(&frame, "FLIGHT MENU"));
+        assert!(has(&frame, "ON") && has(&frame, "PAUSE MENU"));
         assert!(has(&frame, "FPS") && has(&frame, "P99"));
         game.render(&escape, &mut frame);
-        assert!(has(&frame, "PHYS STEP") && !has(&frame, "FLIGHT MENU"));
+        assert!(has(&frame, "PHYS STEP") && !has(&frame, "PAUSE MENU"));
 
         game.launch();
         assert!(game.frame_stats.as_ref().unwrap().last.is_none());

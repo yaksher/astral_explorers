@@ -104,6 +104,7 @@ impl Filters {
 
 #[derive(Default)]
 pub struct Center {
+    pub pause: Option<crate::pause::Tab>,
     pub tracking: bool,
     camera: crate::spatial::SpaceportCamera,
     map: Option<Box<StationMap>>,
@@ -119,7 +120,7 @@ pub struct Center {
 
 impl Center {
     pub(crate) fn touch_camera_enabled(&self) -> bool {
-        self.confirm.is_none()
+        self.confirm.is_none() && self.pause.is_none()
     }
     pub(crate) fn touch_scene_contains(&self, w: f32, h: f32, x: f32, y: f32) -> bool {
         self.touch_camera_enabled()
@@ -150,6 +151,7 @@ impl Center {
     }
 
     pub fn home(&mut self) {
+        self.pause = None;
         self.tracking = false;
         self.map = None;
         self.clear_selection();
@@ -211,9 +213,24 @@ impl Center {
     ) -> Option<Action> {
         let confirming = self.confirm == Some(Action::Leave);
         let ships = world.map_or(0, |(_, count)| count);
-        let cam = self
-            .camera
-            .draw(g, world.map(|(f, _)| f), ships > 0, !confirming);
+        let x = if lan.is_some() {
+            g.w - 344.
+        } else {
+            g.w - 180.
+        };
+        let menu = rect(x, 19., 152., 36.);
+        if !confirming && (g.hit(27) || self.pause.is_none() && g.clicked(menu)) {
+            self.pause = self.pause.is_none().then_some(crate::pause::Tab::default());
+        }
+        let cam = self.camera.draw(
+            g,
+            world.map(|(f, _)| f),
+            ships > 0,
+            self.touch_camera_enabled(),
+        );
+        if self.pause.is_some() {
+            return None;
+        }
         header(g, "SPACE CENTER", lan.map(|seat| seat.pilot));
         g.gradient(rect(0., g.h - 90., g.w, 90.), 0x0a131d00, 0x0a131de9);
         g.txt(
@@ -272,7 +289,12 @@ impl Center {
         if confirming {
             return None;
         }
-        match campus::select(g, &cam) {
+        key(g, menu, "Menu   Esc", false);
+        let selection = campus::select(g, &cam);
+        if g.hit(27) {
+            return None;
+        }
+        match selection {
             Some(0) => Some(Action::Bay),
             Some(3) => Some(Action::Hangar),
             Some(1) => Some(Action::Launch),
@@ -280,7 +302,6 @@ impl Center {
                 self.open_tracking();
                 None
             }
-            _ if g.hit(27) => Some(Action::Bay),
             _ => None,
         }
     }
@@ -312,7 +333,7 @@ fn header(g: &mut Canvas, title: &str, lan: Option<usize>) {
     }
 }
 
-fn fit(text: &str, width: f32, size: f32, font: u32) -> std::borrow::Cow<'_, str> {
+pub(crate) fn fit(text: &str, width: f32, size: f32, font: u32) -> std::borrow::Cow<'_, str> {
     if measure(text, size, font) <= width {
         return text.into();
     }

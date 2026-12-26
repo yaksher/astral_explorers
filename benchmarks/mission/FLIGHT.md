@@ -12,17 +12,24 @@ Loading restores the fleet and any walk or spacewalk in progress.
 or rendezvous, **Revert to Launch** puts the original design on the pad.
 **Revert to VAB** leaves the current bay design and the previously
 parked world intact.
-The manual slot lives in `Flight/v42/model343` under the game’s data
+The **Home** manual slot lives in `Flight/v42/model343` under the game’s data
 directory. On macOS this is `~/Library/Application Support/Astral Explorers`.
 On iOS the game uses the app container’s Application Support directory
 under `Astral Explorers`. Both flight and world slots use the current
 [stock model revision](FORMAT.md#layout). Older model directories stay on
-disk and the game starts a fresh world when the new slot is empty.
+disk. Use **New World** to create a slot for the current model.
 
 ## Solo world
 
-**Return to Space Center** saves the suspended fleet in `World/v26/model343`.
-The game restores this world on startup. A new launch or pilot change
+**New World** publishes an empty world before opening the space center.
+**Load World** lists worlds with a checkpoint for the current model.
+**Home** uses `World/v26/model343`. Other worlds use a `world-<name>`
+subdirectory in each of the world and manual flight directories. For
+example, the world **Horizon** keeps its fleet and its manual save in
+separate `world-Horizon` folders. A failed load keeps the active
+world available through **Resume**.
+
+**Return to Space Center** saves the suspended fleet. A new launch or pilot change
 runs on a copy. Returning to the center commits the copy, including changes
 to other ships. Confirming a deletion or cull in the tracking station
 commits it immediately. Pausing the tracking clock, leaving the station
@@ -30,8 +37,8 @@ or taking control also saves the new world time. The storage thread
 publishes before replacing the live world. Failure leaves the previous
 world and any active flight intact.
 
-**Reset World** writes an empty generation. The manual save, design files,
-ground exports and rover runs stay independent. Both World v26 and Flight
+**Reset World** writes an empty generation. Manual saves, design files,
+other worlds and rover runs stay independent. Both World v26 and Flight
 v42 use new directories. Earlier saves remain in place and this build
 does not load them.
 

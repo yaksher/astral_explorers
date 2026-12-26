@@ -151,6 +151,7 @@ impl Game {
                 if self.editor.is_hangar() { 2 } else { 1 },
                 self.editor.touch_camera_enabled().then_some(Mode::Build),
             ),
+            Screen::Center if self.center.pause.is_some() => (8, None),
             Screen::Center => {
                 let (id, mode) = if self.center.tracking {
                     (4, Mode::Map)
@@ -167,6 +168,7 @@ impl Game {
                 },
                 area.map(|_| Mode::Flight),
             ),
+            Screen::Menu => (7, None),
             Screen::Track(_) => (0, None),
         };
         let layout = [

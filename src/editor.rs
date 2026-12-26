@@ -7,6 +7,7 @@ mod config;
 mod designs;
 mod engine;
 mod files;
+pub(crate) use designs::Field as TextField;
 use designs::Title;
 mod floating;
 mod gizmo;
@@ -1492,7 +1493,7 @@ impl std::fmt::Display for ThrustReading {
 /// Names and descriptions can be wider than the fixed metadata line.
 /// Preserve the full text and ordinary typography whenever it fits;
 /// otherwise use its measured scaled width to fit the existing panel.
-fn fitted_label(
+pub(crate) fn fitted_label(
     g: &mut Canvas,
     (x, y): (f32, f32),
     right: f32,

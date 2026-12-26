@@ -9,10 +9,12 @@ mod editor;
 mod frame_stats;
 mod graphics;
 mod landscape;
+mod main_menu;
 mod mission;
 mod mission_profile;
 mod model;
 mod part_preview;
+mod pause;
 mod platform;
 mod sound;
 mod space_center;
@@ -40,6 +42,7 @@ use platform::{Frame, Input};
 enum Screen {
     #[default]
     Bay,
+    Menu,
     Center,
     Flight(Box<Mission>),
     Track(Box<drive::Track>),
@@ -50,11 +53,13 @@ struct Game {
     editor: Editor,
     other_bench: Option<Box<Editor>>,
     center: center::Center,
+    menu: main_menu::Menu,
     after_tracking_save: Option<center::Action>,
     world: mission::World,
     lan: Option<Box<Mission>>,
     screen: Screen,
     frame_stats: Option<frame_stats::FrameStats>,
+    overlays: pause::Overlays,
     clouds: clouds::CloudQuality,
     graphics: graphics::Graphics,
     terrain_quality: terrain_quality::TerrainQuality,
@@ -76,7 +81,8 @@ impl Game {
     }
     fn enter_flight(&mut self, result: Result<Mission, &'static str>) {
         match result {
-            Ok(f) => {
+            Ok(mut f) => {
+                f.set_overlays(self.overlays);
                 self.screen = Screen::Flight(Box::new(f));
                 // Keep the preference, but don't count time spent in assembly.
                 if self.frame_stats.is_some() {
@@ -127,7 +133,7 @@ impl Game {
             match &mut self.screen {
                 Screen::Flight(mission) => mission.release_controls(),
                 Screen::Track(track) => track.release(),
-                Screen::Bay | Screen::Center => {}
+                Screen::Bay | Screen::Menu | Screen::Center => {}
             }
             frame.active_labels = 0;
             return;
@@ -179,8 +185,12 @@ impl Game {
                 draw::BOLD,
                 self.world.progress(),
             );
+        } else if matches!(self.screen, Screen::Menu) {
+            self.draw_main_menu(&mut c);
+            self.terrain_quality = c.f.terrain_quality;
         } else if matches!(self.screen, Screen::Center) {
             self.draw_center(&mut c);
+            self.terrain_quality = c.f.terrain_quality;
         } else if let Screen::Flight(mission) = &mut self.screen {
             if let Some(stats) = &mut self.frame_stats {
                 stats.sample(std::time::Instant::now());
@@ -192,6 +202,7 @@ impl Game {
                 &mut self.frame_stats,
                 &mut self.clouds,
             );
+            self.overlays = mission.overlays();
             // The menu applies a new threshold after this frame's mesh is built.
             self.terrain_quality = c.f.terrain_quality;
             // The menu always draws the pilot view, even when opened from the map.
@@ -327,8 +338,7 @@ fn main() -> Result<(), &'static str> {
     match mode.as_deref() {
         None => {
             game.realtime = true;
-            game.home();
-            game.world.open();
+            game.main_menu();
             platform::run("Astral Explorers", 1440, 900, move |i, f| game.render(i, f))
         }
         #[cfg(feature = "civilian-profile")]
@@ -395,8 +405,11 @@ fn main() -> Result<(), &'static str> {
             if !matches!(
                 mode.as_str(),
                 "" | "bay"
+                    | "main-menu"
+                    | "settings"
                     | "hangar"
                     | "center"
+                    | "center-menu"
                     | "tracking"
                     | "center-fleet"
                     | "recording"
@@ -428,7 +441,7 @@ fn main() -> Result<(), &'static str> {
                     | "program"
             ) {
                 return Err(concat!(
-                    "Unknown view. Use center, center-fleet, tracking, bay, hangar, pad, runway, ",
+                    "Unknown view. Use main-menu, settings, center, center-menu, center-fleet, tracking, bay, hangar, pad, runway, ",
                     "boarding, eva, flight, chute, entry, transonic, splash, range, arm, meteors, ",
                     "asteroids, crash, crumple, broadside, tear, nose, scrape, orbit, jets, ",
                     "rendezvous, slide, program, track, map, recording, timeline or saved-flight",
@@ -689,9 +702,19 @@ fn main() -> Result<(), &'static str> {
                 }
             }
             let replay = matches!(mode.as_str(), "recording" | "saved-flight");
-            if matches!(mode.as_str(), "center" | "tracking" | "center-fleet") {
+            if matches!(mode.as_str(), "main-menu" | "settings") {
+                game.main_menu();
+                if mode == "settings" {
+                    game.menu.settings();
+                }
+            } else if matches!(
+                mode.as_str(),
+                "center" | "center-menu" | "tracking" | "center-fleet"
+            ) {
                 game.home();
-                if mode == "center-fleet" {
+                if mode == "center-menu" {
+                    game.center.pause = Some(pause::Tab::default());
+                } else if mode == "center-fleet" {
                     for _ in 0..3 {
                         game.launch();
                         game.mission().capture_menu(true);
@@ -1171,7 +1194,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [main-menu|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

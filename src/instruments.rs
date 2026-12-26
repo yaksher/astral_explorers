@@ -3,7 +3,7 @@ use super::pilot::WarpStop;
 use super::{Action, CloudQuality, Command, FrameStats, MenuTab, Mission, View, Warp, WarpMode};
 #[cfg(test)]
 use crate::editor::Editor;
-use crate::{draw::*, graphics};
+use crate::{draw::*, pause};
 use astral_explorers::flight::{self, Gear, Hold, Reference, Status};
 use direction::radial;
 use std::borrow::Cow;
@@ -933,74 +933,36 @@ impl Mission {
             return Action::Stay;
         }
         let network = self.brief();
-        let network_height = if network.is_some() { 80. } else { 0. };
-        let height = 114. + graphics::HEIGHT + network_height;
-        let r = rect(g.w * 0.5 - 204., g.h * 0.5 - height * 0.5, 408., height);
-        let x = r.x + 19.;
-        let w = r.w - 38.;
-        let tab_width = (w - 12.) / 3.;
-        let tab = |i| rect(x + i * (tab_width + 6.), r.y + 53., tab_width, 33.);
-        let tabs = [
-            (MenuTab::Flight, "FLIGHT", tab(0.)),
-            (MenuTab::Graphics, "GRAPHICS", tab(1.)),
-            (MenuTab::Debug, "DEBUG", tab(2.)),
-        ];
-        for (tab, _, button) in tabs {
-            if g.clicked(button) {
-                self.menu_tab = tab;
-            }
-        }
-        g.fill(rect(0., 0., g.w, g.h), 0x040c1588);
-        // Keep the tabs under the pointer as the selected page changes height.
-        let content_height = match self.menu_tab {
-            MenuTab::Graphics => graphics::HEIGHT,
-            MenuTab::Debug => 186.,
-            MenuTab::Flight if network.is_some() => 182.,
-            MenuTab::Flight => 169.,
+        let location = if network.is_some() {
+            pause::Location::NetworkFlight
+        } else {
+            pause::Location::Flight
         };
-        panel(
+        let mut overlays = self.overlays();
+        let Some(area) = pause::draw(
             g,
-            rect(r.x, r.y, r.w, 114. + content_height + network_height),
-        );
-        g.txt(x, r.y + 21., 15., WHITE, BOLD, "FLIGHT MENU");
-        if key(
-            g,
-            rect(r.right() - 159., r.y + 14., 140., 30.),
-            "CLOSE MENU    ESC",
-            false,
-        ) {
+            &mut self.menu_tab,
+            location,
+            clouds,
+            &mut overlays,
+            frame_stats,
+        ) else {
             self.set_menu(false);
             return Action::Stay;
+        };
+        self.set_overlays(overlays);
+        let (x, body, w) = (area.x, area.y, area.w);
+        if network.is_some() {
+            self.network_menu(g, rect(x, body - 80., w, 72.));
         }
-        for (tab, label, button) in tabs {
-            key(g, button, label, self.menu_tab == tab);
+        if self.menu_tab != MenuTab::Session {
+            return Action::Stay;
         }
-        let body = r.y + 96. + network_height;
         let row = |y| rect(x, body + y, w, 44.);
         if network.is_some() {
-            self.network_menu(g, rect(x, r.y + 96., w, 72.));
-        }
-        if self.menu_tab == MenuTab::Graphics {
-            let body = rect(x, body, w, graphics::HEIGHT);
-            graphics::settings(g, body, clouds);
-        } else if self.menu_tab == MenuTab::Debug {
-            self.hud.forces.settings(g, row(0.), row(52.));
-            let on = frame_stats.is_some();
-            if toggle(g, row(104.), "FRAME STATS   F", on, Some(b'F')) != on {
-                *frame_stats = (!on).then(FrameStats::new);
-            }
-            g.center(
-                r.cx(),
-                body + 165.,
-                13.,
-                SILVER,
-                NORMAL,
-                "Force overlays appear in the external flight view.",
-            );
-        } else if network.is_some() {
             let host = self.hosting_lan();
             g.center(
-                r.cx(),
+                area.cx(),
                 body,
                 13.,
                 SILVER,
@@ -1011,7 +973,7 @@ impl Mission {
                 return Action::Return;
             }
             g.center(
-                r.cx(),
+                area.cx(),
                 body + 114.,
                 13.,
                 AMBER,
@@ -1063,7 +1025,7 @@ impl Mission {
                 .is_none_or(|s| s.practice_craft().is_some())
             {
                 g.center(
-                    r.cx(),
+                    area.cx(),
                     body + 138.,
                     13.,
                     SILVER,
@@ -1080,7 +1042,7 @@ impl Mission {
                 } else {
                     "Finish contact before returning to the center"
                 };
-                g.center(r.cx(), body + 138., 13., AMBER, NORMAL, hint);
+                g.center(area.cx(), body + 138., 13., AMBER, NORMAL, hint);
             }
         }
         Action::Stay

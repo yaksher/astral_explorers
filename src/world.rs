@@ -7,7 +7,7 @@ use astral_explorers::{
     recording::{self, Edit},
 };
 use std::{
-    io,
+    fs, io,
     path::Path,
     sync::{Arc, mpsc},
 };
@@ -44,11 +44,37 @@ fn publish(dir: &Path, session: Parked) -> io::Result<Parked> {
     Ok(session)
 }
 fn restore(dir: &Path) -> io::Result<Parked> {
-    match CheckpointStore::open_existing(dir).and_then(|s| s.restore(LIMIT, decode)) {
-        Ok((_, world)) => Ok(world),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
+    CheckpointStore::open_existing(dir)?
+        .restore(LIMIT, decode)
+        .map(|(_, world)| world)
+}
+
+// The first slot lives at the model root. Named siblings each have their own
+// checkpoint writer, two generations and independent manual flight save.
+const HOME: &str = "Home";
+const PREFIX: &str = "world-";
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 48
+        && name.trim() == name
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'-' | b'_'))
+}
+
+fn present(dir: &Path) -> io::Result<bool> {
+    Ok(dir.join("0.kms").try_exists()? || dir.join("1.kms").try_exists()?)
+}
+
+fn create(dir: &Path) -> io::Result<Parked> {
+    let mut store = CheckpointStore::open(dir)?;
+    // Recheck under the writer lock. Even a damaged slot is never a new world.
+    if present(dir)? {
+        return Err(io::ErrorKind::AlreadyExists.into());
     }
+    store.publish(LIMIT, MAGIC, |b| decode(b).map(drop))?;
+    Ok(None)
 }
 
 pub(crate) struct World {
@@ -56,6 +82,7 @@ pub(crate) struct World {
     tracking_clock: Option<station_time::Clock>,
     files: Files<Parked>,
     pub persistent: bool,
+    name: String,
 }
 impl Default for World {
     fn default() -> Self {
@@ -67,14 +94,103 @@ impl Default for World {
                 astral_explorers::recording::STOCK_MODEL
             )),
             persistent: false,
+            name: HOME.into(),
         }
     }
 }
 impl World {
-    pub fn open(&mut self) {
-        self.persistent = true;
-        self.files.start(Notice::Loading, |dir, _| restore(dir));
+    pub fn name(&self) -> &str {
+        &self.name
     }
+
+    fn root(&self) -> Result<&Path, &'static str> {
+        let dir = self
+            .files
+            .dir
+            .as_deref()
+            .ok_or("No home folder for saves")?;
+        if self.name == HOME {
+            Ok(dir)
+        } else {
+            dir.parent().ok_or("World folder unavailable")
+        }
+    }
+
+    pub fn names(&self) -> Result<Vec<String>, &'static str> {
+        let root = self.root()?;
+        let error = "Could not read the world folder";
+        let entries = match fs::read_dir(root) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(_) => return Err(error),
+        };
+        let mut names = Vec::new();
+        if present(root).map_err(|_| error)? {
+            names.push(HOME.to_owned());
+        }
+        for entry in entries {
+            let entry = entry.map_err(|_| error)?;
+            if let Some(name) = entry
+                .file_name()
+                .to_str()
+                .and_then(|n| n.strip_prefix(PREFIX))
+                && valid_name(name)
+                && !name.eq_ignore_ascii_case(HOME)
+                && entry.file_type().map_err(|_| error)?.is_dir()
+                && present(&entry.path()).map_err(|_| error)?
+            {
+                names.push(name.to_owned());
+            }
+        }
+        names.sort_by_cached_key(|name| name.to_ascii_lowercase());
+        Ok(names)
+    }
+
+    // Open into a candidate. The menu switches worlds only after poll succeeds.
+    pub fn select(&self, name: &str, new: bool) -> Result<Self, &'static str> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("Enter a world name");
+        }
+        if !valid_name(name) {
+            return Err("Use letters, numbers, spaces, dashes or underscores");
+        }
+        let mut slot = Self {
+            persistent: true,
+            ..Self::default()
+        };
+        let mut dir = self.root()?.to_owned();
+        if !name.eq_ignore_ascii_case(HOME) {
+            slot.name = name.to_owned();
+            dir.push(format!("{PREFIX}{name}"));
+            if dir.is_symlink() {
+                return Err("World folder unavailable");
+            }
+        }
+        slot.files.dir = Some(dir);
+        if new {
+            slot.files.start(Notice::Saving, |dir, _| create(dir));
+        } else {
+            slot.files.start(Notice::Loading, |dir, _| restore(dir));
+        }
+        Ok(slot)
+    }
+
+    fn fly(
+        &self,
+        origin: Arc<Session>,
+        realtime: bool,
+        resumed: bool,
+    ) -> Result<Mission, &'static str> {
+        let mut flight = Mission::from_origin(origin, realtime, resumed)?;
+        if self.name != HOME
+            && let Some(dir) = &mut flight.files.dir
+        {
+            dir.push(format!("{PREFIX}{}", self.name));
+        }
+        Ok(flight)
+    }
+
     pub fn busy(&self) -> bool {
         self.files.notice.busy()
     }
@@ -145,7 +261,7 @@ impl World {
             s.edit(Edit::Name(name))?;
             s
         };
-        Mission::from_origin(Arc::new(next), realtime, false)
+        self.fly(Arc::new(next), realtime, false)
     }
     fn edited(&self, change: Edit) -> Result<Arc<Session>, &'static str> {
         let mut s = (**self.parked.as_ref().ok_or("Empty world")?).clone();
@@ -153,7 +269,7 @@ impl World {
         Ok(Arc::new(s))
     }
     pub fn pilot(&self, i: usize, realtime: bool) -> Result<Mission, &'static str> {
-        Mission::from_origin(self.edited(Edit::Pilot(i))?, realtime, true)
+        self.fly(self.edited(Edit::Pilot(i))?, realtime, true)
     }
     pub fn edit(&mut self, change: Edit) -> Result<(), &'static str> {
         let next = self.edited(change)?;

@@ -204,7 +204,7 @@ mod tests {
 
         let mut cold = World::default();
         cold.files.dir = Some(dir.clone());
-        cold.open();
+        let mut cold = cold.select(HOME, false).unwrap();
         wait(&mut cold);
         let pilot = cold.pilot(0, false).unwrap();
         assert_eq!(pilot.run.sim.sample(), after);

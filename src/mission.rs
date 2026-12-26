@@ -25,13 +25,7 @@ pub enum View {
     Pilot,
     Map,
 }
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum MenuTab {
-    #[default]
-    Flight,
-    Graphics,
-    Debug,
-}
+use crate::pause::Tab as MenuTab;
 pub enum Action {
     Stay,
     Revert,

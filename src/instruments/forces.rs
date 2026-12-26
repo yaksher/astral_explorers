@@ -27,19 +27,25 @@ pub(super) struct Overlays {
     inspected: Option<(u64, usize)>,
 }
 
-impl Overlays {
-    pub(super) fn settings(&mut self, g: &mut Canvas, structure: Rect, air: Rect) {
-        let loads = toggle(g, structure, "STRUCTURAL LOADS   3", self.loads, Some(b'3'));
-        if self.loads != loads {
-            self.loads = loads;
-            self.history = History::default();
-            self.inspected = None;
-        }
-        self.aero = toggle(g, air, "AERO FORCES   4", self.aero, Some(b'4'));
-    }
-}
-
 impl Mission {
+    pub(crate) fn overlays(&self) -> crate::pause::Overlays {
+        let forces = &self.hud.forces;
+        crate::pause::Overlays {
+            loads: forces.loads,
+            aero: forces.aero,
+        }
+    }
+
+    pub(crate) fn set_overlays(&mut self, settings: crate::pause::Overlays) {
+        let forces = &mut self.hud.forces;
+        if forces.loads != settings.loads {
+            forces.loads = settings.loads;
+            forces.history = History::default();
+            forces.inspected = None;
+        }
+        forces.aero = settings.aero;
+    }
+
     pub(crate) fn show_aero(&mut self) {
         self.hud.forces.aero = true;
     }

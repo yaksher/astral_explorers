@@ -115,6 +115,7 @@ impl Game {
 
     pub(super) fn notify(&mut self, why: &'static str) {
         match &mut self.screen {
+            Screen::Menu => self.menu.notify(why),
             Screen::Center => self.center.notify(why),
             Screen::Flight(m) => m.world_error(why),
             _ => self.editor.notify(why),
@@ -184,7 +185,9 @@ impl Game {
         if let Some(m) = &mut self.lan {
             match m.background_lan() {
                 Ok(true) => {
-                    self.screen = Screen::Flight(self.lan.take().unwrap());
+                    let mut flight = self.lan.take().unwrap();
+                    flight.set_overlays(self.overlays);
+                    self.screen = Screen::Flight(flight);
                     if self.frame_stats.is_some() {
                         self.frame_stats = Some(frame_stats::FrameStats::new());
                     }
@@ -273,12 +276,83 @@ impl Game {
         let action = self
             .center
             .draw(g, pad.design_name(), &rows, seat, world, clock);
+        if self.center.pause.is_some() {
+            self.center_pause(g, world.map_or(0, |(_, count)| count));
+        } else if !self.center.tracking && self.lan.is_none() && self.world.persistent {
+            g.txt(
+                492.,
+                27.,
+                16.,
+                draw::WHITE,
+                draw::BOLD,
+                center::fit(self.world.name(), g.w - 700., 16., draw::BOLD),
+            );
+        }
         let slot = if g.f.scene[2] == 2. { 30 } else { 18 };
         g.f.scene[slot] = self.clouds as u8 as f32;
         if let Some(action) = action
             && let Err(why) = self.choose(action)
         {
             self.center.notify(why)
+        }
+    }
+
+    fn center_pause(&mut self, g: &mut Canvas, ships: usize) {
+        use draw::*;
+        let tab = self.center.pause.as_mut().unwrap();
+        let Some(area) = pause::draw(
+            g,
+            tab,
+            pause::Location::Center,
+            &mut self.clouds,
+            &mut self.overlays,
+            &mut self.frame_stats,
+        ) else {
+            self.center.pause = None;
+            return;
+        };
+        if *tab != pause::Tab::Session {
+            return;
+        }
+        let online = self.lan.is_some();
+        let name = if online {
+            "Multiplayer"
+        } else {
+            self.world.name()
+        };
+        g.center(
+            area.cx(),
+            area.y + 3.,
+            17.,
+            WHITE,
+            BOLD,
+            center::fit(name, area.w, 17., BOLD),
+        );
+        if online {
+            g.center(
+                area.cx(),
+                area.y + 29.,
+                13.,
+                GOLD,
+                NORMAL,
+                "The shared clock keeps running.",
+            );
+        } else {
+            g.center(
+                area.cx(),
+                area.y + 29.,
+                13.,
+                MUTED,
+                NORMAL,
+                format_args!("{ships} craft on record"),
+            );
+        }
+        let row = |y| rect(area.x, area.y + y, area.w, 44.);
+        if key(g, row(60.), "RESUME", true) {
+            self.center.pause = None;
+        } else if key(g, row(115.), "MAIN MENU", false) {
+            self.center.pause = None;
+            self.main_menu();
         }
     }
 
