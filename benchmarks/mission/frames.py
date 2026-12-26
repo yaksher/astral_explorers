@@ -93,13 +93,21 @@ def collect(binary, folder, case, mode, cover=False):
     return rows, record.read_bytes()
 
 
-def run(args):
-    with gzip.open(args.series, "xt", newline="") as out:
+def write_series(args, path):
+    with gzip.open(path, "xt", newline="") as out:
         writer = None
         for case in args.case or WINDOWS:
             with TemporaryDirectory() as name:
                 folder = Path(name)
-                serial, record = collect(args.run, folder, case, "serial")
+                # The distinct mode keeps a missing paced half detectable.
+                mode = "offscreen" if args.offscreen else "serial"
+                serial, record = collect(args.run, folder, case, mode)
+                if writer is None:
+                    writer = csv.DictWriter(out, list(serial[0]))
+                    writer.writeheader()
+                writer.writerows(serial)
+                if args.offscreen:
+                    continue
                 paced, presented = collect(args.run, folder, case, "paced", args.cover)
                 for a, b in zip(serial, paced, strict=True):
                     for field in (*CLOCK, "thrust"):
@@ -107,10 +115,19 @@ def run(args):
                             raise ValueError(f"{case} {a['frame']} {field} differs")
                 if record != presented:
                     raise ValueError(f"{case} final render record differs")
-                if writer is None:
-                    writer = csv.DictWriter(out, list(serial[0]))
-                    writer.writeheader()
-                writer.writerows(serial + paced)
+                writer.writerows(paced)
+
+
+def run(args):
+    if args.series.exists():
+        raise FileExistsError(args.series)
+    # A closed window can interrupt a multi-case run after several valid
+    # pairs. Only publish a file once all requested cases have finished.
+    with TemporaryDirectory(dir=args.series.parent) as folder:
+        path = Path(folder) / args.series.name
+        write_series(args, path)
+        validate(path)
+        os.link(path, args.series)
 
 
 def percentile(values, p):
@@ -140,6 +157,7 @@ def validate(path):
     """Validate a current or archived series before reporting any statistics."""
     scenes = {}
     archived = None
+    offscreen = None
     with gzip.open(path, "rt", newline="") as f:
         reader = csv.DictReader(f)
         required = {"case", "mode", "frame", *CLOCK, *TIMING, *DISCRETE}
@@ -162,14 +180,20 @@ def validate(path):
             timing += HOST
         for row in reader:
             case, mode = row["case"], row["mode"]
-            if case not in WINDOWS or mode not in ("serial", "paced"):
+            if case not in WINDOWS or mode not in ("serial", "paced", "offscreen"):
                 raise ValueError(f"{case} {mode} frame {row['frame']}: invalid case or mode")
+            if offscreen is None:
+                offscreen = mode == "offscreen"
+            if offscreen != (mode == "offscreen"):
+                raise ValueError("Cannot mix offscreen and paired frame series")
+            if offscreen and "visible" not in columns:
+                raise ValueError("Missing offscreen visibility field")
             rows = scenes.setdefault((case, mode), [])
             index = len(rows)
             def bad(field, reason):
                 raise ValueError(f"{case} {mode} frame {index} {field}: {reason}")
             _, start, count = WINDOWS[case]
-            if case in starts and start != starts[case]:
+            if not offscreen and case in starts and start != starts[case]:
                 if archived is None:
                     archived = row["tick"] == str(starts[case] + 1)
                 if archived:
@@ -191,8 +215,10 @@ def validate(path):
                 for part, whole in (("drawable_ms", "acquire_ms"), ("slot_wait_ms", "submit_ms")):
                     if float(row[part]) > float(row[whole]) + 1e-6:
                         bad(part, f"exceeds {whole}")
-                if mode == "serial" and (float(row["target_ms"]) or row["visible"] != "0"):
-                    bad("target_ms", "offscreen frame has a display target or visible window")
+                if mode != "paced":
+                    for field in ("visible", "target_ms", "presented_ms", "interval_ms"):
+                        if float(row[field]):
+                            bad(field, "unexpected offscreen presentation")
             for field in DISCRETE:
                 try:
                     value = int(row[field])
@@ -212,10 +238,12 @@ def validate(path):
         _, _, count = WINDOWS[case]
         if archived:
             count = counts.get(case, count)
-        for mode in ("serial", "paced"):
+        for mode in (("offscreen",) if offscreen else ("serial", "paced")):
             if len(scenes.get((case, mode), [])) != count:
                 n = len(scenes.get((case, mode), []))
                 raise ValueError(f"{case} {mode} frame {n} frame: incomplete series (expected {count})")
+        if offscreen:
+            continue
         for serial, paced in zip(scenes[case, "serial"], scenes[case, "paced"]):
             for field in CLOCK:
                 if serial[field] != paced[field]:
@@ -266,11 +294,14 @@ if __name__ == "__main__":
     parser.add_argument("series", type=Path)
     parser.add_argument("--run", type=Path)
     parser.add_argument("--case", choices=WINDOWS, action="append")
-    parser.add_argument("--cover", action="store_true",
-                        help="cover the paced benchmark window for two seconds")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--cover", action="store_true",
+                      help="cover the paced benchmark window for two seconds")
+    mode.add_argument("--offscreen", action="store_true",
+                      help="measure serial work and debt without opening a presentation window")
     args = parser.parse_args()
-    if args.cover and not args.run:
-        parser.error("--cover requires --run")
+    if (args.cover or args.offscreen) and not args.run:
+        parser.error("--cover and --offscreen require --run")
     if args.run:
         run(args)
     report(args.series)
