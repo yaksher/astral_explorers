@@ -1,9 +1,12 @@
 //! Time the complete staging and launch report for independent craft designs.
 //! Run with cargo run --frozen --release --no-default-features --example assembly_perf.
 //! Append -- --welds for the complete weld preview, including geometry and marks.
-//! Append -- --joints for axial travel checks on the elbow and inspection arm.
+//! Append -- --joints for the elbow and inspection arm, or -- --joint-scale
+//! to include synthetic assemblies with up to 500 parts and CPU time.
 #[path = "common/series.rs"]
 mod series;
+#[path = "common/thread_clock.rs"]
+mod thread_clock;
 
 use astral_explorers::{
     craft::{Craft, EngineDesign, Part},
@@ -37,15 +40,25 @@ fn radial(rings: usize, copies: usize, custom: bool) -> Craft {
     craft
 }
 
-fn measure<T>(mut run: impl FnMut() -> T) -> [u64; 401] {
+fn measure<T>(run: impl FnMut() -> T) -> [u64; 401] {
+    timed(run, None)
+}
+
+fn timed<T>(mut run: impl FnMut() -> T, mut cpu: Option<&mut [u64; 401]>) -> [u64; 401] {
     const N: usize = 401;
     for _ in 0..24 {
         black_box(run());
     }
     let mut times = [0; N];
-    for ns in &mut times {
+    for (i, ns) in times.iter_mut().enumerate() {
         let start = Instant::now();
-        black_box(run());
+        if let Some(cpu) = cpu.as_deref_mut() {
+            let before = thread_clock::thread_ns();
+            black_box(run());
+            cpu[i] = thread_clock::thread_ns() - before;
+        } else {
+            black_box(run());
+        }
         *ns = start.elapsed().as_nanos() as u64;
     }
     times
@@ -87,7 +100,7 @@ fn weld_sample(name: &str, craft: Craft) {
     println!("{name},{n},{id:016x},{},{p50},{p95},{p99}", sites.len());
 }
 
-fn joint_sample(name: &str, craft: &Craft, index: usize, limited: bool) {
+fn joint_sample(name: &str, craft: &Craft, index: usize, limited: bool, scale: bool) {
     let report = craft.check();
     let result = JointTravel::check(craft, &report, 0, index);
     if limited {
@@ -99,7 +112,7 @@ fn joint_sample(name: &str, craft: &Craft, index: usize, limited: bool) {
         else {
             panic!("{name}: {result:?}");
         };
-        assert_eq!(slots, [0, 2]);
+        assert_eq!(slots, [index - 1, index + 1]);
         assert!(contact.is_some());
         assert!((fraction - 0.23488).abs() < 1e-5);
     } else {
@@ -109,23 +122,60 @@ fn joint_sample(name: &str, craft: &Craft, index: usize, limited: bool) {
     format!("{result:?}").hash(&mut hash);
     let id = hash.finish();
     let n = craft.count();
-    let mut ns = measure(|| JointTravel::check(black_box(craft), black_box(&report), 0, index));
+    let mut cpu = [0; 401];
+    let mut ns = timed(
+        || JointTravel::check(black_box(craft), black_box(&report), 0, index),
+        scale.then_some(&mut cpu),
+    );
+    if scale {
+        let [p50, p95, p99] = series::summarize(name, "joint_cpu", n, id, 1, &mut cpu);
+        eprintln!("{name} CPU ns {p50} {p95} {p99}");
+    }
     let [p50, p95, p99] = series::summarize(name, "joint", n, id, 1, &mut ns);
     println!("{name},{n},{id:016x},{p50},{p95},{p99}");
 }
 
+fn joint_scale() {
+    // Put the motor halfway down the stack to grow both sides of the
+    // cut. The blocked elbow retains the capsule and cabin at the pin.
+    for (name, n, mount, blocked) in [
+        ("slew_32", 32, "~01C1a", false),
+        ("ram_128", 128, "~01C3a", false),
+        ("blocked_256", 256, "~02F1a~01C2a~02F2a", true),
+        ("slew_500", 500, "~01C1a", false),
+        ("elbow_500", 500, "~01C2a", false),
+    ] {
+        let index = n / 2;
+        let tanks = index - usize::from(blocked);
+        let top = "Ba".repeat(tanks);
+        let bottom = "Ba".repeat(tanks - 2);
+        let craft = Craft::decode(&format!("KSP7 0 {top}{mount}{bottom}~02F0a")).unwrap();
+        assert_eq!(craft.count(), n);
+        joint_sample(name, &craft, index, blocked, true);
+    }
+    // A single moving part opposite eight stacks of four fixed tanks.
+    let radial = Craft::decode("KSP7 0 ~02F1a~01C2a~02F2a 2,0,0,8,0,3,BaBaBaBa").unwrap();
+    assert_eq!(radial.count(), 35);
+    joint_sample("radial_35", &radial, 1, true, true);
+}
+
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--joints") {
+    let mode = std::env::args().nth(1);
+    if matches!(mode.as_deref(), Some("--joints" | "--joint-scale")) {
         println!("case,parts,travel_hash,p50_ns,p95_ns,p99_ns");
         let elbow = Craft::decode(include_str!("elbow-fit.craft")).unwrap();
-        joint_sample("elbow_1", &elbow, 1, true);
+        let scale = mode.as_deref() == Some("--joint-scale");
+        joint_sample("elbow_1", &elbow, 1, true, scale);
         let arm = Craft::decode(include_str!("inspection-arm.craft")).unwrap();
         for index in 1..=3 {
-            joint_sample(&format!("inspection_{index}"), &arm, index, false);
+            joint_sample(&format!("inspection_{index}"), &arm, index, false, scale);
+        }
+        if scale {
+            joint_scale();
         }
         return;
     }
-    if std::env::args().nth(1).as_deref() == Some("--welds") {
+    if mode.as_deref() == Some("--welds") {
         println!("case,parts,site_hash,sites,p50_ns,p95_ns,p99_ns");
         weld_sample("kestrel", Craft::default());
         weld_sample(

@@ -15,7 +15,8 @@ def rows(cases=paired.EXPECTED, *, samples_per_series=None):
     for pair, first in enumerate((0, 1)):
         for build in (first, 1 - first):
             for case, metric in sorted(cases):
-                n = samples_per_series or (401 if metric in ("rows", "check", "weld", "joint", "bus", "coast") else 101)
+                long_series = ("rows", "check", "weld", "joint", "joint_cpu", "bus", "coast")
+                n = samples_per_series or (401 if metric in long_series else 101)
                 samples = " ".join(str(10 * i + build) for i in range(n, 0, -1))
                 yield [str(pair), str(first), str(build), case, metric, "8", "cafebabef00dfeed", "4", samples]
 
@@ -66,22 +67,45 @@ class TimingSeries(unittest.TestCase):
                 broken[-1][field] = value
                 paired.read_blocks(iter(broken), expected=paired.JOINTS)
 
-    def test_collect_joints_runs_both_programs_with_joints(self):
-        with tempfile.TemporaryDirectory() as temp:
-            a, b, out = (Path(temp) / name for name in ("a", "b", "out"))
-            a.write_bytes(b"baseline")
-            b.write_bytes(b"candidate")
-            fixture = list(rows(paired.JOINTS))[1:1 + len(paired.JOINTS)]
-            stderr = "\n".join(",".join(["timing", *row[3:]]) for row in fixture)
-            with patch.object(paired.subprocess, "run", return_value=subprocess.CompletedProcess(
-                    args=[], returncode=0, stdout="", stderr=stderr)) as run, patch("builtins.print"):
-                paired.collect(out, [a, b], 2, joints=True)
-            commands = [tuple(call.args[0]) for call in run.call_args_list]
-            self.assertEqual(len(commands), 4)
-            self.assertEqual(set(commands[:2]), {(a.resolve(), "--joints"), (b.resolve(), "--joints")})
-            self.assertEqual(set(commands[2:]), set(commands[:2]))
-            with gzip.open(out, "rt", newline="") as stream:
-                self.assertEqual(len(paired.read_blocks(csv.reader(stream), expected=paired.JOINTS)), 2)
+    def test_joint_scale_requires_all_ten_401_sample_workloads(self):
+        data = list(rows(paired.JOINT_SCALE))
+        a, b = paired.read_blocks(iter(data), expected=paired.JOINT_SCALE)
+        self.assertEqual(a, b)
+        self.assertEqual(len(a), 20)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            paired.read_blocks(rows(paired.SCALED), expected=paired.JOINT_SCALE)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            paired.read_blocks(rows(paired.JOINTS), expected=paired.JOINT_SCALE)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            paired.read_blocks(iter(data[:-1]), expected=paired.JOINT_SCALE)
+        with self.assertRaisesRegex(ValueError, "invalid timing series"):
+            paired.read_blocks(rows(paired.JOINT_SCALE, samples_per_series=101), expected=paired.JOINT_SCALE)
+        with self.assertRaisesRegex(ValueError, "invalid workload"):
+            paired.read_blocks(iter(data), expected=paired.JOINTS)
+        for row in data[1:]:
+            if row[3:5] == ["elbow_1", "joint_cpu"]:
+                row[6] = "baddcafef00dfeed"
+        with self.assertRaisesRegex(ValueError, "two clocks"):
+            paired.read_blocks(iter(data), expected=paired.JOINT_SCALE)
+
+    def test_collect_joints_runs_both_programs_with_requested_mode(self):
+        for suite, mode, flag in ((paired.JOINTS, "joints", "--joints"),
+                                  (paired.JOINT_SCALE, "joint-scale", "--joint-scale")):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temp:
+                a, b, out = (Path(temp) / name for name in ("a", "b", "out"))
+                a.write_bytes(b"baseline")
+                b.write_bytes(b"candidate")
+                fixture = list(rows(suite))[1:1 + len(suite)]
+                stderr = "\n".join(",".join(["timing", *row[3:]]) for row in fixture)
+                with patch.object(paired.subprocess, "run", return_value=subprocess.CompletedProcess(
+                        args=[], returncode=0, stdout="", stderr=stderr)) as run, patch("builtins.print"):
+                    paired.collect(out, [a, b], 2, suite=mode)
+                commands = [tuple(call.args[0]) for call in run.call_args_list]
+                self.assertEqual(len(commands), 4)
+                self.assertEqual(set(commands[:2]), {(a.resolve(), flag), (b.resolve(), flag)})
+                self.assertEqual(set(commands[2:]), set(commands[:2]))
+                with gzip.open(out, "rt", newline="") as stream:
+                    self.assertEqual(len(paired.read_blocks(csv.reader(stream), expected=suite)), 2)
 
     def test_pressure_archive_accepts_shared_or_pressure_only_first_workload(self):
         self.assertEqual(len(paired.PRESSURE), 36)
@@ -152,7 +176,7 @@ class TimingSeries(unittest.TestCase):
                 stderr = "\n".join(",".join(["timing", *row[3:]]) for row in fixture)
                 with patch.object(paired.subprocess, "run", return_value=subprocess.CompletedProcess(
                         args=[], returncode=0, stdout="", stderr=stderr)) as run, patch("builtins.print"):
-                    paired.collect(out, [a, b], 2, **{mode: True})
+                    paired.collect(out, [a, b], 2, suite=mode)
                 commands = [call.args[0] for call in run.call_args_list]
                 self.assertEqual(len(commands), 4)
                 self.assertEqual({command[0] for command in commands[:2]}, {a.resolve(), b.resolve()})
@@ -217,7 +241,7 @@ class TimingSeries(unittest.TestCase):
             stderr = "\n".join(",".join(["timing", *row[3:]]) for row in fixture)
             with patch.object(paired.subprocess, "run", return_value=subprocess.CompletedProcess(
                     args=[], returncode=0, stdout="", stderr=stderr)) as run, patch("builtins.print"):
-                paired.collect(out, [a, b], 2, water=True)
+                paired.collect(out, [a, b], 2, suite="water")
             commands = [tuple(call.args[0]) for call in run.call_args_list]
             expected = {(a.resolve(),), (b.resolve(),)}
             self.assertEqual(len(commands), 4)
