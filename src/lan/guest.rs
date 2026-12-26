@@ -4,6 +4,13 @@ use super::*;
 const MAX_BACKLOG: u64 = 60;
 const JOURNAL_FRAMES_PER_POLL: usize = 128;
 
+#[cfg(test)]
+#[derive(Default)]
+struct GuestCounts {
+    repair_requests: usize,
+    rejections: u64,
+}
+
 pub struct Guest {
     link: Link,
     bulk: TcpStream,
@@ -21,6 +28,8 @@ pub struct Guest {
     verifying_repair: bool,
     last_ping: Instant,
     token: u64,
+    #[cfg(test)]
+    counts: GuestCounts,
 }
 
 impl Guest {
@@ -48,6 +57,8 @@ impl Guest {
             verifying_repair: false,
             last_ping: Instant::now(),
             token: 0,
+            #[cfg(test)]
+            counts: GuestCounts::default(),
         })
     }
 
@@ -107,6 +118,10 @@ impl Guest {
         }
         self.link
             .queue(&bulk::request(self.checkpoints, &self.baseline))?;
+        #[cfg(test)]
+        {
+            self.counts.repair_requests += 1;
+        }
         self.link.flush()?;
         self.waiting = true;
         self.verifying_repair = true;
@@ -161,6 +176,10 @@ impl Guest {
                     self.replay.prediction.reject(*id as usize, lease, sequence);
                     if *id as usize == me {
                         self.rejected = sequence;
+                        #[cfg(test)]
+                        {
+                            self.counts.rejections += 1;
+                        }
                     }
                     continue;
                 }
@@ -625,6 +644,7 @@ mod tests {
             guest.poll(Instant::now()).unwrap();
         }
         assert!(!guest.verifying_repair);
+        assert_eq!(guest.counts.repair_requests, 2);
         assert_eq!(guest.current().unwrap().0.world().throttle, 0.);
     }
 
