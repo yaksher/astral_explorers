@@ -564,6 +564,68 @@ fn fleet_air_motion() {
     }
 }
 
+#[test]
+fn t05_only_repeated_light_pushes_keep_realtime_catch_up() {
+    use crate::pilot::{Command, Warp, WarpMode, WarpStop};
+
+    let mut run = Run::new(fleet(0, Scene::Launch, [500, 50]));
+    for _ in 1..SEPARATE {
+        run.tick();
+    }
+    run.command(Command::Stage);
+    assert!(run.tick());
+    let prior = run.sim.last_collision.unwrap();
+    let impacts = run.sim.collision_count;
+    assert_eq!(prior.time, run.sim.time);
+
+    // Cloning clears the event batch. The retained contact is enough.
+    let mut repeated = run.clone();
+    assert!(!repeated.tick());
+    let next = repeated.sim.last_collision.unwrap();
+    assert_eq!(repeated.sim.collision_count, impacts + 1);
+    assert_eq!((next.bodies, next.parts), (prior.bodies, prior.parts));
+
+    let mut stale = prior;
+    stale.time -= 1.;
+    let mut fast = prior;
+    fast.closing_speed = 1.;
+    let mut other_ship = prior;
+    other_ship.bodies[0] += 1;
+    let mut other_part = prior;
+    other_part.parts[0] = Part::Capsule;
+    assert_ne!(prior.parts, other_part.parts);
+    let mut weaker = prior;
+    weaker.impulse = prior.impulse * 0.8;
+    let mut reversed = prior;
+    reversed.impulse = prior.impulse * -1.;
+    for history in [
+        None,
+        Some(stale),
+        Some(fast),
+        Some(other_ship),
+        Some(other_part),
+        Some(weaker),
+        Some(reversed),
+    ] {
+        let mut changed = run.clone();
+        changed.sim.last_collision = history;
+        assert!(changed.tick(), "{history:?}");
+        assert_eq!(changed.sim.collision_count, impacts + 1);
+        assert_eq!(changed.sim.last_collision, Some(next));
+    }
+
+    // A time selection remains a stop even when atmosphere limits it to 1×.
+    let mut selected =
+        Run::new(Flight::formation(&Craft::decode("KSP7 0 Ba").unwrap(), Site::Orbit).unwrap());
+    selected.command(Command::Select(WarpMode::Time, 1));
+    selected.sim = run.sim;
+    assert_eq!(selected.warp(), Warp::Manual(Some((WarpMode::Time, 1))));
+    assert_eq!(selected.warp_rate(), 1.);
+    assert!(selected.tick());
+    assert_eq!(selected.warp_stop(), Some(WarpStop::Contact));
+    assert_eq!(selected.sim.last_collision, Some(next));
+}
+
 // The discarded engine can keep pushing the piloted stack. A transfer
 // slower than the impact log threshold must still conserve momentum.
 #[test]
@@ -607,7 +669,10 @@ fn staged_launch<const PUBLISH: bool>(steps: usize, frames: usize) -> f64 {
             run.sim.contacts.stage_balance = Some(Box::default());
         }
         if steps == 1 {
-            run.tick();
+            let stop = run.tick();
+            if frame >= SEPARATE {
+                assert_eq!(stop, frame == SEPARATE, "frame {frame}");
+            }
         } else {
             for tick in (frame - 1) * steps + 1..=frame * steps {
                 run.sim.step_to(tick as f64 / (60 * steps) as f64);

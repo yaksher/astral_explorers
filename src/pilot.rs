@@ -7,7 +7,7 @@ pub mod multiplayer;
 mod warp_budget;
 use crate::{
     control,
-    flight::{Flight, Hold, Status, TIME_WARP_RATES, Vec3},
+    flight::{Collision, Flight, Hold, Status, TIME_WARP_RATES, Vec3},
 };
 pub use flight_program::Computer;
 use std::time::Duration;
@@ -236,6 +236,24 @@ impl Clone for Run {
         self.suit_sticks = other.suit_sticks;
         self.timing = other.timing;
     }
+}
+
+// A spent stage can push at the end of every control tick. The first
+// impact interrupts catch-up. Compare the body IDs, part types and
+// impulses at consecutive tick boundaries to recognize a steady push.
+fn continuing_push(previous: Option<Collision>, start: f64, f: &Flight) -> bool {
+    let (Some(old), [hit]) = (previous, f.collision_starts()) else {
+        return false;
+    };
+    let delta = hit.impulse - old.impulse;
+    old.time == start
+        && hit.time == f.time
+        && old.bodies == hit.bodies
+        && old.parts == hit.parts
+        && old.closing_speed < 1.
+        && hit.closing_speed < 1.
+        // A change of 10% or more, including a turn, interrupts again.
+        && delta.dot(delta) < 0.01 * old.impulse.dot(old.impulse)
 }
 
 impl Run {
@@ -713,6 +731,9 @@ impl Run {
             );
             return false;
         }
+        // A pilot command can cancel warp here. Only relax catch-up
+        // for ordinary solo ticks that already started at real time.
+        let realtime = !ADDITIONAL && self.warp == Warp::REALTIME && !self.computer.active();
         self.sample_pilot();
         if self.sim.waiting_on_pad() {
             if self.time_selected() {
@@ -738,7 +759,9 @@ impl Run {
         let f = &mut self.sim;
         let was_flying = f.status == Status::Flying;
         let impacts = f.collision_count;
-        let previous_pair = f.last_collision.map(|hit| hit.bodies);
+        let previous = f.last_collision;
+        let start = f.time;
+        let topology = f.topology_revision();
         let target = self.computer.target(f.time + rate / 60.);
         let target = if ADDITIONAL {
             target.min(step_limit)
@@ -764,15 +787,23 @@ impl Run {
         } else if was_flying && f.status != Status::Flying {
             Some(WarpStop::Landed)
         } else if impacts != f.collision_count
-            && !(mode == WarpMode::Time && rate > 1. && f.remote_settling(previous_pair))
+            && !(mode == WarpMode::Time
+                && rate > 1.
+                && f.remote_settling(previous.map(|hit| hit.bodies)))
         {
             Some(WarpStop::Contact)
         } else {
             None
         };
         if let Some(reason) = reason {
+            let keep_clock = realtime
+                && reason == WarpStop::Contact
+                && !boundary
+                && was_flying
+                && topology == f.topology_revision()
+                && continuing_push(previous, start, f);
             self.end_warp(reason);
-            return true;
+            return !keep_clock;
         }
         if boundary {
             self.end_warp(WarpStop::Program);
