@@ -3,6 +3,7 @@
 import numpy as np
 
 from grid import reduce_grid, source_path, taper
+from relief import blur
 from shapes import GRIDS, ISIS_NULL
 
 
@@ -28,9 +29,8 @@ def color(cube, center, width):
     return (1.68 * rgb).clip(0, 1)**.8, areas[0]
 
 
-def merge(rgb, area, gray, gray_area):
-    # Match panchromatic brightness to the color mosaic on complete
-    # overlapping cells. Use neutral gray only where color fades away.
+def estimate_color(rgb, area, gray, gray_area):
+    """Retain local panchromatic detail while matching nearby MVIC color."""
     common = (area > .99) & (gray_area > .99)
     if not common.any():
         raise ValueError("No overlap between color and panchromatic maps")
@@ -42,10 +42,36 @@ def merge(rgb, area, gray, gray_area):
     gain = np.sum(dx * (y - y.mean())) / spread
     if gain <= 0:
         raise ValueError("Panchromatic and color maps disagree")
-    mono = (y.mean() + gain * (gray - x.mean())).clip(0, 1)
+    mono = (y.mean() + gain * (gray - x.mean())).clip(0, 1)[:, :, None]
+
+    # At the color boundary the two cameras can give very different
+    # brightnesses. Borrow low frequencies from the closest reliable
+    # color overlap. Expand the kernel when it contains too little data.
+    # Blurring weighted values and support together ignores black cutouts.
+    samples = np.dstack((common, rgb * common[:, :, None], gray_area,
+                         mono[:, :, 0] * gray_area))
+    estimate = np.zeros_like(rgb, dtype=np.float64)
+    remaining = np.ones_like(mono)
+    samples = blur(samples, 1)
+    step = 2
+    while step <= area.shape[1] // 32:
+        samples = blur(samples, step)
+        support = samples[:, :, :1]
+        weight = np.minimum(1, 6 * support)
+        local = samples[:, :, 1:4] / np.maximum(support, 1.e-12)
+        detail = mono - samples[:, :, 5:] / np.maximum(samples[:, :, 4:5], 1.e-12)
+        estimate += remaining * weight * (local + .6 * detail)
+        remaining *= 1 - weight
+        step *= 2
+    # Beyond the last neighborhood use the neutral global fit.
+    return (estimate + remaining * mono).clip(0, 1)
+
+
+def merge(rgb, area, gray, gray_area):
+    estimate = estimate_color(rgb, area, gray, gray_area)
     chroma = taper(area)
     fallback = (1 - chroma) * taper(gray_area)
-    observed = rgb * chroma[:, :, None] + (mono * fallback)[:, :, None]
+    observed = rgb * chroma[:, :, None] + estimate * fallback[:, :, None]
     return np.dstack((observed, chroma + fallback))
 
 
