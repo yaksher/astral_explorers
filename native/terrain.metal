@@ -760,15 +760,25 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             ambient=.32f+bounce;
             light=.32f+.93f*saturate(lit)+bounce;
         }else{
-            light=.22f+.95f*sqrt(saturate(lit));
+            float daylight=sqrt(saturate(lit));
+            // The square root has an infinite slope at sunset. On the gas
+            // giants blend across twilight, matching value and slope at
+            // both night fill and the sunlit cloud tops.
+            if(giantWorld(body)&&lit<.04f){
+                float t=saturate(.5f+.5f*lit/.04f);
+                daylight=sqrt(.04f)*t*t*(2.f-t);
+            }
+            light=ambient+.95f*daylight;
         }
-        if(lit>0.f){
+        if(light>ambient){
             float visible=1.f;
             if(map&&s[59]>0.f&&in.key==int(s[46])){
                 visible=in.daylight;
                 if(visible<0.f)visible=chartDaylight((delta-readAxis(s,43))/s[49],s);
             }
             if(home&&localAir)visible*=surfaceCloudShadow(hit,aa,s,noise,weather);
+            // The rings occlude sunlight, leaving the night-side fill intact.
+            if(s[87]<0.f&&body==int(-s[87]))visible*=ringShadow(ray,distance,aa,s);
             // Surface paint is display-valued. Scale only the direct
             // contribution in linear light, keeping the existing fill.
             if(visible<1.f)light=sqrt(mix(ambient*ambient,light*light,visible));
@@ -784,14 +794,13 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             }
         }
     }
-    if(s[87]<0.f&&body==int(-s[87]))soil*=ringShadow(ray,distance,aa,s);
     if(primary && flight && distance>=lights[0].z && distance<=lights[0].w)
         soil=lightSurface(soil,reflectance,localIrradiance(delta,normal,lights));
     if(localAir||length(center)<distance){
         float2 uv=in.uv/in.view.z;
         float eyeHeight=primary?s[12]*.001f:max(0.f,length(center)-airRadius(s))*.001f;
         float hitHeight=max(0.f,length(hit)-airRadius(s))*.001f;
-        SkyLight air=!localAir ? sampleSky(uv,sky,skyCloud)
+        SkyLight air=!localAir ? sampleBackdrop(uv,sky,skyCloud,s)
                     : home ? sampleSurface(uv,sky,surface,distance,eyeHeight,hitHeight)
                     : sampleHaze(uv,surface,distance,eyeHeight,airDepth(s));
         soil=throughAir(soil,air);

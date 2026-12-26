@@ -52,6 +52,12 @@ inline float3 sunlight(float h,float along,texture2d<float> table,float shadowWi
     return lit*solarTransmission(h,along,horizon,table);
 }
 
+// The footprint is the distance across a sky texel at the tangent point.
+// Transition before the bright part of the atmosphere becomes subtexel.
+inline float limbFilter(float along,float radius,float depth,float footprint){
+    return smoothstep(.09f*depth,.32f*depth,footprint)*smoothstep(.07f*radius,.16f*radius,along);
+}
+
 // Work about the point of closest approach. Even from the Moon, the sampled
 // positions stay within one atmosphere radius of Earth's centre.
 struct AirPath {
@@ -77,6 +83,22 @@ inline AirPath airPath(float3 eye,float3 ray,float pixel,float eyeHeight,
     float sky=origin<0.f&&delta<0.f ? 0.f : 1.f;
     if(abs(delta)<width)sky=smoothstep(-width,width,delta);
     float groundEnd=-sqrt(max(0.f,-delta));
+    // Extend tangent radiance and extinction into the outer filter taps.
+    // The fragment shader resolves coverage from the true pixel ray.
+    // Keep the ground chord and near-camera integrals intact.
+    float footprint=min(-origin*pixel,.1f*radius);
+    if(depth>0.f && footprint>.09f*depth && side2>radius*radius){
+        float side=sqrt(side2);
+        float h=side-radius;
+        float thin=limbFilter(-origin,radius,depth,footprint);
+        // Bring in the coverage mask before fully extending the tangent.
+        float pad=2.f*footprint*thin*thin;
+        if(h<depth+pad && pad>0.f){
+            float impact=side-min(h,pad);
+            closest*=impact/side;
+            extent=sqrt(max(0.f,(top-impact)*(top+impact)));
+        }
+    }
     return {closest,max(origin,-extent),sky==0.f?groundEnd:extent,sky,groundEnd};
 }
 

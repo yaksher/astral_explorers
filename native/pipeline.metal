@@ -14,6 +14,30 @@ inline SkyLight sampleSky(float2 uv,texture2d<float> sky,texture2d<float> skyClo
     return {field.rgb,exp(-rayleigh*field.a)*skyCloud.sample(skyFilter,uv,level(0.f)).r};
 }
 
+inline SkyLight sampleBackdrop(float2 uv,texture2d<float> sky,texture2d<float> skyCloud,
+                               constant float* s){
+    SkyLight air=sampleSky(uv,sky,skyCloud);
+    float depth=airDepth(s),radius=airRadius(s);
+    if(depth<=0.f || radius<=0.f)return air;
+    bool map=chartView(s);
+    float2 p=uv*float2(s[0],s[1]);
+    float3 ray=map?normalize(float3(p.x-s[16],s[17]-p.y,s[18])):flightRay(p,s);
+    float3 center=airCenter(s);
+    float along=dot(ray,center);
+    float footprint=along*s[1]/(float(sky.get_height())*s[map?18:34]);
+    if(footprint<=.09f*depth)return air;
+    float h=length(cross(ray,center))-radius;
+    // Approximate the half-opacity tangent at two scale heights for the
+    // thinner columns and four for dense haze. Use the true fragment ray
+    // even when the entire rim fits between adjacent sky texel centres.
+    int body=airStyle(s);
+    float edge=(body==WorldEarth||body==WorldMars?.2f:.4f)*depth;
+    float width=max(.26f*depth,.56f*footprint);
+    float thin=limbFilter(along,radius,depth,min(footprint,.1f*radius));
+    float uncovered=thin*smoothstep(-width,width,h-edge);
+    return {air.radiance*(1.f-uncovered),mix(air.transmission,float3(1.f),uncovered)};
+}
+
 // Estimate the density integral up to a low surface with Simpson's rule.
 // The midpoint of the chord is below the mean height of its endpoints.
 inline float surfaceMass(float d,float eye,float hit){
@@ -56,7 +80,7 @@ inline SkyLight sampleHaze(float2 uv,texture2d<float> surface,float distance,flo
 fragment float4 bgFragment(Raster in [[stage_in]],constant float* s [[buffer(0)]],
                            texture2d<float> sky [[texture(0)]],texture2d<float> skyCloud [[texture(4)]]) {
     SkyLight air={float3(0),float3(1)};
-    if(s[2]>.5f)air=sampleSky(in.uv,sky,skyCloud);
+    if(s[2]>.5f)air=sampleBackdrop(in.uv,sky,skyCloud,s);
     return float4(scenery(in.uv*float2(s[0],s[1]),s,air),1);
 }
 vertex Raster shapeVertex(uint vid [[vertex_id]],constant float2 &size [[buffer(1)]],device const Shape *shapes [[buffer(0)]]){

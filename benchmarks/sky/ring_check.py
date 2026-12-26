@@ -77,22 +77,33 @@ def composited(i,reverse):
     r=abs(x); width=clamp(length/(900*slope),.00003,.5)
     *rgb,tau=dust(r,width)
     if tau<=0: return (*BG,1.)
-    shadow=1-smooth(.982,1.015,abs(x*uz)) if x*ux<0 else 0.
+    behind=-x*ux
+    penumbra=.012+.013*max(0.,behind)+.5*width
+    shadow=smooth(0.,.2,behind)*(1-smooth(1-penumbra,1+penumbra,abs(x*uz)))
     light=.39+.54*math.sqrt(abs(uz))+.12*clamp((ux*x+uz*4)/length)
     if slope*uz>0: light*=.63
     alpha=1-math.exp(-tau/max(.16,slope))
     return (*(b*(1-alpha)+c*light*(1-.87*shadow)*alpha for b,c in zip(BG,rgb)),1.)
 
 
+def transmitted(day,r,t,opening,pixel):
+    if day<=0 or t<=0 or not 1<=r<=2.65:return 1.
+    width=clamp(math.hypot(.009*t,pixel)/abs(opening),.006,.16)
+    light=sum(w*math.exp(-dust(r+dx*width,width)[3]/max(.16,abs(opening)))
+              for dx,w in ((-.5,.25),(0.,.5),(.5,.25)))
+    return 1.-.94*(1.-light)*smooth(0.,.16,day)
+
+
 def surface_shadow(i):
     z=-(i+.5)/W;x=math.sqrt(1-z*z)
     sx,sz=.916515139,.4;norm=math.hypot(sx,sz);sx/=norm;sz/=norm
     t=-z/sz
-    if x*sx+z*sz<=0 or t<=0:return 1.
-    hit=x+sx*t
-    width=clamp(.005+.005/abs(sz),.005,.12)
-    tau=dust(abs(hit),width)[3]
-    return .31+.69*math.exp(-tau/max(.16,abs(sz)))
+    shadow=transmitted(x*sx+z*sz,abs(x+sx*t),t,sz,.005)
+    day=.4*(i+.5)/W-.2
+    across=math.sqrt(1-day*day)
+    radius=across*math.hypot(.3/.2,math.sqrt(.91))
+    distance=across*.3*math.sqrt(.96)/.2-day
+    return shadow,transmitted(day,radius,distance,.2,.0005),day,1.
 
 
 def transfer(i):
@@ -106,7 +117,7 @@ def reference(row,i):
     if row==0:return composited(i,False)
     if row in (1,6,7):return (*BG,1.)
     if row==2:return composited(i,True)
-    if row==3:return (surface_shadow(i),)*3+(1.,)
+    if row==3:return surface_shadow(i)
     if row==4:return dust(1.+(i+.5)/W*1.65,.012)
     return transfer(i)
 
@@ -142,6 +153,11 @@ def verify(path):
     attenuation=[data[3*W+i][0] for i in range(W)]
     if min(attenuation)>.55 or max(attenuation)!=1.:
         raise ValueError('expected both shadowed and clear sphere points')
+    sunset=[data[3*W+i][1] for i in range(W)]
+    step=max(abs(b-a) for a,b in zip(sunset,sunset[1:]))
+    if min(sunset[:W//2])!=1. or sunset[-1]>.15 or step>.02:
+        raise ValueError('discontinuous shadow or attenuation on the dark side')
+    print(f'terminator maximum adjacent step {step:.6f}')
     gains=[data[5*W+i][0] for i in range(W)]
     if gains[0]!=3. or gains[-1]!=14. or any(a>b for a,b in zip(gains,gains[1:])):
         raise ValueError('surface exposure endpoint/monotonicity failure')
