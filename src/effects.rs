@@ -656,6 +656,48 @@ mod tests {
     }
 
     #[test]
+    fn released_stage_shock_follows_its_leading_face_instead_of_its_mass_center() {
+        let mut f = Flight::try_new(&Craft::lunar()).unwrap();
+        f.launch();
+        f.pos = Vec3::Y * (EARTH_RADIUS + 45_000.);
+        let wind = f.body.surface_velocity(f.pos);
+        f.vel = wind + f.direction() * 3000.;
+        assert!(f.stage());
+        // Isolate the detached stage in the surface sample buffer.
+        f.vel = f.body.surface_velocity(f.pos);
+        let d = &f.debris()[0];
+        let travel = d.entry_heating().unwrap().velocity.normalized();
+        let local = |p: Vec3| {
+            Vec3::new(
+                p.dot(f.east()),
+                p.dot(f.up()),
+                p.dot(f.east().cross(f.up())),
+            )
+        };
+        let mut model = Model::default();
+        let mut fx = entry_fx::Entry::default();
+        let mut out = vec![];
+        let cam = camera(165.);
+        let size = (1440., 900.);
+        model.flight(&f.display_group().instances, false, &f);
+        model.draw_hulls(f.debris(), f.body, f.pos, local, &cam, size);
+        fx.draw(&mut out, &model, &cam, &f, size);
+        assert!(out.is_empty(), "a rocket stage must not get a meteor halo");
+        let center = local(d.pos - f.pos) - cam.eye;
+        let axis = local(travel);
+        assert!(
+            fx.samples
+                .iter()
+                .any(|p| (vector(p.center) - center).dot(axis) > 10.)
+        );
+        assert!(
+            fx.samples
+                .iter()
+                .all(|p| p.kind == Effect::PLASMA && vector(p.normal).dot(axis) > 0.999)
+        );
+    }
+
+    #[test]
     fn meteor_wake_trails_the_rotating_air_and_stops_in_vacuum() {
         use astral_explorers::recording::Start;
         let c = Craft::decode("KSP7 0 AaBa").unwrap();

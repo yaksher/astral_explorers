@@ -799,11 +799,19 @@ impl Model {
     }
 
     fn posed_hull(&self, peer: Option<usize>, fins: [f32; 4]) -> Option<PosedHull<'_>> {
-        let (indices, flex) = if let Some(peer) = peer {
+        let draw = if let Some(peer) = peer {
             // The cached peers follow the actual debris in the mesh.
             let start = self.debris.len().checked_sub(self.peers.len())?;
             let cached = self.debris.get(start..)?.get(peer)?;
-            let draw = self.draws.get(cached.draw?)?;
+            Some(self.draws.get(cached.draw?)?)
+        } else {
+            None
+        };
+        self.drawn_hull(draw, fins)
+    }
+
+    fn drawn_hull(&self, draw: Option<&DebrisDraw>, fins: [f32; 4]) -> Option<PosedHull<'_>> {
+        let (indices, flex) = if let Some(draw) = draw {
             let first = draw.first as usize;
             let flex_start = draw.flex_start as usize;
             (
@@ -849,10 +857,9 @@ impl Model {
         for (i, (cached, d)) in self.debris.iter_mut().zip(hulls).enumerate() {
             let center = local(d.pos - origin);
             let delta = center - cam.eye;
-            // One air sample drives both the hull and the wake. The plume
-            // may remain on screen when its source leaves the frustum.
-            // Peers get their resolved envelopes in Entry::draw.
-            let ablation = if i < pieces.len() && d.body == body {
+            // Only rocks ablate. Their wake can remain visible when the
+            // source leaves the frustum. Hardware uses its drawn silhouette.
+            let ablation = if i < pieces.len() && d.body == body && d.natural() {
                 effects::entry_fx::debris(&mut self.entry_wakes, d, i, delta, local, cam, size)
             } else {
                 [0.; 3]

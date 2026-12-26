@@ -103,6 +103,12 @@ enum Flow {
     Vapor { mach: f64 },
 }
 
+fn wind_axes(n: Vec3) -> [Vec3; 3] {
+    let across = if n.y.abs() < 0.94 { Vec3::Y } else { Vec3::X };
+    let major = (across - n * across.dot(n)).normalized();
+    [major, n.cross(major), n]
+}
+
 impl Entry {
     pub(super) fn draw(
         &mut self,
@@ -143,11 +149,8 @@ impl Entry {
             let to_world = |v: Vec3| right * v.x + nose * v.y + back * v.z;
             let travel = ship.surface_velocity().normalized();
             let n = Vec3::new(travel.dot(right), travel.dot(nose), travel.dot(back));
-            let across = if n.y.abs() < 0.94 { Vec3::Y } else { Vec3::X };
-            let major = (across - n * across.dot(n)).normalized();
-            let minor = n.cross(major);
             if let Some(hull) = model.posed_hull(peer, f.fin_angles()) {
-                let axes = [major, minor, n];
+                let axes = wind_axes(n);
                 let (offset, half) = ship.model_frame();
                 let eye = local(ship.pos - f.pos) - cam.eye;
                 if !cam.visible(eye, 9. * half.len(), w, h) {
@@ -166,6 +169,45 @@ impl Entry {
                     },
                 );
             }
+        }
+        // A spent stage can be many diameters long. Project its actual
+        // leading faces, using the same pose and flex range as the draw.
+        // Reserve the first samples for the pilot and other live craft.
+        for (d, cached) in f.debris().iter().zip(&model.debris) {
+            if MAX_SURFACE_SAMPLES - self.samples.len() < 64 {
+                break;
+            }
+            if d.body != f.body || d.natural() {
+                continue;
+            }
+            let Some(draw) = cached.draw.and_then(|i| model.draws.get(i)) else {
+                continue;
+            };
+            let Some(heat) = d.entry_heating() else {
+                continue;
+            };
+            let intensity = shock_light(heat);
+            if intensity <= 0.012 {
+                continue;
+            }
+            let Some(hull) = model.drawn_hull(Some(draw), [0.; 4]) else {
+                continue;
+            };
+            let travel = heat.velocity.normalized();
+            let [x, y, z] = d.basis();
+            let axes = wind_axes(Vec3::new(travel.dot(x), travel.dot(y), travel.dot(z)));
+            let [px, py, pz, ..] = draw.pose;
+            self.front(
+                &hull,
+                axes,
+                WindPlane {
+                    flow: Flow::Plasma,
+                    tip: vector([px, py, pz]),
+                    axes: axes.map(|v| local(x * v.x + y * v.y + z * v.z)),
+                    age: d.time.rem_euclid(256.) as f32,
+                    intensity: intensity as f32,
+                },
+            );
         }
     }
 
