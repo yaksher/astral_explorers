@@ -287,16 +287,17 @@ impl Ground {
     }
 }
 
-// Begin testing individual hull features at twice the radius so a slope
-// can reach the low side of an extended craft before its center descends.
-fn contact_range(radius: f64) -> f64 {
-    2. * radius + 1.
+// A radial gap h leaves only h / sqrt(1 + slope²) along the local
+// normal. Include even steep terrain and cuts when admitting a hull.
+fn contact_range(body: Body, radius: f64, terrain: &Terrain) -> f64 {
+    let slope = terrain_slope(body) + terrain.slope(body);
+    radius * (1. + slope * slope).sqrt() + 1.
 }
 
 // Envelope of metres of relief per metre of travel. The noise
 // interpolant has |∇noise| <= 3√3 / wavelength. For Earth this gives
 // < 3.2 for relief, plus < 2.1 and < 4.4 for coast and apron blends.
-// On Moon allow eight crater contributions at each of five scales.
+// On Moon allow eight crater contributions at each of four scales.
 // Separate the ground-height bound from changes in the footprint.
 pub(super) fn terrain_slope(body: Body) -> f64 {
     match body {
@@ -315,7 +316,7 @@ impl Arc {
     }
 
     pub(super) fn ground_bound(self, range: f64, terrain: &Terrain) -> f64 {
-        let low = self.local.r.len() - self.body.radius() - crate::terrain::MAX_HEIGHT;
+        let low = self.local.r.len() - self.body.radius() - self.body.terrain_bounds().1;
         if low > range {
             low
         } else {
@@ -331,7 +332,7 @@ impl Arc {
             // A roof is independent of the height of the edited terrain below it.
             f64::INFINITY
         } else {
-            contact_range(radius)
+            contact_range(self.body, radius, terrain)
         };
         Location::from(self)
             .patch(range, true, terrain)
@@ -363,7 +364,7 @@ impl Location {
     // integration a second crossing can occur at the underlying rock.
     fn patch(self, range: f64, solid: bool, terrain: &Terrain) -> Result<(GroundPatch, bool), f64> {
         let altitude = self.r.len() - self.body.radius();
-        let bound = altitude - crate::terrain::MAX_HEIGHT;
+        let bound = altitude - self.body.terrain_bounds().1;
         if bound > range {
             return Err(bound);
         }
@@ -504,7 +505,7 @@ impl<'a> Sweep<'a> {
         endpoint: &mut Option<Endpoint>,
     ) -> Result<(Arc, Option<Boundary>), InvalidCoast> {
         let dt = end.time - start.time;
-        let range = contact_range(self.radius) + 1.;
+        let range = contact_range(start.body, self.radius, self.terrain) + 1.;
         // limit() approaches the contact zone from outside in a
         // separate step. Distant conics need no terrain evaluation.
         if dt <= 0.
@@ -733,10 +734,10 @@ impl<'a> Sweep<'a> {
             return (envelope, stencil);
         }
 
-        // Lunar relief is smooth away from the elevation clamp.
-        if self.terrain.height(body, up, start.time).abs() + 50. * (run + 2.)
-            < crate::terrain::MAX_HEIGHT
-        {
+        // Cover both ends of the asymmetric height clamp.
+        let (low, high) = body.terrain_bounds();
+        let h = self.terrain.height(body, up, start.time);
+        if (h - low).min(high - h) > terrain_slope(body) * (run + 2.) {
             envelope.curvature += 20. * scale * (across + spin).powi(2);
         } else {
             envelope.rate += terrain_slope(body) * scale * across;
@@ -749,7 +750,7 @@ impl<'a> Sweep<'a> {
     }
 
     fn measure(&self, arc: Location, dt: f64, endpoint: &mut Option<Endpoint>) -> f64 {
-        let range = contact_range(self.radius);
+        let range = contact_range(arc.body, self.radius, self.terrain);
         let solid = self.torque.is_some() && self.attitude.water.is_some();
         let (patch, bed) = match arc.patch(range, solid, self.terrain) {
             Ok(patch) => patch,
@@ -799,14 +800,20 @@ impl<'a> Sweep<'a> {
         cap.max(2.)
     }
 
-    pub fn limit(&self, start: Arc, end: f64, coasting: bool) -> f64 {
+    pub fn limit(&self, start: Arc, end: f64, coasting: bool, approach: bool) -> f64 {
         // Only resolve individual sites near the surface. Away from the
         // shell, use a conservative approach time at the current speed.
         let dt = end - start.time;
         let relative = start.local.v - start.body.surface_velocity(start.local.r);
         let speed = relative.len();
-        let reach = contact_range(self.radius);
-        let shell = start.local.r.len() - start.body.radius() - crate::terrain::MAX_HEIGHT - reach;
+        let mut reach = contact_range(start.body, self.radius, self.terrain);
+        // End a warped trial inside the local slowdown band, before a
+        // high mountain can rise through the entire final approach.
+        if approach {
+            reach = reach.max(0.75 * super::APPROACH);
+        }
+        let shell =
+            start.local.r.len() - start.body.radius() - start.body.terrain_bounds().1 - reach;
         let radial = speed + 20. * dt;
         if shell > 1. + dt * radial {
             return end;
@@ -882,7 +889,7 @@ impl Flight {
         let affected = |body: Body, pos: Vec3, radius: f64| {
             let r = pos - body.center(time).r;
             let reach = radius + 2.;
-            let shell = body.radius() + crate::terrain::MAX_HEIGHT + reach;
+            let shell = body.radius() + body.terrain_bounds().1 + reach;
             r.dot(r) <= shell * shell
                 && changes.affects(body, body.rotation().carry(r.normalized(), -time), reach)
         };
@@ -1135,7 +1142,9 @@ impl Flight {
             .levels(self.body, arc.local.r.normalized(), self.time);
         let elevation = surface.height;
         let h = arc.local.r.len() - self.body.radius() - elevation;
-        if h > contact_range(hull.radius(center)) || surface.floor < elevation {
+        if h > contact_range(self.body, hull.radius(center), &self.terrain)
+            || surface.floor < elevation
+        {
             (clearance(GroundPatch::level(self.body)) - elevation).max(0.)
         } else {
             clearance(GroundPatch::at(arc.into(), h, &self.terrain)).max(0.)
@@ -1603,7 +1612,7 @@ mod tests {
         }
         // Start resting on the bell, on level ground and on a gentle
         // lunar slope. Only a moving foot can supply upward momentum.
-        for (body, x) in [(Body::Earth, 0.), (Body::Moon, 1449.)] {
+        for (body, x) in [(Body::Earth, 0.), (Body::Moon, 1502.)] {
             let mut f = Flight::try_new(&craft).unwrap();
             f.launch();
             f.set_throttle(0.);
@@ -2914,24 +2923,82 @@ mod tests {
     }
 
     #[test]
+    fn forecast_and_impact_resolve_olympus_mons_above_nineteen_kilometres() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Tank, 0).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        let body = Body::Mars;
+        f.orbit_test_at(body);
+        let up = Vec3::Y
+            .rotated(Vec3::X, -18.65_f64.to_radians())
+            .rotated(Vec3::Z, 133.8_f64.to_radians());
+        let h = f.terrain().height(body, up, 0.);
+        assert!(h > 19_000.);
+        let r = up * (body.radius() + h + 100.);
+        f.pos = body.position(0.) + r;
+        f.vel = body.velocity(0.) + body.surface_velocity(r) - up * 1000.;
+        let mut path = Forecast::default();
+        f.forecast_into(&mut path, &[]);
+        let hit = path.impact.unwrap();
+        assert!((0.09..0.11).contains(&hit.time));
+        assert!((hit.pos - body.position(hit.time)).len() > body.radius() + 19_000.);
+        f.step(0.25);
+        assert_eq!(f.status, Status::Crashed);
+        assert!(
+            (f.time - hit.time).abs() < 1e-4,
+            "{} vs {}",
+            f.time,
+            hit.time
+        );
+    }
+
+    #[test]
+    fn steep_facet_reaches_a_hull_more_than_two_radii_above_vesta() {
+        let terrain = Terrain::default();
+        let body = Body::Vesta;
+        let up = Vec3::new(
+            -0.14339182905231582,
+            -0.37240970689360187,
+            -0.9169240936808526,
+        );
+        let h = terrain.height(body, up, 0.);
+        assert!(h < -20_000.);
+        let center = up * (body.radius() + h + 43.);
+        let arc = Arc::new(
+            body,
+            0.,
+            body.position(0.) + center,
+            body.velocity(0.),
+            None,
+        );
+        let patch = arc.contact_patch(20., &terrain).unwrap();
+        let (_, clearance) = patch.tangent(arc.local.r);
+        assert!(clearance < 20., "clearance {clearance}");
+    }
+
+    #[test]
     fn lunar_relief_between_clear_endpoints() {
         // This 4 m chord skims a local crest. Both endpoints clear the
         // surface, but only the second trajectory clears the middle.
         let mut craft = Craft::empty();
         craft.insert(Part::ReferenceTank, 0).unwrap();
         let radius = f64::from(Part::ReferenceTank.spec().width) * 0.5;
-        let h = crate::terrain::height(
-            Body::Moon,
-            Vec3::new(-936., MOON_RADIUS, 0.).normalized(),
-            0.,
-        );
+        // Project back to the chord, accounting for the radial offset
+        // of the mapped basin and the curvature of the Moon.
+        let x0: f64 = 1058.;
+        let mut y = MOON_RADIUS;
+        for _ in 0..3 {
+            let up = Vec3::new(x0, y, 0.).normalized();
+            let h = crate::terrain::height(Body::Moon, up, 0.);
+            y = ((MOON_RADIUS + h).powi(2) - x0 * x0).sqrt();
+        }
         for (offset, expected) in [(-0.06, Status::Crashed), (0.08, Status::Flying)] {
             let mut f = Flight::try_new(&craft).unwrap();
             f.launch();
             f.body = Body::Moon;
             f.attitude.basis = f.attitude.basis.turn(Vec3::X * (TAU * 0.25));
-            for x in [-934., -938.] {
-                f.pos = moon_pos(0.) + Vec3::new(x, MOON_RADIUS + h + radius + offset, 0.);
+            for x in [x0 + 2., x0 - 2.] {
+                f.pos = moon_pos(0.) + Vec3::new(x, y + radius + offset, 0.);
                 assert!(f.altitude() > 0.004);
             }
             assert_eq!(f.physics_warp_limit().0, 16.);

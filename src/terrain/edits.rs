@@ -1,7 +1,7 @@
 //! Ordered local excavations on the reference sphere. Sparse 3D grids in
 //! planet-fixed metres span all render faces, including edges and poles.
 //! The sparse index is derived and never written to the save.
-use super::{APRON, Body, MAX_HEIGHT, Surface, Vec3, smooth};
+use super::{APRON, Body, Surface, Vec3, smooth};
 use std::{collections::HashMap, fmt, sync::Arc};
 
 const CELL: f64 = 64.;
@@ -420,7 +420,7 @@ impl Terrain {
         if depth == 0. && scar == 0. {
             return base;
         }
-        let floor = (base.floor(body) - depth).clamp(-MAX_HEIGHT, MAX_HEIGHT);
+        let floor = body.limit_height(base.floor(body) - depth);
         if body.has_ocean() {
             let vale_land = body == Body::Earth && floor >= 0.;
             Surface {
@@ -654,7 +654,7 @@ mod tests {
             let after = loaded.sample(body, up, 0.);
             if body.is_solid() {
                 let depth = 0.125 * (body as u8 + 1) as f64;
-                assert_eq!(after.floor(body), (before - depth).max(-MAX_HEIGHT));
+                assert_eq!(after.floor(body), body.limit_height(before - depth));
                 if body.has_ocean() {
                     assert!(after.height >= 0.);
                 }

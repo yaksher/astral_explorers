@@ -195,7 +195,7 @@ impl Look {
         let lift = |d: f64, limit: f64| {
             let s = sine.max(limit);
             let at = target + (up * s + side * (1. - s * s).max(0.).sqrt()) * d;
-            if at.len() >= radius + astral_explorers::terrain::MAX_HEIGHT + 1. {
+            if at.len() >= radius + f.body.terrain_bounds().1 + 1. {
                 return limit;
             }
             let floor = radius + f.terrain().height(f.body, at.normalized(), f.time) + 0.55;
@@ -220,6 +220,21 @@ impl Look {
             limit = next;
             if rise < 0.001 {
                 break;
+            }
+        }
+        // On steep faces the lift can move the eye *into* a cliff
+        // faster than it rises. Bracket a clear endpoint toward the
+        // zenith, retaining the safe side even on a non-monotone ridge.
+        if lift(distance, limit) > limit + 0.001 / distance {
+            let mut blocked = limit;
+            limit = 1.;
+            for _ in 0..12 {
+                let trial = (blocked + limit) * 0.5;
+                if lift(distance, trial) > trial {
+                    blocked = trial;
+                } else {
+                    limit = trial;
+                }
             }
         }
         let axis = self.back.cross(up);
@@ -412,7 +427,7 @@ impl FlightCamera {
         };
         // Only a manual request for Orbital falls back to Chase near terrain.
         if self.mode == Follow::Orbital
-            && f.center_altitude() < 2000. + astral_explorers::terrain::MAX_HEIGHT
+            && f.center_altitude() < 2000. + f.body.terrain_bounds().1
             && f.center_altitude() - f.terrain().height(f.body, f.up(), f.time) < 2000.
         {
             self.mode = Follow::Chase;
@@ -872,6 +887,34 @@ mod tests {
         }
         m.run.sim.step_to(16.);
         assert!(camera.meteor_subject(&m.run.sim).is_none());
+    }
+
+    #[test]
+    fn zoom_lifts_the_eye_over_a_steep_phobos_face() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        let b = Body::Phobos;
+        f.orbit_test_at(b);
+        let up = Vec3::new(
+            -0.6101022159104244,
+            0.7768479881068716,
+            -0.15582839765426523,
+        );
+        let east = up.clockwise().normalized();
+        let target = up * (b.radius() + f.terrain().height(b, up, f.time) + 500.);
+        let look = Look {
+            back: up * -0.85 + east * (1. - 0.85_f64.powi(2)).sqrt(),
+            right: up.cross(east),
+        };
+        for d in [285., 335.7776041227716, 359., 400., 590.] {
+            let raised = look.above_ground(target, &f, d);
+            let eye = target + raised.back * d;
+            let floor = b.radius() + f.terrain().height(b, eye.normalized(), f.time);
+            assert!(
+                eye.len() >= floor + 0.5,
+                "distance {d}: {}",
+                eye.len() - floor
+            );
+        }
     }
 
     #[test]

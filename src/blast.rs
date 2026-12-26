@@ -160,7 +160,7 @@ impl<'a> Cover<'a> {
     ) -> Option<Self> {
         let r = local.len();
         let radius = body.radius();
-        if !body.is_solid() || r > radius + crate::terrain::MAX_HEIGHT + reach {
+        if !body.is_solid() || r > radius + body.terrain_bounds().1 + reach {
             return None;
         }
         let point = body.rotation().carry(local, -time);

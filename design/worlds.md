@@ -16,7 +16,17 @@ Earth has a mean radius of 6,371.0084 km. Its equator moves at about 465 m/s and
 
 Orbits are circular, with authored starting phases. Earth, the launch site and the Moon share an orbital plane. The transfer window opens about twelve minutes after parking orbit insertion. The [lunar pilot](../src/guidance.rs) steers and stages the [Saturn stack](hardware.md) using the same controls available in manual flight. It aims for a 185 km parking orbit, makes a finite injection burn, releases the lander and corrects its approach inside the Moon's sphere. On descent it surveys a spiral of possible footprints and tracks the chosen site in rotating lunar coordinates.
 
-The game uses patched conics and Laplace spheres of influence. Tiny moons Phobos and Deimos receive an 85 km local flight region so the orbit start, terrain and boundary checks have room. Primary switching, camera origins and terrain queries all use the same radius and orbital offsets. The planet surfaces are procedural, including the landforms, shorelines, cloud bands and craters. All worlds use spherical gravity. Shaded rings are visual.
+The game uses patched conics and Laplace spheres of influence. Tiny moons Phobos and Deimos receive an 85 km local flight region so the orbit start, terrain and boundary checks have room. Primary switching, camera origins and terrain queries all use the same radius and orbital offsets. All worlds use spherical gravity. Shaded rings are visual.
+
+## Physical terrain
+
+The [terrain catalogue](../content/terrain/README.md) records products and processing for each solid world. The game assigns each map its own body-fixed axes. At time zero, +Y is longitude 0°, +X is 90° east and −Z is north. Spin carries this frame with the body. Starting orbital phases are authored, so the prime meridian of a tidally locked moon need not point at its parent.
+
+Heights are radial metres relative to the game radius. Terrain referenced to a sea level or areoid retains that nominal zero. Shape meshes already encode departures from a sphere. For Io and Europa the game adds the [PCK11 reference figures](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc). For Enceladus it restores the [triaxial figure used by the survey](https://astrogeology.usgs.gov/search/map/enceladus-cassini-global-dem-200m-schenk). [Iapetus](../content/terrain/outer.md) has an approximate ridge over the PCK11 ellipsoid. The gas giants and the Sun have no solid terrain.
+
+Earth retains the level apron, runway and local hills within 35 km of the launch site. They blend into GEBCO bathymetry over the next 45 km. On Titan we place sea level 900 m below the radar map’s zero to flood about 2% of the surface. This is a gameplay choice. The hydrocarbon shorelines have no independent survey mask. Both oceans have a smooth, shallow shore and a signed bed for contact.
+
+The [sampler](../src/terrain/atlas.rs) uses periodic bicubic interpolation with constant polar rows. Where the source is incomplete it adds generated terrain in proportion to missing coverage. The same seeded three-dimensional noise adds local variation across cube faces. Physics uses the finest map and every local detail band, followed by the [excavation journal](simulation.md#local-terrain-history). A single radial height cannot represent caves or overhangs.
 
 ## Earth entry and orbital coasting
 

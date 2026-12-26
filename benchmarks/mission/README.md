@@ -605,6 +605,8 @@ Models 329 and 330 add [retractable aircraft wheels](../air/README.md#powered-su
 
 Models 331 and 332 add [pitch moments from section camber](../air/README.md#camber-and-trim). KSS v36 includes both baked moment coefficients. The six recordings change only in model ID and checksum. All six lunar events, all 22 contact groups and the 14 Metal checkpoint pairs match.
 
+Models 333 and 334 use [mapped terrain](../../content/terrain/README.md). All six input streams retain their commands. The lunar flight now ignites for descent at tick 83,363 and ends twelve ticks earlier. The discarded Earth stages have six contacts in four groups. Both controlled contact payloads are unchanged. The KMR v12 layout stays the same.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
@@ -612,7 +614,7 @@ lands on the Moon. The other four tapes exercise orbital encounters.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Saturn](lune.kmr) | 123,301 | Launch, release three stages, cross to the Moon, brake and land at 0.350310 m/s with 8.5136% fuel. Peak 4.6875 g |
+| [Saturn](lune.kmr) | 123,289 | Launch, release three stages, cross to the Moon, brake and land at 0.349748 m/s with 8.5226% fuel. Peak 4.6875 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 91 | Contact at 25.690330805 s, closing at 1.001 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.067908777 s, closing at 25.001 m/s |
@@ -630,12 +632,12 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. The [current verification](../../tracker/42.md#supersonic-panel-loads)
-matched all 80 runs and 144 restores.
+it across the boundary. The [terrain verification](../../tracker/51.md#mapped-flight-and-ground-contact)
+matched all 80 runs and 112 restores.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
-pair. Equal accepted times share one record. The Saturn flight has 523
-fragment contacts in 520 groups. The closing and impact flights each have one group.
+pair. Equal accepted times share one record. The Saturn flight has six
+fragment contacts in four groups. The closing and impact flights each have one group.
 A finite contact begins with zero impulse. Later compression can update
 its impulse without a new onset. This log observes the solver and never
 re-applies its impulses.

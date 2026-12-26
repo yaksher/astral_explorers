@@ -133,7 +133,7 @@ impl Key {
             }
             Path::Surface(_) => (
                 self.body.angular_speed().powi(2)
-                    * (self.body.radius() + crate::terrain::MAX_HEIGHT + 10_000.),
+                    * (self.body.radius() + self.body.terrain_bounds().1 + 10_000.),
                 None,
             ),
         };

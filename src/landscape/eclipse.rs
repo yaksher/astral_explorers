@@ -1,6 +1,6 @@
 //! Map lighting for the largest resolved globe. All positions here come
 //! from the displayed ephemeris, including any interpolated camera pose.
-use super::{BODIES, Body, MAX_HEIGHT, Vec3};
+use super::{BODIES, Body, Vec3};
 
 // Two moon shadows can fall on the same planet. Keep the two largest
 // apparent blockers whose cones can meet its surface or atmosphere.
@@ -10,7 +10,7 @@ pub(super) fn shadows(receiver: Body, eyes: &[Vec3; BODIES]) -> [f32; 12] {
     let distance = sun.len();
     let solar = Body::Sun.radius();
     let radius = receiver.radius();
-    let extent = radius + receiver.atmosphere().max(MAX_HEIGHT);
+    let extent = radius + receiver.atmosphere().max(receiver.terrain_bounds().1);
     if distance <= solar + extent {
         return [0.; 12];
     }

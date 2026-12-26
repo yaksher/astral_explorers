@@ -281,7 +281,7 @@ fn parking_orbit(g: &mut Canvas, map: &Projection, disks: &[(Vec3, f64)], row: &
     let Some(apo) = orbit.apoapsis else { return };
     let far = apo + body.radius();
     let near = orbit.periapsis + body.radius();
-    if orbit.periapsis <= body.atmosphere().max(astral_explorers::terrain::MAX_HEIGHT)
+    if orbit.periapsis <= body.atmosphere().max(body.terrain_bounds().1)
         || far >= body.soi()
         || far * map.scale < 8.
         || body

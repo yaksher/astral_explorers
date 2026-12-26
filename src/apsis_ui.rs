@@ -8,7 +8,14 @@ impl Track {
     pub(super) fn periapsis(&self, index: usize) -> Option<Sample> {
         let patch = &self.data.patches[index];
         if let Some(s) = patch.apsides.peri {
-            return (s.local_radius() >= s.body.radius()).then_some(s);
+            // The forecast has already checked the rotating terrain.
+            // A pass over a depression can be below the mean radius.
+            let floor = if s.body.has_ocean() {
+                0.
+            } else {
+                s.body.terrain_bounds().0
+            };
+            return (s.local_radius() >= s.body.radius() + floor).then_some(s);
         }
         if patch.burns == 0 || index + 1 != self.data.patches.len() || self.data.impact.is_none() {
             return None;

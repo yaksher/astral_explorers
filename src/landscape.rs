@@ -3,7 +3,7 @@
 use astral_explorers::{
     flight::{Body, TerrainStyle, Vec3},
     render::Scene,
-    terrain::{MAX_HEIGHT, MeshSampler, Surface, Terrain},
+    terrain::{MeshSampler, Surface, Terrain},
 };
 use std::{
     collections::HashMap,
@@ -374,7 +374,7 @@ impl Sky {
                 ring_size = candidate.radius() / distance;
             }
             let r = candidate.radius() + candidate.atmosphere();
-            if !view.in_frustum(delta, r + MAX_HEIGHT) {
+            if !view.in_frustum(delta, r + candidate.terrain_bounds().1) {
                 continue;
             }
             if view.map && candidate.radius() / distance > disc {
@@ -682,9 +682,10 @@ impl Landscape {
         self.sync(terrain);
         let r = body.radius();
         let range = from_center.len();
+        let (low, high) = body.terrain_bounds();
         if range <= 0.
-            || r * view.focal < range
-            || !view.in_frustum(from_center * -1., r + MAX_HEIGHT)
+            || (r + high) * view.focal < range
+            || !view.in_frustum(from_center * -1., r + high)
         {
             return;
         }
@@ -704,7 +705,7 @@ impl Landscape {
         let projection = SPLIT * N as f64 * view.angle.tan();
         // Beyond the two tangent lengths even the highest peak is hidden.
         // Oceans fill depressions, including excavations, to sea level.
-        let inner = if body.has_ocean() { r } else { r - MAX_HEIGHT };
+        let inner = if body.has_ocean() { r } else { r + low };
         let tangent = |radius: f64| (radius * radius - inner * inner).max(0.).sqrt();
         let observer = Observer {
             samples: Default::default(),
@@ -722,7 +723,7 @@ impl Landscape {
                 1.
             },
             altitude: altitude / r,
-            horizon: tangent(range) + tangent(r + MAX_HEIGHT),
+            horizon: tangent(range) + tangent(r + high),
             tan: view.size.map(|s| s * 0.5 / view.focal),
         };
         let cache = &mut self.cache[body as usize];

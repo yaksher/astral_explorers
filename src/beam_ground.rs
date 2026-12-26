@@ -1,7 +1,7 @@
 //! Clip a finite ray to solid terrain in the primary's rotating frame.
 //! The emitter translates and rotates just as for a cast against a hull.
 use super::{Body, Flight, RANGE, Ray, Vec3, ground};
-use crate::terrain::{MAX_HEIGHT, Terrain};
+use crate::terrain::Terrain;
 
 pub(super) struct Landscape<'a> {
     body: Body,
@@ -32,7 +32,7 @@ impl<'a> Landscape<'a> {
         let arm = ray.offset.len();
         let travel = velocity.len() * dt;
         let inner = center.len() - (RANGE + arm + travel);
-        if inner > body.radius() + MAX_HEIGHT {
+        if inner > body.radius() + body.terrain_bounds().1 {
             return None;
         }
         // Differentiate the ray after carrying it back into planet axes.
@@ -81,7 +81,7 @@ impl<'a> Landscape<'a> {
         let closest = |end: f64| (p + n * along.clamp(0., end)).len();
         let low = closest(far);
         let margin = half * (self.speed + self.turn * far);
-        if low > radius + MAX_HEIGHT + margin {
+        if low > radius + self.body.terrain_bounds().1 + margin {
             return Shade::Clear;
         }
         let r = p.len();

@@ -117,7 +117,7 @@ fn legs(f: &Forecast, repeat: bool) -> impl Iterator<Item = Leg> + '_ {
                 mu,
             },
             end,
-            floor: (parameter / (1. + e) - 0.002).max(body.radius() - crate::terrain::MAX_HEIGHT),
+            floor: (parameter / (1. + e) - 0.002).max(body.radius() + body.terrain_bounds().0),
         })
     })
 }

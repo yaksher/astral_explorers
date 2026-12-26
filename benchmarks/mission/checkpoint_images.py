@@ -16,7 +16,7 @@ CASES = {
     "lune-stage2": ("lune", 41669, ["--loads"]),
     "lune-stage3": ("lune", 58891, ["--loads"]),
     "lune-map": ("lune", 61133, ["--map", "77", "38", "4", "--node", "414000", "1", "2", "3", "--focus-node"]),
-    "lune-descent": ("lune", 83371, []),
+    "lune-descent": ("lune", 83363, []),
     "lune-before-end": ("lune", -1, ["--camera", "locked", "0.8"]),
     "lune-end": ("lune", None, []),
     "formation": ("formation", None, ["--map"]),

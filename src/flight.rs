@@ -131,6 +131,9 @@ pub const G0: f64 = 9.80665;
 const EARTH_MU: f64 = Body::Earth.mu();
 const MOON_MU: f64 = Body::Moon.mu();
 const CONTROL_DT: f64 = 1. / 60.;
+// Keep local control on final approach even where a summit stands
+// above one or more of the radial warp and navball thresholds.
+const APPROACH: f64 = 1000.;
 const ORBIT_TEST_RADIUS: f64 = EARTH_RADIUS + ATMOSPHERE + 30_000.;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -610,7 +613,7 @@ struct Gravity<F> {
 
 impl Body {
     fn clear_radius(self, reach: f64) -> f64 {
-        self.radius() + self.atmosphere().max(crate::terrain::MAX_HEIGHT + reach)
+        self.radius() + self.atmosphere().max(self.terrain_bounds().1 + reach)
     }
     fn gravity(self) -> Gravity<impl Fn(Body, f64) -> State + Copy> {
         Gravity {
@@ -661,14 +664,15 @@ impl Arc {
         self.body.gravity().in_air(self.local)
     }
     /// Retain the previous reference throughout the gap between switches.
-    fn automatic_orbit(self, was_orbit: bool) -> bool {
+    fn automatic_orbit(self, was_orbit: bool, terrain: &Terrain) -> bool {
         let (low, high) = self.body.navball_altitudes();
         let radius = self.body.radius();
         let distance = self.local.r.len();
         if was_orbit {
             distance >= radius + low
+                && self.ground_bound(0.95 * APPROACH, terrain) >= 0.95 * APPROACH
         } else {
-            distance > radius + high
+            distance > radius + high && self.ground_bound(APPROACH, terrain) > APPROACH
         }
     }
     // Accept an absolute endpoint. Reconstructing it from a duration can
@@ -703,7 +707,9 @@ impl Arc {
         } else {
             target
         };
-        let until = sweep.limit(start, until, !active);
+        let approach =
+            warp_floor.is_some_and(|floor| floor < start.body.terrain_bounds().1 + APPROACH);
+        let until = sweep.limit(start, until, !active, approach);
         let proper = |s, t| burn.proper(start.body, s, t);
         let sample = field.sampler(start, active, proper);
         let position = |time| {
@@ -1498,7 +1504,9 @@ impl Flight {
     pub fn orbital_reference(&self) -> bool {
         match self.reference {
             Reference::Target if self.target_sample().is_some() => false,
-            Reference::Auto | Reference::Target => self.arc().automatic_orbit(self.auto_orbit),
+            Reference::Auto | Reference::Target => {
+                self.arc().automatic_orbit(self.auto_orbit, &self.terrain)
+            }
             Reference::Orbit => true,
             Reference::Surface => false,
         }
@@ -1753,7 +1761,7 @@ impl Flight {
         let center = self.body.center(self.time);
         self.pos = center.r + radial * radius;
         self.vel = center.v + tangent * (self.body.mu() / radius).sqrt();
-        self.auto_orbit = self.arc().automatic_orbit(self.auto_orbit);
+        self.auto_orbit = self.arc().automatic_orbit(self.auto_orbit, &self.terrain);
         self.attitude.basis.nose = tangent;
         self.attitude.basis.right = radial * -1.;
         self.attitude.momentum = Vec3::ZERO;
@@ -2105,6 +2113,9 @@ impl Flight {
         // of radial noise in a circular vacuum orbit.
         let altitude = self.center_altitude().max(self.body.atmosphere());
         let bands = self.body.time_warp_altitudes();
+        if altitude >= bands[1] && self.arc().ground_bound(APPROACH, &self.terrain) < APPROACH {
+            return (1., "Terrain proximity");
+        }
         let index = bands[1..].partition_point(|&floor| altitude >= floor);
         let rate = TIME_WARP_RATES[index];
         if self.docked() && rate > 100. {
@@ -2715,7 +2726,7 @@ impl Flight {
             self.vel = world.v;
             self.body = arc.body;
             self.coast = arc.coast;
-            self.auto_orbit = arc.automatic_orbit(self.auto_orbit);
+            self.auto_orbit = arc.automatic_orbit(self.auto_orbit, &self.terrain);
             if !burned.is_empty() {
                 self.record_failures(&burned);
             }
@@ -3523,6 +3534,7 @@ mod tests {
     #[test]
     fn automatic_speed_matches_real_solar_system_switches() {
         let mut arc = reference().arc();
+        let terrain = Terrain::default();
         for (body, down, up) in [
             (Body::Earth, 98_000.129, 102_000.134),
             (Body::Mars, 38_000., 40_000.),
@@ -3535,14 +3547,16 @@ mod tests {
                 "{body:?}"
             );
             arc.body = body;
-            arc.local.r = Vec3::Y * (body.radius() + high);
-            assert!(!arc.automatic_orbit(false));
-            arc.local.r.y += 0.01;
-            assert!(arc.automatic_orbit(false));
-            arc.local.r = Vec3::Y * (body.radius() + low);
-            assert!(arc.automatic_orbit(true));
-            arc.local.r.y -= 0.01;
-            assert!(!arc.automatic_orbit(true));
+            // Use the short axis of Phobos so these radial thresholds
+            // are above the surface.
+            arc.local.r = Vec3::Z * (body.radius() + high);
+            assert!(!arc.automatic_orbit(false, &terrain));
+            arc.local.r.z += 0.01;
+            assert!(arc.automatic_orbit(false, &terrain));
+            arc.local.r = Vec3::Z * (body.radius() + low);
+            assert!(arc.automatic_orbit(true, &terrain));
+            arc.local.r.z -= 0.01;
+            assert!(!arc.automatic_orbit(true, &terrain));
         }
     }
 
@@ -3800,6 +3814,26 @@ mod tests {
             assert!((a.basis()[1] - b.basis()[1]).len() < 1e-10);
             assert!((f.direction() - short.direction()).len() < 1e-10);
         }
+    }
+
+    #[test]
+    fn rising_terrain_stops_warp_above_the_radial_band() {
+        let mut f = throttleable();
+        f.launch();
+        f.set_throttle(0.);
+        f.body = Body::Vesta;
+        let center = f.body.center(f.time);
+        let height = f.terrain.height(f.body, Vec3::Y, f.time);
+        assert!(height > 25_000.);
+        f.pos = center.r + Vec3::Y * (f.body.radius() + height + 1050.);
+        f.vel = center.v - Vec3::Y * 400.;
+        assert!(f.time_warp_limit().0 >= 100.);
+        f.time_warp_to(10., 100.);
+        assert!((0. ..1.).contains(&f.time), "{}", f.time);
+        assert!((700. ..1000.).contains(&f.arc().ground_bound(APPROACH, f.terrain())));
+        assert_eq!(f.time_warp_limit(), (1., "Terrain proximity"));
+        f.step(0.25); // through the 50 m navball hysteresis band
+        assert!(!f.orbital_reference());
     }
 
     #[test]

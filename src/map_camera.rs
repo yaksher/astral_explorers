@@ -448,7 +448,7 @@ impl MapCamera {
         // eye would be underground, finish the requested zoom optically.
         let mut eye_range = depth * lens;
         let body = frame.origin.body;
-        let surface = body.radius() + astral_explorers::terrain::MAX_HEIGHT;
+        let surface = body.radius() + body.terrain_bounds().1;
         let eye = target - forward * eye_range;
         if eye.dot(eye) < surface * surface {
             let along = target.dot(forward);

@@ -1,12 +1,12 @@
 //! Topography in rotating body coordinates. The contact query always
 //! uses the full field. A renderer can omit bands smaller than its sample grid.
 use crate::flight::{Body, TerrainStyle, Vec3};
+mod atlas;
 mod edits;
 mod vale;
 mod worlds;
 pub use edits::{Changes, EditError, MeshSampler, Terrain};
 
-pub const MAX_HEIGHT: f64 = 3000.;
 pub(crate) const APRON: f64 = 300.;
 
 #[derive(Clone, Copy, Debug)]
@@ -58,6 +58,12 @@ pub struct Survey {
 pub(crate) struct Levels {
     pub height: f64,
     pub floor: f64,
+}
+
+// Join the land to the visible ocean with a horizontal tangent. The
+// signed seabed still determines contact and displaced water volume.
+fn shore(h: f64) -> f64 {
+    h * smooth(0., 35., h.abs())
 }
 
 impl Terrain {
@@ -287,6 +293,18 @@ fn corner(p: Vec3, scale: f64, seed: u32, reach: f64, n: f64) -> f64 {
 pub(crate) fn vale_bounds(fixed: Vec3, reach: f64) -> (f64, f64) {
     let p = fixed * Body::Earth.radius();
     let site = (p - Vec3::Y * Body::Earth.radius()).len();
+    // Outside the launch island the cubic map and the local noise are
+    // smooth. Bound the ocean crossing as a possible corner and include
+    // it along with the old island creases during the transition.
+    let coast_rate = if site + reach >= vale::ISLAND {
+        let floor = vale::levels(fixed).floor;
+        if floor.abs() <= 10. * reach { 10. } else { 0. }
+    } else {
+        0.
+    };
+    if site - reach > vale::OFFSHORE {
+        return (coast_rate, 0.1);
+    }
     let (coast, values, ridge) = vale::relief(p);
     let plain = 0.42 - site / 68000.;
     // The two coast branches differ at a rate below 0.00011/m.
@@ -319,7 +337,7 @@ pub(crate) fn vale_bounds(fixed: Vec3, reach: f64) -> (f64, f64) {
     // Bound the smooth bands by second derivatives (noise Hessian
     // norm <= 30 / scale²), with room for the varying stencil normal.
     let weight = smooth(APRON, 6300., site + reach);
-    (rate * weight + shore, 0.1 + 5. * weight)
+    (rate * weight + shore + coast_rate, 0.1 + 5. * weight)
 }
 
 /// Test the five sampling paths separately when a corner is near the
@@ -457,22 +475,12 @@ fn craters(p: Vec3, up: Vec3, scale: f64, seed: u32) -> (f64, f64) {
 }
 
 fn lune<const LOCAL: bool>(p: Vec3, up: Vec3, spacing: f64) -> Surface {
+    // LOLA resolves the basins. Add only pits smaller than the 5.3 km
+    // equatorial grid interval. Dark mare pigment favors the lowlands.
+    let mut height = atlas::sample(Body::Moon, up, spacing).metres;
     let rock = noise(p, 53000., 102) + 0.48 * noise(p, 21000., 9);
-    let mut height = 670. + 430. * rock;
-    // Broad basalt plains remain visible when the crater mesh is coarse.
-    let basalt = noise(p, 460_000., 115) + 0.34 * noise(p, 178_000., 39) + rock * 0.18;
-    let mut material = 0.67 + 0.15 * rock - 0.54 * smooth(0.02, 0.36, basalt);
-    // Fixed octave order gives every seed its own neighborhood. The
-    // renderer can sample distant vertices without disturbing the probes.
-    const BANDS: [(f64, u32); 7] = [
-        (520_000., 386),
-        (255_000., 543),
-        (59000., 139),
-        (14000., 43),
-        (3150., 83),
-        (675., 67),
-        (155., 23),
-    ];
+    let mut material = 0.20 + 0.48 * smooth(-2900., 100., height + 460. * rock) + 0.10 * rock;
+    const BANDS: [(f64, u32); 4] = [(14000., 43), (3150., 83), (675., 67), (155., 23)];
     thread_local! {
         static LUNAR: std::cell::RefCell<[Neighborhood; BANDS.len()]> =
             const { std::cell::RefCell::new([const { Neighborhood::EMPTY }; BANDS.len()]) };
@@ -485,7 +493,7 @@ fn lune<const LOCAL: bool>(p: Vec3, up: Vec3, spacing: f64) -> Surface {
                 for site in cell.at(q, seed) {
                     site.contribute(q, up, &mut depth, &mut shade);
                 }
-                height += depth * scale * (59_000. / scale).min(1.);
+                height += depth * scale;
                 material += shade;
             }
         });
@@ -496,7 +504,7 @@ fn lune<const LOCAL: bool>(p: Vec3, up: Vec3, spacing: f64) -> Surface {
             }
             let (h, shade) = craters(p, up, scale, seed);
             let weight = 1. - smooth(0.0625 * scale, 0.35 * scale, spacing);
-            height += weight * h * (59_000. / scale).min(1.);
+            height += weight * h;
             material += weight * shade;
         }
     }
@@ -509,7 +517,7 @@ fn lune<const LOCAL: bool>(p: Vec3, up: Vec3, spacing: f64) -> Surface {
         material += 0.056 * n;
     }
     Surface {
-        height: height.clamp(-MAX_HEIGHT, MAX_HEIGHT),
+        height: Body::Moon.limit_height(height),
         material,
         biome: 0.,
         scar: 0.,
@@ -582,7 +590,8 @@ mod tests {
                 let levels = terrain.levels(body, up, 0.);
                 assert_eq!(s.height, levels.height, "{body:?}");
                 assert_eq!(s.floor(body), levels.floor, "{body:?}");
-                assert!(levels.floor.abs() <= MAX_HEIGHT);
+                let (low, high) = body.terrain_bounds();
+                assert!((low..=high).contains(&levels.floor));
                 assert!((0. ..=1.).contains(&s.biome));
                 floor = floor.min(levels.floor);
                 peak = peak.max(s.height);
@@ -604,13 +613,16 @@ mod tests {
             } else {
                 assert_eq!((floor, peak), (0., 0.));
             }
-            if body.has_ocean() {
-                assert!((100..1950).contains(&wet), "{body:?} has {wet} wet samples");
+            if body == Body::Titan {
+                assert!((20..80).contains(&wet), "Titan has {wet} wet samples");
+            } else if body == Body::Earth {
+                assert!((1300..1600).contains(&wet), "Earth has {wet} wet samples");
             } else {
                 assert_eq!(wet, 0);
             }
             if body == Body::Enceladus {
-                assert!(flats > 200);
+                // Cassini resolves a signed ice surface across the old level pans.
+                assert!(floor < -1000. && peak > 1000. && flats == 0);
             }
         }
     }
@@ -714,7 +726,7 @@ mod tests {
                 let r = (1. - z * z).sqrt();
                 let up = Vec3::new(x * r, y * r, z);
                 let vale = sample(Body::Earth, up, 0.);
-                assert!((0. ..=MAX_HEIGHT).contains(&vale.height));
+                assert!((0. ..=Body::Earth.terrain_bounds().1).contains(&vale.height));
                 sea += usize::from(vale.material < 0.);
                 hills += usize::from(vale.height > 600.);
                 let (h, _) = craters(up * Body::Moon.radius(), up, 59000., 139);

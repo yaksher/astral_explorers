@@ -412,7 +412,7 @@ impl Flight {
     fn surface_clear(&self, step: &Step, turn: Vec3) -> bool {
         let props = self.airframe.properties(&self.stages);
         let hull = &self.ground.hulls[self.stages.len() - 1];
-        if self.center_altitude() > crate::terrain::MAX_HEIGHT + hull.radius(props.center) + 3. {
+        if self.center_altitude() > self.body.terrain_bounds().1 + hull.radius(props.center) + 3. {
             return true;
         }
         let mut trial = hull.clone();

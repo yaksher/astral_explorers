@@ -465,7 +465,7 @@ impl Track {
         // and possible changes of velocity in air or on a terrain strike.
         let speed = relative.len();
         let reach = (speed + 200.) * dt;
-        let near_surface = height < reach + radius + 15_000.;
+        let near_surface = height < reach + radius + view.body.terrain_bounds().1.max(15_000.);
         let in_air = view.body.atmosphere() > 0. && height < view.body.atmosphere() + reach;
         let powered = view.thrust > 0.;
         let accel = (view.body.mu() / view.body.radius().powi(2)).max(12.)
@@ -3845,6 +3845,21 @@ mod sleep;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_high_vesta_strike_can_deflect_a_track_outside_its_tangent() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        let b = Body::Vesta;
+        f.orbit_test_at(b);
+        let height = f.terrain().height(b, Vec3::Y, 0.);
+        assert!(height > 25_000.);
+        f.pos = b.position(0.) + Vec3::Y * (b.radius() + height + 50.);
+        f.vel = b.velocity(0.) - Vec3::Y * 500.;
+        let view = f.collider(0);
+        let track = Track::new(0, &view, 0., 0.25);
+        // Drift along Y alone would miss this off-axis neighbour.
+        assert!(track.left < f.pos.x - 100. && track.right > f.pos.x + 100.);
+    }
 
     #[test]
     fn t02_short_free_trials_keep_docking_and_instant_releases_on_the_common_clock() {

@@ -764,6 +764,23 @@ mod tests {
     }
 
     #[test]
+    fn resolved_periapsis_over_a_vesta_basin_can_have_negative_altitude() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        let body = Body::Vesta;
+        f.orbit_test_at(body);
+        let mut chart = Chart::default();
+        chart.refresh(&f);
+        let up = Vec3::new(-0.2399747855, 0.0036814559, 0.9707721407).normalized();
+        let point = Sample {
+            pos: body.position(f.time) + up * (body.radius() - 40_000.),
+            ..f.sample()
+        };
+        assert!(f.terrain().height(body, up, f.time) < -50_000.);
+        chart.coast.data.patches[0].apsides.peri = Some(point);
+        assert_eq!(chart.coast.periapsis(0), Some(point));
+    }
+
+    #[test]
     fn small_orbits_keep_both_apsides_down_to_zero_periapsis_altitude() {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         let mut chart = Chart::default();

@@ -836,10 +836,14 @@ mod tests {
         for b in [Earth, Titan, Jupiter, Saturn, Uranus, Neptune] {
             let mut f = Flight::try_new(&craft).unwrap();
             f.orbit_test_at(b);
-            let up = (0..72)
-                .map(|i| Vec3::Y.rotated(Vec3::Z, TAU * i as f64 / 72.))
-                .find(|&up| !b.is_solid() || f.terrain().sample(b, up, 0.).material < -50.)
-                .unwrap();
+            // Gulf of Guinea and a northern Titan basin (79° N, 112° E).
+            let up = match b {
+                Earth => Vec3::Y.rotated(Vec3::Z, 5_f64.to_radians()),
+                Titan => Vec3::Y
+                    .rotated(Vec3::X, -79_f64.to_radians())
+                    .rotated(Vec3::Z, -112_f64.to_radians()),
+                _ => Vec3::Y,
+            };
             let r = up * (b.radius() + 0.1);
             f.pos = b.position(0.) + r;
             f.vel = b.velocity(0.) + b.surface_velocity(r) - up;

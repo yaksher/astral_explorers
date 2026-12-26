@@ -1,8 +1,13 @@
 //! Earth uses the same terrain field for rendering and contact. A normal
 //! needs four nearby values. Evaluate them band by band so they share
 //! the eight lattice corners, including when the hull turns very quickly.
-use super::{APRON, Body, HILLS, Levels, MAX_HEIGHT, Surface, Vec3, climate, hash, noise, smooth};
+use super::{APRON, Body, HILLS, Levels, Surface, Vec3, atlas, climate, hash, noise, smooth};
 use std::cell::{Cell, RefCell};
+
+// Keep the original playable equatorial spaceport and its local coast.
+// The surveyed seabed takes over beyond the island, including in physics.
+pub(super) const ISLAND: f64 = 35000.;
+pub(super) const OFFSHORE: f64 = 80000.;
 
 const FIRST_HILL: usize = 3;
 const RIDGE: usize = FIRST_HILL + HILLS.len();
@@ -35,6 +40,28 @@ fn field<const N: usize>(
     mut read: impl FnMut(usize) -> [f64; N],
 ) -> [Levels; N] {
     let site = p.map(|p| (p - Vec3::Y * Body::Earth.radius()).len());
+    let blend = site.map(|r| smooth(ISLAND, OFFSHORE, r));
+    let mut bed = [0.; N];
+    if blend.iter().any(|&t| t > 0.) {
+        let radius = Body::Earth.radius();
+        bed = p.map(|q| atlas::sample(Body::Earth, q * radius.recip(), spacing).metres);
+        // Suppress weathering in low coastal terrain and on the ocean
+        // floor. A smooth scale avoids adding corners to the normal stencil.
+        let strength = bed.map(|h| 0.065 + 0.75 * smooth(0., 1400., h));
+        for (index, (scale, amp, _)) in HILLS.into_iter().enumerate() {
+            if spacing >= scale {
+                break;
+            }
+            let n = read(FIRST_HILL + index);
+            let weight = 1. - smooth(0.33 * scale, scale, spacing);
+            for i in 0..N {
+                bed[i] += strength[i] * weight * amp * n[i];
+            }
+        }
+        if blend.iter().all(|&t| t >= 1.) {
+            return bed.map(|h| levels_from_bed(super::shore(h)));
+        }
+    }
     let (a, b, c) = (read(0), read(1), read(2));
     // Keep the spaceport on a coastal plain with a level concrete apron.
     let mut coast: [f64; N] =
@@ -54,22 +81,31 @@ fn field<const N: usize>(
     let ridges = read(RIDGE);
     let apron = read(PLATEAU);
     std::array::from_fn(|i| {
-        if coast[i] < 0. {
-            return Levels {
-                height: 0.,
-                floor: coast[i] * 1600.,
-            };
+        if blend[i] >= 1. {
+            return levels_from_bed(super::shore(bed[i]));
         }
         let r = 1. - ridges[i].abs();
         let relief = (440. + hills[i] * 2.1 + 1470. * r.powi(4)).max(55.);
         // Blend out into the hills. A low valley can reach the apron.
         let plateau = smooth(APRON, 10200. - 3900. * apron[i], site[i]);
-        let height = (smooth(0., 0.68, coast[i]) * relief * plateau).min(MAX_HEIGHT);
-        Levels {
-            height,
-            floor: height,
-        }
+        let island = if coast[i] < 0. {
+            coast[i] * 1600.
+        } else {
+            smooth(0., 0.68, coast[i]) * relief * plateau
+        };
+        let h = island + blend[i] * (bed[i] - island);
+        // Ease the beach without changing the port or the inland valleys.
+        let beach = smooth(ISLAND - 5000., ISLAND, site[i]);
+        levels_from_bed(h + beach * (super::shore(h) - h))
     })
+}
+
+fn levels_from_bed(h: f64) -> Levels {
+    let floor = Body::Earth.limit_height(h);
+    Levels {
+        height: floor.max(0.),
+        floor,
+    }
 }
 
 pub(super) fn sample(p: Vec3, spacing: f64) -> Surface {
