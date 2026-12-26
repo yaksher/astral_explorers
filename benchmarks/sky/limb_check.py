@@ -24,7 +24,7 @@ VIEWS = {
 }
 
 
-def measure(image, frame, side, threshold):
+def projection(image, frame):
     # A focused chart body is on the optical axis. Project its tangent circle.
     with frame.open("rb") as stream:
         if stream.read(4) != b"KFR\x19":
@@ -33,12 +33,25 @@ def measure(image, frame, side, threshold):
         s = struct.unpack("<39f", stream.read(39 * 4))
     cx, cy = s[16] * image.width / s[0], s[17] * image.height / s[1]
     radius = s[18] * image.height / s[1] * s[38] / math.sqrt(s[37]**2 - s[38]**2)
+    return cx, cy, radius
+
+
+def dusk_step(rgb, cx, cy, radius):
+    # The main ring shadows cross the terminator here in the Saturn view.
+    # Check both bright seams and abrupt dark steps along each scanline.
+    y = slice(round(cy - .50 * radius), round(cy - .18 * radius))
+    x = slice(round(cx + .40 * radius), round(cx + .53 * radius))
+    light = rgb[y, x] @ [.23, .70, .07]
+    return np.percentile(np.abs(np.diff(light, axis=1)).max(axis=1), 90)
+
+
+def measure(rgb, cx, cy, radius, side, threshold):
     x = np.arange(int(cx + side * .06 * radius), int(cx + side * .56 * radius), side)
     y = cy - np.sqrt(radius**2 - (x + .5 - cx)**2)
     rows = y.astype(int) + np.arange(-int(6 + .04 * radius), 6)[:, None]
-    if rows.min() < 0 or rows.max() >= image.height or x.min() < 0 or x.max() >= image.width:
+    if rows.min() < 0 or rows.max() >= rgb.shape[0] or x.min() < 0 or x.max() >= rgb.shape[1]:
         raise ValueError("limb outside capture")
-    light = np.asarray(image.convert("RGB"))[rows, x] @ [.23, .70, .07]
+    light = rgb[rows, x] @ [.23, .70, .07]
     # Interpolate the first bright crossing from space. Exclude stars and UI.
     good = (light[:3].mean(0) < .5 * threshold) & (light[-4:].mean(0) > threshold + 15)
     j = (light > threshold).argmax(0)
@@ -65,12 +78,19 @@ def main():
                             "--focus-body", body], check=True,
                            env={**os.environ, "ASTRAL_EXPLORERS_RECORD_FRAME": str(frame)})
             with Image.open(png) as image:
-                jitter = measure(image, frame, side, 55 if body == "Neptune" else 85)
+                lens = projection(image, frame)
+                rgb = np.asarray(image.convert("RGB"))
+                if body == "Saturn":
+                    step = dusk_step(rgb, *lens)
+                    print(f"Saturn p90 largest dusk step {step:.2f} / 255")
+                    if not step < 4.5:
+                        failed.append("Saturn dusk")
+                jitter = measure(rgb, *lens, side, 55 if body == "Neptune" else 85)
                 print(f"{body} {image.size} p90 adjacent edge error {jitter:.3f} px")
             if not jitter < .18:
                 failed.append(body)
     if failed:
-        raise SystemExit("Excess limb jitter on " + ", ".join(failed))
+        raise SystemExit("Excess edge discontinuity on " + ", ".join(failed))
 
 
 if __name__ == "__main__":

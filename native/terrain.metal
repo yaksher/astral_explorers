@@ -760,9 +760,17 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             ambient=.32f+bounce;
             light=.32f+.93f*saturate(lit)+bounce;
         }else{
-            light=.22f+.95f*sqrt(saturate(lit));
+            float daylight=sqrt(saturate(lit));
+            // The square root has an infinite slope at sunset. On the gas
+            // giants blend across twilight, matching value and slope at
+            // both night fill and the sunlit cloud tops.
+            if(giantWorld(body)&&lit<.04f){
+                float t=saturate(.5f+.5f*lit/.04f);
+                daylight=sqrt(.04f)*t*t*(2.f-t);
+            }
+            light=ambient+.95f*daylight;
         }
-        if(lit>0.f){
+        if(light>ambient){
             float visible=1.f;
             if(map&&s[59]>0.f&&in.key==int(s[46])){
                 visible=in.daylight;
