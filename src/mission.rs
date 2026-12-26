@@ -1218,7 +1218,9 @@ fn orbit_test_from_the_bay_keeps_the_edited_vehicle_and_pilot_controls() {
         game.render(&input, &mut frame);
         assert_eq!(game.editor.craft.encode() == original, key == b'Z');
     }
-    game.render(&click(&frame, "I   Orbit"), &mut frame);
+    game.render(&click(&frame, "Debug"), &mut frame);
+    game.render(&platform::test_input(), &mut frame);
+    game.render(&click(&frame, "Earth orbit    I"), &mut frame);
     let m = game.mission();
     m.advance(0.125);
     let sim = &m.run.sim;

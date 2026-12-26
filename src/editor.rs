@@ -4,6 +4,7 @@ mod balance;
 mod catalogue;
 pub(crate) use catalogue::Scroll;
 mod config;
+mod debug;
 mod designs;
 mod engine;
 mod files;
@@ -138,6 +139,7 @@ pub struct Editor {
     legs: Option<Box<legs::Preview>>,
     rendezvous: rendezvous::Setup,
     orbit_selection: Option<usize>,
+    debug_menu: bool,
     selected: Option<usize>,
     grip: Option<Grip>,
     touch_part: Option<usize>,
@@ -206,6 +208,7 @@ impl Editor {
             legs: None,
             rendezvous: rendezvous::Setup::default(),
             orbit_selection: None,
+            debug_menu: false,
             selected: None,
             grip: None,
             touch_part: None,
@@ -875,7 +878,7 @@ impl Editor {
         g.line((28., 40.), (54., 23.), 2., AMBER);
         g.txt(
             68.,
-            12.,
+            6.,
             16.,
             WHITE,
             BOLD,
@@ -885,9 +888,14 @@ impl Editor {
                 "VEHICLE ASSEMBLY"
             },
         );
-        let center = key(g, rect(63., 32., 91., 25.), "Space Center", false);
+        let back = rect(65., 28., 158., 30.);
+        let center = key(g, back, "Space Center", false);
+        let (x, y) = (back.x + 14., back.cy());
+        g.line((x + 3., y - 5.), (x - 2., y), 2., STEEL);
+        g.line((x - 2., y), (x + 3., y + 5.), 2., STEEL);
         let launch = rect(g.w - 173., 3., 159., 34.);
-        let files = launch.x - 194.;
+        let debug = rect(launch.x - 97., 11., 84., 40.);
+        let files = LEFT + 10.;
         let idle = !self.part_window.is_some_and(config::Window::dragging)
             && self.grip.is_none()
             && self.handle.is_none()
@@ -901,16 +909,11 @@ impl Editor {
         .into_iter()
         .enumerate()
         {
-            let width = if action == FileAction::SaveAs {
-                52.
-            } else {
-                43.
-            };
-            let r = rect(files + i as f32 * 46., 8., width, 46.);
+            let r = rect(files + i as f32 * 56., 7., 52., 48.);
             key(g, r, "", false);
             let c = if g.over(r) { GOLD } else { WHITE };
             toolbar_icon(g, action, r.cx(), r.y + 15., c);
-            g.center(r.cx(), r.y + 29., 11., c, BOLD, label);
+            g.center(r.cx(), r.y + 29., 12., c, BOLD, label);
             if idle && g.clicked(r) {
                 match action {
                     FileAction::New => self.replace(Craft::empty()),
@@ -920,8 +923,8 @@ impl Editor {
                 }
             }
         }
-        // Keep both history controls clear of the file and launch actions.
-        let width = (g.w - 2. * (g.w - files + 138.)).min(326.);
+        // Keep the name centered above the craft, with room for undo and redo.
+        let width = (g.w - 2. * (files + 224. + 54.)).min(360.);
         let plate = rect((g.w - width) * 0.5, 10., width, 42.);
         well(g, plate);
         let hot = idle && g.over(plate);
@@ -988,19 +991,13 @@ impl Editor {
                 self.history(j == 0);
             }
         }
-        let button = rect(files - 84., 11., 80., 40.);
-        let visible = self.notice.is_none();
         let enabled = idle && !self.craft.is_empty();
-        let orbit = visible && key(g, button, "I   Orbit", false);
-        let over_orbit = visible && enabled && !self.connected && g.over(button);
-        if over_orbit {
-            orbits::hint(g, button);
-        }
+        let open_debug = key(g, debug, "Debug", self.balance.loads);
         if let Some((text, t)) = self.notice {
-            let width = files - plate.right() - 54.;
+            let width = debug.x - plate.right() - 66.;
             let size = 14. * (width / crate::platform::measure(text, 14., BOLD)).min(1.);
             g.center(
-                files - 5. - width * 0.5,
+                debug.x - 8. - width * 0.5,
                 31. - size * 0.65,
                 size,
                 AMBER,
@@ -1076,15 +1073,9 @@ impl Editor {
         }
         if idle && center {
             Some(Destination::Center)
-        } else if !self.connected
-            && enabled
-            && (g.hit(b'I') && g.i.keys[crate::platform::SHIFT] != 0
-                || over_orbit && g.i.right_pressed)
-        {
-            self.open_orbits();
+        } else if idle && open_debug {
+            self.open_debug();
             None
-        } else if enabled && (orbit || g.hit(b'I')) {
-            Some(Destination::Flight(Departure::Orbit(Body::Earth)))
         } else if can_depart && (g.clicked(launch) || g.hit(13)) {
             Some(Destination::Flight(if self.is_hangar() {
                 Departure::Runway
@@ -1234,6 +1225,7 @@ impl Editor {
             && self.legs.is_none()
             && !self.rendezvous.open()
             && self.orbit_selection.is_none()
+            && !self.debug_menu
     }
 
     pub(crate) fn touch_scene_contains(&self, w: f32, h: f32, x: f32, y: f32) -> bool {
@@ -1290,7 +1282,23 @@ impl Editor {
             return self.draw_rendezvous(g, time);
         }
         if let Some(selected) = self.orbit_selection {
-            return self.draw_orbits(g, time, selected);
+            let action = self.draw_orbits(g, time, selected);
+            if action.is_some() {
+                self.debug_menu = false;
+            }
+            return action;
+        }
+        if self.debug_menu {
+            return self.draw_debug(g, time);
+        }
+        if g.hit(27)
+            && ready
+            && self.part_window.is_none()
+            && self.selected.is_none()
+            && self.right_click.is_none()
+            && self.tools.tool == Tool::Place
+        {
+            return Some(Destination::Center);
         }
         if find_shortcut(g)
             && ready

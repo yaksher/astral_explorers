@@ -1,20 +1,6 @@
 //! Choose a circular orbit without changing the assembly or its history.
 use super::*;
 
-pub(super) fn hint(g: &mut Canvas, button: Rect) {
-    let r = rect(button.right() - 252., TOP + 6., 252., 52.);
-    panel(g, r);
-    g.txt(r.x + 12., r.y + 7., 13., GOLD, BOLD, "Click to orbit Earth");
-    g.txt(
-        r.x + 12.,
-        r.y + 27.,
-        12.,
-        WHITE,
-        NORMAL,
-        "Right-click or Shift+I for destinations",
-    );
-}
-
 fn destination(g: &mut Canvas, row: Rect, body: Body, selected: bool) -> bool {
     let planet = body.parent() == Some(Body::Sun);
     let clicked = key(g, row, "", selected);
@@ -179,31 +165,46 @@ fn orbit_shortcuts_and_world_rows_preserve_the_assembly() {
     };
     let mut key = test_input();
     key.hits[b'I' as usize] = 1;
-    let (action, frame) = draw(key.clone());
+    let (action, bay) = draw(key.clone());
+    assert!(action.is_none());
+    let click = |frame: &Frame, name: &str| {
+        let label = frame.texts.iter().find(|t| t.text == name).unwrap();
+        Input {
+            pressed: true,
+            mx: label.x + 5.,
+            my: label.y + 6.,
+            ..test_input()
+        }
+    };
+    assert!(draw(click(&bay, "Debug")).0.is_none());
+    let (action, _) = draw(key.clone());
     assert!(matches!(
         action,
         Some(Destination::Flight(Departure::Orbit(Body::Earth)))
     ));
-    let orbit = frame.texts.iter().find(|t| t.text == "I   Orbit").unwrap();
-    let mut mouse = Input {
-        mx: orbit.x + 5.,
-        my: orbit.y + 6.,
-        ..test_input()
-    };
-    let (_, hover) = draw(mouse.clone());
-    assert!(hover.texts.iter().any(|t| t.text.contains("Shift+I")));
-    mouse.right_pressed = true;
-    assert!(draw(mouse).0.is_none());
+    assert!(draw(click(&bay, "Debug")).0.is_none());
+    let (_, debug) = draw(test_input());
+    assert!(draw(click(&debug, "Choose orbit    Shift+I")).0.is_none());
     let (_, menu) = draw(test_input());
     assert!(menu.texts.iter().any(|t| t.text == "Choose a world"));
     assert!(!menu.texts.iter().any(|t| t.text == Body::Sun.name()));
     let mut escape = test_input();
     escape.hits[27] = 1;
+    assert!(draw(escape.clone()).0.is_none());
+    assert!(
+        draw(test_input())
+            .1
+            .texts
+            .iter()
+            .any(|t| t.text == "IGNITION LOADS   U")
+    );
     assert!(draw(escape).0.is_none());
+    assert!(!editor.debug_menu);
     assert!(editor.orbit_selection.is_none());
 
     key.keys[SHIFT] = 1;
     for &body in &Body::ORBIT_ORDER[1..] {
+        editor.open_debug();
         let mut output = Frame::default();
         assert!(
             editor
@@ -240,6 +241,7 @@ fn orbit_shortcuts_and_world_rows_preserve_the_assembly() {
         assert!((radius - body.radius() - body.test_altitude()).abs() < 0.001);
         assert!(editor.orbit_selection.is_none());
         assert_eq!(editor.craft.encode(), design);
+        assert!(!editor.debug_menu);
     }
 }
 
@@ -257,6 +259,7 @@ fn keyboard_orbit_highlight_crosses_pages_resizes_and_clamps() {
         (action, f)
     };
     let mut start = test_input();
+    e.open_debug();
     start.keys[SHIFT] = 1;
     start.hits[b'I' as usize] = 1;
     assert!(draw(&mut e, start).0.is_none());

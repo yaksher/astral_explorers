@@ -45,6 +45,64 @@ fn click(game: &mut Game, label: &str) {
 }
 
 #[test]
+fn both_hangars_keep_diagnostics_in_debug_and_escape_returns_one_level() {
+    for scale in [UiScale::MIN, UiScale::MAX] {
+        let mut game = Game {
+            ui_scale: scale,
+            ..Game::default()
+        };
+        game.home();
+        for room in ["VAB", "Plane Hangar"] {
+            click(&mut game, room);
+            let bench = game.editor.craft.clone();
+            let bay = render(&mut game, test_input());
+            for control in ["Space Center", "New", "Load", "Save", "Save As", "Debug"] {
+                assert!(has(&bay, control), "{room} missing {control}");
+            }
+            for old in [
+                "Demo",
+                "Jets",
+                "LAN    /",
+                "I   Orbit",
+                "Loads",
+                "Rover Track",
+                "Meteor Watch",
+                "Docking",
+                "Scenarios",
+            ] {
+                assert!(!has(&bay, old), "{room} still shows {old}");
+            }
+            for key in [b'/', b'I', b'U', b'K', b'P', b'O'] {
+                press(&mut game, key);
+                let f = render(&mut game, test_input());
+                assert!(has(&f, "Space Center") && !has(&f, "IGNITION LOADS"));
+            }
+            click(&mut game, "Debug");
+            click(&mut game, "IGNITION LOADS   U");
+            press(&mut game, 13);
+            assert!(has(&render(&mut game, test_input()), "Close    Esc"));
+            press(&mut game, 27);
+            assert!(has(&render(&mut game, test_input()), "IGNITION LOADS"));
+            click(&mut game, "Debug");
+            press(&mut game, b'U');
+            click(&mut game, "Close    Esc");
+            assert!(!has(&render(&mut game, test_input()), "IGNITION LOADS"));
+            click(&mut game, "Load");
+            press(&mut game, 27);
+            assert!(matches!(game.screen, Screen::Bay));
+            click(&mut game, "Translate");
+            press(&mut game, 27);
+            assert!(matches!(game.screen, Screen::Bay));
+            press(&mut game, 27);
+            assert!(matches!(game.screen, Screen::Center));
+            assert!(has(&press(&mut game, 27), "PAUSE MENU"));
+            press(&mut game, 27);
+            assert_eq!(game.editor.craft, bench);
+        }
+    }
+}
+
+#[test]
 fn t10_multiplayer_opens_on_join_and_can_borrow_a_craft_without_a_world() {
     for scale in [UiScale::MIN, UiScale::MAX] {
         let mut game = Game {
