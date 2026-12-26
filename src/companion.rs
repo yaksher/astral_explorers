@@ -125,7 +125,7 @@ impl Companion {
 
     pub(super) fn coast_radius_through(&self, dt: f64) -> Option<f64> {
         if let Some(radius) = self.inert_radius() {
-            (self.arc().horizon(radius, 0.) >= dt).then_some(radius)
+            self.arc().clear_through(radius, 0., dt).then_some(radius)
         } else {
             self.ship.coast_radius_through(dt)
         }

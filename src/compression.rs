@@ -335,7 +335,8 @@ impl Flight {
     }
 
     pub(super) fn clear_of_switches(&self, dt: f64) -> bool {
-        self.arc().horizon(2_000., self.body.navball_altitudes().1) >= dt
+        self.arc()
+            .clear_through(2_000., self.body.navball_altitudes().1, dt)
     }
 }
 

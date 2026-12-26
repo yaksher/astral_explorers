@@ -380,7 +380,7 @@ impl Flight {
     fn coast_radius_through(&self, dt: f64) -> Option<f64> {
         let view = self.collider(0);
         let radius = view.hull.coast_radius(view.props.center);
-        (self.arc().horizon(radius, 0.) >= dt).then_some(radius)
+        self.arc().clear_through(radius, 0., dt).then_some(radius)
     }
 
     // As in a sequence of short sweeps, sample from the immutable conic

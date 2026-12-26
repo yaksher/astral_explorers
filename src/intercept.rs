@@ -56,6 +56,36 @@ struct Key {
 }
 
 impl Arc {
+    fn clearance_acceleration(self) -> f64 {
+        (self.body.mu() / self.body.radius().powi(2)).max(12.)
+    }
+
+    /// A one-tick trial only needs a yes/no answer. Bound the distance
+    /// to a satellite by its entire circular orbit first. Close to any
+    /// boundary fall back to the usual moving-sphere calculation.
+    pub(super) fn clear_through(self, hull: f64, warp_floor: f64, dt: f64) -> bool {
+        if dt > 0. && dt <= HORIZON {
+            let r = self.local.r.len();
+            let radius = self.body.radius();
+            let floor = self.body.clear_radius(hull).max(radius + warp_floor);
+            let acceleration = self.clearance_acceleration();
+            // Use a larger margin than horizon's millimetre to cover
+            // rounding of the radial bound and the satellite position.
+            let travel = (self.local.v.len() + 0.5 * dt * acceleration) * dt + 1.;
+            if r - floor > travel
+                && (self.body.parent().is_none() || self.body.soi() - r > travel)
+                && self.body.children().iter().all(|&child| {
+                    let orbit = child.orbit_radius();
+                    let gap = (r - orbit).abs() - child.soi();
+                    gap > travel + dt * child.mean_motion() * orbit
+                })
+            {
+                return true;
+            }
+        }
+        self.horizon(hull, warp_floor) >= dt
+    }
+
     /// Until first entry, gravity is bounded by surface gravity. The
     /// boundary of each child travels at constant speed in the parent
     /// frame. The same horizon also protects longer quiet steps against
@@ -64,7 +94,7 @@ impl Arc {
         let speed = self.local.v.len();
         let radius = self.body.radius();
         let floor = self.body.clear_radius(hull) - radius;
-        let acceleration = (self.body.mu() / radius.powi(2)).max(12.);
+        let acceleration = self.clearance_acceleration();
         let reach = |gap: f64, v: f64| {
             let distance = (gap - 0.001).max(0.);
             if distance == 0. {
@@ -680,6 +710,59 @@ impl Index {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn t02_trial_clearance_matches_the_exact_horizon_at_every_boundary() {
+        for body in Body::ALL {
+            for time in [0., 1_234_567.89] {
+                for (hull, floor) in [(3., 0.), (2_000., body.navball_altitudes().1)] {
+                    let check = |r| {
+                        for v in [Vec3::ZERO, Vec3::Y * 8_000.] {
+                            let arc = Arc {
+                                body,
+                                time,
+                                local: State { r, v },
+                                coast: None,
+                            };
+                            let h = arc.horizon(hull, floor);
+                            for dt in [
+                                0.,
+                                1. / 120.,
+                                CONTROL_DT,
+                                HORIZON,
+                                HORIZON.next_up(),
+                                h.next_down(),
+                                h,
+                                h.next_up(),
+                            ] {
+                                assert_eq!(
+                                    arc.clear_through(hull, floor, dt),
+                                    h >= dt,
+                                    "{body:?} at {time}, r={r:?}, h={h}, dt={dt}"
+                                );
+                            }
+                        }
+                    };
+                    for gap in [-1., 0.0005, 1.01, 135., 1_000., 1_000_000.] {
+                        let limit = body.clear_radius(hull).max(body.radius() + floor);
+                        check(Vec3::X * (limit + gap));
+                        if body.parent().is_some() {
+                            check(Vec3::Y * (body.soi() - gap));
+                        }
+                        for &child in body.children() {
+                            let center = child.orbit(time).r;
+                            let offset = center.normalized() * (child.soi() + gap);
+                            check(center - offset);
+                            check(center + offset);
+                            // The broad radial test overlaps here. The actual
+                            // satellite lies on the other side of the orbit.
+                            check(center * -1.);
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn curved_mid_arc_graze_and_budget_frontier() {
