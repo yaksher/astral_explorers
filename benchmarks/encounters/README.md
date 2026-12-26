@@ -1660,3 +1660,69 @@ With just 11 ships, the paired p99 CPU change for Approach was +0.28%
 [−0.57, +0.92]. Other development work shared the machine. The
 headless measurements exclude publication and rendering, and Approach
 still exceeds 5 ms at p95 and 7 ms at p99.
+
+## BURST with 2,000 active parts
+
+Run the [fixture](../../src/burst_fixture.rs) from the repository root.
+The restore check runs in the default suite. Capture both release
+runs with a single test thread and keep their original logs.
+
+```sh
+export RUSTC_WRAPPER=
+cargo test --frozen --release --no-default-features --lib burst_restores -- --nocapture
+for run in a b; do
+  cargo test --frozen --release --no-default-features --lib burst_workload -- --ignored --nocapture > "burst-$run.log" || exit 1
+done
+python3 -B benchmarks/encounters/burst.py burst-a.log
+python3 -B benchmarks/encounters/burst.py burst-a.log burst-b.log
+python3 -B -m unittest discover -s benchmarks/encounters -p test_burst.py
+```
+
+One 500-part launcher and one 50-part launcher start on supports.
+Another 29 ships of 50 parts fly in a grid at 7 m pitch. Their
+bounding spheres overlap, while their hulls have room to steer.
+Each frame applies 29 alternating steering commands and advances
+two 120 Hz ticks. Launch the larger stack on frame 6. On frame 95
+launch the second vehicle and separate four parts together under
+load from the first. Check that the roster, part counts, clocks
+and support counts agree and that only the parent and its released
+assembly start contacts. The clock covers commands, simulation and
+in-step checks. State hashing, checkpointing, output, publication
+and rendering are outside the timed region.
+
+The [reporter](burst.py) validates a 120-frame log or raw CSV.
+With two inputs it checks every non-timing field and summarizes
+the second run. The per-frame digest covers each body's position,
+velocity, orientation, angular momentum, mass and utilization. The
+restore test also compares full save bytes before launch, before
+and after separation, at first contact and at the end. Each restore
+must immediately reproduce the same bytes and continue to agree
+with the uninterrupted simulation.
+
+For each frame add measured wall time to the outstanding work on
+one simulation thread, subtract the allowance and clamp at zero.
+Report peak and final outstanding time for the entire run. Recovery
+is simulated time from separation to the start of the final clear
+stretch, with at least five consecutive clear frames required. It
+is zero if no work remains after any frame from 95 onward. A fixed
+5 ms allowance is a sensitivity check. The actual physics target
+is a percentile, and the complete 60 Hz frame includes other work.
+
+Model 333, Rust 1.95.0 release on the M3 Max, macOS 27.2.1.
+The first two recordings ran alongside other build and validation
+work. The next two followed those jobs. All four agreed on every
+non-timing field. There were 364 candidates per frame before the
+cut and 366 after it, 5.361587 J released, first contact on frame
+103 and 35 starts by tick 240. Every run cleared the 60 Hz allowance
+on every frame with zero outstanding work.
+
+| Run | Worst CPU ms (frame) | Worst wall ms (frame) | 5 ms peak / final outstanding, ms | 5 ms recovery |
+|---|---:|---:|---:|---:|
+| [Concurrent A](burst-333-busy.csv) | 9.457 (119) | 14.932 (111) | 60.194 / 60.194 | unconfirmed |
+| [Concurrent B](burst-333-busy-repeat.csv) | 10.098 (117) | 10.288 (117) | 35.768 / 35.768 | unconfirmed |
+| [Repeat A](burst-333.csv) | 5.080 (107) | 5.087 (107) | 0.087 / 0 | unconfirmed |
+| [Repeat B](burst-333-repeat.csv) | 5.021 (107) | 5.020 (107) | 0.020 / 0 | 216.667 ms |
+
+Repeat A cleared its last overrun on frame 118, with only three
+frames left to observe. These are short headless runs. Sustained
+recovery under load and complete display timing remain open.

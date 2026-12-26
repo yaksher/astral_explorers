@@ -5,6 +5,9 @@ use crate::thread_clock::thread_ns;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::Instant;
 
+#[path = "burst_fixture.rs"]
+mod burst_fixture;
+
 const FRAMES: usize = 120;
 const SEPARATE: usize = 110;
 const R: f64 = EARTH_RADIUS + 1_200_000.;
