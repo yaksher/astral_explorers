@@ -16,8 +16,12 @@ from fleet_compare import comparison
 
 TEST = "flight::fleet::workload::fleet_live::fleet_worker_live"
 COMMAND = ("--ignored", "--nocapture", "--exact", TEST)
+STAGING_TEST = "flight::fleet::workload::fleet_live::fleet_worker_staging"
+STAGING_COMMAND = (*COMMAND[:-1], STAGING_TEST)
 SCENES = (("Transfer", 120), ("Launch", 120), ("Low", 120), ("Approach", 233))
 KEYS = [(scene, frame) for scene, count in SCENES for frame in range(1, count + 1)]
+STAGING_KEYS = [("Launch", frame) for frame in range(1, 361)]
+STAGE_FRAME = 110
 SIDES = ("before", "after")
 FIELDS = ("scene", "frame", "ships", "debris", "starts", "hits", "cpu_us", "work_us",
           "start_lag_us", "finish_lag_us", "deadline_lag_us", "rebased")
@@ -26,11 +30,12 @@ PERIOD_US = 1e6 / 60
 ROUNDING_US = .003
 
 
-def validate(rows):
-    if len(rows) != len(KEYS):
-        raise ValueError(f"expected {len(KEYS)} frames, found {len(rows)}")
-    groups = {scene: [] for scene, _ in SCENES}
-    for row, (scene, frame) in zip(rows, KEYS):
+def validate(rows, staging=False):
+    keys = STAGING_KEYS if staging else KEYS
+    if len(rows) != len(keys):
+        raise ValueError(f"expected {len(keys)} frames, found {len(rows)}")
+    groups = {"Launch": []} if staging else {scene: [] for scene, _ in SCENES}
+    for row, (scene, frame) in zip(rows, keys):
         if len(row) != len(FIELDS) or row[:2] != [scene, str(frame)]:
             raise ValueError(f"expected {scene}/{frame}, got {row}")
         ships, debris, starts, hits = map(int, row[2:6])
@@ -38,7 +43,7 @@ def validate(rows):
         rebased = int(row[11])
         label = f"{scene}/{frame}"
         previous = groups[scene][-1] if groups[scene] else None
-        staged = scene == "Launch" and frame >= 110
+        staged = scene == "Launch" and frame >= STAGE_FRAME
         if ships != 1011 or debris != int(staged):
             raise ValueError(f"{label}: unexpected ship or debris count")
         if starts < 0 or hits != (previous["hits"] if previous else 0) + starts:
@@ -46,7 +51,7 @@ def validate(rows):
         if scene == "Approach":
             valid_hits = hits == int(frame >= 114)
         elif staged:
-            valid_hits = hits == frame - 109
+            valid_hits = hits == frame - STAGE_FRAME + 1
         else:
             valid_hits = hits == 0
         if not valid_hits:
@@ -69,17 +74,18 @@ def validate(rows):
     return groups
 
 
-def parse_log(text):
+def parse_log(text, staging=False):
     lines = text.splitlines()
     header = ",".join(FIELDS)
     starts = [i + 1 for i, line in enumerate(lines) if line.endswith(header)]
     if len(starts) != 1:
         raise ValueError("expected one live-worker CSV header")
-    footer = f"test {TEST} ... ok"
+    test = STAGING_TEST if staging else TEST
+    footer = f"test {test} ... ok"
     if footer not in lines or not any(line.startswith("test result: ok. 1 passed;") for line in lines):
         raise ValueError("expected exactly one successful live-worker test")
     rows = [row for row in csv.reader(lines[starts[0]: lines.index(footer)], strict=True) if row]
-    validate(rows)
+    validate(rows, staging=staging)
     return rows
 
 
@@ -92,10 +98,11 @@ def order(first):
     return SIDES if first == "before" else SIDES[::-1]
 
 
-def capture(path, executables, pairs, seed):
+def capture(path, executables, pairs, seed, staging=False):
     firsts = list(SIDES) * (pairs // 2)
     random.Random(seed).shuffle(firsts)
-    commands = {side: [str(Path(binary).resolve()), *COMMAND] for side, binary in zip(SIDES, executables)}
+    command = STAGING_COMMAND if staging else COMMAND
+    commands = {side: [str(Path(binary).resolve()), *command] for side, binary in zip(SIDES, executables)}
     with series(path, "xt") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(HEADER)
@@ -105,7 +112,7 @@ def capture(path, executables, pairs, seed):
             for side in order(first):
                 result = subprocess.run(commands[side], stdout=subprocess.PIPE, text=True, check=True)
                 try:
-                    matched[side] = parse_log(result.stdout)
+                    matched[side] = parse_log(result.stdout, staging=staging)
                 except ValueError as error:
                     raise ValueError(f"pair {pair} {side}: {error}") from error
             for side, rows in matched.items():
@@ -113,12 +120,13 @@ def capture(path, executables, pairs, seed):
             stream.flush()
 
 
-def load(stream):
+def load(stream, staging=False):
     reader = csv.reader(stream, strict=True)
     if next(reader, None) != list(HEADER):
         raise ValueError("unexpected paired worker CSV header")
     runs = {side: [] for side in SIDES}
     firsts = Counter()
+    frames = len(STAGING_KEYS if staging else KEYS)
     while (row := next(reader, None)) is not None:
         pair = len(runs["before"]) + 1
         first = row[1] if len(row) > 1 else None
@@ -127,10 +135,10 @@ def load(stream):
         firsts[first] += 1
         for side in order(first):
             expected = [str(pair), first, side]
-            block = [row, *islice(reader, len(KEYS) - 1)]
-            if len(block) != len(KEYS) or any(line[:3] != expected for line in block):
+            block = [row, *islice(reader, frames - 1)]
+            if len(block) != frames or any(line[:3] != expected for line in block):
                 raise ValueError(f"pair {pair} {side}: incomplete or unordered run")
-            runs[side].append(validate([line[3:] for line in block]))
+            runs[side].append(validate([line[3:] for line in block], staging=staging))
             if side == first:
                 row = next(reader, [])
     if not firsts["before"] or firsts["before"] != firsts["after"]:
@@ -145,6 +153,10 @@ def clock_stats(values):
 
 
 def windows(runs):
+    if runs["before"][0].keys() == {"Launch"}:
+        yield "Staging", {side: [run["Launch"][STAGE_FRAME - 1:] for run in runs[side]]
+                          for side in SIDES}
+        return
     # Recovery repeats Approach from first contact (frame 114).
     for scene in [name for name, _ in SCENES] + ["Recovery"]:
         yield scene, {side: [run["Approach"][113:] if scene == "Recovery" else run[scene]
@@ -197,15 +209,17 @@ def main():
     parser.add_argument("--seed", type=int, default=235002)
     parser.add_argument("--paired", action="store_true",
                         help="compare warm percentiles with paired process intervals")
+    parser.add_argument("--staging", action="store_true",
+                        help="capture 360 Launch frames and report the post-stage window")
     args = parser.parse_args()
     if args.compare and (args.pairs < 2 or args.pairs % 2):
         parser.error("--pairs must be positive and even")
     summarize = report_paired if args.paired else report
     try:
         if args.compare:
-            capture(args.archive, args.compare, args.pairs, args.seed)
+            capture(args.archive, args.compare, args.pairs, args.seed, staging=args.staging)
         with series(args.archive, "rt") as stream:
-            summarize(load(stream), sys.stdout)
+            summarize(load(stream, staging=args.staging), sys.stdout)
     except (OSError, EOFError, ValueError, csv.Error, subprocess.CalledProcessError) as error:
         parser.exit(1, f"{error}\n")
 
