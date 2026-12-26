@@ -625,6 +625,79 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "opens loopback TCP and UDP sockets"]
+    fn t10_direct_hint_and_tcp_relay_reach_different_peers_before_commit() {
+        let (mut host, mut guests) = connect(3);
+        let [sender, direct_peer, relay_peer] = guests.as_mut_slice() else {
+            unreachable!();
+        };
+        let pilot = sender.pilot.unwrap();
+        let blocked = relay_peer.pilot.unwrap();
+        let sink = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        sender
+            .direct
+            .as_mut()
+            .unwrap()
+            .update(blocked, Some(sink.local_addr().unwrap()));
+
+        let start = Instant::now();
+        let sent = start + Duration::from_secs_f64(1. / 60.);
+        let received = sent + Duration::from_millis(100);
+        let deadline = start + Duration::from_secs(3);
+        let boundary = host.session().tick();
+        let order = throttle(sender);
+        sender.send_at(order, sent).unwrap();
+        let visible = |guest: &Guest| {
+            guest
+                .predicted()
+                .map(|(s, _)| s.world().ship(pilot).unwrap().throttle)
+        };
+        while visible(direct_peer) != Some(0.6) || visible(relay_peer).is_none() {
+            assert!(Instant::now() < deadline, "direct peer missed the datagram");
+            direct_peer.poll(received).unwrap();
+            relay_peer.poll(received).unwrap();
+            std::thread::yield_now();
+        }
+        // The sender actually transmitted the blocked copy as well.
+        sink.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+        let (size, from) = sink.recv_from(&mut [0; 128]).unwrap();
+        assert!(size > 0);
+        assert_eq!(from.port(), sender.direct.as_ref().unwrap().port());
+        assert_eq!(visible(relay_peer), Some(0.));
+
+        while visible(relay_peer) != Some(0.6) {
+            assert!(Instant::now() < deadline, "blocked peer missed the relay");
+            host.service(Instant::now()).unwrap();
+            direct_peer.poll(received).unwrap();
+            relay_peer.poll(received).unwrap();
+            std::thread::yield_now();
+        }
+        assert_eq!(visible(direct_peer), Some(0.6));
+        assert_eq!(host.session().tick(), boundary);
+        assert_eq!(host.session().world().ship(pilot).unwrap().throttle, 0.);
+
+        while host.session().seats[pilot].sequence != 1 {
+            assert!(
+                Instant::now() < deadline,
+                "host did not commit the throttle"
+            );
+            host.poll(Instant::now()).unwrap();
+        }
+        let expected = checkpoint::encode(host.session()).unwrap();
+        for guest in [sender, direct_peer, relay_peer] {
+            while guest
+                .current()
+                .is_none_or(|(s, _)| s.tick() != host.session().tick())
+            {
+                assert!(Instant::now() < deadline, "guest did not verify the commit");
+                guest.poll(Instant::now().max(received)).unwrap();
+                std::thread::yield_now();
+            }
+            assert!(checkpoint::encode(guest.current().unwrap().0).unwrap() == expected);
+        }
+    }
+
+    #[test]
     #[ignore = "opens loopback TCP sockets"]
     fn t10_immediate_host_relay_predicts_before_the_control_deadline_without_udp() {
         let (mut host, mut guests) = connect(2);
