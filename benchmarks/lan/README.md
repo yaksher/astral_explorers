@@ -93,6 +93,18 @@ the worst displayed and verified ages in ticks. The test checks that
 thrust stays off, all 724 measured commands commit, neither guest asks
 for repair and both finish with the host's event cursor and bytes.
 
+### When the slowest route improves
+
+`cargo test --frozen --no-default-features --lib t10_shared_delay_recovers -- --ignored --nocapture --test-threads=1`
+starts two guests at 20 and 500 ms each way. The faster guest starts a
+burn before the other path recovers to 20 ms. The TCP relay preserves
+bytes already in flight. One guest toggles SAS while the other steers.
+After a quiet second both pilots release their controls. Neither pilot's
+input clock may go backward. The host must regain at least 20 ticks over
+540 polls and commit both final orders within 12 polls. The test checks
+the final throttle, sticks, journal cursor, serialized state, repairs
+and explicit refusals, including any SAS edge that missed its deadline.
+
 ## Discrete control deadlines
 
 ```sh
