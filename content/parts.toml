@@ -794,7 +794,7 @@ height = 4.6
 width = 10.0584
 dry = 4355
 impact = 3400000
-mount_strength = 1.5
+mount_strength = 1.35
 flex = 0.08
 
 [[parts]]
@@ -808,7 +808,7 @@ height = 1.55
 width = 6.61416
 dry = 1540
 impact = 2300000
-mount_strength = 1.5
+mount_strength = 1.35
 flex = 0.10
 
 [[parts]]
@@ -2209,7 +2209,7 @@ docking = true
 [[parts]]
 name = "SicFixedFin"
 flex = 0.01
-mount_strength = 4.0
+mount_strength = 2.8
 code = 720
 category = "aerodynamics"
 profile = { shape = "module", radial = true }

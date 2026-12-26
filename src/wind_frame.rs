@@ -143,7 +143,7 @@ mod tests {
         let mut frame = FrameTest::new(&craft, &report).unwrap();
         let row = report.groups.len() - 1;
         // The fins are mounted at 45°. Load one opposing pair directly.
-        let [correction, upset] = [10_f64, 45.].map(|degrees| {
+        let [correction, turn, upset] = [5_f64, 10., 45.].map(|degrees| {
             let wind = Wind {
                 mach: 1.5,
                 altitude: 10_000.,
@@ -158,7 +158,9 @@ mod tests {
             eprintln!("{:.1}% of yield at {degrees}°", peak.utilization() * 100.);
             peak.utilization()
         });
-        assert!(correction < 1. && upset > 1., "{correction} {upset}");
+        // At 42 kPa a small trim input is safe. A larger sustained turn
+        // can yield the root, and a severe upset should exceed twice yield.
+        assert!(correction < 1. && (1.0..1.5).contains(&turn) && upset > 2.);
     }
 
     #[test]

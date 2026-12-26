@@ -815,6 +815,10 @@ Models 403 and 404 [fit the fairing ring to the shell](../../tracker/13.md#eagle
 
 Models 405 and 406 [check the support polygon at clamp release](../../tracker/15.md#rest-on-the-launch-deck). An idle, balanced stack follows the rotating surface immediately. The five mission recordings and the short hop retain their controls and event ticks from model 403. Only the model number and recording checksum change.
 
+### Saturn V under severe crossflow
+
+Models 407 and 408 [retune the Saturn V fin roots and interstage rings](../../tracker/14.md#saturn-v-tumble-at-400-ms). All six recordings retain the controls and tick counts from model 405. Only the model number, catalogue stamp and checksum change. The guided flight reaches all six lunar checkpoints on the same ticks. The discarded S-IC first makes contact with its detached fins at 399.43 s, down from 403.52 s.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
@@ -840,12 +844,12 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. The [Saturn V fairing check](../../tracker/13.md#eagle-and-the-saturn-v-fairing)
-matched all 80 runs and 108 restores.
+it across the boundary. The [Saturn V crossflow check](../../tracker/14.md#saturn-v-tumble-at-400-ms)
+matched all 80 runs and 124 restores.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
-pair. Equal accepted times share one record. The Saturn flight has seven
-fragment contacts in five groups. The closing and impact flights each have one group.
+pair. Equal accepted times share one record. The Saturn flight has 21
+fragment contacts in 19 groups. The closing and impact flights each have one group.
 A finite contact begins with zero impulse. Later compression can update
 its impulse without a new onset. This log observes the solver and never
 re-applies its impulses.

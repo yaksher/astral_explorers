@@ -2348,6 +2348,63 @@ mod tests {
     }
 
     #[test]
+    fn saturn_tumble_near_400_m_s_damages_the_stack_even_after_cutoff() {
+        use crate::flight::{Flight, Fracture};
+
+        let mut powered = Flight::try_new(&Craft::lunar()).unwrap();
+        powered.set_autopilot(true);
+        powered.launch();
+        powered.step_to(65.);
+        powered.set_throttle(1.);
+        powered.set_sas(true);
+        powered.steer(1., 0., 0.);
+        powered.step_to(68.);
+        assert_eq!(powered.parts_lost, 0);
+        let mut coast = powered.clone();
+
+        // Pitch alone shares the load between the two diagonal fin pairs.
+        // Require damage on the first broadside pass, before a second turn
+        // can overload the interstage.
+        powered.step_to(69.);
+        let air = powered.air_data().unwrap();
+        assert!((380.0..420.).contains(&air.speed) && air.pressure > 28_000.);
+        assert!(air.incidence.to_degrees() > 60.);
+        let parts = &powered.display_group().instances;
+        let damage = powered
+            .attachment_loads()
+            .filter(|j| parts[j.slots[1]].wing.is_some())
+            .map(|j| j.damage)
+            .fold(0_f64, f64::max);
+        eprintln!(
+            "{:.1} m/s, {:.1} kPa, {:.1}° incidence, {:.1}% fin damage",
+            air.speed,
+            air.pressure / 1000.,
+            air.incidence.to_degrees(),
+            damage * 100.
+        );
+        assert!(damage > 0.25);
+        powered.step_to(70.);
+        assert!(
+            powered
+                .debris()
+                .iter()
+                .any(|d| d.instances().iter().any(|v| v.wing.is_some()))
+        );
+        assert_eq!(powered.stages().len(), 4);
+
+        // Cutting thrust and releasing pitch cannot unload a tumbling
+        // stack quickly enough to save the S-II ring and transition.
+        coast.steer(0., 0., 0.);
+        coast.set_throttle(0.);
+        coast.step_to(75.);
+        eprintln!(
+            "Powered lost {}, coasting lost {} ({:?})",
+            powered.parts_lost, coast.parts_lost, coast.last_break
+        );
+        assert_eq!(coast.last_break, Some(Fracture::Detached(Part::SIITaper)));
+    }
+
+    #[test]
     fn saturn_ring_reinforcement_requires_a_full_width_socket() {
         let mut craft = Craft::empty();
         for part in [Part::SIVB, Part::SIICollar, Part::Core] {
