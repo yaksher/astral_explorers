@@ -71,13 +71,57 @@ class RegionalTests(unittest.TestCase):
         with gzip.open(path, "rt", encoding="utf-8") as stream:
             rows = list(csv.DictReader(stream))
         self.assertEqual(len(rows), len({row["id"] for row in rows}))
-        self.assertEqual({x["series"] for x in rows}, {"HiRISE", "NAC_DTM", "NAC_IFPASP", "WAC_GLD100"})
+        self.assertEqual({x["series"] for x in rows},
+                         {"HiRISE", "NAC_DTM", "NAC_IFPASP", "WAC_GLD100",
+                          "HRSC_areoid", "HRSC_spheroid"})
         for row in rows:
             self.assertTrue((row["primary"] or row["usgs_hirise"]).startswith("https://"))
             if row["west"]:
                 self.assertTrue(-180 <= float(row["west"]) <= 180)
                 self.assertTrue(-180 <= float(row["east"]) <= 180)
                 self.assertLessEqual(float(row["south"]), float(row["north"]))
+
+    def test_hrsc_joins_official_index_by_file_and_rejects_missing_variants(self):
+        def record(code):
+            name = f"H0010_0009_{code}4.IMG"
+            return [f"DATA/0010/{name}", name, "", "MEX-M-HRSC-5-REFDR-DTM-V1.0", "", ""]
+        def result(code):
+            p = dict(LabelURL=r.HRSC + record(code)[0].lower(), ProductURL="https://example.org",
+                     Map_scale="50", Center_longitude="359.75", Westernmost_longitude="0.1",
+                     Easternmost_longitude="359.7", Minimum_latitude="-1", Maximum_latitude="1",
+                     Footprint_C0_geometry="POLYGON ((-1.1 0, -1 0.9, 0.5 -1, -1.1 0))")
+            return {"Count": "1", "Products": {"Product": [p]}}
+        records = [record(k) for k in ("DT", "ND", "DA", "BL")]
+        data = {k: result(k) for k in ("DT", "DA")}
+        a, b = r.hrsc_rows(records, data)
+        self.assertEqual((a[1], b[1]), ("HRSC_areoid", "HRSC_spheroid"))
+        self.assertEqual(a[3:8], (-1.1, -1, 0.5, 1, 50))
+        self.assertEqual(b[3:8], a[3:8])
+        for invalid in ({"DA": result("DA")}, {"DA": result("DT"), "DT": result("DA")}):
+            with self.assertRaises(ValueError):
+                list(r.hrsc_rows(records, invalid))
+        with self.assertRaises(ValueError):
+            list(r.hrsc_rows(records + [record("DA")], data))
+        data["DA"]["Count"] = "2"
+        with self.assertRaises(ValueError):
+            list(r.hrsc_rows(records, data))
+
+    def test_hrsc_pairs_and_meridian_crossings(self):
+        path = r.ROOT / "content/terrain/regional.csv.gz"
+        with gzip.open(path, "rt") as stream:
+            pairs = {r["id"]: r for r in csv.DictReader(stream) if r["series"].startswith("HRSC_")}
+        self.assertEqual(len(pairs), 2740)
+        for name, row in pairs.items():
+            code = "DT4" if row["series"] == "HRSC_spheroid" else "DA4"
+            self.assertTrue(name.endswith(code))
+            self.assertTrue(row["primary"].endswith(name.lower() + ".img"))
+            other = pairs[name[:-3] + ("DA4" if code == "DT4" else "DT4")]
+            for field in ("west", "south", "east", "north", "m_per_pixel"):
+                self.assertEqual(row[field], other[field])
+        key = "H3132_0000_DA4"
+        self.assertIn(key, {x["id"] for x in r.candidates(path, "Mars", 4.9, 0)})
+        self.assertNotIn(key, {x["id"] for x in r.candidates(path, "Mars", 4.9, 95)})
+        self.assertEqual(pairs["H0010_0009_DT4"]["m_per_pixel"], "50.0")
 
     def test_site_search(self):
         path = r.ROOT / "content/terrain/regional.csv.gz"
