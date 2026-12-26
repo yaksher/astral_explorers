@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x28";
+const TAG: &[u8; 4] = b"KSS\x29";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -450,6 +450,64 @@ mod tests {
         let replay = live.recording().unwrap().clone().resume().unwrap();
         let expected = live.snapshot().unwrap();
         assert!(resumed.snapshot().unwrap() == expected);
+        assert!(replay.snapshot().unwrap() == expected);
+    }
+
+    #[test]
+    fn ram_and_gear_remember_the_direction_of_a_stop_through_resume() {
+        use crate::flight::Gear;
+        let craft = Craft::decode(include_str!("../../examples/reach-gear.craft")).unwrap();
+        let mut live = Session::recorded(craft, Start::Orbit(Body::Earth)).unwrap();
+        let ram = |goal| Command::Joint {
+            id: 2,
+            goal: Some(goal),
+        };
+        let advance = |s: &mut Session, ticks| {
+            for _ in 0..ticks {
+                s.tick();
+            }
+            s.run.sim.gear()
+        };
+
+        live.command(Command::Gear);
+        let out = advance(&mut live, 155);
+        assert!(out.blocked() && out.extending(), "{out:?}");
+        assert!((out.fraction() - 0.76937122).abs() < 1e-6);
+        live.command(ram(100));
+        assert_eq!(advance(&mut live, 270), Gear::Deployed);
+        assert_eq!(live.run.sim.joints().next().unwrap().position, 1.);
+        live.command(ram(0));
+        advance(&mut live, 250);
+        assert_eq!(live.run.sim.joints().next().unwrap().position, 0.);
+
+        live.command(Command::Gear);
+        let retract = advance(&mut live, 8);
+        assert!(retract.moving() && !retract.extending());
+        live.command(Command::Suspend(true));
+        let mut mid = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for s in [&mut live, &mut mid] {
+            s.command(Command::Suspend(false));
+            let stop = advance(s, 150);
+            assert!(stop.blocked() && !stop.extending(), "{stop:?}");
+            assert!((stop.fraction() - 0.96160841).abs() < 1e-6);
+            s.command(Command::Suspend(true));
+        }
+        assert!(mid.snapshot().unwrap() == live.snapshot().unwrap());
+        let mut held = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for s in [&mut live, &mut held] {
+            s.command(Command::Suspend(false));
+            s.command(Command::Gear);
+            assert_eq!(advance(s, 30), Gear::Deployed);
+            s.command(Command::Gear);
+            assert!(advance(s, 30).blocked());
+            s.command(ram(100));
+            assert_eq!(advance(s, 330), Gear::Stowed);
+            assert_eq!(s.run.sim.parts_lost, 0);
+            s.command(Command::Suspend(true));
+        }
+        let replay = live.recording().unwrap().clone().resume().unwrap();
+        let expected = live.snapshot().unwrap();
+        assert!(held.snapshot().unwrap() == expected);
         assert!(replay.snapshot().unwrap() == expected);
     }
 

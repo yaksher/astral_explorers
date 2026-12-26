@@ -290,7 +290,10 @@ impl Debris {
         }
         let props = airframe.moments(0, feed.masses());
         let gear = if airframe.damage_gear(0, &hull.damage) {
-            p.gear.fit(&hull)
+            let rig = frame
+                .as_ref()
+                .map_or(&[][..], |f| f.structure.rig.as_slice());
+            p.gear.fit(&hull, rig)
         } else {
             Gear::Missing
         };
@@ -797,7 +800,11 @@ impl Debris {
         }
         self.refresh_engines();
         self.gear = if self.airframe.damage_gear(0, &self.hull.damage) {
-            self.gear.fit(&self.hull)
+            let rig = self
+                .frame
+                .as_ref()
+                .map_or(&[][..], |f| f.structure.rig.as_slice());
+            self.gear.fit(&self.hull, rig)
         } else {
             Gear::Missing
         };

@@ -615,6 +615,46 @@ mod tests {
     }
 
     #[test]
+    fn gear_sweep_includes_the_tick_when_the_ram_releases_the_feet() {
+        let craft = Craft::decode(include_str!("../examples/reach-gear.craft")).unwrap();
+        let mut end = Flight::try_new(&craft).unwrap();
+        end.orbit_test();
+        end.toggle_gear();
+        end.step(3.);
+        assert!(end.gear.blocked());
+        assert!(end.command_joint(2, Some(100)));
+        let mut before = end.clone();
+        for _ in 0..180 {
+            before.clone_from(&end);
+            end.step(CONTROL_DT);
+            if end.gear.fraction() > before.gear.fraction() {
+                break;
+            }
+        }
+        assert!(before.gear.blocked(), "{:?}", before.gear);
+        assert!(end.gear.fraction() > before.gear.fraction());
+        let dt = end.time - before.time;
+        let mut w = Workspace::default();
+        w.reset_proxies(&before);
+        w.proxy(0, &before, &end, dt);
+        let old = before.collider(0);
+        let new = end.collider(0);
+        let mut links = 0;
+        for p in w.solids.iter().filter(|p| p.swinging) {
+            let shape = Shape::new(p, &old, &end, 0, dt, &w.sweeps[0]);
+            let cast = shape.at(dt);
+            let actual = new.contact_piece(p.feature).unwrap().0;
+            for n in [Vec3::X, Vec3::Y, Vec3::Z] {
+                let delta =
+                    cast.center - actual.center + cast.piece.support(n) - actual.piece.support(n);
+                assert!(delta.dot(n).abs() < 1e-5, "{delta:?}");
+            }
+            links += 1;
+        }
+        assert_eq!(links, 8);
+    }
+
+    #[test]
     fn t02_both_moving_links_stop_at_the_ground_limit() {
         let craft = Craft::decode("KSP7 0 AaBaBaBaBaBaCaDa").unwrap();
         let mut end = Flight::try_new(&craft).unwrap();

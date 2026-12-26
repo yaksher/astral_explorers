@@ -730,6 +730,8 @@ Models 393 and 394 [group vibration steps](../../tracker/20.md#light-pulses-on-l
 
 Models 395 and 396 check for [contact through an entire powered turn](../../tracker/40.md#contact-during-a-powered-joint-step-40-s3). A drive that starts against another fitting can no longer cross it between two tangent endpoints. The six recordings changed only in the model number and checksum.
 
+Models 397 and 398 check [landing gear on a moving assembly](../../tracker/13.md#landing-gear-on-a-moving-assembly-13-s2). KSS v41 preserves which way a blocked stroke was travelling. The six KMR v12 recordings changed only in model number and checksum.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
