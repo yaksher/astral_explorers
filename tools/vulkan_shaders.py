@@ -13,7 +13,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native"
-ARRAY_VOLUMES = os.environ.get("CARGO_CFG_TARGET_OS") == "macos"
+MOLTENVK = os.environ.get("CARGO_CFG_TARGET_OS") == "macos"
+ARRAY_VOLUMES = MOLTENVK
 SOURCES = ["atmosphere", "clouds", "sky", "scenery", "navball", "pipeline",
            "terrain", "trees", "effects"]
 source = "\n".join((NATIVE / (name + ".metal")).read_text() for name in SOURCES)
@@ -82,6 +83,16 @@ def translate(text):
             expr=f"sampleVolume({m[1]},{sampler},{uv}{lod})"
         elif len(args)==3 and args[2].startswith("level("):
             expr=f"{m[1]}.SampleLevel({sampler},{uv},{args[2][6:-1]})"
+        elif MOLTENVK and m[1]=="albedo" and uv=="in.color.xy" and len(args)==3:
+            # At small hull triangles the implicit UV gradients can vary
+            # across identical MoltenVK frames. Measure the footprint on
+            # this primitive. Offsets are sixteenths of a pixel,
+            # so the difference across +/- 4 needs a factor of two.
+            def slope(x, y):
+                hi=f"EvaluateAttributeSnapped(in.color,int2({x},{y})).xy"
+                lo=f"EvaluateAttributeSnapped(in.color,int2({-x},{-y})).xy"
+                return f"(2.f*({hi}-{lo}))"
+            expr=f"albedo.SampleGrad({sampler},float3({uv},{args[2]}),{slope(4,0)},{slope(0,4)})"
         elif len(args)==3:
             expr=f"{m[1]}.Sample({sampler},float3({uv},{args[2]}))"
         else:

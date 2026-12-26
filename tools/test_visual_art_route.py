@@ -18,11 +18,18 @@ def parse(path):
     if p!=len(data)-4:raise ValueError("unaccounted KFR bytes")
     return data[:404],batches
 
-def run(args, env, log):
-    result=subprocess.run(args,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=120)
+def run(args, env, log, outputs, frames=3):
+    # Require new output from this process even in a reused directory.
+    for path in outputs:
+        path.unlink(missing_ok=True)
+    result=subprocess.run(args,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                          timeout=max(120, frames))
     log.write_bytes(result.stdout)
-    if result.returncode or b"Validation Error" in result.stdout or b"Assertion failure" in result.stdout:
+    if result.returncode or any(message in result.stdout for message in
+                                (b"Validation Error", b"Assertion failure", b"[mvk-error]")):
         raise RuntimeError(f"native capture failed, see {log}")
+    if any(not path.is_file() or path.stat().st_size == 0 for path in outputs):
+        raise RuntimeError(f"missing or empty native output, see {log}")
 
 def main():
     p=argparse.ArgumentParser()
@@ -39,8 +46,7 @@ def main():
         env={**base,"ASTRAL_STOCK_PARTS":str(manifest),"ASTRAL_EXPLORERS_RECORD_FRAME":str(kfr)}
         cmd=[str(binary),"--capture",str(png),"bay","--find",a.query]
         if hover:cmd+=["--hover-preview",*a.hover]
-        run(cmd,env,out/(name+".log"))
-        if not png.is_file() or not kfr.is_file():raise RuntimeError("missing capture outputs")
+        run(cmd,env,out/(name+".log"),[png,kfr])
         return parse(kfr)
     with tempfile.TemporaryDirectory(dir=out) as t:
         temp=Path(t)
@@ -76,7 +82,7 @@ def main():
         env.update(ASTRAL_EXPLORERS_VERIFY_REPLAY="3",ASTRAL_STOCK_PARTS=str(stock))
         for name in ("art","hover"):
             replay=out/(name+"-replay.png")
-            run([str(binary),"--replay-frame",str(out/(name+".kfr")),str(replay)],env,out/(name+"-replay.log"))
+            run([str(binary),"--replay-frame",str(out/(name+".kfr")),str(replay)],env,out/(name+"-replay.log"),[replay])
             if replay.read_bytes()!=(out/(name+".png")).read_bytes():raise ValueError("capture/replay mismatch")
     print("Neutral editor: absent/malformed complete KFR and PNG exact; stock geometry batches unchanged; art/hover PNG and thumbnail pixels changed; actual native replay exact")
 if __name__=="__main__":main()

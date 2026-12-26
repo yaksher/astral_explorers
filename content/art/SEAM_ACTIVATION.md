@@ -12,9 +12,27 @@ python3 -B tools/test_visual_seam_route.py target/debug/astral-explorers --out t
 On a Mac, repeat after building with `--features vulkan` and selecting the
 [MoltenVK driver](../../native/vulkan/README.md#test-on-macos-with-moltenvk).
 Use a separate output directory for each run. The script follows the
-native sample count. Set `ASTRAL_EXPLORERS_VULKAN_MSAA=1` to exercise
-single sampling. See [the integration results](../../tracker/04.md#dot-editor-and-renderer-integration)
-for the known single-sample repeat issue.
+native sample count. Use `--frames N` for 2–36,000 render repetitions
+per replay and per Vulkan capture. The default is five. Both native
+paths compare repeated readbacks exactly. Repeating two processes
+together helps expose the [intermittent MoltenVK difference](../../tracker/04.md#repeatable-hull-filtering-on-moltenvk).
+
+```sh
+bin=target/debug/astral-explorers
+for n in 1 4; do
+  ASTRAL_EXPLORERS_VULKAN_MSAA=$n python3 -B tools/test_visual_seam_route.py "$bin" \
+    --out "target/seam-$n" --frames 30 || exit 1
+done
+export ASTRAL_EXPLORERS_VULKAN_MSAA=1 ASTRAL_EXPLORERS_VERIFY_REPLAY=120
+for run in $(seq 1 10); do
+  "$bin" --replay-frame target/seam-1/chain-off.kfr target/rounded.png &
+  pid=$!
+  "$bin" --replay-frame target/seam-1/chain-on.kfr target/joined.png || exit 1
+  wait "$pid" || exit 1
+  cmp target/rounded.png target/seam-1/chain-off.png || exit 1
+  cmp target/joined.png target/seam-1/chain-on.png || exit 1
+done
+```
 
 The [current renderer](../../src/assembly_art.rs) checks neighboring fitted
 ends when both meshes fit the draw budget. Eligible artwork uses
@@ -27,7 +45,8 @@ barrel above and below a Falcon barrel, all set to 1.2 m diameter. With
 empty runs each bevel stays rounded. Enabling the authored runs must
 change the image and only the cosmetic positions and normals on all
 three slots. The remaining frame batches must match byte for byte.
-The check replays the joined frame and compares its PNG with the capture.
+The check replays both the rounded and joined frames and compares each
+PNG with its own capture. It rejects stale, missing or empty artifacts.
 
 An unequal cabin diameter, a gap and a single barrel each keep the
 entire original frame and image. Missing and malformed metadata must
