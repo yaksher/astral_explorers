@@ -189,6 +189,8 @@ The maximum single tick in this run was 3.246 ms. These are local CPU measuremen
 
 ### Off-centre compression and sliding
 
+For a loose T-22 sliding in either direction, run `cargo test --frozen --no-default-features --lib t04_sliding_cap -- --nocapture`. [Compare total angular momentum](../../tracker/21.md#sliding-contact-with-a-full-t-22-21-s4) against free flight at the same epoch. Capture requires four flat witnesses. A loaded cap may turn with the pressure disk until its axis, rim height or surrounding clearance fails the tracking checks.
+
 Run `cargo test --locked --lib t04_offset_contact_with_stabilization` for the full 24 m approach at 0.5 m/s between 64 and three parts with stabilization active. At first touch the centres are displaced 0.244 m sideways. Compare the next 50 ms at 60 Hz and 15,360 Hz. Both runs must open after a single impact, with matching impulse, loss and spin. An earlier handoff to the general solver gave 2,120 and 1,605 N·s respectively. With the moving pressure centre the two runs gave 2,535.96 and 2,535.92 N·s and lost 430.35 and 430.43 J. The smaller body retained 10.77 and 10.86 kg·m²/s about its centre.
 
 The force acts at the centroid of compression on the inscribed disk. A fully loaded disk has mean squared radius along one axis of R²/4. As the rim lifts, integrate only the remaining circular segment. Linearize about the current depth, carry the wheel torque through the free response and solve the normal and sliding loads together. The tangential force is a viscous approximation along the current slip with a Coulomb limit. Roll resistance and static locking are outside this approximation.
