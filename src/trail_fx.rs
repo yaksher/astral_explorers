@@ -2,10 +2,15 @@
 //! Each particle covers the distance flown during one sample interval.
 //! No particle connects two observations across a stage or focus change.
 use super::*;
+use crate::view_bytes::{Input, Output};
 use astral_explorers::render::MAX_TRAILS;
 use std::collections::VecDeque;
 
 const HZ: f64 = 8.;
+
+fn sample_tick(time: f64) -> f64 {
+    (time * HZ + 1e-6).floor()
+}
 
 fn smooth(lo: f64, hi: f64, x: f64) -> f64 {
     let t = ((x - lo) / (hi - lo)).clamp(0., 1.);
@@ -67,6 +72,60 @@ pub(in crate::spatial::effects) struct Trails {
 }
 
 impl Trails {
+    // The sample clock also controls the partial interval behind the nozzle.
+    // Retain it even when no older parcels are visible from the current camera.
+    pub(in crate::spatial::effects) fn save(&self, out: &mut Output) {
+        out.optional(self.last, |out, last| {
+            out.number(last);
+            out.count(self.parcels.len());
+            for p in &self.parcels {
+                out.number(p.time);
+                out.number(p.duration);
+                out.vector(p.center);
+                out.vector(p.half);
+                out.vector(p.wind);
+                out.number(p.radius);
+                out.number(p.opacity);
+                out.number(p.smoke);
+                out.number(p.lifetime);
+            }
+        });
+    }
+
+    pub(in crate::spatial::effects) fn load(input: &mut Input<'_>, now: f64) -> Option<Self> {
+        let Some(last) = input.optional(|i| i.number(0., now))? else {
+            return Some(Self::default());
+        };
+        let count = input.count(MAX_TRAILS)?;
+        let mut parcels = VecDeque::with_capacity(count);
+        let mut time = 0.;
+        for _ in 0..count {
+            // Ships and detached boosters may contribute at the same instant.
+            time = input.number(time, last)?;
+            let p = Parcel {
+                time,
+                duration: input.number(f64::MIN_POSITIVE, 0.5)?,
+                center: input.vector(1e12)?,
+                half: input.vector(1e12)?,
+                wind: input.vector(8.)?,
+                radius: input.number(1.2, 28.)?,
+                opacity: input.number(0., 1.)?,
+                smoke: input.number(0., 1.)?,
+                // Allow rounding when averaging several streams at maximum life.
+                lifetime: input.number(f64::MIN_POSITIVE, 44.500001)?,
+                seed: sample_tick(time) as u32,
+            };
+            if last - time >= p.lifetime {
+                return None;
+            }
+            parcels.push_back(p);
+        }
+        Some(Self {
+            last: Some(last),
+            parcels,
+        })
+    }
+
     pub(in crate::spatial::effects) fn observe(&mut self, focus: &Flight) {
         let now = focus.time;
         if focus.body != Body::Earth || self.last.is_some_and(|t| now < t) {
@@ -76,8 +135,10 @@ impl Trails {
         if focus.body != Body::Earth {
             return;
         }
-        let tick = |t: f64| (t * HZ + 1e-6).floor();
-        if self.last.is_some_and(|t| tick(now) == tick(t)) {
+        if self
+            .last
+            .is_some_and(|t| sample_tick(now) == sample_tick(t))
+        {
             return;
         }
         let Some(last) = self.last.replace(now) else {
@@ -259,7 +320,7 @@ fn deposit(vehicle: Source<'_>, dt: f64) -> Option<Parcel> {
         opacity,
         smoke: smoke_fraction,
         lifetime: life / optical_thrust,
-        seed: (time * HZ + 1e-6).floor() as u32,
+        seed: sample_tick(time) as u32,
     })
 }
 
@@ -302,6 +363,69 @@ mod tests {
         cam.eye = Vec3::Z * 800.;
         t.draw(&mut out, &cam, f, 1440., 900.);
         out
+    }
+
+    #[test]
+    fn restore_retains_the_incomplete_interval_and_the_next_sample() {
+        let mut f = ascent();
+        let mut original = Trails::default();
+        original.observe(&f);
+        for _ in 0..6 {
+            f.step(0.0625);
+            let mut bytes = Output::default();
+            original.save(&mut bytes);
+            let mut input = Input(&bytes.0);
+            let mut restored = Trails::load(&mut input, f.time).unwrap();
+            assert!(input.0.is_empty());
+            let before = view(&original, &f);
+            assert!(!before.is_empty());
+            assert_eq!(view(&restored, &f), before);
+            original.observe(&f);
+            restored.observe(&f);
+            assert_eq!(view(&restored, &f), view(&original, &f));
+        }
+    }
+
+    #[test]
+    fn saved_trails_bound_the_history_and_reject_invalid_samples() {
+        let mut f = ascent();
+        let mut trails = Trails::default();
+        trails.observe(&f);
+        for _ in 0..2 {
+            f.step(0.125);
+            trails.observe(&f);
+        }
+        let mut bytes = Output::default();
+        trails.save(&mut bytes);
+        let load = |data: &[u8]| Trails::load(&mut Input(data), f.time);
+        for n in 0..bytes.0.len() {
+            assert!(load(&bytes.0[..n]).is_none());
+        }
+        let mut invalid = bytes.0.clone();
+        invalid[9..13].copy_from_slice(&(MAX_TRAILS as u32 + 1).to_le_bytes());
+        assert!(load(&invalid).is_none());
+        const RECORD: usize = 15 * size_of::<f64>();
+        for (index, bad) in [
+            (1, f.time + 1.),        // future observation
+            (13, f.time + 1.),       // future deposit
+            (13 + RECORD, 0.),       // out of order
+            (13 + 8, 0.),            // empty interval
+            (13 + 16, f64::NAN),     // invalid position
+            (13 + RECORD - 8, 0.01), // expired at the last observation
+        ] {
+            let mut invalid = bytes.0.clone();
+            invalid[index..index + 8].copy_from_slice(&bad.to_le_bytes());
+            assert!(load(&invalid).is_none());
+        }
+        while trails.parcels.len() < MAX_TRAILS {
+            trails
+                .parcels
+                .push_back(deposit(Source::Ship(&f, true), 0.125).unwrap());
+        }
+        let mut full = Output::default();
+        trails.save(&mut full);
+        assert_eq!(full.0.len(), 13 + MAX_TRAILS * RECORD);
+        assert_eq!(load(&full.0).unwrap().parcels.len(), MAX_TRAILS);
     }
 
     #[test]

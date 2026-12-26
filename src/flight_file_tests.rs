@@ -79,6 +79,37 @@ fn click(frame: &Frame, label: &str) -> platform::Input {
 }
 
 #[test]
+fn manual_flight_restores_smoke_on_the_first_frame() {
+    use astral_explorers::{craft::Craft, recording::Start, render::Effect};
+    store("exhaust", |dir| {
+        let mut session = Session::new(Craft::default(), Start::Pad).unwrap();
+        session.command(Command::Stage);
+        let mut m = Mission::from_run(session.run().clone());
+        for _ in 0..247 {
+            session.tick();
+            m.publish_replay(session.run());
+        }
+        session.command(Command::Suspend(true));
+        m.run.clone_from(session.run());
+        m.menu = true;
+        let view = save::Display::capture(&m);
+        save::publish(dir, &session, &view).unwrap();
+        let mut loaded = Mission::capture_saved(dir).unwrap();
+        assert_eq!(view, save::Display::capture(&loaded));
+        let trails = |mission: &mut Mission| {
+            draw(mission, &test_input())
+                .effects
+                .into_iter()
+                .filter(|e| e.kind == Effect::TRAIL)
+                .collect::<Vec<_>>()
+        };
+        let expected = trails(&mut m);
+        assert!(expected.len() > 1);
+        assert_eq!(trails(&mut loaded), expected);
+    });
+}
+
+#[test]
 fn t09_flight_menu_restores_the_map_and_both_launch_designs_from_another_flight() {
     store("map", |dir| {
         let mut jet = Editor::default();

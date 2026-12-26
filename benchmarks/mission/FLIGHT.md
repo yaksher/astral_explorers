@@ -12,7 +12,7 @@ Loading restores the fleet and any walk or spacewalk in progress.
 or rendezvous, **Revert to Launch** puts the original design on the pad.
 **Revert to VAB** leaves the current bay design and the previously
 parked world intact.
-The manual slot lives in `Flight/v41/model331` under the game’s data
+The manual slot lives in `Flight/v42/model333` under the game’s data
 directory. On macOS this is `~/Library/Application Support/Astral Explorers`.
 On iOS the game uses the app container’s Application Support directory
 under `Astral Explorers`. Both flight and world slots use the current
@@ -21,7 +21,7 @@ disk and the game starts a fresh world when the new slot is empty.
 
 ## Solo world
 
-**Return to Space Center** saves the suspended fleet in `World/v26/model331`.
+**Return to Space Center** saves the suspended fleet in `World/v26/model333`.
 The game restores this world on startup. A new launch or pilot change
 runs on a copy. Returning to the center commits the copy, including changes
 to other ships. Confirming a deletion or cull in the tracking station
@@ -32,7 +32,7 @@ world and any active flight intact.
 
 **Reset World** writes an empty generation. The manual save, design files,
 ground exports and rover runs stay independent. Both World v26 and Flight
-v41 use new directories. Earlier saves remain in place and this build
+v42 use new directories. Earlier saves remain in place and this build
 does not load them.
 
 ## Fast startup and recovery
@@ -75,7 +75,7 @@ and pilot code recompiles from source. Host timing, search buffers and
 transient workspaces start fresh.
 
 A manual save also stores the [display](../../src/flight_save.rs). This
-includes the view, both cameras, sampled trail, focus, parent orbit
+includes the view, both cameras, map trail, exhaust history, focus, parent orbit
 display mode, maneuver nodes and selection, burn cue, translation key
 layout and instrument switches. Forecasts and instrument histories
 rebuild. Pointer drags, file requests and debug timers do not carry over.
@@ -90,7 +90,7 @@ preceding bytes ends the file.
 - [World v26 (KMW)](../../src/world.rs) contains `KMW\x1a` followed directly by
   a KSS snapshot. A reset contains only the four-byte tag. Deleting the
   last craft retains the simulation, including terrain, time and debris.
-- [Manual flight (KFS v41)](../../src/flight_save.rs) contains `KFS\x29` followed
+- [Manual flight (KFS v42)](../../src/flight_save.rs) contains `KFS\x2a` followed
   by two blobs in order, the KSS snapshot and the display. Each blob starts
   with its own little-endian u32 byte count.
 
@@ -113,12 +113,20 @@ changing the snapshot layout independently of the model.
 
 ### Manual display
 
-The display can occupy 256 KiB with up to 1,024 trail samples and 4,096
+The display can occupy 256 KiB with up to 1,024 map samples and 4,096
 maneuver nodes. Integers use fixed widths and floating point values are
 little-endian f64. Trail samples cannot extend past the saved mission time.
 The [map pose](../../src/chart_pose.rs) starts with one byte for parent orbits.
 Value 0 draws each parent orbit in its own frame. Value 1 uses the frame
 that rotates with the focused child's orbit. The loader rejects other values.
+
+The [exhaust history](../../src/trail_fx.rs) follows the map. A byte of 0
+means no sample clock. A byte of 1 precedes the last observation time and
+a u32 count of up to 384 parcels in deposition order. Each parcel uses 15
+f64 values for time, duration, center, half-length vector, wind, radius,
+opacity, smoke fraction and lifetime. The renderer derives the texture
+seed from the time and rebuilds the incomplete interval at the nozzle.
+The maximum history occupies 46,093 bytes. Only manual flights store it.
 
 The final display byte stores help, data, joint loads, air forces and fine pitch/yaw in bits 0 through 4 respectively. The upper three bits must be zero. Fine steering changes the input sent to the simulation. Recordings and LAN already carry those proportional inputs.
 

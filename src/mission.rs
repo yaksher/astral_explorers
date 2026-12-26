@@ -201,7 +201,7 @@ impl Mission {
             worker: None,
             network: None,
             files: files::Files::new(format!(
-                "Flight/v41/model{}",
+                "Flight/v42/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
             origin: None,

@@ -1,9 +1,9 @@
-//! KFS v41 stores the suspended session and the pilot's display together.
+//! KFS v42 stores the suspended session and the pilot's display together.
 //! KMS supplies the generation, checksum and atomic rotation.
 use super::{Mission, View, instruments::Instruments};
 use crate::{
     chart::Chart,
-    spatial::FlightCamera,
+    spatial::{Effects, FlightCamera},
     view_bytes::{Input, Output},
 };
 use astral_explorers::{
@@ -16,7 +16,7 @@ use std::{io, path::Path, sync::Arc};
 #[cfg(test)]
 #[path = "flight_save_tests.rs"]
 mod tests;
-const TAG: &[u8; 4] = b"KFS\x29";
+const TAG: &[u8; 4] = b"KFS\x2a";
 const VIEW_LIMIT: usize = 256 * 1024;
 const HEADER: usize = TAG.len() + 2 * size_of::<u32>();
 const LIMIT: usize = HEADER + MAX_SNAPSHOT_BYTES + VIEW_LIMIT;
@@ -25,6 +25,7 @@ pub(super) struct Display {
     pub view: View,
     pub camera: FlightCamera,
     pub chart: Chart,
+    pub effects: Effects,
     pub hud: Instruments,
     pub burn: Option<Vec3>,
     pub translation_keys: bool,
@@ -41,6 +42,7 @@ impl Display {
         out.optional(m.burn_vector, Output::vector);
         m.camera.save_pose(&mut out);
         m.chart.save_pose(&mut out);
+        m.effects.save_trails(&mut out);
         out.byte(m.hud.flags());
         out.0
     }
@@ -60,11 +62,13 @@ impl Display {
         let burn = data.optional(|v| v.vector(2e7))?;
         let camera = FlightCamera::load_pose(&mut data)?;
         let chart = Chart::load_pose(&mut data, time)?;
+        let effects = Effects::load_trails(&mut data, time)?;
         let hud = Instruments::from_flags(data.byte()?)?;
         data.0.is_empty().then_some(Self {
             view,
             camera,
             chart,
+            effects,
             hud,
             burn,
             translation_keys,

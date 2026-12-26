@@ -64,6 +64,7 @@ impl Mission {
         m.view = display.view;
         m.camera = display.camera;
         m.chart = display.chart;
+        m.effects = display.effects;
         m.hud = display.hud;
         m.burn_vector = display.burn;
         m.translation_keys = display.translation_keys;

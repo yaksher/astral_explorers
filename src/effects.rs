@@ -251,6 +251,17 @@ fn draw_glow(out: &mut Vec<Effect>, model: &Model, scene: &crate::platform::Scen
 }
 
 impl Effects {
+    pub fn save_trails(&self, out: &mut crate::view_bytes::Output) {
+        self.trails.save(out);
+    }
+
+    pub fn load_trails(input: &mut crate::view_bytes::Input<'_>, now: f64) -> Option<Self> {
+        Some(Self {
+            trails: exhaust_fx::Trails::load(input, now)?,
+            ..Self::default()
+        })
+    }
+
     pub fn observe(&mut self, f: &Flight) {
         self.trails.observe(f);
     }
