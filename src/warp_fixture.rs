@@ -233,29 +233,34 @@ fn controlled_crossing(n: usize, meeting: f64) -> (Flight, f64) {
     (pilot, meeting - (width / (2. * R)).asin() * R / speed)
 }
 
+fn check_controlled_crossing(original: &Flight, expected: f64, pair: [usize; 2]) {
+    for stride in [1, 20, 3840] {
+        let mut f = original.clone();
+        for end in (stride..=3840).step_by(stride) {
+            f.time_warp_to(end as f64 / 60., 1.);
+            assert!(!f.encounters.limited, "pair={pair:?} stride={stride}");
+            assert!(f.ships().all(|s| s.time == f.time));
+            if f.collision_count > 0 {
+                break;
+            }
+            assert_eq!(f.time, end as f64 / 60.);
+        }
+        assert_eq!(f.collision_count, 1, "pair={pair:?} stride={stride}");
+        let hit = f.last_collision.unwrap();
+        assert_eq!(hit.bodies, pair);
+        assert!(
+            (hit.time - expected).abs() < 5e-8,
+            "pair={pair:?} stride={stride}: {hit:?}, expected {expected:.12}"
+        );
+        assert_eq!(hit.time, f.time);
+    }
+}
+
 #[test]
 fn t02_controlled_fleet_schedules_and_path_change() {
-    for n in [1, 3, 8] {
+    for n in [1, 3, 8, 16, 64] {
         let (original, expected) = controlled_crossing(n, 32.);
-        for stride in [1, 20, 3840] {
-            let mut f = original.clone();
-            for end in (stride..=3840).step_by(stride) {
-                f.time_warp_to(end as f64 / 60., 1.);
-                assert!(!f.encounters.limited);
-                if f.collision_count > 0 {
-                    break;
-                }
-                assert_eq!(f.time, end as f64 / 60.);
-            }
-            assert_eq!(f.collision_count, 1);
-            let hit = f.last_collision.unwrap();
-            assert_eq!(hit.bodies, [0, n]);
-            assert!(
-                (hit.time - expected).abs() < 5e-8,
-                "n={n} stride={stride}: {hit:?}, expected {expected:.12}"
-            );
-            assert!(f.ships().all(|s| s.time == f.time));
-        }
+        check_controlled_crossing(&original, expected, [0, n]);
 
         // Cache a clear prefix for a later crossing. Change only the last
         // ship at the committed epoch to an earlier counter-orbit crossing.
@@ -265,6 +270,7 @@ fn t02_controlled_fleet_schedules_and_path_change() {
         assert_eq!(f.collision_count, 0);
         f.time_warp_to(12., 1.);
         assert_eq!(f.time, 12.);
+        assert_eq!(f.collision_count, 0);
         assert!(
             f.encounters.cache_hits > 0,
             "clearance was not reused for n={n}"
@@ -283,7 +289,9 @@ fn t02_controlled_fleet_schedules_and_path_change() {
         let hit = f
             .last_collision
             .expect("changed path was incorrectly cached clear");
+        assert_eq!(f.collision_count, 1);
         assert_eq!(hit.bodies, [0, n]);
+        assert_eq!(hit.time, f.time);
         assert!(
             (hit.time - expected).abs() < 5e-8,
             "{hit:?}, expected {expected:.12}"
@@ -294,45 +302,22 @@ fn t02_controlled_fleet_schedules_and_path_change() {
 
 #[test]
 fn t02_remote_fleet() {
-    let (mut original, expected) = controlled_crossing(2, 32.);
-    let mut forward = original.clone();
-    forward.companions.clear();
-    let reverse = original.companions.pop().unwrap();
-    let bystander = original.companions.pop().unwrap();
-    // Keep the controlling pilot in a separate circular shell. Only
-    // two independently controlled companions can meet.
-    let radius = R + 3500.;
-    original.pos = Vec3::Y * radius;
-    original.vel = Vec3::Z * (EARTH_MU / radius).sqrt();
-    original.displace(Vec3::ZERO);
-    for (guests, pair) in [
-        (
-            [forward.clone(), reverse.clone(), bystander.clone()],
-            [1, 2],
-        ),
-        ([bystander, reverse, forward], [2, 3]),
-    ] {
-        for stride in [1, 20, 3840] {
-            let mut f = original.clone();
-            f.companions = guests.to_vec();
-            for end in (stride..=3840).step_by(stride) {
-                f.time_warp_to(end as f64 / 60., 1.);
-                assert!(!f.encounters.limited, "pair={pair:?} stride={stride}");
-                if f.collision_count > 0 {
-                    break;
-                }
-                assert_eq!(f.time, end as f64 / 60.);
-            }
-            assert_eq!(f.collision_count, 1, "pair={pair:?} stride={stride}");
-            let hit = f.last_collision.unwrap();
-            assert_eq!(hit.bodies, pair);
-            assert!(
-                (hit.time - expected).abs() < 5e-8,
-                "pair={pair:?} stride={stride} expected {expected:.12}, {hit:?}"
-            );
-            assert_eq!(hit.time, f.time);
-            assert!(f.ships().all(|s| s.time == f.time));
-        }
+    // Keep the pilot in a separate shell. With 64 bystanders
+    // both crossing IDs can lie beyond the first word of a slot set.
+    for bystanders in [1, 64] {
+        let (mut original, expected) = controlled_crossing(bystanders + 1, 32.);
+        let mut guests = std::mem::take(&mut original.companions);
+        let reverse = guests.pop().unwrap();
+        guests.extend([reverse, original.clone()]);
+        original.companions = guests;
+        let radius = R + 1750. * (bystanders + 1) as f64;
+        original.pos = Vec3::Y * radius;
+        original.vel = Vec3::Z * (EARTH_MU / radius).sqrt();
+        original.displace(Vec3::ZERO);
+        let last = bystanders + 2;
+        check_controlled_crossing(&original, expected, [last - 1, last]);
+        original.companions.swap(0, last - 1);
+        check_controlled_crossing(&original, expected, [1, last - 1]);
     }
 }
 
