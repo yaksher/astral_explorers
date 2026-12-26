@@ -802,6 +802,102 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "compare 1.5 million moving wakes against every other column"]
+    fn t07_directional_wake_survey() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::TestTank, 0).unwrap();
+        let tank = craft.check().instances()[0];
+        // Fixed seed and order. Tilt the original fixtures independently
+        // so neither the receiving axis nor the wind has a preferred plane.
+        let mut seed = 92_853_379_u64;
+        let mut unit = || {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 11) as f64 / (1_u64 << 53) as f64
+        };
+        let (mut total, mut positive, mut wide) = (0, 0, 0);
+        for n in [12, 37, 64, 65, 130] {
+            for _ in 0..24 {
+                let mut parts = vec![tank; n];
+                for (i, p) in parts.iter_mut().enumerate() {
+                    p.column = i;
+                    p.x = (unit() * 15. - 7.5) as f32;
+                    p.z = (unit() * 15. - 7.5) as f32;
+                    p.depth = (unit() * 16.) as f32;
+                    p.pose.rotation = std::array::from_fn(|_| (unit() * 120. - 60.) as i16);
+                }
+                let mut frame = Airframe::fragment(&parts);
+                let original = frame.stacks[0].sites.clone();
+                for pass in 0..8 {
+                    // Cross the translation and tilt bounds separately,
+                    // then move just one in five blockers out of range.
+                    for (i, site) in original.iter().enumerate() {
+                        let mut axis =
+                            || Vec3::new(unit() - 0.5, unit() - 0.5, unit() - 0.5).normalized();
+                        let (a, b) = (axis(), axis());
+                        let (dx, angle) = match pass {
+                            0 | 7 => (0., 0.),
+                            1 => (0.01499, 0.001999),
+                            2 => (0.01501, 0.001999),
+                            3 => (0.01499, 0.002001),
+                            4 => (0.01499, 1.4 * unit()),
+                            5 => (0.59 * unit(), 0.5 * unit()),
+                            _ if i % 5 == 0 => (9. * unit(), 2. * unit()),
+                            _ => (0.01 * unit(), 0.001 * unit()),
+                        };
+                        frame.reposition(
+                            0,
+                            i,
+                            site.center + a * dx,
+                            site.axis.rotated(b, angle),
+                            site.right.rotated(b, angle),
+                        );
+                    }
+                    let stack = &frame.stacks[0];
+                    for (i, site) in stack.sites.iter().enumerate() {
+                        let slopes = [
+                            0.0001,
+                            0.03,
+                            0.11,
+                            0.4_f64.next_down().next_down(),
+                            0.4,
+                            0.4_f64.next_up().next_up(),
+                            0.69,
+                            1.,
+                            3.,
+                            30.,
+                            unit() * 0.42,
+                            unit() * 0.42,
+                            unit() * 0.42,
+                        ];
+                        for slope in slopes {
+                            let a = Vec3::new(unit() - 0.5, unit() - 0.5, unit() - 0.5);
+                            let v = site.axis.cross(a).normalized() * slope;
+                            for along in [1., -1.] {
+                                let read = |s: Shadow| (s.fraction, s.centroid);
+                                let all = stack.sides[i].other_columns.iter();
+                                let exact = integrate(&stack.sites, i, v, v.len(), along, all);
+                                let actual = shadow(stack, i, v, v.len(), along);
+                                total += 1;
+                                positive += usize::from(exact.is_some());
+                                wide += usize::from(n > 64);
+                                assert_eq!(
+                                    actual.map(read),
+                                    exact.map(read),
+                                    "n={n} pass={pass} i={i} slope={slope} along={along}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("{total} samples, {positive} nonzero, {wide} on frames over 64 parts");
+        assert!(positive > 500_000);
+    }
+
+    #[test]
     fn t07_wake_masks_match_all_columns_at_the_angle_limit() {
         use crate::airframe::vector;
         let craft = Craft::decode(include_str!("../benchmarks/air/panel-stress.craft")).unwrap();
