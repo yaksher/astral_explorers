@@ -1430,8 +1430,8 @@ impl Flight {
     /// has separate geometry and never appears as a ship.
     pub fn render_companions(&self) -> impl Iterator<Item = &Self> {
         let suit = self.suit().unwrap_or(self);
-        self.companions
-            .iter()
+        self.ships()
+            .skip(1)
             .filter(move |ship| !ship.pressure_loss() && !std::ptr::eq(*ship, suit))
     }
 

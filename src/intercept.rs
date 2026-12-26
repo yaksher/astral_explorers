@@ -423,7 +423,7 @@ impl Index {
             if warp.is_some()
                 || target - f.time > CONTROL_DT + 1e-9
                 || !f.debris.is_empty()
-                || !f.companions.iter().all(Flight::quiet_in_vacuum)
+                || !f.companions.iter().all(|s| s.quiet_in_vacuum())
             {
                 return false;
             }
@@ -482,8 +482,7 @@ impl Index {
         if start >= self.through && target - start <= CONTROL_DT + 1e-9 && f.recovering_pair() {
             return Screen::Local;
         }
-        if std::iter::once(f)
-            .chain(&f.companions)
+        if f.ships()
             .any(|s| s.autopilot || s.under_thrust() || s.status == Status::Pad)
         {
             return Screen::Local;
@@ -491,6 +490,23 @@ impl Index {
         let mut dt = HORIZON;
         self.keys.clear();
         for id in 0..f.body_count() {
+            if id > 0
+                && let Some(ship) = f.companions.get(id - 1)
+                && let Some(radius) = ship.inert_radius()
+                && let Some(coast) = ship.coast
+            {
+                let arc = ship.arc();
+                if arc.in_air() {
+                    return Screen::Local;
+                }
+                dt = dt.min(arc.horizon(radius, 0.));
+                self.keys.push(Key {
+                    body: ship.body,
+                    path: Path::Conic(coast),
+                    radius,
+                });
+                continue;
+            }
             let mut view = f.collider(id);
             if view.thrust > 0. && !view.rest && f.ship(id).is_some_and(Flight::jets_idle_in_vacuum)
             {

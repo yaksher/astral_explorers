@@ -1,11 +1,16 @@
 //! The root owns a flat fleet, a possible supported suit and one terrain
 //! journal. Keeping them outside the per-ship record prevents recursive
 //! decoding and preserves shared terrain without disturbing sleeping hulls.
-use super::{Flight, TargetSlot, Terrain, astronaut::Motion};
+use super::{Companion, Flight, TargetSlot, Terrain, astronaut::Motion};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
 
 pub(crate) fn serialize<S: Serializer>(f: &Flight, out: S) -> Result<S::Ok, S::Error> {
-    for ship in f.companions.iter().chain(f.crew.supported.as_deref()) {
+    for ship in f
+        .companions
+        .iter()
+        .map(|s| &**s)
+        .chain(f.crew.supported.as_deref())
+    {
         if !ship.companions.is_empty()
             || ship.crew.supported.is_some()
             || !ship.terrain.same_snapshot(&f.terrain)
@@ -21,7 +26,7 @@ pub(crate) fn serialize<S: Serializer>(f: &Flight, out: S) -> Result<S::Ok, S::E
 pub(crate) fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<Flight, D::Error> {
     let (mut f, mut companions, mut supported, terrain): (
         Flight,
-        Vec<Flight>,
+        Vec<Companion>,
         Option<Box<Flight>>,
         &[u8],
     ) = Deserialize::deserialize(input)?;
@@ -42,7 +47,7 @@ pub(crate) fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<Flight,
         return Err(de::Error::custom("invalid fleet state"));
     }
     for ship in std::iter::once(&mut f)
-        .chain(&mut companions)
+        .chain(companions.iter_mut().map(|s| &mut **s))
         .chain(supported.as_deref_mut())
     {
         if ship.stages.is_empty()

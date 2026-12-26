@@ -18,6 +18,7 @@ pub use crate::craft::routing::{PartSupply, PropellerOutput};
 pub use crate::thermal::PartHeat;
 use atmosphere::air_density;
 pub use atmosphere::{AeroProbe, AeroSample, AerodynamicLoad, AirData, EntryHeating};
+pub use rotation::GimbalReading;
 #[path = "closest.rs"]
 mod closest;
 pub use closest::{ClosestPass, PassError};
@@ -84,6 +85,7 @@ mod intercraft;
 use crate::thread_clock;
 pub use fleet::Site;
 pub use intercraft::Collision;
+use intercraft::Companion;
 #[cfg(test)]
 #[path = "orbit_fixture.rs"]
 mod orbit_fixture;
@@ -1035,7 +1037,7 @@ pub struct Flight {
     pub cut_energy: f64,
     // During a fleet step, additional piloted hulls precede all fragments.
     #[serde(skip)]
-    pub(crate) companions: Vec<Flight>,
+    pub(crate) companions: Vec<Companion>,
     debris: Vec<Debris>,
     // Released bodies keep their slot through later staging and cuts.
     target: Option<TargetSlot>,
@@ -1920,6 +1922,7 @@ impl Flight {
         steering: &[crate::airframe::Steering],
     ) {
         self.attitude.water = None;
+        self.attitude.forget_targets();
         let row = self.stages.len() - 1;
         self.airframe.restore_steering(
             row,
@@ -3518,6 +3521,8 @@ mod tests {
         f.debris[0].pos.z += 100.;
         f.step(CONTROL_DT);
         assert!(f.jammed(1) && !f.jammed(2));
+        assert!(f.display_group().instances[1].gimbal_degrees() > 0.);
+        assert!(f.gimbal_reading(1).is_none());
         assert_eq!(latch(&f), Actuator::Jammed);
         assert_eq!(f.stress.permanent, peak.permanent);
         assert_eq!(f.stress.elastic_energy, 0.);

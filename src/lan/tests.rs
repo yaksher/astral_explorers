@@ -108,6 +108,105 @@ fn t10_queued_clocks_survive_split_headers_wrapped_payloads_and_partial_replay()
 }
 
 #[test]
+fn t10_a_split_after_each_order_still_publishes_every_verified_clock() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut host = Writer::new(&craft, Site::Orbit).unwrap();
+    let mut replay = Replay {
+        game: Some(host.game.clone()),
+        cursor: host.cursor,
+        verifying_repair: true,
+        ..Default::default()
+    };
+    for n in 0..=64 {
+        // End each TCP read just before the next clock. No older view
+        // exists on the first poll after loading a checkpoint.
+        let clock = wire::Clock {
+            tick: host.game.tick(),
+            cursor: host.cursor,
+            receipt: (n, true),
+            digest: checkpoint::digest(&host.game),
+            ..Default::default()
+        };
+        assert!(replay.queue(&clock.encode()));
+        if n < 64 {
+            let order = edge(&host.game, 0, Command::Sas);
+            assert!(host.submit(0, order).unwrap());
+            assert!(replay.queue(&host.event));
+            host.game.advance();
+        }
+        replay.catch_up(|_| Duration::ZERO).unwrap();
+        assert!(replay.verified, "no verified picture at tick {n}");
+        assert!(!replay.verifying_repair);
+        assert_eq!(replay.receipt, clock.receipt);
+        assert_eq!(replay.cursor, clock.cursor);
+        let shown = replay.game.as_ref().unwrap();
+        assert_eq!(shown.tick(), n);
+        assert_eq!(shown.seats[0].sequence, n);
+        assert_eq!(checkpoint::digest(shown), clock.digest);
+        assert_eq!(replay.pending.is_empty(), n == 64);
+        assert_eq!(replay.catch_up(|_| Duration::ZERO).unwrap(), 0);
+        assert!(replay.verified);
+    }
+    assert!(
+        checkpoint::encode(replay.game.as_ref().unwrap()).unwrap()
+            == checkpoint::encode(&host.game).unwrap()
+    );
+}
+
+#[test]
+fn t10_replay_publishes_a_clock_even_when_each_budget_ends_after_an_order() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    for chunks in [1, 2] {
+        let mut host = Writer::new(&craft, Site::Orbit).unwrap();
+        let mut replay = Replay {
+            game: Some(host.game.clone()),
+            cursor: host.cursor,
+            ..Default::default()
+        };
+        let clock = |host: &Writer| wire::Clock {
+            tick: host.game.tick(),
+            cursor: host.cursor,
+            digest: checkpoint::digest(&host.game),
+            ..Default::default()
+        };
+        assert!(replay.queue(&clock(&host).encode()));
+        let mut seals = Vec::new();
+        for _ in 0..4 {
+            // One clock followed by enough controls to consume exactly
+            // one or two frame allowances, with another clock waiting.
+            for _ in 1..chunks * JOURNAL_FRAMES_PER_POLL {
+                let order = edge(&host.game, 0, Command::Sas);
+                assert!(host.submit(0, order).unwrap());
+                assert!(replay.queue(&host.event));
+            }
+            host.game.advance();
+            let seal = clock(&host);
+            assert!(replay.queue(&seal.encode()));
+            seals.push(seal);
+        }
+        for _ in 0..chunks {
+            assert_eq!(replay.catch_up(|_| Duration::ZERO).unwrap(), 0);
+            assert!(!replay.verified);
+        }
+        for seal in seals {
+            for _ in 0..chunks {
+                replay.catch_up(|_| Duration::ZERO).unwrap();
+                if replay.verified {
+                    break;
+                }
+            }
+            assert!(replay.verified, "hidden clock at tick {}", seal.tick);
+            assert_eq!(replay.cursor, seal.cursor);
+            assert_eq!(
+                checkpoint::digest(replay.game.as_ref().unwrap()),
+                seal.digest
+            );
+        }
+        assert!(replay.pending.is_empty());
+    }
+}
+
+#[test]
 fn t10_slow_replay_closes_a_gap_while_the_host_keeps_advancing() {
     // A 24-tick stall, followed by one new clock per poll. Charge
     // exactly 3 ms per real solver step regardless of machine load.
@@ -179,9 +278,11 @@ fn t10_replay_storage_counts_whole_frames_and_releases_an_abandoned_suffix() {
         assert!(replay.queue(&frame));
     }
     assert!(!replay.queue(&frame));
+    assert_eq!(replay.queued_clocks, count);
     assert_eq!(replay.pending.len(), count * size);
     assert!(replay.pending.capacity() <= MAX_HISTORY);
     replay.abandon_suffix();
+    assert_eq!(replay.queued_clocks, 0);
     assert_eq!(replay.pending.capacity(), 0);
     assert!(replay.queue(&frame));
 }

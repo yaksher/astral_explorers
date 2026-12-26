@@ -877,6 +877,7 @@ impl Flight {
         for ship in self
             .companions
             .iter_mut()
+            .map(|s| &mut **s)
             .chain(self.crew.supported.as_deref_mut())
         {
             ship.set_terrain(self.terrain.clone());
@@ -1049,7 +1050,7 @@ impl Flight {
         let hull = &mut self.ground.hulls[row];
         // Structural flex and joint motion carry the gimbal bearing with
         // the motor. Only motion relative to the bearing costs servo travel.
-        for (slot, axis) in &mut self.attitude.gimbals {
+        for (slot, axis) in self.attitude.nozzle_bearings() {
             *axis = hull.pose(*slot).inverse_direction(*axis);
         }
         hull.update_geometry(
@@ -1058,7 +1059,7 @@ impl Flight {
             &mut self.airframe,
             row,
         );
-        for (slot, axis) in &mut self.attitude.gimbals {
+        for (slot, axis) in self.attitude.nozzle_bearings() {
             *axis = hull.pose(*slot).direction(*axis).normalized();
         }
     }

@@ -10,6 +10,7 @@ from urllib.parse import quote, urljoin
 import xml.etree.ElementTree as ET
 
 import damit
+import spacecraft
 import surveys
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,7 +18,6 @@ CACHE = ROOT / "target/terrain-archives"
 PDS = "https://sbn.psi.edu/pds/"
 USGS = "https://asc-astropedia.s3.us-west-2.amazonaws.com/"
 CASSINI = "https://sbnarchive.psi.edu/pds4/cassini/"
-DAWN = "https://sbnarchive.psi.edu/pds3/dawn/fc/"
 NH = "https://pds-smallbodies.astro.umd.edu/holdings/nh-p_psa-lorri_mvic-5-geophys-v1.0/data/dtm/"
 SBMT = "https://sbmt.jhuapl.edu/shared-files/files/"
 CERES_V2 = "https://sbnarchive.psi.edu/pds4/dawn/dwarf_planet-ceres.dawn.shape-models-maps_v2.0/data/global/"
@@ -36,7 +36,7 @@ def primary_rows():
         ("1 Ceres", "dwarf planet", "DWNCHSPG_2", "FC2_CERES_HAMO_DTM_SPG_DS.CAT",
          "CE_HAMO_G_00N_180E_EQU_DTM.IMG"),
     ):
-        base = DAWN + folder + "/"
+        base = spacecraft.DAWN + folder + "/"
         yield (body, kind, "elevation", "Dawn FC2 HAMO SPG " + body.split(" ", 1)[1],
                base + "CATALOG/" + catalog, "IMG", base + "DATA/" + filename)
     for body in ("Pluto", "Charon"):
@@ -72,6 +72,9 @@ def primary_rows():
 
 def alternate_rows():
     """Supplementary numerical releases, separate from the atlas inputs."""
+    for moon, article, file_id in (("Nix", "12779948", "24176543"), ("Hydra", "12779975", "24176603")):
+        yield (moon, "satellite", "shape", "Porter New Horizons " + moon,
+               f"https://doi.org/10.6084/m9.figshare.{article}.v1", "STL.GZ", FIGSHARE + file_id)
     titan = "https://ecommons.cornell.edu/entities/publication/88de3ac0-b77b-46fa-bb30-ba02f17cf12c"
     for layer, stream in (
         ("topo_4PPD", "9da08126-0616-4415-9271-233ef4f9e447"),
@@ -216,8 +219,12 @@ def collect(read, include_damit):
     # heading. Retain its first (global) description. NAIF also repeats Bennu.
     rows = {}
     for row in pds_rows(sbn("app.Data.js"), sbn("app.Datasets.js")):
-        rows.setdefault(row[-1], row)
+        rows.setdefault(row[-1].replace(spacecraft.ROSETTA_ALIAS, spacecraft.ROSETTA), row)
+    for row in spacecraft.rosetta(read):
+        rows[row[-1]] = row  # Prefer the specific PDS label over the browser link.
     for row in primary_rows():
+        rows.setdefault(row[-1], row)
+    for row in spacecraft.dawn(read):
         rows.setdefault(row[-1], row)
     for mission in ("dart", "lucy", "orex"):
         url = f"https://naif.jpl.nasa.gov/pub/naif/pds/pds4/{mission}/{mission}_spice/spice_kernels/dsk/"
@@ -227,6 +234,7 @@ def collect(read, include_damit):
         for row in kernels:
             rows.setdefault(row[-1], row)
     yield from rows.values()
+    yield from spacecraft.phobos(read)
     yield from cassini_rows(read)
     yield from surveys.planetary(read)
     yield from surveys.landing_strips()

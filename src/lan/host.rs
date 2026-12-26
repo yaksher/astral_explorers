@@ -21,6 +21,9 @@ struct Peer {
     bulk: TcpStream,
     pilot: usize,
     cursor: usize,
+    // Bytes still to queue before the saved clock. A relative distance
+    // survives compaction of the prefix shared with the other peers.
+    journal_boundary: Option<(usize, wire::Clock)>,
     endpoint: Option<SocketAddr>,
     rtt: timing::Rtt,
     checkpoints: u64,
@@ -82,6 +85,7 @@ impl Peer {
             self.upload = Some(snapshot.upload(&mut self.link, &hashes, now)?);
             self.checkpoints += 1;
             self.cursor = history_len;
+            self.journal_boundary = None;
             // A new peer missed the broadcasts for controls which are
             // still pending at this checkpoint. Send just the previews
             // that fit in the initial control chunk. All eventual decisions
@@ -111,13 +115,29 @@ impl Peer {
         {
             self.upload = None;
         }
-        let pulse = wire::Clock {
-            receipt: writer.receipts[self.pilot],
-            rtt: self.rtt.ticks(),
-            probe: self.rtt.probe(now),
-            ..clock
+        // Freeze one boundary when a publication spans chunks. Otherwise
+        // a steady stream of new orders can keep the tail forever just
+        // out of reach, leaving a live guest with no verifiable clock.
+        let (end, pulse) = if let Some((left, saved)) = self.journal_boundary {
+            (self.cursor + left, saved)
+        } else {
+            (
+                writer.history.len(),
+                wire::Clock {
+                    receipt: writer.receipts[self.pilot],
+                    rtt: self.rtt.ticks(),
+                    probe: self.rtt.probe(now),
+                    ..clock
+                },
+            )
         };
-        self.link.journal(&writer.history, &mut self.cursor, pulse)
+        let start = self.cursor;
+        self.link
+            .journal(&writer.history[..end], &mut self.cursor, pulse)?;
+        if self.cursor != start {
+            self.journal_boundary = (self.cursor < end).then_some((end - self.cursor, pulse));
+        }
+        Ok(())
     }
 }
 
@@ -534,6 +554,7 @@ impl Host {
             bulk: joined.bulk,
             pilot: id,
             cursor: self.writer.history.len(),
+            journal_boundary: None,
             endpoint: joined.endpoint,
             rtt: timing::Rtt::default(),
             checkpoints: 0,
@@ -714,6 +735,79 @@ fn t10_a_committed_cull_supersedes_an_anticipated_impact_on_both_cockpits() {
         }
         assert_eq!(prediction.displayed(base).seats[1].sequence, 1);
     }
+}
+
+#[test]
+#[ignore = "opens loopback TCP sockets"]
+fn t10_a_busy_journal_still_delivers_intermediate_clocks_and_accepts_a_new_checkpoint() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut host = Host::bind("127.0.0.1:0".parse().unwrap(), &craft, Site::Orbit).unwrap();
+    let mut guest = Guest::connect(
+        host.address().unwrap(),
+        Ticket([1; 16]),
+        &craft,
+        Site::Orbit,
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while guest.current().is_none() {
+        assert!(Instant::now() < deadline);
+        host.service(Instant::now()).unwrap();
+        host.publish(Instant::now());
+        guest.poll(Instant::now()).unwrap();
+    }
+
+    // Eight valid program orders fit in a control chunk. Keep two
+    // chunks in flight, replenishing the journal as each prefix drains.
+    let text = format!("throttle = 0.25{}", " ".repeat(8000));
+    let code = crate::control::program::Program::compile(&text).unwrap();
+    let command = Command::Program {
+        revision: host.session().brief(0).unwrap().seen.topology,
+        code: code.into(),
+    };
+    let mut images = vec![checkpoint::encode(host.session()).unwrap()];
+    for tick in 1..=9 {
+        for _ in 0..if tick == 1 { 16 } else { 8 } {
+            let order = Order {
+                seen: host.session().brief(0).unwrap().seen,
+                sequence: host.session().seats[0].sequence + 1,
+                input: Input::Flight(command.clone()),
+            };
+            assert!(host.writer.submit(0, order).unwrap());
+        }
+        host.step().unwrap();
+        images.push(checkpoint::encode(host.session()).unwrap());
+        let before = host.writer.history.len();
+        while host.writer.history.len() == before {
+            assert!(Instant::now() < deadline);
+            host.publish(Instant::now());
+            guest.poll(Instant::now()).unwrap();
+        }
+        assert!(!host.writer.history.is_empty());
+        if tick % 2 == 0 {
+            while guest.current().is_none_or(|(s, _)| s.tick() < tick - 1) {
+                assert!(Instant::now() < deadline, "no clock at tick {}", tick - 1);
+                host.peers[0].link.flush().unwrap();
+                guest.poll(Instant::now()).unwrap();
+            }
+            let image = guest.current().unwrap().0;
+            assert_eq!(image.tick(), tick - 1);
+            assert!(checkpoint::encode(image).unwrap() == images[tick as usize - 1]);
+        }
+    }
+    assert_eq!(host.peers[0].checkpoints, 1);
+
+    // A marker skips the remainder of the old journal, including
+    // the clock whose first chunk is already queued.
+    host.peers[0].repair = Some(Vec::new());
+    while guest.current().is_none_or(|(s, _)| s.tick() != 9) {
+        assert!(Instant::now() < deadline);
+        host.service(Instant::now()).unwrap();
+        host.publish(Instant::now());
+        guest.poll(Instant::now()).unwrap();
+    }
+    assert_eq!(host.peers[0].checkpoints, 2);
+    assert!(checkpoint::encode(guest.current().unwrap().0).unwrap() == images[9]);
 }
 
 #[test]
