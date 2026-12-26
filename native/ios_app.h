@@ -1,8 +1,9 @@
-// Single-window UIKit scene. The synchronous Rust kl_run borrow lives for the
+// Single-window UIKit scene. The synchronous Rust kl_run_with_assets borrow lives for the
 // entire UIApplicationMain invocation, including disconnect/reconnect.
 static void *mobileContext;
 static Callback mobileCallback;
 static NSString *mobileShader;
+static const RenderAssets *mobileAssets;
 
 @interface AstralViewController : UIViewController
 @property(nonatomic,strong) GameView *game;
@@ -97,7 +98,8 @@ static NSString *mobileShader;
     NSUInteger samples=[device supportsTextureSampleCount:4]?4:1;
 #endif
     Renderer *renderer=[Renderer new];
-    if(![renderer setup:device shader:mobileShader cb:mobileCallback host:mobileContext samples:samples]){
+    if(![renderer setup:device shader:mobileShader cb:mobileCallback host:mobileContext samples:samples]
+       || ![renderer loadTerrain:mobileAssets]){
         [controller showFailure:@"Could not initialize the Metal renderer. See the device log."];
         return;
     }
@@ -144,21 +146,22 @@ static NSString *mobileShader;
 @implementation AstralAppDelegate
 @end
 
-bool kl_run(void *ctx,Callback callback,const char *title,Surface *surface,uint32_t mode,const char *shader){
+bool kl_run_with_assets(void *ctx,Callback callback,const char *title,Surface *surface,uint32_t mode,const RenderAssets *assets){
     @autoreleasepool {
         // A mobile app is scene-driven; desktop CLI capture/profiling is not
         // exposed through this host. No background execution mode is enabled.
         if(![NSThread isMainThread] || mode!=WindowOutput)return false;
         (void)title;(void)surface;
         mobileContext=ctx;mobileCallback=callback;
-        mobileShader=[NSString stringWithUTF8String:shader];
+        mobileAssets=assets;
+        mobileShader=[NSString stringWithUTF8String:assets->shader];
         if(!mobileShader)return false;
         char executable[]="astral-explorers";
         char *argv[]={executable,NULL};
         int status=UIApplicationMain(1,argv,nil,NSStringFromClass(AstralAppDelegate.class));
         // Normally UIKit never returns. If it does, no scene may retain
         // callbacks borrowing the Rust host after this return.
-        mobileContext=NULL;mobileCallback=NULL;mobileShader=nil;
+        mobileContext=NULL;mobileCallback=NULL;mobileShader=nil;mobileAssets=NULL;
         return status==0;
     }
 }

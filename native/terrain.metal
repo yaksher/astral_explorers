@@ -314,6 +314,17 @@ inline float3 orbitalDetail(float3 soil,float3 up,float footprint,int body,
     return max(0.f,soil*(1.f+.72f*field)+.052f*speck.y);
 }
 
+// The spherical mip chain has already averaged longitudes near each
+// pole. Use the physical pixel footprint, before the longitude wraps.
+inline float4 terrainColor(texture2d<float> albedo,float3 up,float footprint){
+    constexpr sampler globe(s_address::repeat,t_address::clamp_to_edge,
+                            filter::linear,mip_filter::linear);
+    float east=dot(up.xy,up.xy)>1.e-14f?atan2(up.x,up.y):0.f;
+    float2 uv=.5f+float2(.5f*east,asin(clamp(up.z,-1.f,1.f)))/M_PI_F;
+    float lod=log2(max(.000001f,footprint)*float(albedo.get_width())/(2.f*M_PI_F));
+    return albedo.sample(globe,uv,level(lod));
+}
+
 // Positions and normals arrive in camera space, +Z forward.
 struct GroundVertex {
     packed_float3 view, normal;
@@ -362,7 +373,8 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
                                  texture2d<float> sky [[texture(0)]],texture2d<float> surface [[texture(1)]],
                                  texture3d<float> noise [[texture(2)]],texture3d<float> ground [[texture(3)]],
                                  texture2d<float> skyCloud [[texture(4)]],
-                                 texture2d<float> casters [[texture(6)]]){
+                                 texture2d<float> casters [[texture(6)]],
+                                 texture2d<float> albedo [[texture(5)]]){
     int body=in.key&127;
     bool home=body==WorldEarth;
     bool ocean=home||body==WorldTitan;
@@ -380,9 +392,32 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     float biome=in.land.y;
     float scar=in.land.w;
     float ice=body==WorldTitan?in.land.z:smoothstep(.865f,.957f,biome);
+    float2 spin=home?float2(s[52],s[53]):float2(s[54],s[55]);
+    float3 offset=bodyAxes(flightBasis(s)*delta,spin);
+    float3 fixed=readAxis(s,84)+offset;
+    float aa=max(.0001f,max(length(dfdx(delta)),length(dfdy(delta))));
+    float2 width=max(.0001f,fwidth(offset.xz));
+    // The host binds the material of the largest mapped globe or the
+    // local flight world. Other bodies keep their vertex palettes.
+    bool resolved=primary || (map && int(s[46])==in.key);
+    bool mapped=resolved && albedo.get_width()>1 && (!home || aa>250.f);
+    float3 up=float3(0,1,0);
+    float footprint=aa/max(1.f,map?s[49]:s[9]);
+    if(resolved && (body>WorldMoon || mapped)){
+        float3 local=map ? delta-readAxis(s,43)
+                         : flightBasis(s)*(delta+readAxis(s,20)+float3(0,s[8]+s[9],0));
+        if(s[87]<0.f&&body==int(-s[87])){
+            float3 pole=ringPole(s);
+            local=float3(local.x,local.y*pole.z-local.z*pole.y,dot(local,pole));
+        }
+        up=bodyAxes(normalize(local),map?float2(s[47],s[48]):spin);
+    }
+    float4 paint=float4(0.f);
+    if(mapped)paint=terrainColor(albedo,up,footprint);
     float3 soil;
     if(body==WorldMoon){
-        soil=float3(.464f,.472f,.498f)*(.45f+value);
+        float tone=mapped?.20f+1.48f*paint.r+.20f*(value-.45f):.45f+value;
+        soil=float3(.464f,.472f,.498f)*tone;
     }else if(body==WorldSun){
         // Emissive granules, cooler sunspots and a darkened orange limb.
         float center=sqrt(saturate(-dot(ray,normal)));
@@ -390,6 +425,25 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         soil*=1.f-.49f*in.land.z;
     }else if(!ocean){
         soil=minerals(body,value,in.land.z);
+        if(mapped){
+            float tone=paint.r;
+            if(body==WorldMars){
+                // Let TES brightness pick out irregular ice within the
+                // polar belts. Bright equatorial dust stays ochre.
+                float cap=smoothstep(.90f,.98f,abs(up.z))*smoothstep(.62f,.95f,tone);
+                soil=minerals(body,mix(value,tone,.85f),cap);
+            }else if(body==WorldMercury){
+                soil=minerals(body,mix(value,tone,.74f),.18f*in.land.z);
+            }else if(body==WorldEnceladus){
+                soil=mix(soil,float3(.80f,.91f,.98f)*(.34f+.93f*tone),.82f);
+            }else if(body==WorldCeres){
+                soil=mix(soil,float3(.93f,.90f,.87f)*saturate(1.55f*tone-.09f),.82f);
+            }else if(body==WorldCallisto){ // Vesta uses this palette
+                soil=mix(soil,float3(.94f,.87f,.80f)*(.12f+.75f*tone),.82f);
+            }else if(body==WorldGanymede){ // Iapetus
+                soil=mix(soil,float3(.92f,.88f,.83f)*smoothstep(.16f,.78f,tone),.86f);
+            }
+        }
     }else if(!home){
         float3 deep=float3(.08,.062,.04);
         float3 shallow=float3(.22,.19,.14);
@@ -417,6 +471,13 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         land=mix(land,float3(.73f,.66f,.47f),beach*saturate(34.f/coast));
         soil=mix(sea,land,saturate(.5f+value/coast));
         soil=mix(soil,float3(.82f,.905f,.97f),max(ice,smoothstep(1330.f,1650.f,value)));
+        if(mapped){
+            // RGB is premultiplied by GEBCO land coverage. Keep local
+            // climate, water, edits and the equatorial launch island.
+            float weight=smoothstep(250.f,1800.f,aa)*smoothstep(.0055f,.0126f,length(up-float3(0,1,0)));
+            float3 observed=min(float3(paint.a),paint.rgb*float3(1.10f,1.20f,1.03f)+paint.a*float3(.035f,.05f,.017f));
+            soil=mix(soil,observed+sea*(1.f-paint.a),.94f*weight);
+        }
     }
     // The chart and distant patches use the same bare substrate even
     // where the high-frequency rock texture is no longer resolved.
@@ -425,21 +486,14 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         float3 bed=mix(subsoil*(1.12f-.65f*scar),float3(.06f,.08f,.10f),smoothstep(.55f,.76f,scar));
         soil=mix(soil,bed,smoothstep(.01f,.16f,scar));
     }
-    float2 spin=home?float2(s[52],s[53]):float2(s[54],s[55]);
-    float3 offset=bodyAxes(flightBasis(s)*delta,spin);
-    float3 fixed=readAxis(s,84)+offset;
-    // Use the pixel footprint before wrapping, clipping or branching.
-    float aa=max(.0001f,max(length(dfdx(delta)),length(dfdy(delta))));
-    float2 width=max(.0001f,fwidth(offset.xz));
-    if(body>WorldMoon && (primary || (map && int(s[46])==in.key))){
-        float3 local=map ? delta-readAxis(s,43)
-                         : flightBasis(s)*(delta+readAxis(s,20)+float3(0,s[8]+s[9],0));
-        if(s[87]<0.f&&body==int(-s[87])){
-            float3 pole=ringPole(s);
-            local=float3(local.x,local.y*pole.z-local.z*pole.y,dot(local,pole));
+    if(body>WorldMoon && resolved){
+        // Once a pixel spans a full texel, rely on the observed field.
+        // Keep the old field intact on bodies without a surface image.
+        float cells=footprint*float(albedo.get_width())/(2.f*M_PI_F);
+        if(!mapped || cells<1.f){
+            float3 grain=orbitalDetail(soil,up,footprint,body,value,ground);
+            soil=mapped?mix(soil,grain,.32f*(1.f-smoothstep(.25f,1.f,cells))):grain;
         }
-        float3 up=bodyAxes(normalize(local),map?float2(s[47],s[48]):spin);
-        soil=orbitalDetail(soil,up,aa/(map?s[49]:s[9]),body,value,ground);
     }
     // Only the shared flight world has a launch site. On the test track
     // slots 71..73 locate the course mesh and its own shadow receivers.
