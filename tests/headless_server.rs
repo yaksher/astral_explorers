@@ -110,6 +110,54 @@ fn t10_empty_server_keeps_the_world_and_can_admit_a_new_pilot_without_p1() {
 
 #[test]
 #[ignore = "starts a headless server and opens loopback sockets"]
+fn t10_headless_clock_pauses_without_pilots_and_resumes_on_rejoin() {
+    let (_server, addr) = start();
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let ticket = Ticket::new().unwrap();
+    let join = || Guest::connect(addr, ticket, &craft, Site::Orbit).unwrap();
+    let mut first = [join()];
+    wait_for(&mut first, |_, b| b.active == 1 && b.piloting == 1);
+    let (session, _) = first[0].current().unwrap();
+    let initial = (session.tick(), session.world().time);
+    wait_for(&mut first, |s, b| {
+        b.rate == 1. && s.tick() >= initial.0 + 4 && s.world().time > initial.1
+    });
+    let (session, id) = first[0].current().unwrap();
+    let original = session.brief(id).unwrap();
+    let before_idle = (session.tick(), session.world().time);
+    drop(first);
+
+    thread::sleep(Duration::from_secs(4));
+
+    let mut resumed = [join()];
+    wait_for(&mut resumed, |_, b| b.active == 1 && b.piloting == 1);
+    let (session, id) = resumed[0].current().unwrap();
+    let rejoined = session.brief(id).unwrap();
+    assert_eq!(id, 0);
+    assert_eq!(rejoined.ship, original.ship);
+    assert_eq!(rejoined.seen.lease, original.seen.lease + 1);
+    assert_eq!(session.ships().count(), 1);
+    let resumed_clock = (session.tick(), session.world().time);
+    // Allow live ticks around disconnect detection and the reconnect checkpoint.
+    assert!(
+        (before_idle.0..before_idle.0 + 120).contains(&resumed_clock.0),
+        "tick advanced from {} to {} across the idle interval",
+        before_idle.0,
+        resumed_clock.0
+    );
+    assert!(
+        (before_idle.1..before_idle.1 + 2.).contains(&resumed_clock.1),
+        "simulation time advanced from {} to {} across the idle interval",
+        before_idle.1,
+        resumed_clock.1
+    );
+    wait_for(&mut resumed, |s, b| {
+        b.rate == 1. && s.tick() >= resumed_clock.0 + 4 && s.world().time > resumed_clock.1
+    });
+}
+
+#[test]
+#[ignore = "starts a headless server and opens loopback sockets"]
 fn t10_headless_server_leaves_all_stations_to_remote_pilots() {
     let (_server, addr) = start();
     let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();

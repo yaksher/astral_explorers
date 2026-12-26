@@ -3,6 +3,13 @@ use super::*;
 
 const MAX_BACKLOG: u64 = 60;
 
+#[derive(Clone, Copy)]
+struct ReplaySample {
+    at: Instant,
+    tick: u64,
+    behind: u64,
+}
+
 #[cfg(test)]
 #[derive(Default)]
 struct GuestCounts {
@@ -18,7 +25,7 @@ pub struct Guest {
     replay: Replay,
     pilot: Option<usize>,
     sync: timing::Sync,
-    lag: Option<(Instant, u64)>,
+    lag: Option<ReplaySample>,
     rejected: u64,
     scratch: wire::ReceiveBuffer,
     checkpoints: u64,
@@ -284,14 +291,22 @@ impl Guest {
         if let Some(base) = &self.replay.game {
             let behind = self.replay.prediction.latest().saturating_sub(base.tick());
             if behind > MAX_BACKLOG {
-                // A slow transfer can itself take more than a second.
-                // Keep the snapshot while the buffered suffix is shrinking.
-                let (since, previous) = self.lag.get_or_insert((now, behind));
-                if now.saturating_duration_since(*since) >= Duration::from_secs(1) {
-                    if behind >= *previous {
+                let sample = ReplaySample {
+                    at: now,
+                    tick: base.tick(),
+                    behind,
+                };
+                let previous = self.lag.get_or_insert(sample);
+                let elapsed = now.saturating_duration_since(previous.at);
+                if elapsed >= Duration::from_secs(1) {
+                    // A burst after a stall can span several reads. Its first
+                    // clock understates the backlog. Keep replaying if the gap
+                    // is closing or we are overtaking the 60 Hz host.
+                    let advanced = sample.tick.saturating_sub(previous.tick);
+                    if behind >= previous.behind && advanced as f64 <= 60. * elapsed.as_secs_f64() {
                         return self.repair(false);
                     }
-                    self.lag = Some((now, behind));
+                    *previous = sample;
                 }
             } else {
                 self.lag = None;
