@@ -3528,6 +3528,64 @@ mod tests {
     }
 
     #[test]
+    fn t04_cut_after_a_light_pulse_keeps_both_momenta() {
+        use crate::craft::Part;
+        // Push on both sides of the cut and at either end of the jet
+        // banks. The parent has already received the bulk impulse.
+        for banks in [4, 16, 61] {
+            let mut craft = Craft::decode("KSP7 0 BaDaEaFaHa").unwrap();
+            for j in 0..banks {
+                craft
+                    .attach(
+                        Part::GR1,
+                        0,
+                        11 * (j % 4) as u16,
+                        (j / 4) as i16 * 10 - 75,
+                        8,
+                    )
+                    .unwrap();
+            }
+            for hz in [60, 120] {
+                for slot in [0, 4, 5, craft.count() - 1] {
+                    let mut f = Flight::try_new(&craft).unwrap();
+                    f.launch();
+                    f.ground.release();
+                    f.pos = Vec3::Y * (EARTH_RADIUS + 90_000.);
+                    f.vel = Vec3::X * 1900.;
+                    f.set_throttle(0.);
+                    let j = Vec3::new(0.8, 0.48, -0.36) * (0.1 * f.mass());
+                    f.ground.pending[slot].force = j;
+                    f.ground.pending[slot].torque = Vec3::new(0.21, -0.1, 0.03).cross(j);
+                    f.ground.pending[slot].joules = 0.25 * j.len();
+                    f.ground.transmitting = true;
+                    f.step(1. / hz as f64);
+                    assert_eq!(f.stress.damage, 0.);
+                    assert!(f.stress.vibration_energy > 0.);
+                    let (origin, v, spin) = (f.pos, f.vel, f.angular_momentum());
+                    let mass = f.mass();
+                    assert!(f.stage());
+                    assert_eq!(f.debris.len(), 1);
+                    let d = &f.debris[0];
+                    let a = (f.vel - v) * f.mass();
+                    let b = (d.vel - v) * d.mass();
+                    let total = (f.pos - origin).cross(a)
+                        + (d.pos - origin).cross(b)
+                        + f.angular_momentum()
+                        + d.angular_momentum();
+                    assert!((f.mass() + d.mass() - mass).abs() < 1e-8);
+                    assert!(a.len() > 1., "no transfer at the cut");
+                    let linear = (a + b).len();
+                    let angular = (total - spin).len();
+                    assert!(
+                        linear < 1e-7 && angular < 1e-6,
+                        "{banks} banks, {slot} at {hz} Hz, residuals {linear:e} N s and {angular:e} N m s"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_loaded_cut_converts_local_flex_rates_once_and_preserves_both_momenta() {
         let c = Craft::decode("KSP7 0 BaDaEaFaHa").unwrap();
         let mut f = Flight::try_new(&c).unwrap();

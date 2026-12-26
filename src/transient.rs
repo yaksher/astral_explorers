@@ -489,6 +489,27 @@ impl Step<'_> {
 use super::{Impact, Material, PULSE_TIME, Relief, Stack, Stage, Stress, Structure};
 const DAMPING: f64 = 0.0015;
 
+// This limits only internal vibration. The collision already delivered
+// the full bulk impulse and torque. Sum magnitudes so opposing loads
+// cannot hide a large drive. Count each couple at a one-metre arm.
+fn light_pulse(masses: &[Mass], loads: &[Loads], tail: &[Impact], energy: f64) -> bool {
+    let mass = masses.iter().map(|m| m.kg).sum::<f64>();
+    let magnitude = |f: Vec3, t: Vec3| f.len() + t.len();
+    // At most 0.5 m/s worth of energy, 1 m/s of pending impulse
+    // per unit mass and 1 m/s² of external loading.
+    energy <= 0.125 * mass
+        && tail
+            .iter()
+            .map(|p| magnitude(p.force, p.torque))
+            .sum::<f64>()
+            <= mass
+        && loads
+            .iter()
+            .map(|p| magnitude(p.force, p.torque))
+            .sum::<f64>()
+            <= mass
+}
+
 /// Retain one immutable operator for an encounter side or vibrating frame.
 /// Loads, port locations and plastic offsets change only the right hand side.
 #[derive(Clone, Default, Debug)]
@@ -761,8 +782,7 @@ impl Structure {
         // Use the same midpoint interval as the pressure solver on
         // both sides of a coupled impact. During free rebound a large
         // frame can take longer unloaded steps. The sweep still bounds
-        // every quadratic segment. Keep the finer clock for applied
-        // loads, residual impulses, wall contact and ordinary motion.
+        // every quadratic segment.
         let mut step_size = if coupled.is_some() {
             dt
         } else if rebound
@@ -781,8 +801,27 @@ impl Structure {
         } else {
             super::RESPONSE_STEP
         };
-        let nominal = (dt / step_size).ceil().max(1.);
-        step_size = dt / nominal;
+        let count = dt / step_size;
+        let nominal = count.ceil().max(1.);
+        // On an intact branch, a light pulse can use two factored
+        // operators on the regular material grid. Leave shortened event
+        // intervals, swept trials and coupled pressure on their own clocks.
+        // Use the same roundoff allowance as the end-of-step check below.
+        let light = n >= super::LARGE_FRAME
+            && coupled.is_none()
+            && !rebound
+            && excursion.is_none()
+            && initial > 0.
+            && count >= 5.
+            && (count - count.round()).abs() <= 1e-12 * count
+            && stack.walls.rows.is_empty()
+            && omega.dot(omega) < 0.01
+            && stack.joints.iter().all(|j| state.damage[j.id] == 0.)
+            && tree_solve::branching(masses, &stack.springs)
+            && light_pulse(masses, &loads[..n], tail, initial);
+        if !light {
+            step_size = dt / nominal;
+        }
         let prepared_h = step_size;
         // Contact pressure already factors both sides. An uncertain
         // sweep after rebound may advance only one material step. On a
@@ -808,15 +847,44 @@ impl Structure {
         } else {
             None
         };
+        let long_h = 3. * prepared_h;
+        let mut long_tree = if light && tree.is_some() {
+            self.pulse_factor
+                .prepare(&self.stacks, row, fuel, long_h, masses)
+        } else {
+            None
+        };
         let full_decay = super::pulse_fraction(prepared_h);
         let mut unspent = 1.;
         'substeps: while elapsed < dt {
-            let h = step_size.min(dt - elapsed);
+            // Resolve the first quarter at 960 Hz. Combine complete
+            // triples only while every joint stays below a quarter of
+            // yield. Keep the ordinary work limit and mass residual.
+            let long = long_tree.is_some()
+                && step_size == prepared_h
+                && elapsed + dt * 1e-12 >= 0.25 * dt
+                && dt - elapsed + dt * 1e-12 >= long_h
+                && stress.damage == 0.
+                && stress.utilization < 0.25;
+            let h = if long { long_h } else { step_size }.min(dt - elapsed);
             // Rounding can shorten the final substep by a few ulps.
             // Check the exact operator at h even on that last solve.
             let sub = Substep {
                 h,
-                tree: if step_size == prepared_h { tree } else { None },
+                tree: if long {
+                    long_tree
+                } else if step_size == prepared_h {
+                    tree
+                } else {
+                    None
+                },
+            };
+            let mut retry = || {
+                if long {
+                    long_tree = None;
+                } else {
+                    step_size = h * 0.5;
+                }
             };
             let decay = if h == prepared_h {
                 full_decay
@@ -849,7 +917,7 @@ impl Structure {
             };
             if !step.accelerate(sub, x, v, force, a, wall) {
                 assert!(h > 1e-9, "non-finite or invalid transient response");
-                step_size = h * 0.5;
+                retry();
                 continue;
             }
             let mut work = projected_work(tail, v, a, h, fraction);
@@ -863,7 +931,7 @@ impl Structure {
                 let mut base = Scratch::new(n, Deflection::default());
                 if !step.accelerate(sub, x, v, force, &mut base, wall) {
                     assert!(h > 1e-9, "invalid unforced frame response");
-                    step_size = h * 0.5;
+                    retry();
                     continue;
                 }
                 let off = projected_work(tail, v, &base, h, fraction);
@@ -890,7 +958,7 @@ impl Structure {
                         drive(force, scale);
                         if !step.accelerate(sub, x, v, force, a, wall) {
                             assert!(h > 1e-9, "invalid partial contact response");
-                            step_size = h * 0.5;
+                            retry();
                             continue 'substeps;
                         }
                         let unit = projected_work(tail, v, a, h, fraction);
@@ -1010,6 +1078,7 @@ impl Structure {
             self.quiet += elapsed;
             if self.quiet >= 0.05 {
                 self.rates.clear();
+                self.pulse_factor = PressureFactor::default();
             }
         } else {
             self.quiet = 0.;
@@ -1197,4 +1266,127 @@ fn t04_unloaded_branch_vibration_preserves_momentum() {
         bincode::serialize(&frame).unwrap(),
         bincode::serialize(&restored).unwrap()
     );
+}
+
+#[cfg(test)]
+#[test]
+fn t04_light_centered_pulse_groups_substeps_and_preserves_momentum() {
+    use super::{PartCrush, RESPONSE_STEP, ResponseInterval, ShellSection, Slots};
+    use crate::craft::{Craft, Part};
+
+    let mut craft = Craft::decode("KSP7 0 Ba").unwrap();
+    for offset in [-30, -10, 10, 30] {
+        craft.attach(Part::GR1, 0, 0, offset, 8).unwrap();
+    }
+    let report = craft.check();
+    let stages = report.stages().unwrap();
+    let row = stages.len() - 1;
+    let fuel = &stages[row].loads;
+    let initial = Structure::new(&craft, &report);
+    let stack = &initial.stacks[row];
+    let n = stack.members.len();
+    assert_eq!(n, 33);
+    assert_eq!(stack.springs.len(), n - 1);
+    assert!(stack.walls.rows.is_empty());
+    let mass = stack.balance(fuel, Vec3::ZERO, &mut []).mass;
+    let loads = vec![Loads::default(); n];
+    let origin = Vec3::new(0.5, -2., 1.);
+    let all = Slots::all(n);
+
+    let dt = 1. / 120.;
+    let pulse = |joules| {
+        let mut pending = vec![Impact::default(); n];
+        pending[0] = Impact {
+            force: Vec3::new(0.4, 1.1, -0.2),
+            torque: Vec3::ZERO,
+            joules,
+        };
+        pending
+    };
+    let advance =
+        |frame: &mut Structure, pending: &mut [Impact], excursion: Option<&mut [f64; 2]>| {
+            let mut steps = Vec::new();
+            let (stress, elapsed) = frame.respond(
+                &stages,
+                Vec3::ZERO,
+                &loads,
+                pending,
+                ResponseInterval {
+                    excursion,
+                    ..dt.into()
+                },
+                |_, h| steps.push(h),
+            );
+            assert_eq!(elapsed, dt);
+            assert!(
+                stress.damage < 1.
+                    && stress.utilization < 1.
+                    && stress.pulse_work.is_finite()
+                    && stress.vibration_energy > 0.,
+                "{stress:?}"
+            );
+            let vibration = frame.carried(row, fuel, origin, &all, None);
+            assert!(vibration.linear.len() < 1e-9, "{vibration:?}");
+            assert!(vibration.angular.len() < 1e-6, "{vibration:?}");
+            steps
+        };
+    let check_steps = |steps: &[f64], expected: &[f64]| {
+        assert_eq!(steps.len(), expected.len(), "{steps:?}");
+        for (&actual, &expected) in steps.iter().zip(expected) {
+            assert!(
+                (actual - expected * RESPONSE_STEP).abs() < 1e-15,
+                "{steps:?}"
+            );
+        }
+    };
+
+    let light = 0.01 * mass;
+    let mut frame = initial.clone();
+    let mut pending = pulse(light);
+    let steps = advance(&mut frame, &mut pending, None);
+    check_steps(&steps, &[1., 1., 3., 3.]);
+
+    // Restore only the accepted material state. A resumed solve with
+    // rebuilt factors must reproduce the cached continuation exactly.
+    let compare = |frame: &mut Structure, pending: &mut Vec<Impact>| {
+        let mut restored: Structure =
+            bincode::deserialize(&bincode::serialize(&frame).unwrap()).unwrap();
+        assert!(restored.pulse_factor.0.is_none());
+        let mut restored_pending = pending.clone();
+        let warm = advance(frame, pending, None);
+        check_steps(&warm, &[1., 1., 3., 3.]);
+        assert_eq!(warm, advance(&mut restored, &mut restored_pending, None));
+        assert_eq!(
+            bincode::serialize(&(frame, pending)).unwrap(),
+            bincode::serialize(&(&restored, &restored_pending)).unwrap()
+        );
+    };
+    let cached = frame.pulse_factor.0.clone().unwrap();
+    compare(&mut frame, &mut pending);
+    assert!(Arc::ptr_eq(&cached, frame.pulse_factor.0.as_ref().unwrap()));
+
+    // A change in shell geometry alone invalidates both operators.
+    let factors = |frame: &Structure| {
+        [
+            (&frame.response_factor, RESPONSE_STEP),
+            (&frame.pulse_factor, 3. * RESPONSE_STEP),
+        ]
+        .map(|(factor, h)| factor.get(&frame.stacks, row, fuel, h).is_some())
+    };
+    assert_eq!(factors(&frame), [true, true]);
+    let mut folds = vec![PartCrush::default(); n];
+    folds[0].section = ShellSection::Fore;
+    frame.fit_torn_sections(row, row, &report.groups[row].instances, &folds);
+    assert_eq!(factors(&frame), [false, false]);
+    compare(&mut frame, &mut pulse(light));
+
+    let steps = advance(&mut initial.clone(), &mut pulse(0.25 * mass), None);
+    check_steps(&steps, &[1.; 8]);
+    let steps = advance(&mut initial.clone(), &mut pulse(light), Some(&mut [0.; 2]));
+    check_steps(&steps, &[1.; 8]);
+
+    let mut damaged = initial;
+    damaged.damage[damaged.stacks[row].joints[0].id] = 0.1;
+    let steps = advance(&mut damaged, &mut pulse(light), None);
+    check_steps(&steps, &[1.; 8]);
 }

@@ -724,6 +724,10 @@ Models 389 and 390 use [Cassini shoreline polygons](../../tracker/51.md#shorelin
 
 Models 391 and 392 [use the surviving shell’s mass centre and inertia for structural loads and contact moments](../../tracker/21.md#frame-mass-and-load-moments-after-a-tear). Compared with model 389, Saturn selects warp one tick earlier, at 36,709. The other five KMR v12 files keep their inputs. The stage ticks are unchanged. Moon entry moves to tick 61,133, powered descent to 83,368 and landing to 123,388. The six contact groups keep the same part pairs. The flight and world save layouts are unchanged.
 
+### Light pulses on large branches
+
+Models 393 and 394 [group vibration steps](../../tracker/20.md#light-pulses-on-large-branches) during gentle contact on large, intact branches. Both keep the full bulk impulse and torque. The six KMR v12 recordings have the same inputs as model 391. Only the model IDs and checksums changed. The lunar event ticks and contact log match.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
