@@ -33,7 +33,7 @@ class RegionalTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             def page(index, name):
                 data = {"numberMatched": 2, "features": [{"collection": r.CTX, "id": name}]}
-                (Path(tmp) / f"{r.CTX}-sorted-{index}.json").write_text(json.dumps(data))
+                (Path(tmp) / f"{r.CTX}-spacing-{index}.json").write_text(json.dumps(data))
             page(0, "A")
             page(1, "B")
             self.assertEqual([i["id"] for i in r.stac_items(Path(tmp), False, r.CTX)], ["A", "B"])
@@ -49,6 +49,49 @@ class RegionalTests(unittest.TestCase):
             path.write_text(json.dumps(item))
             links = r.resolve(Path(tmp), False, r.item_url(item))
             self.assertEqual(set(links), {"dem", "geoid_adjusted_dem"})
+
+    def test_strip_footprint_crossing_the_dateline_and_surrounding_a_pole(self):
+        def polygon(points, south=-1, north=1):
+            return {"id": "pair", "bbox": [-180, south, 180, north],
+                    "geometry": {"type": "Polygon", "coordinates": [points]}}
+        narrow = polygon([(-179, 0), (178, 1), (179, -1), (-179, 0)])
+        self.assertEqual(r.seam_bounds(narrow), (178, -1, -179, 1))
+        south = polygon([(-130, -89), (0, -88), (140, -88), (-130, -89)], -89, -88)
+        self.assertEqual(r.seam_bounds(south), (-180, -90, 180, -88))
+        polar_box = polygon([(-180, -89), (180, -89), (180, -90), (-180, -90), (-180, -89)], -90, -89)
+        self.assertEqual(r.seam_bounds(polar_box), (-180, -90, 180, -89))
+        with self.assertRaises(ValueError):
+            r.seam_bounds(polygon([(0, 0), (0, 1), (-1, 0), (1, 1)]))
+
+    def test_strip_snapshot_covers_the_site_and_keeps_polar_rectangles(self):
+        path = r.ROOT / "content/terrain/strips.csv.gz"
+        ids = set()
+        counts = {"Kaguya": 0, "CTX": 0}
+        with gzip.open(path, "rt") as stream:
+            for row in csv.DictReader(stream):
+                counts[row["series"]] += 1
+                ids.add(row["id"])
+                self.assertGreater(float(row["m_per_pixel"]), 0.)
+                self.assertNotEqual(row["west"], row["east"])
+                self.assertTrue(row["record"].endswith("/items/" + row["id"]))
+        self.assertEqual(counts, {"Kaguya": 155889, "CTX": 44628})
+        self.assertEqual(len(ids), sum(counts.values()))
+        rows = list(r.candidates(path, "Moon", -0.003775325, -98.21458938))
+        self.assertEqual({row["id"].split("_")[2][:5] for row in rows}, {"02781", "04947", "05791"})
+
+    def test_spacing_filter_keeps_only_known_eligible_grids(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "strip.csv.gz"
+            with gzip.open(path, "wt") as dst:
+                dst.write("body,west,south,east,north,m_per_pixel\n")
+                for step in ("", "30", "19.5", "8900"):
+                    dst.write(f"Moon,170,-1,-170,1,{step}\n")
+            self.assertEqual(len(list(r.candidates(path, "Moon", 0, -180))), 4)
+            only, = r.candidates(path, "Moon", 0, 180, 19.5)
+            self.assertEqual(only["m_per_pixel"], "19.5")
+            for value in (float("nan"), float("inf"), -1, 0):
+                with self.assertRaises(ValueError):
+                    list(r.candidates(path, "Moon", 0, 180, value))
 
     def test_hirise_join_keeps_revisions_distinct(self):
         with TemporaryDirectory() as tmp:
