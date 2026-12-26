@@ -10,7 +10,7 @@ The transport identifies the station. Each order carries the displayed control t
 
 A departing pilot loses steering, throttle, RCS and automatic guidance. The ship coasts or falls, and released hardware retains its actual settings. Returning to the space center, taking control and reconnecting each change the lease. From the center a pilot can launch another design or select an owned ship in tracking. Its old flight controls cannot affect either vehicle. Camera motion, presentation settings and maneuver previews stay local. The chosen maneuver direction is a control input to that ship alone.
 
-The tracking station permits deletion of an unpiloted ship by its owner. Each station retains one ship for its reconnect view and other pilots' targets. Only P1 may remove debris. The writer applies a cull to actual released assemblies at the accepted epoch. It checks the current round for individual debris deletions because compaction can change fragment indices. Every removal advances the round.
+The tracking station permits deletion of an unpiloted ship by its owner. Each station retains one ship for its reconnect view and other pilots' targets. Only P1 may remove debris. The writer applies a cull to actual released assemblies at the accepted epoch. It checks the current round for individual debris deletions because compaction can change fragment indices. Every removal advances the round. A committed fleet edit clears both the host and guest forecasts while keeping future controls. This prevents an old image of a deleted fragment from surviving when an anticipated impact happened to reach the same round.
 
 ## Consent
 
