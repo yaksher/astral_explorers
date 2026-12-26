@@ -615,10 +615,30 @@ impl Structure {
     /// The contact solver already owns the bulk impulse. Drive internal
     /// degrees of freedom with its finite-time, inertially relieved history.
     /// Return early at a fracture so the caller can split this same interval.
-    #[inline(never)]
     pub fn respond(
         &mut self,
         stages: &[Stage],
+        omega: Vec3,
+        loads: &[Loads],
+        tail: &mut [Impact],
+        interval: super::ResponseInterval<'_>,
+        cabin: impl FnMut(f64, f64),
+    ) -> (Stress, f64) {
+        let row = stages.len() - 1;
+        self.respond_row(
+            (row, &stages[row].loads),
+            omega,
+            loads,
+            tail,
+            interval,
+            cabin,
+        )
+    }
+
+    #[inline(never)]
+    pub(crate) fn respond_row(
+        &mut self,
+        (row, fuel): (usize, &[f64]),
         omega: Vec3,
         loads: &[Loads],
         tail: &mut [Impact],
@@ -627,9 +647,7 @@ impl Structure {
     ) -> (Stress, f64) {
         let super::ResponseInterval { dt, excursion } = interval;
         let mut bounds = [0_f64; 2];
-        let row = stages.len() - 1;
         let stack = &self.stacks[row];
-        let fuel = &stages[row].loads;
         let n = stack.members.len();
         let tail = &mut tail[..n];
         let initial = tail.iter().map(|p| p.joules).sum::<f64>();

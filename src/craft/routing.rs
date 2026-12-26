@@ -671,6 +671,16 @@ impl ReleasedFeed {
     pub fn masses(&self) -> impl Iterator<Item = f64> + Clone + '_ {
         self.lines.iter().map(|p| p.tank.iter().sum())
     }
+
+    /// Structural solves need random access in the fragment's physical slot order.
+    pub(crate) fn mass_slice(&self) -> Scratch<f64> {
+        let mut fuel = Scratch::new(self.lines.len(), 0.);
+        for (kg, mass) in fuel.iter_mut().zip(self.masses()) {
+            *kg = mass;
+        }
+        fuel
+    }
+
     pub fn amounts(&self, slot: usize) -> Option<[f64; 3]> {
         self.lines.get(slot).map(|p| p.tank)
     }
@@ -2335,6 +2345,26 @@ mod tests {
         edit(&mut config);
         c.set_config(i, config).unwrap();
     }
+    #[test]
+    fn released_mass_slice_preserves_slot_order_across_scratch_spill() {
+        let routing = stack(&[Capsule, Tank, Engine]).check().routing;
+        let mut piece = routing.release(0, &Slots::one(1), Valves::direct(1.));
+        for n in [2, 32, 33] {
+            piece.lines.resize(n, piece.lines[0].clone());
+            for (i, line) in piece.lines.iter_mut().enumerate() {
+                line.tank = [i as f64, 0.5, 0.25];
+            }
+            let kg = piece.mass_slice();
+            assert_eq!(kg.len(), n);
+            assert_eq!(matches!(kg, Scratch::Local(..)), n <= 32);
+            for (i, &mass) in kg.iter().enumerate() {
+                assert_eq!(mass, i as f64 + 0.75);
+            }
+            piece.drain(n - 1, 1.);
+            assert_eq!(piece.mass_slice()[n - 1], 0.);
+        }
+    }
+
     #[test]
     fn rupture_closes_the_feed_and_follows_the_inventory_through_subsets() {
         let mut r = stack(&[Capsule, Tank, Tank, Tank, Engine]).check().routing;

@@ -1251,9 +1251,19 @@ impl Structure {
         dt: f64,
     ) -> Stress {
         let row = stages.len() - 1;
+        self.update_row((row, &stages[row].loads), omega, loads, dt)
+    }
+
+    pub(crate) fn update_row(
+        &mut self,
+        (row, fuel): (usize, &[f64]),
+        omega: Vec3,
+        loads: &mut [Loads],
+        dt: f64,
+    ) -> Stress {
         let stack = &self.stacks[row];
         let loads = &mut loads[..stack.members.len()];
-        let relief = stack.balance(&stages[row].loads, omega, loads);
+        let relief = stack.balance(fuel, omega, loads);
         let mut stress = Stress {
             cabin_g: relief.cabin_g,
             ..Stress::default()
@@ -1288,7 +1298,7 @@ impl Structure {
         }
         stack.flex(
             relief,
-            &stages[row].loads,
+            fuel,
             (loads, q),
             (&mut self.pose, self.reference),
             (&mut self.history, &mut self.damage),

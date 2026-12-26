@@ -61,15 +61,15 @@ impl Frame {
         interval: crate::craft::structure::ResponseInterval<'_>,
     ) -> f64 {
         let dt = interval.dt;
-        let stage = inventory(feed);
-        let rows = std::slice::from_ref(&stage);
+        let fuel = feed.mass_slice();
+        let row = (0, &fuel[..]);
         if !self.transient() {
-            self.stress = self.structure.update(rows, omega, loads, dt);
+            self.stress = self.structure.update_row(row, omega, loads, dt);
             return dt;
         }
         let (stress, elapsed) =
             self.structure
-                .respond(rows, omega, loads, &mut self.pending, interval, |_, _| {});
+                .respond_row(row, omega, loads, &mut self.pending, interval, |_, _| {});
         self.stress = stress;
         if self.transmitting {
             ground::transmit(&mut self.pending, &mut self.transmitting, loads, elapsed);
@@ -410,14 +410,12 @@ impl Debris {
         };
         let mut keep = Slots::all(self.instances.len());
         let mut retained = Momentum::default();
-        let inventory = inventory(&self.feed);
+        let fuel = self.feed.mass_slice();
         others.reserve(cuts.components().len());
         for mask in cuts.components() {
             keep -= mask;
             let mut piece = Self::assemble(&p, mask, self.feed.subset(mask), &cuts.shared);
-            let extra = frame
-                .structure
-                .carried(0, &inventory.loads, p.props.center, mask);
+            let extra = frame.structure.carried(0, &fuel, p.props.center, mask);
             piece.receive(p.props.center, extra);
             retained.linear = retained.linear - extra.linear;
             retained.angular = retained.angular - extra.angular;
@@ -478,7 +476,7 @@ impl Debris {
         };
         frame
             .structure
-            .pulse_work(0, &inventory(&self.feed).loads, source)
+            .pulse_work(0, &self.feed.mass_slice(), source)
     }
 
     #[cfg(test)]
@@ -932,7 +930,7 @@ impl Debris {
         }
         frame
             .structure
-            .surface_response(0, &inventory(&self.feed).loads, ports, h, Vec3::ZERO)
+            .surface_response(0, &self.feed.mass_slice(), ports, h, Vec3::ZERO)
     }
 
     pub(super) fn step_loaded(

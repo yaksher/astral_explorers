@@ -1114,3 +1114,47 @@ The largest remaining peaks were 7.0274 ms CPU and 7.0271 ms elapsed.
 The two-booster control at 60 had a slightly higher median peak despite
 a lower total. Dense eight-booster cases remain above 5 ms at 69 and 98.
 These selected crash histories do not measure the full frame budget.
+
+## Fuel masses during repeated impact trials
+
+Released assemblies used to allocate a stage and fill its fuel vector
+to read one row of structural loads. The active solve, pulse work, contact
+response and momentum at a cut now read a fresh [mass slice](../../src/craft/routing.rs)
+in physical slot order. Up to 32 entries fit in scratch storage on the stack.
+Larger assemblies use a vector sized to the current fragment. Assembly
+creation and leak rebasing still use a stage. Nothing persists across a
+drain, retry or fracture.
+
+Run `cargo test --frozen --lib released_mass_slice` to check mixed contents,
+ordering and drainage at 2, 32 and 33 slots. For the allocation comparison,
+use disposable copies of the checkout and `47737d70`, both with the same
+[probe](step_allocations.rs) in `benchmarks/encounters`. Make a separate
+example in each copy so the timed binary keeps its normal allocator.
+
+```sh
+sed 's|flight.step(1. / 60.);|step_allocations::step(\&mut flight, i);|' \
+    examples/wreck_perf.rs > examples/wreck_alloc.rs
+printf '\n#[path = "../benchmarks/encounters/step_allocations.rs"]\nmod step_allocations;\n' \
+    >> examples/wreck_alloc.rs
+cargo build --frozen --release --no-default-features --example wreck_alloc
+target/release/examples/wreck_alloc --case 69 8 cut straight >/dev/null
+```
+
+Replace the four case arguments with each row below. Standard error gives
+`alloc,alloc_zeroed,realloc,bytes` across 900 calls to `Flight::step` on
+the calling thread. This excludes setup, input commands and reporting.
+Bytes sum requests, including full new sizes on reallocation. They do
+not measure peak memory. The zeroed and reallocation counts stayed fixed.
+These are M3 Max results with Rust 1.95.0 and the same content in both builds.
+
+| Case | Ordinary allocations | Reduction | Zeroed | Reallocations | Requested bytes |
+|---|---:|---:|---:|---:|---:|
+| `69 8 cut straight` | 112,118 → 62,664 | 44.1% | 30 | 82 | 16,962,753 → 15,380,225 |
+| `98 8 cut straight` | 78,097 → 43,458 | 44.4% | 24 | 64 | 14,129,040 → 13,020,592 |
+| `105 8 cut straight` | 69,413 → 37,401 | 46.1% | 24 | 137 | 12,395,540 → 11,371,156 |
+| `144 8 powered straight` | 81,274 → 48,994 | 39.7% | 12 | 55 | 10,913,447 → 9,880,487 |
+| `60 2 powered turn` | 32,801 → 21,909 | 33.2% | 55 | 76 | 5,905,836 → 5,551,788 |
+| `98 1 powered turn` | 29,083 → 23,793 | 18.2% | 51 | 71 | 4,770,737 → 4,601,297 |
+
+Use the original `wreck_perf` for [work, energy and pressure](#work-damage-and-pressure)
+and CPU timing. Fewer allocator calls alone do not establish a faster tick.
