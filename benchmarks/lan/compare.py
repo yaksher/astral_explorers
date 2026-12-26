@@ -233,7 +233,7 @@ def summarize(path):
                           f"repairs={repairs}", file=sys.stderr)
     else:
         mode, identity = "direct", ("forecast_crc", "n")
-        metrics = ("cpu_ns", "cpu95_ns", "cpu99_ns", "p50_ns", "p95_ns", "p99_ns")
+        metrics = ("cpu_ns", "cpu95_ns", "cpu99_ns", "p50_ns", "p95_ns", "p99_ns", "steps")
     middle = "parts" if mode in ("recipients", "samples") else "ms"
     print(f"players,{middle},{mode},metric,before,after,gain_pct,low95,high95")
     for key in sorted(cases, key=lambda k: (k[0], k[2], int(k[1]))):

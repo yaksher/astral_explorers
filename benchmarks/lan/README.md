@@ -448,8 +448,49 @@ ticks and 360 measured ticks per case per process. The CSV stores per-block
 step counts, mean thread CPU, elapsed p50/p95/p99 and CPU p95/p99 in ns.
 The summary reports the two column medians, median paired percentage gain
 and a percentile 95% interval from 10,000 resamples of whole pairs.
-Positive gain means less time. CPU tails help identify scheduling noise.
+Positive gain means less time or fewer solver steps. CPU tails help identify scheduling noise.
 The socket matrix separately tests live poll budgets and lost packets.
+
+### Skipping unnecessary display steps
+
+Advancing the held picture is useful when a rewind needs another poll.
+When the correction finishes in the current poll, that extra step is
+discarded before the next frame. Wait until the average cost so far puts
+the next two steps at the budget limit. If only two steps remain, finish
+the correction first.
+
+The [90 pairs](display-budget.csv) compare advancing the picture after
+two steps with this estimate. The [60 control pairs](display-overhead.csv)
+compare no extra picture step with the estimate. All three builds use
+the same 75a04966 solver and catalogue. The middle build adds the display
+change from cb764335 and the candidate adds the budget check. Both sets
+use the release profile on an M3 Max, 720 measured ticks per route,
+with the same 12 forecast checksums. Run the commands above with
+`--pairs 90 --ticks 720` or `--pairs 60 --ticks 720` to collect fresh
+data. Omit the executable arguments to summarize the saved CSVs.
+
+| Four pilots, one-way delay | Median steps per block | Mean CPU gain | Elapsed p95 gain | Elapsed p99 gain |
+| --- | ---: | ---: | ---: | ---: |
+| 20 ms relay | 2,578 → 2,208 | 11.9% [11.0, 13.2] | 13.1% [9.4, 14.6] | 16.1% [13.7, 19.5] |
+| 80 ms direct with relay | 2,947 → 2,584 | 7.7% [6.1, 8.2] | 7.5% [5.9, 9.6] | 15.6% [11.5, 17.4] |
+| 500 ms relay | 23,378 → 23,064 | 0.9% [0.4, 2.0] | −0.1% [−1.0, 1.6] | −1.1% [−2.3, 0.4] |
+
+These are paired gains against the middle build. With two pilots the
+step counts stayed equal and p95 at 80 ms rose 3.2% [0.2, 5.7].
+Against the control with no extra motion the 20 ms four-pilot relay
+used the same 2,208 steps. At 500 ms it used 23,063 in place of 23,040
+and p99 rose 3.5% [1.4, 4.9]. The intervals do not establish the
+project's general 10% p95 improvement target.
+
+The [stress](display-budget-stress.csv) and [gradual turn](display-budget-turns.csv)
+traces use the [fixed step procedure](#comparing-lag-and-position-at-the-same-tick).
+36 of 40 cases were unchanged. Of 72,000 polls, 71,801 showed the same
+tick in both builds and neither went backwards. At five steps with
+direct hints in stress, mean lag grew from 0.55 to 0.61 tick and the
+longest repeat grew from seven to eight polls. At 12 steps on the relay
+it fell from seven to five. Both cases had one extra stale throttle
+sample. The largest common-tick p95 error increase was under 0.3 mm.
+All traces converged.
 
 ### Fewer copies during repeated corrections
 
