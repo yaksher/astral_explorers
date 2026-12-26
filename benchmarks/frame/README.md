@@ -312,13 +312,37 @@ number printed with the scene, pair and first build. Inspect the images
 and repeat the immutable frame before interpreting a timing difference.
 The second command reads timings only.
 
+### Paired frame replays
+
+Use repeatable `--replay FILE.kfr` arguments to measure submission
+and rendering of immutable inputs. Each file needs a distinct name,
+full-panel dimensions and a format supported by both executables.
+Keep captures and replays in separate series. For a short harness
+check, use the same binary on both sides.
+
+```sh
+bin=target/release/astral-explorers
+ASTRAL_EXPLORERS_PANEL=1 ASTRAL_EXPLORERS_RECORD_FRAME=target/launch.kfr \
+    "$bin" --capture target/launch.png flight 45
+python3 -B benchmarks/frame/compare.py target/check.csv.gz \
+    --compare "$bin" "$bin" --replay target/launch.kfr --cpu --pairs 2 --frames 5
+python3 -B -m unittest discover -s benchmarks/frame
+```
+
+Both modes require a fresh nonempty PNG from each run. A differing
+PNG keeps both images and the input KFR for inspection. A replay
+does no simulation or live scene extraction. Its callback can be
+very short. Compare GPU, submission CPU and end-to-end timings.
+
 Each gzip CSV row retains the profile's frame number, callback, submission,
 GPU and end-to-end times in milliseconds and patch count. Build 0 is the
 baseline. The report gives pooled nearest-rank percentiles and maxima.
 For each paired process block it computes the percentage change in that
 block's p95 and p99. It reports their median and 95% percentile intervals
-from 10,000 paired bootstrap draws with seed 733. Negative values mean
-faster. This keeps correlated frames together. Use the
+from 10,000 paired bootstrap draws with seed 733. The report flags
+and omits zero baselines for the optional GPU and submission CPU
+ratios. A zero baseline for callback or end-to-end time invalidates
+the series. Negative values mean faster. This keeps correlated frames together. Use the
 [performance criteria](../../design/validation.md#when-to-adopt-a-faster-path)
 on representative and stress traces. Offscreen measurements exclude
 physical presentation and the live simulation worker.

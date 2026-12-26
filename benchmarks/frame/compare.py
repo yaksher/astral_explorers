@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 TIMES = ["callback_ms", "submit_ms", "gpu_ms", "end_to_end_ms"]
 CPU = ["callback_cpu_ms", "submit_cpu_ms"]
 PAIRED_TIMES = ("callback_ms", "end_to_end_ms")
+OPTIONAL_PAIRED_TIMES = ("submit_cpu_ms", "gpu_ms")
 PAIRED_PERCENTILES = (95, 99)
 
 
@@ -21,10 +22,12 @@ def collect(args, work):
     rng = random.Random(args.seed)
     # Balance run order separately for each scene, then mix up the pairs.
     schedule = []
-    for scene in args.scene:
+    workloads = ([(path.name, path) for path in args.replay] if args.replay else
+                 [(scene, None) for scene in args.scene])
+    for scene, replay in workloads:
         first = [i % 2 for i in range(args.pairs)]
         rng.shuffle(first)
-        schedule.extend((scene, i, order) for i, order in enumerate(first))
+        schedule.extend((scene, replay, i, order) for i, order in enumerate(first))
     rng.shuffle(schedule)
     env = {k: v for k, v in os.environ.items() if not k.startswith("ASTRAL_EXPLORERS_")}
     env["ASTRAL_EXPLORERS_PROFILE"] = str(args.frames)
@@ -36,13 +39,23 @@ def collect(args, work):
     with gzip.open(args.series, "xt", newline="") as f:
         data = csv.writer(f)
         data.writerow(["scene", "pair", "first", "build", *fields])
-        for number, (scene, pair, first) in enumerate(schedule, 1):
+        for number, (scene, replay, pair, first) in enumerate(schedule, 1):
             print(number, scene, pair, first, flush=True)
             patches = []
             for build in (first, 1 - first):
-                env["ASTRAL_EXPLORERS_RECORD_FRAME"] = str(work / f"{build}.kfr")
-                command = [args.compare[build], "--capture", work / f"{build}.png", *scene.split()]
+                png = work / f"{build}.png"
+                record = work / f"{build}.kfr"
+                png.unlink(missing_ok=True)
+                record.unlink(missing_ok=True)
+                if replay:
+                    command = [args.compare[build], "--replay-frame", replay, png]
+                else:
+                    env["ASTRAL_EXPLORERS_RECORD_FRAME"] = str(record)
+                    command = [args.compare[build], "--capture", png, *scene.split()]
                 result = subprocess.run(command, stdout=subprocess.PIPE, text=True, env=env, check=True)
+                for output in ([png] if replay else [png, record]):
+                    if not output.is_file() or output.stat().st_size == 0:
+                        raise ValueError(f"missing or empty output: {output}")
                 rows = list(csv.DictReader(result.stdout.splitlines()))
                 if len(rows) != args.frames:
                     raise ValueError("incomplete profile")
@@ -55,7 +68,7 @@ def collect(args, work):
                     data.writerow([scene, pair, first, build, *(row[k] for k in fields)])
             if patches[0] != patches[1]:
                 raise ValueError("patch counts differ")
-            if (work / "0.kfr").read_bytes() != (work / "1.kfr").read_bytes():
+            if not replay and (work / "0.kfr").read_bytes() != (work / "1.kfr").read_bytes():
                 raise ValueError(f"final render records differ for {scene} pair {pair}")
             # Preserve both images for pixel inspection even if only the
             # encoder output differs. Finish the randomized schedule first.
@@ -64,7 +77,7 @@ def collect(args, work):
                 mismatch.mkdir()
                 for build in (0, 1):
                     shutil.copy(work / f"{build}.png", mismatch)
-                shutil.copy(work / "0.kfr", mismatch)
+                shutil.copy(replay if replay else work / "0.kfr", mismatch)
                 mismatches.append(str(mismatch))
             f.flush()
     return mismatches
@@ -187,10 +200,16 @@ def report(series):
                 pooled = sorted(t for pair in blocks for t in pair[build])
                 print(name, build, "p50/p95/p99/max",
                       *(f"{percentile(pooled, p):.3f}" for p in (50, 95, 99, 100)))
-            if name in PAIRED_TIMES:
+            if name in PAIRED_TIMES or name in OPTIONAL_PAIRED_TIMES:
                 for p in PAIRED_PERCENTILES:
                     # Resample whole paired processes. Adjacent frames are correlated.
-                    ratios = [100 * (percentile(b, p) / percentile(a, p) - 1) for a, b in blocks]
+                    ratios = [100 * (percentile(b, p) / percentile(a, p) - 1)
+                              for a, b in blocks if percentile(a, p) > 0]
+                    if not ratios:
+                        print(f"  paired p{p} change unavailable (zero baseline)")
+                        continue
+                    if len(ratios) != len(blocks):
+                        print(f"  paired p{p}: omitted {len(blocks) - len(ratios)} zero baselines")
                     rng = random.Random(733)
                     boot = sorted(median(rng.choices(ratios, k=len(ratios))) for _ in range(10_000))
                     print(f"  median paired p{p} change {median(ratios):+.2f}%"
@@ -201,7 +220,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("series", type=Path, help="gzip CSV to summarize or create")
     parser.add_argument("--compare", nargs=2, type=Path, metavar=("BEFORE", "AFTER"))
-    parser.add_argument("--scene", action="append", help="quoted capture arguments, repeatable")
+    workload = parser.add_mutually_exclusive_group()
+    workload.add_argument("--scene", action="append", help="quoted capture arguments, repeatable")
+    workload.add_argument("--replay", type=Path, action="append", help="KFR file to replay, repeatable")
     parser.add_argument("--frames", type=int, default=360)
     parser.add_argument("--pairs", type=int, default=30)
     parser.add_argument("--seed", type=int, default=481)
@@ -209,13 +230,18 @@ if __name__ == "__main__":
     args = parser.parse_args()
     mismatches = []
     if args.compare:
-        if (not args.scene or any(not scene.strip() for scene in args.scene)
-                or len(args.scene) != len(set(args.scene)) or args.pairs < 1):
-            parser.error("specify distinct nonblank scenes and a positive number of pairs")
+        keys = [p.name for p in args.replay] if args.replay else args.scene
+        if (not keys or any(not key.strip() for key in keys)
+                or len(keys) != len(set(keys)) or args.pairs < 1):
+            parser.error("specify distinct scenes or replay filenames and a positive number of pairs")
+        if args.replay and any(not p.is_file() or p.stat().st_size == 0 for p in args.replay):
+            parser.error("replay files must exist and be nonempty")
         if not 1 <= args.frames <= 36_000:
             parser.error("specify 1 to 36000 frames")
         with TemporaryDirectory(dir=args.series.parent) as directory:
             mismatches = collect(args, Path(directory))
+    elif args.scene or args.replay:
+        parser.error("--scene and --replay require --compare")
     report(args.series)
     if mismatches:
-        raise SystemExit("Inspect different PNGs for identical render records in " + ", ".join(mismatches))
+        raise SystemExit("Inspect differing PNGs in " + ", ".join(mismatches))
