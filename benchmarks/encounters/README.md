@@ -75,6 +75,42 @@ reference sampler outside the clock. Other counts agreed on every run.
 | Reversal | 20 | 97 | 2,079.5 | 4 | 95 | 1 | 42,915 | 1 | 48,548,499 |
 | Reversal | 3,840 | 2 | 17,010.3 | 4 | 0 | 1 | 43,266 | 1 | 1,000,999 |
 
+### Live ships at warp
+
+`warp_ship_trace` repeats the [same orbital tracks](#reversing-a-distant-target)
+with 1,000 single-tank companions. Each has its own controls, vehicle
+systems, clock and stored orbit. The pilot, timing, direction of each
+orbit and target diameter are unchanged. Run both populations in one
+release process and repeat seven times.
+
+```sh
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib t02_live_ships -- --nocapture
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib -- \
+  --ignored --nocapture --test-threads=1 warp_population_trace warp_ship_trace
+```
+
+All [seven processes](warp-live-347.csv) on stock model 347 (`bd3aface`
+plus the fixture, Rust 1.95.0, M3 Max) agreed on the counters and event
+times. Throughput is the median in simulated seconds per elapsed second,
+including system updates. Other builds and a Vulkan run were active.
+These are workload checks under load. Use paired builds to assess a
+change in speed.
+
+| Scene | Ticks/request | Live calls | Live sim s/s | Released sim s/s | Live swept | Live casts | Live tests avoided |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Disjoint | 1 | 3,840 | 49.8 | 96.5 | 14,648 | 0 | 1,921,920,000 |
+| Disjoint | 20 | 192 | 133.6 | 1,948.9 | 14,648 | 0 | 96,096,000 |
+| Disjoint | 3,840 | 1 | 16,470.6 | 139,294.3 | 14,648 | 0 | 500,500 |
+| Reversal | 1 | 1,921 | 44.5 | 101.0 | 42,843 | 1 | 961,460,499 |
+| Reversal | 20 | 97 | 151.4 | 1,556.9 | 42,916 | 1 | 48,548,499 |
+| Reversal | 3,840 | 2 | 2,947.3 | 12,417.4 | 43,267 | 1 | 1,000,999 |
+
+On disjoint paths the live roster reused a single search batch. The
+reversal replaced only ship 1,000's conic, invalidated the fleet's
+clearance once and required four search batches. Every ship reached
+the pilot clock, and all three schedules found pair [0, 1000] at
+32.006913863 s within 50 ns and 1 µm/s of the independent sampler.
+
 ## Close formation
 
 The formation row of `warp_population` places the same bodies 10 m apart along one prograde circular track. At `95954f5`, 64 bodies or more exhausted the search budget before advancing. With 1,001 bodies an ordinary tick took 20.72 ms median over five runs, including 610,773 curved intervals. After bounding relative acceleration it took 0.308 ms median over seven runs. The 64 s seek took 0.512 ms. The chosen axis admitted 1,478 pairs. All passed the simultaneous gap check without a curved subdivision.
