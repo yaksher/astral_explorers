@@ -36,6 +36,7 @@ fn measure_drop(layout: &str, craft: &Craft, angle: f64, speed: f64) {
         .turn(Vec3::Z * (180. - angle).to_radians());
     ship.attitude.momentum = Vec3::ZERO;
     let props = ship.airframe.properties(&ship.stages);
+    let initial_mass = ship.mass();
     let gap = ship.sweep(props, Some(Vec3::ZERO)).gap(ship.arc(), 0.);
     ship.pos = ship.pos + Vec3::Y * (0.001 - gap);
     ship.vel = ship.body.surface_velocity(ship.pos) - Vec3::Y * speed;
@@ -50,7 +51,12 @@ fn measure_drop(layout: &str, craft: &Craft, angle: f64, speed: f64) {
         for _ in 0..16 {
             let before = ship.time;
             ship.step_to(end);
-            released += ship.encounters.release.released;
+            let energy = ship.encounters.release;
+            assert!(
+                energy.sink() >= -1e-6,
+                "{layout}, {angle}°, {speed} m/s overspent at tick {tick}: {energy:?}"
+            );
+            released += energy.released;
             if ship.time >= end || ship.time <= before || ship.encounters.limited {
                 break;
             }
@@ -68,6 +74,13 @@ fn measure_drop(layout: &str, craft: &Craft, angle: f64, speed: f64) {
             mass += body.mass();
             momentum = momentum + body.vel * body.mass();
         }
+        // These unpowered fixtures carry no explosive charges. Even an
+        // instantaneous rupture cannot spend a tank twice after a split.
+        let lost = initial_mass - mass;
+        assert!(
+            released <= lost * blast::BURST_J_PER_KG + 1e-5,
+            "{layout}, {angle}°, {speed} m/s at tick {tick}: {released} J from {lost} kg"
+        );
         let velocity = momentum * (1. / mass) - ship.body.center(ship.time).v;
         let vertical = velocity.dot(ship.up());
         assert!(vertical.is_finite() && released.is_finite());

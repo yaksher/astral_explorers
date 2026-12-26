@@ -1215,6 +1215,14 @@ impl Flight {
             self.stages[row].loads[t.slot] *= 0.5;
             self.ground.pending[t.slot].halve();
             pending[t.id] = self.ground.pending[t.slot];
+            // The outgoing copy still uses the old reference. Move the
+            // retained pulse alone to its new section's centre.
+            let hull = &self.ground.hulls[row];
+            hull.shift_pulse(
+                t.slot,
+                hull.current_fold(t.slot, &self.ground.crush),
+                &mut pending[t.id],
+            );
             Some(Fracture::Torn(
                 self.layout.groups[row].instances[t.slot].part,
             ))
@@ -1242,8 +1250,9 @@ impl Flight {
         });
         if cuts.components().is_empty() {
             for (i, stage) in self.stages.iter_mut().enumerate() {
-                self.structure.fit_torn_walls(
+                self.structure.fit_torn_sections(
                     i,
+                    row,
                     &self.layout.groups[i].instances,
                     self.ground.hulls[i].folds(),
                 );
@@ -1277,8 +1286,12 @@ impl Flight {
                     .set_dry_mass(r, i, self.layout.routing.dry_mass(hull.id(i)));
             }
             hull.apply_wear(&ground.loss, &ground.crush);
-            self.structure
-                .fit_torn_walls(r, &self.layout.groups[r].instances, hull.folds());
+            self.structure.fit_torn_sections(
+                r,
+                row,
+                &self.layout.groups[r].instances,
+                hull.folds(),
+            );
             if !self.structure.rig.is_empty()
                 && hull.articulate(self.structure.poses(), &self.structure.rig)
             {
@@ -1306,6 +1319,10 @@ impl Flight {
     fn apply_wear(&mut self) {
         self.record_failures(&Slots::new());
         self.manifold.clear();
+        let active = self.stages.len() - 1;
+        if self.ground.transmitting {
+            self.ground.hulls[active].shift_pending(&self.ground.crush, &mut self.ground.pending);
+        }
         for (row, stage) in self.stages.iter_mut().enumerate() {
             let hull = &mut self.ground.hulls[row];
             if hull.apply_wear(&self.ground.loss, &self.ground.crush) {
@@ -1313,8 +1330,12 @@ impl Flight {
                 self.layout.routing.update(row, stage);
                 self.airframe.apply_damage(row, stage, &hull.damage);
             }
-            self.structure
-                .fit_torn_walls(row, &self.layout.groups[row].instances, hull.folds());
+            self.structure.fit_torn_sections(
+                row,
+                active,
+                &self.layout.groups[row].instances,
+                hull.folds(),
+            );
         }
         if !self.ground.hulls[self.stages.len() - 1].folds().is_empty() {
             self.update_geometry();

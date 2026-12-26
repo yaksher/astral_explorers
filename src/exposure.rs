@@ -72,7 +72,11 @@ impl Shoulder {
         let force = site.axis * (k * vn * vn.abs());
         total.apply(arm, force);
         if let Some(out) = parts {
-            out.sites[self.slot].apply(self.offset, force);
+            let mut offset = self.offset;
+            if site.shift_load() {
+                offset = offset + (site.center - site.mass_center);
+            }
+            out.sites[self.slot].apply(offset, force);
             out.absorb(self.slot, v.dot(v), -force.dot(v), site.transfer, || {
                 // For a streamlined profile the wall is already
                 // accounted for by the central pressure site.

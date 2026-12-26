@@ -349,6 +349,12 @@ struct Site {
 }
 
 impl Site {
+    /// The pressure solve acts at the geometric site. A tapered tank or
+    /// adapter transmits that force to the frame at its mass centroid.
+    fn shift_load(&self) -> bool {
+        self.taper != 0. && self.part.can_tear()
+    }
+
     /// Axial pressure on an end cap belongs to that end. The inclined
     /// wall of an adapter, and the skin of a streamlined shell, span both
     /// halves. Retain the split of their projected areas even when a
@@ -904,6 +910,16 @@ impl Airframe {
     pub fn properties(&self, stages: &[Stage]) -> Properties {
         let stack = stages.len() - 1;
         self.moments(stack, stages[stack].loads.iter().copied())
+    }
+
+    /// Reference point of the site couple, also used by the live instruments.
+    pub(crate) fn load_center(&self, row: usize, slot: usize) -> Vec3 {
+        let site = &self.stacks[row].sites[slot];
+        if site.shift_load() {
+            site.mass_center
+        } else {
+            site.center
+        }
     }
 
     /// Body axes at the cut, before the two assemblies relax. The stored
@@ -1489,7 +1505,11 @@ impl Airframe {
             if let Some(out) = &mut parts {
                 out.sites[i] = Loads {
                     force: total,
-                    torque: moment,
+                    torque: if site.shift_load() {
+                        moment + (site.center - site.mass_center).cross(total)
+                    } else {
+                        moment
+                    },
                 };
                 out.watts[i] = 0.;
                 let loss = -force.dot(v) - moment.dot(omega);
@@ -1536,6 +1556,56 @@ impl Airframe {
 mod tests {
     use super::*;
     use crate::craft::{Craft, Part};
+
+    #[test]
+    fn t04_tapered_shell_local_drag_reproduces_the_vehicle_moment() {
+        use crate::flight::ShellSection::{Aft, Fore, Whole};
+        for code in ["KSP15 0 Ba[1.25:0.2:1.7:M]", "KSP15 0 Ia[0.2:1.25:1.7:M]"] {
+            let report = Craft::decode(code).unwrap().check();
+            let spec = report.instances()[0].hardware();
+            for section in [Whole, Fore, Aft] {
+                let fold = PartCrush {
+                    section,
+                    ..PartCrush::default()
+                };
+                let mut frame = Airframe::new(&report);
+                frame.reshape(0, 0, spec, fold);
+                frame.reposition_fitted(
+                    0,
+                    0,
+                    Vec3::Y * fold.axial_offset(spec),
+                    Vec3::Y,
+                    Vec3::X,
+                    || Some((spec, fold)),
+                );
+                frame.refresh_exposure(0);
+                let props = frame.moments(0, [0.].into_iter());
+                let mut site = [Loads::default()];
+                let total = frame.loads(
+                    props,
+                    Gear::Missing,
+                    Flow {
+                        velocity: Vec3::new(200., 45., -10.),
+                        omega: Vec3::ZERO,
+                        density: 1.,
+                        inverse_sound: 1. / 340.,
+                        fins: Default::default(),
+                    },
+                    Some(Readings {
+                        entry: None,
+                        sites: &mut site,
+                        watts: &mut [0.],
+                        stalled: &mut 0,
+                    }),
+                );
+                // One asymmetric member. Both moments are about the
+                // same centre and include the off-centre pressure load.
+                assert!(total.torque.len() > 1.);
+                assert!((site[0].force - total.force).len() < 1e-9);
+                assert!((site[0].torque - total.torque).len() < 1e-9);
+            }
+        }
+    }
 
     #[test]
     fn t04_adapter_midplane_retains_the_parent_mass_tensor() {

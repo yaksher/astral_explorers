@@ -185,7 +185,7 @@ impl Attitude {
             }
             volume += wet;
             force = force + member.force;
-            let arm = hull.member(slot).1 - props.center;
+            let arm = hull.load_center(slot) - props.center;
             let covered = (wet / size).min(1.);
             // Replace only the covered share of the air load and heating.
             // The remaining air and water both stress the local attachment.

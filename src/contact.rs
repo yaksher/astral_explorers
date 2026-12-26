@@ -170,6 +170,30 @@ enum Fit {
 struct Leg(u8);
 
 impl Frame {
+    /// Structural forces and twists are referred to the shell mass
+    /// centre. The collision pieces keep the geometric design pivot.
+    fn load_offset(self, fold: PartCrush) -> Vec3 {
+        if fold.section != ShellSection::Whole {
+            return fold.torn_mass(self.hardware(), self.right, self.axis).0;
+        }
+        if !self.kind.can_tear() {
+            return Vec3::ZERO;
+        }
+        let spec = self.hardware();
+        if spec.tapered() {
+            self.axis
+                * crate::inertia::Tensor::frustum(
+                    self.axis,
+                    0.5 * f64::from(spec.top_width),
+                    0.5 * f64::from(spec.bottom_width),
+                    f64::from(spec.height),
+                )
+                .0
+        } else {
+            Vec3::ZERO
+        }
+    }
+
     fn hardware(self) -> crate::craft::Hardware {
         if let Fit::Tank(shape) = self.fit {
             return crate::craft::Hardware::new(self.kind, Some(shape));
@@ -1281,8 +1305,36 @@ impl Hull {
         (frame.kind, self.pose(slot).point(frame.center))
     }
 
-    /// A vent or explosion originates in the surviving shell. Structural
-    /// wrenches still use the original member reference in `member`.
+    pub fn load_center(&self, slot: usize) -> Vec3 {
+        let frame = self.shape.frames[slot];
+        self.pose(slot)
+            .point(frame.center + frame.load_offset(self.shape.fold(slot)))
+    }
+
+    /// Preserve the line of action of an impulse still travelling
+    /// through the frame when its member divides or folds further.
+    pub fn shift_pulse(&self, slot: usize, next: PartCrush, pulse: &mut super::Impact) {
+        let old = self.shape.fold(slot);
+        if next.section != ShellSection::Whole && old != next && pulse.force != Vec3::ZERO {
+            let p = self.shape.frames[slot];
+            let arm = self
+                .pose(slot)
+                .direction(p.load_offset(old) - p.load_offset(next));
+            pulse.torque = pulse.torque + arm.cross(pulse.force);
+        }
+    }
+
+    pub fn shift_pending(&self, crush: &Crush, pending: &mut [super::Impact]) {
+        if !self.shape.folds.is_empty() {
+            for (slot, pulse) in pending.iter_mut().enumerate() {
+                if self.shape.fold(slot).section != ShellSection::Whole {
+                    self.shift_pulse(slot, self.current_fold(slot, crush), pulse);
+                }
+            }
+        }
+    }
+
+    /// A vent or explosion originates at the surviving shell midpoint.
     pub fn release_site(&self, slot: usize) -> (Part, Vec3) {
         let frame = self.shape.frames[slot];
         let fold = self.shape.fold(slot);
@@ -1363,6 +1415,13 @@ impl Hull {
         self.set_poses(values, rig).is_some()
     }
 
+    /// A newly freed singleton takes the pre-tear pose straight from
+    /// its parent. There is no surviving structural frame to refit.
+    pub fn inherit_torn_pose(&mut self, parent: Deflection, rig: &[PartPose]) -> bool {
+        debug_assert_eq!(self.shape.frames.len(), 1);
+        self.install_poses(&[parent], rig, true).is_some()
+    }
+
     /// Advance an already paired hull and airframe. A new stage or fragment
     /// still installs its whole geometry with update_sites.
     pub fn update_geometry(
@@ -1389,6 +1448,15 @@ impl Hull {
         values: &[Deflection],
         rig: &[PartPose],
     ) -> Option<std::ops::Range<usize>> {
+        self.install_poses(values, rig, false)
+    }
+
+    fn install_poses(
+        &mut self,
+        values: &[Deflection],
+        rig: &[PartPose],
+        parent_pose: bool,
+    ) -> Option<std::ops::Range<usize>> {
         let frames = &self.shape.frames;
         let bent = |p: &Frame| values[p.id] != Deflection::default();
         let active = if rig.is_empty() {
@@ -1411,7 +1479,11 @@ impl Hull {
         // In a loaded airframe both ends usually move on every step.
         // Guessing dense is always safe. Skip comparisons and the search
         // for joint and crush offsets when the entire span is flexing.
-        if active == Some(0) && self.shape.shifts.is_empty() && bent(&frames[n - 1]) {
+        if active == Some(0)
+            && self.shape.folds.is_empty()
+            && self.shape.shifts.is_empty()
+            && bent(&frames[n - 1])
+        {
             self.poses.clear();
             self.poses.extend(frames.iter().map(|p| {
                 let d = values[p.id];
@@ -1429,6 +1501,16 @@ impl Hull {
         let mut end = 0;
         for (i, (p, previous)) in frames.iter().zip(&mut self.poses).enumerate() {
             let mut d = values[p.id];
+            if !parent_pose
+                && let Some(&fold) = self.shape.folds.get(i)
+                && fold.section != ShellSection::Whole
+            {
+                let mut delta = p.load_offset(fold) - p.load_offset(PartCrush::default());
+                if let Some(rest) = rig.get(p.id) {
+                    delta = rest.direction(delta);
+                }
+                d.translation = d.translation - d.rotation.cross(delta);
+            }
             if let Some(offset) = self.shape.shifts.get(i) {
                 d.translation = d.translation + *offset;
             }
@@ -2506,7 +2588,7 @@ impl Hull {
                 pulse.joules += energy;
             }
             let part = &mut attitude.parts[point.part];
-            let offset = props.center + point.arm - self.pose(point.part).point(frame.center);
+            let offset = props.center + point.arm - self.load_center(point.part);
             part.force = part.force + transmitted;
             part.torque = part.torque + offset.cross(transmitted);
             total.force = total.force + impulse;

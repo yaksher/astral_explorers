@@ -108,7 +108,7 @@ pub struct EntryHeating {
 /// when spin gives individual parts different local airspeeds.
 #[derive(Clone, Copy, Debug)]
 pub struct AerodynamicLoad {
-    /// Part center in metres from the model tip, including structural flex.
+    /// Load reference in metres from the model tip, including structural flex.
     pub center: Vec3,
     /// Force parallel to the air-relative velocity in newtons.
     pub drag: Vec3,
@@ -258,7 +258,7 @@ impl Flight {
     fn air_load(&self, row: usize, slot: usize, along: Vec3, load: Loads) -> AerodynamicLoad {
         let drag = along * load.force.dot(along);
         AerodynamicLoad {
-            center: self.ground.hulls[row].member(slot).1,
+            center: self.airframe.load_center(row, slot),
             drag,
             lift: load.force - drag,
             couple: load.torque,

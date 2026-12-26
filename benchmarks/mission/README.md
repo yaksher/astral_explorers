@@ -720,6 +720,10 @@ Models 387 and 388 use the [same contact pulse integral, shoulder geometry and s
 
 Models 389 and 390 use [Cassini shoreline polygons](../../tracker/51.md#shorelines-in-flight-and-orbit) to distinguish low dry ground from liquid on Titan. The six KMR v12 recordings retain their model 387 command streams. Only model IDs and checksums changed. The lunar event ticks and contact log match.
 
+### Frame mass and load moments after a tear
+
+Models 391 and 392 [use the surviving shell’s mass centre and inertia for structural loads and contact moments](../../tracker/21.md#frame-mass-and-load-moments-after-a-tear). Compared with model 389, Saturn selects warp one tick earlier, at 36,709. The other five KMR v12 files keep their inputs. The stage ticks are unchanged. Moon entry moves to tick 61,133, powered descent to 83,368 and landing to 123,388. The six contact groups keep the same part pairs. The flight and world save layouts are unchanged.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
@@ -727,7 +731,7 @@ lands on the Moon. The other four tapes exercise orbital encounters.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Saturn](lune.kmr) | 123,344 | Launch, release three stages, cross to the Moon, brake and land at 0.633954 m/s with 8.5162% fuel. Peak 4.6875 g |
+| [Saturn](lune.kmr) | 123,388 | Launch, release three stages, cross to the Moon, brake and land at 0.349139 m/s with 8.5177% fuel. Peak 4.6875 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 91 | Contact at 25.690330805 s, closing at 1.001 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.067908777 s, closing at 25.001 m/s |

@@ -240,11 +240,18 @@ impl Debris {
             }
         }
         hull.apply_wear(&loss, &crush);
+        // This also covers a newly torn survivor when a previously
+        // released assembly breaks. It has no complementary mask.
+        if !hull.folds().is_empty() {
+            for (i, (old, pulse)) in mask.iter().zip(&mut pending).enumerate() {
+                p.hull.shift_pulse(old, hull.folds()[i], pulse);
+            }
+        }
         let frame = structure.map(|mut structure| {
             if let Some(i) = torn {
                 structure.set_dry_mass(i, feed.dry_mass(i));
             }
-            structure.fit_torn_walls(0, &instances, hull.folds());
+            structure.fit_torn_sections(0, 0, &instances, hull.folds());
             let stress = structure.retained(&[inventory(&feed)]);
             Box::new(Frame {
                 structure,
@@ -256,14 +263,27 @@ impl Debris {
         let changed = if let Some(f) = &frame {
             hull.articulate(f.structure.poses(), &f.structure.rig)
         } else {
-            let id = p.hull.id(mask.first().unwrap());
-            hull.articulate(
-                &[p.structure.poses()[id]],
-                p.structure
-                    .rig
-                    .get(id)
-                    .map_or(&[][..], std::slice::from_ref),
-            )
+            let slot = mask.first().unwrap();
+            let id = p.hull.id(slot);
+            let rig = p
+                .structure
+                .rig
+                .get(id)
+                .map_or(&[][..], std::slice::from_ref);
+            let pose = p.structure.poses()[id];
+            if hull
+                .folds()
+                .first()
+                .is_some_and(|fold| fold.section != ShellSection::Whole)
+                && p.hull
+                    .folds()
+                    .get(slot)
+                    .is_none_or(|fold| fold.section == ShellSection::Whole)
+            {
+                hull.inherit_torn_pose(pose, rig)
+            } else {
+                hull.articulate(&[pose], rig)
+            }
         };
         if changed {
             hull.update_sites(&mut airframe, 0);
@@ -760,11 +780,16 @@ impl Debris {
 
     fn apply_wear(&mut self, time: f64, state: State) {
         self.record_failures(time, state, &Slots::new());
+        if let Some(f) = &mut self.frame
+            && f.transmitting
+        {
+            self.hull.shift_pending(&self.crush, &mut f.pending);
+        }
         self.hull.apply_wear(&self.loss, &self.crush);
         if !self.hull.folds().is_empty() {
             if let Some(f) = &mut self.frame {
                 f.structure
-                    .fit_torn_walls(0, &self.instances, self.hull.folds());
+                    .fit_torn_sections(0, 0, &self.instances, self.hull.folds());
                 self.hull.articulate(f.structure.poses(), &f.structure.rig);
             }
             self.hull.update_sites(&mut self.airframe, 0);
@@ -952,7 +977,7 @@ impl Debris {
 
     fn rigid_port(&self, mut port: Port) -> Port {
         debug_assert_eq!(self.instances.len(), 1);
-        port.arm = port.arm + (self.hull.member(port.slot).1 - self.props.center);
+        port.arm = port.arm + (self.hull.load_center(port.slot) - self.props.center);
         port
     }
 
@@ -1663,6 +1688,59 @@ pub(super) fn release_whole(f: &Flight) -> Debris {
 }
 
 #[test]
+fn t04_central_load_on_a_torn_member_adds_no_couple() {
+    for code in [
+        "KSP7 0 BaBa",
+        "KSP15 0 BaBa[1.25:0.2:1.7:M]",
+        "KSP15 0 BaIa[1.25:0.2:1.7:M]",
+    ] {
+        let mut f = Flight::try_new(&Craft::decode(code).unwrap()).unwrap();
+        f.orbit_test();
+        f.set_sas(false);
+        f.attitude.momentum = Vec3::Z * 1_000.;
+        let impulse = Vec3::Z * 75_000.;
+        f.strike(intercraft::Strike {
+            slot: 1,
+            arm: Vec3::ZERO,
+            impulse,
+            joules: 0.5 * impulse.dot(impulse) / f.mass(),
+            work: 0.,
+        });
+        let mut end = CONTROL_DT;
+        f.advance_loaded(VehicleStep::Sweep(&mut end), None);
+        assert!(end < CONTROL_DT && f.stress.damage >= 1.);
+        let prior = f.ground.pending[1];
+        let (parent, _) = f.airframe.member_mass_frame(0, 1);
+        assert!(prior.force.len() > 1.);
+        f.break_attachments();
+        assert_eq!(f.part_crush()[1].section, ShellSection::Fore);
+        let props = f.airframe.properties(&f.stages);
+        let (point, _) = f.airframe.member_mass_frame(0, 1);
+        // The unspent pulse keeps the same line of action. Compare
+        // moments about the design origin before and after the tear.
+        let now = f.ground.pending[1];
+        assert_eq!(now.force, prior.force * 0.5);
+        let old_moment = (prior.torque + parent.cross(prior.force)) * 0.5;
+        assert!((now.torque + point.cross(now.force) - old_moment).len() < 1e-8);
+        let basis = f.attitude.basis;
+        for offset in [0., 0.25, -0.25] {
+            let mut tail = [Impact::default(); 2];
+            intercraft::Strike {
+                slot: 1,
+                arm: basis.world(point + Vec3::Y * offset - props.center),
+                impulse: basis.world(Vec3::X * 100.),
+                joules: 1.,
+                work: 0.,
+            }
+            .transmit(f.collider(0).hull, basis, props.center, &mut tail, None);
+            let error = (tail[1].torque + Vec3::Z * (100. * offset)).len();
+            println!("{code} lever {offset} m, angular impulse error {error:e} N m s");
+            assert!(error < 1e-9);
+        }
+    }
+}
+
+#[test]
 fn t04_torn_section_inherits_the_local_velocity_field() {
     let mut max_v = 0_f64;
     let mut max_w = 0_f64;
@@ -1824,7 +1902,9 @@ fn t04_tapered_tear_on_a_spinning_ship_and_released_stack() {
         };
         let end = advance(&mut live);
         assert_eq!(advance(&mut restored), end);
-        assert!((end - 5. / 960.).abs() < 1e-12);
+        // The lever to the tank centroid is shorter than the one to
+        // the geometric midpoint. Both taper directions fail on step 7.
+        assert!((end - 7. / 960.).abs() < 1e-12);
         let prior = [live.pos, live.vel, live.angular_momentum()];
         live.break_attachments();
         restored.break_attachments();
