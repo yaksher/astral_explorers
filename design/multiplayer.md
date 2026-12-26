@@ -65,7 +65,7 @@ At a maneuver stop the verified control clock keeps ticking while physics stays 
 
 Committed catch-up admits up to 30 steps and 128 journal records per poll. Prediction can cover the whole 80-tick window if it fits the soft 2 ms budget. Both replay and prediction can start a second step if less than 6 ms has elapsed. This lets replay close a gap while the host adds one tick per poll. Once replay has taken at least two steps and spent the normal budget, prediction waits for the next poll. A single expensive step can exceed the budget.
 
-While the guest still has an ordered prefix to replay, it does not extend its forecast. A received clock can already have retired the preview of an input in that prefix. The guest first applies the authoritative input and verifies the clock, then resumes prediction from the corrected world.
+The guest replays through the last complete clock in its queue. Receiving that clock can retire input previews, so the guest checks the ordered prefix before extending its forecast. If the TCP read also contains orders from the next publication, they stay in the ring until their own clock arrives. The latest verified picture and receipt remain available. A preview can still show those controls immediately.
 
 If a correction spans multiple polls, a stream of late stick or throttle samples could restart it every poll. The predictor queues those samples in tick order and finishes the current pass before replaying from the earliest changed tick. This can leave a remote control briefly out of date on screen. Discrete actions, retimed samples and refusals still invalidate affected prediction history immediately. The server relays inputs immediately and commits on its usual clock.
 

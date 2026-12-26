@@ -298,11 +298,12 @@ impl Guest {
             }
             // A later received clock can retire previews before its
             // commands have been replayed. Do not extend a forecast
-            // through that known suffix using the old controls.
+            // through that known suffix using the old controls. An
+            // unsealed tail still has its previews and can be predicted.
             // If replay used the extra step, don't also force a third
             // expensive step for prediction on the same poll.
             if self.replay.verified
-                && self.replay.pending.is_empty()
+                && self.replay.queued_clocks == 0
                 && (replayed < 2 || started.elapsed() < step_budget(replayed))
             {
                 self.replay
@@ -525,6 +526,34 @@ mod tests {
         let predicted = guest.predicted().unwrap().0;
         assert!(predicted.tick() > boundary);
         assert_eq!(predicted.world().ship(pilot).unwrap().throttle, 0.6);
+
+        // The next cutoff and its preview arrive before its clock.
+        // Keep showing that preview without mutating the verified burn.
+        let cutoff = Order {
+            seen: confirmed.brief(pilot).unwrap().seen,
+            sequence: 2,
+            input: Input::Flight(Command::Throttle(0.)),
+        };
+        let mut event = vec![ORDER];
+        wire::put_number(&mut event, last.tick);
+        event.push(pilot as u8);
+        wire::encode(&mut event, &cutoff).unwrap();
+        guest.replay.prediction.relay(Scheduled {
+            pilot,
+            tick: last.tick,
+            order: cutoff,
+        });
+        assert!(guest.replay.queue(&event));
+        loop {
+            assert!(Instant::now() < deadline);
+            guest.poll(now).unwrap();
+            assert_eq!(checkpoint::digest(guest.current().unwrap().0), last.digest);
+            assert_eq!(guest.replay.cursor, last.cursor);
+            let (predicted, _) = guest.predicted().unwrap();
+            if predicted.world().ship(pilot).unwrap().throttle == 0. {
+                break;
+            }
+        }
     }
 
     #[test]
