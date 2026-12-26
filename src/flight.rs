@@ -1054,6 +1054,14 @@ macro_rules! vehicle_fields {
         reuse_clone!(Flight { $($field,)+ companions, debris });
 
         impl Flight {
+            fn clone_vehicle(&self) -> Self {
+                Self {
+                    $($field: self.$field.clone(),)+
+                    companions: Vec::new(),
+                    debris: Vec::new(),
+                }
+            }
+
             fn copy_vehicle(&mut self, from: &Self) {
                 $(self.$field.clone_from(&from.$field);)+
             }
