@@ -1,5 +1,5 @@
-//! Reproducible coast workloads using real Flight advancement and
-//! released parts. No per-frame rendering or trajectory polling.
+//! Reproducible coast workloads using real Flight advancement with
+//! released parts or live ships. No rendering or trajectory polling.
 use super::*;
 use std::time::Instant;
 
@@ -253,12 +253,55 @@ fn sampled_reversal() -> (f64, f64) {
     (hi, v.dot(r.normalized()))
 }
 
-fn warp_trace(n: usize, stride: usize, reference: Option<(f64, f64)>) {
+// Change only the type of the moving background. Preserve the pilot,
+// orbital phases, tangent velocities and physical IDs of the debris
+// trace. Each guest has the same diameter as the released part.
+fn live_background(f: &mut Flight) {
+    let craft = Craft::decode("KSP7 0 Ba").unwrap();
+    let mut seed = Flight::formation(&craft, fleet::Site::Orbit).unwrap();
+    seed.set_sas(false);
+    seed.attitude.basis = f.attitude.basis;
+    f.companions.reserve(f.debris.len());
+    for part in std::mem::take(&mut f.debris) {
+        let mut ship = seed.clone();
+        ship.pos = part.pos;
+        ship.vel = part.vel;
+        ship.displace(Vec3::ZERO);
+        f.companions.push(ship);
+    }
+}
+
+fn reverse_last(f: &mut Flight) {
+    // A central impulse replaces just the target conic. Leave the
+    // fleet clearance intact for the search to validate.
+    let strike = |v: Vec3, mass: f64| intercraft::Strike {
+        slot: 0,
+        arm: Vec3::ZERO,
+        impulse: v * (-2. * mass),
+        joules: 0.,
+        work: 0.,
+    };
+    if let Some(target) = f.companions.last_mut() {
+        assert!(target.coast.is_some());
+        target.strike(strike(target.vel, target.mass()));
+        assert!(target.coast.is_none());
+    } else {
+        let target = f.debris.last_mut().unwrap();
+        assert!(target.coast_epoch().is_some());
+        target.strike(strike(target.vel, target.mass()));
+        assert_eq!(target.coast_epoch(), None);
+    }
+}
+
+fn warp_trace(n: usize, stride: usize, reference: Option<(f64, f64)>, live: bool) {
     let mut f = if reference.is_some() {
         reversing_target(n)
     } else {
         fleet(n, false, true)
     };
+    if live {
+        live_background(&mut f);
+    }
     let mut calls = 0;
     let mut elapsed = 0.;
     let mut total = EncounterStats::default();
@@ -269,18 +312,7 @@ fn warp_trace(n: usize, stride: usize, reference: Option<(f64, f64)>) {
             if tick < TURN_TICK {
                 next = next.min(TURN_TICK);
             } else if tick == TURN_TICK {
-                let target = f.debris.last_mut().unwrap();
-                // A central impulse replaces the target's conic. Leave
-                // the fleet clearance intact for the search to validate.
-                assert!(target.coast_epoch().is_some());
-                target.strike(intercraft::Strike {
-                    slot: 0,
-                    arm: Vec3::ZERO,
-                    impulse: target.vel * (-2. * target.mass()),
-                    joules: 0.,
-                    work: 0.,
-                });
-                assert_eq!(target.coast_epoch(), None);
+                reverse_last(&mut f);
             }
         }
         let end = next as f64 * CONTROL_DT;
@@ -293,6 +325,8 @@ fn warp_trace(n: usize, stride: usize, reference: Option<(f64, f64)>) {
         }
         elapsed += start.elapsed().as_secs_f64();
         assert!(!f.encounters.limited);
+        assert_eq!(f.companions.len(), if live { n } else { 0 });
+        assert!(f.ships().all(|ship| ship.time == f.time));
         assert!(f.debris.iter().all(|b| b.time == f.time));
         calls += 1;
         total.batches += f.encounters.batches;
@@ -348,20 +382,39 @@ fn warp_trace(n: usize, stride: usize, reference: Option<(f64, f64)>) {
 fn t02_reversal_matches_sampled_tracks() {
     let reference = sampled_reversal();
     for stride in [1, 20, END_TICK] {
-        warp_trace(9, stride, Some(reference));
+        warp_trace(9, stride, Some(reference), false);
+    }
+}
+
+#[test]
+fn t02_live_ships_match_sampled_tracks() {
+    let reference = sampled_reversal();
+    for stride in [1, 20, END_TICK] {
+        warp_trace(9, stride, None, true);
+        warp_trace(9, stride, Some(reference), true);
     }
 }
 
 #[test]
 #[ignore]
 fn warp_population_trace() {
+    population_trace(false);
+}
+
+#[test]
+#[ignore = "1,000 independent vehicles over 64 seconds"]
+fn warp_ship_trace() {
+    population_trace(true);
+}
+
+fn population_trace(live: bool) {
     let reference = sampled_reversal();
     println!(
         "scene distant stride calls seconds sim_s/s batches cached resets swept casts avoided"
     );
     for scene in [None, Some(reference)] {
         for stride in [1, 20, END_TICK] {
-            warp_trace(1000, stride, scene);
+            warp_trace(1000, stride, scene, live);
         }
     }
 }
