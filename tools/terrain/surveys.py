@@ -89,6 +89,8 @@ def planetary(read):
     for name in ("global", "tiles"):
         yield from labelled(read, "sldem-" + name, MIT + f"SLDEM2015/{name.upper()}/FLOAT_IMG/",
                             "Moon", "LOLA/Kaguya", r"SLDEM2015_\d+_\w+_FLOAT\.IMG", ".LBL")
+        yield from labelled(read, "sldem-jp2-" + name, MIT + f"SLDEM2015/{name.upper()}/JP2/",
+                            "Moon", "LOLA/Kaguya", r"SLDEM2015_\d+_\w+\.JP2", "_JP2.LBL")
     for folder in ("meg004", "meg016", "meg032", "meg064", "meg128", "polar"):
         yield from labelled(read, "mola-" + folder, MOLA + folder + "/", "Mars",
                             "MGS MOLA " + folder, r"meg[tr]\w+\.img", ".xml")
