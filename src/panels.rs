@@ -33,7 +33,7 @@ struct Response {
 
 /// Baked panel response shared by flight, wind tests and the section editor.
 /// Work in sine space to avoid an inverse trig function at each strip.
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Polar {
     section: Option<Section>,
     inv_section: f64,
@@ -458,6 +458,17 @@ impl Panel {
         }
     }
 
+    // At zero spin with neutral hinges the entire wing is one station.
+    // Its arm affects the moment only. These are all the inputs to force
+    // and stall at a fixed wind, including spanwise flow at a swept edge.
+    pub(super) fn same_neutral_force(&self, other: &Self) -> bool {
+        self.area == other.area
+            && self.chord == other.chord
+            && self.normal == other.normal
+            && self.span_axis == other.span_axis
+            && self.polar == other.polar
+    }
+
     #[inline(always)]
     pub fn resolve(
         &self,
@@ -465,7 +476,8 @@ impl Panel {
         member: Vec3,
         total: &mut Loads,
         mut parts: Option<&mut Readings<'_>>,
-    ) {
+    ) -> bool {
+        let mut any_stall = false;
         let middle = member + self.pressure;
         let angle = self.angle(middle, flow.fins);
         let flap = self.aileron_gain > 0. && angle != 0.;
@@ -542,6 +554,7 @@ impl Panel {
                 speed * flow.inverse_sound,
                 velocity.dot(self.span_axis) * flow.inverse_sound,
             );
+            any_stall |= stalled;
             // Lift direction (-w,u) is orthogonal to the local projected flow;
             // drag (-u,-w) is antiparallel. Neither adds mechanical power.
             let q_over_v = 0.5 * flow.density * strip.area * speed;
@@ -591,11 +604,12 @@ impl Panel {
                     }
                     q
                 });
-                if stalled {
-                    *out.stalled |= PANEL_STALL;
-                }
             }
         }
+        if any_stall && let Some(out) = parts {
+            *out.stalled |= PANEL_STALL;
+        }
+        any_stall
     }
 }
 

@@ -145,8 +145,18 @@ impl Craft {
         })
     }
     pub fn set_config(&mut self, index: usize, config: Config) -> Result<(), &'static str> {
+        self.set_config_with_layout(index, config).map(drop)
+    }
+
+    /// Return the physical copies when clearance validation already needed
+    /// them. A design sweep can use them before discarding the trial craft.
+    pub(crate) fn set_config_with_layout(
+        &mut self,
+        index: usize,
+        config: Config,
+    ) -> Result<Option<Vec<Instance>>, &'static str> {
         if self.is_floating(index) {
-            return self.set_floating_config(index, config);
+            return self.set_floating_config(index, config).map(|()| None);
         }
         if !config.valid(self.part(index).ok_or("Missing part")?) {
             return Err("Invalid part settings");
@@ -165,19 +175,21 @@ impl Craft {
                     self.with_welds(self.welds.clone())?;
                 }
                 let layout = self.layout();
-                self.clearance(&layout)
-                    .and_then(|_| self.struts.iter().try_for_each(|s| s.validate(&layout)))
+                self.clearance(&layout)?;
+                self.struts.iter().try_for_each(|s| s.validate(&layout))?;
+                Ok(layout)
             };
-            if let Err(e) = validate() {
+            let checked = validate();
+            if checked.is_err() {
                 match location {
                     Center(i) => self.stack[i].config = old,
                     Side(b, i) => self.rings[b].stack[i].config = old,
                     Rail(_) => unreachable!(),
                 }
-                return Err(e);
             }
+            return checked.map(Some);
         }
-        Ok(())
+        Ok(None)
     }
 }
 

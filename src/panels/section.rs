@@ -4,7 +4,7 @@ use super::{PI, Response, smooth};
 use crate::craft::Airfoil;
 use std::sync::LazyLock;
 
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Section {
     bias: f64,
     profile: f64,

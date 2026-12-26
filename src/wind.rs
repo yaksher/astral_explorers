@@ -2,7 +2,7 @@
 //! sample uses the flight pressure, strip, exposure and cold skin laws.
 use super::{ATMOSPHERE, Gear, Group, Report, Vec3, atmosphere::Layer};
 use crate::airframe::{Airframe, ControlSurface, Entry, Flow, Loads, Properties, Readings};
-pub use crate::airframe::{AreaRule, WingPolar};
+pub use crate::airframe::{AreaRule, LiftSweep, WingPolar};
 use std::sync::Arc;
 
 #[path = "wind_frame.rs"]
@@ -51,6 +51,46 @@ impl Wind {
             radial * c + Vec3::Y * s,
             Vec3::Y.cross(radial),
         ]
+    }
+}
+
+impl LiftSweep {
+    /// Prepare one series of winds at neutral controls. Angles are in
+    /// radians, using the same lift plane as [Wind::axes].
+    pub fn new(
+        altitude: f64,
+        incidence: f64,
+        roll: f64,
+        speeds: impl IntoIterator<Item = f64>,
+    ) -> Result<Self, &'static str> {
+        if !(0.0..ATMOSPHERE).contains(&altitude) || !incidence.is_finite() || !roll.is_finite() {
+            return Err("Invalid wind test");
+        }
+        let layer = Layer::at(super::Body::Earth, altitude).ok_or("Outside the atmosphere")?;
+        let [along, up, _] = Wind {
+            incidence,
+            roll,
+            ..Wind::default()
+        }
+        .axes();
+        let inverse_sound = layer.inverse_sound();
+        let mut flows = Vec::new();
+        for mach in speeds {
+            if !(0.0..=100.).contains(&mach) || mach == 0. {
+                return Err("Invalid Mach number");
+            }
+            flows.push(Flow {
+                density: layer.density,
+                inverse_sound,
+                velocity: along * (mach / inverse_sound),
+                omega: Vec3::ZERO,
+                fins: Default::default(),
+            });
+        }
+        if flows.is_empty() {
+            return Err("Empty Mach range");
+        }
+        Ok(Self::prepare(along, up, flows))
     }
 }
 

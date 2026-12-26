@@ -25,6 +25,9 @@ pub(crate) use gimbal::Gimbals;
 mod strips;
 use panels::Panel;
 pub use panels::Polar as WingPolar;
+#[path = "air_sweep.rs"]
+mod sweep;
+pub use sweep::LiftSweep;
 
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Airframe {
@@ -1227,6 +1230,39 @@ impl Airframe {
         flow: Flow,
         mut parts: Option<Readings<'_>>,
     ) -> Loads {
+        if flow.density <= 0. {
+            return Loads::default();
+        }
+        let stack = &self.stacks[props.stack];
+        let mut result = self.body_loads(props, gear, flow, parts.as_mut());
+        for panel in &stack.panels {
+            panel.resolve(
+                flow,
+                stack.sites[panel.site].center - props.center,
+                &mut result,
+                parts.as_mut(),
+            );
+        }
+        if let Some(tail) = &stack.fins {
+            tail.resolve(
+                flow,
+                props.center,
+                stack.sites[tail.site].center - props.center,
+                &mut result,
+                parts.as_mut(),
+            );
+        }
+        result
+    }
+
+    #[inline(always)]
+    fn body_loads(
+        &self,
+        props: Properties,
+        gear: Gear,
+        flow: Flow,
+        mut parts: Option<&mut Readings<'_>>,
+    ) -> Loads {
         let Flow {
             density,
             inverse_sound,
@@ -1235,9 +1271,6 @@ impl Airframe {
             ..
         } = flow;
         let mut result = Loads::default();
-        if density <= 0. {
-            return result;
-        }
         let stack = &self.stacks[props.stack];
         let half_rho = 0.5 * density;
         // A frozen sweep or a nonrotating flight state has one local
@@ -1349,24 +1382,7 @@ impl Airframe {
                 props.center,
                 flow,
                 &mut result,
-                parts.as_mut(),
-            );
-        }
-        for panel in &stack.panels {
-            panel.resolve(
-                flow,
-                stack.sites[panel.site].center - props.center,
-                &mut result,
-                parts.as_mut(),
-            );
-        }
-        if let Some(tail) = &stack.fins {
-            tail.resolve(
-                flow,
-                props.center,
-                stack.sites[tail.site].center - props.center,
-                &mut result,
-                parts.as_mut(),
+                parts.as_deref_mut(),
             );
         }
         result
