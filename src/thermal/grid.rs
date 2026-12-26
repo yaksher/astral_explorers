@@ -3,7 +3,7 @@
 use super::{Zones, relaxation};
 use crate::{craft::Instance, flight::Vec3};
 
-fn dimensions(part: Instance) -> [f64; 3] {
+pub(super) fn dimensions(part: Instance) -> [f64; 3] {
     let chord = part
         .wing
         .map_or(f64::from(part.height()), |w| w.area() / w.span());
@@ -19,9 +19,7 @@ fn conductivity(part: Instance) -> f64 {
 
 /// Each centre-to-centre path spans half the length and a quarter
 /// of the cross section. Use the envelope as an effective solid.
-pub(super) fn conductances(part: Instance, share: f64) -> [f64; 3] {
-    let [x, length, z] = dimensions(part);
-    let y = length * share;
+pub(super) fn conductances(part: Instance, [x, y, z]: [f64; 3]) -> [f64; 3] {
     let k = 0.5 * conductivity(part);
     [k * y * z / x, k * x * z / y, k * x * y / z]
 }

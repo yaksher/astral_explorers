@@ -665,6 +665,10 @@ Models 377 and 378 [divide a tapered adapter at mid-length and conserve mass and
 
 Models 379 and 380 [recast a thermal beam at a fracture](../../tracker/21.md#beam-power-through-a-fracture). All six KMR v12 streams keep their model 377 commands. The lunar event ticks and the contact log match. The flight and world save layouts are unchanged.
 
+### Cooling a torn shell
+
+Models 381 and 382 [use each section’s exposed ends and remaining length for heat transfer](../../tracker/21.md#cooling-a-torn-shell). All six KMR v12 streams keep their model 379 commands. The lunar event ticks and the contact log match. The flight and world save layouts are unchanged.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
