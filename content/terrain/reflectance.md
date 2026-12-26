@@ -1,6 +1,6 @@
 # Surface reflectance sources
 
-These eight inputs supply terrain color or relative albedo. Elevation comes from the [height maps](README.md). All output grids run north to south and −180° to 180° east. Each uses the elevation grid's pixel registration and body-fixed axes.
+These twelve inputs supply terrain color or relative albedo. Elevation comes from the [height maps](README.md). All output grids run north to south and −180° to 180° east. Each uses the elevation grid's pixel registration and body-fixed axes.
 
 ## Rendering and replay
 
@@ -37,7 +37,7 @@ python3 -B tools/terrain/test_materials.py
 for f in content/terrain/*.alb; do cmp "$f" "target/terrain-materials/${f##*/}" || exit 1; done
 ```
 
-An ALB file starts with the three ASCII letters, version byte 1, then little-endian unsigned 16-bit width and channel count. Levels use the [same spherical filtering and offsets as DEM](README.md#dem-file-version-1), from full resolution to 8 × 4, with one unsigned byte per channel. Earth stores interleaved RGB multiplied by the land fraction, then that fraction. The other files have one channel. Mars, Mercury and Vesta fade missing areas to the nearest available latitude mean. No fill is a new observation.
+An ALB file starts with the three ASCII letters, version byte 1, then little-endian unsigned 16-bit width and channel count. Levels use the [same spherical filtering and offsets as DEM](README.md#dem-file-version-1), from full resolution to 8 × 4, with one unsigned byte per channel. Earth stores interleaved RGB multiplied by the land fraction, then that fraction. Io and Ganymede use the same layout with photographic support in place of land. The other files have one channel. Where a single-channel mosaic has gaps, the filter fades to the nearest available latitude mean. No fill is a new observation.
 
 ## Earth
 
@@ -66,6 +66,19 @@ The [USGS global MDIS mosaic](https://astrogeology.usgs.gov/search/map/mercury_m
 Weirich, Gaskell, Schorghofer and Mazarico, [Ceres SPC V2.0](https://doi.org/10.26033/pg55-5p20), NASA PDS, 2026. The [DataCite record](https://api.datacite.org/dois/10.26033/pg55-5p20) lists CC0. The [2222 × 1111 GeoTIFF](https://sbnarchive.psi.edu/pds4/dawn/dwarf_planet-ceres.dawn.shape-models-maps_v2.0/data/global/ceres_albedo_g.tif) is centered on 180° E. Use the [product description](https://sbnarchive.psi.edu/pds4/dawn/dwarf_planet-ceres.dawn.shape-models-maps_v2.0/document/productdescription.pdf) for dimensionless relative albedo despite the [label's](https://sbnarchive.psi.edu/pds4/dawn/dwarf_planet-ceres.dawn.shape-models-maps_v2.0/data/global/ceres_albedo_g.xml) metre unit. Using the full 360° extent aligns [Cerealia Facula](https://planetarynames.wr.usgs.gov/Feature/15530) with the DTM. Divide by 1.5 before quantization to retain the bright spots.
 
 Roatsch et al., [Dawn FC2 Vesta mosaics](https://sbn.psi.edu/pds/resource/dawn/dwnvfcmosaics.html), NASA/JPL-Caltech/UCLA/MPS/DLR/IDA, 2015. The [555 nm browse JPEG](https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/BROWSE/HAMO_COLOR/VE_HAMO_00N_330E_CYL_FILT2.JPG) is a display stretch of [photometrically corrected imagery](https://pds.nasa.gov/ds-view/pds/viewProfile.jsp?dsid=DAWN-A-FC2-5-MOSAIC-V1.0). See [NASA Open Data](https://data.nasa.gov/dataset/dawn-fc2-derived-vesta-global-mosaics-v1-0-53c09) and the [errata](https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/ERRATA.TXT). Use 330° E as the central meridian and treat the 1024 × 512 samples as nodes, matching the explicit −210° to 150° bounds and [Vesta terrain](shapes.md). The mask discards the black border, values ≤8 or ≥250, and pixels outside 80° S to 60° N. These cutoffs are estimates. Aricia Tholus and Canuleia ejecta check the alignment.
+
+## Galilean satellites
+
+These north-up planetocentric mosaics come from the [USGS Astrogeology Science Center](https://astrogeology.usgs.gov/search/map/jupiter-voyager-and-galileo-global-mosaics), NASA/JPL, the Galileo SSI and Voyager imaging teams and PDS. The products use west-positive labels. Columns run east. The GeoTIFFs place 0° at the center on Io and 180° on the other three moons. File spacing can be finer than the available images. Contrast matching, residual shadows and color processing limit the use of brightness as physical albedo.
+
+| Product | Source samples | Spacing | Area with valid input | Registration check |
+|---|---:|---:|---:|---|
+| [Io merged color](https://astrogeology.usgs.gov/search/map/io_galileo_ssi_voyager_color_merged_global_mosaic_1km) | 11,445 × 5,723 | 1 km | >99.99% | [Pele](https://planetarynames.wr.usgs.gov/Feature/4638) |
+| [Europa](https://astrogeology.usgs.gov/search/map/europa_voyager_galileo_ssi_global_mosaic_500m) | 19,631 × 9,816 | 500 m | 99.51% | [Pwyll](https://planetarynames.wr.usgs.gov/Feature/4878) |
+| [Ganymede merged color](https://astrogeology.usgs.gov/search/map/ganymede_voyager_galileo_ssi_color_global_mosaic_1_4km) | 11,520 × 5,760 | 1.436 km | 99.59% | [Tros](https://planetarynames.wr.usgs.gov/Feature/6091) |
+| [Callisto](https://astrogeology.usgs.gov/search/map/callisto_galileo_voyager_global_mosaic_1km) | 15,138 × 7,569 | 1 km | 99.14% | [Lofn](https://planetarynames.wr.usgs.gov/Feature/3451) |
+
+Io combines the ratios of a [false-color Galileo mosaic](https://astrogeology.usgs.gov/search/map/io_galileo_ssi_global_color_merge_mosaic_1km) with higher-resolution monochrome detail. Both merged products retain the three display bands. Only all-zero RGB triples denote missing pixels. Filter valid samples by spherical area, taper the mask toward gaps and premultiply before building coarser levels. This avoids dark stripes in filtered areas that straddle the cut through the source image. The grey Europa and Callisto mosaics were normalized with a lunar-Lambert model. The filter drops zeroes and uses the same longitude registration as the [image estimates](outer.md#photographic-estimates).
 
 ## Iapetus
 

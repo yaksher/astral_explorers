@@ -121,15 +121,21 @@ ORTHOGRAPHIC = {
 }
 
 
-def mosaic(path, spec):
+def mosaic_pixels(path, *, color=False):
     # Only these checksum-verified GeoTIFFs need the larger Pillow limit.
     limit = Image.MAX_IMAGE_PIXELS
     try:
         Image.MAX_IMAGE_PIXELS = 200_000_000
         with Image.open(path) as image:
-            data = np.asarray(image.convert("L") if image.mode == "RGB" else image)
+            if color and image.mode != "RGB":
+                raise ValueError(f"Expected three color bands in {path}")
+            return np.asarray(image.convert("L") if not color and image.mode == "RGB" else image)
     finally:
         Image.MAX_IMAGE_PIXELS = limit
+
+
+def mosaic(path, spec):
+    data = mosaic_pixels(path)
     # The map labels sometimes name *west* longitudes, e.g. 360 W on
     # the left to 0 W on the right. Columns still run toward the east.
     values, area = reduce_grid(data, spec.center_east, 0, spec.width)

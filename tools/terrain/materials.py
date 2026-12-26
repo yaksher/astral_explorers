@@ -10,14 +10,21 @@ from PIL import Image
 
 import atlas
 from grid import reduce_grid, source_path, taper
-from outer import PHOTOS
+from outer import PHOTOS, USGS, mosaic_pixels
 import reflectance
 
 
 ROOT = Path(__file__).resolve().parents[2]
 TERRAIN = ROOT / "content/terrain"
 WIDTH = {"earth": 2048, "moon": 2048, "mars": 2048, "mercury": 1024,
-         "enceladus": 1024, "iapetus": 1024, "ceres": 1024, "vesta": 1024}
+         "enceladus": 1024, "iapetus": 1024, "ceres": 1024, "vesta": 1024,
+         "io": 1024, "europa": 1024, "ganymede": 1024, "callisto": 1024}
+COLOR_MOSAICS = {
+    "io": (USGS + "Io_GalileoSSI-Voyager_Global_Mosaic_ClrMerge_1km.tif",
+           "135f88cb645bfdb4e045b380971ab2ba14e230590c96c9c86cfe7310fda881ac"),
+    "ganymede": (USGS + "Ganymede_Voyager_GalileoSSI_Global_ClrMosaic_1435m.tif",
+                 "da47087e75bc530456d8206d5100ad3c687706353700b0cb44a8400957005a33"),
+}
 HEADER = struct.Struct("<4sHH")
 CERES = ("https://sbnarchive.psi.edu/pds4/dawn/dwarf_planet-ceres.dawn.shape-models-maps_v2.0/"
          "data/global/ceres_albedo_g.tif", "83e0461249dc19088d3bb7b935f48299c74065989ecd0ca0321fa27b2abcba3e")
@@ -49,13 +56,29 @@ def earth_land(path, width):
     return (bed.reshape(w // 2, w) >= 0).astype(np.float64)
 
 
+def reduce_color(rgb, center, width):
+    """Orient a merged USGS mosaic and premultiply RGB by common support."""
+    # One zero band is a real color. Only the all-black border is missing.
+    missing = ~np.any(rgb, axis=2)
+    bands = []
+    for channel in range(3):
+        data = rgb[:, :, channel].astype(np.int16)
+        data[missing] = -1
+        values, area = reduce_grid(data, center, -1, width)
+        bands.append((values / 255).clip(0, 1))
+    support = taper(area)
+    return np.dstack([band * support for band in bands] + [support])
+
+
 def bake(world, cache, fetch):
     width = WIDTH[world]
-    if world == "iapetus":
+    if world in COLOR_MOSAICS:
+        path = source_path(cache, *COLOR_MOSAICS[world], fetch)
+        return reduce_color(mosaic_pixels(path, color=True), PHOTOS[world].center_east, width)
+    if world in ("iapetus", "europa", "callisto"):
         spec = PHOTOS[world]
         path = source_path(cache, spec.url, spec.sha256, fetch)
-        with Image.open(path) as image:
-            values, area = reduce_grid(np.asarray(image), spec.center_east, 0, width)
+        values, area = reduce_grid(mosaic_pixels(path), spec.center_east, 0, width)
         values = (values / 255).clip(0, 1)
     elif world == "ceres":
         with Image.open(source_path(cache, *CERES, fetch)) as image:
