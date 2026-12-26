@@ -5,16 +5,17 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from fleet import GROUPS, HEADER, difference, load, percentile, read, summarize
+from fleet import HEADER, difference, first_frame, groups, load, percentile, read, summarize
 
 
-def fixture():
+def fixture(recovery=False):
     out = io.StringIO()
     out.write("running 1 test\n")
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(HEADER)
-    for scene, distant in GROUPS:
-        for frame in range(1, 121):
+    for scene, distant in groups(recovery):
+        first = first_frame(recovery)
+        for frame in range(first, first + 120):
             released = 4 if scene == "Launch" and frame >= 110 else 0
             contact = scene in ("Launch", "Approach")
             writer.writerow((scene, distant, frame, frame, frame + .5,
@@ -26,6 +27,24 @@ def fixture():
 
 
 class FleetTest(unittest.TestCase):
+    def test_recovery(self):
+        text = fixture(True)
+        rows = load(io.StringIO(text), recovery=True)
+        self.assertEqual(len(rows), 240)
+        self.assertEqual([(r["distant"], r["frame"]) for r in (rows[0], rows[119], rows[120], rows[-1])],
+                         [(0, 114), (0, 233), (1000, 114), (1000, 233)])
+        out = io.StringIO()
+        summarize(rows, out, recovery=True)
+        self.assertEqual(len(out.getvalue().splitlines()), 5)
+        for invalid in (text.replace("Approach,0,114,", "Approach,0,115,", 1),
+                        text.replace("Approach,1000,114,", "Approach,1000,115,", 1)):
+            with self.assertRaises(ValueError):
+                load(io.StringIO(invalid), recovery=True)
+        with self.assertRaises(ValueError):
+            load(io.StringIO(text))
+        with self.assertRaises(ValueError):
+            load(io.StringIO(fixture()), recovery=True)
+
     def test_matching_and_timing(self):
         a = load(io.StringIO(fixture()))
         b = load(io.StringIO(fixture().replace(",1,1.5,", ",2,3.5,")))

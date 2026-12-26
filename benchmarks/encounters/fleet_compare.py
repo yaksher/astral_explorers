@@ -16,6 +16,7 @@ import fleet
 HEADER = ("pair", "first", "side", "scene", "distant", "frame", "cpu_us", "wall_us")
 SIDES = ("before", "after")
 COMMAND = ("--ignored", "--nocapture", "--exact", "flight::fleet::workload::fleet_workload")
+RECOVERY_COMMAND = (*COMMAND[:-1], "flight::fleet::workload::fleet_recovery_workload")
 
 
 def order(first):
@@ -27,13 +28,14 @@ def series(path, mode):
     return opener(path, mode, encoding="utf-8", newline="")
 
 
-def capture(path, executables, pairs, seed, reference=None):
+def capture(path, executables, pairs, seed, reference=None, recovery=False):
     if pairs < 2 or pairs % 2:
         raise ValueError("pairs must be positive and even")
     firsts = list(SIDES) * (pairs // 2)
     random.Random(seed).shuffle(firsts)
-    expected = fleet.read(str(reference)) if reference else None
-    commands = {side: [str(Path(exe).resolve()), *COMMAND] for side, exe in zip(SIDES, executables)}
+    expected = fleet.read(reference, recovery) if reference else None
+    command = RECOVERY_COMMAND if recovery else COMMAND
+    commands = {side: [str(Path(exe).resolve()), *command] for side, exe in zip(SIDES, executables)}
     with series(path, "xt") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(HEADER)
@@ -41,7 +43,7 @@ def capture(path, executables, pairs, seed, reference=None):
             print(f"fleet pair {pair}/{pairs}, {first} first", file=sys.stderr, flush=True)
             for side in order(first):
                 result = subprocess.run(commands[side], stdout=subprocess.PIPE, text=True, check=True)
-                rows = fleet.load(io.StringIO(result.stdout))
+                rows = fleet.load(io.StringIO(result.stdout), recovery)
                 if expected is None:
                     expected = rows
                 change = fleet.difference(expected, rows)
@@ -53,7 +55,7 @@ def capture(path, executables, pairs, seed, reference=None):
             stream.flush()
 
 
-def load(stream):
+def load(stream, recovery=False):
     reader = csv.DictReader(stream, strict=True)
     if tuple(reader.fieldnames or ()) != HEADER:
         raise ValueError("unexpected paired CSV header")
@@ -67,9 +69,10 @@ def load(stream):
             raise ValueError(f"pair {pair}: invalid first side")
         firsts.append(first)
         for side in order(first):
-            for scene, distant in fleet.GROUPS:
+            for scene, distant in fleet.groups(recovery):
                 times = {clock: [] for clock in fleet.TIMINGS}
-                for frame in range(1, 121):
+                first_frame = fleet.first_frame(recovery)
+                for frame in range(first_frame, first_frame + 120):
                     if row is None:
                         raise ValueError(f"pair {pair}: incomplete {side} run")
                     expected = (str(pair), first, side, scene, str(distant), str(frame))
@@ -83,7 +86,7 @@ def load(stream):
                             raise ValueError(f"line {reader.line_num}: invalid {clock}") from error
                         if not math.isfinite(value) or value < 0:
                             raise ValueError(f"line {reader.line_num}: invalid {clock}")
-                        if frame > 1:
+                        if frame > first_frame:
                             times[clock].append(value)
                     row = next(reader, None)
                 runs[pair, side, scene, distant] = times
@@ -100,11 +103,11 @@ def interval(changes):
     return fleet.percentile(boot, .025), fleet.percentile(boot, .975)
 
 
-def report(runs, pairs, stream):
+def report(runs, pairs, stream, recovery=False):
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(("scene", "distant", "clock", "pairs", "stat", "before_us", "after_us",
                      "paired_change_pct", "ci_low_pct", "ci_high_pct"))
-    for scene, distant in fleet.GROUPS:
+    for scene, distant in fleet.groups(recovery):
         for clock in fleet.TIMINGS:
             values = {side: [runs[pair, side, scene, distant][clock]
                              for pair in range(1, pairs + 1)] for side in SIDES}
@@ -133,15 +136,16 @@ def main():
     parser.add_argument("--pairs", type=int, default=86)
     parser.add_argument("--seed", type=int, default=235000)
     parser.add_argument("--reference", help="fleet log or CSV for non-timing validation")
+    parser.add_argument("--recovery", action="store_true", help="compare the Approach recovery workload")
     args = parser.parse_args()
     if args.reference and not args.compare:
         parser.error("--reference requires --compare")
     try:
         if args.compare:
-            capture(args.series, args.compare, args.pairs, args.seed, args.reference)
+            capture(args.series, args.compare, args.pairs, args.seed, args.reference, args.recovery)
         with series(args.series, "rt") as stream:
-            runs, pairs = load(stream)
-        report(runs, pairs, sys.stdout)
+            runs, pairs = load(stream, args.recovery)
+        report(runs, pairs, sys.stdout, args.recovery)
     except (OSError, EOFError, ValueError, csv.Error, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)
         return 1
