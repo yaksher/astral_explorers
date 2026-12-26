@@ -98,11 +98,18 @@ pub(super) struct Network {
     address: SocketAddr,
     hosting: bool,
     sequence: u64,
+    // Remember the identity, never an old control demand. The next
+    // drawable samples the actual keyboard and touch state again.
+    held_axes: Option<(u64, Stamp)>,
     displayed: Option<Stamp>,
     current: Option<Brief>,
     ships: Vec<Ship>,
     pending: Option<(u64, bool)>,
     rejection: (u64, Option<Instant>),
+}
+
+fn same_controls(a: Stamp, b: Stamp) -> bool {
+    a.lease == b.lease && a.topology == b.topology
 }
 
 fn input_stamp(input: &Input, displayed: Option<Stamp>, current: Option<Stamp>) -> Option<Stamp> {
@@ -112,7 +119,7 @@ fn input_stamp(input: &Input, displayed: Option<Stamp>, current: Option<Stamp>) 
     // a different pilot lease or assembly.
     if matches!(input, Input::Flight(Command::Sticks(_)))
         && let Some(now) = current
-        && displayed.is_none_or(|old| old.lease == now.lease && old.topology == now.topology)
+        && displayed.is_none_or(|old| same_controls(old, now))
     {
         return Some(now);
     }
@@ -133,11 +140,31 @@ impl Network {
         })
     }
 
+    pub(super) fn resample_axes(&self) -> bool {
+        let (Some((sequence, sent)), Ok(Some(now))) = (self.held_axes, self.view.status) else {
+            return false;
+        };
+        // A repair can leave the last drawable on screen long enough
+        // for a press to expire. A later refusal may concern another
+        // command, so require this exact sequence and a newer frame.
+        self.view.rejected == sequence
+            && now.seen.tick > sent.tick
+            && same_controls(sent, now.seen)
+            && now.piloting & (1 << now.pilot) != 0
+    }
+
     pub(super) fn send(&mut self, input: Input) {
         let Some(seen) = input_stamp(&input, self.displayed, self.brief().map(|b| b.seen)) else {
             return;
         };
         self.sequence += 1;
+        match &input {
+            Input::Flight(Command::Sticks(axes)) => {
+                self.held_axes = (*axes != Sticks::default()).then_some((self.sequence, seen));
+            }
+            Input::Flight(Command::Throttle(_)) | Input::Return => self.held_axes = None,
+            _ => {}
+        }
         self.writer.send(Order {
             seen,
             sequence: self.sequence,
@@ -154,6 +181,12 @@ impl Network {
         }
         match self.view.status {
             Ok(Some(b)) => {
+                if self
+                    .held_axes
+                    .is_some_and(|(_, sent)| !same_controls(sent, b.seen))
+                {
+                    self.held_axes = None;
+                }
                 if self.view.rejected != self.rejection.0 {
                     self.rejection = (self.view.rejected, Some(Instant::now()));
                 }
@@ -192,6 +225,7 @@ impl Mission {
             address: connection.address,
             hosting: connection.guest.is_none(),
             sequence: 0,
+            held_axes: None,
             displayed: None,
             current: None,
             ships: Vec::new(),
@@ -745,9 +779,7 @@ mod tests {
         }
     }
 
-    #[test]
-    #[ignore = "opens loopback TCP sockets"]
-    fn t10_desktop_held_input_survives_a_long_gap_between_drawables() {
+    fn flight_pair() -> (Mission, Mission) {
         let address = TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
@@ -764,6 +796,64 @@ mod tests {
         let mut guest = Mission::network(&editor, c).unwrap();
         wait(&mut guest, |b| b.active == 3);
         assert!(!guest.translation_keys);
+        (host, guest)
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_desktop_resamples_a_refused_axis_only_while_it_is_still_held() {
+        let (mut host, mut guest) = flight_pair();
+        let first = guest.brief().unwrap().seen.tick;
+        wait(&mut host, |b| b.seen.tick > first + 150);
+
+        // During a repair a frame can still sample keys against the
+        // last visible cockpit. Issue the press before refreshing it.
+        let mut input = platform::test_input();
+        input.keys[b'I' as usize] = 1;
+        let mut frame = platform::Frame::default();
+        let g = Canvas::new(&mut frame, &input);
+        guest.keys(&g);
+        let old = guest.network.as_ref().unwrap().sequence;
+        assert_ne!(old, 0);
+        wait(&mut guest, |b| b.seen.tick > first + 190);
+        let network = guest.network.as_mut().unwrap();
+        assert_eq!(network.view.rejected, old);
+        assert!(network.resample_axes());
+        let live = network.view.status.unwrap().unwrap();
+        network.view.status = Ok(None);
+        assert!(!network.resample_axes());
+        let mut other = live;
+        other.seen.lease += 1;
+        network.view.status = Ok(Some(other));
+        assert!(!network.resample_axes());
+        network.view.status = Ok(Some(live));
+        network.view.rejected = old + 1;
+        assert!(!network.resample_axes());
+        network.view.rejected = old;
+        assert_eq!(guest.run.sim.throttle, 0.);
+
+        // Still held on a fresh frame. The network gets one fresh
+        // sample even though the physical key hasn't changed.
+        guest.keys(&g);
+        guest.keys(&g);
+        assert_eq!(guest.network.as_ref().unwrap().sequence, old + 1);
+        let sent = guest.brief().unwrap().seen.tick;
+        wait(&mut guest, |b| b.seen.tick > sent + 30);
+        assert!(guest.run.sim.throttle > 0.);
+        assert_eq!(guest.network.as_ref().unwrap().view.rejected, old);
+        guest.release_controls();
+        assert_eq!(guest.network.as_ref().unwrap().sequence, old + 2);
+        assert!(guest.network.as_ref().unwrap().held_axes.is_none());
+        guest.keys(&g);
+        assert!(guest.network.as_ref().unwrap().held_axes.is_some());
+        guest.command(Command::Throttle(0.));
+        assert!(guest.network.as_ref().unwrap().held_axes.is_none());
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_desktop_held_input_survives_a_long_gap_between_drawables() {
+        let (mut host, mut guest) = flight_pair();
         let previous = guest.brief().unwrap().seen;
 
         // Let both workers keep flying while the guest stops drawing
