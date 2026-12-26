@@ -476,44 +476,65 @@ fn craters(p: Vec3, up: Vec3, scale: f64, seed: u32) -> (f64, f64) {
 }
 
 fn lune<const LOCAL: bool>(p: Vec3, up: Vec3, spacing: f64) -> Surface {
-    // LOLA resolves the basins. Add only pits smaller than the 5.3 km
-    // equatorial grid interval. Dark mare pigment favors the lowlands.
-    let mut height = atlas::sample(Body::Moon, up, spacing).metres;
+    // Substitute measured relief for each synthetic band as the finer
+    // surveys take over. Keep material and geometry on the same weights.
+    let survey = atlas::lunar(up, spacing);
+    let mut height = survey.metres;
+    let coarse = 1. - survey.regional;
+    let small = 1. - survey.fine;
     let rock = noise(p, 53000., 102) + 0.48 * noise(p, 21000., 9);
     let mut material = 0.20 + 0.48 * smooth(-2900., 100., height + 460. * rock) + 0.10 * rock;
     const BANDS: [(f64, u32); 4] = [(14000., 43), (3150., 83), (675., 67), (155., 23)];
+    let gains = [coarse, coarse, coarse, small];
     thread_local! {
         static LUNAR: std::cell::RefCell<[Neighborhood; BANDS.len()]> =
             const { std::cell::RefCell::new([const { Neighborhood::EMPTY }; BANDS.len()]) };
     }
     if LOCAL {
         LUNAR.with_borrow_mut(|cells| {
-            for (cell, (scale, seed)) in cells.iter_mut().zip(BANDS) {
+            for ((cell, (scale, seed)), gain) in cells.iter_mut().zip(BANDS).zip(gains) {
+                if gain == 0. {
+                    continue;
+                }
                 let q = p * scale.recip();
                 let (mut depth, mut shade) = (0., 0.);
                 for site in cell.at(q, seed) {
                     site.contribute(q, up, &mut depth, &mut shade);
                 }
-                height += depth * scale;
-                material += shade;
+                height += gain * (depth * scale);
+                material += gain * shade;
             }
         });
     } else {
-        for (scale, seed) in BANDS {
+        for ((scale, seed), gain) in BANDS.into_iter().zip(gains) {
             if spacing >= scale * 0.35 {
                 break;
             }
+            if gain == 0. {
+                continue;
+            }
             let (h, shade) = craters(p, up, scale, seed);
-            let weight = 1. - smooth(0.0625 * scale, 0.35 * scale, spacing);
+            let weight = gain * (1. - smooth(0.0625 * scale, 0.35 * scale, spacing));
             height += weight * h;
             material += weight * shade;
         }
     }
-    for (scale, seed) in [(6500., 16), (1450., 57), (330., 114), (85., 31), (21., 19)] {
+    for (scale, seed, gain) in [
+        (6500., 16, coarse),
+        (1450., 57, coarse),
+        (330., 114, coarse),
+        (85., 31, small),
+        (21., 19, small),
+        (12., 54, 0.6 * survey.fine),
+        (4., 116, 0.4 * survey.fine),
+    ] {
         if spacing >= scale {
             break;
         }
-        let n = noise(p, scale, seed) * (1. - smooth(0.33 * scale, scale, spacing));
+        if gain == 0. {
+            continue;
+        }
+        let n = gain * noise(p, scale, seed) * (1. - smooth(0.33 * scale, scale, spacing));
         height += scale * 0.021 * n;
         material += 0.056 * n;
     }

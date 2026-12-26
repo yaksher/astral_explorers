@@ -32,6 +32,12 @@ Sample each comparison grid bilinearly at the centers of the 05791 posts. Omit f
 | TC 04947 (33.40 m) | 1,047,887 | 1.53 m | 4.75 m |
 | TC 02781 (33.85 m) | 908,398 | 1.27 m | 3.59 m |
 
+## Flight and rendering
+
+The [lunar sampler](../../src/terrain/atlas/landing.rs) uses a centered 4 × 4 cubic at the same rotating coordinates as the [global Moon](inner.md). The central 60% of a tile's width and height has full weight. Each edge fades to the broader map over the next tenth of the grid. The remaining margin keeps the interpolation stencil inside the survey even at the 16 × 16 level. The two grids can therefore overlap without a hard step.
+
+At coarser mesh spacings the sampler blends filtered levels, then fades the tile out between 16 and four cells across its extent. Within the surveys, synthetic craters and noise fade as measured detail takes their place. At full Kaguya resolution, only 12 m and 4 m noise remains, with combined amplitude below 0.19 m. This inferred roughness affects both ground contact and nearby triangles. Player excavations still modify the resulting surface. Flight guidance and contact use the finest available field independent of the camera. [Approach checks](../../tracker/51.md#guidance-and-contact-on-the-surveyed-moon) cover the shared grid edges, final surface and replay.
+
 ## Local file format
 
 The 40-byte little-endian header (`<4sHH4d`) contains magic `TIL\x01`, side length, last side length (16), metres per integer, east longitude and north latitude of the center in radians, and metres per post at the equator. Pixels run east and south from a half-cell inset. Signed int16 rows follow in order from finest to coarsest. Each level halves the side, preserving the extent. Average the original values with cosine latitude weights before quantizing each level. Each file occupies 2,796,072 bytes.

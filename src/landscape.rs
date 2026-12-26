@@ -2296,6 +2296,63 @@ mod tests {
     }
 
     #[test]
+    fn lunar_approach_resolves_survey_edges_and_contact_height() {
+        let mut mesh = Landscape::default();
+        let body = Body::Moon;
+        let terrain = Terrain::default();
+        // Aim through both taper bands and at the touchdown points
+        // recorded on the coarse field and on Kaguya, respectively.
+        for (east, north, clearance) in [
+            (-97.56, 0., 4300.),
+            (-98., 0., 1450.),
+            (-98.21458938, -0.003775325, 5.),
+            (-98.21065171, 0.00843124, 5.),
+        ] {
+            let (x, y) = f64::to_radians(east).sin_cos();
+            let (z, r) = f64::to_radians(north).sin_cos();
+            let up = Vec3::new(x * r, y * r, -z);
+            let right = up.cross(Vec3::Z).normalized();
+            let mut view = view();
+            view.axes = [right, up.cross(right), up * -1.];
+            let contact = terrain.height(body, up, 0.);
+            mesh.begin();
+            mesh.draw(
+                &terrain,
+                body,
+                up * (body.radius() + contact + clearance),
+                &view,
+            );
+            for ray in [[0., 0.], [-0.55, 0.33], [0.55, -0.33]] {
+                assert!(covers(&mesh.vertices, ray), "{east}° at {clearance} m");
+            }
+            if clearance > 10. {
+                check_shared_edges(&mesh, [0.5, 0.3]);
+            } else {
+                // An actual triangle under the lander should follow the
+                // finest contact query, including its sub-grid noise.
+                let mut hits = 0;
+                for tile in mesh.vertices.chunks_exact(COUNT) {
+                    for cell in 0..N * N {
+                        let i = cell + cell / N;
+                        for k in [i + 1, i + ROW] {
+                            let [a, b, c] = [i, k, i + ROW + 1].map(|j| tile[j].view);
+                            let cross = |p: [f32; 3], q: [f32; 3]| p[0] * q[1] - p[1] * q[0];
+                            let (u, v, w) = (cross(b, c), cross(c, a), cross(a, b));
+                            let sum = u + v + w;
+                            if sum != 0. && u * sum >= 0. && v * sum >= 0. && w * sum >= 0. {
+                                let depth = (u * a[2] + v * b[2] + w * c[2]) / sum;
+                                assert!((depth - clearance as f32).abs() < 0.05, "{depth}");
+                                hits += 1;
+                            }
+                        }
+                    }
+                }
+                assert!(hits > 0);
+            }
+        }
+    }
+
+    #[test]
     fn mixed_lod_and_cube_edges_are_watertight() {
         let mut mesh = Landscape::default();
         // Aim at a corner where three cube faces meet, across several levels.
@@ -2311,6 +2368,10 @@ mod tests {
             up * (Body::Moon.radius() + 5000.),
             &view,
         );
+        check_shared_edges(&mesh, [1., 0.55]);
+    }
+
+    fn check_shared_edges(mesh: &Landscape, interior: [f32; 2]) {
         let mut edges = HashMap::new();
         for tile in mesh.vertices.chunks_exact(COUNT) {
             let mut edge = |i: usize, j: usize| {
@@ -2333,7 +2394,7 @@ mod tests {
         let mut shared = 0;
         for (ends, uses) in edges {
             let [x, y, z] = ends[0].map(f32::from_bits);
-            if x.abs() < z && y.abs() < 0.55 * z {
+            if x.abs() < interior[0] * z && y.abs() < interior[1] * z {
                 assert_eq!(uses, 2, "unmatched edge at {x}, {y}, {z}");
                 shared += 1;
             }
