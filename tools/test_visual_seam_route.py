@@ -27,6 +27,29 @@ DESIGNS = {
 }
 
 
+def frame_count(value):
+    try:
+        count = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("expected an integer") from error
+    if not 2 <= count <= 36000:
+        raise argparse.ArgumentTypeError("must be between 2 and 36000")
+    return count
+
+
+def replay_chains(binary, out, captures, stock, env, frames):
+    for mode, (kfr, png) in captures.items():
+        settings = dict(env, ASTRAL_STOCK_PARTS=str(stock[mode]),
+                        ASTRAL_EXPLORERS_VERIFY_REPLAY=str(frames))
+        settings.pop("ASTRAL_EXPLORERS_RECORD_FRAME", None)
+        settings.pop("ASTRAL_EXPLORERS_VERIFY_CAPTURE", None)
+        replay = out / f"chain-{mode}-replay.png"
+        run([str(binary), "--replay-frame", str(kfr), str(replay)], settings,
+            out / f"chain-{mode}-replay.log", [replay], frames)
+        if replay.read_bytes() != png.read_bytes():
+            raise ValueError(f"{mode} native replay differs")
+
+
 def changed_slots(before, after):
     header, a = parse(before)
     other, b = parse(after)
@@ -93,6 +116,8 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument("--stock", type=Path, default=Path("content/parts.toml"))
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--frames", type=frame_count, default=5,
+                        help="repetitions for replay and Vulkan capture, 2..36000 (default: 5)")
     args = parser.parse_args()
     binary = args.binary.resolve()
     out = args.out.resolve()
@@ -115,10 +140,10 @@ def main():
             tag = out / f"{case}-{mode}"
             png, kfr = tag.with_suffix(".png"), tag.with_suffix(".kfr")
             settings = dict(env, ASTRAL_STOCK_PARTS=str(stock[mode]),
-                            ASTRAL_EXPLORERS_VERIFY_CAPTURE="3",
+                            ASTRAL_EXPLORERS_VERIFY_CAPTURE=str(args.frames),
                             ASTRAL_EXPLORERS_RECORD_FRAME=str(kfr))
             run([str(binary), "--capture", str(png), "bay", "--craft", str(craft)],
-                settings, tag.with_suffix(".log"))
+                settings, tag.with_suffix(".log"), [png, kfr], args.frames)
             return kfr, png
 
         def identical(first, second, message):
@@ -134,16 +159,9 @@ def main():
             identical(off, capture("chain", mode), f"{mode} metadata changed rounded art")
         identical(capture("chain", "noart"), capture("chain", "missing-art"),
                   "missing art changed procedural fallback")
-        replay = out / "chain-on-replay.png"
-        settings = dict(env, ASTRAL_STOCK_PARTS=str(stock["on"]),
-                        ASTRAL_EXPLORERS_VERIFY_REPLAY="3")
-        settings.pop("ASTRAL_EXPLORERS_VERIFY_CAPTURE", None)
-        run([str(binary), "--replay-frame", str(on[0]), str(replay)],
-            settings, out / "chain-on-replay.log")
-        if replay.read_bytes() != on[1].read_bytes():
-            raise ValueError("morphed native replay differs")
+        replay_chains(binary, out, {"off": off, "on": on}, stock, env, args.frames)
         print("chain: only cosmetic positions/normals changed on slots 0,1,2, "
-              "fallback controls exact, replay PNG exact")
+              "fallback controls exact, both replay PNGs exact")
         for case in ("mismatch", "gap", "single"):
             identical(capture(case, "off"), capture(case, "on"),
                       f"{case}: unexpected cosmetic morph")
