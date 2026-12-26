@@ -270,6 +270,61 @@ clock age stayed at five ticks. All 180 flights committed 1,440 inputs
 each, with matching final checkpoints and no repairs. Scheduling noise
 leaves the change in elapsed p99 uncertain across all three routes.
 
+### Sending simultaneous controls
+
+The [TCP relay test](../../src/lan/relay_bench.rs) connects two, three
+or four remote pilots to a headless authority on loopback. Each sends
+one stick sample aimed at the current open tick. A fourth case sends
+three samples per pilot in sequence for that tick. UDP is disabled.
+The timer starts when the first client flushes its prepared orders and
+ends after the last client receives and checks its last preview.
+It includes socket I/O and server scheduling, including retries on
+partial reads. Each recipient checks the contents and per-pilot order
+of every other pilot's previews. The host's tick and journal must stay
+fixed throughout. The host then executes the orders outside the timer.
+
+```sh
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib lan_relay_batch -- --ignored --nocapture --test-threads=1
+python3 benchmarks/lan/compare.py /tmp/relay.csv --relay --before /path/to/baseline --after /path/to/candidate --pairs 30 --ticks 1800
+```
+
+The test warms up for 40 ticks. `RELAY` reports player count, parts
+per craft, samples per pilot, committed orders, previews received,
+host write attempts, final fleet checksum, measurement count, timed
+physics steps (zero), mean thread CPU, elapsed p50/p95/p99 and CPU
+p95/p99 in ns. The thread runs both sides of the experiment. A write
+attempt can contain multiple frames and can cover part of a frame.
+Packet counts and physical link latency are outside this test.
+
+[The first comparison](relay-all.csv) grouped messages for any
+number of peers. With two guests, each got just one message. Grouping
+saved no writes and the paired p99 gain was −7.1% (−13.1 to +3.2%).
+We left the immediate write in place for one or two guests and for a
+single input. With three or more guests and several inputs, the host
+flushes at the end of the receive batch, before handling new arrivals
+or running physics. Full chunks can flush earlier.
+
+The [30-pair run](relay.csv) covers 1,800 polls per case and process.
+The [60-pair repeat](relay-long.csv) covers 3,600 and is summarized
+below. Run `python3 benchmarks/lan/compare.py benchmarks/lan/relay-long.csv`
+to regenerate it. The release binaries shared the same game and
+benchmark on 35d86846. Only the relay differed. Figures show medians
+of runs and median within-pair reductions with 95% bootstrap intervals.
+
+| Guests × samples | Host writes saved | Delivery p95 before → after | p95 reduction | p99 reduction |
+| --- | ---: | ---: | ---: | ---: |
+| 2 × 1 | 0% | 43.3 → 43.1 µs | −0.6% (−4.4 to 3.0%) | −0.8% (−9.3 to 6.1%) |
+| 3 × 1 | 49.4% | 76.7 → 61.7 µs | 22.1% (20.7–23.4%) | 14.1% (9.8–19.4%) |
+| 4 × 1 | 66.1% | 115.5 → 79.8 µs | 32.0% (30.4–33.2%) | 31.4% (24.8–36.8%) |
+| 4 × 3 | 88.7% | 212.5 → 86.5 µs | 58.8% (58.0–61.7%) | 55.7% (53.5–58.9%) |
+
+Each build in the repeat committed 4,536,000 measured orders and
+delivered 12,096,000 previews. Every matched case finished with the
+same fleet checksum. Scheduling on one shared Mac leaves timing
+changes for two guests unresolved. These measurements cover delivery
+within a poll. They exclude travel over a physical network and the
+server's deliberate wait to commit.
+
 ## Simultaneous checkpoint transfers
 
 ```sh
