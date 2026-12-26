@@ -44,7 +44,11 @@ the same KFR version. Regenerate frames after a format change.
 ## Population and timing
 
 Each candidate has one position and bounding radius in camera-relative
-metres. Use the captured axes, principal point, focal length and viewport.
+metres. Use the captured axes, principal point and focal length. The
+camera uses the UI-scaled canvas from scene slots 0 and 1. In these
+captures it was about 1608 × 1039 units inside a 1728 × 1117 point
+window. Generating the grid in window points would put the right and
+bottom cells beyond the projected edges.
 The population is a grid in projection, at depths from 2 to 4.5 m.
 One flat-shaded octahedron supplies all 24-index draws. A permutation
 with multiplier `0x9e3779b1` and offset 23 interleaves the requested
@@ -61,14 +65,15 @@ and rendering are outside this interval. After selection, append the
 draw records, validate the encoded frame and check all fields after
 decoding it. The CSV checksum is the KFR trailer.
 
-## First full-panel run
+## Full-panel run
 
 The [launch](view-launch.csv) and [orbit](view-orbit.csv) results use
-KFR v25 at `7fad51c1` with the fixture, Rust 1.95.0 release, Apple
+KFR v25 from `7fad51c1` with the fixture and the canvas correction,
+Rust 1.95.0 release, Apple
 M3 Max and macOS 27.2.1. The original captures had no secondary draws.
 All twelve frames retained the prescribed IDs. At 95% in the larger
-population, median CPU time was 182 µs for launch and 180 µs for orbit.
-Launch p95 was 399 µs. Other jobs shared the machine. These short
+population, median CPU time was 168 µs for both views.
+Launch CPU p95 was 218 µs. Other jobs shared the machine. These short
 runs check the workload.
 
 Metal API validation reported two identical 3456 × 2234 readbacks at
@@ -78,12 +83,12 @@ compares decoded RGBA values against each unpopulated view.
 
 | Candidates | Visibility | Retained | Changed pixels, launch | Changed pixels, orbit |
 |---:|---:|---:|---:|---:|
-| 2,048 | 1% | 20 | 280 | 282 |
-| 2,048 | 50% | 1,024 | 15,665 | 15,156 |
-| 2,048 | 95% | 1,946 | 29,299 | 28,537 |
-| 65,536 | 1% | 655 | 9,825 | 9,503 |
-| 65,536 | 50% | 32,768 | 498,727 | 486,846 |
-| 65,536 | 95% | 62,259 | 946,136 | 923,442 |
+| 2,048 | 1% | 20 | 388 | 364 |
+| 2,048 | 50% | 1,024 | 17,808 | 17,629 |
+| 2,048 | 95% | 1,946 | 33,744 | 33,173 |
+| 65,536 | 1% | 655 | 11,317 | 11,093 |
+| 65,536 | 50% | 32,768 | 572,203 | 559,422 |
+| 65,536 | 95% | 62,259 | 1,087,192 | 1,062,192 |
 
 The camera test reverses the view and restores it without replacing the
 population or output buffer. The full [VIEW gate](../../design/validation.md#frame-budget)

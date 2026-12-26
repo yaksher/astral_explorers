@@ -2,7 +2,7 @@
 //! The flight view and this fixture use the same camera-relative culling.
 use astral_explorers::{
     flight::Vec3,
-    render::{Draw, HullVertex, RecordedFrame},
+    render::{Draw, Header, HullVertex, RecordedFrame},
 };
 use std::{
     env, fs,
@@ -22,8 +22,7 @@ const RATES: [usize; 3] = [1, 50, 95];
 const WARM: usize = 30;
 const SAMPLES: usize = 120;
 
-fn camera(frame: &RecordedFrame) -> io::Result<Frustum> {
-    let h = &frame.header;
+fn camera(h: &Header) -> io::Result<Frustum> {
     let s = h.scene;
     let axis = |i: usize| Vec3::new(s[i].into(), s[i + 1].into(), s[i + 2].into());
     let [forward, right, up] = [23, 26, 29].map(axis);
@@ -49,8 +48,30 @@ fn camera(frame: &RecordedFrame) -> io::Result<Frustum> {
         up,
         center: (s[32], s[33]),
         focal: s[34].into(),
-        viewport: h.viewport,
+        // Canvas::scaled divides the window points by the UI scale.
+        // The projection, focal length and culling use canvas units.
+        viewport: [s[0], s[1]],
     })
+}
+
+#[test]
+fn a_scaled_canvas_keeps_the_grid_inside_the_rendered_edges() {
+    let mut h = Header {
+        pixels: [3456, 2234],
+        viewport: [1728., 1117.],
+        revision: 1,
+        active_count: 0,
+        active_flex: 0,
+        scene: [0.; 92],
+    };
+    h.scene[..3].copy_from_slice(&[1340., 866., 1.]);
+    h.scene[23..35].copy_from_slice(&[0., 0., 1., 1., 0., 0., 0., 1., 0., 612., 402., 900.]);
+    let c = camera(&h).unwrap();
+    for p in population(&c, 2048, 2048) {
+        let x = 612. + 900. * p.delta.x / p.delta.z;
+        let y = 402. - 900. * p.delta.y / p.delta.z;
+        assert!((0.0..1340.).contains(&x) && (0.0..866.).contains(&y));
+    }
 }
 
 fn packed(v: Vec3) -> [f32; 3] {
@@ -204,7 +225,7 @@ fn main() -> io::Result<()> {
         .try_into()
         .map_err(|_| io::Error::other("usage: view_workload INPUT.kfr OUTPUT_DIRECTORY"))?;
     let mut frame = RecordedFrame::load(&file)?;
-    let c = camera(&frame)?;
+    let c = camera(&frame.header)?;
     let stem = file
         .file_stem()
         .and_then(|s| s.to_str())
