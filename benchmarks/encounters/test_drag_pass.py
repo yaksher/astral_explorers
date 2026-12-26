@@ -11,29 +11,29 @@ from unittest.mock import patch
 import drag_pass as drag
 
 
-def run_rows(side, block):
+def run_rows(side, block, suite=drag.DRAG):
     scale = 4 if side == "before" else block + 1
     samples = " ".join(str(scale * n) for n in range(101, 0, -1))
-    for speed, depth in drag.CASES:
-        yield [str(speed), str(depth), str(scale if side == "before" else 2),
+    for case in suite.cases:
+        yield [*map(str, case), str(scale if side == "before" else 2),
                "2", "-1", "0.0", samples]
 
 
-def archive(firsts=("before", "after", "after", "before") * 2):
-    yield list(drag.HEADER)
+def archive(firsts=("before", "after", "after", "before") * 2, suite=drag.DRAG):
+    yield list(suite.header)
     for pair, first in enumerate(firsts, 1):
         block = 1 + (pair - 1) // 4
         sides = drag.SIDES if first == "before" else drag.SIDES[::-1]
         for side in sides:
-            for row in run_rows(side, block):
+            for row in run_rows(side, block, suite):
                 yield [str(block), str(pair), first, side, *row]
 
 
-def load(rows, pairs=None):
+def load(rows, pairs=None, suite=drag.DRAG):
     stream = io.StringIO()
     csv.writer(stream).writerows(rows)
     stream.seek(0)
-    return drag.load(stream, pairs)
+    return drag.load(stream, pairs, suite)
 
 
 class DragPassTest(unittest.TestCase):
@@ -74,10 +74,15 @@ class DragPassTest(unittest.TestCase):
                 load(rows)
 
     def test_collection_archives_validated_rows_and_strips_astral(self):
+        for suite, command in ((drag.DRAG, "drag_pass_timing"), (drag.OBLIQUE, "oblique_pass_timing")):
+            with self.subTest(suite=suite.prefix):
+                self.check_collection(suite, command)
+
+    def check_collection(self, suite, test_filter):
         def execute(command, **kwargs):
-            self.assertEqual(command[1:], list(drag.COMMAND))
+            self.assertEqual(command[1:], [test_filter, "--ignored", "--nocapture", "--test-threads=1"])
             self.assertEqual(kwargs["env"], {"PATH": "/test"})
-            stderr = "\n".join(",".join(["drag", *row]) for row in run_rows(command[0].name, 1))
+            stderr = "\n".join(",".join([suite.prefix, *row]) for row in run_rows(command[0].name, 1, suite))
             return subprocess.CompletedProcess(command, 0, stdout="ignored", stderr="noise\n" + stderr)
 
         with TemporaryDirectory() as temp, patch.dict(
@@ -87,14 +92,33 @@ class DragPassTest(unittest.TestCase):
             before.write_bytes(b"old")
             after.write_bytes(b"old")
             with self.assertRaisesRegex(ValueError, "identical"):
-                drag.collect((before, after), path, 4)
+                drag.collect((before, after), path, 4, suite)
             after.write_bytes(b"new")
-            results = drag.collect((before, after), path, 4)
+            results = drag.collect((before, after), path, 4, suite)
             with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
-                self.assertEqual(drag.load(stream, 4), results)
+                self.assertEqual(drag.load(stream, 4, suite), results)
             with self.assertRaises(FileExistsError):
-                drag.collect((before, after), path, 4)
+                drag.collect((before, after), path, 4, suite)
             self.assertEqual(run.call_count, 8)
+
+    def test_oblique_report_and_archive_require_cross_speed(self):
+        records = list(archive(suite=drag.OBLIQUE))
+        results = load(records, 8, drag.OBLIQUE)
+        self.assertEqual(list(results), [(100, 1, 4), (100, 1, -4), (300, 4, 4), (300, 4, -4),
+                                        (500, 8, 4), (500, 8, -4), (1000, 16, 4), (1000, 16, -4),
+                                        (1800, 30, 4), (1800, 30, -4)])
+        out = io.StringIO()
+        drag.report(results, out, drag.OBLIQUE)
+        rows = list(csv.DictReader(io.StringIO(out.getvalue())))
+        self.assertEqual(len(rows), 20)
+        self.assertEqual((rows[-1]["speed"], rows[-1]["cross"], rows[-1]["depth"]), ("1800", "30", "-4"))
+        with self.assertRaisesRegex(ValueError, "unexpected drag archive header"):
+            load(records)
+        with self.assertRaisesRegex(ValueError, "unexpected oblique archive header"):
+            load(archive(), 8, drag.OBLIQUE)
+        records[1][5] = "4"
+        with self.assertRaisesRegex(ValueError, "out-of-order oblique row"):
+            load(records, 8, drag.OBLIQUE)
 
 
 if __name__ == "__main__":

@@ -105,18 +105,20 @@ fn companion(start: &Flight) -> (Option<f64>, f64) {
 
 #[test]
 fn t02_drag_turns_a_closing_pair_apart_within_a_tick() {
-    check_passes(PASSES, 2048, 25e-6);
+    check_passes(PASSES.iter().copied(), pass, 2048, 0.002, 25e-6);
 }
 
 #[test]
 fn t02_drag_reversal_needs_relative_braking() {
-    let mut start = pass(PASSES[13], 4);
-    for sliding in [false, true] {
-        if sliding {
-            // Rapid transverse motion remains, even when the radial
-            // component of velocity reverses on this interval.
-            start.debris[0].vel.z += 30.;
-        }
+    for (closing, cross, split) in [
+        (10.9, 0., true),
+        (10.9, 30., true),
+        (0., 30., false),
+        (-10.9, 30., false),
+        (50., 30., false),
+    ] {
+        let mut start = pass(PASSES[13], 4);
+        start.debris[0].vel = start.vel + Vec3::new(closing, 0., cross);
         let mut free = start.clone();
         assert_eq!(free.unopposed(CONTROL_DT, None), None);
         for [i, j] in [[0, 1], [1, 0]] {
@@ -124,17 +126,89 @@ fn t02_drag_reversal_needs_relative_braking() {
             let to = start.collider(j);
             let d = to.pos - from.pos;
             let dv = to.vel - from.vel;
-            assert!(d.dot(dv) < 0.);
-            assert!(d.dot(free.collider(j).vel - free.collider(i).vel) > 0.);
+            let finish = free.collider(j).vel - free.collider(i).vel;
+            assert_eq!(split, d.dot(dv) < 0. && d.dot(finish) > 0.);
+            if cross > 0. {
+                assert!(finish.dot(dv) > 0.);
+            }
             let mut w = Workspace::default();
             w.pairs.push([i, j]);
             let result = w.first(&start, &free, CONTROL_DT, false);
-            assert_eq!(result.is_ok(), sliding);
+            assert_eq!(result.is_err(), split, "{closing} {cross} {result:?}");
             if let Err(span) = result {
                 assert!((SHORT_IMPACT..CONTROL_DT).contains(&span));
             }
         }
     }
+}
+
+#[test]
+fn t02_drag_sliding_across_the_cap() {
+    let cases = (0..PASSES.len()).flat_map(|i| [-1., 1.].map(|sign| (i, sign)));
+    check_passes(
+        cases,
+        |(i, sign), depth| slide(i, sign, depth),
+        2048,
+        0.002,
+        75e-6,
+    );
+}
+
+#[test]
+fn t02_drag_sliding_with_different_stack_axes() {
+    let cases = (1..PASSES.len())
+        .step_by(3)
+        .flat_map(|i| [-0.035, -0.012, 0.012, 0.035].map(|angle| (i, angle)));
+    // Recompute the grazing clearance for each tilt. Use 10 cm
+    // of initial clearance while finding the free minimum.
+    let tilted = |(i, angle), depth| {
+        let mut start = slide(i, 1., 0);
+        start.attitude.basis = start.attitude.basis.turn(Vec3::Y * angle);
+        let initial = gap(&start);
+        start.debris[0].displace(Vec3::X * (initial - 0.1));
+        let (offset, _, _) = reference(&start, 1024);
+        start.debris[0].displace(Vec3::X * (offset + f64::from(depth) * 1e-6));
+        start
+    };
+    // A tilted face can touch only at its rim, with a weaker axial response.
+    check_passes(cases, tilted, 2048, 0.001, 50e-6);
+}
+
+#[test]
+fn t02_drag_slide_needs_a_gap_that_can_close() {
+    // Reversing the same component next to the other tank's side,
+    // or too far from its cap, must leave the trial intact.
+    for (along, across, refine) in [
+        (NARROW + WIDE + 0.05, 0., true),
+        (NARROW + WIDE + 0.25, 0., false),
+        (NARROW + WIDE - 0.25, 2., false),
+    ] {
+        let mut start = slide(13, 1., 4);
+        let target = start.pos + Vec3::new(-along, 0., across);
+        let shift = target - start.debris[0].pos;
+        start.debris[0].displace(shift);
+        let mut free = start.clone();
+        assert_eq!(free.unopposed(CONTROL_DT, None), None);
+        for ids in [[0, 1], [1, 0]] {
+            let mut w = Workspace::default();
+            w.pairs.push(ids);
+            let result = w.first(&start, &free, CONTROL_DT, false);
+            assert_eq!(result.is_err(), refine, "{along} {across} {result:?}");
+        }
+    }
+}
+
+#[test]
+fn t02_drag_both_centres_can_separate_before_the_caps_touch() {
+    let mut start = slide(13, 1., 4);
+    let time = CONTROL_DT * 0.45;
+    assert_eq!(start.unopposed(time, None), None);
+    let d = start.debris[0].pos - start.pos;
+    let dv = start.debris[0].vel - start.vel;
+    assert!(d.dot(dv) > 0. && d.x * dv.x < 0. && gap(&start) > 0.);
+    start.step_to(CONTROL_DT);
+    let hit = start.contacts.first_push.unwrap();
+    assert!(hit > time && hit < CONTROL_DT && !start.encounters.limited);
 }
 
 #[test]
@@ -147,19 +221,25 @@ fn t02_drag_short_prefixes_reach_the_same_epoch() {
         (4000., 34., 86336),
         (4000., 88., 566138),
     ];
-    check_passes(&fast, 4096, 0.00025);
+    check_passes(fast, pass, 4096, 0.002, 0.00025);
 }
 
-fn check_passes(cases: &[(f64, f64, i32)], count: u32, speed_tolerance: f64) {
+fn check_passes<C: Copy + std::fmt::Debug>(
+    cases: impl IntoIterator<Item = C>,
+    make: impl Fn(C, i32) -> Flight,
+    count: u32,
+    min_kick: f64,
+    speed_tolerance: f64,
+) {
     let mut timing = 0_f64;
     let mut response = 0_f64;
     let mut reference_error = 0_f64;
     let mut wrong = 0;
     let mut weak = 0;
     let mut worst_miss = 0_f64;
-    for &case in cases {
+    for case in cases {
         for depth in [4, -4] {
-            let start = pass(case, depth);
+            let start = make(case, depth);
             let (coarse, early, _) = reference(&start, count);
             let (low, first, free) = reference(&start, count * 2);
             assert!((low + f64::from(depth) * 1e-6).abs() < 0.6e-6);
@@ -194,7 +274,7 @@ fn check_passes(cases: &[(f64, f64, i32)], count: u32, speed_tolerance: f64) {
                     );
                     wrong += 1;
                 } else if let Some((a, b)) = first.zip(hit) {
-                    if kick <= 0.002 {
+                    if kick <= min_kick {
                         weak += 1;
                     }
                     timing = timing.max((a - b).abs());
@@ -212,47 +292,83 @@ fn check_passes(cases: &[(f64, f64, i32)], count: u32, speed_tolerance: f64) {
     assert!(response < speed_tolerance && worst_miss < 1e-6);
 }
 
+// Lateral speed in m/s and the three rounded grazing clearances
+// measured independently for each speed group in PASSES.
+const SLIDES: [(f64, [i32; 3]); 5] = [
+    (1., [32, 129, 290]),
+    (4., [391, 1564, 3513]),
+    (8., [1016, 4061, 9125]),
+    (16., [3672, 14649, 32871]),
+    (30., [11051, 43991, 98501]),
+];
+
+fn slide(index: usize, sign: f64, depth: i32) -> Flight {
+    let (speed, closing, _) = PASSES[index];
+    let (cross, gaps) = SLIDES[index / 3];
+    let mut f = pass((speed, closing, gaps[index % 3]), depth);
+    f.debris[0].vel.z += sign * cross;
+    f
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 #[ignore = "release CPU timing for one atmospheric encounter"]
 fn drag_pass_timing() {
-    use crate::thread_clock::thread_ns;
     for &case in PASSES.iter().skip(1).step_by(3) {
         for depth in [4, -4] {
             let start = pass(case, depth);
-            let (_, _, free) = reference(&start, 4096);
-            let run = || {
-                let mut f = start.clone();
-                let before = thread_ns();
-                f.step_to(CONTROL_DT);
-                let ns = thread_ns() - before;
-                assert!(f.time == CONTROL_DT && !f.encounters.limited);
-                let arrival = f
-                    .contacts
-                    .first_push
-                    .map_or(-1, |t| (t * 1e9).round() as i64);
-                (
-                    (
-                        f.encounters.trials,
-                        f.encounters.casts,
-                        arrival,
-                        free - f.debris[0].vel.x,
-                    ),
-                    ns,
-                )
-            };
-            let (expected, _) = run();
-            let times: [u64; 101] = std::array::from_fn(|_| {
-                let (metrics, ns) = run();
-                assert_eq!(metrics, expected);
-                ns
-            });
-            let (trials, casts, first, kick) = expected;
-            let times = times.map(|t| t.to_string()).join(" ");
-            eprintln!(
-                "drag,{},{depth},{trials},{casts},{first},{kick},{times}",
-                case.0
+            time_pass(&start, &format!("drag,{},{}", case.0, depth));
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "release CPU timing for one oblique encounter"]
+fn oblique_pass_timing() {
+    for i in (1..PASSES.len()).step_by(3) {
+        let speed = PASSES[i].0;
+        let cross = SLIDES[i / 3].0;
+        for depth in [4, -4] {
+            time_pass(
+                &slide(i, 1., depth),
+                &format!("oblique,{speed},{cross},{depth}"),
             );
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn time_pass(start: &Flight, prefix: &str) {
+    use crate::thread_clock::thread_ns;
+    let (_, _, free) = reference(start, 4096);
+    let run = || {
+        let mut f = start.clone();
+        let before = thread_ns();
+        f.step_to(CONTROL_DT);
+        let ns = thread_ns() - before;
+        assert!(f.time == CONTROL_DT && !f.encounters.limited);
+        let arrival = f
+            .contacts
+            .first_push
+            .map_or(-1, |t| (t * 1e9).round() as i64);
+        (
+            (
+                f.encounters.trials,
+                f.encounters.casts,
+                arrival,
+                free - f.debris[0].vel.x,
+            ),
+            ns,
+        )
+    };
+    let (expected, _) = run();
+    let times: [u64; 101] = std::array::from_fn(|_| {
+        let (metrics, ns) = run();
+        assert_eq!(metrics, expected);
+        ns
+    });
+    let (trials, casts, first, kick) = expected;
+    let times = times.map(|t| t.to_string()).join(" ");
+    eprintln!("{prefix},{trials},{casts},{first},{kick},{times}");
 }
