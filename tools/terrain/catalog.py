@@ -119,6 +119,23 @@ def alternate_rows():
                jaxa, ext.upper(), f"{jaxa}SHAPE_SFM_{size}_v20180804.{ext}")
 
 
+def birch_rows():
+    """Titan polar mapping products distributed by Birch et al."""
+    page = "https://data.astro.cornell.edu/titan_polar_mapping_birch/full_dataset/Topography%20Data/"
+    # The Ontario mosaic alongside these uses unitless 8-bit pixels.
+    for layer, filename in (
+        ("DTM global", "MOSAIC_DTM_EquiCylindrical_Global_PPD_64_2.cub"),
+        ("DTM north pole", "MOSAIC_DTM_NPOLA_180W180E_55N90N_064PPD_v1.cub"),
+        ("DTM south pole", "MOSAIC_DTM_SPOLA_180W180E_90S55S_064PPD_v1.cub"),
+        ("DEM north Ligeia", "North_DEM_LegeiaLevel_MRG_64-29_25-28_25-29_64-28.cub"),
+        ("DEM north T48/T58", "North_DEM_t48_t58_1404m_FINAL.cub"),
+        ("SARtopo global", "SARTOPO_MOSAIC_032PPD_180W180E_90S90N.cub"),
+        ("DEM south T57/T58/T65", "SOUTH_SPOLA_t57_t58_t65_mrg_grid_05May10_flat_lake_neg702_grid.cub"),
+    ):
+        yield ("Titan", "satellite", "elevation", "Birch Cassini RADAR " + layer,
+               page, "CUB", page + filename)
+
+
 def literals(text, aliases):
     # Only the archive's return values. Rewrite its simple keys, single-quoted
     # strings and explicit dataset references into JSON. Never run the script.
@@ -258,6 +275,7 @@ def collect(read, include_damit):
     yield from harmonics.planetary(read)
     yield from harmonics.earth(read)
     yield from alternate_rows()
+    yield from birch_rows()
 
     for prefix in ("Ceres", "Charon", "Enceladus", "Mercury", "Moon/Apollo", "Moon/LRO",
                    "Pluto", "Venus"):
