@@ -362,6 +362,90 @@ fn lan_latency_matrix() {
 }
 
 #[test]
+#[ignore = "release benchmark with bandwidth-limited loopback sockets"]
+fn lan_control_capacity() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    for limit in [0, 256] {
+        let mut lab = Lab::new(
+            &craft,
+            4,
+            Path {
+                ms: 80,
+                jitter: false,
+            },
+            false,
+        );
+        lab.until(Lab::ready);
+        while lab.wall < 240 {
+            lab.tick(true);
+        }
+        // Limit just the first guest's incoming control channel. A slow
+        // station must not hold back delivery to the other two pilots.
+        if limit != 0 {
+            lab.clients[0].relay.limit_control_download(limit);
+        }
+        let (up, down, _) = lab.clients[0].relay.bytes();
+        let cursor = lab.host.writer.cursor;
+        let mut age = [Vec::new(), Vec::new()];
+        lab.stats = Stats::default();
+        for frame in 0..360 {
+            let now = lab.now();
+            let sticks = |pilot| {
+                Command::Sticks(Sticks {
+                    analog: [((frame * 11 + pilot) % 95) as i8 - 47, 0],
+                    ..Sticks::default()
+                })
+            };
+            lab.host
+                .send(Order {
+                    seen: lab.host.predicted().brief(0).unwrap().seen,
+                    sequence: frame + 1,
+                    input: Input::Flight(sticks(0)),
+                })
+                .unwrap();
+            for (i, client) in lab.clients.iter_mut().enumerate() {
+                client.send(sticks(i as u64 + 1), now, lab.wall);
+            }
+            lab.tick(true);
+            for (ages, c) in age.iter_mut().zip(&lab.clients) {
+                ages.push(lab.host.session().tick() - c.guest.replay.prediction.latest());
+            }
+        }
+        let (sent, received, _) = lab.clients[0].relay.bytes();
+        let mut sample = std::mem::take(&mut lab.stats);
+        let start = lab.wall;
+        // Keep the same limit and host clock while the FIFO drains.
+        // The 80 ms flight takes five polls. Allow a few scheduling ticks.
+        while lab.clients[0]
+            .guest
+            .current()
+            .is_none_or(|(s, _)| lab.host.session().tick() - s.tick() > 8)
+        {
+            assert!(lab.wall < start + 900, "control FIFO did not drain");
+            lab.tick(true);
+        }
+        let recovery = lab.wall - start;
+        for _ in 0..120 {
+            lab.tick(true);
+        }
+        lab.finish();
+        let accepted = lab.host.writer.cursor - cursor;
+        let repairs = sample.repairs + lab.stats.repairs;
+        let [slow, fast] = age.map(|mut a| {
+            a.sort_unstable();
+            a[(a.len() * 95).div_ceil(100) - 1]
+        });
+        eprintln!(
+            "CAPACITY,{limit},{},{},{slow},{fast},{recovery},{accepted},{repairs},{},{}",
+            sent - up,
+            received - down,
+            sample.server.summary(),
+            sample.pilots.summary()
+        );
+    }
+}
+
+#[test]
 #[ignore = "requires loopback sockets"]
 fn t10_headless_authority_handles_four_changing_links() {
     // Resume an empty dedicated server. P1 has the slowest link, so

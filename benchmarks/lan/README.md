@@ -14,8 +14,9 @@ adds −12 to +12 ms and an extra 100 ms once every 101 polls per TCP direction.
 TCP keeps its byte order. UDP drops every fifth datagram, duplicates every
 third surviving candidate by packet number and holds packets numbered 2 mod 7
 for nine extra polls. TCP connection setup and connection loss are local.
-The relay models transit delays and blocked delivery. It does not emulate
-congestion control, path MTU, a bandwidth cap or a real Internet route.
+The relay models transit delays and blocked delivery. Only the capacity
+workload limits bandwidth. TCP congestion control on a long path, path MTU
+and real Internet routing remain untested.
 
 The join sample sends SAS at the first verified view. Each `JOIN` row gives
 the one-way delay, last rejected sequence and authoritative sequence.
@@ -53,6 +54,29 @@ LAN,players,ms,jitter,join_polls,end_crc,up,down,udp,backwards,behind,lag95,max_
   correction and prediction. They exclude the relay, test observations,
   input generation, rendering and sleeping. The game still enforces replay
   budgets with the real clock, so host load affects results.
+
+## Control channel capacity
+
+```sh
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib lan_control_capacity -- --ignored --nocapture --test-threads=1
+python3 benchmarks/lan/compare.py capacity.csv --capacity --before /path/to/old-test-binary --after /path/to/new-test-binary
+```
+
+All four pilots send different stick positions at 60 Hz for six seconds
+after a 240-poll warmup. Each direction takes 80 ms, rounded up to five
+polls, with direct datagrams disabled. The first run has no bandwidth
+limit. In the second, only the first guest's incoming TCP control stream
+is limited to 256 bytes per poll (15 KiB/s). Frames may span polls.
+
+Each `CAPACITY` row reports the limit (zero for unlimited), upstream and
+downstream TCP payload bytes arriving at this guest's relay during input,
+p95 age of the newest host clock in ticks at that guest and a second
+guest, then extra polls to get within eight verified ticks of the running
+host after input stops. The limit stays in effect during recovery.
+The remaining fields are committed events, repairs, then the usual host
+and guest work counters and timings. The comparison requires all 1,440
+orders and zero repairs. Every guest must match its host's final journal
+cursor and serialized checkpoint. The byte counts exclude transport headers.
 
 ## Matched replay comparison
 

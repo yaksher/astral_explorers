@@ -38,6 +38,7 @@ struct Queue {
     packets: VecDeque<(u64, Vec<u8>)>,
     sent: usize,
     hold_until: u64,
+    bytes_per_poll: Option<usize>,
 }
 
 impl Queue {
@@ -54,13 +55,18 @@ impl Queue {
                 Err(e) => panic!("read: {e}"),
             }
         }
+        let mut remaining = self.bytes_per_poll.unwrap_or(usize::MAX);
         while let Some((due, bytes)) = self.packets.front() {
-            if *due > now || now < self.hold_until {
+            if *due > now || now < self.hold_until || remaining == 0 {
                 break;
             }
-            match to.write(&bytes[self.sent..]) {
+            let end = self.sent + (bytes.len() - self.sent).min(remaining);
+            match to.write(&bytes[self.sent..end]) {
                 Ok(0) => panic!("closed relay"),
-                Ok(n) => self.sent += n,
+                Ok(n) => {
+                    self.sent += n;
+                    remaining -= n;
+                }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
                 Err(e) => panic!("write: {e}"),
             }
@@ -116,6 +122,11 @@ pub(super) struct Relay {
 }
 
 impl Relay {
+    pub fn limit_control_download(&mut self, bytes_per_poll: usize) {
+        assert!(bytes_per_poll > 0);
+        self.control.down.bytes_per_poll = Some(bytes_per_poll);
+    }
+
     pub fn hold_uplink_until(&mut self, tick: u64) {
         self.control.up.hold_until = tick;
     }
