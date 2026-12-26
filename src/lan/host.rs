@@ -5,6 +5,10 @@ use super::*;
 #[path = "checkpoint_bench.rs"]
 mod checkpoint_bench;
 
+#[cfg(test)]
+#[path = "relay_bench.rs"]
+mod relay_bench;
+
 fn hint(input: &Scheduled) -> io::Result<Option<Vec<u8>>> {
     if !relayed(&input.order) {
         return Ok(None);
@@ -92,7 +96,7 @@ impl Peer {
             // still travel through the ordered journal.
             for input in pending {
                 if let Some(frame) = hint(input)?
-                    && !self.link.checkpoint_hint(&frame)?
+                    && !self.link.try_preview(&frame)?
                 {
                     break;
                 }
@@ -256,11 +260,14 @@ impl Host {
 
     pub fn send(&mut self, order: Order) -> io::Result<()> {
         let tick = self.present().max(order.seen.tick);
-        self.schedule(Scheduled {
-            tick,
-            pilot: 0,
-            order,
-        })
+        self.schedule(
+            Scheduled {
+                tick,
+                pilot: 0,
+                order,
+            },
+            Link::send,
+        )
     }
 
     pub fn receipt(&self) -> (u64, bool) {
@@ -296,13 +303,10 @@ impl Host {
         }
     }
 
-    fn broadcast(&mut self, frame: &[u8], skip: Option<usize>) {
+    fn write_peers(&mut self, mut write: impl FnMut(&mut Peer) -> io::Result<()>) {
         let mut lost = Vec::new();
         self.peers.retain_mut(|p| {
-            if skip == Some(p.pilot) {
-                return true;
-            }
-            let ok = p.link.queue(frame).and_then(|()| p.link.flush()).is_ok();
+            let ok = write(p).is_ok();
             if !ok {
                 lost.push(p.pilot);
             }
@@ -311,6 +315,10 @@ impl Host {
         for id in lost {
             self.disconnect(id);
         }
+    }
+
+    fn broadcast(&mut self, frame: &[u8]) {
+        self.write_peers(|p| p.link.send(frame));
     }
 
     fn endpoints(&mut self) {
@@ -329,7 +337,7 @@ impl Host {
             }
         }
         self.roster_changed = false;
-        self.broadcast(&frame, None);
+        self.broadcast(&frame);
     }
 
     fn reject(&mut self, input: &Scheduled) {
@@ -354,10 +362,14 @@ impl Host {
         frame[1] = id as u8;
         frame[2..10].copy_from_slice(&lease.to_le_bytes());
         frame[10..].copy_from_slice(&sequence.to_le_bytes());
-        self.broadcast(&frame, None);
+        self.broadcast(&frame);
     }
 
-    fn schedule(&mut self, mut input: Scheduled) -> io::Result<()> {
+    fn schedule(
+        &mut self,
+        mut input: Scheduled,
+        relay: fn(&mut Link, &[u8]) -> io::Result<()>,
+    ) -> io::Result<()> {
         let tick = self.writer.game.tick();
         let requested = input.tick;
         let order = &input.order;
@@ -407,10 +419,15 @@ impl Host {
         let skip = (fresh && requested == input.tick).then_some(input.pilot);
         let index = self.pending.partition_point(|s| s.key() < input.key());
         self.pending.insert(index, input);
-        // A failed write can disconnect the sender during broadcast.
-        // Register the preview first so disconnect can cancel it too.
+        // A failed write can disconnect the sender. Register the preview
+        // first so disconnect can cancel it too.
         if let Some(preview) = preview {
-            self.broadcast(&preview, skip);
+            self.write_peers(|p| {
+                if skip != Some(p.pilot) {
+                    relay(&mut p.link, &preview)?;
+                }
+                Ok(())
+            });
         }
         Ok(())
     }
@@ -525,8 +542,21 @@ impl Host {
         for id in lost {
             self.disconnect(id);
         }
+        // With two guests each usually receives just the other's order.
+        // Batch only if peers can receive several previews in one poll.
+        let combine = self.peers.len() >= 3 && batch.len() >= 2;
+        let relay = if combine {
+            Link::queue_preview
+        } else {
+            Link::send
+        };
         for input in batch {
-            self.schedule(input)?;
+            self.schedule(input, relay)?;
+        }
+        if combine {
+            // Flush before new joins, physics or publication, even on a
+            // service-only poll. Never wait for the commit deadline.
+            self.write_peers(|p| p.link.flush());
         }
         let arrivals = self.listener.accept(now)?;
         self.admit(arrivals)?;
@@ -613,11 +643,14 @@ fn t10_only_a_clock_brake_clears_the_vote_on_a_held_view() {
                 sequence: 1,
                 input: Input::Flight(action),
             };
-            host.schedule(Scheduled {
-                tick: host.session().tick(),
-                pilot,
-                order,
-            })
+            host.schedule(
+                Scheduled {
+                    tick: host.session().tick(),
+                    pilot,
+                    order,
+                },
+                Link::send,
+            )
             .unwrap();
         };
         let round = host.session().round;
@@ -709,7 +742,7 @@ fn t10_a_committed_cull_supersedes_an_anticipated_impact_on_both_cockpits() {
         pilot: 0,
         order: order(game, 0, cull),
     };
-    host.schedule(decision).unwrap();
+    host.schedule(decision, Link::send).unwrap();
     host.step().unwrap();
     assert!(host.session().world().debris().is_empty());
     assert!(replay.queue(&host.writer.event));
