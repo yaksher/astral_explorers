@@ -71,6 +71,18 @@ For a [comparison of the wing loop](../../tracker/42.md#flight-load-timing), cop
 python3 -B benchmarks/air/compare_kernel.py BEFORE AFTER 8 --flight --vary-layout --same-physics > target/flight-loads.csv
 ```
 
+### Compare flight observations at every tick
+
+The [observation writer](../../examples/aero_trace.rs) records the live values separately from the input recording and saved caches. Copy it to the reference revision too. In each checkout, run the following with its own stock catalogue. Choose distinct output names for the two builds and use `cmp` on the resulting binary streams. Repeat with `--cruise` and with each altitude without `--cycle`.
+
+```sh
+cargo build --frozen --release --no-default-features --example supersonic --example aero_trace
+target/release/examples/supersonic --high-cruise --cycle target/high-cycle.kmr
+target/release/examples/aero_trace target/high-cycle.kmr > target/high-cycle.bin
+```
+
+The stream includes position, velocity, orientation, angular velocity, air data, drag, mass, fuel, acceleration, frame utilization, gear state, individual propellants and heat cells. When airborne it also includes each measured center, lift, drag and couple in slot order. Compare on the same platform. The format is a test fixture and includes signed zeros. The flight example separately checks the final snapshot against replay within each build. [Results](../../tracker/42.md#flight-observations).
+
 ## Cost of Mach-dependent loads
 
 The [wake search](../../src/exposure.rs) stores the smallest possible transverse-to-axial speed ratio for each direction of travel. Let a potential blocker have signed axial displacement z and transverse distance r from a receiver. Write w for the sum of radii, h for the sum of half lengths, and q for upstream depth. Lateral overlap requires q² ≥ max(0, r² − w²). The wake ends at q = 3w. At positive slope s = |crossflow| / |axial speed|, axial overlap also requires q < s(h + z) going forward or q < s(h − z) going backward. Combining the bounds gives a lower limit on s² without a square root in the flight loop.

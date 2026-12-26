@@ -1284,22 +1284,34 @@ impl Airframe {
         };
         let shared = uniform.then(|| kinematics(velocity));
         for (i, site) in stack.sites.iter().enumerate() {
+            let arm = site.center - props.center;
             // A recessed wheel can have no exposed area. Check the
             // current end discs too, since deformation can open a seam.
             if site.side == 0.
                 && extension == 0.
+                && site.gear_area > 0.
+                && gear != Gear::Missing
                 && site.fore == 0.
                 && site.aft == 0.
                 && site.profile.rise == 0.
                 && site.canopy == 0.
             {
                 if let Some(out) = &mut parts {
-                    out.sites[i] = Loads::default();
+                    // The zero-area pressure still points against the
+                    // local velocity. Keep its signed zeros for replays.
+                    let v = if uniform {
+                        velocity
+                    } else {
+                        velocity + omega.cross(arm)
+                    };
+                    out.sites[i] = Loads {
+                        force: v * -0.,
+                        torque: Vec3::ZERO,
+                    };
                     out.watts[i] = 0.;
                 }
                 continue;
             }
-            let arm = site.center - props.center;
             let (v, speed_sq, speed, wave) =
                 shared.unwrap_or_else(|| kinematics(velocity + omega.cross(arm)));
             if speed_sq == 0. {
@@ -1323,7 +1335,7 @@ impl Airframe {
             } else {
                 site.axis * signed
             };
-            if site.gear_area > 0. && extension > 0. {
+            if site.gear_area > 0. && gear != Gear::Missing {
                 pressure = pressure + v * (site.gear_area * speed * extension);
             }
             let (force, moment, lateral) = if !stack.sides.is_empty()
@@ -1356,11 +1368,7 @@ impl Airframe {
             };
             // The line pulls against the local airflow. Fabric drag is
             // independent of body shielding and does not heat the pack.
-            let total = if site.canopy == 0. {
-                force
-            } else {
-                force + v * (-half_rho * speed * site.canopy)
-            };
+            let total = force + v * (-half_rho * speed * site.canopy);
             result.apply(arm, total);
             result.torque = result.torque + moment;
             if let Some(out) = &mut parts {
@@ -1708,6 +1716,13 @@ mod tests {
                     assert_eq!(power == 0., gear.fraction() == 0.);
                     if gear.fraction() == 0. {
                         assert_eq!(sites[i].force, Vec3::ZERO);
+                    }
+                    if gear == Gear::Stowed {
+                        let f = sites[i].force;
+                        assert_eq!(
+                            [f.x, f.y, f.z].map(f64::to_bits),
+                            [-0., -0., 0.].map(f64::to_bits),
+                        );
                     }
                 }
                 -value.force.dot(flow.velocity) / flow.velocity.len()
