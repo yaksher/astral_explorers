@@ -17,7 +17,7 @@ pub use crate::airframe::{ControlSurface, FinCondition};
 pub use crate::craft::routing::{PartSupply, PropellerOutput};
 pub use crate::thermal::PartHeat;
 use atmosphere::air_density;
-pub use atmosphere::{AerodynamicLoad, AirData, EntryHeating};
+pub use atmosphere::{AeroProbe, AeroSample, AerodynamicLoad, AirData, EntryHeating};
 #[path = "closest.rs"]
 mod closest;
 pub use closest::{ClosestPass, PassError};

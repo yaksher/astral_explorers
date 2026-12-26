@@ -22,6 +22,7 @@ type Point = (f32, f32);
 pub(super) struct Overlays {
     pub(super) loads: bool,
     pub(super) aero: bool,
+    air_probe: flight::AeroProbe,
     history: History,
     inspected: Option<(u64, usize)>,
 }
@@ -93,7 +94,15 @@ impl Instruments {
             } else {
                 r.y
             };
-            aero::draw(g, view, group, f, bottom, self.forces.loads);
+            aero::draw(
+                g,
+                view,
+                group,
+                f,
+                self.forces.air_probe.sample(f),
+                bottom,
+                self.forces.loads,
+            );
         }
         if self.forces.loads {
             let panel = rect(-5., r.y - GRAPH_HEIGHT, WIDTH + 5., GRAPH_HEIGHT - 3.);
@@ -628,6 +637,50 @@ mod tests {
         let first = render(&mut m, click);
         assert!(has(&first, &large) && !has(&first, &small));
         assert_eq!(m.run.sim.time, now);
+    }
+
+    #[test]
+    fn aero_probe_displays_drag_area_and_turns_the_cone_off_below_sound_speed() {
+        let editor = Editor::default();
+        let mut m = Mission::new(&editor).unwrap();
+        m.show_aero();
+        m.run.sim.launch();
+        m.advance(5.);
+        m.run.paused = true;
+        for speed in [220., 640., 150.] {
+            let f = &mut m.run.sim;
+            f.pos = Vec3::Y * (flight::EARTH_RADIUS + 5000.);
+            f.vel = f.body.surface_velocity(f.pos) + f.direction() * speed + f.right() * 12.;
+            let air = f.air_data().unwrap();
+            let (drag, lift) = f
+                .aerodynamic_loads()
+                .fold((Vec3::ZERO, Vec3::ZERO), |(drag, lift), part| {
+                    (drag + part.drag, lift + part.lift)
+                });
+            let frame = render(&mut m, test_input());
+            assert!(has(
+                &frame,
+                &format!("{:.3} m^2", drag.len() / air.pressure)
+            ));
+            assert!(has(&frame, &format!("L/D {:.2}", lift.len() / drag.len())));
+            let cone = frame.texts[..frame.active_labels]
+                .iter()
+                .find(|s| s.text.starts_with("Cone "));
+            if air.mach > 1. {
+                assert_eq!(
+                    cone.unwrap().text,
+                    format!("Cone {:.1} deg", air.mach.recip().asin().to_degrees())
+                );
+            } else {
+                assert!(cone.is_none());
+            }
+            assert!(
+                frame
+                    .vertices
+                    .iter()
+                    .all(|v| v.x.is_finite() && v.y.is_finite())
+            );
+        }
     }
 
     #[test]

@@ -278,33 +278,9 @@ fn rays(w: Wind) -> Option<[Vec3; 2]> {
 fn mach_guide(g: &mut Canvas, cam: &spatial::Camera, area: Rect, w: Wind) {
     let Some(rays) = rays(w) else { return };
     let origin = cam.view_point(Vec3::ZERO);
-    let (x, y) = cam.screen(origin);
-    if origin.z <= 0.2 || !area.has(x, y) {
+    if !crate::draw::mach_guide::draw(g, cam, area, origin, rays.map(|ray| cam.view_vector(ray))) {
         return;
     }
-    for ray in rays {
-        let d = cam.view_vector(ray);
-        // Terminate rays at the near plane or their perspective limit.
-        // Projected straight lines have a constant screen direction.
-        let t = (origin.z - 0.1) / (-d.z).max(0.001);
-        let (u, v) = cam.screen(origin + d * t);
-        let len = (u - x).hypot(v - y);
-        if len < 1. {
-            continue;
-        }
-        let point = |s: f32| (x + (u - x) / len * s, y + (v - y) / len * s);
-        let mut s = 4.;
-        while s + 10. < len {
-            let b = point(s + 10.);
-            if !area.has(b.0, b.1) {
-                break;
-            }
-            g.line(point(s), b, 3., alpha(BLACK, 145));
-            g.line(point(s), b, 1.5, GOLD);
-            s += 17.;
-        }
-    }
-    g.circle(x, y, 3., GOLD);
     let box_area = rect(area.cx() - 122., area.y, 244., 27.);
     g.rounded(box_area, 4., 0x0a161ff1);
     g.center(

@@ -2,7 +2,7 @@
 //! Vector lengths share a square-root scale to keep small fin loads visible.
 use super::*;
 
-pub(super) const HEIGHT: f32 = 94.;
+pub(super) const HEIGHT: f32 = 140.;
 pub(super) const DRAG: Color = 0xff745aff;
 pub(super) const LIFT: Color = 0x59d8ffff;
 
@@ -54,6 +54,7 @@ pub(super) fn draw(
     cam: Option<&Camera>,
     group: &Group,
     f: &Flight,
+    sample: flight::AeroSample<'_>,
     bottom: f32,
     show_joints: bool,
 ) {
@@ -64,16 +65,30 @@ pub(super) fn draw(
     let mut lift = Vec3::ZERO;
     let mut hovered = None;
     let mut closest = 13_f32.powi(2);
-    let loads = f.aerodynamic_loads();
-    // The iterator holds the bounded pressure snapshot. Reuse it for
-    // drawing after measuring the common scale, with no second solve.
-    for load in loads.clone() {
+    // Both passes borrow the same load buffer, including after staging.
+    for load in sample.loads() {
         drag = drag + load.drag;
         lift = lift + load.lift;
         peak = peak.max(load.drag.len()).max(load.lift.len());
     }
     if let Some(cam) = cam {
-        for (slot, load) in loads.enumerate() {
+        if let Some(air) = sample.air
+            && air.mach > 1.
+            && peak > 0.
+        {
+            let tip = f
+                .part_poses()
+                .first()
+                .map_or(Vec3::ZERO, |pose| pose.point(Vec3::ZERO));
+            let origin = cam.view_point(tip);
+            let along = cam.view_vector(sample.along);
+            if let Some(rays) = mach_guide::silhouette(origin, along, air.mach) {
+                // Leave the surrounding instruments and navigation ball clear.
+                let area = rect(WIDTH, 112., g.w - 2. * WIDTH, g.h - 372.);
+                mach_guide::draw(g, cam, area, origin, rays);
+            }
+        }
+        for (slot, load) in sample.loads().enumerate() {
             let offset = crate::spatial::wheel_offset(&group.instances[slot], f.gear());
             let center = if offset == Vec3::ZERO {
                 load.center
@@ -110,7 +125,7 @@ pub(super) fn draw(
     g.txt(x, y, 12., WHITE, BOLD, "AIR FORCES");
     let title = if let Some((slot, _, _)) = hovered {
         group.instances[slot].part.spec().label.as_ref()
-    } else if f.air_data().is_none() {
+    } else if sample.air.is_none() {
         "VACUUM"
     } else if peak == 0. {
         "NO AIR LOAD"
@@ -147,5 +162,56 @@ pub(super) fn draw(
             MONO,
             format_args!("{amount:.2} {unit}"),
         );
+    }
+    let drag = drag.len();
+    g.txt(x, y + 74., 13., MUTED, BOLD, "Drag area");
+    if let Some(air) = sample.air
+        && air.pressure > 1e-6
+        && peak > 0.
+    {
+        g.right(
+            end,
+            y + 74.,
+            13.,
+            WHITE,
+            MONO,
+            format_args!("{:.3} m^2", drag / air.pressure),
+        );
+    } else {
+        g.right(end, y + 74., 13., MUTED, MONO, "--");
+    }
+    g.fill(rect(x, y + 95., end - x, 1.), 0x43505bff);
+    if drag > 1e-6 {
+        g.txt(
+            x,
+            y + 102.,
+            13.,
+            WHITE,
+            MONO,
+            format_args!("L/D {:.2}", lift.len() / drag),
+        );
+    } else {
+        g.txt(x, y + 102., 13., MUTED, MONO, "L/D --");
+    }
+    if let Some(air) = sample.air {
+        if air.mach > 1. {
+            g.right(
+                end,
+                y + 102.,
+                13.,
+                GOLD,
+                MONO,
+                format_args!("Cone {:.1} deg", air.mach.recip().asin().to_degrees()),
+            );
+        } else {
+            g.right(
+                end,
+                y + 102.,
+                13.,
+                MUTED,
+                MONO,
+                format_args!("Mach {:.2}", air.mach),
+            );
+        }
     }
 }

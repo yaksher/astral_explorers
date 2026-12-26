@@ -118,6 +118,72 @@ pub struct AerodynamicLoad {
     pub couple: Vec3,
 }
 
+/// Reusable storage for the optional flight instruments. Each read
+/// recomputes the loads once against the current, immutable flight state.
+#[derive(Default)]
+pub struct AeroProbe {
+    sites: Vec<Loads>,
+    watts: Vec<f64>,
+}
+
+pub struct AeroSample<'a> {
+    pub air: Option<AirData>,
+    /// Direction of travel relative to the air in model axes.
+    pub along: Vec3,
+    flight: &'a Flight,
+    row: usize,
+    sites: &'a [Loads],
+}
+
+impl AeroProbe {
+    pub fn sample<'a>(&'a mut self, flight: &'a Flight) -> AeroSample<'a> {
+        let row = flight.stages.len() - 1;
+        let state = flight.arc().local;
+        let layer = Layer::at(flight.body, state.r.len() - flight.body.radius());
+        let velocity = state.v - flight.body.surface_velocity(state.r);
+        let air = layer.map(|l| l.readings(velocity, flight.direction()));
+        let along = flight.attitude.basis.local(velocity).normalized();
+        self.sites.clear();
+        self.watts.clear();
+        if !flight.grounded()
+            && let Some(layer) = layer
+        {
+            let n = flight.group(row).instances.len();
+            self.sites.resize(n, Loads::default());
+            self.watts.resize(n, 0.);
+            let props = flight.airframe.properties(&flight.stages);
+            let solver = flight.attitude.air(&flight.airframe, props, flight.gear);
+            solver.loads(
+                state,
+                layer,
+                Some(Readings {
+                    entry: None,
+                    sites: &mut self.sites,
+                    watts: &mut self.watts,
+                    stalled: &mut 0,
+                }),
+            );
+        }
+        AeroSample {
+            air,
+            along,
+            flight,
+            row,
+            sites: &self.sites,
+        }
+    }
+}
+
+impl AeroSample<'_> {
+    /// Iterate again for drawing or picking without copying the backing array.
+    pub fn loads(&self) -> impl ExactSizeIterator<Item = AerodynamicLoad> + Clone + '_ {
+        self.sites
+            .iter()
+            .enumerate()
+            .map(|(slot, &load)| self.flight.air_load(self.row, slot, self.along, load))
+    }
+}
+
 impl Body {
     /// Static pressure in atmospheres at a height above the reference radius.
     pub fn pressure_at_altitude(self, height: f64) -> f64 {
@@ -179,47 +245,24 @@ impl Flight {
     /// replay the pressure solve on demand against this immutable snapshot.
     /// Returns no samples on the ground or in vacuum.
     pub fn aerodynamic_loads(&self) -> impl ExactSizeIterator<Item = AerodynamicLoad> + Clone + '_ {
-        let row = self.stages.len() - 1;
-        let mut sites = Vec::new();
-        let mut count = 0;
-        let mut along = Vec3::ZERO;
-        let state = self.arc().local;
-        if !self.grounded()
-            && let Some(layer) = Layer::at(self.body, state.r.len() - self.body.radius())
-        {
-            sites.resize(self.group(row).instances.len(), Loads::default());
-            let props = self.airframe.properties(&self.stages);
-            let air = self.attitude.air(&self.airframe, props, self.gear);
-            air.loads(
-                state,
-                layer,
-                Some(Readings {
-                    entry: None,
-                    sites: &mut sites,
-                    watts: &mut crate::scratch::Scratch::new(self.group(row).instances.len(), 0.),
-                    stalled: &mut 0,
-                }),
-            );
-            along = self
-                .attitude
-                .basis
-                .local(state.v - self.body.surface_velocity(state.r))
-                .normalized();
-            count = self.group(row).instances.len();
-        }
-        sites
+        let mut probe = AeroProbe::default();
+        let sample = probe.sample(self);
+        let (row, along) = (sample.row, sample.along);
+        probe
+            .sites
             .into_iter()
-            .take(count)
             .enumerate()
-            .map(move |(slot, load)| {
-                let drag = along * load.force.dot(along);
-                AerodynamicLoad {
-                    center: self.ground.hulls[row].member(slot).1,
-                    drag,
-                    lift: load.force - drag,
-                    couple: load.torque,
-                }
-            })
+            .map(move |(slot, load)| self.air_load(row, slot, along, load))
+    }
+
+    fn air_load(&self, row: usize, slot: usize, along: Vec3, load: Loads) -> AerodynamicLoad {
+        let drag = along * load.force.dot(along);
+        AerodynamicLoad {
+            center: self.ground.hulls[row].member(slot).1,
+            drag,
+            lift: load.force - drag,
+            couple: load.torque,
+        }
     }
 
     pub fn entry_heating(&self) -> Option<EntryHeating> {
@@ -307,6 +350,49 @@ mod tests {
                 None
             );
         }
+    }
+
+    #[test]
+    fn aero_probe_reuses_storage_and_clears_old_stages_and_vacuum() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        let mut probe = AeroProbe::default();
+        assert_eq!(probe.sample(&f).loads().len(), 0);
+        assert_eq!(probe.sites.capacity(), 0);
+        f.set_autopilot(true);
+        f.launch();
+        f.step(32.);
+        let check = |f: &Flight, probe: &mut AeroProbe| {
+            let sample = probe.sample(f);
+            let air = f.air_data().unwrap();
+            assert_eq!(sample.air.unwrap().pressure, air.pressure);
+            assert_eq!(sample.air.unwrap().mach, air.mach);
+            assert_eq!(
+                sample.along,
+                f.attitude.basis.local(f.surface_velocity()).normalized()
+            );
+            assert_eq!(
+                sample.loads().len(),
+                f.group(f.stages.len() - 1).instances.len()
+            );
+            for (a, b) in sample.loads().zip(f.aerodynamic_loads()) {
+                assert_eq!(a.center, b.center);
+                assert_eq!(a.lift, b.lift);
+                assert_eq!(a.drag, b.drag);
+                assert_eq!(a.couple, b.couple);
+            }
+        };
+        check(&f, &mut probe);
+        let buffers = (probe.sites.as_ptr(), probe.watts.as_ptr());
+        f.vel = f.vel + f.right() * 170.;
+        check(&f, &mut probe);
+        assert!(f.stage());
+        check(&f, &mut probe);
+        assert_eq!(buffers, (probe.sites.as_ptr(), probe.watts.as_ptr()));
+        f.pos = Vec3::Y * (EARTH_RADIUS + ATMOSPHERE);
+        let out = probe.sample(&f);
+        assert!(out.air.is_none());
+        assert_eq!(out.loads().len(), 0);
+        assert_eq!(buffers, (probe.sites.as_ptr(), probe.watts.as_ptr()));
     }
 
     #[test]
