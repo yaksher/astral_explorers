@@ -1,6 +1,11 @@
+import csv
+import gzip
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import paired
 
@@ -40,7 +45,82 @@ class TimingSeries(unittest.TestCase):
             paired.read_blocks(iter(data[:-1]))
         data[-1][4] = "forecast"
         with self.assertRaisesRegex(ValueError, "invalid workload"):
+            paired.read_blocks(iter(data), expected=paired.CUTS)
+
+    def test_pressure_archive_accepts_shared_or_pressure_only_first_workload(self):
+        self.assertEqual(len(paired.PRESSURE), 36)
+        for key in (("isolated", "craft_cut"), ("lander", "forecast"), ("linked", "pressure")):
+            with self.subTest(key=key):
+                data = list(rows(paired.PRESSURE))
+                index = next(i for i, row in enumerate(data) if tuple(row[3:5]) == key)
+                data.insert(1, data.pop(index))
+                a, b = paired.read_blocks(iter(data))
+                self.assertEqual(a, b)
+                self.assertEqual(a["restored", "pressure"], [[510, 960, 1000], [511, 961, 1001]])
+
+    def test_pressure_requires_exact_workloads(self):
+        remaining = paired.PRESSURE - {("linked", "pressure")}
+        extra = {("earth", "coast")}
+        for cases in (remaining, paired.PRESSURE | extra, remaining | extra):
+            with self.subTest(cases=cases), self.assertRaisesRegex(ValueError, "incomplete"):
+                paired.read_blocks(rows(cases))
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            paired.read_blocks(rows(paired.CUTS), expected=paired.PRESSURE)
+
+    def test_offline_report_detects_a_missing_suite_or_final_pair(self):
+        # A pressure run reduced to just its cut rows is a valid legacy
+        # cut archive. Pin both dimensions when checking published data.
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "run.csv.gz"
+            with gzip.open(path, "wt", newline="") as stream:
+                csv.writer(stream).writerows(rows(paired.CUTS))
+            for suite, pairs, message in [("pressure", "2", "incomplete pair"),
+                                          ("cuts", "3", "expected 3 pairs, found 2")]:
+                result = subprocess.run(
+                    [sys.executable, "-B", paired.__file__, path, "--suite", suite, "--pairs", pairs],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_pressure_samples_and_fingerprints_are_checked(self):
+        for field, value, error in ((6, "dabebabef00dfeed", "output or batch mismatch"),
+                                    (8, "1 " * 401, "invalid timing series"),
+                                    (8, "-1 " + "1 " * 100, "invalid timing series")):
+            with self.subTest(field=field, error=error), self.assertRaisesRegex(ValueError, error):
+                data = list(rows(paired.PRESSURE))
+                pressure = next(row for row in data[1:] if row[:3] == ["1", "1", "0"] and row[4] == "pressure")
+                pressure[field] = value
+                paired.read_blocks(iter(data))
+
+    def test_pressure_rejects_a_consistent_restore_error_in_both_builds(self):
+        data = list(rows(paired.PRESSURE))
+        for row in data[1:]:
+            if row[3] == "restored":
+                row[6] = "dabebabef00dfeed"
+        with self.assertRaisesRegex(ValueError, "linked and restored"):
             paired.read_blocks(iter(data))
+
+    def test_collect_pressure_runs_one_filtered_process_per_build_and_pair(self):
+        with tempfile.TemporaryDirectory() as temp:
+            a, b, out = (Path(temp) / name for name in ("a", "b", "out"))
+            a.write_bytes(b"baseline")
+            b.write_bytes(b"candidate")
+            fixture = list(rows(paired.PRESSURE))[1:37]
+            stderr = "\n".join(",".join(["timing", *row[3:]]) for row in fixture)
+            with patch.object(paired.subprocess, "run", return_value=subprocess.CompletedProcess(
+                    args=[], returncode=0, stdout="", stderr=stderr)) as run, patch("builtins.print"):
+                paired.collect(out, [a, b], 2, pressure=True)
+            commands = [call.args[0] for call in run.call_args_list]
+            self.assertEqual(len(commands), 4)
+            self.assertEqual({command[0] for command in commands[:2]}, {a.resolve(), b.resolve()})
+            self.assertEqual({command[0] for command in commands[2:]}, {a.resolve(), b.resolve()})
+            for command in commands:
+                self.assertEqual(command[1:], ["craft::routing::performance::", "--ignored",
+                                                "--nocapture", "--test-threads=1"])
+            with gzip.open(out, "rt", newline="") as stream:
+                self.assertEqual(len(paired.read_blocks(csv.reader(stream), expected=paired.PRESSURE)), 2)
 
     def test_output_and_work_must_match_across_blocks(self):
         for field, value in [(5, "7"), (6, "dabebabef00dfeed"), (7, "5")]:
