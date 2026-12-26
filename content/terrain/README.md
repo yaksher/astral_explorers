@@ -2,6 +2,8 @@
 
 The game uses compact elevation pyramids built offline. [Inner planets and the Moon](inner.md) gives the source products, alternate surveys, credits and rebake commands. Keep the source credits with any distributed derivatives.
 
+[Estimating height from images](photos.md) describes stereo reconstruction, calibrated photometric stereo and the single-mosaic approximation.
+
 ## DEM file version 1
 
 The [writer](../../tools/terrain/atlas.py) expects a north-up grid covering an entire sphere. Longitudes run east from −180° to +180°, latitudes from +90° to −90°. The bounds describe the **edges** of the raster. The first sample center is half a cell east and south of the upper left corner. Values are signed metres relative to the datum specified in each product's notes.
