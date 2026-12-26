@@ -1,12 +1,13 @@
-//! AEL v10. Each frame starts with a checked little-endian u32 payload
-//! length. Hot path counters use unsigned LEB128. Other integers and KMR
-//! scalars stay little endian. Never allocate a claimed size.
+//! AEL v11. Each frame starts with a checked payload length. Hot path
+//! counters use unsigned LEB128. Other integers and KMR scalars stay
+//! little endian. Never allocate a claimed size.
 use super::*;
 use crate::recording::{self, Start};
 use std::io::{Read, Write};
 
-pub(super) const TAG: &[u8; 4] = b"AEL\x0a";
+pub(super) const TAG: &[u8; 4] = b"AEL\x0b";
 pub(super) const MAX_FRAME: usize = Craft::MAX_SAVE_BYTES + 96;
+const _: () = assert!(MAX_FRAME < 1 << 24);
 const CHUNK: usize = 64 * 1024;
 // A maximum framed order plus a chunk of pending control traffic.
 const MAX_QUEUED: usize = 4 + MAX_FRAME + CHUNK;
@@ -87,26 +88,20 @@ impl Link {
     }
 
     pub fn next(&mut self) -> io::Result<Option<&[u8]>> {
-        let rest = &self.incoming[self.consumed..];
-        let Some((word, tail)) = rest.split_first_chunk::<4>() else {
-            return Ok(None);
-        };
-        let n = u32::from_le_bytes(*word) as usize;
-        if !(1..=MAX_FRAME).contains(&n) {
-            return Err(invalid());
-        }
-        let Some(payload) = tail.get(..n) else {
-            return Ok(None);
-        };
-        self.consumed += 4 + n;
-        Ok(Some(payload))
+        let mut rest = &self.incoming[self.consumed..];
+        let payload = next_frame(&mut rest)?;
+        self.consumed = self.incoming.len() - rest.len();
+        Ok(payload)
     }
 
     pub fn queue(&mut self, bytes: &[u8]) -> io::Result<()> {
+        if bytes.is_empty() {
+            return Err(invalid());
+        }
         if bytes.len() > MAX_FRAME {
             return Err(io::ErrorKind::OutOfMemory.into());
         }
-        let end = self.outgoing.len() + 4 + bytes.len();
+        let end = self.outgoing.len() + framed_size(bytes.len());
         if end > MAX_QUEUED {
             if end - self.sent > MAX_QUEUED {
                 return Err(io::ErrorKind::OutOfMemory.into());
@@ -137,7 +132,7 @@ impl Link {
     }
 
     pub fn try_preview(&mut self, bytes: &[u8]) -> io::Result<bool> {
-        if self.outgoing.len() - self.sent + 4 + bytes.len() >= CHUNK {
+        if self.outgoing.len() - self.sent + framed_size(bytes.len()) >= CHUNK {
             return Ok(false);
         }
         self.queue(bytes)?;
@@ -162,14 +157,12 @@ impl Link {
             let mut end = *cursor;
             while end < log.len() && end - *cursor < CHUNK {
                 let mut rest = &log[end..];
-                let size = u32::from_le_bytes(take(&mut rest)?) as usize;
-                if size > MAX_FRAME || rest.len() < size {
-                    return Err(invalid());
-                }
-                if end != *cursor && end + 4 + size - *cursor > CHUNK {
+                next_frame(&mut rest)?.ok_or_else(invalid)?;
+                let next = log.len() - rest.len();
+                if end != *cursor && next - *cursor > CHUNK {
                     break;
                 }
-                end += 4 + size;
+                end = next;
             }
             self.outgoing.extend_from_slice(&log[*cursor..end]);
             *cursor = end;
@@ -203,9 +196,46 @@ impl Link {
     }
 }
 
+// Controls and clocks usually fit in one length byte. Zero introduces a
+// little-endian 24-bit length for larger messages such as launch designs.
+fn framed_size(len: usize) -> usize {
+    len + if len <= u8::MAX as usize { 1 } else { 4 }
+}
+
 pub(super) fn frame(out: &mut Vec<u8>, data: &[u8]) {
-    out.extend((data.len() as u32).to_le_bytes());
+    debug_assert!((1..=MAX_FRAME).contains(&data.len()));
+    if let Ok(short) = u8::try_from(data.len()) {
+        out.push(short);
+    } else {
+        out.extend(((data.len() as u32) << 8).to_le_bytes());
+    }
     out.extend(data);
+}
+
+// The TCP stream can end partway through either the header or the body.
+// Consume a frame only once the entire payload is available.
+pub(super) fn next_frame<'a>(rest: &mut &'a [u8]) -> io::Result<Option<&'a [u8]>> {
+    let Some((&short, mut body)) = rest.split_first() else {
+        return Ok(None);
+    };
+    let len = if short == 0 {
+        let Some((&[lo, mid, hi], tail)) = body.split_first_chunk::<3>() else {
+            return Ok(None);
+        };
+        let len = u32::from_le_bytes([lo, mid, hi, 0]) as usize;
+        if !(256..=MAX_FRAME).contains(&len) {
+            return Err(invalid());
+        }
+        body = tail;
+        len
+    } else {
+        short as usize
+    };
+    let Some((payload, tail)) = body.split_at_checked(len) else {
+        return Ok(None);
+    };
+    *rest = tail;
+    Ok(Some(payload))
 }
 
 pub(super) fn invalid() -> io::Error {
@@ -457,10 +487,9 @@ impl Clock {
     // Append directly to the existing output buffer, once per peer per tick.
     pub fn frame(self, out: &mut Vec<u8>) {
         let start = out.len();
-        out.extend([0; 4]);
+        out.push(0);
         self.write(out);
-        let len = (out.len() - start - 4) as u32;
-        out[start..start + 4].copy_from_slice(&len.to_le_bytes());
+        out[start] = u8::try_from(out.len() - start - 1).expect("clock fits a short frame");
     }
 
     #[cfg(test)]
@@ -503,6 +532,58 @@ impl Clock {
 
 #[cfg(test)]
 pub(super) use super::checkpoint::digest;
+
+#[test]
+fn t10_short_and_long_frame_lengths_are_exact_and_mix_on_one_stream() {
+    let [lo, mid, hi, _] = (MAX_FRAME as u32).to_le_bytes();
+    let max = [0, lo, mid, hi];
+    let cases = [
+        (1, &[1][..]),
+        (255, &[255]),
+        (256, &[0, 0, 1, 0]),
+        (65_536, &[0, 0, 0, 1]),
+        (MAX_FRAME, &max),
+        (2, &[2]),
+    ];
+    let mut stream = Vec::new();
+    for (i, &(size, prefix)) in cases.iter().enumerate() {
+        let start = stream.len();
+        frame(&mut stream, &vec![i as u8; size]);
+        assert_eq!(stream.len() - start, prefix.len() + size);
+        assert_eq!(&stream[start..start + prefix.len()], prefix);
+    }
+    let mut rest = stream.as_slice();
+    for (i, &(size, _)) in cases.iter().enumerate() {
+        let payload = next_frame(&mut rest).unwrap().unwrap();
+        assert_eq!(payload.len(), size);
+        assert!(payload.iter().all(|&byte| byte == i as u8));
+    }
+    assert!(rest.is_empty());
+}
+
+#[test]
+fn t10_frame_reads_preserve_partial_data_and_reject_noncanonical_lengths() {
+    for (size, prefix) in [(1, 1), (255, 1), (256, 4), (MAX_FRAME, 4)] {
+        let mut bytes = Vec::new();
+        frame(&mut bytes, &vec![0xa5; size]);
+        for end in (0..prefix).chain([prefix, bytes.len() - 1]) {
+            let input = &bytes[..end];
+            let mut rest = input;
+            assert_eq!(next_frame(&mut rest).unwrap(), None, "cut at {end}");
+            assert_eq!(rest, input);
+        }
+    }
+    for size in [0, 1, 255, MAX_FRAME + 1, 0xff_ffff] {
+        let [lo, mid, hi, _] = (size as u32).to_le_bytes();
+        let prefix = [0, lo, mid, hi];
+        let mut rest = prefix.as_slice();
+        assert_eq!(
+            next_frame(&mut rest).unwrap_err().kind(),
+            io::ErrorKind::InvalidData,
+            "long length {size}"
+        );
+    }
+}
 
 #[test]
 fn t10_interrupted_tcp_defers_progress_without_masking_closed_links() {
@@ -770,6 +851,57 @@ fn t10_stalled_journal_does_not_accumulate_stale_clocks() {
 
 #[test]
 #[ignore = "opens a loopback TCP socket"]
+fn t10_journal_splits_mixed_frames_at_a_complete_boundary() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let socket = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let mut sender = Link::new(socket).unwrap();
+    let mut receiver = Link::new(listener.accept().unwrap().0).unwrap();
+    let large = vec![0xa5; CHUNK - 7];
+    let long = [0x5a; 256];
+    let payloads = [b"a".as_slice(), &large, b"b", &long];
+    let mut log = Vec::new();
+    for data in payloads {
+        frame(&mut log, data);
+    }
+    // The second short frame would exceed CHUNK by one byte.
+    let split = CHUNK - 1;
+    let pulse = Clock {
+        tick: 42,
+        ..Clock::default()
+    };
+    let mut scratch = receive_buffer();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut drain = |sender: &mut Link, expected: &[&[u8]]| {
+        for &payload in expected {
+            loop {
+                let now = Instant::now();
+                assert!(now < deadline);
+                sender.flush().unwrap();
+                receiver.receive(now, &mut scratch).unwrap();
+                if let Some(next) = receiver.next().unwrap() {
+                    assert_eq!(next, payload);
+                    break;
+                }
+                std::thread::yield_now();
+            }
+        }
+        assert!(sender.outgoing.is_empty());
+        assert!(receiver.next().unwrap().is_none());
+    };
+
+    let mut cursor = 0;
+    sender.stage_journal(&log, &mut cursor, pulse).unwrap();
+    assert_eq!(cursor, split);
+    assert_eq!(sender.outgoing, log[..split]);
+    drain(&mut sender, &payloads[..2]);
+
+    sender.stage_journal(&log, &mut cursor, pulse).unwrap();
+    assert_eq!(cursor, log.len());
+    drain(&mut sender, &[payloads[2], payloads[3], &pulse.encode()]);
+}
+
+#[test]
+#[ignore = "opens a loopback TCP socket"]
 fn t10_live_previews_flush_at_chunk_boundaries_and_stay_in_order() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let socket = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
@@ -870,7 +1002,7 @@ fn t10_receive_scratch_preserves_fragments_and_never_reuses_bytes() {
         assert!(scratch.iter().all(|&byte| byte == 0));
     };
     let mut frame_bytes = Vec::new();
-    frame(&mut frame_bytes, &[0xA5; 64]);
+    frame(&mut frame_bytes, &[0xA5; 256]);
     frame(&mut frame_bytes, b"next");
     peer.write_all(&frame_bytes[..2]).unwrap();
     pump(&mut link, &mut scratch, 2);
@@ -880,7 +1012,7 @@ fn t10_receive_scratch_preserves_fragments_and_never_reuses_bytes() {
     assert_eq!(link.next().unwrap(), None);
     peer.write_all(&frame_bytes[15..]).unwrap();
     pump(&mut link, &mut scratch, frame_bytes.len());
-    assert_eq!(link.next().unwrap(), Some(&[0xA5; 64][..]));
+    assert_eq!(link.next().unwrap(), Some(&[0xA5; 256][..]));
     assert_eq!(link.next().unwrap(), Some(&b"next"[..]));
     assert_eq!(link.next().unwrap(), None);
     // A poll with no bytes must not append stale data. The next invalid
@@ -888,7 +1020,7 @@ fn t10_receive_scratch_preserves_fragments_and_never_reuses_bytes() {
     link.receive(Instant::now(), &mut scratch).unwrap();
     assert!(link.incoming.is_empty());
     assert_eq!(link.next().unwrap(), None);
-    peer.write_all(&((MAX_FRAME + 1) as u32).to_le_bytes())
+    peer.write_all(&(((MAX_FRAME + 1) as u32) << 8).to_le_bytes())
         .unwrap();
     pump(&mut link, &mut scratch, 4);
     assert_eq!(link.next().unwrap_err().kind(), io::ErrorKind::InvalidData);

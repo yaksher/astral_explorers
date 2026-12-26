@@ -249,7 +249,7 @@ mod tests {
         wire::frame(&mut bytes, &header(ticket, Ticket([0; 16]), BULK));
         orphan.write_all(&bytes).unwrap();
         let mut malformed = TcpStream::connect(address).unwrap();
-        malformed.write_all(&u32::MAX.to_le_bytes()).unwrap();
+        malformed.write_all(&[0, 255, 255, 255]).unwrap();
         for role in [BULK, CONTROL] {
             let attempt = Ticket([role; 16]);
             let mut first = TcpStream::connect(address).unwrap();
