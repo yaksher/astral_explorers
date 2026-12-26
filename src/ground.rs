@@ -1211,7 +1211,7 @@ impl Flight {
         self.last_break = if let Some(t) = &tear {
             self.ground.crush.divide(t.id, t.fore);
             self.ground.loss[t.id] = 1.;
-            self.layout.routing.divide(t.id);
+            self.layout.routing.divide(t.id, t.share);
             self.stages[row].loads[t.slot] *= 0.5;
             self.ground.pending[t.slot].halve();
             pending[t.id] = self.ground.pending[t.slot];
@@ -1226,7 +1226,11 @@ impl Flight {
         self.structure.cut_feeds(&mut self.layout, row);
         let retained = self.release_debris(&cuts, before);
         if let Some(t) = tear {
-            self.thermal.retain_half(t.id, t.fore);
+            self.thermal.retain_section(
+                t.id,
+                self.ground.crush.section(t.id),
+                self.layout.groups[row].instances[t.slot].hardware(),
+            );
         }
         let lost = self.structure.detach_failed(&mut self.layout, row, &cuts);
         self.parts_lost += lost;
@@ -1234,7 +1238,7 @@ impl Flight {
         // Rebuild only on an actual fracture. Preserve the surviving
         // thermal history, impact wear, fuel inventory and unspent pulse.
         self.thermal.rebuild(&self.layout, &self.structure, |id| {
-            self.ground.crush.whole(id)
+            self.ground.crush.section(id)
         });
         if cuts.components().is_empty() {
             for (i, stage) in self.stages.iter_mut().enumerate() {

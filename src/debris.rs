@@ -200,7 +200,7 @@ impl Debris {
         piece
     }
 
-    fn assemble(p: &Parent<'_>, mask: &Slots, feed: ReleasedFeed, shared: &Slots) -> Self {
+    fn assemble(p: &Parent<'_>, mask: &Slots, mut feed: ReleasedFeed, shared: &Slots) -> Self {
         let count = mask.len();
         let mut instances = Vec::with_capacity(count);
         let mut loss = Vec::with_capacity(count);
@@ -216,6 +216,16 @@ impl Debris {
         for v in instances.iter_mut().rev() {
             v.exposed = columns.insert(v.column);
         }
+        let crush = p.crush.fragment(p.hull, mask, shared);
+        let torn = shared
+            .first()
+            .and_then(|slot| mask.iter().position(|i| i == slot));
+        // The parent inventory already describes the retained side.
+        // Only a newly cut member needs the complementary dry mass.
+        if let Some(i) = torn {
+            let spec = instances[i].hardware();
+            feed.set_section_mass(i, crush.section(i).dry_share(spec) * spec.dry);
+        }
         let mut airframe = Airframe::fragment(&instances);
         // Fragment geometry comes from the immutable design. Keep the
         // actual mass of discharged magazines and unoccupied cabins.
@@ -223,7 +233,6 @@ impl Debris {
             airframe.set_dry_mass(0, slot, feed.dry_mass(slot));
         }
         let mut hull = Hull::new(&instances);
-        let crush = p.crush.fragment(p.hull, mask, shared);
         let structure = (count > 1).then(|| p.structure.component(p.row, mask));
         if let Some(structure) = &structure {
             for (slot, parent, id) in structure.attachments(0) {
@@ -232,6 +241,9 @@ impl Debris {
         }
         hull.apply_wear(&loss, &crush);
         let frame = structure.map(|mut structure| {
+            if let Some(i) = torn {
+                structure.set_dry_mass(i, feed.dry_mass(i));
+            }
             structure.fit_torn_walls(0, &instances, hull.folds());
             let stress = structure.retained(&[inventory(&feed)]);
             Box::new(Frame {
@@ -284,14 +296,12 @@ impl Debris {
             frame.as_ref().map(|f| &f.structure),
             mask,
             |i| p.hull.id(i),
-            |id| crush.whole(id),
+            |id| crush.section(id),
         );
         // Only a newly torn wall changes its local coordinates. A
         // later cut of an already halved member must copy all eight cells.
-        if let Some(slot) = shared.first()
-            && let Some(id) = mask.iter().position(|i| i == slot)
-        {
-            thermal.retain_half(id, hull.folds()[id].section == ShellSection::Fore);
+        if let Some(id) = torn {
+            thermal.retain_section(id, crush.section(id), instances[id].hardware());
         }
         let mut piece = Self {
             thermal,
@@ -325,7 +335,12 @@ impl Debris {
         let slot = shared.first()?;
         let i = mask.iter().position(|old| old == slot)?;
         let (center, own) = self.airframe.member_mass_frame(0, i);
-        Some(TornSection { slot, center, own })
+        Some(TornSection {
+            slot,
+            dry: self.feed.dry_mass(i),
+            center,
+            own,
+        })
     }
 
     fn receive(&mut self, center: Vec3, extra: Momentum) {
@@ -401,7 +416,7 @@ impl Debris {
         {
             self.crush.divide(t.id, t.fore);
             self.loss[t.id] = 1.;
-            self.feed.divide(t.slot);
+            self.feed.divide(t.slot, t.share);
             frame.pending[t.slot].halve();
         }
         if let Some(paths) = frame.structure.feed_paths(0) {
@@ -447,9 +462,11 @@ impl Debris {
         let mut survivor = Self::assemble(&p, &keep, self.feed.subset(&keep), &Slots::new());
         if let Some(slot) = cuts.shared.first() {
             let id = keep.iter().position(|i| i == slot).unwrap();
-            survivor
-                .thermal
-                .retain_half(id, survivor.part_crush()[id].section == ShellSection::Fore);
+            survivor.thermal.retain_section(
+                id,
+                survivor.crush.section(id),
+                survivor.instances[id].hardware(),
+            );
         }
         survivor.born_at = self.born_at;
         survivor.feedback = std::mem::take(&mut self.feedback);
@@ -1675,6 +1692,7 @@ fn t04_torn_section_inherits_the_local_velocity_field() {
                          attitude: &Attitude,
                          props: Properties,
                          vel: Vec3,
+                         retained: (Vec3, Vec3, Properties),
                          piece: &Debris| {
             assert_eq!(piece.instances.len(), 1);
             assert_eq!(piece.part_crush()[0].section, ShellSection::Aft);
@@ -1689,6 +1707,32 @@ fn t04_torn_section_inherits_the_local_velocity_field() {
             println!("{code} velocity error {dv:e} m/s, spin error {dw:e} rad/s");
             max_v = max_v.max(dv);
             max_w = max_w.max(dw);
+
+            // Check the combined first moment and both momenta in
+            // relative coordinates, before adding the orbital offset.
+            let (kept_vel, momentum, kept) = retained;
+            let a = kept.center - props.center;
+            let b = piece.props.center - props.center;
+            let first = a * kept.mass + b * piece.mass();
+            let pa = (kept_vel - vel) * kept.mass;
+            let pb = (piece.vel - vel) * piece.mass();
+            let h = momentum
+                + piece.angular_momentum()
+                + piece.attitude.basis.world(a).cross(pa)
+                + piece.attitude.basis.world(b).cross(pb);
+            println!(
+                "{code} first moment {:e} kg m, momentum {:e} N s, spin {:e} N m s, mass {} kg",
+                first.len(),
+                (pa + pb).len(),
+                (h - attitude.momentum).len(),
+                piece.mass()
+            );
+            assert!((kept.mass + piece.mass() - props.mass).abs() < 1e-9);
+            assert!(
+                first.len() < 1e-8
+                    && (pa + pb).len() < 1e-7
+                    && (h - attitude.momentum).len() < 1e-7
+            );
         };
         live.strike(strike());
         let mut end = CONTROL_DT;
@@ -1701,6 +1745,11 @@ fn t04_torn_section_inherits_the_local_velocity_field() {
             &parent.attitude,
             parent.airframe.properties(&parent.stages),
             parent.vel,
+            (
+                live.vel,
+                live.angular_momentum(),
+                live.airframe.properties(&live.stages),
+            ),
             &live.debris[0],
         );
         loose.strike(strike());
@@ -1714,6 +1763,7 @@ fn t04_torn_section_inherits_the_local_velocity_field() {
             &prior.attitude,
             prior.props,
             prior.vel,
+            (loose.vel, loose.angular_momentum(), loose.props),
             &more[0],
         );
     }

@@ -259,7 +259,7 @@ fn mass_radii(
     fitted: impl FnOnce() -> Option<(Hardware, PartCrush)>,
 ) -> [f64; 2] {
     if taper != 0.
-        && part.tank()
+        && (part.tank() || part.adapter())
         && let Some((spec, fold)) = fitted()
     {
         return fold.tank_radii(spec);
@@ -777,7 +777,7 @@ impl Airframe {
         let site = &mut stack.sites[i];
         let mut length = f64::from(spec.height) - f64::from(fold.axial);
         if fold.section != crate::flight::ShellSection::Whole {
-            site.dry = 0.5 * spec.dry;
+            site.dry = fold.section.dry_share(spec) * spec.dry;
             length -= fold.removed_length(spec);
         }
         site.half = 0.5 * length;
@@ -1536,6 +1536,53 @@ impl Airframe {
 mod tests {
     use super::*;
     use crate::craft::{Craft, Part};
+
+    #[test]
+    fn t04_adapter_midplane_retains_the_parent_mass_tensor() {
+        use crate::flight::ShellSection::{Aft, Fore, Whole};
+        for shape in [
+            "0.2:15:0.25",
+            "15:0.2:0.25",
+            "1.25:0.2:1.7",
+            "0.2:1.25:65",
+            "1:1:1",
+        ] {
+            let craft = Craft::decode(&format!("KSP15 0 Ia[{shape}:M]")).unwrap();
+            let report = craft.check();
+            let spec = report.instances()[0].hardware();
+            let mut frame = Airframe::new(&report);
+            let base = Vec3::new(1., 2., -3.);
+            let axis = Vec3::new(1., 2., 2.).normalized();
+            let right = Vec3::X.cross(axis).normalized();
+            let [whole, fore, aft] = [Whole, Fore, Aft].map(|section| {
+                let fold = PartCrush {
+                    section,
+                    ..Default::default()
+                };
+                frame.reshape(0, 0, spec, fold);
+                frame.reposition_fitted(
+                    0,
+                    0,
+                    base + axis * fold.axial_offset(spec),
+                    axis,
+                    right,
+                    || Some((spec, fold)),
+                );
+                frame.stacks[0].sites[0]
+            });
+            assert!((fore.dry + aft.dry - whole.dry).abs() < 1e-12 * whole.dry);
+            let first = |s: Site| s.mass_center * s.dry;
+            assert!((first(fore) + first(aft) - first(whole)).len() < 1e-11 * whole.dry);
+            for direction in [Vec3::X, Vec3::Y, Vec3::Z] {
+                let spin = |s: Site| s.tensor.apply(direction) * s.dry;
+                let error = (spin(fore) + spin(aft) - spin(whole)).len();
+                assert!(
+                    error < 1e-11 * spin(whole).len(),
+                    "{shape} {direction:?} {error}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn t07_entry_follows_material_axes_and_local_recovery() {
