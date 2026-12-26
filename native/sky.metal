@@ -50,7 +50,7 @@ inline float surfaceCloudShadow(float3 hit,float footprint,constant float* s,
     float3 sun=float3(s[39],s[40],s[41]);
     float3 fixedSun=bodyAxes(map?sun:basis*sun,spin);
     float3 ground=bodyAxes(basis*hit,spin)*.001f;
-    return cloudShadow(ground,fixedSun,footprint*.001f,noise,weather,cloudWind(spin).shear);
+    return cloudShadow(ground,fixedSun,footprint*.001f,noise,weather,cloudWind(s[7]));
 }
 
 // Fraction of a uniform solar disc left after one spherical blocker.
@@ -213,14 +213,14 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
     // position in single precision. Distances along the ray stay unchanged.
     // Use the same rotating frame as the terrain for climate and shadows.
     float2 spin=cloudSpin(s);
-    CloudWind wind=cloudWind(spin);
+    CloudWind wind=cloudWind(s[7]);
     AirPath fixedPath=path;
     fixedPath.closest=bodyAxes(basis*path.closest,spin);
     float3 fixedRay=bodyAxes(basis*ray,spin);
     float3 fixedSun=bodyAxes(basis*sun,spin);
     float origin=dot(eye,ray);
     int quality=cloudQuality(s);
-    CloudLight cloud=marchClouds(fixedPath,fixedRay,fixedSun,pixel,origin,noise,weather,wind.shear,quality);
+    CloudLight cloud=marchClouds(fixedPath,fixedRay,fixedSun,pixel,origin,noise,weather,wind,quality);
     float3 terrain=surfaceExposure(air.a)*air.rgb;
     air.rgb*=14.f;
     float3 clearSky=air.rgb;

@@ -205,7 +205,7 @@ static void skyChanges(Renderer *r,Packet *p,MTLRenderPassDescriptor *a){
         float old=p->scene[i];
         p->scene[i]=old==0?1:0;
         BOOL hit=[r encodeSky:nil target:target packet:p];
-        require(hit==(i==7),"sky uniform dependency");
+        require(!hit,"sky uniform dependency");
         p->scene[i]=old;
     }
     p->scene[40]=-1;
@@ -220,7 +220,6 @@ static void skyChanges(Renderer *r,Packet *p,MTLRenderPassDescriptor *a){
     [gate commit];
     id<MTLCommandBuffer> first=nil,second=nil;
     require([r render:a drawable:nil queued:&first],"night sky");
-    p->scene[7]+=1;
     require([r render:b drawable:nil queued:&second],"reuse queued sky");
     require(r->_skyWriter==first,"single sky producer for two submissions");
     start.signaledValue=1;

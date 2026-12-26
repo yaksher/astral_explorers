@@ -209,7 +209,7 @@ int main(void){ @autoreleasepool {
          "texture2d<float> table [[texture(0)]],texture3d<float> noise [[texture(1)]],"
          "texturecube<float> globe [[texture(2)]],uint i [[thread_position_in_grid]]){"
          "Ray r=rays[i]; AirPath p=airPath(r.eye,r.ray,r.pixel,r.height);"
-         "CloudLight c=marchClouds(p,r.ray,r.sun,r.pixel,dot(r.eye,r.ray),noise,globe,float2(0),CloudsHigh);"
+         "CloudLight c=marchClouds(p,r.ray,r.sun,r.pixel,dot(r.eye,r.ray),noise,globe,cloudWind(0.f),CloudsHigh);"
          "out[2*i+1]=float4(c.direct,c.ambient,c.distance,c.transmission);"
          "if(noise.get_width()==1){out[2*i]=clearAir(p,r.ray,r.sun,table);return;}"
          // Independent 50 m midpoints through both halves of the low shell. Share
@@ -220,10 +220,10 @@ int main(void){ @autoreleasepool {
          "    if(h>=1.f&&dot(q,r.ray)>0.f)break;"
          "    if(h<=0.f||h>=1.f) continue;"
          "    float lod=log2(max(.035f,.6f*d*r.pixel)*float(noise.get_width())/cloudPeriod);"
-         "    mass+=cloudDensity(q,h,lod,noise,cloudWeather(q,lod,globe,float2(0)),true);"
+         "    mass+=cloudDensity(q,h,lod,noise,cloudWeather(q,lod,globe,cloudWind(0.f)),true);"
          "} float4 modes=float4(exp(-3.4f*.05f*mass));"
          "for(int level=CloudsOff;level<CloudsHigh;level++)"
-         "    modes[level]=marchClouds(p,r.ray,r.sun,r.pixel,dot(r.eye,r.ray),noise,globe,float2(0),level).transmission;"
+         "    modes[level]=marchClouds(p,r.ray,r.sun,r.pixel,dot(r.eye,r.ray),noise,globe,cloudWind(0.f),level).transmission;"
          "out[2*i]=modes;}"
          // Both endpoints of each chord have the same height. Rotate each
          // pair about both the planet and the formation axes. This catches a
@@ -232,7 +232,7 @@ int main(void){ @autoreleasepool {
          "    float3 p=float3(x,sqrt((cloudBase+1.f)*(cloudBase+1.f)-x*x)*v);"
          "    p=axis%3==0?p:(axis%3==1?p.zxy:p.yzx);"
          "    if(axis>=3)p=(2.f*(p+p.zxy)-p.yzx)/3.f;"
-         "    return cloudDensity(p,cloudHeight(p),lod,noise,cloudWeather(p,lod,globe,float2(0)),true);"
+         "    return cloudDensity(p,cloudHeight(p),lod,noise,cloudWeather(p,lod,globe,cloudWind(0.f)),true);"
          "}"
          "kernel void probeWeather(device float4* out [[buffer(0)]],texture3d<float> noise [[texture(0)]],"
          "    texturecube<float> globe [[texture(1)]],texturecube<float> ice [[texture(2)]],uint2 id [[thread_position_in_grid]],uint2 size [[threads_per_grid]]){"
@@ -254,7 +254,7 @@ int main(void){ @autoreleasepool {
          "        float3 u=weatherDirection(edge*.99999f,id.y), v=weatherDirection(edge*1.00001f,id.y);"
          "        for(int lod=0;lod<=5;lod+=5){"
          "            jump.xy=max(jump.xy,abs(ice.sample(weatherSampler,u,level(lod)).rg-ice.sample(weatherSampler,v,level(lod)).rg));"
-         "            jump=max(jump,abs(cloudWeather(u,lod,globe,float2(0))-cloudWeather(v,lod,globe,float2(0))));"
+         "            jump=max(jump,abs(cloudWeather(u,lod,globe,cloudWind(0.f))-cloudWeather(v,lod,globe,cloudWind(0.f))));"
          "        }"
          "    }"
          "    out[(2*size.y+id.y)*size.x+id.x]=jump;"
@@ -268,9 +268,9 @@ int main(void){ @autoreleasepool {
          "    float3 p=(cloudBase+1.f)*dir;"
          "    float4 values,drift;"
          "    for(int j=0;j<4;j++){"
-         "        float angle=float4(0.f,2.f*M_PI_F,(2.f*M_PI_F/86164.0905f)/60.f,(2.f*M_PI_F/86164.0905f)*300.f)[j];"
-         "        float2 spin=float2(sin(angle),cos(angle)); CloudWind w=cloudWind(spin);"
-         "        float4 weather=cloudWeather(p,0.f,globe,w.shear);"
+         "        float phase=float4(0.f,1.f,1.f/(60.f*48.f*86400.f),300.f/(48.f*86400.f))[j];"
+         "        CloudWind w=cloudWind(phase);"
+         "        float4 weather=cloudWeather(p,0.f,globe,w);"
          "        values[j]=cloudDensity(p,cloudHeight(p),0.f,noise,weather,true);"
          "        drift[j]=ice.sample(weatherSampler,bodyAxes(p,w.cirrus),level(0.f)).r;"
          "    }"
@@ -280,7 +280,7 @@ int main(void){ @autoreleasepool {
          "    float3 sites[]={float3(-1,-1,-1),float3(-2,1,-2),float3(0,1,0),"
          "                    float3(-1,0,-1),float3(-1,-1,2),float3(0,-1,2)};"
          "    float3 n=normalize(sites[id.y]);"
-         "    out[(4*size.y+id.y)*size.x+id.x]=float4(cloudWeather(p,0.f,globe,float2(0)).r,"
+         "    out[(4*size.y+id.y)*size.x+id.x]=float4(cloudWeather(p,0.f,globe,cloudWind(0.f)).r,"
          "        drift.x,valeBiome(n),climateMoisture(n,earthCoast(n)));"
          "    out[(5*size.y+id.y)*size.x+id.x]=drift;"
          // Compare local billow displacement across 8 km in both tangent
@@ -290,8 +290,8 @@ int main(void){ @autoreleasepool {
          "    float scatter=0.f;"
          "    for(int j=0;j<2;j++){"
          "        float3 step=(j==0?east:cross(dir,east))*(4.f/valeRadius);"
-         "        float2 delta=cloudWeather(dir+step,0.f,globe,float2(0)).ba"
-         "                    -cloudWeather(dir-step,0.f,globe,float2(0)).ba;"
+         "        float2 delta=cloudWeather(dir+step,0.f,globe,cloudWind(0.f)).ba"
+         "                    -cloudWeather(dir-step,0.f,globe,cloudWind(0.f)).ba;"
          "        scatter+=dot(delta,delta);"
          "    }"
          "    out[(6*size.y+id.y)*size.x+id.x]=float4(abs(system.pressure),distance(dir,system.circulation),scatter,0.f);"
@@ -300,13 +300,13 @@ int main(void){ @autoreleasepool {
          "    float2 depth=0.f;"
          "    for(int k=0;k<2;k++){"
          "        float lod=k==0?0.f:6.f;"
-         "        float4 w=cloudWeather(dir,lod,globe,float2(0));"
+         "        float4 w=cloudWeather(dir,lod,globe,cloudWind(0.f));"
          "        for(int j=0;j<24;j++){"
          "            float h=(float(j)+.5f)/24.f;"
          "            depth[k]+=cloudDensity(dir*mix(cloudBase,cloudTop,h),h,lod,noise,w,true);"
          "        }"
          "    }"
-         "    float2 column=cloudColumn(cloudWeather(dir,0.f,globe,float2(0)));"
+         "    float2 column=cloudColumn(cloudWeather(dir,0.f,globe,cloudWind(0.f)));"
          "    float2 opacity=1.f-exp(-3.4f*(cloudTop-cloudBase)*depth/24.f);"
          "    out[(7*size.y+id.y)*size.x+id.x]=float4(opacity,cloudFloor+column.x*(cloudTop-cloudBase),earthCoast(dir));"
          // Measure contiguous dense spans across the body and crown of
@@ -314,7 +314,7 @@ int main(void){ @autoreleasepool {
          "    float2 hits=0.f,edges=0.f,previous=0.f;"
          "    for(int j=0;j<=32;j++){"
          "        float3 n=normalize(dir+east*((float(j)-16.f)*(.25f/valeRadius)));"
-         "        float4 w=cloudWeather(n,-2.f,globe,float2(0));"
+         "        float4 w=cloudWeather(n,-2.f,globe,cloudWind(0.f));"
          "        float2 band=cloudColumn(w);"
          "        float2 h=band.x+band.y*float2(.3f,.7f);"
          "        float2 dense;"
@@ -331,10 +331,21 @@ int main(void){ @autoreleasepool {
          "    float3 sun=.5f*dir+sqrt(.75f)*east;"
          "    float3 sea=valeRadius*dir,ridge=sea+1.5f*sun;"
          "    out[(9*size.y+id.y)*size.x+id.x]=float4("
-         "        cloudShadow(sea,sun,.01f,noise,globe,float2(0)),"
-         "        cloudShadow(ridge,sun,.01f,noise,globe,float2(0)),"
-         "        cloudShadow(valeRadius*normalize(ridge),sun,.01f,noise,globe,float2(0)),"
-         "        cloudShadow((cloudTop+.5f)*dir,sun,.01f,noise,globe,float2(0)));"
+         "        cloudShadow(sea,sun,.01f,noise,globe,cloudWind(0.f)),"
+         "        cloudShadow(ridge,sun,.01f,noise,globe,cloudWind(0.f)),"
+         "        cloudShadow(valeRadius*normalize(ridge),sun,.01f,noise,globe,cloudWind(0.f)),"
+         "        cloudShadow((cloudTop+.5f)*dir,sun,.01f,noise,globe,cloudWind(0.f)));"
+         // At globe scale follow a parcel for six hours, then compare
+         // with a stationary observer and another moving against the wind.
+         "    CloudWind later=cloudWind(.25f/48.f);"
+         "    float angle6=(abs(z)<.43f?-1.f:2.f)*(2.f*M_PI_F/(4.f*48.f));"
+         "    float2 turn=float2(sin(angle6),cos(angle6));"
+         "    float start=cloudWeather(dir,6.f,globe,cloudWind(0.f)).r;"
+         "    float still=cloudWeather(dir,6.f,globe,later).r;"
+         "    float follow=cloudWeather(bodyAxes(dir,float2(-turn.x,turn.y)),6.f,globe,later).r;"
+         "    float reverse=cloudWeather(bodyAxes(dir,turn),6.f,globe,later).r;"
+         "    float day=cloudWeather(dir,6.f,globe,cloudWind(1.f/48.f)).r;"
+         "    out[(10*size.y+id.y)*size.x+id.x]=float4(still,follow,reverse,day)-start;"
          "}"];
     id<MTLLibrary> lib=[gpu newLibraryWithSource:source options:nil error:&err];
     if(!lib){NSLog(@"%@",err);return 1;}
@@ -345,7 +356,7 @@ int main(void){ @autoreleasepool {
     enum { directions=4096, iceViews=7 };
     id<MTLBuffer> iceSamples=[gpu newBufferWithLength:directions*iceViews*sizeof(simd_float4)
                                              options:MTLResourceStorageModeShared];
-    int ground=2*(total+ascent)+10*weatherCount;
+    int ground=2*(total+ascent)+11*weatherCount;
     id<MTLBuffer> output=[gpu newBufferWithLength:(ground+9*weatherCount)*sizeof(simd_float4) options:MTLResourceStorageModeShared];
     MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR16Float width:256 height:128 mipmapped:NO];
     desc.usage=MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite;
@@ -636,6 +647,21 @@ int main(void){ @autoreleasepool {
     // Rust terrain::biome for the normalized directions in probeWeather.
     const float expected[]={.05616094f,.12583513f,.39958743f,.65137206f,.8f,.90875137f};
     simd_float4 *weather=result+2*(total+ascent);
+    for(int belt=0;belt<2;belt++){
+        simd_double4 motion={0};
+        int count=0;
+        for(int i=0;i<weatherCount;i++){
+            double lat=fabs(2.*(i+.5)/weatherCount-1.);
+            if(belt?lat<.52:lat>.34)continue;
+            simd_double4 delta=__builtin_convertvector(weather[10*weatherCount+i],simd_double4);
+            motion+=delta*delta;
+            count++;
+        }
+        for(int k=0;k<4;k++)motion[k]=sqrt(motion[k]/count);
+        printf("%s humidity RMS after 6 h at rest %.4f, downwind %.4f, upwind %.4f, after 1 day %.4f\n",
+               belt?"Westerlies":"Trades",motion.x,motion.y,motion.z,motion.w);
+        assert(motion.y>.005&&motion.y<.8*motion.x&&motion.x<motion.z&&motion.w>.05);
+    }
     simd_float4 *climate=weather+4*weatherCount;
     for(int i=0;i<axes;i++)assert(fabsf(climate[i*azimuths].z-expected[i])<.0001f);
     float forest=climate[3*azimuths].w;

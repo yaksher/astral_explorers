@@ -715,11 +715,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         _skyView=view;_surfaceLight=light;_skyCloud=cloud;
         _hasSky=NO;
     }
-    // The presentation clock at [7] continues while paused. Neither skyView nor
-    // its cloud march reads it. Compare every other word, including the
-    // map lens, spin, illumination and cloud quality, without tolerances.
-    if(!_forceSky && _hasSky && !memcmp(_skyScene,p->scene,7*sizeof(float)) &&
-       !memcmp(_skyScene+8,p->scene+8,sizeof(p->scene)-8*sizeof(float))){
+    // Slot 7 is now simulation weather time. A paused sky still reuses
+    // its textures, but a new weather phase invalidates them.
+    if(!_forceSky && _hasSky && !memcmp(_skyScene,p->scene,sizeof(p->scene))){
         if(!_skyWriter)return YES;
         switch(_skyWriter.status){
             case MTLCommandBufferStatusCompleted:

@@ -522,7 +522,7 @@ refining an incomplete map. When the view changes, a patch fully snapped
 to its parent projects 25 distinct points into the original 81 slots.
 In tests the per-vertex implementation checks every emitted field.
 
-The Metal sky pass compares every scene word except the presentation clock.
+The Metal sky pass compares all 92 scene words, including the simulated weather phase.
 A matching image must have the right dimensions and a completed or
 already submitted producer on the same queue. The renderer never waits
 for that producer on the CPU. Fixed-frame replay forces a fresh sky pass

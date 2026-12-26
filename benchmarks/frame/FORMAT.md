@@ -105,6 +105,10 @@ undisturbed ground and 1 at the center. Other surfaces use the negative of
 a packed terrain key. The key has the body ID in
 bits 7–14 and the [terrain style](../../src/system.rs) in bits 0–6. Vale's key is 0.
 
+Scenes with a sky use slot 7 for the fraction of a 48-day simulated
+weather cycle. The sky and terrain shadow passes use the same phase.
+Pausing freezes this value. It advances with simulation time during warp.
+
 Flight and map scenes store the selected atmospheric center relative to
 the camera in slots 35–37 and its radius in 38. Flight uses the local
 east, up and south axes. The map uses camera axes. Slots 39–41 hold the

@@ -469,7 +469,12 @@ impl Sky {
         }
     }
 
-    fn submit_rings(&self, s: &mut Scene) {
+    fn submit_environment(&self, s: &mut Scene) {
+        // Replace the presentation clock with a bounded weather phase. Do
+        // the wrap in f64 so long missions and time warp keep their precision.
+        const WEATHER_CYCLE: f64 = 48. * 86400.;
+        s[7] = (self.time.rem_euclid(WEATHER_CYCLE) / WEATHER_CYCLE) as f32;
+
         // The local water pass owns this block below 2.5 km. A negative
         // clock selects rings elsewhere. Work in planet radii before f32.
         if let Some((body, delta)) = self.rings {
@@ -487,7 +492,7 @@ impl Sky {
     }
 
     pub fn submit_map(self, s: &mut Scene) {
-        self.submit_rings(s);
+        self.submit_environment(s);
         let c = self.center;
         s[35..39].copy_from_slice(&[
             c.x as f32,
@@ -522,7 +527,7 @@ impl Sky {
     }
 
     pub fn submit_flight(self, s: &mut Scene, local: impl Fn(Vec3) -> Vec3) {
-        self.submit_rings(s);
+        self.submit_environment(s);
         let c = local(self.center);
         s[35..39].copy_from_slice(&[
             c.x as f32,
@@ -1543,6 +1548,27 @@ mod tests {
             eyes[moon as usize] = position * moon.radius();
             let sky = Sky::new(&eyes, &view, Some(moon));
             assert_eq!(sky.surface.0, Body::Mars);
+        }
+    }
+
+    #[test]
+    fn flight_and_map_share_weather_time_across_rotations() {
+        let mut view = view();
+        let eyes = [Vec3::Y * (Body::Earth.radius() * 3.); BODIES];
+        for (days, phase) in [(0., 0.), (1., 1. / 48.), (12., 0.25), (48012., 0.25)] {
+            view.time = days * 86400.;
+            let mut scene = [0.; 92];
+            for map in [true, false] {
+                scene[7] = 1.5;
+                view.map = map;
+                let sky = Sky::new(&eyes, &view, None);
+                if map {
+                    sky.submit_map(&mut scene);
+                } else {
+                    sky.submit_flight(&mut scene, |p| p);
+                }
+                assert_eq!(scene[7], phase);
+            }
         }
     }
 
