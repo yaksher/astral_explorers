@@ -900,6 +900,63 @@ fn one_way_timeout(uplink: bool) {
 
 #[test]
 #[ignore = "requires loopback sockets"]
+fn t10_rejoin_after_the_first_checkpoint_is_interrupted() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let path = Path {
+        ms: 80,
+        jitter: false,
+    };
+    let ticket = Ticket([2; 16]);
+    let mut lab = Lab::new(&craft, 2, path, false);
+    lab.until(Lab::ready);
+    let mut newcomer = Client::new(&lab.host, &craft, ticket, path, lab.now());
+    newcomer.relay.hold_checkpoint_until(u64::MAX);
+    lab.clients.push(newcomer);
+    let observed = |lab: &Lab, active| {
+        lab.clients[0]
+            .guest
+            .current()
+            .is_some_and(|(s, _)| s.active == active)
+    };
+    lab.until(|l| observed(l, 0b111) && l.clients[1].guest.download.is_some());
+    let first_marker = lab.wall;
+    let original = lab.host.session().brief(2).unwrap();
+    assert_eq!(original.active, 0b111);
+    assert_eq!(lab.host.session().ships().count(), 3);
+    for _ in 0..90 {
+        lab.tick(true);
+        assert!(lab.clients[1].guest.current().is_none());
+    }
+
+    // Both sockets and the delayed checkpoint bytes disappear with this attempt.
+    drop(lab.clients.pop().unwrap());
+    lab.until(|l| observed(l, 0b011));
+    assert_eq!(lab.host.session().ships().count(), 3);
+
+    let retry = Client::new(&lab.host, &craft, ticket, path, lab.now());
+    lab.clients.push(retry);
+    lab.until(|l| l.ready() && observed(l, 0b111));
+    assert!(
+        lab.wall - first_marker < 300,
+        "retry took five virtual seconds"
+    );
+    let (game, pilot) = lab.clients[1].guest.current().unwrap();
+    let resumed = game.brief(pilot).unwrap();
+    assert_eq!(pilot, 2);
+    assert_eq!(resumed.active, 0b111);
+    assert_eq!(resumed.ship, original.ship);
+    assert_eq!(resumed.seen.lease, original.seen.lease + 1);
+    assert_eq!(game.ships().count(), 3);
+    let now = lab.now();
+    lab.clients[1].send(Command::Throttle(0.25), now, lab.wall);
+    lab.until(|l| l.host.session().seats[2].sequence == 1);
+    lab.finish();
+    assert_eq!(lab.stats.repairs, 0);
+    assert_eq!(lab.stats.rejections, 0);
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
 fn t10_a_stalled_uplink_still_delivers_engine_cutoff() {
     let mut lab = Lab::new(
         &Craft::decode("KSP7 0 AaBaDa").unwrap(),

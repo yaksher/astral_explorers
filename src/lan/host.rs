@@ -402,14 +402,11 @@ impl Host {
             .is_some_and(|s| s.tick <= self.writer.game.tick())
         {
             let input = self.pending.pop_front().unwrap();
+            let decision = prediction::Decision::for_order(&self.writer.game, &input.order);
             if !self.writer.submit(input.pilot, input.order.clone())? {
                 self.reject(&input);
-            } else if !relayed(&input.order)
-                && let Some(prediction) = &mut self.prediction
-            {
-                // Fleet edits have no preview. An impact can advance
-                // the round to the same number as a debris deletion.
-                prediction.rebase();
+            } else if let Some(prediction) = &mut self.prediction {
+                decision.accepted(prediction, &self.writer.game);
             }
         }
         let elapsed = advance_timed(&mut self.writer.game);
@@ -574,6 +571,66 @@ impl Host {
             prediction.advance(&self.writer.game, present, Instant::now());
         }
         Ok(())
+    }
+}
+
+#[test]
+#[ignore = "opens loopback TCP sockets"]
+fn t10_only_a_clock_brake_clears_the_vote_on_a_held_view() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    for (brake, same_tick) in [(true, false), (true, true), (false, false)] {
+        let mut host = Host::bind("127.0.0.1:0".parse().unwrap(), &craft, Site::Orbit).unwrap();
+        let game = &mut host.writer.game;
+        game.join(&craft, Site::Orbit).unwrap();
+        let prediction = host.prediction.as_mut().unwrap();
+        while prediction.view(game).tick() < 32 {
+            prediction.advance(game, 32, Instant::now());
+        }
+        let schedule = |host: &mut Host, pilot, action| {
+            let order = Order {
+                seen: host.session().brief(pilot).unwrap().seen,
+                sequence: 1,
+                input: Input::Flight(action),
+            };
+            host.schedule(Scheduled {
+                tick: host.session().tick(),
+                pilot,
+                order,
+            })
+            .unwrap();
+        };
+        let round = host.session().round;
+        schedule(&mut host, 0, Command::Select(WarpMode::Time, 3));
+        if !same_tick {
+            host.step().unwrap();
+            host.publish(Instant::now());
+            assert!(host.predicted().vote.is_some());
+            assert_eq!(host.predicted().tick(), 32);
+        }
+        let command = if brake {
+            Command::Pause
+        } else {
+            Command::Program {
+                revision: host.session().brief(1).unwrap().seen.topology,
+                code: crate::control::program::Program::compile("throttle = 0.25")
+                    .unwrap()
+                    .into(),
+            }
+        };
+        schedule(&mut host, 1, command);
+        host.step().unwrap();
+        host.publish(Instant::now());
+        let shown = host.predicted();
+        assert_eq!(shown.round, round + 2);
+        assert_eq!(shown.run.warp(), Warp::REALTIME);
+        assert!(shown.vote.is_none());
+        if brake {
+            assert_eq!(shown.tick(), 32);
+            assert_eq!(shown.seats[1].sequence, 0);
+        } else {
+            assert_eq!(shown.tick(), host.session().tick());
+            assert_eq!(shown.world().ship(1).unwrap().throttle, 0.25);
+        }
     }
 }
 

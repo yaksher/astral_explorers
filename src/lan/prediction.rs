@@ -75,6 +75,44 @@ fn clock_input(order: &Order) -> bool {
     )
 }
 
+/// Keep the same cut in the host forecast and the ordered guest replay.
+/// Capture the kind of edit before Session::submit consumes the order.
+pub(super) enum Decision {
+    FleetEdit,
+    Clock { had_vote: bool },
+    Other,
+}
+
+impl Decision {
+    pub fn for_order(base: &Session, order: &Order) -> Self {
+        if !relayed(order) {
+            Self::FleetEdit
+        } else if clock_input(order) {
+            Self::Clock {
+                had_vote: base.vote.is_some(),
+            }
+        } else {
+            Self::Other
+        }
+    }
+
+    pub fn accepted(self, prediction: &mut Prediction, base: &Session) {
+        match self {
+            // Fleet edits have no preview. An impact can advance the
+            // round to the same number as a debris deletion.
+            Self::FleetEdit => prediction.rebase(),
+            // A proposal and its cancellation can share one publication.
+            // Track both before verification. Only a clock order can
+            // dismiss a vote on a held view, even if another action
+            // such as a program start also clears it at 1x.
+            Self::Clock { had_vote } if had_vote || base.vote.is_some() => {
+                prediction.update_ballot(base);
+            }
+            _ => {}
+        }
+    }
+}
+
 struct Finishing {
     frame: Session,
     until: u64,
@@ -192,7 +230,13 @@ impl Prediction {
     /// several polls. Only the display copy can carry this annotation.
     pub fn verified(&mut self, base: &Session, bytes: usize) {
         self.size_history(bytes);
-        let (Some(s), Some(vote)) = (&mut self.held, base.vote) else {
+        if base.vote.is_some() {
+            self.update_ballot(base);
+        }
+    }
+
+    fn update_ballot(&mut self, base: &Session) {
+        let Some(s) = &mut self.held else {
             return;
         };
         if s.tick() <= base.tick()
@@ -200,21 +244,22 @@ impl Prediction {
             || s.run.warp() != Warp::REALTIME
             || base.run.warp() != Warp::REALTIME
             || s.world().collision_count != base.world().collision_count
-            || matches!(vote.request, Request::Node(t) if t <= s.world().time)
+            || matches!(base.vote.map(|v| v.request), Some(Request::Node(t)) if t <= s.world().time)
         {
             return;
         }
-        let current = match s.vote {
-            None => s.round.checked_add(1) == Some(base.round),
-            Some(old) => {
+        let current = match (s.vote, base.vote) {
+            (Some(_), None) | (None, Some(_)) => s.round.checked_add(1) == Some(base.round),
+            (Some(old), Some(vote)) => {
                 s.round == base.round
                     && old.proposer == vote.proposer
                     && old.request == vote.request
             }
+            (None, None) => false,
         };
         if current {
             s.round = base.round;
-            s.vote = Some(vote);
+            s.vote = base.vote;
         }
     }
 
@@ -1061,11 +1106,18 @@ mod tests {
         let base = replay.game.as_ref().unwrap();
         reach(&mut replay.prediction, base, 32);
         let before = replay.prediction.displayed(base).world().time;
-        for pilot in 0..3 {
+        // The third pilot cancels the first proposal. On the next
+        // round all three agree. Neither proposal changes physics.
+        for (pilot, sequence) in [(0, 1), (1, 1), (2, 1), (0, 2), (1, 2), (2, 2)] {
+            let cancel = pilot == 2 && sequence == 1;
             let order = Order {
                 seen: writer.game.brief(pilot).unwrap().seen,
-                sequence: 1,
-                input: Input::Flight(Command::Select(WarpMode::Time, 3)),
+                sequence,
+                input: Input::Flight(if cancel {
+                    Command::CancelWarp
+                } else {
+                    Command::Select(WarpMode::Time, 3)
+                }),
             };
             replay.prediction.relay(Scheduled {
                 tick: writer.game.tick(),
@@ -1091,8 +1143,9 @@ mod tests {
             assert_eq!(shown.round, base.round);
             assert_eq!(shown.vote, base.vote);
             assert_eq!(shown.run.warp(), base.run.warp());
-            if pilot < 2 {
-                assert!(shown.vote.is_some());
+            if pilot < 2 || cancel {
+                assert_eq!(shown.vote.is_none(), cancel);
+                assert_eq!(shown.run.warp(), Warp::REALTIME);
                 assert_eq!(shown.tick(), 32);
                 assert_eq!(shown.world().time, before);
                 assert_eq!(shown.seats[0].sequence, 0);
