@@ -22,6 +22,26 @@ The [optimizer](../../src/editor/airfoil/optimize.rs) keeps the wing planform an
 
 The [tunnel](../../src/editor/wind/comparison.rs) samples both assemblies at identical settings, starting at Mach 0.05 and extending at least Mach 1 beyond the upper limit. The target includes its endpoints. The sums below and above it use the remaining samples on each side. Each reported change is the mean of the new L/D minus the previous L/D at those speeds. The tunnel holds angle fixed. It does not trim the vehicle for equal lift. Mach scrubbing reuses the sweep, other flow or stage changes refresh it, and hiding the graph defers that work. [Checks and timings](../../tracker/42.md#mach-range-optimization).
 
+## Supersonic fuselages
+
+[Whitcomb’s transonic area rule](https://ntrs.nasa.gov/citations/20050019402) motivates checking the combined longitudinal area of the wings and body. The [game model](../../src/body_wave.rs) samples 64 equally spaced stations through the nominal axial assembly. It adds 16 span strips per wing using the installed taper, sweep and user-drawn upper and lower surfaces. Presets use a parabolic thickness envelope. A three-point weighted average suppresses sensitivity to station placement.
+
+The excess drag area at Mach 1.05 is `0.055 Σ(ΔA)² / (Δx D)`, limited to 35% of the largest body area. Here `D` is the diameter of a circle with that area. End jumps are excluded. Each LF or smooth shell receives a share proportional to width times length. At the local Mach number, scale that share by `W(W−1)/(1.36 × 0.36)` using the existing bounded [wave multiplier](../../src/airframe.rs). The extra force acts against axial velocity and participates in moment, structural reaction and heat calculations.
+
+For the Needle nose, Swift cockpit and Spar sections, multiply wetted area by 0.0026 for skin loss. On each inclined band, use annular area times `0.012 + 0.808 sin² θ` on the compression side or `0.006 + 0.4 sin² θ / (0.12 + sin² θ)` on the receding side. The wall angle θ is measured from the axis. Tapered LF tanks use the same pressure law. Face shielding and shoulder moments apply separately to the actual socket disc. Large steps and exposed ends still cost drag. Damage updates the local slope and skin area. The longitudinal distribution stays fixed between assembly changes, so elastic bending and control motion cannot cause a new geometry sweep each substep.
+
+Run `cargo test --frozen --lib body_wave -- --nocapture --test-threads=1`. Drag area is drag force divided by dynamic pressure. The comparison keeps the wing and end diameters fixed and changes only the waist and its two transitions. Areas are in m².
+
+| Case | Mach 0.3 | Mach 1.05 | Mach 2 |
+|---|---:|---:|---:|
+| Blunt Spar | 2.3715 | 3.2252 | 2.7035 |
+| Spar with 1 m cone | 1.1544 | 1.8477 | 1.4066 |
+| Spar with 5 m cone | 0.1985 | 0.3286 | 0.2454 |
+| Straight wing, 1.9 m barrel | 0.8251 | 4.2476 | 2.1544 |
+| Same wing, 1.45 m waist | 0.9322 | 4.2339 | 2.2245 |
+
+The area contribution fell from 0.3241 to 0.1649 m², but the extra taper consumed much of that gain. Sweeping the original wing 42° gave 0.0973 m² for this contribution alone. These are approximate game coefficients. The axial estimate omits oblique Mach cuts, shock reflections, viscous separation history and wing-root cutouts. The sum assumes small angles between airframe sections and the assembly axis.
+
 ## Short fins
 
 A mirrored pair has 1.6 m of exposed span and 1.6 m² of planform after omitting the body gap. This defines an aspect ratio of 1.6 **for this comparison**. Each panel has a 1.2 m root chord, 0.8 m tip chord and 0.4 m leading-edge sweep. A strip gets the air velocity at its own pressure center, including spin and hinge throw.

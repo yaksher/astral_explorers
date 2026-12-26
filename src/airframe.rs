@@ -8,6 +8,10 @@ use crate::{
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
 const MAX_THROW: f64 = PI / 12.;
+#[path = "body_wave.rs"]
+mod body_wave;
+pub use body_wave::AreaRule;
+use body_wave::ProfileDrag;
 #[path = "exposure.rs"]
 mod exposure;
 use exposure::{BASE_DRAG, Face, Seam, Shoulder, Side};
@@ -277,6 +281,7 @@ struct Site {
     half: f64,
     // Inertia per kg about the tip, including the parallel-axis term.
     tensor: Tensor,
+    profile: ProfileDrag,
     // Effective areas (Cd * m²) of the three flow orientations.
     fore: f64,
     aft: f64,
@@ -484,6 +489,7 @@ impl Airframe {
         };
         for group in groups {
             let mut sites = Vec::<Site>::with_capacity(group.len());
+            let rule = AreaRule::bake(group);
             // Column numbers are assigned once for the full vehicle. A cut
             // may leave gaps, but no column can lack a part before launch.
             let mut previous = vec![None; group.iter().map(|p| p.column + 1).max().unwrap_or(0)];
@@ -538,6 +544,12 @@ impl Airframe {
                 if let Some(above) = previous[instance.column].replace(face) {
                     seams.push(Seam(above, Face::new(i, fore, spec.face_cd)));
                 }
+                let profile = ProfileDrag::new(instance, &spec, rule.as_ref());
+                let (front, back) = if profile.fore > 0. {
+                    (fore, aft)
+                } else {
+                    (radius, radius)
+                };
                 let gear = part.gear();
                 has_gear |= gear;
                 sites.push(Site {
@@ -550,8 +562,9 @@ impl Airframe {
                     dry: instance.dry(),
                     half: 0.5 * height,
                     tensor,
-                    fore: PI * radius * radius * spec.face_cd,
-                    aft: BASE_DRAG * (PI * radius * radius),
+                    profile,
+                    fore: PI * front * front * spec.face_cd + f64::from(profile.fore),
+                    aft: BASE_DRAG * (PI * back * back) + f64::from(profile.aft),
                     side: spec.side_cd
                         * if matches!(spec.profile, crate::craft::Profile::Nose { .. })
                             || instance.exposed && spec.shaft_power_kw() > 0.
@@ -585,7 +598,18 @@ impl Airframe {
             // below one. The four fins cover 3.2 m² at |Cn| + Cd < 1.4.
             let pressure_bound = sites
                 .iter()
-                .map(|s| s.fore.max(s.aft) + s.side + s.gear_area)
+                .map(|s| {
+                    let mut axial = s.fore.max(s.aft);
+                    if s.profile.fore > 0. {
+                        // A crushed taper can present a steeper wall. Reserve
+                        // a full disc plus skin, even with its sockets sealed.
+                        axial = axial.max(
+                            PI * f64::from(s.radius).powi(2) * s.part.spec().face_cd.max(0.82)
+                                + f64::from(s.profile.fore.max(s.profile.aft)),
+                        );
+                    }
+                    axial + 0.36 * f64::from(s.profile.rise) + s.side + s.gear_area
+                })
                 .sum::<f64>()
                 + if fins.is_some() { 4.5 } else { 0. }
                 + panel_bound;
@@ -647,7 +671,12 @@ impl Airframe {
         site.taper = b - a;
         site.radius = a.max(b);
         let r = f64::from(site.radius);
-        if fold.inset != [0.; 2] || spec.tapered() {
+        if spec.skin_cd > 0. || spec.liquid_only {
+            site.profile.resize(&spec, a, b, length as f32);
+            site.fore = PI * f64::from(a).powi(2) * spec.face_cd + f64::from(site.profile.fore);
+            site.aft = BASE_DRAG * PI * f64::from(b).powi(2) + f64::from(site.profile.aft);
+            site.transfer = 0.021 / r.sqrt();
+        } else if fold.inset != [0.; 2] || spec.tapered() {
             site.fore = PI * r * r * spec.face_cd;
             site.aft = BASE_DRAG * PI * r * r;
             site.transfer = 0.021 / r.sqrt();
@@ -1144,6 +1173,7 @@ impl Airframe {
             }
             let along = v.dot(site.axis);
             let axial = if along >= 0. { site.fore } else { site.aft };
+            let axial = axial + f64::from(site.profile.rise) * (wave - 1.);
             let cross = v - site.axis * along;
             let cross_speed = cross.len();
             let mut pressure = site.axis * (axial * along * along.abs());

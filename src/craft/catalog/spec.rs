@@ -208,6 +208,9 @@ pub struct Spec {
     /// A dedicated fuselage tank devotes its whole capacity to liquid fuel.
     #[serde(default)]
     pub liquid_only: bool,
+    /// Wetted-area skin friction on a smooth, axial airframe shell.
+    #[serde(default)]
+    pub skin_cd: f64,
     /// One physical panel's planform area in m². Local +Y is forward, +Z outboard.
     #[serde(default)]
     pub wing_area: f64,
@@ -527,6 +530,15 @@ impl Spec {
         require(
             !self.liquid_only || matches!(self.profile, Tank { .. }),
             "liquid_only needs a tank",
+        )?;
+        require(
+            self.skin_cd == 0.
+                || (0. ..=0.1).contains(&self.skin_cd)
+                    && matches!(
+                        self.profile,
+                        Tank { .. } | Nose { .. } | Module { radial: false }
+                    ),
+            "skin_cd needs an axial shell and a coefficient up to 0.1",
         )?;
         require(
             self.wing_area.is_finite()

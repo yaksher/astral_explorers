@@ -131,10 +131,11 @@ impl Seam {
             )
         };
         let mut set = |f: Face, first: Vec3, cd: f64, front: bool| {
-            // Only the socket disc can be sealed. The surrounding projection
-            // of an expanding transition still meets the incoming flow.
+            // Only the socket disc can be sealed. For a smooth shell the
+            // sloping wall has its own pressure law, always on the axis.
+            // Blunt adapters retain their full projected skirt.
             let site = &sites[f.slot];
-            let projected = if site.taper != 0. {
+            let projected = if site.taper != 0. && site.profile.fore == 0. {
                 PI * f64::from(site.radius).powi(2)
             } else {
                 f.disk
@@ -158,8 +159,8 @@ impl Seam {
         };
         let aft = set(a, offset * (-ma), BASE_DRAG, false);
         let fore = set(b, offset * mb, b.cd, true);
-        sites[a.slot].aft = aft;
-        sites[b.slot].fore = fore;
+        sites[a.slot].aft = aft + f64::from(sites[a.slot].profile.aft);
+        sites[b.slot].fore = fore + f64::from(sites[b.slot].profile.fore);
     }
 }
 

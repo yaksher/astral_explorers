@@ -1,8 +1,8 @@
 //! Frozen assembly flow test. One bake for all stage geometries. Every
 //! sample uses the flight pressure, strip, exposure and cold skin laws.
 use super::{ATMOSPHERE, Gear, Group, Report, Vec3, atmosphere::Layer};
-pub use crate::airframe::WingPolar;
 use crate::airframe::{Airframe, ControlSurface, Entry, Flow, Loads, Properties, Readings};
+pub use crate::airframe::{AreaRule, WingPolar};
 use std::sync::Arc;
 
 /// Angles in radians. Positive incidence pitches the nose from +Y
@@ -113,6 +113,12 @@ impl Tunnel {
             watts: Vec::with_capacity(n),
             sampled: None,
         })
+    }
+
+    /// Recreate the nominal section plot only on a stage or geometry change.
+    /// Flight retains only each member's share of the resulting wave area.
+    pub fn area_rule(&self, row: usize) -> Option<AreaRule> {
+        AreaRule::bake(&self.groups.get(row)?.instances)
     }
 
     /// Physical slots in the sampled group's instance order. Stays

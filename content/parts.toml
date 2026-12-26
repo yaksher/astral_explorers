@@ -602,6 +602,7 @@ drain = 0.12
 
 [[parts]]
 name = "SwiftCockpit"
+skin_cd = 0.0026
 code = 770
 label = "Swift cockpit"
 title = "Swift inline cockpit"
@@ -1810,6 +1811,7 @@ wall_profile = [[0,0.2],[0.26,0.655],[1.2,1.0],[2.3,1.45],[3.5,1.76],[4.8,1.96],
 
 [[parts]]
 name = "NeedleNose"
+skin_cd = 0.0026
 code = 768
 flush_ends = "bottom"
 profile = { shape = "nose" }
@@ -2194,6 +2196,7 @@ wing_sweep_deg = 16
 
 [[parts]]
 name = "SparFuselage"
+skin_cd = 0.0026
 code = 769
 flush_ends = "both"
 profile = { shape = "tank" }
