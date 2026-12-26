@@ -10,6 +10,22 @@ import materials as m
 
 
 class MaterialTests(unittest.TestCase):
+    def test_merged_color_uses_one_mask_and_wraps_to_east_positive(self):
+        # One observed red post and three missing posts. A green or blue
+        # value of zero alone must never erase an otherwise valid pixel.
+        rgb = np.full((16, 32, 3), 255, dtype=np.uint8)
+        rgb[8:10, :2] = 0
+        rgb[8, 0] = [255, 0, 0]
+        rgb[8:10, 2:4] = [0, 255, 0]
+        image = m.reduce_color(rgb, 180, 16)
+        self.assertEqual(image.shape, (8, 16, 4))
+        support = image[4, 8, 3]
+        self.assertGreater(support, 0)
+        self.assertLess(support, 0.3)
+        np.testing.assert_allclose(image[4, 8], [support, 0, 0, support])
+        np.testing.assert_allclose(image[4, 9, :3], [0, image[4, 9, 3], 0])
+        np.testing.assert_allclose(image, np.roll(m.reduce_color(rgb, 0, 16), 8, axis=1))
+
     def test_lost_polar_cap_uses_nearest_valid_latitude(self):
         valid = np.ones((16, 32))
         valid[:2] = valid[-2:] = 0
@@ -37,7 +53,7 @@ class MaterialTests(unittest.TestCase):
     def test_packed_levels_have_constant_poles_and_premultiplied_coasts(self):
         for world, width in m.WIDTH.items():
             data = (m.TERRAIN / f"{world}.alb").read_bytes()
-            channels = 4 if world == "earth" else 1
+            channels = 4 if world == "earth" or world in m.COLOR_MOSAICS else 1
             self.assertEqual(m.HEADER.unpack_from(data), (b"ALB\x01", width, channels))
             offset = m.HEADER.size
             while width >= 8:
@@ -67,6 +83,10 @@ class MaterialTests(unittest.TestCase):
             ("ceres", (19.7, -120.4), (0, 0), 120),    # Cerealia Facula
             ("vesta", (-33.62, 84.52), (13.38, -48.45), 45),
             ("iapetus", (80, 0), (10, -90), 45),
+            ("io", (-18.71, 94), (-18.71, 104.72), 65),  # Pele
+            ("europa", (-25.20, 85), (-25.20, 88.60), 22),  # Pwyll
+            ("ganymede", (11.14, -27.26), (36, -131.6), 50),  # Tros and Galileo Regio
+            ("callisto", (-56.5, -22.3), (0, 0), 85),  # Lofn
         ):
             self.assertGreater(site(world, *bright) - site(world, *dark), minimum, world)
 
