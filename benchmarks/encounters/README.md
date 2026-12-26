@@ -1465,3 +1465,32 @@ within-pair change in thread CPU p95 was −49.57% with 11 live ships and
 pilot does not qualify atmospheric flight, contact or the display loop.
 Read it with
 `python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/clear-orbits.csv.gz`.
+
+### Quiet bystanders during contact
+
+A [pressure reservation](../../src/compression.rs) can keep
+nonparticipating ships outside the two-vehicle trial. For at most one
+control tick, bound every path, including pairs of bystanders. Require
+a common primary and clear vacuum for idle guests. Recheck both loaded
+paths against the reserved region before every attempt. Advances of
+other ships still run their normal systems at **each accepted time**.
+They never pay for a rejected step. The original order and contact IDs
+are restored before the next search.
+
+Run `cargo test --frozen --lib intercraft::compression::`. The partner
+occupies the first, an interior and the last guest slot. An uninvolved
+probe runs out of power during compression. At tick end every serialized
+ship, the step count and the pending contact matched a full-world trial.
+Steering or an approaching third pair vetoes reservation. Two distant
+ships struck at 4 ms within 1 µs, interrupting the ongoing compression.
+
+Read [the 12-pair pilot](pressure-ships.csv.gz) with
+`python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/pressure-ships.csv.gz`.
+Start with the second build in [Clear orbits](#clear-orbits-with-live-controls)
+and compare to that build plus the pressure reservation on the same
+machine, again using `--pairs 12`. All 23,040 frames matched the model
+327 reference. With 1,000 distant ships the median CPU time for Approach
+frame 115 fell from 59.75 to 40.22 ms. The median paired change in CPU
+p95 was −33.38%, but only −1.72% at p99. Frames 119 and 120 already use
+ordinary sweeps. Concurrent builds affected the measurements. The full
+frame budget remains open.

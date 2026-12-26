@@ -722,7 +722,7 @@ impl Workspace {
         let dt = target - world.time;
         let pieces = match world.companions.len() {
             0 => pulse.bodies.map(|id| id.checked_sub(1)),
-            1 if pulse.bodies == [0, 1] => [None; 2],
+            n if pulse.bodies[0] == 0 && pulse.bodies[1] <= n => [None; 2],
             _ => return None,
         };
         let observer = pieces[0].is_some() && self.reserved.is_none();
@@ -737,6 +737,11 @@ impl Workspace {
             || world.rupture_count() > 0
             || !world.supports.is_empty()
             || world.eva().is_some()
+            || world.has_docks()
+            || world.companions.iter().enumerate().any(|(slot, ship)| {
+                slot + 1 != pulse.bodies[1]
+                    && (ship.body != pulse.primary || !ship.quiet_in_vacuum())
+            })
             || !world.debris.iter().enumerate().all(|(i, d)| {
                 pieces.contains(&Some(i)) || d.body == pulse.primary && d.coasts_through(dt)
             })
@@ -748,6 +753,17 @@ impl Workspace {
         // the certified horizon, gravity cannot exceed surface gravity.
         let sag = 0.5 * dt * dt * pulse.primary.mu() / pulse.primary.radius().powi(2);
         for t in &mut self.tracks {
+            if t.id != 0
+                && !pulse.bodies.contains(&t.id)
+                && let Some(ship) = world.ship(t.id)
+            {
+                let view = ship.collider(0);
+                let radius = view.hull.coast_radius(view.props.center);
+                if ship.arc().horizon(radius, 0.) < dt {
+                    return None;
+                }
+                t.expand((radius - t.radius).max(0.));
+            }
             t.expand(if pulse.bodies.contains(&t.id) || (observer && t.id == 0) {
                 1.
             } else {
@@ -782,6 +798,16 @@ impl Workspace {
             return false;
         }
         if let Some(guard) = self.reserve_coasts(world, &pulse, target) {
+            // With multiple companions only a pilot/ship pair can be
+            // reserved. Its partner always occupies private slot one.
+            let mut ships = Vec::new();
+            if world.companions.len() > 1 {
+                ships = std::mem::take(&mut world.companions);
+                std::mem::swap(&mut self.local_ship, &mut world.companions);
+                world
+                    .companions
+                    .push(ships.swap_remove(pulse.bodies[1] - 1));
+            }
             // Remove the quiet tail without cloning it through every trial.
             // Take higher slots first so lower indices remain valid.
             let mut distant = std::mem::take(&mut world.debris);
@@ -807,6 +833,13 @@ impl Workspace {
                         world.compression = Some(current);
                     }
                     break;
+                }
+                // Run ordinary systems and power at precisely the accepted
+                // epochs, without including bystanders in rejected trials.
+                for ship in &mut ships {
+                    let mut stop = world.time;
+                    ship.advance_loaded(VehicleStep::Sweep(&mut stop), None);
+                    assert_eq!(ship.time, world.time);
                 }
                 if world.time == target || world.body_count() != count || world.rupture_count() > 0
                 {
@@ -844,6 +877,12 @@ impl Workspace {
             distant.append(&mut world.debris);
             self.local_piece = std::mem::take(&mut world.debris);
             world.debris = distant;
+            if !ships.is_empty() {
+                let last = ships.len();
+                ships.push(world.companions.pop().unwrap());
+                ships.swap(pulse.bodies[1] - 1, last);
+                self.local_ship = std::mem::replace(&mut world.companions, ships);
+            }
             if let Some(next) = &mut world.compression {
                 next.count = pulse.count;
                 next.bodies = pulse.bodies;
@@ -983,5 +1022,96 @@ impl Workspace {
             return true;
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fleet(slot: usize) -> Flight {
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let probe = Craft::decode("KSP7 0 PaWa").unwrap();
+        let mut f = Flight::formation(&tank, Site::Orbit).unwrap();
+        f.set_sas(false);
+        for (i, craft) in [&tank, &tank, &tank, &probe].into_iter().enumerate() {
+            let mut other = Flight::formation(craft, Site::Orbit).unwrap();
+            other.set_sas(false);
+            other.pos = f.pos + Vec3::Z * (500. * i as f64);
+            f.companions.push(other);
+        }
+        let other = &mut f.companions[0];
+        other.attitude.basis.nose = Vec3::X * -1.;
+        other.attitude.basis.right = Vec3::Y;
+        let span = f.collider(0).reach(Vec3::X) + f.collider(1).reach(Vec3::X * -1.);
+        f.companions[0].pos = f.pos + Vec3::X * (span + 0.001);
+        f.companions[0].vel = f.vel - Vec3::X * 0.5;
+        f.companions.swap(0, slot);
+        f.time_warp_to(0.1, 1.);
+        assert_eq!(f.compression.unwrap().bodies, [0, slot + 1]);
+        f
+    }
+
+    #[test]
+    fn t04_quiet_ships_keep_every_accepted_epoch_and_slot() {
+        for slot in [0, 2, 3] {
+            let mut f = fleet(slot);
+            // The probe loses power halfway through the control tick.
+            let probe = if slot == 3 { 0 } else { 3 };
+            let e = f.companions[probe].electricity();
+            let drain = e.charge / e.demand - 0.5 * CONTROL_DT;
+            f.companions[probe].spend(e, 0., drain);
+            assert!(f.companions[probe].has_control());
+            let mut reference = f.clone();
+            let mut fast = Workspace::default();
+            let mut full = Workspace::default();
+            let end = f.time + CONTROL_DT;
+            let pressure = f.compression.take().unwrap();
+            assert!(fast.reserve_coasts(&f, &pressure, end).is_some());
+            assert!(fast.compress(&mut f, pressure, end));
+            assert_eq!(f.time, end);
+            assert!(!f.companions[probe].has_control());
+            while reference.time < end {
+                let pressure = reference.compression.take().unwrap();
+                assert!(full.interval(&mut reference, pressure, end, None));
+            }
+            assert!(fast.stats.coupled_steps > 1);
+            assert_eq!(fast.stats.coupled_steps, full.stats.coupled_steps);
+            assert_eq!(f.companions.len(), reference.companions.len());
+            for (s, r) in f.ships().zip(reference.ships()) {
+                assert_eq!(s.time, end);
+                assert!(bincode::serialize(s).unwrap() == bincode::serialize(r).unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn t04_a_remote_pair_can_interrupt_a_rebound() {
+        let mut f = fleet(0);
+        let start = f.time;
+        let mut w = Workspace::default();
+        let reserve = |w: &mut Workspace, f: &Flight| {
+            w.reserve_coasts(f, f.compression.as_ref().unwrap(), start + CONTROL_DT)
+        };
+        assert!(reserve(&mut w, &f).is_some());
+        f.companions[3].steer(1., 0., 0.);
+        assert!(reserve(&mut w, &f).is_none());
+        f.companions[3].steer(0., 0., 0.);
+        assert!(reserve(&mut w, &f).is_some());
+
+        let span = f.collider(2).reach(Vec3::X) + f.collider(3).reach(Vec3::X * -1.);
+        f.companions[2].pos = f.companions[1].pos + Vec3::X * (span + 4.);
+        f.companions[2].vel = f.companions[1].vel - Vec3::X * 1000.;
+        f.companions[2].displace(Vec3::ZERO);
+        assert!(reserve(&mut w, &f).is_none());
+        f.step(CONTROL_DT);
+        let hit = f
+            .collision_starts()
+            .iter()
+            .find(|h| h.bodies == [2, 3])
+            .unwrap();
+        assert!((hit.time - start - 0.004).abs() < 1e-6);
+        assert!(f.encounters.coupled_steps > 0 && !f.encounters.limited);
+        assert!(f.ships().all(|s| s.time == f.time));
     }
 }

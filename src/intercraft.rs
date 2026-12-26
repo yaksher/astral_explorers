@@ -1570,6 +1570,7 @@ pub(super) struct Workspace {
     spare: Option<Box<Flight>>,
     reserved: Option<PilotPath>,
     local_piece: Vec<Debris>,
+    local_ship: Vec<Flight>,
     tracks: Vec<Track>,
     pairs: Vec<[usize; 2]>,
     sweeps: Vec<BodySweep>,
