@@ -14,6 +14,10 @@ On the [paced worker](#paced-worker), 22 of 50,654 warm publications
 missed the next tick (0.043%), down from 10,672 (21.07%). All 86
 rendezvous impacts finished on time.
 
+The separate [six-second Launch](#sustained-contact-after-staging)
+keeps the released stage pushing for another four seconds. Both clocks
+exceeded the wall-time targets in that run.
+
 Compare `d45ff8cf` (stock model 345) with `5320487e` (371) on the same
 14-core Apple M3 Max, 36 GiB, macOS 27.2.1, arm64, Rust 1.95.0 release
 builds. The machine also ran other development work. These are integrated
@@ -141,6 +145,48 @@ clock. The observations include other activity on a shared machine.
 | 61 | Low | 85 | 35.666 | 2.827 | 13.386 | 8.286 | 21.671 |
 | 76 | Transfer | 82 | 35.389 | 0.580 | 0.897 | 18.257 | 19.154 |
 
+## Sustained contact after staging
+
+The standard Launch ends ten frames after staging. Continue to frame 360
+with the released stage still under thrust. Compare `d45ff8cf` (345) with
+`e5d5619d` (383) on the same M3 Max. The [archive](fleet-staging-e5d5619d.csv.gz)
+contains 40 balanced pairs of fresh processes. Each runs the 60 Hz pilot,
+then two fixed 120 Hz steps per frame, then four 240 Hz steps for the
+momentum reference. All include publication and the test-only transfer
+checks. Exclude only the staging frame (110), leaving 10,000 warm frames
+per schedule and build. These are unpaced measurements in ms.
+
+| Clock | Before p95 / p99 | After p95 / p99 | Paired p95 | Paired p99 | Over 1/60 s | Over 1/30 s | After max |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 60 Hz wall | 18.400 / 33.192 | 6.265 / 18.881 | −53.3% [−64.0, −46.2] | −52.2% [−60.8, −37.5] | 608 → 120 | 100 → 32 | 99.312 |
+| 2 × 120 Hz wall | 26.709 / 45.005 | 11.115 / 26.249 | −58.2% [−62.3, −51.5] | −56.1% [−61.7, −42.6] | 1,521 → 274 | 282 → 56 | 112.281 |
+| 60 Hz CPU | 10.997 / 12.495 | 4.619 / 5.488 | −55.9% [−58.9, −53.5] | −54.8% [−57.0, −53.1] | 0 → 0 | 0 → 0 | 6.405 |
+| 2 × 120 Hz CPU | 16.361 / 18.724 | 6.787 / 8.003 | −58.9% [−62.4, −57.7] | −59.5% [−61.2, −58.4] | 412 → 0 | 0 → 0 | 9.450 |
+
+The two-step CPU p95 and p99 still exceed 5 and 7 ms. No updated
+schedule used a full 1/60 s of thread CPU time. Wall misses include long
+stalls on the shared host. At the worst two-step wall time (pair 38,
+frame 344), the thread used 4.279 ms of CPU. The one-minute load average
+was 39.99 at the start and 49.63 at the end. Compare builds within these
+pairs. The shorter Launch above ran at a different time.
+
+Both builds recorded the same transfer and impact counts at every
+sample. The three schedules delivered 251, 502 and 1,004 pushes. Only
+251, 484 and zero exceeded the impact logging threshold. The largest
+change in cumulative impulse magnitude at any frame was under 0.010 N s.
+The [transfer check](../../tracker/20.md#momentum-through-repeated-stage-contact)
+includes the change in spin and the orbital angular impulse.
+
+To repeat, use separate release build directories for these revisions.
+Apply both probe patches to `d45ff8cf` before building. Use the
+[paired staging command](README.md#sustained-thrust-after-staging) from
+the checkout containing the comparator.
+
+```sh
+git diff 0a9f5921^ 0a9f5921 -- src/fleet_fixture.rs | git apply -
+git diff -U1 bbc32966^ bbc32966 -- src/fleet_fixture.rs src/intercraft.rs | git apply -C1 -
+```
+
 ## Accuracy
 
 [The momentum check](../../src/fleet_fixture.rs) integrates the external
@@ -222,4 +268,5 @@ python3 -B fleet_compare.py fleet-recovery-5320487e.csv.gz --recovery --budget
 python3 -B fleet_compare.py fleet-writer-5320487e.csv.gz --writer --budget
 python3 -B worker_pairs.py fleet-worker-5320487e.csv.gz
 python3 -B worker_pairs.py fleet-worker-5320487e.csv.gz --paired
+python3 -B staging_pairs.py fleet-staging-e5d5619d.csv.gz
 ```
