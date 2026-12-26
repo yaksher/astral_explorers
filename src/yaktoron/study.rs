@@ -1,10 +1,11 @@
-//! Offline character study. Feed the existing facial features into the new
-//! suit-independent skeleton so proportions can be judged against the pilot.
+//! Offline skinned character and facial animation study.
 use astral_explorers::flight::Vec3;
 use motion::{CLIPS, Gait, Joint, Pose, pose};
 
 #[path = "study/body.rs"]
 mod body;
+#[path = "study/face.rs"]
+mod face;
 #[path = "study/glb.rs"]
 mod glb;
 #[path = "study/motion.rs"]
@@ -26,25 +27,54 @@ struct Mesh {
 
 #[test]
 #[ignore = "writes a skinned glTF for art review"]
-fn export_yaktoron_body() -> std::io::Result<()> {
+fn export_yaktoron_face() -> std::io::Result<()> {
     let rest = motion::bind();
     let mesh = body::build(&rest);
-    let clips = CLIPS.map(|(gait, name, duration)| {
-        let count = if gait == Gait::Idle { 120 } else { 72 };
-        let frames = (0..=count)
-            .map(|i| pose(gait, i as f64 / count as f64))
-            .collect();
-        (name, duration, frames)
-    });
+    let head = rest.joints[motion::HEAD];
+    let neutral = face::build(head, face::Look::Rest);
+    let targets = face::SHAPES.map(|(name, look)| (name, face::build(head, look)));
+    let mut clips = Vec::new();
+    let mut weights = Vec::new();
+    let mut add = |name, duration, count, gait, timing: Option<f64>| {
+        let mut frames = Vec::new();
+        let mut blend = Vec::new();
+        for k in 0..=count {
+            let phase = k as f64 / count as f64;
+            let mut frame = pose(gait, phase);
+            let seconds = timing.unwrap_or(phase * duration);
+            if seconds != 0. {
+                face::direct(&mut frame, seconds);
+            }
+            blend.push(face::performance(seconds));
+            frames.push(frame);
+        }
+        clips.push((name, duration, frames));
+        weights.push(blend);
+    };
+    add("Performance", 8., 240, Gait::Idle, None);
+    for (name, second) in face::PORTRAITS {
+        add(name, 4., 72, Gait::Idle, Some(second));
+    }
+    for (gait, name, duration) in CLIPS {
+        add(
+            name,
+            duration,
+            if gait == Gait::Idle { 120 } else { 72 },
+            gait,
+            Some(0.),
+        );
+    }
     let dir = std::path::Path::new("target/yaktoron");
     std::fs::create_dir_all(dir)?;
-    println!(
-        "{} vertices, {} triangles, {} joints",
-        mesh.vertices.len(),
-        mesh.indices.len() / 3,
-        rest.joints.len()
-    );
-    glb::write(&dir.join("body.glb"), &mesh, &rest, &clips)
+    glb::write(
+        &dir.join("face.glb"),
+        &mesh,
+        &rest,
+        &clips,
+        &neutral,
+        &targets,
+        &weights,
+    )
 }
 
 #[test]

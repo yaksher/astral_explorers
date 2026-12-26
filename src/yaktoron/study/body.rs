@@ -1,8 +1,7 @@
 //! Continuous profiles and two-bone skin weights. The mesh is built once
 //! in the relaxed pose. No frame-specific geometry is baked into a clip.
 use super::motion::{CHEST, DIGITS, FEELER, HEAD, LIMBS, PAIRS, PELVIS, Pair};
-use super::{Joint, Mesh, Pose, Vec3, Vertex};
-use crate::vehicle::yaktoron::{self as pilot, SKIN, VISOR_LIGHT};
+use super::{Mesh, Pose, Vec3, Vertex};
 use std::f64::consts::{PI, TAU};
 
 const P: fn(f64, f64, f64) -> Vec3 = Vec3::new;
@@ -25,7 +24,7 @@ fn mix(a: Vec3, b: Vec3, f: f64) -> Vec3 {
 }
 
 impl Vertex {
-    fn skin(pos: Vec3, color: Vec3, joint: usize) -> Self {
+    pub(super) fn skin(pos: Vec3, color: Vec3, joint: usize) -> Self {
         Self {
             pos,
             normal: Vec3::ZERO,
@@ -60,9 +59,9 @@ fn sample(rows: &[[f64; 4]], t: f64) -> [f64; 4] {
     })
 }
 
-// A broad cheek shelf, shallow temples and a low crown. Apply the same
-// surface map to the original pilot markings as to the underlying skull.
-fn skull(p: Vec3) -> Vec3 {
+// A broad cheek shelf, shallow temples and a low crown. The animated
+// features use the same surface map as the underlying skull.
+pub(super) fn skull(p: Vec3) -> Vec3 {
     let cheek = (1. - ((p.y + 0.077) / 0.155).powi(2)).max(0.).powi(2);
     P(
         p.x * (0.932 + 0.13 * cheek),
@@ -165,8 +164,6 @@ impl Mesh {
 
     fn head(&mut self, rest: &Pose) {
         let head = rest.joints[HEAD];
-        // Keep the game's anterior cheek surface for its three eyes, nose,
-        // freckles and mouth. Continue the cranium around the bare nape.
         self.surface(90, 144, |t, a| {
             let (v, r) = ((t - 0.5) * PI).sin_cos();
             let (s, c) = a.sin_cos();
@@ -212,7 +209,6 @@ impl Mesh {
                 });
             }
         }
-        self.features(head);
         for (i, side) in [-1., 1.].into_iter().enumerate() {
             let stem = rest.joints[FEELER + i];
             let antenna = [
@@ -235,60 +231,6 @@ impl Mesh {
                 let c = mix(c, APRICOT, fade(0.194, 0.226, h));
                 Vertex::skin(p, mix(c, DEW, fade(0.242, 0.268, h) * 0.86), FEELER + i)
             });
-        }
-    }
-
-    fn features(&mut self, head: Joint) {
-        let mut mesh = pilot::Mesh::default();
-        let rig = pilot::build(&mut mesh, 0.);
-        let vector = |[x, y, z]: [f32; 3]| P(x.into(), y.into(), z.into());
-        let mut mapping = vec![None; mesh.vertices.len()];
-        let face = P(0., 0.012, -0.117);
-        for (range, offset) in [
-            (rig.helmet, face),
-            (rig.eyes, face),
-            (rig.pupils, face),
-            (rig.smile, face + P(0., -0.151, 0.345)),
-        ] {
-            for tri in mesh.indices[range.start as usize..range.end as usize].chunks_exact(3) {
-                let v = &mesh.vertices[tri[0] as usize];
-                if v.part != VISOR_LIGHT || v.color == SKIN {
-                    continue;
-                }
-                let [a, b, c] = [0, 1, 2].map(|i| vector(mesh.vertices[tri[i] as usize].pos));
-                let normal = (b - a).cross(c - a);
-                if normal.len() < 1e-12 {
-                    continue;
-                }
-                let mut ids = [0, 1, 2].map(|i| {
-                    let k = tri[i] as usize;
-                    *mapping[k].get_or_insert_with(|| {
-                        let index = self.vertices.len() as u32;
-                        let source = &mesh.vertices[k];
-                        let [r, g, b, _] = source
-                            .color
-                            .to_be_bytes()
-                            .map(|n| (n as f64 / 255.).powf(2.2));
-                        let mut mark = vector(source.pos) + offset;
-                        // The in-game relief was exaggerated for the helmet.
-                        // Seat the borrowed features closer to bare skin.
-                        let z = 0.257
-                            * (1. - (mark.x / 0.316).powi(2) - (mark.y / 0.273).powi(2))
-                                .max(0.)
-                                .sqrt();
-                        let depth = mark.z - z;
-                        mark.z = z + 0.0012 + depth * if offset.y < 0. { 0.68 } else { 0.30 };
-                        let mut v = Vertex::skin(head.at(skull(mark)), P(r, g, b), HEAD);
-                        v.normal = head.at(vector(source.normal)) - head.origin;
-                        self.vertices.push(v);
-                        index
-                    })
-                });
-                if normal.dot(vector(v.normal)) < 0. {
-                    ids.swap(1, 2);
-                }
-                self.indices.extend(ids);
-            }
         }
     }
 

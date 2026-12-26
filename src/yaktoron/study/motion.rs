@@ -33,7 +33,7 @@ impl Joint {
         }
     }
 
-    fn turn(self, axis: Vec3, angle: f64) -> Self {
+    pub(super) fn turn(self, axis: Vec3, angle: f64) -> Self {
         Self {
             x: self.x.rotated(axis, angle),
             y: self.y.rotated(axis, angle),

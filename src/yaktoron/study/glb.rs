@@ -123,7 +123,60 @@ impl Buffer {
         index
     }
 
-    fn animation(&mut self, name: &str, duration: f64, frames: &[Pose]) -> Value {
+    fn mesh(&mut self, mesh: &Mesh, targets: &[(&str, Mesh)]) -> Value {
+        let first_view = self.views.len();
+        let v = &mesh.vertices;
+        let attributes = json!({
+            "POSITION": self.floats(v.iter().map(|p| xyz(p.pos))),
+            "NORMAL": self.floats(v.iter().map(|p| xyz(p.normal))),
+            "COLOR_0": self.floats(v.iter().map(|p| p.color)),
+            "JOINTS_0": self.add("VEC4", 5123, v.len(), v.iter().flat_map(|p| p.joints).flat_map(u16::to_le_bytes)),
+            "WEIGHTS_0": self.floats(v.iter().map(|p| p.weights))
+        });
+        // glTF applies morph offsets in bind space before skinning. Keep
+        // position and normal deltas on the same vertex correspondence.
+        let mut shapes = Vec::with_capacity(targets.len());
+        for (name, shape) in targets {
+            assert_eq!(v.len(), shape.vertices.len(), "{name} vertex count");
+            assert!(mesh.indices == shape.indices, "{name} changed topology");
+            let pairs = shape.vertices.iter().zip(v);
+            shapes.push(json!({
+                "POSITION": self.floats(pairs.clone().map(|(p, base)| xyz(p.pos - base.pos))),
+                "NORMAL": self.floats(pairs.map(|(p, base)| xyz(p.normal - base.normal)))
+            }));
+        }
+        for view in &mut self.views[first_view..] {
+            view["target"] = json!(34962); // ARRAY_BUFFER
+        }
+        let indices = self.add(
+            "SCALAR",
+            5125,
+            mesh.indices.len(),
+            mesh.indices.iter().copied().flat_map(u32::to_le_bytes),
+        );
+        self.views[indices]["target"] = json!(34963); // ELEMENT_ARRAY_BUFFER
+        let mut result = json!({
+            "primitives": [{"attributes": attributes, "indices": indices, "material": 0}]
+        });
+        if !shapes.is_empty() {
+            result["primitives"][0]["targets"] = Value::Array(shapes);
+            result["weights"] = json!(vec![0.; targets.len()]);
+            result["extras"] = json!({
+                "targetNames": targets.iter().map(|t| t.0).collect::<Vec<_>>()
+            });
+        }
+        result
+    }
+
+    fn animation(
+        &mut self,
+        name: &str,
+        duration: f64,
+        frames: &[Pose],
+        face_node: usize,
+        weights: &[Vec<f32>],
+    ) -> Value {
+        assert_eq!(frames.len(), weights.len(), "{name} frame count");
         let step = duration / (frames.len() - 1) as f64;
         let time = self.floats((0..frames.len()).map(|i| [(step * i as f64) as f32]));
         let mut samplers = Vec::new();
@@ -155,6 +208,17 @@ impl Buffer {
                 samplers.push(json!({"input": time, "output": output, "interpolation": "LINEAR"}));
             }
         }
+        // A weights sampler packs every target for one frame before the next.
+        let output = self.add(
+            "SCALAR",
+            5126,
+            weights.len() * weights[0].len(),
+            weights.iter().flatten().copied().flat_map(f32::to_le_bytes),
+        );
+        channels.push(
+            json!({"sampler": samplers.len(), "target": {"node": face_node, "path": "weights"}}),
+        );
+        samplers.push(json!({"input": time, "output": output, "interpolation": "LINEAR"}));
         json!({"name": name, "samplers": samplers, "channels": channels})
     }
 }
@@ -164,26 +228,15 @@ pub(super) fn write(
     mesh: &Mesh,
     rest: &Pose,
     clips: &[(&str, f64, Vec<Pose>)],
+    face: &Mesh,
+    targets: &[(&str, Mesh)],
+    weights: &[Vec<Vec<f32>>],
 ) -> io::Result<()> {
+    assert!(!targets.is_empty());
+    assert_eq!(clips.len(), weights.len());
+    assert!(weights.iter().flatten().all(|w| w.len() == targets.len()));
     let mut buffer = Buffer::default();
-    let v = &mesh.vertices;
-    let attributes = json!({
-        "POSITION": buffer.floats(v.iter().map(|p| xyz(p.pos))),
-        "NORMAL": buffer.floats(v.iter().map(|p| xyz(p.normal))),
-        "COLOR_0": buffer.floats(v.iter().map(|p| p.color)),
-        "JOINTS_0": buffer.add("VEC4", 5123, v.len(), v.iter().flat_map(|p| p.joints).flat_map(u16::to_le_bytes)),
-        "WEIGHTS_0": buffer.floats(v.iter().map(|p| p.weights))
-    });
-    for view in &mut buffer.views {
-        view["target"] = json!(34962); // ARRAY_BUFFER
-    }
-    let indices = buffer.add(
-        "SCALAR",
-        5125,
-        mesh.indices.len(),
-        mesh.indices.iter().copied().flat_map(u32::to_le_bytes),
-    );
-    buffer.views[indices]["target"] = json!(34963); // ELEMENT_ARRAY_BUFFER
+    let meshes = [buffer.mesh(mesh, &[]), buffer.mesh(face, targets)];
     let bind = buffer.floats(rest.joints.iter().map(inverse_bind));
     let mut nodes = Vec::new();
     for (i, joint) in rest.joints.iter().enumerate() {
@@ -203,15 +256,18 @@ pub(super) fn write(
     }
     let joints: Vec<_> = (0..nodes.len()).collect();
     nodes.push(json!({"name": "Yaktoron", "mesh": 0, "skin": 0}));
+    let face_node = nodes.len();
+    nodes.push(json!({"name": "Face", "mesh": 1, "skin": 0}));
     let animations: Vec<_> = clips
         .iter()
-        .map(|(name, seconds, poses)| buffer.animation(name, *seconds, poses))
+        .zip(weights)
+        .map(|((name, seconds, poses), w)| buffer.animation(name, *seconds, poses, face_node, w))
         .collect();
     let mut document = json!({
         "asset": {"version": "2.0", "generator": "Astral Explorers"},
-        "scene": 0, "scenes": [{"nodes": [0, joints.len()]}], "nodes": nodes,
+        "scene": 0, "scenes": [{"nodes": [0, joints.len(), face_node]}], "nodes": nodes,
         "skins": [{"skeleton": 0, "joints": joints, "inverseBindMatrices": bind}],
-        "meshes": [{"primitives": [{"attributes": attributes, "indices": indices, "material": 0}]}],
+        "meshes": meshes,
         "materials": [{"pbrMetallicRoughness": {"roughnessFactor": 0.48, "metallicFactor": 0.0}}],
         "buffers": [{"byteLength": buffer.bytes.len()}],
         "bufferViews": buffer.views, "accessors": buffer.accessors
