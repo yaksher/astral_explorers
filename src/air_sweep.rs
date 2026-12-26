@@ -1,6 +1,6 @@
 //! A neutral, nonrotating speed sweep used to rank airfoil edits.
 //! Scratch storage belongs to one search. Nothing is cached in flight.
-use super::{Airframe, Flow, Gear, Loads, Panel, Report, Vec3};
+use super::{Airframe, Flow, Gear, Loads, Panel, Properties, Report, Vec3, exposure, wave_drag};
 use crate::craft::{Airfoil, Craft, Instance};
 
 /// Lift-to-drag evaluations at a fixed altitude and incidence. The wind
@@ -10,6 +10,7 @@ pub struct LiftSweep {
     along: Vec3,
     up: Vec3,
     flows: Vec<Flow>,
+    pressure: Vec<[f64; 2]>,
     forces: Vec<Vec3>,
     wings: Vec<WingCurve>,
 }
@@ -45,9 +46,19 @@ impl WingCurve {
 
 impl LiftSweep {
     pub(crate) fn prepare(along: Vec3, up: Vec3, flows: Vec<Flow>) -> Self {
+        let pressure = flows
+            .iter()
+            .map(|flow| {
+                let v2 = flow.velocity.dot(flow.velocity);
+                let wave = wave_drag(v2.sqrt() * flow.inverse_sound);
+                let scale = 0.5 * flow.density * v2 * wave / along.dot(along);
+                [scale, scale * (wave - 1.)]
+            })
+            .collect();
         Self {
             along,
             up,
+            pressure,
             forces: vec![Vec3::ZERO; flows.len()],
             flows,
             wings: Vec::new(),
@@ -60,12 +71,14 @@ impl LiftSweep {
         // A first-row cut can make this different from the pad. Bake only
         // the row sampled by Wind, including its new area rule and wakes.
         let group = report.groups.last()?;
-        self.score(&group.instances, &group.stage.loads)
+        self.score(&group.instances, &group.stage.loads, false)
     }
 
-    /// Fit a sequence of sections on a private copy of one wing. Changing
+    /// Rank a sequence of sections on a private copy of one wing. Changing
     /// only the ordinates preserves the staging and propellant routing.
     /// Clearance validation supplies the placed and mirrored instances.
+    /// Body pressures share a fixed-direction calculation, so roundoff can
+    /// differ from the full tunnel. Confirm the winner in the tunnel.
     pub fn section_scores<'a>(
         &'a mut self,
         craft: &Craft,
@@ -83,7 +96,7 @@ impl LiftSweep {
             config.wing = Some(wing);
             let layout = trial.set_config_with_layout(index, config).ok()?;
             if !cut && let Some(parts) = layout {
-                self.score(&parts, &loads)
+                self.score(&parts, &loads, true)
             } else {
                 // The first activation may discard a branch and expose
                 // a new tail. Use the normal staging path for that case.
@@ -92,7 +105,39 @@ impl LiftSweep {
         })
     }
 
-    fn score(&mut self, parts: &[Instance], loads: &[f64]) -> Option<f64> {
+    fn body_curve(&mut self, frame: &Airframe, props: Properties, ranking: bool) {
+        let stack = &frame.stacks[0];
+        if !ranking || self.flows.len() < 4 || exposure::near_tangent(&stack.sides, self.along) {
+            for (force, &flow) in self.forces.iter_mut().zip(&self.flows) {
+                *force = frame.body_loads(props, Gear::Stowed, flow, None).force;
+            }
+            return;
+        }
+
+        // At zero spin the projected wakes depend only on direction.
+        // Every body and shoulder force scales as q W, with one extra
+        // axial term in q W (W - 1) from the area rule. W is the common
+        // wave multiplier. Evaluate the first coefficient at q = W = 1.
+        let unit = Flow {
+            density: 2.,
+            inverse_sound: 0.,
+            velocity: self.along,
+            ..self.flows[0]
+        };
+        let base = frame.body_loads(props, Gear::Stowed, unit, None).force;
+        let mut rise = Vec3::ZERO;
+        for site in &stack.sites {
+            if site.profile.rise != 0. {
+                let u = self.along.dot(site.axis);
+                rise = rise - site.axis * (f64::from(site.profile.rise) * u * u.abs());
+            }
+        }
+        for (force, &[q, extra]) in self.forces.iter_mut().zip(&self.pressure) {
+            *force = base * q + rise * extra;
+        }
+    }
+
+    fn score(&mut self, parts: &[Instance], loads: &[f64], ranking: bool) -> Option<f64> {
         let frame = Airframe::fragment(parts);
         let props = frame.moments(0, loads.iter().copied());
         let stack = &frame.stacks[0];
@@ -104,10 +149,8 @@ impl LiftSweep {
             }
         }
 
-        for (force, &flow) in self.forces.iter_mut().zip(&self.flows) {
-            *force = frame.body_loads(props, Gear::Stowed, flow, None).force;
-        }
-        // Keep the same per-speed addition order as the full solver.
+        self.body_curve(&frame, props, ranking);
+        // Keep the same per-speed wing order as the full solver.
         for curve in &self.wings {
             for (force, &wing) in self.forces.iter_mut().zip(&curve.forces) {
                 *force = *force + wing;
@@ -140,6 +183,47 @@ impl LiftSweep {
 mod tests {
     use super::*;
     use crate::flight::wind::{Tunnel, Wind};
+
+    #[test]
+    fn t07_fixed_direction_pressure_tracks_direct_wakes_and_wave_drag() {
+        let mut worst = 0_f64;
+        let mut reduced = 0;
+        for craft in [
+            Craft::default(),
+            Craft::decode(include_str!("../examples/sonic-jet.craft")).unwrap(),
+            Craft::decode(include_str!("../examples/aileron-jet.craft")).unwrap(),
+            Craft::decode(include_str!("../benchmarks/air/panel-stress.craft")).unwrap(),
+        ] {
+            for group in craft.check().groups.iter() {
+                let frame = Airframe::fragment(&group.instances);
+                let props = frame.moments(0, group.stage.loads.iter().copied());
+                for angle in [-178_f64, -15., 0., 4., 8., 20., 90., 150.] {
+                    for roll in [0., 0.7, std::f64::consts::FRAC_PI_2] {
+                        let mut sweep = LiftSweep::new(
+                            10_000.,
+                            angle.to_radians(),
+                            roll,
+                            (1..=100).map(|i| f64::from(i) / 20.),
+                        )
+                        .unwrap();
+                        let tangent = exposure::near_tangent(&frame.stacks[0].sides, sweep.along);
+                        reduced += usize::from(!tangent);
+                        sweep.body_curve(&frame, props, true);
+                        for (force, &flow) in sweep.forces.iter().zip(&sweep.flows) {
+                            let direct = frame.body_loads(props, Gear::Stowed, flow, None).force;
+                            if tangent {
+                                assert_eq!(*force, direct);
+                            }
+                            let q = 0.5 * flow.density * flow.velocity.dot(flow.velocity);
+                            worst = worst.max((*force - direct).len() / q.max(direct.len()));
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("{reduced} reduced body curves, max normalized error {worst:e}");
+        assert!(reduced > 48 && worst < 1e-12);
+    }
 
     #[test]
     fn t07_section_trials_use_the_validated_layout_and_leave_the_craft_alone() {
@@ -187,7 +271,10 @@ mod tests {
                     .set_config(index, config)
                     .ok()
                     .and_then(|()| make().mean_lift_drag(&copy.check()));
-                assert_eq!(score(foil), expected);
+                match (score(foil), expected) {
+                    (Some(a), Some(b)) => assert!((a - b).abs() < 1e-11),
+                    (a, b) => assert_eq!(a, b),
+                }
                 accepted += usize::from(expected.is_some());
             }
             assert_eq!(craft.encode(), before);

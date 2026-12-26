@@ -1,5 +1,30 @@
 //! Session-wide flight effects. Capture overrides use the same settings.
 
+use crate::{clouds::CloudQuality, draw::*};
+
+pub(crate) const HEIGHT: f32 = 272.;
+
+pub(crate) fn settings(g: &mut Canvas, body: Rect, clouds: &mut CloudQuality) {
+    let row = |y, height| rect(body.x, body.y + y, body.w, height);
+    clouds.selector(g, row(0., 44.));
+    crate::terrain_quality::selector(g, row(52., 64.));
+    g.f.graphics.lighting = toggle(
+        g,
+        row(124., 44.),
+        "EXHAUST & HEAT LIGHTING",
+        g.f.graphics.lighting,
+        None,
+    );
+    g.f.graphics.distortion = toggle(
+        g,
+        row(176., 44.),
+        "HEAT DISTORTION",
+        g.f.graphics.distortion,
+        None,
+    );
+    crate::ui_scale::selector(g, row(228., 44.), false);
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Graphics {
     pub lighting: bool,

@@ -1,7 +1,7 @@
 //! Integrate the drawn section at assembly time. Strip costs are independent
 //! of the number of handles and mesh resolution.
 use super::{PI, Response, smooth};
-use crate::craft::Airfoil;
+use crate::craft::{Airfoil, ChordPoint};
 use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -15,7 +15,7 @@ pub(super) struct Section {
 }
 
 struct Interval {
-    x: f64,
+    end: ChordPoint,
     dx: f64,
     lift_weight: f64,
     moment_weight: f64,
@@ -33,7 +33,7 @@ static GRID: LazyLock<[Interval; N]> = LazyLock::new(|| {
         let l = theta - sin;
         let m = sin * (cos - 1.);
         let interval = Interval {
-            x,
+            end: ChordPoint::new(x),
             dx: x - x0,
             lift_weight: l - l0,
             moment_weight: 0.5 * (m - m0),
@@ -65,9 +65,9 @@ impl Section {
         let mut slope_sq = 0.;
         let (mut quarter, mut area) = (0., 0.);
         let (mut upper, mut lower) = (0., 0.);
-        let surface = foil.interpolator();
+        let surface = foil.grid_sampler();
         for cell in GRID.iter() {
-            let [u, l] = surface(cell.x);
+            let [u, l] = surface(cell.end);
             let dx = cell.dx;
             let du = (u - upper) / dx;
             let dl = (l - lower) / dx;

@@ -684,7 +684,7 @@ impl List {
                 bevel(g, slot, 3., c, c);
             }
             let color = if selected { MINT } else { WHITE };
-            toolbar_icon(g, 0, slot.x + 19., slot.cy(), color);
+            toolbar_icon(g, FileAction::New, slot.x + 19., slot.cy(), color);
             let right = if examples {
                 g.right(
                     slot.right() - 12.,

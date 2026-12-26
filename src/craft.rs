@@ -3,6 +3,7 @@
 //! baked once so the bay, flight, mass properties and drag agree after a cut.
 mod airfoil;
 pub use airfoil::Airfoil;
+pub(crate) use airfoil::ChordPoint;
 mod assembly;
 mod catalog;
 mod config;

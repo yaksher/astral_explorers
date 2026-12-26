@@ -893,43 +893,31 @@ impl Editor {
             && self.grip.is_none()
             && self.handle.is_none()
             && self.stage_drag.is_none();
-        for (j, label, slot) in [
-            (1, "Demo", 0.),
-            (2, "Jets", 1.),
-            (0, "New", 0.),
-            (4, "Load", 1.),
-            (3, "Save", 2.),
-            (5, "Save As", 3.),
-        ] {
-            let r = if matches!(j, 1 | 2) {
-                let r = rect(LEFT + 8. + slot * 72., 11., 70., 40.);
-                let c = toolbar_color(g, r, true);
-                toolbar_icon(g, j, r.x + 15., r.cy(), c);
-                g.txt(r.x + 28., r.cy() - 8., 13., c, BOLD, label);
-                r
+        for (i, (action, label)) in [
+            (FileAction::New, "New"),
+            (FileAction::Load, "Load"),
+            (FileAction::Save, "Save"),
+            (FileAction::SaveAs, "Save As"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let width = if action == FileAction::SaveAs {
+                52.
             } else {
-                let r = rect(files + slot * 46., 8., if j == 5 { 52. } else { 43. }, 46.);
-                key(g, r, "", false);
-                let c = if g.over(r) { GOLD } else { WHITE };
-                toolbar_icon(g, j, r.cx(), r.y + 15., c);
-                g.center(r.cx(), r.y + 29., 11., c, BOLD, label);
-                r
+                43.
             };
+            let r = rect(files + i as f32 * 46., 8., width, 46.);
+            key(g, r, "", false);
+            let c = if g.over(r) { GOLD } else { WHITE };
+            toolbar_icon(g, action, r.cx(), r.y + 15., c);
+            g.center(r.cx(), r.y + 29., 11., c, BOLD, label);
             if idle && g.clicked(r) {
-                match j {
-                    0 => self.replace(Craft::empty()),
-                    1 if self.is_hangar() => {
-                        self.replace(Self::survey());
-                        self.title = Title::new("Dove Jet");
-                    }
-                    1 => {
-                        self.replace(Craft::lunar());
-                        self.title = Title::new("Saturn V");
-                    }
-                    2 => self.load_jets(),
-                    3 => self.persist(),
-                    4 => self.browse(),
-                    _ => self.edit_title(true),
+                match action {
+                    FileAction::New => self.replace(Craft::empty()),
+                    FileAction::Load => self.browse(),
+                    FileAction::Save => self.persist(),
+                    FileAction::SaveAs => self.edit_title(true),
                 }
             }
         }
@@ -1785,10 +1773,18 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     }
 }
 
-fn toolbar_icon(g: &mut Canvas, i: usize, x: f32, y: f32, c: Color) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FileAction {
+    New,
+    Load,
+    Save,
+    SaveAs,
+}
+
+fn toolbar_icon(g: &mut Canvas, action: FileAction, x: f32, y: f32, c: Color) {
     let mut line = |a, b, d, e| g.line((x + a, y + b), (x + d, y + e), 1.7, c);
-    match i {
-        0 => {
+    match action {
+        FileAction::New => {
             line(-7., -8., 3., -8.);
             line(3., -8., 7., -4.);
             line(7., -4., 7., 8.);
@@ -1797,26 +1793,7 @@ fn toolbar_icon(g: &mut Canvas, i: usize, x: f32, y: f32, c: Color) {
             line(0., -3., 0., 4.);
             line(-4., 0.5, 4., 0.5);
         }
-        1 => {
-            line(0., -9., -4., -1.);
-            line(0., -9., 4., -1.);
-            for s in [-1., 1.] {
-                line(s * 4., -1., s * 4., 6.);
-                line(s * 4., 0., s * 8., 7.);
-                line(s * 8., 7., s * 4., 6.);
-            }
-            line(-4., 6., 4., 6.);
-            g.circle(x, y, 1.6, c);
-        }
-        2 => {
-            for sign in [-1., 1.] {
-                line(sign * 4., -2., sign * 9., -5.);
-                line(sign * 9., -5., sign * 9., 5.);
-                line(sign * 9., 5., sign * 4., 2.);
-            }
-            g.ring(x, y, 3., 1.7, c);
-        }
-        3 | 5 => {
+        FileAction::Save | FileAction::SaveAs => {
             line(-8., -8., 5., -8.);
             line(5., -8., 8., -5.);
             line(8., -5., 8., 8.);
@@ -1824,13 +1801,13 @@ fn toolbar_icon(g: &mut Canvas, i: usize, x: f32, y: f32, c: Color) {
             line(-8., 8., -8., -8.);
             g.fill(rect(x - 4., y - 7., 7., 5.), c);
             g.fill(rect(x - 5., y + 2., 10., 6.), c);
-            if i == 5 {
+            if action == FileAction::SaveAs {
                 g.circle(x + 8., y + 6., 6., BLACK);
                 g.line((x + 4., y + 6.), (x + 12., y + 6.), 1.8, MINT);
                 g.line((x + 8., y + 2.), (x + 8., y + 10.), 1.8, MINT);
             }
         }
-        _ => {
+        FileAction::Load => {
             line(-8., -8., -2., -8.);
             line(-2., -8., 0., -5.);
             line(0., -5., 7., -5.);

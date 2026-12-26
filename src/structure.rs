@@ -140,7 +140,7 @@ impl Craft {
         let Some(group) = report.groups.last() else {
             return IgnitionLoads::default();
         };
-        let mut frame = Structure::from_groups(self, &report, std::iter::once(group));
+        let mut frame = Structure::for_group(self, &report, group);
         let mut loads = vec![Loads::default(); group.instances.len()];
         for (i, v) in group.instances.iter().enumerate() {
             let output = group.stage.engine_output(i, 1.);
@@ -878,6 +878,8 @@ impl Stack {
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Structure {
     stacks: std::sync::Arc<Vec<Stack>>,
+    #[serde(skip)]
+    response_factor: PressureFactor,
     damage: Vec<f64>,
     scratch: Vec<f64>,
     pose: Vec<Deflection>,
@@ -894,6 +896,7 @@ pub(crate) struct Structure {
 
 reuse_clone!(Structure {
     stacks,
+    response_factor,
     damage,
     scratch,
     pose,
@@ -1098,6 +1101,12 @@ impl Structure {
         Self::from_groups(craft, report, report.groups.iter().chain(report.pad.iter()))
     }
 
+    /// Bake only the inspected layout. Its local slots and surviving
+    /// attachment IDs agree with the corresponding row in flight.
+    pub(crate) fn for_group(craft: &Craft, report: &Report, group: &super::Group) -> Self {
+        Self::from_groups(craft, report, std::iter::once(group))
+    }
+
     fn from_groups<'a>(
         craft: &Craft,
         report: &Report,
@@ -1147,6 +1156,7 @@ impl Structure {
         let space = Self::workspace(&stacks, links, members);
         Self {
             stacks: std::sync::Arc::new(stacks),
+            response_factor: PressureFactor::default(),
             damage: vec![0.; links],
             scratch: vec![0.; space],
             pose: vec![Deflection::default(); members],
