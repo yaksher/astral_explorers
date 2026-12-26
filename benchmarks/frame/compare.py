@@ -1,4 +1,4 @@
-"""Pair two release builds on deterministic, full-panel Metal workloads."""
+"""Pair Metal profiles or verified Vulkan frame replays from two release builds."""
 import argparse
 import csv
 import gzip
@@ -11,8 +11,12 @@ from statistics import median
 import subprocess
 from tempfile import TemporaryDirectory
 
+from vulkan_timings import parse_timings
+
 TIMES = ["callback_ms", "submit_ms", "gpu_ms", "end_to_end_ms"]
 CPU = ["callback_cpu_ms", "submit_cpu_ms"]
+VK_TIMES = ["replay_submit_ms", "fence_wait_ms", "readback_total_ms"]
+VK_WARMUP = 30
 PAIRED_TIMES = ("callback_ms", "end_to_end_ms")
 OPTIONAL_PAIRED_TIMES = ("submit_cpu_ms", "gpu_ms")
 PAIRED_PERCENTILES = (95, 99)
@@ -30,8 +34,16 @@ def collect(args, work):
         schedule.extend((scene, replay, i, order) for i, order in enumerate(first))
     rng.shuffle(schedule)
     env = {k: v for k, v in os.environ.items() if not k.startswith("ASTRAL_EXPLORERS_")}
-    env["ASTRAL_EXPLORERS_PROFILE"] = str(args.frames)
-    fields = ["frame", *TIMES, "patches"]
+    msaa = args.vulkan_msaa
+    if msaa:
+        env.update(SDL_VIDEODRIVER="offscreen", SDL_AUDIODRIVER="dummy",
+                   ASTRAL_EXPLORERS_VULKAN_MSAA=str(msaa),
+                   ASTRAL_EXPLORERS_VERIFY_REPLAY=str(args.frames + VK_WARMUP),
+                   ASTRAL_EXPLORERS_REPLAY_TIMINGS="1")
+        fields = ["frame", *VK_TIMES, "msaa"]
+    else:
+        env["ASTRAL_EXPLORERS_PROFILE"] = str(args.frames)
+        fields = ["frame", *TIMES, "patches"]
     if args.cpu:
         env["ASTRAL_EXPLORERS_PROFILE_CPU"] = "1"
         fields.extend(CPU)
@@ -52,10 +64,20 @@ def collect(args, work):
                 else:
                     env["ASTRAL_EXPLORERS_RECORD_FRAME"] = str(record)
                     command = [args.compare[build], "--capture", png, *scene.split()]
-                result = subprocess.run(command, stdout=subprocess.PIPE, text=True, env=env, check=True)
+                result = subprocess.run(command, stdout=subprocess.PIPE, text=True, env=env,
+                                        stderr=subprocess.PIPE if msaa else None)
+                if result.returncode and result.stderr:
+                    raise RuntimeError(f"replay failed for {scene} build {build}: {result.stderr[-2000:]}")
+                result.check_returncode()
                 for output in ([png] if replay else [png, record]):
                     if not output.is_file() or output.stat().st_size == 0:
                         raise ValueError(f"missing or empty output: {output}")
+                if msaa:
+                    checked = parse_timings(result.stderr, msaa, args.frames + VK_WARMUP)
+                    for i, *times in checked[VK_WARMUP:]:
+                        data.writerow([scene, pair, first, build, i - VK_WARMUP,
+                                       *(ns / 1_000_000 for ns in times), msaa])
+                    continue
                 rows = list(csv.DictReader(result.stdout.splitlines()))
                 if len(rows) != args.frames:
                     raise ValueError("incomplete profile")
@@ -66,7 +88,7 @@ def collect(args, work):
                     if int(row["frame"]) != i or row["in_flight"] != "1":
                         raise ValueError("expected sequential offscreen frames")
                     data.writerow([scene, pair, first, build, *(row[k] for k in fields)])
-            if patches[0] != patches[1]:
+            if not msaa and patches[0] != patches[1]:
                 raise ValueError("patch counts differ")
             if not replay and (work / "0.kfr").read_bytes() != (work / "1.kfr").read_bytes():
                 raise ValueError(f"final render records differ for {scene} pair {pair}")
@@ -98,7 +120,10 @@ def read_pairs(series):
         fields = rows.fieldnames or []
         if not fields:
             raise ValueError("empty frame timing data")
-        required = {"scene", "pair", "first", "build", "frame", "patches", *TIMES}
+        vulkan = "msaa" in fields
+        count_field = "msaa" if vulkan else "patches"
+        clocks = VK_TIMES if vulkan else TIMES
+        required = {"scene", "pair", "first", "build", "frame", count_field, *clocks}
         missing = required.difference(fields)
         if missing:
             raise ValueError(f"missing frame columns: {', '.join(sorted(missing))}")
@@ -106,7 +131,10 @@ def read_pairs(series):
             raise ValueError("duplicate frame columns")
         if any(k in fields for k in CPU) and not all(k in fields for k in CPU):
             raise ValueError("incomplete thread CPU columns")
-        times = TIMES + [k for k in CPU if k in fields]
+        if vulkan and set(fields) != required:
+            raise ValueError("unexpected Vulkan columns")
+        times = clocks + [k for k in CPU if k in fields]
+        msaa = None
         current_pair = None
         for row in rows:
             scene = row["scene"]
@@ -117,7 +145,7 @@ def read_pairs(series):
                 raise ValueError(f"{context}: blank scene")
             try:
                 pair, first, build, frame, count = (
-                    int(row[name]) for name in ("pair", "first", "build", "frame", "patches")
+                    int(row[name]) for name in ("pair", "first", "build", "frame", count_field)
                 )
             except ValueError as error:
                 raise ValueError(f"{context}: {error}") from error
@@ -127,7 +155,12 @@ def read_pairs(series):
                 raise ValueError(f"{context}: invalid first build {first}")
             if build not in (0, 1):
                 raise ValueError(f"{context}: invalid build {build}")
-            if count < 0:
+            if vulkan:
+                if count not in (1, 4) or msaa not in (None, count):
+                    raise ValueError(f"{context}: invalid or inconsistent Vulkan MSAA")
+                msaa = count
+                scene = f"{scene} (Vulkan {msaa}×)"
+            elif count < 0:
                 raise ValueError(f"{context}: negative patch count")
 
             if (scene, pair) != current_pair:
@@ -164,11 +197,14 @@ def read_pairs(series):
                 if not math.isfinite(value) or value < 0:
                     raise ValueError(f"{context}: invalid frame time in {name}")
                 values.append(value)
+            if vulkan and values[0] + values[1] > values[2] + 1e-9:
+                raise ValueError(f"{context}: replay intervals exceed total readback time")
             samples.append(values)
 
     if not scenes:
         raise ValueError("empty frame timing data")
-    paired_columns = [(times.index(name), name) for name in PAIRED_TIMES]
+    required_pairs = (VK_TIMES[0], VK_TIMES[2]) if vulkan else PAIRED_TIMES
+    paired_columns = [(times.index(name), name) for name in required_pairs]
     lowest_p = PAIRED_PERCENTILES[0]
     for scene, pairs in scenes.items():
         frame_count = max(map(len, next(iter(pairs.values()))))
@@ -200,7 +236,7 @@ def report(series):
                 pooled = sorted(t for pair in blocks for t in pair[build])
                 print(name, build, "p50/p95/p99/max",
                       *(f"{percentile(pooled, p):.3f}" for p in (50, 95, 99, 100)))
-            if name in PAIRED_TIMES or name in OPTIONAL_PAIRED_TIMES:
+            if name in PAIRED_TIMES or name in OPTIONAL_PAIRED_TIMES or name in VK_TIMES:
                 for p in PAIRED_PERCENTILES:
                     # Resample whole paired processes. Adjacent frames are correlated.
                     ratios = [100 * (percentile(b, p) / percentile(a, p) - 1)
@@ -227,7 +263,14 @@ if __name__ == "__main__":
     parser.add_argument("--pairs", type=int, default=30)
     parser.add_argument("--seed", type=int, default=481)
     parser.add_argument("--cpu", action="store_true", help="also sample render-thread CPU time on both builds")
+    parser.add_argument("--vulkan-msaa", type=int, choices=(1, 4),
+                        help="use verified Vulkan replay, excluding 30 warm-up frames")
     args = parser.parse_args()
+    if args.vulkan_msaa:
+        if not args.compare or not args.replay or args.cpu:
+            parser.error("--vulkan-msaa requires --compare and --replay and excludes --cpu")
+        if args.frames + VK_WARMUP > 36_000:
+            parser.error(f"Vulkan supports at most {36_000 - VK_WARMUP} measured frames")
     mismatches = []
     if args.compare:
         keys = [p.name for p in args.replay] if args.replay else args.scene

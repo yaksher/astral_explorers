@@ -37,8 +37,87 @@ class CompareTest(unittest.TestCase):
         args = SimpleNamespace(compare=[Path("before"), Path("after")],
                                scene=None if replay else ["flight 45"],
                                replay=[path] if replay else None,
-                               pairs=1, seed=1, frames=2, cpu=True, series=root / "series.gz")
+                               pairs=1, seed=1, frames=2, cpu=True, vulkan_msaa=None,
+                               series=root / "series.gz")
         return args, work
+
+    def test_vulkan_collection(self):
+        for msaa in (1, 4):
+            with self.subTest(msaa=msaa), tempfile.TemporaryDirectory() as directory:
+                args, work = self.setup_run(Path(directory), replay=True)
+                args.cpu, args.vulkan_msaa = False, msaa
+                calls = []
+
+                def run(command, **kwargs):
+                    env = kwargs["env"]
+                    calls.append((command, dict(env)))
+                    Path(command[3]).write_bytes(b"image")
+                    count = args.frames + compare.VK_WARMUP
+                    log = (f"SDL GPU driver: vulkan\nVulkan MSAA: {msaa}\n"
+                           f"{count} identical Vulkan replay frames\n" +
+                           "".join(f"replay_ns,{i},1000000,2000000,4000000\n" for i in range(count)))
+                    return subprocess.CompletedProcess(command, 0, stdout="", stderr=log)
+
+                with patch.object(compare.subprocess, "run", side_effect=run):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        self.assertEqual(compare.collect(args, work), [])
+                self.assertEqual(len(calls), 2)
+                for command, env in calls:
+                    self.assertEqual(command[1:3], ["--replay-frame", args.replay[0]])
+                    self.assertEqual(env["ASTRAL_EXPLORERS_VULKAN_MSAA"], str(msaa))
+                    self.assertEqual(env["ASTRAL_EXPLORERS_VERIFY_REPLAY"], "32")
+                    self.assertEqual(env["ASTRAL_EXPLORERS_REPLAY_TIMINGS"], "1")
+                    self.assertEqual(env["SDL_VIDEODRIVER"], "offscreen")
+                    self.assertNotIn("ASTRAL_EXPLORERS_RECORD_FRAME", env)
+                    self.assertNotIn("ASTRAL_EXPLORERS_PROFILE", env)
+                with gzip.open(args.series, "rt") as stream:
+                    rows = list(csv.DictReader(stream))
+                self.assertEqual(len(rows), 4)
+                self.assertEqual([r["frame"] for r in rows], ["0", "1", "0", "1"])
+                self.assertEqual(rows[0]["replay_submit_ms"], "1.0")
+                self.assertEqual(rows[0]["fence_wait_ms"], "2.0")
+                self.assertEqual(rows[0]["readback_total_ms"], "4.0")
+                self.assertEqual(rows[0]["msaa"], str(msaa))
+
+    def test_vulkan_artifacts(self):
+        for missing in (False, True):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as directory:
+                args, work = self.setup_run(Path(directory), replay=True)
+                args.cpu, args.vulkan_msaa = False, 4
+
+                def run(command, **kwargs):
+                    if not missing:
+                        Path(command[3]).write_bytes(str(command[0]).encode())
+                    count = args.frames + compare.VK_WARMUP
+                    log = (f"SDL GPU driver: vulkan\nVulkan MSAA: 4\n"
+                           f"{count} identical Vulkan replay frames\n" +
+                           "".join(f"replay_ns,{i},1,2,4\n" for i in range(count)))
+                    return subprocess.CompletedProcess(command, 0, stdout="", stderr=log)
+
+                (work / "0.png").write_bytes(b"stale")
+                with patch.object(compare.subprocess, "run", side_effect=run):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        if missing:
+                            with self.assertRaisesRegex(ValueError, "missing or empty"):
+                                compare.collect(args, work)
+                        else:
+                            evidence = compare.collect(args, work)
+                            self.assertEqual(len(evidence), 1)
+                            self.assertTrue((Path(evidence[0]) / "input.kfr").is_file())
+
+    def test_vulkan_cli_rejects_incompatible_options(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "a.kfr"
+            source.write_bytes(b"record")
+            for options in (["--replay", str(source), "--cpu"], ["--scene", "flight"],
+                            ["--replay", str(source), "--frames", "35971"]):
+                result = subprocess.run(
+                    [sys.executable, "-B", "-O", compare.__file__, str(root / "out.csv.gz"),
+                     "--compare", "before", "after", "--vulkan-msaa", "4", *options],
+                    capture_output=True, check=False)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertFalse((root / "out.csv.gz").exists())
 
     def runner(self, calls, *, different_png=False, different_record=False,
                missing_png=False, duplicate=False):
