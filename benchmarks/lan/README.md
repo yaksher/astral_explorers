@@ -416,6 +416,42 @@ changes for two guests unresolved. These measurements cover delivery
 within a poll. They exclude travel over a physical network and the
 server's deliberate wait to commit.
 
+### Combined control changes under live input
+
+The [immediate relay](compact-relay.csv) and [live cockpit](compact-live.csv)
+runs compare AEL v9 on d1004645 with the v10 stick packing and v11
+frame header on the same revision. Use the above relay procedure and
+the [stress procedure](#continuous-control-stress) with `--ticks 360`,
+then `python3 benchmarks/lan/compare.py benchmarks/lan/compact-live.csv`
+or substitute `compact-relay.csv`. Both use 30 balanced pairs.
+
+The relay runs accepted 453,600 orders between the two builds, delivered
+all 1,209,600 expected previews before commitment and agreed on the
+final checksum for each case. Write counts changed by less than one
+percent. The three-player case had 3.9% lower mean CPU (paired 95%
+interval 1.3–13.5%) and 7.0% lower elapsed p95 (0.8–18.8%). The other
+CPU and p95 intervals, and all p99 intervals, include zero.
+
+In the trainer flights each build committed all 307,440 inputs without
+a repair, refusal or backward display tick. Every guest matched its
+host's final checkpoint and cursor. The worst p95 local control lag was
+four polls on each build. The table shows medians of first-guest payload
+bytes over six seconds, excluding headers below the application layer.
+
+| Pilots and route | TCP up, v9 → v11 | TCP down, v9 → v11 | UDP in, v9 → v11 |
+| --- | ---: | ---: | ---: |
+| Two, 80 ms relay | 13,308 → 8,976 | 17,738 → 13,484 | 0 → 0 |
+| Four, 80 ms relay | 13,308 → 8,983.5 | 53,037 → 36,028 | 0 → 0 |
+| Four, 80 ms with jitter and direct hints | 12,058 → 8,011 | 52,885 → 35,914 | 16,570 → 12,244 |
+| Four, 500 ms with jitter and direct hints | 12,110 → 8,051 | 49,609 → 33,808 | 16,570 → 12,244 |
+
+Across all 12 live routes mean guest CPU and elapsed p95 intervals
+include zero. The 500 ms relay with four pilots used 4.0% more guest
+advances (1.3–8.7%). The worst measured position difference on the
+500 ms jittery path rose from 0.441 to 0.482 m, while on the relay
+it fell from 0.481 to 0.462 m. The time budgets expose different
+forecasts. See the two separate matched replay checks above.
+
 ## Checkpoint stream capacity
 
 ```sh
