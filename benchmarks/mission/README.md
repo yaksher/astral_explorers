@@ -629,6 +629,8 @@ Models 353 and 354 split [vibration energy on gentle contact](../../tracker/20.m
 
 Models 355 and 356 measure [pressure between unequal tilted caps](../../tracker/21.md#height-across-unequal-tilted-caps-21-s6) at their overlap. The Saturn recording selects warp at tick 36,710, one tick later than model 353. Moon entry moves to 61,117, descent ignition to 83,343 and touchdown to 123,324. All three staging ticks and the four debris contact groups retain their order. The other five recordings change only in the model ID and checksum.
 
+Models 357 and 358 [resolve nozzle motion during close encounters](../../tracker/11.md#contact-while-a-nozzle-turns). Compared with model 355 the six command streams and contact log are unchanged. The Saturn recording now reaches the Moon at tick 61,118, starts its descent burn at 83,352 and lands at 123,354. The three stage cuts keep their original ticks.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
@@ -636,7 +638,7 @@ lands on the Moon. The other four tapes exercise orbital encounters.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Saturn](lune.kmr) | 123,324 | Launch, release three stages, cross to the Moon, brake and land at 0.349667 m/s with 8.5152% fuel. Peak 4.6875 g |
+| [Saturn](lune.kmr) | 123,354 | Launch, release three stages, cross to the Moon, brake and land at 0.349387 m/s with 8.5162% fuel. Peak 4.6875 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 91 | Contact at 25.690330805 s, closing at 1.001 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.067908777 s, closing at 25.001 m/s |

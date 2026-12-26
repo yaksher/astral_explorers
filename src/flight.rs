@@ -2398,7 +2398,7 @@ impl Flight {
     #[cfg(test)]
     fn unopposed(&mut self, target: f64, warp_band: Option<usize>) -> Option<f64> {
         self.advance_vehicle(target, warp_band);
-        self.advance_pieces(warp_band, false)
+        self.advance_pieces(warp_band)
     }
     // Losing the pilot disables new commands. The same physical graph
     // keeps moving, burning and breaking, even with no other craft nearby.
@@ -2417,6 +2417,10 @@ impl Flight {
     }
 
     fn advance_loaded(&mut self, step: VehicleStep<'_>, warp_band: Option<usize>) {
+        self.advance_forces(step, warp_band, false);
+    }
+
+    fn advance_forces(&mut self, step: VehicleStep<'_>, warp_band: Option<usize>, paired: bool) {
         let rebound = matches!(step, VehicleStep::Rebound(_));
         let (mut target, contact, mut sweep_end) = match step {
             VehicleStep::Free(t) => (t, None, None),
@@ -2521,7 +2525,7 @@ impl Flight {
                     pulse.outputs[i]
                 }
             });
-            let control = self.attitude.controls(
+            let mut control = self.attitude.controls(
                 props.inertia,
                 gimbals,
                 jet_braking,
@@ -2535,13 +2539,23 @@ impl Flight {
             let mut air = self.attitude.air(&self.airframe, props, self.gear);
             let mut arc = self.arc();
             let old = arc;
-            let (mut torque, max_air_step, axis) = self.attitude.torque(
+            control.sweep_nozzles =
+                paired && sweep_end.is_some() && gimbals.capacity != Vec3::ZERO && !old.in_air();
+            let (mut torque, max_force_step, axis) = self.attitude.torque(
                 &mut air,
                 (&old, &self.ground.hulls[row], &self.terrain),
                 &self.thermal,
                 control,
                 force,
             );
+            // A sweep fits a single smooth force interval. Publish the
+            // nozzle boundary to the common trial clock before it casts.
+            if control.sweep_nozzles
+                && let Some(end) = &mut sweep_end
+            {
+                target = target.min(self.time + max_force_step);
+                **end = target;
+            }
             // A firing engine may burn down to liftoff mass on the stand.
             // Once unpowered, use the same rest test as a returning hull.
             if self.grounded()
@@ -2615,7 +2629,7 @@ impl Flight {
                     + self
                         .attitude
                         .limit_water(until_empty.min(e.limit(cap)))
-                        .min(max_air_step),
+                        .min(max_force_step),
             );
             let exposure =
                 crate::thermal::Exposure::air(self.attitude.density, &self.attitude.incident);

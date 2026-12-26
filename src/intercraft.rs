@@ -1719,6 +1719,10 @@ fn sliding_support(
 
 #[derive(Default)]
 pub(super) struct Workspace {
+    // Gentle contact can transfer momentum below the impact log's
+    // 0.25 m/s threshold. Test the first actual load in that case.
+    #[cfg(test)]
+    first_push: Option<f64>,
     // Writer-side output at first contact. The HUD summary may select
     // just one of several simultaneous pairs and evolve during compression.
     pub(super) starts: Vec<Collision>,
@@ -1733,6 +1737,7 @@ pub(super) struct Workspace {
     factors: [crate::craft::structure::PressureFactor; 2],
     tracks: Vec<Track>,
     pairs: Vec<[usize; 2]>,
+    participants: Slots,
     sweeps: Vec<BodySweep>,
     has_fold: bool,
     solids: Vec<Proxy>,
@@ -2364,6 +2369,10 @@ impl Workspace {
             let first = self.loaded.partition_point(|p| p.ids < ids);
             let rest = &self.loaded[first..];
             let previous = &rest[..rest.partition_point(|p| p.ids == ids)];
+            // A fresh, powered approach can cross the support band
+            // below the resting speed limit. Keep its first crossing
+            // instead of treating the pair as loaded until the endpoint.
+            let powered = previous.is_empty() && turns.iter().any(|s| s.burn != Vec3::ZERO);
             const STEP: f64 = crate::craft::structure::RESPONSE_STEP;
             // A grid-aligned end and start + STEP can round to
             // adjacent clock values for the same material step.
@@ -2479,7 +2488,7 @@ impl Workspace {
                             .then_some(p.normal)
                         })
                     };
-                    let approach = if precessing {
+                    let approach = if precessing || powered {
                         SweepPlan::Curved
                     } else {
                         x.approach(y, [dt, sag, travel], previous, initial)
@@ -3041,6 +3050,8 @@ impl Workspace {
                 .filter(|c| c.push > 0.)
                 .max_by(|x, y| x.push.total_cmp(&y.push))
             {
+                #[cfg(test)]
+                self.first_push.get_or_insert(world.time);
                 // A single collision can load several seams on both craft.
                 // Each feature carries one normal, even on a four-point
                 // patch. Recheck its pose and gap before reuse.
@@ -3489,7 +3500,7 @@ impl Workspace {
 
     fn advance_pilot(&self, trial: &mut Flight, step: VehicleStep<'_>, warp: Option<usize>) {
         if self.reserved.is_none() {
-            trial.advance_loaded(step, warp);
+            trial.advance_forces(step, warp, self.participants.contains(0));
             return;
         }
         let VehicleStep::Free(time) = step else {
@@ -3506,7 +3517,7 @@ impl Workspace {
         warp: Option<usize>,
     ) -> Box<Flight> {
         let mut trial = self.snapshot(world);
-        self.advance_trial(world, &mut trial, step, warp, None)
+        self.advance_trial(world, &mut trial, step, warp, false)
             .expect("only a speculative sweep can stop at a floor limit");
         trial
     }
@@ -3519,27 +3530,35 @@ impl Workspace {
         trial: &mut Flight,
         step: VehicleStep<'_>,
         warp: Option<usize>,
-        probe: Option<&Slots>,
+        probe_floor: bool,
     ) -> Result<(), f64> {
         // The pilot advances even for two colliding companions. Only
         // participants of this particular sweep use the coarser response.
         let mut rebound = None;
-        let step = match step {
+        let mut common = match step {
             VehicleStep::Rebound(t) => {
                 let pair = self.pairs[0];
                 rebound = Some(pair);
-                if pair[0] == 0 {
+                let pilot = if pair[0] == 0 {
                     VehicleStep::Rebound(t)
                 } else {
                     VehicleStep::Sweep(t)
-                }
+                };
+                self.advance_pilot(trial, pilot, warp);
+                Some(t)
             }
-            other => other,
+            VehicleStep::Sweep(t) => {
+                self.advance_pilot(trial, VehicleStep::Sweep(t), warp);
+                Some(t)
+            }
+            other => {
+                self.advance_pilot(trial, other, warp);
+                None
+            }
         };
-        let sweep = matches!(step, VehicleStep::Sweep(_) | VehicleStep::Rebound(_));
-        self.advance_pilot(trial, step, warp);
+        let sweep = common.is_some();
         loop {
-            let earlier = if let Some(participants) = probe
+            let earlier = if probe_floor
                 && trial.time > world.time
                 && trial.debris.len() == world.debris.len()
                 && world.companions.is_empty()
@@ -3547,10 +3566,14 @@ impl Workspace {
             {
                 // A participating pilot already stopped at its first
                 // ground impulse in advance_loaded.
-                debug_assert!(sweep || !participants.contains(0));
-                trial.probe_floor(world, participants)?
+                debug_assert!(sweep || !self.participants.contains(0));
+                trial.probe_floor(world, &self.participants)?
             } else {
-                trial.advance_pieces_with(warp, sweep, rebound.take())
+                trial.advance_pieces_with(
+                    warp,
+                    common.as_deref_mut().map(|end| (&self.participants, end)),
+                    rebound.take(),
+                )
             };
             let Some(earlier) = earlier else { break };
             if earlier == world.time {
@@ -3586,14 +3609,14 @@ impl Workspace {
         if !world.companions.is_empty() || world.debris.iter().any(Debris::can_interrupt) {
             let sweep = matches!(step, VehicleStep::Sweep(_));
             let mut trial = self.motion_snapshot(world, &step, warp, 0);
-            self.advance_trial(world, &mut trial, step, warp, None)
+            self.advance_trial(world, &mut trial, step, warp, false)
                 .expect("only a speculative sweep can stop at a floor limit");
             Self::accept_motion(world, &mut trial, sweep, 0);
             self.trial = Some(trial);
         } else {
             // Parked bodies and inert singletons cannot interrupt the pilot.
             self.advance_pilot(world, step, warp);
-            assert!(world.advance_pieces(warp, false).is_none());
+            assert!(world.advance_pieces(warp).is_none());
         }
     }
 
@@ -3616,10 +3639,7 @@ impl Workspace {
         next.advance_vehicle(target, None);
         // The ordinary one-pass case needs neither a second world copy
         // nor a separate pass over the tracks.
-        if self.pairs.is_empty()
-            && next.time == target
-            && next.advance_pieces(None, false).is_none()
-        {
+        if self.pairs.is_empty() && next.time == target && next.advance_pieces(None).is_none() {
             std::mem::swap(world, &mut next);
             self.trial = Some(next);
             world.commit_piece_cuts();
@@ -3684,6 +3704,10 @@ impl Workspace {
         // Several tank pulses can divide one requested interval. Preserve
         // the accepted contacts and charge them to the same warp budget.
         self.stats = world.encounters;
+        #[cfg(test)]
+        {
+            self.first_push = None;
+        }
         self.propagate(world, target, warp, burning, true);
         world.encounters = self.stats;
     }
@@ -3720,7 +3744,6 @@ impl Workspace {
         let mut stalled = None;
         let mut repeats = 0;
         let mut short = false;
-        let mut participants = Slots::new();
         let mut local_through = if self.reserved.is_some() {
             target
         } else {
@@ -3768,7 +3791,7 @@ impl Workspace {
                 && world.debris.iter().all(Debris::parked)
             {
                 world.advance_vehicle(target, warp);
-                assert!(world.advance_pieces(warp, false).is_none());
+                assert!(world.advance_pieces(warp).is_none());
                 break;
             }
             let start = world.time;
@@ -3883,9 +3906,9 @@ impl Workspace {
                 };
                 let mut track_material = false;
                 let mut driven_flex = false;
-                participants.clear();
+                self.participants.clear();
                 for &id in self.pairs.iter().flatten() {
-                    if !participants.insert(id) {
+                    if !self.participants.insert(id) {
                         continue;
                     }
                     let view = world.collider(id);
@@ -3953,7 +3976,7 @@ impl Workspace {
                 // Avoid the extra pass on ordinary first attempts. A
                 // repeated floor strike can reject a sweep before all
                 // the loose parts have reached the trial endpoint.
-                let check = (self.stats.refinements > 0).then_some(&participants);
+                let check = self.stats.refinements > 0;
                 let mut probe = self.advance_trial(world, &mut trial, step, warp, check);
                 let dt = trial.time - start;
                 if rebound
@@ -4217,7 +4240,7 @@ mod tests {
         for i in 1..=32 {
             let end = CONTROL_DT + (i as f64) * CONTROL_DT / 8.;
             assert!(tank.inert_companion(end - tank.time));
-            tank.advance_companion(end, None, i % 2 == 0);
+            tank.advance_companion(end, None, i % 2 == 0, None);
             full.advance_vehicle(end, None);
             assert!(bincode::serialize(&tank).unwrap() == bincode::serialize(&full).unwrap());
             if i == 16 {
@@ -4284,7 +4307,7 @@ mod tests {
             let mut trial = w.motion_snapshot(&f, &step, None, passive);
             let first = trial.companions.len();
             assert_eq!(first, last);
-            w.advance_trial(&f, &mut trial, step, None, None).unwrap();
+            w.advance_trial(&f, &mut trial, step, None, false).unwrap();
             assert_eq!(w.first(&f, &trial, dt, false), Ok(dt));
             assert!(w.contacts.is_empty());
             let carried = Workspace::accept_motion(&mut f, &mut trial, true, passive);
@@ -4335,7 +4358,7 @@ mod tests {
             let mut trial = w.motion_snapshot(&f, &step, None, 0);
             assert_eq!(trial.companions.len(), if a == 2 { 2 } else { 0 });
             assert_eq!(f.trial_id(&trial, b), trial.body_count() - 1);
-            w.advance_trial(&f, &mut trial, step, None, None).unwrap();
+            w.advance_trial(&f, &mut trial, step, None, false).unwrap();
             let first = w.first(&f, &trial, dt, false).unwrap();
             assert!(first > 0. && first < dt);
             assert!(!w.contacts.is_empty() && w.contacts.iter().all(|c| c.ids == pair));
@@ -4394,7 +4417,7 @@ mod tests {
             let step = VehicleStep::Sweep(&mut until);
             let mut trial = w.motion_snapshot(&f, &step, None, 0);
             assert_eq!(trial.companions.len(), if cutoff { 68 } else { 65 });
-            w.advance_trial(&f, &mut trial, step, None, None).unwrap();
+            w.advance_trial(&f, &mut trial, step, None, false).unwrap();
             assert_eq!(w.first(&f, &trial, trial.time, false), Ok(trial.time));
             assert!(w.contacts.is_empty() && f.ships().all(|s| s.time == 0.));
             if cutoff {
@@ -4608,9 +4631,9 @@ mod tests {
         let step = VehicleStep::Sweep(&mut until);
         let mut short = compact.motion_snapshot(&fleet, &step, None, 0);
         assert!(short.companions.is_empty());
-        let participants = Slots::all(fleet.body_count());
+        compact.participants = Slots::all(fleet.body_count());
         compact
-            .advance_trial(&fleet, &mut short, step, None, Some(&participants))
+            .advance_trial(&fleet, &mut short, step, None, true)
             .unwrap();
         assert_eq!(compact.first(&fleet, &short, span, false), Err(earlier));
         assert_eq!(
@@ -4620,7 +4643,7 @@ mod tests {
         // The speculative pass may leave an inert piece at the first
         // strike. It must reject exactly the same chord as a full trial.
         let mut probe = both.clone();
-        let participants = Slots::all(both.body_count());
+        w.participants = Slots::all(both.body_count());
         let mut until = span;
         assert_eq!(
             w.advance_trial(
@@ -4628,7 +4651,7 @@ mod tests {
                 &mut probe,
                 VehicleStep::Sweep(&mut until),
                 None,
-                Some(&participants)
+                true
             ),
             Err(earlier)
         );
@@ -4643,7 +4666,7 @@ mod tests {
             &mut probe,
             VehicleStep::Sweep(&mut until),
             None,
-            Some(&participants),
+            true,
         )
         .unwrap();
         let reference = w.trial(&both, earlier, None);
@@ -4668,7 +4691,7 @@ mod tests {
             &mut probe,
             VehicleStep::Sweep(&mut until),
             None,
-            Some(&participants),
+            true,
         )
         .unwrap();
         assert_eq!(until, pilot_hit);

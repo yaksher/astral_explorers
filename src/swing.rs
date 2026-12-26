@@ -929,6 +929,195 @@ mod tests {
         off_center_thrust_reversal(0.75, -0.00004);
     }
 
+    // A 1.325 m tank cap spans the 0.625 m rocket even as it tips.
+    // For these axial passes, projection onto X gives a signed gap
+    // without consulting the swept pairs or the impulse solver.
+    fn nozzle_gap(f: &Flight) -> f64 {
+        (f.pos - f.debris[0].pos).x
+            - f.collider(0).reach(Vec3::X * -1.)
+            - f.collider(1).reach(Vec3::X)
+    }
+
+    fn slewing_rocket(fraction: f64, depth: f64, release: bool) -> Flight {
+        let target = Craft::decode("KSP7 0 ~FF03a").unwrap();
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 BaDa").unwrap()).unwrap();
+        f.rendezvous_test(&target, Approach::Formation).unwrap();
+        f.set_sas(false);
+        f.set_throttle(1.);
+        if release {
+            f.steer(1., 0., 0.);
+        }
+        f.step_to(CONTROL_DT); // settle the initial load
+        f.steer(if release { 0. } else { 1. }, 0., 0.);
+        let closest = fraction * CONTROL_DT;
+        let a = Part::Engine.spec().thrust / f.mass();
+        let span = f.collider(0).reach(Vec3::X * -1.) + f.collider(1).reach(Vec3::X);
+        let distance = span + (0.5 * a * closest * closest - depth);
+        let offset = f.pos - Vec3::X * distance - f.debris[0].pos;
+        f.debris[0].displace(offset);
+        f.debris[0].vel = f.vel + Vec3::X * (a * closest);
+        assert!(nozzle_gap(&f) > 0.);
+        f
+    }
+
+    fn nozzle_reference(start: &Flight, count: u32) -> (Option<f64>, f64, f64) {
+        let mut f = start.clone();
+        let mut low = nozzle_gap(&f);
+        let mut gap = low;
+        let mut first = None;
+        for i in 1..=count {
+            let t = start.time + CONTROL_DT * f64::from(i) / f64::from(count);
+            let before = f.time;
+            assert_eq!(f.unopposed(t, None), None);
+            let next = nozzle_gap(&f);
+            if gap > 0. && next <= 0. && first.is_none() {
+                first = Some(before + (t - before) * gap / (gap - next));
+            }
+            low = low.min(next);
+            gap = next;
+        }
+        assert!(gap > 0.);
+        (first, low, f.debris[0].vel.x)
+    }
+
+    #[test]
+    fn t02_slewing_rocket_at_closest_approach() {
+        let mut timing = 0_f64;
+        let mut response_delta = 0_f64;
+        for fraction in [0.25, 0.5, 0.75] {
+            // Releasing pitch starts with a tipped rocket and angular
+            // momentum. At ¼ tick the returning nozzle carries its rim
+            // only 4 µm into the cap, below the resting speed limit.
+            for (release, depth, hit) in [
+                (false, 40e-6, true),
+                (false, -40e-6, false),
+                (true, -40e-6, true),
+                (true, -180e-6, false),
+            ] {
+                let f = slewing_rocket(fraction, depth, release);
+                let (coarse, _, _) = nozzle_reference(&f, 1024);
+                let (expected, low, free) = nozzle_reference(&f, 2048);
+                assert_eq!(expected.is_some(), hit);
+                assert_eq!(coarse.is_some(), expected.is_some());
+                if let Some(t) = expected {
+                    assert!((t - coarse.unwrap()).abs() < 0.25e-6);
+                } else {
+                    assert!(low > 25e-6);
+                }
+                let mut response = None;
+                for count in [1, 2, 7, 8, 32, 64] {
+                    let mut g = f.clone();
+                    let mut first = None;
+                    for i in 1..=count {
+                        let end = f.time + CONTROL_DT * f64::from(i) / f64::from(count);
+                        g.step_to(end);
+                        assert_eq!(g.time, end);
+                        assert!(!g.encounters.limited);
+                        first = first.or(g.contacts.first_push);
+                    }
+                    let kick = free - g.debris[0].vel.x;
+                    let tilt = g.gimbal_reading(1).unwrap().angle.to_degrees();
+                    assert!((tilt - if release { 0. } else { 2. }).abs() < 1e-6);
+                    if let Some(t) = expected {
+                        timing = timing.max((first.expect("missed grazing hit") - t).abs());
+                        assert!(
+                            timing < 1e-6,
+                            "fraction {fraction} over {count} calls, error {timing} s"
+                        );
+                        assert!(kick > 0.004);
+                    } else {
+                        assert!(
+                            first.is_none() && kick.abs() < 1e-6,
+                            "false hit at {fraction} over {count} calls, kick {kick} m/s"
+                        );
+                    }
+                    response_delta =
+                        response_delta.max((kick - *response.get_or_insert(kick)).abs());
+                    assert!(
+                        response_delta < 1e-6,
+                        "response {response_delta} at {fraction} {depth} {release}"
+                    );
+                }
+                // A companion can be the one to shorten the trial.
+                // Put the pilot well clear and keep the same geometry.
+                let mut guest = f.clone_vehicle();
+                guest.target = None;
+                let mut pilot =
+                    Flight::formation(&Craft::decode("KSP7 0 Ba").unwrap(), Site::Orbit).unwrap();
+                pilot.set_sas(false);
+                pilot.step_to(f.time);
+                pilot.displace(Vec3::Z * 1000.);
+                pilot.companions.push(guest.into());
+                pilot.debris = f.debris.clone();
+                let end = f.time + CONTROL_DT;
+                pilot.step_to(end);
+                assert!(pilot.ships().all(|s| s.time == end));
+                assert!(!pilot.encounters.limited);
+                assert_eq!(pilot.contacts.first_push.is_some(), expected.is_some());
+                if let Some(t) = expected {
+                    timing = timing.max((pilot.contacts.first_push.unwrap() - t).abs());
+                    assert!(timing < 1e-6);
+                }
+                response_delta =
+                    response_delta.max((free - pilot.debris[0].vel.x - response.unwrap()).abs());
+                assert!(
+                    response_delta < 1e-6,
+                    "response {response_delta} at {fraction} {depth} {release}"
+                );
+            }
+        }
+        eprintln!(
+            "Max first-load error {:.4} µs, max response change {:.4} µm/s",
+            timing * 1e6,
+            response_delta * 1e6
+        );
+    }
+
+    #[test]
+    fn t02_slewing_settled_nozzle_keeps_the_full_interval() {
+        let mut f = slewing_rocket(0.5, 0., false).clone_vehicle();
+        f.target = None;
+        for _ in 0..4 {
+            f.step(CONTROL_DT);
+        }
+        let reading = f.gimbal_reading(1).unwrap();
+        assert!(reading.target > 0. && reading.remaining < 1e-8);
+        let end = f.time + CONTROL_DT;
+        let mut stop = end;
+        f.advance_forces(VehicleStep::Sweep(&mut stop), None, true);
+        assert_eq!(stop, end, "{:?}", f.gimbal_reading(1));
+    }
+
+    #[test]
+    fn t02_slewing_bystanders_keep_their_free_step() {
+        let mut far = slewing_rocket(0.75, -40e-6, false).clone_vehicle();
+        far.target = None;
+        far.displace(Vec3::Z * 1000.);
+        let end = far.time + CONTROL_DT;
+        let mut free = far.clone_vehicle();
+        free.step_to(end);
+        let tank = Craft::decode("KSP7 0 ~FF03a").unwrap();
+        let mut near = Flight::formation(&tank, Site::Orbit).unwrap();
+        near.set_sas(false);
+        near.step_to(far.time);
+        let mut next = near.clone_vehicle();
+        next.displace(Vec3::X * 3.46);
+        for id in [0, 1] {
+            let mut ships = [far.clone_vehicle(), near.clone_vehicle()];
+            ships.swap(0, id);
+            let [mut f, guest] = ships;
+            f.companions.push(guest.into());
+            f.companions.push(next.clone_vehicle().into());
+            f.step_to(end);
+            assert_eq!(f.encounters.trials, 1);
+            assert!(!f.encounters.limited);
+            let untouched = f.ship(id).unwrap();
+            assert_eq!(untouched.time, end);
+            assert_eq!(untouched.gimbal_axes(), free.gimbal_axes());
+            assert_eq!(untouched.thrust_delta_v, free.thrust_delta_v);
+        }
+    }
+
     // Twin tanks meet a flat cap at the maximum reach of the outer
     // rim. Choose the midpoint angular velocity in the span of the
     // rim vector and plane normal, making the normal speed zero.

@@ -153,6 +153,7 @@ impl Companion {
         end: f64,
         warp: Option<usize>,
         sweep: bool,
+        boundary: Option<&mut f64>,
     ) {
         let start = self.ship.time;
         if warp.is_none() && self.can_sample(end - start) && self.ship.sample_coast(end) {
@@ -163,7 +164,14 @@ impl Companion {
         } else {
             if sweep {
                 let mut stop = end;
-                self.advance_loaded(VehicleStep::Sweep(&mut stop), warp);
+                self.advance_forces(VehicleStep::Sweep(&mut stop), warp, boundary.is_some());
+                // A participant's force change ends this sweep. The outer
+                // loop can then request the rest of the tick for every ship.
+                if let Some(until) = boundary
+                    && stop < end
+                {
+                    *until = stop;
+                }
             } else {
                 self.advance_vehicle(end, warp);
             }
@@ -185,7 +193,7 @@ impl Companion {
     }
 
     pub(super) fn advance_quiet(&mut self, end: f64, sweep: bool) {
-        self.advance_companion(end, None, sweep);
+        self.advance_companion(end, None, sweep, None);
         assert_eq!(self.time, end);
     }
 }
@@ -252,7 +260,7 @@ mod tests {
                     assert_eq!(guest.passive_coast(span), full.passive_coast(span));
                 }
             }
-            guest.advance_companion(end, None, false);
+            guest.advance_companion(end, None, false, None);
             full.advance_vehicle(end, None);
             assert!(bincode::serialize(&guest).unwrap() == bincode::serialize(&full).unwrap());
         }
@@ -282,7 +290,7 @@ mod tests {
             if (3..30).contains(&i) && i != 14 {
                 assert!(guest.can_sample(end - guest.time), "step {i}");
             }
-            guest.advance_companion(end, None, i % 2 == 0);
+            guest.advance_companion(end, None, i % 2 == 0, None);
             full.advance_vehicle(end, None);
             view.clone_from(&guest);
             let expected = bincode::serialize(&full).unwrap();
