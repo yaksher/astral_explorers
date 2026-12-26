@@ -189,17 +189,16 @@ impl Game {
             "Practice without changing your saved worlds.",
         );
         let button = |i: usize| rect(x, y + 114. + i as f32 * 59., WIDTH + 34., 52.);
-        navigate(g, &mut self.menu.focus, ALL.len());
-        let pointer = (g.mx, g.my);
-        if self.menu.pointer.replace(pointer) != Some(pointer)
+        navigate(g, &mut self.menu.scenario_focus, ALL.len());
+        if pointer_moved(&mut self.menu.pointer, g)
             && let Some(i) = (0..ALL.len()).find(|&i| g.over(button(i)))
         {
-            self.menu.focus = i;
+            self.menu.scenario_focus = i;
         }
         let mut selected = None;
         for (i, scenario) in ALL.into_iter().enumerate() {
             let r = button(i);
-            let active = i == self.menu.focus;
+            let active = i == self.menu.scenario_focus;
             let ink = plate(g, r, active);
             scenario.icon(g, r.x + 33., r.cy(), if active { INK } else { GOLD });
             let (name, hint) = scenario.label();
@@ -213,11 +212,12 @@ impl Game {
                 hint,
             );
             if g.clicked(r) || active && g.hit(13) {
+                self.menu.scenario_focus = i;
                 selected = Some(scenario);
             }
         }
         if back(g, x, y + 598.) {
-            self.main_menu();
+            self.menu.show(Page::Main);
         } else if let Some(scenario) = selected {
             if scenario == Scenario::Track {
                 self.screen = Screen::Track(Box::default());

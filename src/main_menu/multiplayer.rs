@@ -153,7 +153,7 @@ impl Game {
                 }
             }
         } else if !lobby.network.open {
-            self.main_menu();
+            self.menu.show(Page::Main);
         }
     }
 
@@ -177,7 +177,7 @@ impl Game {
         };
         g.txt(x, y + 106., 16., WHITE, NORMAL, message);
         if super::back(g, x, y + 178.) {
-            self.main_menu();
+            self.menu.show(Page::Main);
         } else if key(
             g,
             rect(x + 244., y + 178., 212., 44.),

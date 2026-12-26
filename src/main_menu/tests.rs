@@ -45,6 +45,60 @@ fn click(game: &mut Game, label: &str) {
 }
 
 #[test]
+fn menu_back_restores_keyboard_selection_even_with_the_mouse_over_another_row() {
+    let mut game = Game::default();
+    game.main_menu();
+    // Up wraps to Settings, then to Scenarios.
+    for key in [platform::UP as u8, platform::UP as u8, 13] {
+        press(&mut game, key);
+    }
+    assert!(matches!(game.menu.page, Page::Scenarios));
+    // Work down the list, then return from a briefing to the same row.
+    for key in [platform::DOWN as u8, platform::DOWN as u8, 13] {
+        press(&mut game, key);
+    }
+    assert!(matches!(
+        game.menu.page,
+        Page::Prepare(Scenario::Meteors, _)
+    ));
+    press(&mut game, 27);
+    let mut cursor = test_input();
+    let list = render(&mut game, cursor.clone());
+    let rover = list.texts[..list.active_labels]
+        .iter()
+        .find(|t| t.text == "Rover Track")
+        .unwrap();
+    cursor.mx = rover.x + 5.;
+    cursor.my = rover.y + 5.;
+    press(&mut game, 13);
+    assert!(matches!(
+        game.menu.page,
+        Page::Prepare(Scenario::Meteors, _)
+    ));
+    cursor.hits[27] = 1;
+    render(&mut game, cursor.clone());
+    cursor.hits[27] = 0;
+    render(&mut game, cursor.clone());
+    cursor.hits[13] = 1;
+    render(&mut game, cursor);
+    assert!(matches!(
+        game.menu.page,
+        Page::Prepare(Scenario::Meteors, _)
+    ));
+    press(&mut game, 27);
+    press(&mut game, 27);
+    press(&mut game, 13);
+    assert!(matches!(game.menu.page, Page::Scenarios));
+    press(&mut game, 27);
+    press(&mut game, platform::UP as u8);
+    press(&mut game, 13);
+    assert!(matches!(game.menu.page, Page::Multiplayer));
+    press(&mut game, 27);
+    press(&mut game, 13);
+    assert!(matches!(game.menu.page, Page::Multiplayer));
+}
+
+#[test]
 fn both_hangars_keep_diagnostics_in_debug_and_escape_returns_one_level() {
     for scale in [UiScale::MIN, UiScale::MAX] {
         let mut game = Game {
