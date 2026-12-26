@@ -331,7 +331,16 @@ impl Flight {
         // these bounds on every move so they follow the current flex,
         // actuator poses and landing gear. Both paths use the same pin.
         let mut obstacles = Vec::new();
-        if SCREEN && solids.len() >= 24 && step.ids.len() >= 3 {
+        // A single moving ring adds four shoes and four struts. Even a
+        // two-part branch can otherwise rebuild every fixed tank eight
+        // times at the same joint and gear pose.
+        let carries_ring = || {
+            self.gear != Gear::Missing
+                && solids
+                    .iter()
+                    .any(|s| s.leg() && on(s) && hull.gear_frame(s).is_some())
+        };
+        if SCREEN && solids.len() >= 24 && (step.ids.len() >= 3 || carries_ring()) {
             obstacles.reserve(solids.len());
             for b in fixed() {
                 let (center, radius) = step.path(hull, self.gear, b, false).piece.bounds();
@@ -796,6 +805,42 @@ mod tests {
     }
 
     #[test]
+    fn ram_carrying_a_gear_ring_matches_every_pair() {
+        // Only two parts ride the ram, but a ring has eight moving pieces.
+        // Check both sides of the 24-solid threshold and a long trunk.
+        for n in [6, 15, 16, 17, 128] {
+            let tanks = "~02A9a".repeat(n - 3);
+            let craft = Craft::decode(&format!("KSP7 0 ~02EEa~02F6a~01C3a{tanks}")).unwrap();
+            let mut f = fly(&craft);
+            let row = f.stages.len() - 1;
+            assert_eq!(f.joint_step(2, 1.).unwrap().ids.len(), 2);
+            let hull = &f.ground.hulls[row];
+            let foot = hull
+                .solids()
+                .iter()
+                .find(|s| s.slot == 1 && s.leg())
+                .unwrap();
+            let tank = hull.solids().iter().find(|s| s.slot == n - 1).unwrap();
+            let bottom = tank.piece.support(Vec3::Y * -1.);
+            let (origin, axis, radial) = hull.gear_frame(foot).unwrap();
+            let dims = hull.linkage(1);
+            let mut rig = vec![PartPose::IDENTITY; n];
+            let bends = vec![Deflection::default(); n];
+            for t in [0.9, 1.1, 1.3] {
+                f.gear = Gear::preview(t);
+                let pose = dims.place(f.gear.pose());
+                let pin = origin + radial * pose.radius - axis * (pose.depth - gear::HINGE_DEPTH);
+                for (gap, clear) in [(0.35, false), (8., true)] {
+                    rig[n - 1] = PartPose::IDENTITY.translated(pin + Vec3::Y * gap - bottom);
+                    f.ground.hulls[row].articulate(&bends, &rig);
+                    assert!(compare_clearance(&f, 2, 0.));
+                    assert_eq!(compare_clearance(&f, 2, 1.), clear, "{n} {t} {gap}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn motor_sweeps_match_all_pairs_during_motion_and_reversal() {
         for n in [23, 24, 65, 128] {
             let id = n / 2;
@@ -1123,3 +1168,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "gear_fixture.rs"]
+mod gear_fixture;
