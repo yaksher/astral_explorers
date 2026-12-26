@@ -202,6 +202,41 @@ class FleetCompareTest(unittest.TestCase):
                 with compare.series(path, "rt") as stream:
                     self.assertEqual(compare.load(stream, recovery=recovery)[1], 2)
 
+    def test_writer_capture_and_recovery_report(self):
+        result = subprocess.CompletedProcess([], 0, stdout=fixture(recovery=True))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+                compare.subprocess, "run", return_value=result) as run:
+            path = Path(tmp) / "writer.csv.gz"
+            ref = Path(tmp) / "reference.csv"
+            ref.write_text(result.stdout)
+            base_args = ["fleet_compare.py", str(path), "--writer", "--budget"]
+            capture_args = ["--compare", *compare.SIDES, "--pairs", "2", "--reference", str(ref)]
+            with patch("sys.argv", [*base_args, *capture_args]), patch(
+                    "sys.stdout", new_callable=io.StringIO) as captured:
+                self.assertEqual(compare.main(), 0)
+            self.assertEqual(run.call_count, 4)
+            for call in run.call_args_list:
+                self.assertEqual(call.args[0][1:], ["--ignored", "--nocapture", "--exact",
+                                                   "flight::fleet::workload::fleet_writer_recovery"])
+            with patch("sys.argv", base_args), patch("sys.stdout", new_callable=io.StringIO) as report:
+                self.assertEqual(compare.main(), 0)
+            self.assertEqual(run.call_count, 4)
+            self.assertEqual(captured.getvalue(), report.getvalue())
+            rows = list(csv.DictReader(io.StringIO(report.getvalue())))
+            self.assertEqual(len(rows), 8)
+            self.assertEqual({row["warm_frames"] for row in rows}, {"238"})
+
+    def test_writer_excludes_other_modes(self):
+        for option in ("recovery", "publication", "warp"):
+            args = ["fleet_compare.py", "unused", "--writer", "--" + option]
+            with self.subTest(option=option), patch("sys.argv", args):
+                with self.assertRaises(SystemExit) as error:
+                    compare.main()
+                self.assertEqual(error.exception.code, 2)
+                with self.assertRaisesRegex(ValueError, "--writer excludes"):
+                    compare.capture(Path("unused"), compare.SIDES, 2, 1, writer=True,
+                                    **{option: True})
+
     def test_capture_rejects_digest_and_work(self):
         good = fixture()
         changed_digest = good.replace("0123456789abcdef", "1123456789abcdef", 1)

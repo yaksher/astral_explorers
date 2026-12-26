@@ -18,6 +18,7 @@ SIDES = ("before", "after")
 COMMAND = ("--ignored", "--nocapture", "--exact", "flight::fleet::workload::fleet_workload")
 RECOVERY_COMMAND = (*COMMAND[:-1], "flight::fleet::workload::fleet_recovery_workload")
 WARP_COMMAND = (*COMMAND[:-1], "flight::intercept::fixture::warp_ship_workload")
+WRITER_COMMAND = (*COMMAND[:-1], "flight::fleet::workload::fleet_writer_recovery")
 
 
 def order(first):
@@ -30,9 +31,12 @@ def series(path, mode):
 
 
 def capture(path, executables, pairs, seed, reference=None, recovery=False, after_reference=None,
-            publication=False, warp=False):
+            publication=False, warp=False, writer=False):
     if warp and (recovery or publication):
         raise ValueError("--warp excludes --recovery and --publication")
+    if writer and (recovery or publication or warp):
+        raise ValueError("--writer excludes --recovery, --publication and --warp")
+    recovery = recovery or writer
     if pairs < 2 or pairs % 2:
         raise ValueError("pairs must be positive and even")
     firsts = list(SIDES) * (pairs // 2)
@@ -53,13 +57,15 @@ def capture(path, executables, pairs, seed, reference=None, recovery=False, afte
     command = RECOVERY_COMMAND if recovery else COMMAND
     if warp:
         command = WARP_COMMAND
+    elif writer:
+        command = WRITER_COMMAND
     elif publication:
         name = "fleet_recovery_publication" if recovery else "fleet_publication"
         command = (*COMMAND[:-1], "flight::fleet::workload::" + name)
     commands = {side: [str(Path(exe).resolve()), *command] for side, exe in zip(SIDES, executables)}
     with series(path, "xt") as stream:
-        writer = csv.writer(stream, lineterminator="\n")
-        writer.writerow(HEADER)
+        output = csv.writer(stream, lineterminator="\n")
+        output.writerow(HEADER)
         for pair, first in enumerate(firsts, 1):
             print(f"fleet pair {pair}/{pairs}, {first} first", file=sys.stderr, flush=True)
             for side in order(first):
@@ -72,7 +78,7 @@ def capture(path, executables, pairs, seed, reference=None, recovery=False, afte
                 if change:
                     raise ValueError(f"pair {pair} {side}: {change}")
                 for row in rows:
-                    writer.writerow((pair, first, side, row["scene"], row["distant"], row["frame"],
+                    output.writerow((pair, first, side, row["scene"], row["distant"], row["frame"],
                                      row["cpu_us"], row["wall_us"]))
             stream.flush()
 
@@ -179,23 +185,27 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--recovery", action="store_true", help="compare the Approach recovery workload")
     mode.add_argument("--warp", action="store_true", help="compare the live-ship WARP workload")
+    mode.add_argument("--writer", action="store_true", help="compare recovery with the real-time writer")
     parser.add_argument("--publication", action="store_true",
                         help="include publishing the fleet once per frame in both captures")
     args = parser.parse_args()
     if (args.reference or args.after_reference) and not args.compare:
         parser.error("references require --compare")
-    if args.publication and not args.compare:
-        parser.error("--publication requires --compare")
     if args.warp and args.publication:
         parser.error("--warp excludes --publication")
+    if args.writer and args.publication:
+        parser.error("--writer excludes --publication")
+    if args.publication and not args.compare:
+        parser.error("--publication requires --compare")
+    recovery = args.recovery or args.writer
     try:
         if args.compare:
             capture(args.series, args.compare, args.pairs, args.seed, args.reference, args.recovery,
-                    args.after_reference, args.publication, args.warp)
+                    args.after_reference, args.publication, args.warp, writer=args.writer)
         with series(args.series, "rt") as stream:
-            runs, pairs = load(stream, args.recovery, args.warp)
+            runs, pairs = load(stream, recovery, args.warp)
         summarize = report_budget if args.budget else report
-        summarize(runs, pairs, sys.stdout, args.recovery, args.warp)
+        summarize(runs, pairs, sys.stdout, recovery, args.warp)
     except (OSError, EOFError, ValueError, csv.Error, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)
         return 1

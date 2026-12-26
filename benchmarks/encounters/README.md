@@ -1424,6 +1424,16 @@ For the real-time command clock, run the test executable with
 Pass the log to `fleet.py --recovery`. This case calls the recording
 session's tick and timing hooks and publishes a complete view. It can
 advance 1/60 s at once, so compare it only with the same command clock.
+To capture a pair of builds, select `--writer` in `fleet_compare.py`.
+The writer fixture already includes publication. Use a log from that
+fixture for each reference. The same option reads the archive back.
+
+```sh
+python3 -B benchmarks/encounters/fleet_compare.py writer.csv.gz --writer \
+  --compare "$BEFORE" "$AFTER" --pairs 86 --seed 235001 \
+  --reference before-writer.log --after-reference after-writer.log
+python3 -B benchmarks/encounters/fleet_compare.py writer.csv.gz --writer --budget
+```
 
 The report excludes frame 1 of each scene and population in every
 process. With 86 pairs this leaves 10,234 warm frames per build in
