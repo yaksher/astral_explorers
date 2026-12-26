@@ -19,18 +19,25 @@ METHODS = (
     (FEED, ("lander", "kestrel", "saturn", "jet", "shared", "private")),
 )
 EXPECTED = {(case, metric) for metrics, cases in METHODS for case in cases for metric in metrics}
+CUTS = {(case, metric) for case in ("kestrel", "saturn", "shared", "private", "isolated")
+        for metric in ("craft_cut", "fragment_cut")}
 PERCENTILES = (50, 95, 99)
 
 
 def collect(path, binaries, pairs):
-    assembly, candidate, routing, revised = (p.resolve(strict=True) for p in binaries)
-    if filecmp.cmp(assembly, candidate, shallow=False) or filecmp.cmp(routing, revised, shallow=False):
+    programs = [p.resolve(strict=True) for p in binaries]
+    test_args = ("--ignored", "--nocapture", "--test-threads=1")
+    if len(programs) == 2:
+        jobs = ((programs, ("routing_cut_timing", *test_args)),)
+    else:
+        assembly, candidate, routing, revised = programs
+        jobs = (
+            ((assembly, candidate), ()),
+            ((assembly, candidate), ("--welds",)),
+            ((routing, revised), ("routing_schedule_timing", *test_args)),
+        )
+    if any(filecmp.cmp(a, b, shallow=False) for a, b in zip(programs[::2], programs[1::2])):
         raise ValueError("identical executables, build each revision in its own Cargo target directory")
-    jobs = (
-        ((assembly, candidate), ()),
-        ((assembly, candidate), ("--welds",)),
-        ((routing, revised), ("routing_schedule_timing", "--ignored", "--nocapture", "--test-threads=1")),
-    )
     env = {k: v for k, v in os.environ.items() if not k.startswith("ASTRAL_")}
     env["ASTRAL_EXPLORERS_SAMPLE_SERIES"] = "1"
     rng = Random(20261226)
@@ -57,10 +64,13 @@ def read_blocks(rows):
     if tuple(next(rows, ())) != HEADER:
         raise ValueError("unexpected series columns")
     blocks, identity, orders = {}, {}, {}
+    expected = None
     for pair, first, build, case, metric, parts, digest, batch, series in rows:
         pair, first, build = int(pair), int(first), int(build)
         key = (case, metric)
-        if key not in EXPECTED or first not in (0, 1) or build not in (0, 1):
+        if expected is None:
+            expected = CUTS if key in CUTS else EXPECTED
+        if key not in expected or first not in (0, 1) or build not in (0, 1):
             raise ValueError(f"invalid workload or build for {key}")
         if orders.setdefault(pair, first) != first:
             raise ValueError(f"conflicting order for pair {pair}")
@@ -69,7 +79,7 @@ def read_blocks(rows):
         if len(data) >= 2 or build != expected_build:
             raise ValueError(f"duplicate or out-of-order build for pair {pair} {key}")
         values = sorted(int(t) for t in series.split())
-        size = 101 if metric in FEED else 401
+        size = 101 if metric in FEED or key in CUTS else 401
         if len(values) != size or values[0] < 0 or int(batch) < 1 or int(parts) < 1:
             raise ValueError(f"invalid timing series for pair {pair} {key}")
         if len(digest) != 16 or any(c not in "0123456789abcdef" for c in digest):
@@ -83,7 +93,7 @@ def read_blocks(rows):
     if not blocks or set(blocks) != set(range(len(blocks))):
         raise ValueError("missing pairs")
     for pair, block in blocks.items():
-        if block.keys() != EXPECTED or any(len(v) != 2 for v in block.values()):
+        if block.keys() != expected or any(len(v) != 2 for v in block.values()):
             raise ValueError(f"incomplete pair {pair}")
     return list(blocks.values())
 
@@ -91,7 +101,7 @@ def read_blocks(rows):
 def report(blocks):
     rng = Random(733)
     print("case metric p before_ns after_ns paired_change_pct ci95_low ci95_high pairs")
-    for case, metric in sorted(EXPECTED):
+    for case, metric in sorted(blocks[0]):
         pairs = [block[case, metric] for block in blocks]
         for i, p in enumerate(PERCENTILES):
             before, after = zip(*((a[i], b[i]) for a, b in pairs))
@@ -107,13 +117,16 @@ def report(blocks):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("series", type=Path, help="gzip CSV recording")
-    parser.add_argument("--collect", nargs=4, type=Path,
-                        metavar=("ASSEMBLY_BEFORE", "ASSEMBLY_AFTER", "ROUTING_BEFORE", "ROUTING_AFTER"))
+    capture = parser.add_mutually_exclusive_group()
+    capture.add_argument("--collect", nargs=4, type=Path,
+                         metavar=("ASSEMBLY_BEFORE", "ASSEMBLY_AFTER", "ROUTING_BEFORE", "ROUTING_AFTER"))
+    capture.add_argument("--collect-cuts", nargs=2, type=Path,
+                         metavar=("ROUTING_BEFORE", "ROUTING_AFTER"))
     parser.add_argument("--pairs", type=int, default=30)
     args = parser.parse_args()
-    if args.collect:
+    if args.collect or args.collect_cuts:
         if args.pairs < 2:
             parser.error("at least two paired processes required")
-        collect(args.series, args.collect, args.pairs)
+        collect(args.series, args.collect or args.collect_cuts, args.pairs)
     with gzip.open(args.series, "rt", newline="") as stream:
         report(read_blocks(csv.reader(stream)))

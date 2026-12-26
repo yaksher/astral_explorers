@@ -34,6 +34,65 @@ fn columns(rings: usize, rail: bool) -> Craft {
 }
 
 #[test]
+#[ignore = "release broken-feed reconstruction and first powered schedules"]
+fn routing_cut_timing() {
+    println!("case,parts,hash,craft50,craft95,craft99,fragment50,fragment95,fragment99");
+    for (name, craft) in [
+        ("kestrel", Craft::default()),
+        ("saturn", Craft::lunar()),
+        ("shared", columns(30, false)),
+        ("private", columns(20, true)),
+        ("isolated", columns(30, false)),
+    ] {
+        let report = craft.check().at_pressure(0.5);
+        let n = craft.count();
+        let row = report.groups.len() + usize::from(report.pad.is_some()) - 1;
+        let frame = structure::Structure::new(&craft, &report);
+        let paths: Vec<_> = frame
+            .attachments(row)
+            .filter(|&(child, _, _)| name != "isolated" && child % 13 != 1)
+            .map(|(child, parent, id)| {
+                assert_eq!(child, id);
+                (parent, child)
+            })
+            .collect();
+        let mut feed = report.routing;
+        let mut fragment = feed.release(row, &Slots::all(n), Valves::direct(0.8));
+        let damage = vec![0; n];
+        let mut hash = DefaultHasher::new();
+        // Repeating a cut must be idempotent. Only surviving paths are
+        // supplied, so no removed fitting can reconnect on the next pass.
+        let repeats = (3_000 / n).max(5);
+        let mut craft_ns = time(repeats, || {
+            feed.restrict(black_box(&paths).iter().copied());
+            black_box(&feed).pulse(row, 0.8)
+        });
+        let mut fragment_ns = time(repeats, || {
+            fragment.restrict(black_box(&paths).iter().copied());
+            black_box(&mut fragment).plan(&damage)
+        });
+        let burn = feed.pulse(row, 0.8);
+        bincode::serialize(&(
+            &feed,
+            &fragment,
+            burn.flow,
+            burn.thrust,
+            burn.axis,
+            burn.duration,
+            burn.usable,
+            &*burn.outputs,
+            &*burn.rates,
+        ))
+        .unwrap()
+        .hash(&mut hash);
+        let id = hash.finish();
+        let [a, b, c] = series::summarize(name, "craft_cut", n, id, repeats, &mut craft_ns);
+        let [d, e, f] = series::summarize(name, "fragment_cut", n, id, repeats, &mut fragment_ns);
+        println!("{name},{n},{id:016x},{a},{b},{c},{d},{e},{f}");
+    }
+}
+
+#[test]
 #[ignore = "release feed scheduling CPU timings"]
 fn routing_schedule_timing() {
     println!(

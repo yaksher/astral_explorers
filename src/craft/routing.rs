@@ -527,27 +527,34 @@ reuse_clone!(ReleasedFeed {
 
 // Recompute connected sets at topology changes only. Preexisting
 // circuit IDs keep closed valves closed across a newly selected tree.
-fn circuits(
-    count: usize,
-    network: impl Fn(usize) -> usize,
+fn restrict_circuits<T>(
+    sites: &mut [T],
+    network: impl Fn(&mut T) -> &mut usize,
     paths: impl Iterator<Item = (usize, usize)>,
-) -> Vec<usize> {
-    let mut groups: Vec<_> = (0..count).collect();
+) {
+    let mut groups = Vec::new();
     for (a, b) in paths {
-        if network(a) != network(b) {
+        if *network(&mut sites[a]) != *network(&mut sites[b]) {
             continue;
         }
-        let x = groups[a];
-        let y = groups[b];
-        if x != y {
-            for group in &mut groups {
-                if *group == y {
-                    *group = x;
-                }
-            }
+        if groups.is_empty() {
+            groups.extend(0..sites.len());
         }
+        // Keep the parent's representative, even when it has a higher
+        // slot. Circuit order determines the reduction order of fuel mass.
+        let x = graph::root(&mut groups, a);
+        let y = graph::root(&mut groups, b);
+        groups[y] = x;
     }
-    groups
+    // Install final IDs only after all original valve checks. With no
+    // surviving connections each site is its own circuit, without scratch.
+    for (i, site) in sites.iter_mut().enumerate() {
+        *network(site) = if groups.is_empty() {
+            i
+        } else {
+            graph::root(&mut groups, i)
+        };
+    }
 }
 
 impl ReleasedFeed {
@@ -585,10 +592,7 @@ impl ReleasedFeed {
     }
 
     pub fn restrict(&mut self, paths: impl Iterator<Item = (usize, usize)>) {
-        let groups = circuits(self.lines.len(), |i| self.lines[i].site.network, paths);
-        for (line, group) in self.lines.iter_mut().zip(groups) {
-            line.site.network = group;
-        }
+        restrict_circuits(&mut self.lines, |line| &mut line.site.network, paths);
     }
 
     pub fn seize(&mut self, ids: &Slots) {
@@ -927,10 +931,7 @@ impl Routing {
     /// supplies the surviving original attachments in physical pad IDs.
     /// A reinforcing seam never creates a pipe or opens a closed valve.
     pub(crate) fn restrict(&mut self, paths: impl Iterator<Item = (usize, usize)>) {
-        let groups = circuits(self.sites.len(), |i| self.sites[i].network, paths);
-        for (site, group) in self.sites.iter_mut().zip(groups) {
-            site.network = group;
-        }
+        restrict_circuits(&mut self.sites, |site| &mut site.network, paths);
     }
 
     /// A buckled liquid-engine feed jams shut. A lit solid has no
@@ -1541,6 +1542,69 @@ mod tests {
         f.set_throttle(1.);
         close(f.delta_v(), c.check().dv);
         f
+    }
+
+    #[test]
+    fn circuit_ids_match_ordered_relabelling_through_cuts_and_cycles() {
+        fn check(networks: &[usize], paths: &[(usize, usize)]) {
+            // Independent eager relabelling, including the exact group
+            // chosen by the first endpoint of each surviving fitting.
+            let mut expected: Vec<_> = (0..networks.len()).collect();
+            for &(a, b) in paths {
+                if networks[a] == networks[b] {
+                    let (to, from) = (expected[a], expected[b]);
+                    for id in &mut expected {
+                        if *id == from {
+                            *id = to;
+                        }
+                    }
+                }
+            }
+            let mut actual = networks.to_vec();
+            restrict_circuits(&mut actual, |id| id, paths.iter().copied());
+            assert_eq!(actual, expected);
+        }
+        check(&[], &[]);
+        // All ordered three-edge sequences on four members, including
+        // reverse edges, loops and repeated fittings across closed valves.
+        for n in 0..4096 {
+            let paths = [0, 4, 8].map(|shift| ((n >> shift) & 3, (n >> (shift + 2)) & 3));
+            check(&[0; 4], &paths);
+            check(&[3, 7, 3, 7], &paths);
+        }
+        let mut chain: Vec<_> = (1..512).map(|i| (i, i - 1)).collect();
+        check(&[0; 512], &chain);
+        chain.reverse();
+        check(&[0; 512], &chain);
+    }
+
+    #[test]
+    fn severed_fittings_stay_closed_on_retained_and_released_motors() {
+        let craft = Craft::decode("KSP7 0 Fa 0,90,0,2,0,0,BaDa").unwrap();
+        let mut feed = craft.check().routing;
+        let mut fragment = feed.release(0, &Slots::all(5), Valves::direct(1.));
+        let fittings = [(0, 1), (1, 2), (0, 3), (3, 4)];
+        for (broken, armed) in [
+            (None, [true, true]),
+            (Some(2), [false, true]),
+            (None, [false, true]),
+            (Some(4), [false, false]),
+        ] {
+            let remaining = fittings
+                .into_iter()
+                .filter(|&(_, child)| Some(child) != broken);
+            feed.restrict(remaining.clone());
+            fragment.restrict(remaining);
+            let burn = feed.pulse(0, 1.);
+            let outputs = fragment.plan(&[0; 5]);
+            assert_eq!(&*burn.outputs, &*outputs);
+            assert_eq!(burn.duration, fragment.duration);
+            assert_eq!([outputs[2] > 0., outputs[4] > 0.], armed);
+            for (slot, line) in fragment.lines.iter().enumerate() {
+                assert_eq!(line.rates, burn.rates[slot]);
+                assert_eq!(line.site.network, feed.sites[slot].network);
+            }
+        }
     }
 
     #[test]
