@@ -77,8 +77,12 @@ impl Guest {
     }
 
     pub fn send(&mut self, order: Order) -> io::Result<()> {
+        self.send_at(order, Instant::now())
+    }
+
+    fn send_at(&mut self, order: Order, now: Instant) -> io::Result<()> {
         let pilot = self.pilot.ok_or(io::ErrorKind::NotConnected)?;
-        let tick = self.sync.present(Instant::now()).max(order.seen.tick);
+        let tick = self.sync.present(now).max(order.seen.tick);
         let mut bytes = vec![ORDER];
         bytes.extend(tick.to_le_bytes());
         wire::encode(&mut bytes, &order)?;
@@ -299,6 +303,10 @@ impl Guest {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "latency.rs"]
+mod latency;
 
 #[cfg(test)]
 mod tests {

@@ -56,9 +56,17 @@ const ENDPOINTS: u8 = 11;
 const REJECT: u8 = 12;
 const MAX_HISTORY: usize = 16 * 1024 * 1024;
 
+#[cfg(test)]
+thread_local! {
+    // Count Session advances, including work discarded by rollback.
+    static STEPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 // Time each local simulation step separately, outside socket and replay
 // processing. Only the host uses its own elapsed time for warp decisions.
 fn advance_timed(game: &mut Session) -> Duration {
+    #[cfg(test)]
+    STEPS.set(STEPS.get() + 1);
     let started = Instant::now();
     let stepped = game.advance();
     let elapsed = started.elapsed();
