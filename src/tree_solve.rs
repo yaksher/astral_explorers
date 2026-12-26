@@ -15,7 +15,7 @@ pub(super) fn storage(masses: &[Mass], springs: &[Spring]) -> Scratch<MaybeUnini
     Scratch::new(if tree { n } else { 0 }, MaybeUninit::uninit())
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(super) struct Block {
     // Diagonal block, then Cholesky factor with reciprocals on its diagonal.
     lower: [Row; 6],

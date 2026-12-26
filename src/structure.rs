@@ -878,6 +878,8 @@ impl Stack {
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Structure {
     stacks: std::sync::Arc<Vec<Stack>>,
+    #[serde(skip)]
+    response_factor: PressureFactor,
     damage: Vec<f64>,
     scratch: Vec<f64>,
     pose: Vec<Deflection>,
@@ -894,6 +896,7 @@ pub(crate) struct Structure {
 
 reuse_clone!(Structure {
     stacks,
+    response_factor,
     damage,
     scratch,
     pose,
@@ -1147,6 +1150,7 @@ impl Structure {
         let space = Self::workspace(&stacks, links, members);
         Self {
             stacks: std::sync::Arc::new(stacks),
+            response_factor: PressureFactor::default(),
             damage: vec![0.; links],
             scratch: vec![0.; space],
             pose: vec![Deflection::default(); members],

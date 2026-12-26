@@ -229,12 +229,17 @@ fn scenes<const TRACE: bool>() {
     }
 }
 
-fn first_touch(parts: [usize; 2], speed: f64) -> Flight {
+fn closing_pair(parts: [usize; 2], speed: f64) -> Flight {
     let mut f = fleet(0, Scene::Approach, parts);
     f.companions.truncate(1);
     let other = &mut f.companions[0];
     other.vel = f.vel - Vec3::X * speed;
     other.displace(Vec3::ZERO);
+    f
+}
+
+fn first_touch(parts: [usize; 2], speed: f64) -> Flight {
+    let mut f = closing_pair(parts, speed);
     f.time_warp_to(10., 10.);
     let hit = f.last_collision.unwrap();
     assert_eq!(hit.bodies, [0, 1]);
@@ -347,5 +352,54 @@ fn close_pair_workload() {
         assert_eq!(f.collision_count, 1);
         assert!(f.last_collision.unwrap().impulse.len() > 0.);
         assert!(!f.compression_active());
+    }
+}
+
+// Compare rigid motion and the complete contact separately from the
+// elastic response. A different material subdivision can change the latter.
+#[test]
+#[ignore]
+fn close_pair_rebound() {
+    println!(
+        "pilot,target,speed,tick,side,motion,flex_m,vibration_j,elastic_j,damping_j,load_ratio"
+    );
+    for parts @ [pilot, target] in [[50, 50], [64, 64], [100, 100], [500, 50], [500, 500]] {
+        for speed in [0.5, 1., 1.8] {
+            let mut f = closing_pair(parts, speed);
+            let ticks = ((1.9 / speed + 1.1) * 120.).ceil() as usize;
+            for tick in 1..=ticks {
+                let end = tick as f64 / 120.;
+                f.step_to(end);
+                assert!(f.time == end && !f.encounters.limited && f.debris.is_empty());
+                let Some(hit) = f.last_collision else {
+                    continue;
+                };
+                for (side, s) in f.ships().enumerate() {
+                    let r = &s.stress;
+                    let state = (
+                        hit,
+                        s.pos,
+                        s.vel,
+                        s.angular_momentum(),
+                        s.mass(),
+                        r.damage,
+                        r.plastic_energy,
+                    );
+                    let mut hash = DefaultHasher::new();
+                    bincode::serialize(&state).unwrap().hash(&mut hash);
+                    println!(
+                        "{pilot},{target},{speed},{tick},{side},{:016x},{},{},{},{},{}",
+                        hash.finish(),
+                        r.flex,
+                        r.vibration_energy,
+                        r.elastic_energy,
+                        r.damping_loss,
+                        r.utilization
+                    );
+                }
+            }
+            assert_eq!(f.collision_count, 1);
+            assert!(f.last_collision.unwrap().impulse.len() > 0. && !f.compression_active());
+        }
     }
 }
