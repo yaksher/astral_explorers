@@ -313,15 +313,16 @@ static void thumbnailLayers(Renderer *r,Fixture *frame,MTLRenderPassDescriptor *
 }
 
 static unsigned fills;
-static uint32_t testSlopes(uint32_t body,uint8_t *out,size_t size){
-    if(body>2)return 0;
+static SlopeLayout testSlopes(uint32_t body,uint8_t *out,size_t size){
+    if(body>2)return (SlopeLayout){0};
+    unsigned channels=body==2?4:2;
     if(out){
-        require(size==16*8*2+8*4*2,"slope pyramid capacity");
-        memset(out,body+1,16*8*2);
-        memset(out+16*8*2,body+8,8*4*2);
+        require(size==(16*8+8*4)*channels,"slope pyramid capacity");
+        memset(out,body+1,16*8*channels);
+        memset(out+16*8*channels,body+8,8*4*channels);
         fills++;
     }
-    return 16;
+    return (SlopeLayout){16,channels};
 }
 
 static void terrainSlopes(Renderer *r){
@@ -333,7 +334,12 @@ static void terrainSlopes(Renderer *r){
     require(primary && target && primary!=target && fills==2,"first two slope uploads");
     require([r slopesForBody:0]==primary && [r slopesForBody:0]==primary && fills==2,
             "return to flight without upload");
-    require([r slopesForBody:2] && [r slopesForBody:0]==primary && fills==3,"replace map only");
+    id<MTLTexture> survey=[r slopesForBody:2];
+    require(survey && [r slopesForBody:0]==primary && fills==3,"replace map only");
+    require(survey.pixelFormat==MTLPixelFormatRGBA8Unorm,"global and local slope pairs");
+    uint8_t local[8*4*4];
+    [survey getBytes:local bytesPerRow:8*4 fromRegion:MTLRegionMake2D(0,0,8,4) mipmapLevel:1];
+    for(unsigned i=0;i<sizeof(local);i++)require(local[i]==10,"second survey level");
     require([r slopesForBody:1]!=target && fills==4,"evicted globe uploads again");
     require([r slopesForBody:3]==r->_unmapped && fills==4,"unmapped body");
     // Still-held command resources remain readable after eviction.

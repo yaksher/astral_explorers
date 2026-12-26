@@ -5,6 +5,7 @@ use std::f64::consts::TAU;
 
 mod landing;
 pub(super) use landing::lunar;
+pub use landing::{Tile as SurveyTile, lunar_surveys};
 
 /// The immutable, north-up grid before procedural detail and edits.
 /// Each 2:1 level halves the dimensions, from `width` down to eight.

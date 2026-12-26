@@ -7,7 +7,8 @@ typedef struct {
     const uint8_t *pixels;
     uint32_t body,width,channels,bytes;
 } TerrainImage;
-typedef uint32_t (*TerrainSlopes)(uint32_t body,uint8_t *pixels,size_t bytes);
+typedef struct { uint32_t width,channels; } SlopeLayout;
+typedef SlopeLayout (*TerrainSlopes)(uint32_t body,uint8_t *pixels,size_t bytes);
 typedef struct {
     const char *shader;
     const TerrainImage *images;
@@ -39,8 +40,9 @@ static inline unsigned terrain_mips(unsigned w){
     for(;w>=8;w>>=1)n++;
     return n;
 }
-static inline unsigned terrain_slope_bytes(unsigned w){
-    return w>=8 && w<=8192 && !(w&(w-1)) ? 4*(w*w-16)/3 : 0;
+static inline unsigned terrain_slope_bytes(SlopeLayout layout){
+    unsigned w=layout.width,c=layout.channels;
+    return w>=8 && w<=8192 && !(w&(w-1)) && (c==2||c==4) ? 2*(w*w-16)/3*c : 0;
 }
 static inline unsigned terrain_levels(const TerrainImage *image){
     unsigned w=image->width,c=image->channels;

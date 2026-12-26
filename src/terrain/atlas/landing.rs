@@ -7,13 +7,22 @@ static DESCENT: Tile = Tile::new(include_bytes!(
     "../../../content/terrain/lunar-descent.tile"
 ));
 
-struct Tile {
-    width: usize,
-    scale: f64,
-    east: f64,
-    north: f64,
-    step: f64,
-    heights: &'static [[u8; 2]],
+/// North-up, square equatorial survey. Levels halve from `width` down
+/// to 16 posts. The centre is in radians and the finest step in metres.
+#[non_exhaustive]
+pub struct Tile {
+    pub width: usize,
+    /// Metres per signed little-endian sample.
+    pub scale: f64,
+    pub east: f64,
+    pub north: f64,
+    pub step: f64,
+    pub heights: &'static [[u8; 2]],
+}
+
+/// The two source grids in order of increasing spatial resolution.
+pub fn lunar_surveys() -> [&'static Tile; 2] {
+    [&REGION, &DESCENT]
 }
 
 struct Footprint {

@@ -1,9 +1,12 @@
 """Check globe and flight terrain capture and replay, optionally across backends."""
 import argparse
+import math
 import os
 from pathlib import Path
+import struct
 import subprocess
 from tempfile import TemporaryDirectory
+import zlib
 
 import numpy as np
 from PIL import Image
@@ -22,6 +25,7 @@ MISSION = Path(__file__).resolve().parents[1] / "mission" / "lune.kmr"
 CASES["ascent"] = ["flight", "53"]
 CASES["approach"] = ["recording", MISSION, "--tick", "83357", "--camera", "orbital", "1.8"]
 CASES["braking"] = ["recording", MISSION, "--tick", "110300", "--camera", "free", "3"]
+CASES["rim"] = ["recording", MISSION, "--tick", "115250", "--camera", "free", "3"]
 CASES["regional"] = ["recording", MISSION, "--tick", "117630", "--camera", "free", "3"]
 CASES["landed"] = ["recording", MISSION, "--camera", "free", "3"]
 
@@ -37,6 +41,30 @@ def run(binary, args, env):
     result = subprocess.run([binary, *args], env=env, capture_output=True, text=True)
     if result.returncode:
         raise RuntimeError(f"{binary} {args[0]} failed:\n{result.stderr}")
+
+
+def oblique_sun(frame):
+    """Vary only the light direction in a temporary v25 flight replay."""
+    data = bytearray(frame.read_bytes())
+    if data[:4] != b"KFR\x19" or zlib.crc32(data[:-4]) != struct.unpack_from("<I", data, -4)[0]:
+        raise ValueError("check KFR layout or checksum before moving the test light")
+    elevation = math.radians(23)
+    struct.pack_into("<3f", data, 36 + 4 * 39, -math.cos(elevation), math.sin(elevation), 0.)
+    struct.pack_into("<I", data, len(data) - 4, zlib.crc32(data[:-4]))
+    out = frame.with_suffix(".oblique.kfr")
+    out.write_bytes(data)
+    return out
+
+
+def compare_sample(other, frame, reference, sample, env):
+    cross = frame.with_suffix(".other.png")
+    run(other, ["--replay-frame", frame, cross], env)
+    errors = np.abs(reference[sample] - pixels(cross)[sample]).max(axis=-1)
+    delta = errors.max()
+    outliers = np.count_nonzero(errors > 2)
+    if outliers:
+        raise ValueError(f"{frame.stem}: {outliers} pixels above 2, maximum {delta}")
+    return delta
 
 
 def check(binary, other, names):
@@ -67,14 +95,21 @@ def check(binary, other, names):
                 raise ValueError(f"{name}: blank terrain sample")
             report = "matched capture and three replay frames"
             if other:
-                cross = root / f"{name}-other.png"
-                run(other, ["--replay-frame", frame, cross], replay_env)
-                errors = np.abs(a[sample] - pixels(cross)[sample]).max(axis=-1)
-                delta = errors.max()
-                outliers = np.count_nonzero(errors > 2)
-                if outliers:
-                    raise ValueError(f"{name}: {outliers} pixels above 2, maximum {delta}")
+                delta = compare_sample(other, frame, a, sample, replay_env)
                 report += f", maximum channel difference {delta} on second backend"
+            if name in ("rim", "regional"):
+                # The actual Sun is almost overhead. A second light angle
+                # exposes missing or flipped relief between mesh vertices.
+                side = oblique_sun(frame)
+                image = side.with_suffix(".png")
+                run(binary, ["--replay-frame", side, image], replay_env)
+                shaded = pixels(image)
+                if np.mean(np.abs(shaded[sample] - a[sample])) < 8:
+                    raise ValueError(f"{name}: unresponsive terrain lighting")
+                report += ", three oblique replays"
+                if other:
+                    delta = compare_sample(other, side, shaded, sample, replay_env)
+                    report += f" (maximum difference {delta})"
             print(f"{name}: {report}", flush=True)
 
 
