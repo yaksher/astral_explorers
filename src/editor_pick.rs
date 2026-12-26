@@ -45,18 +45,24 @@ impl Range {
         }
     }
 
-    fn intersects(&self, origin: [f64; 3], direction: [f64; 3], best: f64) -> bool {
-        let mut near = 0.1_f64;
-        let mut far = best;
+    fn intersects(
+        &self,
+        origin: [f64; 3],
+        direction: [f64; 3],
+        mut near: f64,
+        mut far: f64,
+        pad: f64,
+    ) -> bool {
         for j in 0..3 {
             let (o, d) = (origin[j], direction[j]);
+            let (low, high) = (self.low[j] - pad, self.high[j] + pad);
             if d == 0. {
-                if o < self.low[j] || o > self.high[j] {
+                if o < low || o > high {
                     return false;
                 }
             } else {
-                let a = (self.low[j] - o) / d;
-                let b = (self.high[j] - o) / d;
+                let a = (low - o) / d;
+                let b = (high - o) / d;
                 near = near.max(a.min(b));
                 far = far.min(a.max(b));
                 if near > far {
@@ -100,6 +106,18 @@ impl Index {
         }
     }
 
+    pub(super) fn shaft_ranges(
+        &self,
+        shaft: vehicle::Shaft,
+    ) -> impl Iterator<Item = std::ops::Range<usize>> + '_ {
+        let [a, b] = shaft.ends;
+        let d = b - a;
+        self.ranges.iter().filter_map(move |r| {
+            r.intersects([a.x, a.y, a.z], [d.x, d.y, d.z], 0., 1., shaft.radius)
+                .then_some(r.first..r.end)
+        })
+    }
+
     pub(super) fn hit(
         &self,
         vertices: &[Vertex],
@@ -112,7 +130,7 @@ impl Index {
         let origin = [o.x, o.y, o.z];
         let direction = [d.x, d.y, d.z];
         for range in &self.ranges {
-            if !range.intersects(origin, direction, best) {
+            if !range.intersects(origin, direction, 0.1, best, 0.) {
                 continue;
             }
             for tri in indices[range.first..range.end].chunks_exact(3) {
