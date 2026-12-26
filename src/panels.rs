@@ -126,18 +126,27 @@ impl Polar {
             moment: 0.,
         };
         if normal_sq > 0.65 * 0.65 {
-            let normal = normal_sq.sqrt();
-            r.shock = smooth((normal - 0.65) * 2.5);
+            // At the upper edge both blends are exactly one. The same
+            // denominator gives inverse lift slope and induced drag.
+            if normal_sq >= section::SUPERSONIC_SQ {
+                let (inv_supersonic, _) = section::inverse_supersonic(self.inv_section, normal_sq);
+                r.induced += inv_supersonic;
+                r.slope = r.induced.recip();
+                r.shock = 1.;
+            } else {
+                let normal = normal_sq.sqrt();
+                r.shock = smooth((normal - 0.65) * 2.5);
+                r.slope = self.slope / (1. + 0.12 * (normal - 0.7).clamp(0., 0.5));
+                if normal > 0.8 {
+                    let mix = section::supersonic_fraction(normal);
+                    let (inverse, _) = section::inverse_supersonic(self.inv_section, normal_sq);
+                    r.slope = (1. - mix) * r.slope + mix / (inverse + self.induced);
+                    r.induced += mix * inverse;
+                }
+            }
             let wave = r.shock / (1. + (mach - 1.05).max(0.).powi(2));
             r.wave_drag = self.wave_peak * wave;
             r.stall -= 0.0576 * wave;
-            r.slope = self.slope / (1. + 0.12 * (normal - 0.7).clamp(0., 0.5));
-            if normal > 0.8 {
-                let mix = section::supersonic_fraction(normal);
-                let (inv_supersonic, _) = section::inverse_supersonic(self.inv_section, normal_sq);
-                r.slope = (1. - mix) * r.slope + mix / (inv_supersonic + self.induced);
-                r.induced += mix * inv_supersonic;
-            }
         }
         r
     }
@@ -167,7 +176,17 @@ impl Polar {
         let stalled = x > stall;
         let (attached_or_plate, separation) = if !stalled {
             let z = x / stall;
-            (slope * x * (1. - z * z / 3.), 0.)
+            let lift = slope * x * (1. - z * z / 3.);
+            // Separation and vortex terms vanish on this branch, including
+            // in attached reverse flow. Still enforce the force bound.
+            if vortex == 0. {
+                let drag = response.profile
+                    + response.wave_drag * cosine * cosine
+                    + response.induced * lift * lift;
+                let moment = response.moment.clamp(-0.25, 0.25) * cosine.max(0.).powi(2);
+                return Self::bounded(lift.copysign(effective * cosine), drag, moment, false);
+            }
+            (lift, 0.)
         } else {
             let mix = smooth((x - stall) / 0.15);
             let peak = (2. / 3.) * slope * stall;
@@ -191,6 +210,11 @@ impl Polar {
         // Only forward attached flow carries a camber moment. Limit
         // extreme hand-drawn slopes outside the linear theory's range.
         let cm = response.moment.clamp(-0.25, 0.25) * (1. - separation) * cosine.max(0.).powi(2);
+        Self::bounded(cl, cd, cm, stalled)
+    }
+
+    #[inline(always)]
+    fn bounded(cl: f64, cd: f64, cm: f64, stalled: bool) -> (f64, f64, f64, bool) {
         let magnitude_sq = cl * cl + cd * cd;
         if magnitude_sq > MAX_COEFFICIENT * MAX_COEFFICIENT {
             let scale = MAX_COEFFICIENT / magnitude_sq.sqrt();
@@ -1062,6 +1086,30 @@ mod tests {
         }
         assert!(sample(delta, 42., 0.3).0 < lift);
         eprintln!("M0.3 24 deg delta CL={lift:.5} CD={drag:.5} without vortices CL={baseline:.5}");
+    }
+
+    #[test]
+    fn t07_full_supersonic_slope_and_drag_share_the_same_denominator() {
+        use crate::craft::Airfoil;
+        for airfoil in [None, Some(Airfoil::CAMBERED), Some(Airfoil::THIN)] {
+            let polar = Polar::new(Wing {
+                sweep_deg: 45,
+                airfoil,
+                ..TRIANGLE
+            });
+            let edge = section::SUPERSONIC_SQ;
+            for normal_sq in [edge.next_down(), edge, edge.next_up(), 4., 25.] {
+                // Normal Mach governs the blend even in strong sideslip.
+                let response = polar.response(normal_sq, 3.);
+                let beta = (normal_sq - 1.).max(0.44).sqrt();
+                let expected = polar.induced + polar.inv_section * (PI / 2.) * beta;
+                assert_eq!(response.shock, 1.);
+                assert_eq!(response.bias, 0.);
+                assert_eq!(response.induced, expected);
+                assert_eq!(response.slope, expected.recip());
+            }
+            assert_ne!(polar.response(1., 3.).slope, polar.response(edge, 3.).slope);
+        }
     }
 
     #[test]
