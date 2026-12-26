@@ -173,6 +173,10 @@ pub(super) struct Side {
     nearby: Slots,
     other_columns: Slots,
     clear_slope2: f64,
+    // Nominal, near-axial candidate sets for the first 64 slots. The
+    // unrestricted set remains authoritative for moved parts and large
+    // craft. Slopes are |crossflow| / |axial speed|.
+    shallow: [u64; 2],
     center: Vec3,
     axis: Vec3,
 }
@@ -183,6 +187,8 @@ impl Side {
     // other column at every wind sample. These are search allowances,
     // never corrections to the current geometry used for pressure.
     const REACH_MARGIN: f64 = 0.6;
+    // Conservative upper bounds for cross/axial ratios of 0.14 and 0.40.
+    const LIMITS: [f64; 2] = [0.14 * 0.14, 0.4 * 0.4];
     const SHIFT: f64 = 0.015;
     const TURN: f64 = 0.002;
 
@@ -208,9 +214,15 @@ impl Side {
         let margin = 2. * Self::SHIFT + d.len() * Self::TURN + 1e-6;
         let r = (self.axis.cross(d).len() - margin).max(0.);
         let height = self.axis.dot(d).abs() + half + margin;
-        self.clear_slope2 = self
-            .clear_slope2
-            .min((r * r - width * width).max(0.) / (height * height));
+        let threshold = (r * r - width * width).max(0.) / (height * height);
+        self.clear_slope2 = self.clear_slope2.min(threshold);
+        if j < 64 {
+            for (bits, limit) in self.shallow.iter_mut().zip(Self::LIMITS) {
+                if threshold <= limit {
+                    *bits |= 1 << j;
+                }
+            }
+        }
     }
 
     pub fn bake(sites: &[Site], parts: &[crate::craft::Instance]) -> std::sync::Arc<[Self]> {
@@ -226,6 +238,7 @@ impl Side {
                 nearby: Slots::new(),
                 other_columns: Slots::new(),
                 clear_slope2: f64::MAX,
+                shallow: [0; 2],
                 center: site.center,
                 axis: site.axis,
             })
@@ -284,7 +297,24 @@ pub(super) fn shadow(
         return None;
     }
     let moved = &stack.unbounded;
-    let eligible = if moved.contains(i) {
+    let small;
+    let eligible = if stack.shifted.is_empty() && moved.is_empty() && sites.len() <= 64 {
+        let lateral = speed * speed;
+        if lateral < target.clear_slope2 * along * along {
+            return None;
+        }
+        let axial = along * along;
+        if lateral <= Side::LIMITS[1] * axial {
+            let mask = target.shallow[usize::from(lateral > Side::LIMITS[0] * axial)];
+            if mask == 0 {
+                return None;
+            }
+            small = Slots::from(mask);
+            &small
+        } else {
+            &target.nearby
+        }
+    } else if moved.contains(i) {
         &target.other_columns
     } else if stack.shifted.contains(i) || speed * speed >= target.clear_slope2 * along * along {
         &target.nearby
@@ -541,6 +571,56 @@ mod tests {
                     sample(&rebuilt),
                     "offset {x}, {depth}, angle {theta}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn t07_wake_masks_match_all_columns_at_both_angle_limits() {
+        use crate::airframe::vector;
+        let craft = Craft::decode(include_str!("../benchmarks/air/panel-stress.craft")).unwrap();
+        let report = craft.check();
+        let parts = report.instances();
+        assert_eq!(parts.len(), 64);
+        let mut frame = Airframe::fragment(parts);
+        assert!(
+            frame.stacks[0]
+                .sides
+                .iter()
+                .any(|s| s.nearby.len() > s.shallow[1].count_ones() as usize)
+        );
+        // Exercise the high bit, both sides of the motion cutoff, full
+        // dynamic search and a return to the cached geometry.
+        let pose = parts[63].transform();
+        for shift in [0., 0.0149, 0.0151, 0.8, 0.] {
+            frame.reposition(
+                0,
+                63,
+                vector(pose.center()) + Vec3::X * shift,
+                vector(pose.direction([0., 1., 0.])),
+                vector(pose.direction([1., 0., 0.])),
+            );
+            let s = &frame.stacks[0];
+            assert_eq!(s.shifted.contains(63), shift > Side::SHIFT);
+            let mut full = s.clone();
+            full.unbounded = Slots::all(parts.len());
+            for i in 0..parts.len() {
+                for (dx, dz) in [(1., 0.), (0., -1.), (-0.8, 0.6), (0.6, 0.8)] {
+                    for angle in [0.01, 0.139999, 0.14, 0.140001, 0.399999, 0.4, 0.400001, 1.] {
+                        let v = Vec3::new(dx, 0., dz) * angle;
+                        for along in [-1., 1.] {
+                            let measure = |stack| {
+                                shadow(stack, i, v, v.len(), along)
+                                    .map(|value| (value.fraction, value.centroid))
+                            };
+                            assert_eq!(
+                                measure(s),
+                                measure(&full),
+                                "i={i} shift={shift} angle={angle}"
+                            );
+                        }
+                    }
+                }
             }
         }
     }

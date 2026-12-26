@@ -95,6 +95,9 @@ impl Polar {
         section::supersonic_fraction(mach * (sine * sine + (cosine * self.edge_cos).powi(2)).sqrt())
     }
 
+    // Keep the intermediate polar in registers. Spinning wings evaluate
+    // it twice in the force loop, including the heat and moment paths.
+    #[inline(always)]
     fn response(&self, normal_sq: f64, mach: f64) -> Response {
         if let Some(section) = self.section {
             return section.response(normal_sq, self.inv_section, self.induced);
@@ -128,6 +131,7 @@ impl Polar {
         r
     }
 
+    #[inline(always)]
     fn coefficients(&self, sine: f64, cosine: f64, mach: f64, span_mach: f64) -> (f64, f64, bool) {
         let across = mach * cosine * self.edge_cos + span_mach * self.edge_sin;
         let normal_sq = across * across + (mach * sine).powi(2);
@@ -286,6 +290,7 @@ impl Panel {
     // Moving the resultant to local mid-chord changes both the centroid
     // and the pressure line of a tapered panel. Always use velocity at
     // the new arm for force, torque, dissipated work and heat.
+    #[inline(always)]
     fn pressure_line(
         &self,
         flow: Flow,
@@ -294,7 +299,11 @@ impl Panel {
         middle: Vec3,
         line: Vec3,
     ) -> (Vec3, Vec3) {
-        let v = flow.velocity + flow.omega.cross(middle);
+        let v = if flow.omega == Vec3::ZERO {
+            flow.velocity
+        } else {
+            flow.velocity + flow.omega.cross(middle)
+        };
         let across =
             v.dot(chord) * self.polar.edge_cos + v.dot(self.span_axis) * self.polar.edge_sin;
         let mn2 = (across * across + v.dot(normal).powi(2)) * flow.inverse_sound.powi(2);
@@ -400,6 +409,7 @@ impl Panel {
         }
     }
 
+    #[inline(always)]
     pub fn resolve(
         &self,
         flow: Flow,

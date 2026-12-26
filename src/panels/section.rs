@@ -56,6 +56,7 @@ impl Section {
         }
     }
 
+    #[inline(always)]
     pub(super) fn response(self, normal_sq: f64, inv_section: f64, induced: f64) -> Response {
         // Finite-span lift slope = 1 / (1/a_2d + 1/(pi e AR)).
         // Blend on Mach normal to the leading edge. Bound both singular

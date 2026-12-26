@@ -59,7 +59,7 @@ storage thread handles file I/O, validates the snapshot and starts the
 replacement flight writer on load. The main thread installs the new
 mission at a frame boundary.
 
-A [KSS v33 snapshot](../../src/recording/snapshot.rs) captures the fleet,
+A [KSS v34 snapshot](../../src/recording/snapshot.rs) captures the fleet,
 debris, terrain edits, mission clock, warp setting, pilot and vessel roster.
 It preserves solver state, gimbal and hinge angles, damage, stores, sleeping pilot programs and any
 EVA in progress. Each craft retains its automatic speed reference between
@@ -94,13 +94,13 @@ preceding bytes ends the file.
   by two blobs in order, the KSS snapshot and the display. Each blob starts
   with its own little-endian u32 byte count.
 
-### KSS v33
+### KSS v34
 
 The entire snapshot is limited to 256 MiB. Its fields appear in this order.
 
 | Field | Encoding |
 |---|---|
-| Magic and version | Four bytes `KSS\x21` |
+| Magic and version | Four bytes `KSS\x22` |
 | Simulation model | Little-endian u32, stock or imported [model ID](FORMAT.md#layout) |
 | Catalogue stamp | Little-endian u32, stock manifest CRC-32 combined by XOR with the local manifest CRC-32 if imported parts are in use |
 | Practice design | Little-endian u32 byte count followed by UTF-8 craft text up to 512 KiB. Sea drop and rendezvous retain the launch design for retries. Other flights use zero bytes. |

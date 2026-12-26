@@ -96,7 +96,7 @@ pub(crate) fn recovery_rise(speed_sq: f64) -> f64 {
 }
 
 impl Readings<'_> {
-    #[inline]
+    #[inline(always)]
     fn absorbed(&self, slot: usize, speed_sq: f64, loss: f64, coefficient: f64) -> f64 {
         let Some(entry) = &self.entry else {
             return loss;
@@ -1171,12 +1171,24 @@ impl Airframe {
             if speed_sq == 0. {
                 continue;
             }
-            let along = v.dot(site.axis);
+            // Stock axial hardware at its nominal pose has no transverse
+            // axis components. A bent or tilted member takes the full projection.
+            let aligned = site.axis == Vec3::Y;
+            let along = if aligned { v.y } else { v.dot(site.axis) };
             let axial = if along >= 0. { site.fore } else { site.aft };
             let axial = axial + f64::from(site.profile.rise) * (wave - 1.);
-            let cross = v - site.axis * along;
+            let cross = if aligned {
+                Vec3::new(v.x, 0., v.z)
+            } else {
+                v - site.axis * along
+            };
             let cross_speed = cross.len();
-            let mut pressure = site.axis * (axial * along * along.abs());
+            let signed = axial * along * along.abs();
+            let mut pressure = if aligned {
+                Vec3::Y * signed
+            } else {
+                site.axis * signed
+            };
             if site.gear_area > 0. && gear != Gear::Missing {
                 pressure = pressure + v * (site.gear_area * speed * gear.fraction());
             }

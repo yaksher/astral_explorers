@@ -8,6 +8,25 @@ cargo run --release --locked --example wind_tunnel > target/wind.csv
 cargo run --release --locked -- --mission
 ```
 
+## Cost of Mach-dependent loads
+
+For up to 64 physical parts, bake two 64-bit masks per receiving side. Each records which other columns could cover the receiver for a transverse-to-axial speed ratio up to 0.14 or 0.40. Use the wider candidate search for large assemblies, greater flow angles and parts that have moved beyond the bake tolerance. The masks change only rejection tests. The [wake integral](../../src/wake.rs) still uses current positions in slot order. The pressure and wing paths also skip zero angular offsets and exact axial projections where possible.
+
+Run `cargo test --frozen --lib t07_wake_masks` and `cargo test --frozen --lib t07_flexed_stack` to compare with testing every other column. The mask check exercises both boundaries and the high bit of the mask before and after a large displacement.
+
+For the [cold-skin timings](mach-kernel.csv), build `cargo test --release --frozen --no-default-features --lib aerodynamic_kernel_timing -- --ignored --nocapture --test-threads=1` on macOS. Copy [the timing test](../../src/air_performance.rs) with its module declaration into the starting revision `13ede4f8`. Alternate the two executables for eight pairs. Median wall times in ns per force evaluation include heat and part loads.
+
+| Craft | Original, steady | New, steady | Original, rotating | New, rotating |
+|---|---:|---:|---:|---:|
+| Kestrel | 1,010 | 823 | 1,266 | 1,207 |
+| Dove Jet Roll | 701 | 639 | 857 | 861 |
+| Cambered jet | 653 | 579 | 851 | 845 |
+| 64 parts | 4,878 | 3,535 | 6,807 | 6,188 |
+
+The small rotating jet differences are within 1%. The design laws changed between these revisions. All eight accumulated force and torque checks matched `f0d50640`, the same physics before this optimization. Timings exclude assembly and the rest of a flight tick.
+
+For [complete sweeps](mach-panels.csv), build `cargo build --release --frozen --no-default-features --example panel_perf` at both revisions. Run `python3 -B benchmarks/air/compare_panels.py BEFORE AFTER 6` at the new revision with a BEFORE wrapper exporting `ASTRAL_STOCK_PARTS` to the old checkout’s absolute `content/parts.toml` path. Both binaries read the same craft. Median paired CPU time per sample fell by 24.6% on Kestrel, 20.1% on Survey and 22.8% on the 64-part stress craft. These local measurements include process startup.
+
 ## Custom wing sections
 
 The [section bake](../../src/panels/section.rs) integrates the same [shape](../../src/craft/airfoil.rs) the mesh uses. At 48 cosine-spaced intervals it weights the camber-line slope by 1 − cos θ, where x/c = (1 − cos θ)/2. This estimates the zero-lift angle from [thin-airfoil theory](https://ocw.mit.edu/courses/16-100-aerodynamics-fall-2005/ff4a132896f0cf896b9f82929a55a40a_16100lectre16_cg.pdf). The mean square surface slope sets a wave drag penalty. Local slopes are limited to unit magnitude for that integral. Profile drag and the stall threshold are gameplay estimates based on those slopes and nose thickness.
