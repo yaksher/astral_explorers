@@ -1,11 +1,11 @@
-//! AEL v8. Each frame starts with a checked little-endian u32 payload
+//! AEL v9. Each frame starts with a checked little-endian u32 payload
 //! length. Hot path counters use unsigned LEB128. Other integers and KMR
 //! scalars stay little endian. Never allocate a claimed size.
 use super::*;
 use crate::recording::{self, Start};
 use std::io::{Read, Write};
 
-pub(super) const TAG: &[u8; 4] = b"AEL\x08";
+pub(super) const TAG: &[u8; 4] = b"AEL\x09";
 pub(super) const MAX_FRAME: usize = Craft::MAX_SAVE_BYTES + 96;
 const CHUNK: usize = 64 * 1024;
 

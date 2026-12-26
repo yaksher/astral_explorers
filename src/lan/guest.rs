@@ -14,6 +14,7 @@ pub struct Guest {
     lag: Option<(Instant, u64)>,
     rejected: u64,
     scratch: wire::ReceiveBuffer,
+    checkpoints: u64,
     download: Option<bulk::Download>,
     baseline: Vec<u8>,
     waiting: bool,
@@ -40,6 +41,7 @@ impl Guest {
             lag: None,
             rejected: 0,
             scratch: wire::receive_buffer(),
+            checkpoints: 0,
             download: None,
             baseline: Vec::new(),
             waiting: true,
@@ -103,9 +105,8 @@ impl Guest {
         {
             self.baseline = checkpoint::encode(game)?;
         }
-        let mut request = vec![REPAIR];
-        request.extend(bulk::manifest(&self.baseline));
-        self.link.queue(&request)?;
+        self.link
+            .queue(&bulk::request(self.checkpoints, &self.baseline))?;
         self.link.flush()?;
         self.waiting = true;
         self.verifying_repair = true;
@@ -169,8 +170,11 @@ impl Guest {
                     if let Some(previous) = self.download.take() {
                         download.supersede(previous)?;
                     }
-                    // Keep the requested baseline until restore. A reply
-                    // to our manifest can follow a server-initiated image.
+                    // TCP orders the markers even when the payloads lag.
+                    self.checkpoints += 1;
+                    if !download.is_patch() {
+                        self.baseline = Vec::new();
+                    }
                     self.replay.prediction.seal_inputs(download.tick);
                     self.download = Some(download);
                     self.waiting = false;
@@ -220,7 +224,7 @@ impl Guest {
         if self.waiting {
             return self.repair(false);
         }
-        let patch = download.payload < download.size;
+        let patch = download.is_patch();
         let cursor = download.cursor;
         let game = match download.finish(std::mem::take(&mut self.baseline)) {
             Ok(game) => game,

@@ -19,22 +19,35 @@ fn block_hash(block: &[u8]) -> [u8; 4] {
     (hash.finish() as u32).to_le_bytes()
 }
 
-pub(super) fn manifest(bytes: &[u8]) -> Vec<u8> {
+// Both ends count the ordered SNAPSHOT markers on this connection.
+// An earlier request is already covered by a more recent marker, even
+// if its payload has finished writing by the time the request arrives.
+pub(super) fn request(checkpoints: u64, bytes: &[u8]) -> Vec<u8> {
+    let mut frame = Vec::with_capacity(11 + (bytes.len().div_ceil(BLOCK) * 4).min(MAX_MANIFEST));
+    frame.push(REPAIR);
+    wire::put_number(&mut frame, checkpoints);
     if bytes.len() > checkpoint::MAX_BYTES {
-        return Vec::new();
+        return frame;
     }
-    let mut hashes = Vec::with_capacity(bytes.len().div_ceil(BLOCK) * 4);
     for block in bytes.chunks(BLOCK) {
-        hashes.extend(block_hash(block));
+        frame.extend(block_hash(block));
     }
-    hashes
+    frame
+}
+
+pub(super) fn requested_blocks(checkpoints: u64, mut data: &[u8]) -> io::Result<Option<&[u8]>> {
+    let seen = wire::number(&mut data)?;
+    if seen > checkpoints || !valid_manifest(data) {
+        return Err(invalid());
+    }
+    Ok((seen == checkpoints).then_some(data))
 }
 
 fn mask_size(size: usize) -> usize {
     size.div_ceil(BLOCK * 8)
 }
 
-pub(super) fn valid_manifest(hashes: &[u8]) -> bool {
+fn valid_manifest(hashes: &[u8]) -> bool {
     hashes.len() <= MAX_MANIFEST && hashes.len().is_multiple_of(4)
 }
 
@@ -157,8 +170,8 @@ impl Upload {
 pub(super) struct Download {
     pub tick: u64,
     pub cursor: u64,
-    pub size: usize,
-    pub payload: usize,
+    size: usize,
+    payload: usize,
     // Older payload bytes still in flight on the ordered bulk stream.
     discard: usize,
     bytes: Vec<u8>,
@@ -166,6 +179,10 @@ pub(super) struct Download {
 }
 
 impl Download {
+    pub fn is_patch(&self) -> bool {
+        self.payload < self.size
+    }
+
     pub fn start(mut marker: &[u8], now: Instant) -> io::Result<Self> {
         let tick = u64::from_le_bytes(take(&mut marker)?);
         let cursor = u64::from_le_bytes(take(&mut marker)?);
@@ -241,7 +258,7 @@ impl Download {
         if self.bytes.len() != self.payload {
             return Err(invalid());
         }
-        let bytes = if self.payload < self.size {
+        let bytes = if self.is_patch() {
             unpack(base, self.size, &self.bytes)?
         } else {
             self.bytes
@@ -257,6 +274,35 @@ impl Download {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn manifest(bytes: &[u8]) -> Vec<u8> {
+        let request = request(1, bytes);
+        requested_blocks(1, &request[1..])
+            .unwrap()
+            .unwrap()
+            .to_vec()
+    }
+
+    #[test]
+    fn t10_repairs_name_the_last_observed_marker_on_this_connection() {
+        for count in [0, 1, 127, 128, 65536, u64::MAX - 1] {
+            let frame = request(count, &[]);
+            assert_eq!(frame[0], REPAIR);
+            assert_eq!(requested_blocks(count, &frame[1..]).unwrap(), Some(&[][..]));
+            assert!(requested_blocks(count + 1, &frame[1..]).unwrap().is_none());
+            if count > 0 {
+                assert!(requested_blocks(count - 1, &frame[1..]).is_err());
+            }
+        }
+        let request = request(300, &[9; BLOCK + 7]);
+        assert!(requested_blocks(300, &request[1..2]).is_err());
+        assert!(requested_blocks(300, &request[1..request.len() - 1]).is_err());
+        assert_eq!(
+            requested_blocks(300, &request[1..]).unwrap().unwrap().len(),
+            8
+        );
+        assert!(requested_blocks(301, &request[1..]).unwrap().is_none());
+    }
 
     fn marker(tick: u64, size: usize, payload: usize) -> Vec<u8> {
         let mut bytes = tick.to_le_bytes().to_vec();
