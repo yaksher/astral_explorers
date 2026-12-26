@@ -226,6 +226,7 @@ fn trial(players: usize, ms: u64) {
         .collect::<Vec<_>>()
         .join(" ");
     let stats = &mut lab.stats;
+    assert!(stats.max_lead <= MAX_LEAD as f64 / 60. + 1e-7);
     eprintln!(
         "T10,{players},{ms},{capture:.5},{surprise:.6},{vote_ticks},{:.6},{:.6},{:.6},{:.6},{:.6},{},{},{},{},{},{},{traffic}",
         stats.max_error,

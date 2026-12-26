@@ -51,6 +51,20 @@ pub(super) fn speculative(order: &Order) -> bool {
     )
 }
 
+fn clock_input(order: &Order) -> bool {
+    matches!(
+        &order.input,
+        Input::Flight(
+            Command::WarpStep { .. }
+                | Command::Select(..)
+                | Command::CancelWarp
+                | Command::Pause
+                | Command::ResumeNode
+                | Command::Map(MapAction::Warp(_) | MapAction::Cancel)
+        )
+    )
+}
+
 #[derive(Default)]
 pub(super) struct Prediction {
     // Older, evicted images have only a digest. Retained images are hashed
@@ -129,7 +143,7 @@ impl Prediction {
     }
 
     pub fn hint(&mut self, input: Scheduled) {
-        if !speculative(&input.order) || input.pilot >= PILOTS {
+        if input.pilot >= PILOTS || !(speculative(&input.order) || clock_input(&input.order)) {
             return;
         }
         if let Some((tick, _)) = self.anchor
@@ -210,8 +224,27 @@ impl Prediction {
         // One relayed input can invalidate two full legs of the trip.
         // Allow that correction to finish if it fits the time budget.
         for step in 0..MAX_LEAD {
-            let tick = self.view(base).tick();
+            let tip = self.view(base);
+            let tick = tip.tick();
             if tick >= target {
+                break;
+            }
+            // A pending rate decision can change the meaning of every
+            // subsequent tick. Wait at its boundary for the host's clock.
+            let first = self.inputs.partition_point(|s| s.tick < tick);
+            let last = first + self.inputs[first..].partition_point(|s| s.tick == tick);
+            if self.inputs[first..last]
+                .iter()
+                .any(|s| clock_input(&s.order))
+            {
+                break;
+            }
+            // Bound the physical horizon too. A single unconfirmed warp
+            // step can otherwise put the display minutes past a brake.
+            if matches!(tip.run.warp(), Warp::Manual(Some(_)) | Warp::ToNode(_))
+                && tip.world().time + tip.run.warp_rate() / 60.
+                    > base.world().time + MAX_LEAD as f64 / 60.
+            {
                 break;
             }
             // At one step per poll a correction would leave the cockpit
@@ -237,8 +270,7 @@ impl Prediction {
             } else {
                 self.view(base).clone()
             };
-            let first = self.inputs.partition_point(|s| s.tick < tick);
-            for input in self.inputs[first..].iter().take_while(|s| s.tick == tick) {
+            for input in &self.inputs[first..last] {
                 game.submit(input.pilot, input.order.clone());
             }
             advance_timed(&mut game);
@@ -304,6 +336,46 @@ mod tests {
         }
         branch.hint(burn);
         assert!(branch.inputs.is_empty());
+    }
+
+    #[test]
+    fn t10_warp_votes_wait_for_authority_and_acceleration_bounds_world_time() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut game = Session::new(&craft, Site::Orbit).unwrap();
+        game.join(&craft, Site::Orbit).unwrap();
+        let mut branch = Prediction::default();
+        branch.confirm(0, checkpoint::digest(&game));
+        let vote = hint(&game, 4, 1, Command::Select(WarpMode::Time, 3));
+        branch.hint(vote.clone());
+        reach(&mut branch, &game, 4);
+        branch.advance(&game, 60, Instant::now());
+        assert_eq!(branch.view(&game).tick(), 4);
+        assert!(branch.view(&game).vote.is_none());
+        branch.reject(1, vote.order.seen.lease, 1);
+        reach(&mut branch, &game, 8);
+
+        for pilot in 0..2 {
+            let order = Order {
+                seen: game.brief(pilot).unwrap().seen,
+                sequence: 2,
+                input: Input::Flight(Command::Select(WarpMode::Time, 3)),
+            };
+            assert!(game.submit(pilot, order));
+        }
+        assert_eq!(game.run.warp_rate(), 50.);
+        branch.rebase();
+        branch.confirm(0, checkpoint::digest(&game));
+        for _ in 0..3 {
+            branch.advance(&game, MAX_LEAD, Instant::now());
+        }
+        assert_eq!(branch.view(&game).tick(), 1);
+        assert!(branch.displayed(&game).world().time <= MAX_LEAD as f64 / 60.);
+        game.advance();
+        let promoted = branch.confirm(1, checkpoint::digest(&game)).unwrap();
+        assert_eq!(
+            checkpoint::encode(&promoted).unwrap(),
+            checkpoint::encode(&game).unwrap()
+        );
     }
 
     #[test]

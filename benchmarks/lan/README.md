@@ -143,3 +143,23 @@ simulation-time changes between guest views. Work columns use the same
 units as the socket matrix and cover the full flight and drain. Each final
 space-separated triple is TCP up / TCP down / incoming UDP bytes for a guest
 in station order, including both connections for the returning visitor.
+
+### Clock limits during warp
+
+In a [release run](rendezvous.csv) on the same M3 Max, all 12 flights
+captured within one control tick of 1,080 s and stopped at 1,060 s before
+the approach. The private coast missed the burn by 0.549 m. At four pilots
+and 500 ms the vote took 100 polls (1.67 s). The visitor used 26,213 bytes
+up and 483,308 down including rejoin. The other guests each received
+302,037 TCP bytes and 177 UDP bytes. Guest polls took 174 µs at p95 and
+512 µs at p99. The guest group ran 9,684 simulation advances in 8,330 polls.
+At equal epochs the largest positional error was 0.094 m.
+
+At that load, the first prediction's epoch error fell from 45.42 s to
+0.50 s when predictions stopped at clock commands. With the physical
+horizon limit the largest displayed lead fell from 43.85 s to 1.20 s.
+The largest forward step was 5.83 simulated seconds when several 50×
+ticks arrived together. One transition moved back 0.05 s. These are
+observations from individual loopback runs. The separate [stick and
+throttle matrix](socket.csv) saw no backward control ticks in 10,080
+guest polls, with up to 2.19 m position error at equal epochs.

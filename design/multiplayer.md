@@ -45,6 +45,8 @@ The [AEL v7 stream](../src/lan/wire.rs) uses little-endian fields and length-pre
 
 Prediction spans at most 80 ticks. It keeps recent fleet images within a 32 MiB target based on the confirmed checkpoint size. Actual heap use varies. The adapter reuses storage from expired and invalidated images. It hashes a stored image when the host confirms its tick or when a large fleet forces early eviction. The older checksums validate the prefix even when only the latest images fit. An evicted image cannot be promoted.
 
+Warp also limits prediction to 80/60 simulated seconds ahead of the last verified state. A 50× step covers 5/6 s, so only one such step fits. If even one step exceeds the horizon, the cockpit waits for a verified clock. A pending clock command stops replay at its target tick until the host accepts or rejects it. This may briefly hold the view during a vote. The relay and timestamped input stream keep running.
+
 Committed catch-up admits 30 steps per poll. Prediction can cover the whole 80-tick window if it fits the soft 2 ms budget, so one late relay can be corrected in the same poll. Prediction can always start one step and start a second if less than 6 ms has elapsed. A single expensive step can exceed the budget. When two or more images fit and the roster, leases and vote round are unchanged, the cockpit keeps its last displayed forecast during a partial correction. That image counts against the history budget. It cannot be promoted or used as the starting point for replay. A replacement checkpoint clears it.
 
 ### Checkpoints and recovery
