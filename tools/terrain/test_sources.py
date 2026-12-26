@@ -5,8 +5,10 @@ import unittest
 
 import catalog
 import inner
+import lunar
 import outer
 import shapes
+import surveys
 
 
 class TerrainSources(unittest.TestCase):
@@ -18,10 +20,13 @@ class TerrainSources(unittest.TestCase):
         wanted.update(f"{outer.STEREO}{region}/{region}.tif" for region in outer.EUROPA)
         wanted.update(outer.FIGSHARE + number for group in outer.ORTHOGRAPHIC.values()
                       for number in group)
-        self.assertEqual(len(wanted), 24)
+        wanted.update(lunar.sldem_url(zone) for zone, *_ in lunar.STRIPS)
+        wanted.add(next(surveys.landing_strips())[-1])
+        self.assertEqual(len(wanted), 27)
         with (catalog.ROOT / "content/terrain/catalog.csv").open(encoding="utf-8", newline="") as stream:
             downloads = {row["download"] for row in csv.DictReader(stream)}
         self.assertEqual(wanted - downloads, set())
+        self.assertTrue({row[-1] for row in surveys.landing_strips()} <= downloads)
 
 
 if __name__ == "__main__":
