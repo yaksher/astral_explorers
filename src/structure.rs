@@ -732,6 +732,10 @@ impl Stack {
         let (tree, extra) = self.links();
         self.closure = closure::Closure::new(tree, extra);
         self.springs = transient::springs(&self.members, &self.joints);
+        self.refit_walls();
+    }
+
+    fn refit_walls(&mut self) {
         let mut walls = std::mem::take(&mut self.walls);
         walls.rebuild(self);
         self.walls = walls;
@@ -1685,6 +1689,20 @@ impl Structure {
             return None;
         }
         let fore = cuts.masks[0].contains(slot) == (toward > 0.);
+        if shell.part.tank() && !stack.walls.rows.is_empty() {
+            let halves = [fore, !fore].map(|upper| {
+                let section = if upper {
+                    ShellSection::Fore
+                } else {
+                    ShellSection::Aft
+                };
+                let mut panel = super::weld::Panel::torn_tank(shell, PartCrush { section, ..fold });
+                panel.reframe(rig);
+                panel
+            });
+            let delta = stack.tear_bearing_delta(&self.pose, &cuts.masks[0], slot, halves);
+            cuts.energy = (cuts.energy + delta).max(0.);
+        }
         cuts.masks[0].insert(slot);
         cuts.shared.insert(slot);
         cuts.lost.remove(member.id);

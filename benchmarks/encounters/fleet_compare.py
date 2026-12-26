@@ -18,6 +18,7 @@ SIDES = ("before", "after")
 COMMAND = ("--ignored", "--nocapture", "--exact", "flight::fleet::workload::fleet_workload")
 RECOVERY_COMMAND = (*COMMAND[:-1], "flight::fleet::workload::fleet_recovery_workload")
 WARP_COMMAND = (*COMMAND[:-1], "flight::intercept::fixture::warp_ship_workload")
+ASSEMBLY_WARP_COMMAND = (*COMMAND[:-1], "flight::intercept::fixture::warp_assembly_workload")
 WRITER_COMMAND = (*COMMAND[:-1], "flight::fleet::workload::fleet_writer_recovery")
 
 
@@ -31,7 +32,9 @@ def series(path, mode):
 
 
 def capture(path, executables, pairs, seed, reference=None, recovery=False, after_reference=None,
-            publication=False, warp=False, writer=False):
+            publication=False, warp=False, writer=False, assembly_warp=False):
+    if assembly_warp and (recovery or publication or warp or writer):
+        raise ValueError("--assembly-warp excludes --recovery, --publication, --warp and --writer")
     if warp and (recovery or publication):
         raise ValueError("--warp excludes --recovery and --publication")
     if writer and (recovery or publication or warp):
@@ -41,12 +44,12 @@ def capture(path, executables, pairs, seed, reference=None, recovery=False, afte
         raise ValueError("pairs must be positive and even")
     firsts = list(SIDES) * (pairs // 2)
     random.Random(seed).shuffle(firsts)
-    expected = fleet.read(reference, recovery, warp) if reference else None
+    expected = fleet.read(reference, recovery, warp, assembly_warp) if reference else None
     after = None
     if after_reference:
         if expected is None:
             raise ValueError("--after-reference requires --reference")
-        after = fleet.read(after_reference, recovery, warp)
+        after = fleet.read(after_reference, recovery, warp, assembly_warp)
         # An intentional change of integrator can change both the state
         # digest and the search work. Keep every trial tied to a full
         # reference and require the same roster and contact history.
@@ -55,7 +58,9 @@ def capture(path, executables, pairs, seed, reference=None, recovery=False, afte
         if change:
             raise ValueError(f"reference mismatch: {change}")
     command = RECOVERY_COMMAND if recovery else COMMAND
-    if warp:
+    if assembly_warp:
+        command = ASSEMBLY_WARP_COMMAND
+    elif warp:
         command = WARP_COMMAND
     elif writer:
         command = WRITER_COMMAND
@@ -70,7 +75,7 @@ def capture(path, executables, pairs, seed, reference=None, recovery=False, afte
             print(f"fleet pair {pair}/{pairs}, {first} first", file=sys.stderr, flush=True)
             for side in order(first):
                 result = subprocess.run(commands[side], stdout=subprocess.PIPE, text=True, check=True)
-                rows = fleet.load(io.StringIO(result.stdout), recovery, warp)
+                rows = fleet.load(io.StringIO(result.stdout), recovery, warp, assembly_warp)
                 if expected is None:
                     expected = rows
                 baseline = after if side == "after" and after is not None else expected
@@ -83,7 +88,8 @@ def capture(path, executables, pairs, seed, reference=None, recovery=False, afte
             stream.flush()
 
 
-def load(stream, recovery=False, warp=False):
+def load(stream, recovery=False, warp=False, assembly_warp=False):
+    groups = fleet.groups(recovery, warp, assembly_warp)
     reader = csv.DictReader(stream, strict=True)
     if tuple(reader.fieldnames or ()) != HEADER:
         raise ValueError("unexpected paired CSV header")
@@ -97,7 +103,7 @@ def load(stream, recovery=False, warp=False):
             raise ValueError(f"pair {pair}: invalid first side")
         firsts.append(first)
         for side in order(first):
-            for scene, distant in fleet.groups(recovery, warp):
+            for scene, distant in groups:
                 times = {clock: [] for clock in fleet.TIMINGS}
                 first_frame = fleet.first_frame(recovery)
                 for frame in range(first_frame, first_frame + 120):
@@ -131,11 +137,11 @@ def interval(changes):
     return fleet.percentile(boot, .025), fleet.percentile(boot, .975)
 
 
-def report(runs, pairs, stream, recovery=False, warp=False):
+def report(runs, pairs, stream, recovery=False, warp=False, assembly_warp=False):
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(("scene", "distant", "clock", "pairs", "stat", "before_us", "after_us",
                      "paired_change_pct", "ci_low_pct", "ci_high_pct"))
-    for scene, distant in fleet.groups(recovery, warp):
+    for scene, distant in fleet.groups(recovery, warp, assembly_warp):
         for clock in fleet.TIMINGS:
             values = {side: [runs[pair, side, scene, distant][clock]
                              for pair in range(1, pairs + 1)] for side in SIDES}
@@ -156,12 +162,12 @@ def report(runs, pairs, stream, recovery=False, warp=False):
                                  change, low, high))
 
 
-def report_budget(runs, pairs, stream, recovery=False, warp=False):
+def report_budget(runs, pairs, stream, recovery=False, warp=False, assembly_warp=False):
     limits_us = (5_000, 7_000, 1e6 / 60, 1e6 / 30)
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(("side", "scene", "distant", "clock", "warm_frames", "p95_us", "p99_us",
                      "over_5ms", "over_7ms", "over_1_60s", "over_1_30s"))
-    for scene, distant in fleet.groups(recovery, warp):
+    for scene, distant in fleet.groups(recovery, warp, assembly_warp):
         for side in SIDES:
             for clock in fleet.TIMINGS:
                 values = [value for pair in range(1, pairs + 1)
@@ -186,6 +192,7 @@ def main():
     mode.add_argument("--recovery", action="store_true", help="compare the Approach recovery workload")
     mode.add_argument("--warp", action="store_true", help="compare the live-ship WARP workload")
     mode.add_argument("--writer", action="store_true", help="compare recovery with the real-time writer")
+    mode.add_argument("--assembly-warp", action="store_true", help="compare the stack WARP workload")
     parser.add_argument("--publication", action="store_true",
                         help="include publishing the fleet once per frame in both captures")
     args = parser.parse_args()
@@ -193,6 +200,8 @@ def main():
         parser.error("references require --compare")
     if args.warp and args.publication:
         parser.error("--warp excludes --publication")
+    if args.assembly_warp and args.publication:
+        parser.error("--assembly-warp excludes --publication")
     if args.writer and args.publication:
         parser.error("--writer excludes --publication")
     if args.publication and not args.compare:
@@ -201,11 +210,12 @@ def main():
     try:
         if args.compare:
             capture(args.series, args.compare, args.pairs, args.seed, args.reference, args.recovery,
-                    args.after_reference, args.publication, args.warp, writer=args.writer)
+                    args.after_reference, args.publication, args.warp, writer=args.writer,
+                    assembly_warp=args.assembly_warp)
         with series(args.series, "rt") as stream:
-            runs, pairs = load(stream, recovery, args.warp)
+            runs, pairs = load(stream, recovery, args.warp, args.assembly_warp)
         summarize = report_budget if args.budget else report
-        summarize(runs, pairs, sys.stdout, recovery, args.warp)
+        summarize(runs, pairs, sys.stdout, recovery, args.warp, args.assembly_warp)
     except (OSError, EOFError, ValueError, csv.Error, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)
         return 1

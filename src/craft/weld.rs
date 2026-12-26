@@ -35,7 +35,7 @@ fn vec([x, y, z]: [f32; 3]) -> Vec3 {
     Vec3::new(x.into(), y.into(), z.into())
 }
 
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Panel {
     center: Vec3,
     axis: Vec3,
@@ -75,6 +75,24 @@ impl Panel {
 
     pub(super) fn tank(v: Instance) -> Option<Self> {
         v.part.tank().then(|| Self::new(v, 0, None))
+    }
+
+    /// Recreate the surviving segment from the original instance. A
+    /// later topology change must never halve an already clipped panel.
+    pub(super) fn torn_tank(v: Instance, fold: crate::flight::PartCrush) -> Self {
+        debug_assert!(v.part.tank() && fold.section != crate::flight::ShellSection::Whole);
+        let mut panel = Self::new(v, 0, None);
+        let spec = v.hardware();
+        let right = vec(v.direction([1., 0., 0.])).normalized();
+        let [top, bottom] = fold.tank_radii(spec);
+        let length = f64::from(spec.height) - f64::from(fold.axial) - fold.removed_length(spec);
+        panel.center = panel.center
+            + fold.side_offset(right, panel.axis)
+            + panel.axis * fold.axial_offset(spec);
+        panel.half = 0.5 * length;
+        panel.radius = 0.5 * (top + bottom);
+        panel.slope = (top - bottom) / length;
+        panel
     }
 
     fn new(v: Instance, barrier: usize, direct_parent: Option<usize>) -> Self {

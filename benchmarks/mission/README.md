@@ -643,6 +643,10 @@ Models 365 and 366 use the [surviving tank volume](../../tracker/21.md#fittings-
 
 Models 367 and 368 follow [approaches that reverse under drag](../../tracker/11.md#close-passes-under-drag-11-s2). A clear start and a clear endpoint can bracket a short impact. The six reference flights keep the same commands and event ticks.
 
+### Bearing after a tank tears
+
+Models 369 and 370 [shorten the load-bearing wall](../../tracker/21.md#bearing-after-a-tank-tears) on each side of a transverse cut. The saved panel already carries its centre, slope, radius and half-length. All six KMR v12 recordings retain the model 367 command bytes. The six lunar events and the contact log are unchanged.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
