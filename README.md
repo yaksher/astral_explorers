@@ -216,6 +216,10 @@ Try **100%** on Reach, **100%** on Elbow and **12%** on Slew. The ram slides out
 
 For your own designs, install a joint from **Utility** immediately below the stack you want it to move. The narrower end of the hinge assembly needs clearance on the side of its pin. Use the [capture scenario](tracker/51.md#inspection-arm-captures) to see the inspection arm in motion at any flight time.
 
+Right-click a hinge, ram or turntable in the bay or hangar to see **Motor travel**. Use **−** and **+** to check each stage. The bar shows how far the joint can move from zero with the gear stowed and the other joints still. A missing payload or a brace across the joint can stop it at zero. **Tested** shows how far an uncertain check got.
+
+In the [elbow example](examples/elbow-fit.craft), the Columbia CM reaches the Eagle cabin at 23.5% travel. The gold marker shows the first contact. The dashed line traces the cabin's collision shape at that height. You can still launch. To see the warning, run `cargo run --frozen -- --capture target/elbow.png bay --craft examples/elbow-fit.craft --configure 1`.
+
 ## Try a design in orbit
 
 Choose **Load → Examples → Mercury RCS** in the bay to load the editable [Mercury RCS trainer](examples/rendezvous.craft). **Z** restores your previous design. Choose **Debug → Earth orbit** on an assembled craft to start prograde in a circular orbit 180 km above Earth. The first staging row fires, including solid boosters and separators. Liquid throttle starts closed, SAS damps rotation and fitted reaction jets are armed.

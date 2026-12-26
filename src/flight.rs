@@ -63,7 +63,7 @@ mod intercept;
 pub mod mechanism;
 #[path = "robotics.rs"]
 mod robotics;
-pub use robotics::{DriveStatus, JointReading};
+pub use robotics::{DriveStatus, JointReading, JointTravel};
 #[path = "road.rs"]
 pub mod road;
 #[path = "rover.rs"]
