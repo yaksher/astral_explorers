@@ -30,6 +30,8 @@
 #include <windows.h>
 #include <iphlpapi.h>
 #include <psapi.h>
+#include <fcntl.h>
+#include <io.h>
 #else
 #include <ifaddrs.h>
 #include <net/if.h>
@@ -1069,6 +1071,21 @@ static bool png_save(const char *path,const uint8_t *pixels,uint32_t w,uint32_t 
     if(ok){SDL_IOStream *file=SDL_IOFromFile(path,"wb");if(!file)ok=false;else{ok=SDL_WriteIO(file,bytes,size)==size;ok=SDL_CloseIO(file)&&ok;}}
     free(bytes);return ok;
 }
+static bool write_bgra(const void *pixels,size_t bytes){
+#ifdef _WIN32
+    // The CRT otherwise inserts a carriage return before each 0x0a.
+    const int fd=_fileno(stdout);
+    if(fd<0||fflush(stdout)!=0)return false;
+    const int previous=_setmode(fd,_O_BINARY);
+    if(previous==-1)return false;
+#endif
+    bool ok=fwrite(pixels,1,bytes,stdout)==bytes;
+    if(fflush(stdout)!=0)ok=false;
+#ifdef _WIN32
+    if(_setmode(fd,previous)==-1)ok=false;
+#endif
+    return ok;
+}
 static bool capture(Renderer *r,void *ctx,Callback cb,const char *path,Surface *s,uint32_t mode){
     const char *replay_repeat=getenv("ASTRAL_EXPLORERS_VERIFY_REPLAY");
     const char *capture_repeat=getenv("ASTRAL_EXPLORERS_VERIFY_CAPTURE");
@@ -1119,7 +1136,12 @@ static bool capture(Renderer *r,void *ctx,Callback cb,const char *path,Surface *
     if(ok){
         if(n>1)fprintf(stderr,"%ld identical Vulkan %s frames\n",n,mode==ReplayOutput?"replay":"capture");
         const char *report=getenv("ASTRAL_EXPLORERS_FIRST_FRAME");
-        if(report){fprintf(stderr,"ASTRAL_EXPLORERS_FIRST_FRAME %llu\n",(unsigned long long)kl_resident_bytes());if(!strcmp(report,"bgra"))ok=fwrite(first,1,bytes,stdout)==bytes&&!fflush(stdout);}
+        if(report){
+            fprintf(stderr,"ASTRAL_EXPLORERS_FIRST_FRAME %llu\n",(unsigned long long)kl_resident_bytes());
+            if(!strcmp(report,"bgra")&&!write_bgra(first,bytes)){
+                fprintf(stderr,"Could not write raw BGRA to stdout\n");ok=false;
+            }
+        }
         if(ok)ok=png_save(path,first,s->width,s->height);
     }
     if(ok&&times)for(long i=0;i<n;i++)

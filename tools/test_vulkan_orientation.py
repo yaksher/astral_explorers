@@ -21,6 +21,12 @@ def flipped(raw, horizontal=False, vertical=False):
 
 
 class Orientation(unittest.TestCase):
+    def test_crlf_expansion_changes_the_readback(self):
+        expanded = reference().replace(b"\n", b"\r\n")
+        for samples in ("1", "4"):
+            with self.assertRaisesRegex(AssertionError, "incorrect BGRA size"):
+                check_depth_hud(expanded, samples)
+
     def test_flips_and_mirrored_duplicates(self):
         for samples in ("1", "4"):
             check_depth_hud(reference(), samples)

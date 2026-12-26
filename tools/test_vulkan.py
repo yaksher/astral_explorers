@@ -38,14 +38,14 @@ def fixture(path):
                  [(28,29),(36,29),(36,36),(28,29),(36,36),(28,36)])
     # Asymmetric diagnostic quad, away from the central HUD and both
     # triangles. Test its center and the two singly mirrored centers.
-    hud+=b"".join(struct.pack("<ffI",x,y,0xd82ab4ff) for x,y in
+    hud+=b"".join(struct.pack("<ffI",x,y,0xd80ab4ff) for x,y in
                   [(6,46),(13,46),(13,53),(6,46),(13,53),(6,53)])
     def batch(n,data=b""):return struct.pack("<I",n)+data
     record=header+batch(12,hud)+batch(0)+batch(6,near+far)+batch(6,struct.pack("<6I",0,1,2,3,4,5))
     record+=batch(0)*11
     path.write_bytes(record+struct.pack("<I",zlib.crc32(record)))
 
-MARK = (180, 42, 216, 255)  # BGRA, RGBA fixture 0xd82ab4ff
+MARK = (180, 10, 216, 255)  # BGRA includes 0x0a to catch Windows text output.
 MARK_X, MARK_Y = 9, 49
 SIZE = 64
 
