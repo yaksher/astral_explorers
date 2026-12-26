@@ -176,7 +176,7 @@ fn after_tick(
     stop: bool,
 ) -> (Instant, u64) {
     let next = tick + 1;
-    // A contact ends queued catch-up. If the next tick isn't due yet
+    // A stop ends queued catch-up. If the next tick isn't due yet
     // there is no debt to drop. Resetting here would add the cost of
     // every consecutive impact to the wall time of the mission.
     if start_lag > Duration::from_millis(100) || stop && published >= deadline(epoch, next) {
