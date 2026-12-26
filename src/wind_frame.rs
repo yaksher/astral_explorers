@@ -162,4 +162,52 @@ mod tests {
         assert_eq!(thin.force, thick.force);
         assert!(thin.mass < thick.mass && a > b && x > y, "{results:?}");
     }
+
+    #[test]
+    fn t07_spear_wing_station_gauge_moves_the_limit_from_wall_to_fitting() {
+        let [light, stock, heavy] = [50, 175, 200].map(|gauge| {
+            let mut craft = Craft::decode(include_str!("../examples/sonic-jet.craft")).unwrap();
+            let mut config = craft.config(3).unwrap();
+            config.tank.as_mut().unwrap().frame_pct = gauge;
+            craft.set_config(3, config).unwrap();
+            let report = craft.check();
+            let mut tunnel = Tunnel::new(&report).unwrap();
+            let mut frame = FrameTest::new(&craft, &report).unwrap();
+            [1.05, 2.].map(|mach| {
+                let wind = Wind {
+                    altitude: 10_000.,
+                    incidence: 3_f64.to_radians(),
+                    roll: std::f64::consts::FRAC_PI_2,
+                    mach,
+                    ..Wind::default()
+                };
+                let air = tunnel.sample(0, wind).unwrap();
+                let flex = frame.sample(&tunnel).unwrap().flex;
+                let peak = frame.worst().unwrap();
+                eprintln!(
+                    "Frame {gauge}% M{mach} {:.1} kg, {:.2} mm, {:.1}% yield at {:?}",
+                    air.mass,
+                    1000. * flex,
+                    100. * peak.utilization(),
+                    peak.slots
+                );
+                (air, flex, peak)
+            })
+        });
+        // Changing only the central shell leaves the external shape intact.
+        for i in 0..2 {
+            let [(a, x, wall), (b, y, fitting), (c, z, reinforced)] =
+                [light[i], stock[i], heavy[i]];
+            assert_eq!(a.force, b.force);
+            assert_eq!(b.force, c.force);
+            assert!(a.mass < b.mass && b.mass < c.mass);
+            assert!(x > y && y > z);
+            assert!(wall.wall_ratio > wall.fitting_ratio);
+            assert!(fitting.fitting_ratio > fitting.wall_ratio);
+            assert!(fitting.utilization() < 1.);
+            assert_eq!(fitting.slots, reinforced.slots);
+            assert!((fitting.utilization() - reinforced.utilization()).abs() < 0.01);
+        }
+        assert!(light[0].2.utilization() < 1. && light[1].2.utilization() > 1.);
+    }
 }
