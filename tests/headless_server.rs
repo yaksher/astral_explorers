@@ -1,5 +1,3 @@
-#![cfg(feature = "server")]
-
 use astral_explorers::{
     craft::Craft,
     flight::Site,

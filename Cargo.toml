@@ -44,6 +44,11 @@ name = "astral-server"
 path = "src/server.rs"
 required-features = ["server"]
 
+[[test]]
+name = "headless_server"
+path = "tests/headless_server.rs"
+required-features = ["server"]
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
