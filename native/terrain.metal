@@ -483,6 +483,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     }
     float4 paint=float4(0.f),nearby=float4(0.f);
     bool voyagerGray=slot==mirandaSlot || slot==titaniaSlot;
+    bool partialGray=voyagerGray || body==WorldDeimos;
     bool outerColor=body==WorldPluto || slot==charonSlot;
     if(mapped || relief || survey){
         float2 uv=terrainUV(up);
@@ -494,10 +495,10 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             // Carry the nearby hue a little beyond a camera footprint.
             // Normalize the 32-wide global level by its valid area. Below
             // a tenth coverage, taper out rather than magnify byte error.
-            if((outerColor && paint.a<1.f) || (voyagerGray && paint.g<1.f)){
+            if((outerColor && paint.a<1.f) || (partialGray && paint.g<1.f)){
                 float coarse=log2(float(albedo.get_width())/32.f);
                 float4 field=albedo.sample(globe,uv,level(max(lod,coarse)));
-                float area=voyagerGray?field.g:field.a;
+                float area=partialGray?field.g:field.a;
                 nearby=float4(field.rgb/max(.1f,area),smoothstep(.02f,.48f,area));
             }
         }
@@ -566,7 +567,11 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
                 soil=mix(soil,float3(.94f,.81f,.70f)*(.07f+.9f*tone),.84f);
             }else if(body==WorldDeimos){
                 support=paint.g;
-                soil=soil*(1.f-.82f*support)+.82f*float3(.95f,.88f,.82f)*(.06f*support+.62f*tone);
+                // Dark facets and missing facets have different masks.
+                // Extend only the broad tone through gaps in the SPC fit.
+                float fill=mix(.49f+.16f*(value-.5f),nearby.r,.9f*nearby.a);
+                float albedoTone=tone+(1.f-support)*fill;
+                soil=mix(soil,float3(.95f,.88f,.82f)*(.06f+.62f*albedoTone),.82f);
             }else if(body==WorldVenus){
                 // Use radar power only to modulate the mineral palette.
                 support=paint.g;
@@ -648,7 +653,10 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         if(support<1.f || cells<1.f){
             float3 grain=orbitalDetail(soil,up,footprint,body,value,ground);
             float strength=.32f*(1.f-smoothstep(.25f,1.f,cells));
-            soil=support>0.f?mix(soil,grain,mix(1.f,strength,support)):grain;
+            // Avoid a sudden jump to full grain at an image boundary.
+            // The same low-frequency estimate also controls this fade.
+            float missing=mapped && (outerColor || partialGray)?mix(.46f,.23f,nearby.a):1.f;
+            soil=mix(soil,grain,mix(missing,strength,support));
         }
     }
     // Only the shared flight world has a launch site. On the test track

@@ -8,7 +8,7 @@ The [native hosts](../../native/terrain_maps.h) validate the embedded images at 
 
 The [terrain shader](../../native/terrain.metal) computes the angular width of a pixel before the longitude wrap and blends adjacent levels. Longitude repeats and latitude clamps. The observed field replaces orbital grain where coverage is complete and a pixel spans a texel. The local rock, edit and launch-site treatments remain. On Earth the land map fades in between 250 and 1,800 metres per pixel, outside the launch island. On Mars the bright part of the polar belts supplies an estimated ice mask. These display choices have no effect on contact.
 
-All 21 solid worlds have a separate surface material. The shader uses warm rock tints for the Mars moons, a weak radar contrast on Venus and near-infrared brightness on dry Titan terrain. For Miranda, Titania, Triton, Pluto and Charon, the camera coverage ends partway across the globe. In gaps the renderer samples the 32 × 16 level, or a coarser one if needed. Dividing this low-frequency color by its valid fraction lets nearby hues fade across the boundary. With little nearby coverage the local procedural palette takes over. This estimate is for display only. It leaves the mask, terrain heights and original color values intact. See the [paired renderer checks](../../tracker/51.md#surface-materials-on-all-solid-worlds).
+All 21 solid worlds have a separate surface material. The shader uses warm rock tints for the Mars moons, a weak radar contrast on Venus and near-infrared brightness on dry Titan terrain. For Deimos, Miranda, Titania, Triton, Pluto and Charon, the camera coverage ends partway across the globe. In gaps the renderer samples the 32 × 16 level, or a coarser one if needed. Dividing this low-frequency color by its valid fraction lets nearby hues fade across the boundary. With little nearby coverage the local procedural palette takes over. The orbital grain fades from 46% strength in large gaps to 23% where that coarse level has substantial coverage. This estimate is for display only. It leaves the mask, terrain heights and original color values intact. See the [paired renderer checks](../../tracker/51.md#surface-materials-on-all-solid-worlds).
 
 ### Relief between mesh vertices
 
@@ -32,6 +32,8 @@ python3 -B benchmarks/frame/terrain_images.py target/metal/release/astral-explor
 `--panel` switches to 3456 × 2234. It checks a 340-pixel-radius sample on a globe and a 904 × 590 area starting at (2176, 1060) to the right of the cabin in flight. This catches differences in fine grain that can disappear at lower resolution.
 
 The closer views with a `-lit` suffix use radii of 245 and 600 pixels respectively at the two resolutions. Io, Europa, Miranda, Titania, Triton, Pluto and Charon also require at most 0.5% of sampled pixels to clip at 255 in any channel. The Titania check samples the unseen north separately to catch a return of Europa's strong blue fissures.
+
+The [survey boundary check](../../tracker/51.md#grain-across-partial-camera-coverage) compares two patches in each Deimos, Pluto and Charon close-up. It measures the standard deviation of the difference between pixel brightness and the four-neighbor mean, at a separation of three pixels on a 900-pixel-high frame. The fill must retain 45% to 180% of the fine contrast in the adjacent measured patch.
 
 ## Rebuild
 
