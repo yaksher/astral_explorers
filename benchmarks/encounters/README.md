@@ -1780,6 +1780,27 @@ interval from 10,000 resamples of whole pairs (seed 733). The session
 can step 1/60 s at once. Use the separate two-step publication test for
 the 120 Hz physics budget.
 
+#### Paced worker after staging
+
+For sustained contact, copy the current [worker probe](fleet_live.rs)
+to both disposable checkouts before building with the same patch.
+Use the same two release executables as above.
+
+```sh
+python3 -B benchmarks/encounters/worker_pairs.py worker-staging.csv.gz \
+  --staging --compare "$BEFORE" "$AFTER" --pairs 40 --seed 235010
+python3 -B benchmarks/encounters/worker_pairs.py worker-staging.csv.gz --staging
+python3 -B benchmarks/encounters/worker_pairs.py worker-staging.csv.gz --staging --paired
+```
+
+Each process runs only Launch for six seconds. Validate all 360 frames
+and preserve the original clock from the start of the flight. Report
+frame 110 as the first frame of the window. The 250 warm frames from
+111 through 360 give 10,000 observations per build in 40 pairs. The
+worker records one impact per tick after staging. For impulses below
+the logging threshold and the two-step clock, use the separate
+[momentum probe](#sustained-thrust-after-staging).
+
 ### FLEET recovery after contact
 
 The ordinary Approach window includes the impact and six more frames.

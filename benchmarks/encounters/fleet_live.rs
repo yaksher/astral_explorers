@@ -188,16 +188,26 @@ fn live_scene(scene: Scene, frames: usize) -> Vec<Sample> {
 #[test]
 #[ignore]
 fn fleet_worker_live() {
+    measure(&[
+        (Scene::Transfer, FRAMES),
+        (Scene::Launch, FRAMES),
+        (Scene::Low, FRAMES),
+        (Scene::Approach, FIRST_CONTACT + FRAMES - 1),
+    ]);
+}
+
+#[test]
+#[ignore]
+fn fleet_worker_staging() {
+    measure(&[(Scene::Launch, 360)]);
+}
+
+fn measure(scenes: &[(Scene, usize)]) {
     println!(
         "scene,frame,ships,debris,starts,hits,cpu_us,work_us,start_lag_us,finish_lag_us,deadline_lag_us,rebased"
     );
     let us = |time: Duration| 1e6 * time.as_secs_f64();
-    for scene in [Scene::Transfer, Scene::Launch, Scene::Low, Scene::Approach] {
-        let frames = if scene == Scene::Approach {
-            FIRST_CONTACT + FRAMES - 1
-        } else {
-            FRAMES
-        };
+    for &(scene, frames) in scenes {
         for sample in live_scene(scene, frames) {
             println!(
                 "{scene:?},{},{},{},{},{},{:.3},{:.3},{:.3},{:.3},{:.3},{}",
