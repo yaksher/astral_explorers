@@ -668,6 +668,53 @@ fn t10_a_stalled_uplink_still_delivers_engine_cutoff() {
 
 #[test]
 #[ignore = "requires loopback sockets"]
+fn t10_full_replay_queue_during_download_resumes_from_a_fresh_checkpoint() {
+    let mut lab = Lab::new(
+        &Craft::decode("KSP7 0 AaBaDa").unwrap(),
+        2,
+        Path {
+            ms: 80,
+            jitter: false,
+        },
+        false,
+    );
+    lab.until(Lab::ready);
+    let release = lab.wall + 90;
+    let client = &mut lab.clients[0];
+    client.relay.hold_checkpoint_until(release);
+    client.guest.repair(false).unwrap();
+    lab.until(|l| l.clients[0].guest.download.is_some());
+    let guest = &mut lab.clients[0].guest;
+    let first = guest.download.as_ref().unwrap().tick;
+    let clock = wire::Clock::default().encode();
+    while guest.replay.queue(&clock) {}
+    // The next real clock cannot fit. Keep draining the old transfer
+    // without applying this suffix or retaining its allocation.
+    lab.until(|l| l.clients[0].guest.waiting);
+    lab.host
+        .send(Order {
+            seen: lab.host.predicted().brief(0).unwrap().seen,
+            sequence: 1,
+            input: Input::Flight(Command::Throttle(0.4)),
+        })
+        .unwrap();
+    while lab.wall + 1 < release {
+        lab.tick(true);
+        let guest = &lab.clients[0].guest;
+        assert_eq!(guest.download.as_ref().unwrap().tick, first);
+        assert_eq!(guest.replay.pending.capacity(), 0);
+        assert!(guest.current().is_none());
+    }
+    lab.until(Lab::ready);
+    lab.finish();
+    assert_eq!(
+        lab.clients[0].guest.current().unwrap().0.world().throttle,
+        0.4
+    );
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
 fn t10_new_checkpoint_overtakes_a_stalled_payload_and_preserves_later_controls() {
     let mut lab = Lab::new(
         &Craft::decode("KSP7 0 AaBaDa").unwrap(),
@@ -764,7 +811,7 @@ fn t10_live_controls_survive_a_slow_checkpoint_on_the_other_socket() {
         lab.tick(true);
     }
     let guest = &lab.clients[0].guest;
-    assert!(guest.download.is_some() && !guest.inbox.is_empty());
+    assert!(guest.download.is_some() && !guest.replay.pending.is_empty());
     lab.until(|l| {
         let guest = &l.clients[0].guest;
         guest
