@@ -253,3 +253,125 @@ fn lan_prediction_quality() {
         }
     }
 }
+
+/// Exercise a long stream of controls without wall-clock scheduling noise.
+/// The relay is ordered by the host. Earlier copies may be lost, duplicated,
+/// retimed or refused. Several clocks can arrive before the next replay poll.
+fn check_interrupted_delivery(seed: usize) {
+    let lead = [6, 24, 44, 62, 78][seed % 5];
+    let capacity = [2, 3, 8, 24, 80][(seed / 5 + 4 - seed % 5) % 5];
+    let mut state = seed as u64 + 79065;
+    let mut choose = |limit: usize| {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+        (state >> 32) as usize % limit
+    };
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut host = Session::new(&craft, Site::Orbit).unwrap();
+    host.join(&craft, Site::Orbit).unwrap();
+    let mut prediction = Prediction::default();
+    prediction.confirm(0, checkpoint::digest(&host));
+    prediction.size_history(HISTORY_BYTES / capacity);
+    prediction.advance_while(&host, lead as u64, |_| true);
+
+    let count = 360 + lead;
+    let mut commits = vec![vec![]; count];
+    type Deliver = fn(&mut Prediction, Scheduled);
+    let mut arrivals: Vec<Vec<(Deliver, Scheduled)>> = vec![vec![]; count];
+    let refuse: Deliver = |p, s| p.reject(s.pilot, s.order.seen.lease, s.order.sequence);
+    for (tick, accepted) in commits.iter_mut().enumerate().skip(lead) {
+        for pilot in 0..2 {
+            for axis in 0..2 {
+                let command = match axis {
+                    0 if choose(8) != 0 => continue,
+                    0 => Command::Throttle([0., 0.25, 0.5][choose(3)]),
+                    _ => Command::Sticks(Sticks {
+                        yaw: choose(3) as i8 - 1,
+                        ..Sticks::default()
+                    }),
+                };
+                let order = Order {
+                    seen: Stamp {
+                        tick: (tick - lead) as u64,
+                        ..host.brief(pilot).unwrap().seen
+                    },
+                    sequence: (tick * 2 + axis + 1) as u64,
+                    input: Input::Flight(command),
+                };
+                let input = Scheduled {
+                    pilot,
+                    tick: tick as u64,
+                    order,
+                };
+                let refused = choose(17) == 0;
+                let relay = tick - choose(lead / 4);
+                let mut preview = input.clone();
+                if choose(10) == 0 {
+                    preview.tick -= 2;
+                }
+                if pilot == 0 {
+                    arrivals[tick - lead].push((Prediction::local, preview));
+                } else if choose(4) != 0 {
+                    let early = tick - lead / 3 - choose(lead / 3);
+                    arrivals[early].push((Prediction::hint, preview.clone()));
+                    if choose(3) == 0 {
+                        arrivals[(tick + choose(5)).min(count - 1)]
+                            .push((Prediction::hint, preview));
+                    }
+                }
+                if refused {
+                    arrivals[relay].push((refuse, input));
+                } else {
+                    arrivals[relay].push((Prediction::relay, input.clone()));
+                    accepted.push(input);
+                }
+            }
+        }
+    }
+
+    let mut last = lead as u64;
+    for (poll, received) in arrivals.into_iter().enumerate() {
+        for (deliver, input) in received {
+            deliver(&mut prediction, input);
+        }
+        if choose(4) != 0 || poll + 1 == count {
+            prediction.seal_inputs((poll + 1) as u64);
+            while host.tick() as usize <= poll {
+                for input in &commits[host.tick() as usize] {
+                    assert!(host.submit(input.pilot, input.order.clone()));
+                }
+                host.advance();
+                if let Some(image) = prediction.confirm(host.tick(), checkpoint::digest(&host)) {
+                    assert!(
+                        checkpoint::encode(&image).unwrap() == checkpoint::encode(&host).unwrap(),
+                        "promoted a stale image at seed {seed}, poll {poll}"
+                    );
+                    prediction.recycle(image);
+                }
+                prediction.size_history(HISTORY_BYTES / capacity);
+            }
+        }
+        let target = (poll + lead + 1).min(count) as u64;
+        let budget = [0, 1, 2, 3, 4, 5, 8, 12, 24, 36, 64, 80][choose(12)];
+        prediction.advance_while(&host, target, |step| step < budget);
+        let shown = prediction.displayed(&host).tick();
+        assert!(
+            (host.tick().max(last)..=target).contains(&shown),
+            "seed {seed}, poll {poll}, budget {budget}, display {last} → {shown}, target {target}"
+        );
+        last = shown;
+    }
+    assert!(
+        checkpoint::encode(prediction.displayed(&host)).unwrap()
+            == checkpoint::encode(&host).unwrap(),
+        "failed to drain seed {seed}"
+    );
+}
+
+#[test]
+fn t10_interrupted_prediction_handles_reordering_and_bunched_clocks() {
+    let trials = std::env::var("ASTRAL_LAN_TRIALS").map_or(5, |s| s.parse().unwrap());
+    assert!(trials > 0);
+    for seed in 0..trials {
+        check_interrupted_delivery(seed);
+    }
+}
