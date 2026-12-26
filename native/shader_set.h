@@ -106,7 +106,7 @@ static id<MTLTexture> bakeFaces(id<MTLTexture> cube){
     volume.usage=MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite;
     _noise=[device newTextureWithDescriptor:volume];
     _ground=[device newTextureWithDescriptor:volume];
-    MTLTextureDescriptor *globe=[MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm size:256 mipmapped:YES];
+    MTLTextureDescriptor *globe=[MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm size:512 mipmapped:YES];
     globe.storageMode=MTLStorageModePrivate;
     globe.usage=MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite;
     _weather=[device newTextureWithDescriptor:globe];

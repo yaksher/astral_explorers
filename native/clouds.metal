@@ -84,19 +84,22 @@ inline float climateNoise(float3 p,uint seed){
     return value*(2.f/4294967295.f)-1.f;
 }
 inline float valeBiome(float3 n){
-    float3 p=n*valeRadius;
-    float local=climateNoise(p/24.f,87);
+    // The wavelengths in terrain::climate are fractions of Earth's radius.
+    float local=climateNoise(n*(600.f/24.f),87);
     float dry=1.f-smoothstep(0.f,.37f,abs(abs(n.z)-.39f));
-    float rain=climateNoise(p/74.f,59)+.34f*local+.14f-.26f*dry;
+    float rain=climateNoise(n*(600.f/74.f),59)+.34f*local+.14f-.26f*dry;
     float warm=.6f*smoothstep(-.68f,.68f,rain);
     float cold=abs(n.z)+.07f*local;
     return mix(warm,.8f,smoothstep(.66f,.83f,cold))+.2f*smoothstep(.89f,.98f,cold);
 }
-inline float climateMoisture(float3 n){
-    // Use Earth's broad coastline, smoothing over islands and small inlets.
-    float3 p=n*valeRadius;
-    float coast=climateNoise(p/215.f,42)+.48f*climateNoise(p/87.f,38)+.24f*climateNoise(p/35.f,91)-.14f;
-    coast=max(coast,.42f-length(p-float3(0,valeRadius,0))/68.f);
+inline float earthCoast(float3 n){
+    // The terrain's broad coastline scales with the globe. The launch
+    // site and the small hills above this field retain physical sizes.
+    float coast=climateNoise(n*(600.f/215.f),42)+.48f*climateNoise(n*(600.f/87.f),38)
+               +.24f*climateNoise(n*(600.f/35.f),91)-.14f;
+    return max(coast,.42f-length(n-float3(0,1,0))*(valeRadius/68.f));
+}
+inline float climateMoisture(float3 n,float coast){
     float biome=valeBiome(n);
     // Desert through savanna, plains, forest, tundra and ice.
     float land=mix(-.124f,.046f,smoothstep(0.f,.6f,biome));
@@ -125,6 +128,16 @@ inline WeatherSystem weatherSystem(float3 n){
     float3 field=q+.23f*(weatherBend(q)-.5f);
     return {q,field,weatherNoise(field*4.4f+7.f)-.5f};
 }
+// Tile length and lateral displacement in km. Scale the low cloud
+// coordinates only. The same volume supplies cirrus, water and exhaust.
+constant float cloudPeriod=124.f;
+constant float cloudWarp=82.f;
+// Earth altitudes in km. The shell bounds every local cumulus column.
+constant float cloudFloor=.95f;
+constant float cloudLift=1.75f;
+constant float cloudBase=valeRadius+cloudFloor;
+constant float cloudTop=valeRadius+4.5f;
+
 kernel void bakeWeather(texturecube<float,access::write> globe [[texture(0)]],
                         uint3 gid [[thread_position_in_grid]]){
     float2 uv=(float2(gid.xy)+.5f)*(2.f/float(globe.get_width()))-1.f;
@@ -138,12 +151,22 @@ kernel void bakeWeather(texturecube<float,access::write> globe [[texture(0)]],
                   +.19f*(weatherNoise(system.circulation*2.8f-18.f)-.5f);
     float broken=weatherNoise(system.frontPosition*9.2f+11.f);
     float humidity=.475f+moisture+.37f*(broken-.5f)+.24f*(fine-.5f)+.185f*(front-.38f);
-    // Keep the climate stationary. Smooth local variation breaks up even
-    // large areas of one biome, independently of the curled pressure fronts.
-    humidity+=climateMoisture(n)+.12f*(weatherNoise(n*24.f+31.f)-.5f);
-    float towers=saturate(.62f+1.7f*(bend.z-.5f)+.4f*(fine-.5f)-.19f*front);
-    float2 flow=float2(weatherNoise(local*13.1f+23.f),weatherNoise(local*15.4f-25.f));
-    globe.write(float4(humidity,towers,flow),gid.xy,gid.z);
+    // Vary humidity between regions and individual cloud banks without
+    // repeating the formation texture or stretching it with the planet.
+    float3 p=n*valeRadius;
+    float coast=earthCoast(n);
+    float regional=climateNoise(p/173.f,131);
+    float banks=climateNoise(p/57.f,189);
+    humidity+=climateMoisture(n,coast)+.16f*regional+.17f*banks;
+    // A moist column condenses lower. Over land, conservatively lift the
+    // base with the same coast mask as terrain/vale.rs. Its unresolved
+    // hills can add 0.19 to coast and its ridge relief peaks at 2.48 km.
+    float base=1.32f-.68f*(humidity-.45f)+.27f*regional;
+    base=max(base,2.62f*smoothstep(0.f,.68f,coast+.23f));
+    // Displace neighbouring tiles differently, independently of the
+    // broad circulation. Bake the warp once, including across cube edges.
+    float2 flow=float2(climateNoise(p/48.f,281),climateNoise(p/51.f,331));
+    globe.write(saturate(float4(humidity,(base-cloudFloor)/cloudLift,.5f+.5f*flow)),gid.xy,gid.z);
 }
 
 // The upper air has its own wind. Bend lines of constant latitude into
@@ -176,8 +199,6 @@ kernel void bakeCirrus(texturecube<float,access::write> globe [[texture(0)]],
     globe.write(float4(ice,bend,0,1),gid.xy,gid.z);
 }
 
-constant float cloudBase=valeRadius+3.1f;
-constant float cloudTop=valeRadius+5.8f;
 constexpr sampler weatherSampler(coord::normalized,filter::linear,mip_filter::linear);
 constexpr sampler cloudSampler(coord::normalized,filter::linear,mip_filter::linear,address::repeat);
 
@@ -195,33 +216,54 @@ inline float3 bodyAxes(float3 n,float2 spin){
 // faster zonal wind. Both displacements join smoothly at the day boundary.
 struct CloudWind { float2 shear, cirrus; };
 inline CloudWind cloudWind(float2 spin){
-    return {.84f*float2(spin.x,1.f-spin.y),normalize(float2(-.22f*spin.x,1.f))};
+    // Keep the wind's 92.4 km excursion independent of the tile warp.
+    return {(92.4f/cloudWarp)*float2(spin.x,1.f-spin.y),normalize(float2(-.22f*spin.x,1.f))};
 }
 inline float4 cloudWeather(float3 p,float lod,texturecube<float> weather,float2 shear){
-    // A weather texel spans roughly eight 96³ formation texels.
-    float4 field=weather.sample(weatherSampler,p,level(max(0.f,lod-3.f)));
-    field.ba+=shear*(.5f+field.g);
+    // Weather spans ~18 km per texel versus 124/96 km in the volume,
+    // about four mip levels apart.
+    float4 field=weather.sample(weatherSampler,p,level(max(0.f,lod-4.f)));
+    field.ba+=shear*(.84f+.32f*field.r);
     return field;
 }
+// Return base and depth as fractions of the shell. Moist banks grow
+// taller, up to the top of the shell over high ground.
+inline float2 cloudColumn(float4 weather){
+    float base=weather.g*(cloudLift/(cloudTop-cloudBase));
+    return float2(base,min(1.f-base,.31f+.49f*smoothstep(.3f,.78f,weather.r)));
+}
+inline float cloudLayer(float h,float4 weather){
+    float2 column=cloudColumn(weather);
+    return (h-column.x)/column.y;
+}
 inline float cloudDensity(float3 p,float h,float lod,texture3d<float> noise,float4 weather,bool detail){
-    // The envelope vanishes outside the local layer. Skip both volume reads.
-    float top=.6f+.4f*weather.g;
-    if(h<=.01f||h>=top)return 0.f;
-    // Rotate the shape lattice away from the erosion axes. The two local
-    // wind components bend it differently on opposite sides of a front.
-    float2 d=(weather.ba-.5f)*30.f;
+    float layer=cloudLayer(h,weather);
+    if(layer<=0.f||layer>=1.f)return 0.f;
+    float envelope=smoothstep(0.f,.12f,layer)*(1.f-smoothstep(.52f,1.f,layer));
+    // Once a sky texel spans a bank of billows, use fractional coverage
+    // from humidity. Thresholding the last few mip texels aliases the tile
+    // into a very visible grid on a distant globe.
+    float distant=smoothstep(2.8f,4.8f,lod);
+    float average=.6f*smoothstep(.43f,.93f,weather.r)*envelope;
+    if(distant>=1.f)return average;
+    float2 d=(weather.ba-.5f)*cloudWarp;
     float3 shapePos=(2.f*(p+p.yzx)-p.zxy)/3.f+float3(d,.64f*d.x-.76f*d.y);
-    float2 shape=noise.sample(cloudSampler,shapePos/37.f,level(lod)).rg;
-    float envelope=smoothstep(.01f,.16f,h)*(1.f-smoothstep(.36f*top,top,h));
-    float density=1.34f*(weather.r-.5f)+.92f*(shape.r-.5f)+.54f*(shape.g-.5f)+.32f*envelope-.31f;
-    if(density<=0.f)return 0.f;
+    float2 shape=noise.sample(cloudSampler,shapePos/cloudPeriod,level(lod)).rg;
+    // Individual billows gather within broad banks. A low, level base
+    // gives way to rounded crowns as the column narrows with height.
+    float crown=max(0.f,layer-.18f);
+    float taper=mix(1.12f,.54f,smoothstep(.28f,.72f,shape.r));
+    float density=1.2f*(weather.r-.5f)+.84f*(shape.r-.5f)+.94f*(shape.g-.5f)
+                 +.048f-taper*crown*crown;
+    if(density<=0.f)return distant*average;
     if(detail){
-        float2 erosion=noise.sample(cloudSampler,p/4.7f,level(lod+3.f)).rg;
-        density-=max(0.f,.31f-.27f*erosion.g-.18f*erosion.r);
+        // Eight times the frequency requires three coarser mip levels.
+        float2 erosion=noise.sample(cloudSampler,p*(8.f/cloudPeriod),level(lod+3.f)).rg;
+        density-=max(0.f,.42f-.36f*erosion.g-.25f*erosion.r);
     }else{
-        density-=.08f;
+        density-=.098f;
     }
-    return saturate(4.3f*density)*envelope;
+    return mix(saturate(6.2f*density)*envelope,average,distant);
 }
 
 // A ray may encounter both sides of the shell, start inside the layer,
@@ -249,21 +291,24 @@ inline CloudLight marchClouds(AirPath path,float3 ray,float3 sun,float pixel,
     float spacing=high?.125f:(fast?.48f:.19f);
     float limit=high?.35f:(fast?.85f:.44f);
     float filterWidth=high?.035f:(fast?.72f:.105f);
-    // The longest chord in the layer is 114.27 km. At 125 m minimum
-    // spacing even the two clipped end steps fit within this bound.
-    for(int i=0;i<920;++i){
+    // The tangent chord is over 420 km on Earth. Advance to the
+    // clipped endpoint explicitly, including the final fractional step.
+    while(t<end){
         if(t>=-inner&&t<inner)t=inner;
         if(t>=end)break;
         // Grow with the projected width of one sky texel, not the length
         // already marched. Resolve thin edges even on long grazing rays.
         float radius=max(0.f,pixel*(t-origin));
-        float step=min(limit,spacing+.65f*radius);
-        float ds=min(step,(t<-inner?-inner:end)-t);
+        // Bound vertical spacing on steep rays. Grazing rays can take
+        // longer steps through the same height band at low screen resolution.
+        float step=min(limit/max(.25f,abs(t)/cloudTop),spacing+.65f*radius);
+        float next=min(t+step,t<-inner?-inner:end);
+        float ds=next-t;
         float mid=t+.5f*ds;
-        t+=ds;
+        t=next;
         // Filter from the ray cone. A short final step must not switch
         // back to a sharper mip as the shell moves past a sample.
-        float lod=log2(max(filterWidth,radius*.6f)*float(noise.get_width())/37.f);
+        float lod=log2(max(filterWidth,radius*.6f)*float(noise.get_width())/cloudPeriod);
         float3 p=path.closest+mid*ray;
         float h=cloudHeight(p);
         float4 coverage=cloudWeather(p,lod,weather,shear);
@@ -271,7 +316,8 @@ inline CloudLight marchClouds(AirPath path,float3 ray,float3 sun,float pixel,
         if(density<=0.f)continue;
         // Reuse broad weather coverage across the sun probes. Fast
         // estimates overlying mass locally. Balanced samples the core.
-        float shadow=density*(1.f-h);
+        float layer=cloudLayer(h,coverage);
+        float shadow=density*(1.f-layer);
         if(high){
             shadow=0.f;
             for(int j=0;j<3;++j){
@@ -288,12 +334,14 @@ inline CloudLight marchClouds(AirPath path,float3 ray,float3 sun,float pixel,
         // Ground hides the far interval over part of a horizon texel.
         // Apply that coverage to the result, keeping extinction along
         // the unobstructed ray independent of the covered area.
-        // Earth's highest summit is below cloud base. Only the first
-        // interval can occlude terrain, even if this ray misses sea level.
+        // The low deck rises over high terrain. Only the near crossing
+        // contributes to the surface pass, including on rays above sea level.
         if(mid>=inner)weight*=path.skyFraction;
         else cloud.foreground=through;
-        cloud.direct+=weight*exp(-2.7f*shadow);
-        cloud.ambient+=weight*(.15f+.25f*h);
+        // Give the thicker undersides less direct light than the crowns.
+        float sunlit=.44f+.56f*smoothstep(.1f,.69f,layer);
+        cloud.direct+=weight*sunlit*exp(-2.7f*shadow);
+        cloud.ambient+=weight*(.11f+.24f*layer);
         cloud.distance+=weight*mid;
         cloud.transmission-=weight;
         if(through<.01f)break;
@@ -307,14 +355,19 @@ inline float cloudShadow(float3 ground,float3 sun,float footprint,
                           texture3d<float> noise,texturecube<float> weather,float2 shear){
     float b=dot(ground,sun);
     if(b<=0.f)return 1.f;
-    float lod=max(0.f,log2(max(.01f,footprint)*float(noise.get_width())/37.f));
+    float lod=max(0.f,log2(max(.01f,footprint)*float(noise.get_width())/cloudPeriod));
+    // Locate the bank once near mid-shell. Space the three probes
+    // through its local profile so a thin or raised bank still casts shade.
+    float mid=.5f*(cloudBase+cloudTop);
+    float along=sqrt(b*b+(mid-valeRadius)*(mid+valeRadius))-b;
+    float4 coverage=cloudWeather(ground+along*sun,lod,weather,shear);
+    float2 column=cloudColumn(coverage);
     float depth=0.f;
     for(int j=0;j<3;++j){
-        float h=(float(j)+.5f)/3.f;
+        float h=column.x+column.y*((float(j)+.5f)/3.f);
         float r=mix(cloudBase,cloudTop,h);
         float t=sqrt(b*b+(r-valeRadius)*(r+valeRadius))-b;
         float3 q=ground+t*sun;
-        float4 coverage=cloudWeather(q,lod,weather,shear);
         depth+=cloudDensity(q,h,lod,noise,coverage,false);
     }
     return 1.f-.53f*smoothstep(0.f,.3f*valeRadius,b)*(1.f-exp(-2.f*depth));

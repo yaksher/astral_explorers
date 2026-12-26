@@ -5,10 +5,11 @@
 #include <assert.h>
 
 typedef struct { simd_float3 eye, ray, sun; float pixel, height; } Ray;
+static const double R=6371.0084;
 static const simd_double3 beta={.010,.022,.049};
 
 static double density(simd_double3 p){
-    double h=simd_length(p)-600., taper=1.-h*h/4900.;
+    double h=simd_length(p)-R, taper=1.-h*h/4900.;
     return exp(-h/5.5)*taper*taper;
 }
 
@@ -16,13 +17,13 @@ static double density(simd_double3 p){
 // to the Sun independently at each point, without the shader's table.
 static simd_double4 reference(Ray sample,int n){
     simd_double3 o=__builtin_convertvector(sample.eye,simd_double3);
-    o.y=600.+sample.height;
+    o.y=R+sample.height;
     simd_double3 d=simd_normalize(__builtin_convertvector(sample.ray,simd_double3));
     simd_double3 s=simd_normalize(__builtin_convertvector(sample.sun,simd_double3));
     double b=simd_dot(o,d),delta=b*b-simd_dot(o,o);
-    if(delta+670.*670.<=0.)return (simd_double4){0};
-    double a=sqrt(delta+670.*670.), first=fmax(0.,-b-a), last=-b+a;
-    if(b<0.&&delta+600.*600.>0.)last=-b-sqrt(delta+600.*600.);
+    if(delta+(R+70.)*(R+70.)<=0.)return (simd_double4){0};
+    double a=sqrt(delta+(R+70.)*(R+70.)), first=fmax(0.,-b-a), last=-b+a;
+    if(b<0.&&delta+R*R>0.)last=-b-sqrt(delta+R*R);
     if(first>=last)return (simd_double4){0};
     double ds=(last-first)/n, mass=0., cosTheta=simd_dot(d,s);
     simd_double3 rgb={0};
@@ -30,8 +31,8 @@ static simd_double4 reference(Ray sample,int n){
         simd_double3 p=o+d*(first+(i+.5)*ds);
         double dm=ds*density(p);
         double c=simd_dot(p,s),r2=simd_dot(p,p);
-        if(c>=0.||r2-c*c>=600.*600.){
-            double step=(-c+sqrt(c*c+670.*670.-r2))/n, sunMass=0.;
+        if(c>=0.||r2-c*c>=R*R){
+            double step=(-c+sqrt(c*c+(R+70.)*(R+70.)-r2))/n, sunMass=0.;
             for(int j=0;j<n;j++)sunMass+=density(p+s*((j+.5)*step))*step;
             for(int k=0;k<3;k++)rgb[k]+=dm*beta[k]*exp(-beta[k]*(mass+.5*dm+sunMass));
         }
@@ -59,9 +60,9 @@ int main(void){ @autoreleasepool {
     Ray rays[total+ascent];
     int used=0;
     for(int i=0;i<H;i++){
-        double radius=600.+heights[i];
+        double radius=R+heights[i];
         for(int j=0;j<E;j++){
-            double a=fmax(-M_PI_2,elevations[j]*M_PI/180.-acos(600./radius));
+            double a=fmax(-M_PI_2,elevations[j]*M_PI/180.-acos(R/radius));
             for(int k=0;k<S;k++){
                 double b=suns[k]*M_PI/180.;
                 rays[used++]=(Ray){{0,radius,0},{cos(a),sin(a),0},{cos(b),sin(b),0},0,heights[i]};
@@ -70,22 +71,22 @@ int main(void){ @autoreleasepool {
     }
     // At 1 km the ground can hide the far layer without a near cloud in front.
     for(int j=-1;j<=1;j++){
-        double a=-acos(600./601.)+.002*j;
-        rays[used++]=(Ray){{0,601,0},{cos(a),sin(a),0},{0,1,0},.001f,1};
+        double a=-acos(R/(R+1.))+.002*j;
+        rays[used++]=(Ray){{0,R+1.,0},{cos(a),sin(a),0},{0,1,0},.001f,1};
     }
     // Rotate the eye at the flight camera's minimum clearance. The short
     // air column above level ground should be independent of azimuth.
     const double dips[]={.5,1.,3.};
     for(int j=0;j<low;j++){
         double az=2.*M_PI*j/low, a=-dips[j%3]*M_PI/180.;
-        rays[used++]=(Ray){{0,600.00055,0},{cos(az)*cos(a),sin(a),sin(az)*cos(a)},{0,1,0},.001f,.00055f};
+        rays[used++]=(Ray){{0,R+.00055,0},{cos(az)*cos(a),sin(a),sin(az)*cos(a)},{0,1,0},.001f,.00055f};
     }
     // Fixed grazing directions every 10 m of ascent. Impact radii stay
     // clear of the ground and both shell tangencies throughout each track.
     for(int i=0;i<tracks;i++){
-        double az=2.*M_PI*(i/12)/24., x=(600.9+.4*(i%12))/612.6;
+        double az=2.*M_PI*(i/12)/24., x=(R+.35+.32*(i%12))/(R+12.6);
         for(int j=0;j<frames;j++)
-            rays[used++]=(Ray){{0,612.6+.01*j,0},{x*cos(az),-sqrt(1.-x*x),x*sin(az)},{0,1,0},.001f,12.6+.01*j};
+            rays[used++]=(Ray){{0,R+12.6+.01*j,0},{x*cos(az),-sqrt(1.-x*x),x*sin(az)},{0,1,0},.001f,12.6+.01*j};
     }
     id<MTLDevice> gpu=MTLCreateSystemDefaultDevice();
     assert(gpu);
@@ -107,7 +108,7 @@ int main(void){ @autoreleasepool {
          "        out[2*index+1]=surface.read(uint2(0));return;"
          "    }"
          "    float3 chord=index==0?float3(90000,90,0):"
-         "        index<3?float3(20000,1,.733f):float3(45000,6.5f,1.8516f);"
+         "        index<3?float3(20000,1,.733f):float3(250000,6.5f,1.8516f);"
          "    SkyLight fog=sampleSurface(uv,sky,surface,chord.x,chord.y,chord.z);"
          "    out[2*index]=float4(throughAir(float3(.15f,.42f,.12f),fog),sampleSky(uv,sky,skyCloud).transmission.r);"
          "    out[2*index+1]=float4(fog.transmission,sky.read(uint2(0)).a);"
@@ -185,7 +186,7 @@ int main(void){ @autoreleasepool {
          "    float3 side=tangent*cos(heading)+cross(up,tangent)*sin(heading);"
          "    float heights[]={1.f,1.f,10.f,16.f,45.f,300.f,900.f};"
          "    float r=valeRadius+heights[id.y];"
-         "    float b=mix(605.f,cirrusTop,u)/r;"
+         "    float b=mix(valeRadius+5.f,cirrusTop,u)/r;"
          "    float y=id.y==0?.35f+.65f*u:id.y<3?.02f+.28f*u:id.y==3?.006f+.15f*u:-sqrt(max(0.f,1.f-b*b));"
          "    float3 eye=r*up;"
          "    float3 ray=normalize(y*up+sqrt(1.f-y*y)*side);"
@@ -206,13 +207,14 @@ int main(void){ @autoreleasepool {
          "CloudLight c=marchClouds(p,r.ray,r.sun,r.pixel,dot(r.eye,r.ray),noise,globe,float2(0),CloudsHigh);"
          "out[2*i+1]=float4(c.direct,c.ambient,c.distance,c.transmission);"
          "if(noise.get_width()==1){out[2*i]=clearAir(p,r.ray,r.sun,table);return;}"
-         // Uniform 50 m midpoints from the eye through both layers. Share
+         // Independent 50 m midpoints through both halves of the low shell. Share
          // the filtered density field, but no interval, step or opacity code.
          "float mass=0.f;"
-         "for(int j=0;j<4400;++j){"
+         "for(int j=0;j<15000;++j){"
          "    float d=(float(j)+.5f)*.05f; float3 q=r.eye+d*r.ray; float h=cloudHeight(q);"
+         "    if(h>=1.f&&dot(q,r.ray)>0.f)break;"
          "    if(h<=0.f||h>=1.f) continue;"
-         "    float lod=log2(max(.035f,.6f*d*r.pixel)*float(noise.get_width())/37.f);"
+         "    float lod=log2(max(.035f,.6f*d*r.pixel)*float(noise.get_width())/cloudPeriod);"
          "    mass+=cloudDensity(q,h,lod,noise,cloudWeather(q,lod,globe,float2(0)),true);"
          "} float4 modes=float4(exp(-3.4f*.05f*mass));"
          "for(int level=CloudsOff;level<CloudsHigh;level++)"
@@ -222,7 +224,7 @@ int main(void){ @autoreleasepool {
          // pair about both the planet and the formation axes. This catches a
          // rotated but still regularly repeating lattice.
          "float field(float x,float2 v,uint axis,float lod,texture3d<float> noise,texturecube<float> globe){"
-         "    float3 p=float3(x,sqrt(604.f*604.f-x*x)*v);"
+         "    float3 p=float3(x,sqrt((cloudBase+1.f)*(cloudBase+1.f)-x*x)*v);"
          "    p=axis%3==0?p:(axis%3==1?p.zxy:p.yzx);"
          "    if(axis>=3)p=(2.f*(p+p.zxy)-p.yzx)/3.f;"
          "    return cloudDensity(p,cloudHeight(p),lod,noise,cloudWeather(p,lod,globe,float2(0)),true);"
@@ -233,10 +235,10 @@ int main(void){ @autoreleasepool {
          "    for(int k=0;k<2;k++){"
          "        float lod=k==0?-2.f:3.f; float4 diff;"
          "        for(int j=0;j<3;j++){"
-         "            float x=15.5f+3.f*float(j);"
+         "            float x=.5f*cloudPeriod*(1.f+.16f*(float(j)-1.f));"
          "            diff[j]=field(x,v,id.y,lod,noise,globe)-field(-x,v,id.y,lod,noise,globe);"
          "        }"
-         "        diff.w=field(18.5f,v,id.y,lod,noise,globe)-field(18.f,v,id.y,lod,noise,globe);"
+         "        diff.w=field(.5f*cloudPeriod,v,id.y,lod,noise,globe)-field(.5f*cloudPeriod-.5f,v,id.y,lod,noise,globe);"
          "        out[2*(id.y*size.x+id.x)+k]=diff*diff;"
          "    }"
          // Step across each edge in both directions at full and reduced resolution.
@@ -258,10 +260,10 @@ int main(void){ @autoreleasepool {
          "    float z=2.f*(index+.5f)/float(size.x*size.y)-1.f;"
          "    float angle=2.39996323f*index;"
          "    float3 dir=float3(sqrt(1.f-z*z)*float2(cos(angle),sin(angle)),z);"
-         "    float3 p=604.f*dir;"
+         "    float3 p=(cloudBase+1.f)*dir;"
          "    float4 values,drift;"
          "    for(int j=0;j<4;j++){"
-         "        float angle=float4(0.f,2.f*M_PI_F,174.94f/600000.f/60.f,174.94f/600000.f*300.f)[j];"
+         "        float angle=float4(0.f,2.f*M_PI_F,(2.f*M_PI_F/86164.0905f)/60.f,(2.f*M_PI_F/86164.0905f)*300.f)[j];"
          "        float2 spin=float2(sin(angle),cos(angle)); CloudWind w=cloudWind(spin);"
          "        float4 weather=cloudWeather(p,0.f,globe,w.shear);"
          "        values[j]=cloudDensity(p,cloudHeight(p),0.f,noise,weather,true);"
@@ -274,7 +276,7 @@ int main(void){ @autoreleasepool {
          "                    float3(-1,0,-1),float3(-1,-1,2),float3(0,-1,2)};"
          "    float3 n=normalize(sites[id.y]);"
          "    out[(4*size.y+id.y)*size.x+id.x]=float4(cloudWeather(p,0.f,globe,float2(0)).r,"
-         "        drift.x,valeBiome(n),climateMoisture(n));"
+         "        drift.x,valeBiome(n),climateMoisture(n,earthCoast(n)));"
          "    out[(5*size.y+id.y)*size.x+id.x]=drift;"
          // Compare local billow displacement across 8 km in both tangent
          // directions, inside strongly curved bands and in quieter regions.
@@ -282,12 +284,43 @@ int main(void){ @autoreleasepool {
          "    float3 east=normalize(cross(dir,float3(0,0,1)));"
          "    float scatter=0.f;"
          "    for(int j=0;j<2;j++){"
-         "        float3 step=(j==0?east:cross(dir,east))*(4.f/604.f);"
+         "        float3 step=(j==0?east:cross(dir,east))*(4.f/valeRadius);"
          "        float2 delta=cloudWeather(dir+step,0.f,globe,float2(0)).ba"
          "                    -cloudWeather(dir-step,0.f,globe,float2(0)).ba;"
          "        scatter+=dot(delta,delta);"
          "    }"
          "    out[(6*size.y+id.y)*size.x+id.x]=float4(abs(system.pressure),distance(dir,system.circulation),scatter,0.f);"
+         // Integrate the same vertical column with resolved billows and
+         // with the distant weather filter. Sample equal areas of the globe.
+         "    float2 depth=0.f;"
+         "    for(int k=0;k<2;k++){"
+         "        float lod=k==0?0.f:6.f;"
+         "        float4 w=cloudWeather(dir,lod,globe,float2(0));"
+         "        for(int j=0;j<24;j++){"
+         "            float h=(float(j)+.5f)/24.f;"
+         "            depth[k]+=cloudDensity(dir*mix(cloudBase,cloudTop,h),h,lod,noise,w,true);"
+         "        }"
+         "    }"
+         "    float2 column=cloudColumn(cloudWeather(dir,0.f,globe,float2(0)));"
+         "    float2 opacity=1.f-exp(-3.4f*(cloudTop-cloudBase)*depth/24.f);"
+         "    out[(7*size.y+id.y)*size.x+id.x]=float4(opacity,cloudFloor+column.x*(cloudTop-cloudBase),earthCoast(dir));"
+         // Measure contiguous dense spans across the body and crown of
+         // each bank. Count both edges so the endpoints have equal weight.
+         "    float2 hits=0.f,edges=0.f,previous=0.f;"
+         "    for(int j=0;j<=32;j++){"
+         "        float3 n=normalize(dir+east*((float(j)-16.f)*(.25f/valeRadius)));"
+         "        float4 w=cloudWeather(n,-2.f,globe,float2(0));"
+         "        float2 band=cloudColumn(w);"
+         "        float2 h=band.x+band.y*float2(.3f,.7f);"
+         "        float2 dense;"
+         "        for(int k=0;k<2;k++){"
+         "            float3 q=n*mix(cloudBase,cloudTop,h[k]);"
+         "            dense[k]=cloudDensity(q,h[k],-2.f,noise,w,true)>.15f?1.f:0.f;"
+         "        }"
+         "        if(j){hits+=.5f*(previous+dense);edges+=abs(dense-previous);}"
+         "        previous=dense;"
+         "    }"
+         "    out[(8*size.y+id.y)*size.x+id.x]=float4(hits,edges);"
          "}"];
     id<MTLLibrary> lib=[gpu newLibraryWithSource:source options:nil error:&err];
     if(!lib){NSLog(@"%@",err);return 1;}
@@ -298,7 +331,7 @@ int main(void){ @autoreleasepool {
     enum { directions=4096, iceViews=7 };
     id<MTLBuffer> iceSamples=[gpu newBufferWithLength:directions*iceViews*sizeof(simd_float4)
                                              options:MTLResourceStorageModeShared];
-    int ground=2*(total+ascent)+7*weatherCount;
+    int ground=2*(total+ascent)+9*weatherCount;
     id<MTLBuffer> output=[gpu newBufferWithLength:(ground+9*weatherCount)*sizeof(simd_float4) options:MTLResourceStorageModeShared];
     MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR16Float width:256 height:128 mipmapped:NO];
     desc.usage=MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite;
@@ -314,16 +347,21 @@ int main(void){ @autoreleasepool {
     MTLTextureDescriptor *cube=[MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm size:1 mipmapped:NO];
     cube.storageMode=MTLStorageModeShared;
     id<MTLTexture> globe=[gpu newTextureWithDescriptor:cube];
-    uint32_t solid=0xffffffff;
+    // Full humidity and a low cloud base (green channel).
+    uint32_t solid=0xffff40ff;
     for(int i=0;i<6;i++)
         [globe replaceRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0 slice:i withBytes:&solid bytesPerRow:4 bytesPerImage:4];
     id<MTLTexture> ice=globe;
+    // Solve the camera's vertical direction for the same target height
+    // on the larger sphere. The second ray just clears sea level.
+    double ridge=((R+.733)*(R+.733)-(R+1.)*(R+1.)-20.*20.)/(40.*(R+1.));
+    double summit=((R+1.8516)*(R+1.8516)-(R+6.5)*(R+6.5)-250.*250.)/(500.*(R+6.5));
     const struct {float height,vertical,quality;} views[]={
         // Orbit, then ridges from below and above the low deck.
-        {90000,-1,0},{1000,-.03f,0},{1000,-.03f,3},{6500,-.14f,0},{6500,-.14f,3},
+        {90000,-1,0},{1000,ridge,0},{1000,ridge,3},{6500,summit,0},{6500,summit,3},
         // Zenith between, within and above the layers. The final ray
         // crosses both sides of the ice and misses the low deck.
-        {10000,1,0},{10000,1,2},{16000,1,2},{18000,1,3},{18000,-.11f,1}
+        {10000,1,0},{10000,1,2},{16000,1,2},{18000,1,3},{18000,-.045f,1}
     };
     int viewCount=sizeof(views)/sizeof(views[0]);
     id<MTLBuffer> haze=[gpu newBufferWithLength:2*viewCount*sizeof(simd_float4) options:MTLResourceStorageModeShared];
@@ -357,7 +395,7 @@ int main(void){ @autoreleasepool {
             float scene[92]={0};
             scene[0]=scene[1]=scene[2]=scene[40]=scene[43]=scene[47]=scene[51]=scene[53]=1;
             scene[8]=scene[12]=views[view].height;
-            scene[9]=600000;
+            scene[9]=R*1000.;
             scene[18]=views[view].quality;
             scene[24]=views[view].vertical;
             scene[23]=sqrtf(1.f-scene[24]*scene[24]);
@@ -415,7 +453,7 @@ int main(void){ @autoreleasepool {
         }else if([name isEqual:@"bakeWeather"]||[name isEqual:@"bakeCirrus"]){
             BOOL upper=[name isEqual:@"bakeCirrus"];
             MTLPixelFormat format=upper?MTLPixelFormatRG8Unorm:MTLPixelFormatRGBA8Unorm;
-            cube=[MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:format size:upper?512:256 mipmapped:YES];
+            cube=[MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:format size:512 mipmapped:YES];
             cube.storageMode=MTLStorageModePrivate;
             cube.usage=MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite;
             id<MTLTexture> field=[gpu newTextureWithDescriptor:cube];
@@ -435,9 +473,9 @@ int main(void){ @autoreleasepool {
     [cmd commit];
     [cmd waitUntilCompleted];
     assert(cmd.status==MTLCommandBufferStatusCompleted);
-    // The Sun sets at about −13.1° for the middle of the ice. The upper
+    // The Sun sets at about −4.1° for the middle of the ice. The upper
     // half still sees more of the disc than the lower half at that angle.
-    enum { tenBelow=501, iceHorizon=656, fifteenBelow=751 };
+    enum { threeBelow=151, iceHorizon=206, fiveBelow=251 };
     const char *sunsetLabels[sunsetViews]={"10 km up","90 km down","16 km up","16 km down"};
     simd_float4 (*light)[sunsetAngles]=sunset.contents;
     for(int j=0;j<sunsetViews;j++){
@@ -448,17 +486,17 @@ int main(void){ @autoreleasepool {
             assert(simd_all(v.xyz>=0.f)&&v.w>.05f&&fabsf(v.w-row[0].w)<.0001f);
             if(i>1)jump=fmaxf(jump,simd_reduce_max(simd_abs(v.xyz-row[i-1].xyz)));
         }
-        printf("Ice sunset %s, red at −10°, −13.1° and −15° %.3f / %.3f / %.3f, max RGB step %.5f\n",
-               sunsetLabels[j],row[tenBelow].x,row[iceHorizon].x,row[fifteenBelow].x,jump);
+        printf("Ice sunset %s, red at −3°, −4.1° and −5° %.3f / %.3f / %.3f, max RGB step %.5f\n",
+               sunsetLabels[j],row[threeBelow].x,row[iceHorizon].x,row[fiveBelow].x,jump);
         assert(jump<.01f&&row[0].x>.9f&&simd_reduce_max(row[sunsetAngles-1].xyz)<.02f);
-        assert(row[tenBelow].x>.45f&&row[tenBelow].x>2.f*row[tenBelow].z);
-        assert(row[iceHorizon].x>.12f&&row[fifteenBelow].x>.02f&&row[fifteenBelow].x<.08f);
+        assert(row[threeBelow].x>.30f&&row[threeBelow].x>2.f*row[threeBelow].z);
+        assert(row[iceHorizon].x>.025f&&row[fiveBelow].x>.003f&&row[fiveBelow].x<.02f);
     }
-    assert(light[2][iceHorizon].x>light[3][iceHorizon].x+.015f);
+    assert(light[2][iceHorizon].x>light[3][iceHorizon].x+.003f);
     // Require contrast as well as stability so an empty or flat sky fails.
     const char *iceLabels[iceViews]={"1 km up","1 km low","10 km","16 km","45 km","300 km","900 km Fast"};
-    const double panLimits[iceViews]={.0015,.008,.007,.003,.016,.025,.032};
-    const double riseLimits[iceViews]={.0015,.0035,.0045,.008,.004,.001,.0005};
+    const double panLimits[iceViews]={.0015,.008,.007,.003,.020,.032,.041};
+    const double riseLimits[iceViews]={.0015,.0035,.0045,.008,.0015,.0007,.0005};
     for(int j=0;j<iceViews;j++){
         double mean=0.,squares=0.,pan=0.,rise=0.;
         for(int i=0;i<directions;i++){
@@ -485,28 +523,28 @@ int main(void){ @autoreleasepool {
     assert(paint.y>paint.z+.08f&&paint.y>paint.x+.08f);
     double mass=0.;
     for(int i=0;i<512;i++){
-        double t=(i+.5)*20./512.;
-        mass+=density((simd_double3){t*sqrt(1.-.03*.03),601.-.03*t,0})*20./512.;
+        double t=(i+.5)*20./512., y=ridge;
+        mass+=density((simd_double3){t*sqrt(1.-y*y),R+1.+y*t,0})*20./512.;
     }
     printf("Ridge column %.3f km, full column %.3f km, sky transmission %.3f / %.3f\n",
            mass,samples[3].w,samples[2].w,samples[4].w);
-    assert(samples[3].w>3.*mass&&samples[2].w>.3f&&samples[4].w<.02f);
+    assert(samples[3].w>3.*mass&&samples[2].w>.03f&&samples[4].w<.002f);
     for(int i=0;i<3;i++){
         assert(fabs(samples[3][i]-exp(-beta[i]*mass))<.005);
         assert(fabs(samples[2][i]-samples[4][i])<.001);
     }
-    // This ray misses sea level but hits a 1.85 km summit after 45 km.
+    // This ray misses sea level but hits a 1.85 km summit after 250 km.
     // Only the nearer of the two cloud intervals can cover the summit.
     mass=0.;
     for(int i=0;i<512;i++){
-        double t=(i+.5)*45./512.;
-        mass+=density((simd_double3){t*sqrt(1.-.14*.14),606.5-.14*t,0})*45./512.;
+        double t=(i+.5)*250./512., y=summit;
+        mass+=density((simd_double3){t*sqrt(1.-y*y),R+6.5+y*t,0})*250./512.;
     }
     printf("High view ridge column %.3f km, full %.3f km, red transmission %.3f / %.3f\n",
            mass,samples[7].w,samples[7].x,samples[9].x);
     printf("High view ridge RGB %.3f %.3f %.3f\n",samples[6].x,samples[6].y,samples[6].z);
-    assert(samples[6].y>fmaxf(samples[6].x,samples[6].z)+.06f);
-    assert(samples[7].w>3.*mass&&samples[9].x<.02f);
+    assert(samples[6].y>samples[6].x+.04f&&samples[6].z>samples[6].x+.04f);
+    assert(samples[7].w>2.*mass&&samples[9].x<.02f);
     for(int i=0;i<3;i++)assert(fabs(samples[7][i]-exp(-beta[i]*mass))<.005);
     printf("Zenith ice transmission off / below / inside / above %.3f / %.3f / %.3f / %.3f\n",
            samples[10].w,samples[12].w,samples[14].w,samples[16].w);
@@ -544,7 +582,7 @@ int main(void){ @autoreleasepool {
         printf("Ground band %d, RGB RMS %.5f, twofold %.5f, fourfold %.5f\n",k,rms,along,grid);
         assert(rms>.008&&along<.035&&grid<.01);
     }
-    // Compare the 37 km shape period to neighboring chord lengths. At
+    // Compare the formation period to neighboring chord lengths. At
     // distance, filtering should remove fine detail but leave broad weather.
     for(int axis=0;axis<axes;axis++){
         simd_double4 d[2]={0};
@@ -555,7 +593,7 @@ int main(void){ @autoreleasepool {
         assert(d[0].w>.001&&d[0].y>.01&&d[0].x+d[0].z>.02&&d[1].x+d[1].z>.01);
         double nearRatio=2.*d[0].y/(d[0].x+d[0].z), farRatio=2.*d[1].y/(d[1].x+d[1].z);
         double fine=d[1].w/d[0].w, broad=d[1].y/d[0].y;
-        printf("%s %c, 37 km / controls near %.3f far %.3f, far / near 0.5 km %.3f 37 km %.3f\n",
+        printf("%s %c, period / controls near %.3f far %.3f, far / near 0.5 km %.3f period %.3f\n",
                axis<3?"Planet":"Formation",'X'+axis%3,nearRatio,farRatio,fine,broad);
         assert(nearRatio>.85&&farRatio>.85&&fine<.25&&broad>.20);
     }
@@ -580,7 +618,8 @@ int main(void){ @autoreleasepool {
     }
     // Rust terrain::biome for the normalized directions in probeWeather.
     const float expected[]={.05616094f,.12583513f,.39958743f,.65137206f,.8f,.90875137f};
-    simd_float4 *climate=result+ground-3*weatherCount;
+    simd_float4 *weather=result+2*(total+ascent);
+    simd_float4 *climate=weather+4*weatherCount;
     for(int i=0;i<axes;i++)assert(fabsf(climate[i*azimuths].z-expected[i])<.0001f);
     float forest=climate[3*azimuths].w;
     assert(forest>climate[0].w+.1f&&forest>climate[5*azimuths].w+.05f);
@@ -593,7 +632,7 @@ int main(void){ @autoreleasepool {
     double corr=(xy-sumLow*sumHigh/weatherCount)/sqrt((xx-sumLow*sumLow/weatherCount)*variance);
     printf("Low and high weather correlation %.3f, ice deviation %.3f\n",corr,sqrt(variance/weatherCount));
     assert(fabs(corr)<.25&&variance/weatherCount>.005);
-    simd_float4 *fronts=result+ground-weatherCount;
+    simd_float4 *fronts=weather+6*weatherCount;
     double moisture[2]={0}, iceField[2]={0}, scatter[2]={0};
     int areas[2]={0}, bends[2]={0};
     for(int i=0;i<weatherCount;i++){
@@ -622,6 +661,34 @@ int main(void){ @autoreleasepool {
     // the local wind. Reusing the curled coordinates here gave a 3.29 ratio.
     assert(moisture[1]>moisture[0]+.08&&iceField[1]>iceField[0]+.04);
     assert(scatter[1]>.5*scatter[0]&&scatter[1]<1.7*scatter[0]);
+    simd_float4 *columns=weather+7*weatherCount;
+    double meanClose=0.,meanFar=0.,lowBase=0.;
+    int lowCount=0;
+    for(int i=0;i<weatherCount;i++){
+        simd_float4 v=columns[i];
+        meanClose+=v.x/weatherCount;
+        meanFar+=v.y/weatherCount;
+        assert(v.z>=.94f&&v.z<=2.71f);
+        if(v.w<-.2f){lowBase+=v.z;lowCount++;}
+        if(v.w>.5f)assert(v.z>2.48f);
+    }
+    assert(lowCount>weatherCount/4);
+    lowBase/=lowCount;
+    printf("Cumulus mean vertical opacity near %.4f, distant %.4f, mean ocean base %.3f km\n",
+           meanClose,meanFar,lowBase);
+    assert(lowBase>1.&&lowBase<1.65);
+    assert(meanClose>.12&&meanClose<.32&&fabs(meanClose-meanFar)<.035);
+    // Two boundary crossings per dense span and 0.25 km per interval.
+    // Check both width and coverage so a blanket cannot pass as a puff.
+    simd_float4 *spans=weather+8*weatherCount;
+    simd_double4 counts={0};
+    for(int i=0;i<weatherCount;i++)counts+=__builtin_convertvector(spans[i],simd_double4);
+    assert(counts.z>0.&&counts.w>0.);
+    simd_double2 widths=.5*counts.xy/counts.zw;
+    printf("Puff span at 30%% / 70%% of local depth %.3f / %.3f km, occupied fractions %.3f / %.3f\n",
+           widths.x,widths.y,counts.x/(32*weatherCount),counts.y/(32*weatherCount));
+    assert(widths.x>5.&&widths.y>3.5&&widths.y<widths.x);
+    assert(counts.x>32*weatherCount*.15&&counts.x<32*weatherCount*.35);
     float below=result[2*count+1].w, limb=result[2*count+3].w, above=result[2*count+5].w;
     printf("Cloud transmission below / at / above the horizon %.3f / %.3f / %.3f\n",below,limb,above);
     assert(below==1.f&&fabsf(limb-.5f)<.03f&&above<.02f);
@@ -670,10 +737,10 @@ int main(void){ @autoreleasepool {
         // above the layer, or missing its outer sphere, must be clear too.
         Ray r=rays[i];
         float side=simd_length(simd_cross(r.eye,r.ray));
-        if((r.eye.y<603.1f&&r.ray.y<0&&side<600.f)||
-           (r.eye.y>605.8f&&(r.ray.y>0||side>605.8f)))
+        if((r.eye.y<(R+.95)&&r.ray.y<0&&side<R)||
+           (r.eye.y>(R+4.5)&&(r.ray.y>0||side>(R+4.5))))
             assert(cloud.w==1.f);
-        else if((r.eye.y<603.1f&&r.ray.y>0)||(r.eye.y>605.8f&&r.ray.y<0&&side<603.1f))
+        else if((r.eye.y<(R+.95)&&r.ray.y>0)||(r.eye.y>(R+4.5)&&r.ray.y<0&&side<(R+.95)))
             assert(cloud.w<.02f);
         simd_double4 expected=reference(rays[i],512);
         for(int k=0;k<4;k++)assert(isfinite(pixel[k])&&pixel[k]>=0.);

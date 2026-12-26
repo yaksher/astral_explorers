@@ -456,7 +456,7 @@ static bool setup(Renderer *r){
     r->tex[AIR]=field(r,SDL_GPU_TEXTURETYPE_2D,256,128,1,1);
     r->tex[NOISE]=texture(r,VOLUME_TYPE,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
     r->tex[GROUND]=texture(r,VOLUME_TYPE,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
-    r->tex[WEATHER]=field(r,SDL_GPU_TEXTURETYPE_CUBE,256,256,6,9);
+    r->tex[WEATHER]=field(r,SDL_GPU_TEXTURETYPE_CUBE,512,512,6,10);
     r->tex[TREES]=field(r,SDL_GPU_TEXTURETYPE_2D,512,384,1,4);
     if(SKY_HAS_CIRRUS)r->tex[CIRRUS]=field(r,SDL_GPU_TEXTURETYPE_CUBE,512,512,6,10);
     for(int i=AIR;i<=LAST_BAKE;i++)if(!r->tex[i])return fail("create baked field");
@@ -481,11 +481,10 @@ static bool setup(Renderer *r){
             bake(cmd,bakes[AIR],r->tex[AIR],0,32,16,1);
             ok=bake_volume(r,cmd,bakes[NOISE],mip,r->tex[NOISE])&&bake_volume(r,cmd,bakes[GROUND],mip,r->tex[GROUND]);
             for(int cube=WEATHER;cube<=LAST_BAKE;cube++){
-                uint32_t groups=cube==WEATHER?32:64;
                 for(uint32_t i=0;i<6;i++){
                     uint32_t face[4]={i,0,0,0};
                     SDL_PushGPUComputeUniformData(cmd,0,face,sizeof(face));
-                    bake(cmd,bakes[cube],r->tex[cube],i,groups,groups,1);
+                    bake(cmd,bakes[cube],r->tex[cube],i,64,64,1);
                 }
             }
             bake(cmd,bakes[TREES],r->tex[TREES],0,64,48,1);
