@@ -68,6 +68,8 @@ Click a building or its label. Select **VAB** (**V**) to edit a rocket, **Plane 
 
 **Esc → Return to Space Center** saves the solo world, including other craft, released stages, terrain changes and elapsed time. The next launch joins that world. The whole fleet advances while you fly or run the tracking station clock. Time stops at the center and in the VAB. Return to the center before quitting to keep the current flight. Board any astronaut and let an impact finish before returning. Rendezvous, sea drop, meteor watch, asteroid flyby and the rover track are separate practice runs.
 
+In a practice flight, choose **Esc → Restart Scenario** to retry from the starting conditions. After loading a flight, **Revert to Start** returns to the saved instant. Each practice activity has its own save, separate from every solo world.
+
 The solo world and manual flight saves store fleet snapshots. Loading resumes at the saved instant. Save directories are specific to the format and simulation model. [Current save locations and checkpoint details](benchmarks/mission/FLIGHT.md)
 
 - **Revert to Launch** retries from this launch. On a resumed or loaded flight, **Revert to Start** returns to the point where you took control or loaded the save.

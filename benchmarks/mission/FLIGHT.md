@@ -8,8 +8,11 @@ node, the ordinary pause or node controls still apply. Closing the menu
 before a load completes cancels that request.
 
 Loading restores the fleet and any walk or spacewalk in progress.
-**Revert to Start** retries from the loaded state. For a saved sea drop
-or rendezvous, **Revert to Launch** puts the original design on the pad.
+**Revert to Start** retries from the loaded state, including any practice
+target. **Restart Scenario** repeats a fresh practice run from its initial
+conditions. Each scenario has a manual save under `scenarios/<activity>`
+in the flight directory. Formation, slow and fast approaches share the
+rendezvous slot. Docking and station docking have their own slots.
 **Revert to VAB** leaves the current bay design and the previously
 parked world intact.
 The **Home** manual slot lives in `Flight/v42/model343` under the game’s data
@@ -110,7 +113,7 @@ Each aerodynamic side stores forward and reverse wake thresholds and two directi
 | Magic and version | Four bytes `KSS\x26` |
 | Simulation model | Little-endian u32, stock or imported [model ID](FORMAT.md#layout) |
 | Catalogue stamp | Little-endian u32, stock manifest CRC-32 combined by XOR with the local manifest CRC-32 if imported parts are in use |
-| Practice design | Little-endian u32 byte count followed by UTF-8 craft text up to 512 KiB. Sea drop and rendezvous retain the launch design for retries. Other flights use zero bytes. |
+| Practice design | Little-endian u32 byte count followed by UTF-8 craft text up to 512 KiB. Practice flights retain the launch design. Other flights use zero bytes. |
 | Suspended state | `(Run, Vec<Vessel>)` encoded with bincode 1.3 `DefaultOptions::new()`, little-endian with variable-length integers |
 
 The loader checks the schema, simulation model, catalogue, suspension,

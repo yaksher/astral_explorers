@@ -155,9 +155,20 @@ impl Mission {
                 Start::Rendezvous(other, approach)
             }
         };
+        let scenario = match &start {
+            Start::Splash => Some("sea-drop"),
+            Start::Meteors => Some("meteor-watch"),
+            Start::Asteroids => Some("asteroid-flyby"),
+            Start::Rendezvous(_, approach) => Some(match approach {
+                astral_explorers::flight::Approach::Dock => "docking",
+                astral_explorers::flight::Approach::Station => "station",
+                _ => "rendezvous",
+            }),
+            _ => None,
+        };
         let session = Session::new(editor.craft.clone(), start)?;
-        if session.practice_craft().is_some() {
-            return Self::from_origin(Arc::new(session), realtime, false);
+        if let Some(slot) = scenario {
+            return Self::practice(session, slot, realtime);
         }
         let mut mission = Self::from_run(session.run().clone());
         if realtime {
@@ -166,18 +177,28 @@ impl Mission {
         Ok(mission)
     }
 
+    fn practice(session: Session, slot: &str, realtime: bool) -> Result<Self, &'static str> {
+        debug_assert!(session.practice_craft().is_some());
+        let mut mission = Self::from_origin(Arc::new(session), realtime, false)?;
+        if let Some(dir) = &mut mission.files.dir {
+            dir.push("scenarios");
+            dir.push(slot);
+        }
+        Ok(mission)
+    }
+
+    pub fn in_scenario(&self) -> bool {
+        self.origin
+            .as_ref()
+            .is_some_and(|s| s.practice_craft().is_some())
+    }
+
     pub fn retry(&self, editor: &Editor) -> Result<Self, &'static str> {
         let realtime = self.worker.is_some();
         let mut retry = if let Some(origin) = &self.origin {
-            // Retain the original practice design across repeated retries
-            // and saves, even when the bay holds a different craft.
-            let start = if let Some(craft) = origin.practice_craft() {
-                let pad = Self::pad_start(editor).run(craft)?;
-                Arc::new(origin.preview(pad))
-            } else {
-                origin.clone()
-            };
-            Self::from_origin(start, realtime, self.resumed)?
+            // A practice start includes its target, approach, terrain and time.
+            // A manual load replaces that start with the saved instant.
+            Self::from_origin(origin.clone(), realtime, self.resumed)?
         } else {
             Self::depart(editor, Departure::Pad, realtime)?
         };

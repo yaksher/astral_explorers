@@ -285,6 +285,9 @@ impl World {
         }
     }
     pub fn park(&mut self, flight: &Mission) -> Result<(), &'static str> {
+        if flight.in_scenario() {
+            return Err("Practice flights stay separate from the fleet");
+        }
         if let Some(worker) = &flight.worker {
             if !self.persistent {
                 return Err("World storage is closed");

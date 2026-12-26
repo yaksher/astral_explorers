@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     draw::Canvas,
     editor::{Departure, Editor},
-    mission::{Action, Command, Sticks, View},
+    mission::{Action, Command, Sticks, View, World},
     platform::{self, Frame, test_input},
 };
 use astral_explorers::{
@@ -185,21 +185,18 @@ fn t09_flight_menu_restores_the_map_and_both_launch_designs_from_another_flight(
         complete(&mut m, Notice::Loaded(1));
         assert_eq!(m.run.sim.sample(), saved.run().sim.sample());
         assert_eq!(save::Display::capture(&m), view);
-        // Reset twice. The saved vehicle owns its pad geometry and the
-        // other editor is still free to launch its original design.
+        // Repeated retries restore the saved approach and both vehicles.
+        // The current workbench is independent of the practice writer.
         for _ in 0..2 {
+            let frame = draw(&mut m, &test_input());
+            assert!(frame.texts.iter().any(|t| t.text == "REVERT TO START"));
             m = m.retry(&bay).unwrap();
-            assert_eq!(m.run.sim.status, Status::Pad);
-            assert!(m.run.sim.eva().is_none());
+            assert_eq!(m.run.sim.sample(), saved.run().sim.sample());
             assert_eq!(
-                m.run.sim.display_group().instances.len(),
-                jet.report
-                    .pad
-                    .as_ref()
-                    .unwrap_or_else(|| jet.report.groups.last().unwrap())
-                    .instances
-                    .len()
+                m.run.sim.target().unwrap().sample(),
+                saved.run().sim.target().unwrap().sample()
             );
+            assert!(m.run.sim.eva().is_none());
             m.set_menu(true);
             assert_eq!(writer(&m).practice_craft(), Some(&jet.craft));
         }
@@ -538,4 +535,58 @@ fn t09_live_flight_reloads() {
             );
         }
     });
+}
+
+#[test]
+fn practice_restarts_the_selected_scenario_and_keeps_its_own_save_slot() {
+    let bay = Editor::default();
+    let mut pilot = Editor::default();
+    pilot.load_jets();
+    let mut slots = std::collections::HashSet::new();
+    let mut world = World::default();
+    for (departure, approach) in [
+        (Departure::Splash, Approach::Closing),
+        (Departure::Meteors, Approach::Closing),
+        (Departure::Asteroids, Approach::Closing),
+        (Departure::Rendezvous, Approach::Closing),
+        (Departure::Rendezvous, Approach::Dock),
+        (Departure::Rendezvous, Approach::Station),
+    ] {
+        pilot.set_approach(approach);
+        let mut flight = Mission::depart(&pilot, departure, false).unwrap();
+        assert!(flight.in_scenario());
+        let slot = flight.files.dir.clone().unwrap();
+        assert!(slots.insert(slot.clone()));
+        assert!(
+            slot.starts_with(
+                Mission::new(&bay)
+                    .unwrap()
+                    .files
+                    .dir
+                    .unwrap()
+                    .join("scenarios")
+            )
+        );
+        let initial = flight.run.sim.sample();
+        let target = flight.run.sim.target().map(|t| t.sample());
+        flight.advance(0.2);
+        flight.set_menu(true);
+        assert!(world.park(&flight).is_err());
+        assert!(world.parked.is_none());
+        let frame = draw(&mut flight, &test_input());
+        assert!(frame.texts.iter().any(|t| t.text == "RESTART SCENARIO"));
+        assert!(
+            !frame
+                .texts
+                .iter()
+                .any(|t| matches!(t.text.as_str(), "RESET WORLD" | "RETURN TO SPACE CENTER"))
+        );
+        for _ in 0..2 {
+            flight = flight.retry(&bay).unwrap();
+            assert_eq!(flight.files.dir.as_ref(), Some(&slot));
+            assert_eq!(flight.run.sim.sample(), initial);
+            assert_eq!(flight.run.sim.target().map(|t| t.sample()), target);
+            assert!(flight.in_scenario());
+        }
+    }
 }
