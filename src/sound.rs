@@ -233,12 +233,12 @@ impl Bed {
         let fire = (2.2 * rumble + 0.48 * roar + 0.04 * gas) * (1. + 8. * flutter);
         let valve = rng.next();
         let jet = 0.34 * (follow(&mut self.hiss, valve, 0.48) - 0.18 * valve);
-        let gust = follow(&mut self.gust, rng.next(), 0.00045);
+        // Let dynamic pressure drive the rush. Slow gusts shift the whistle
+        // slightly without chopping up a steady engine burn.
+        let gust = follow(&mut self.gust, rng.next(), 0.00008).clamp(-0.012, 0.012);
         let flow = rng.next();
-        let whistle = self
-            .whistle
-            .strike(flow, 1.97 + 0.25 * gust.clamp(-0.04, 0.04));
-        let air = (follow(&mut self.wind, flow, 0.095) + 0.0015 * whistle) * (0.78 + 20. * gust);
+        let whistle = self.whistle.strike(flow, 1.97 + 0.18 * gust);
+        let air = (follow(&mut self.wind, flow, 0.095) + 0.0007 * whistle) * (0.86 + 12. * gust);
 
         // A common rough texture, with a resonating edge only on hard contact.
         let grain = follow(&mut self.grain, rng.next(), 0.008);
@@ -752,6 +752,24 @@ mod tests {
             listen(&mut mixer, 40);
             assert_eq!(listen(&mut mixer, 1), 0.);
         }
+    }
+
+    #[test]
+    fn steady_airflow_does_not_pulse_over_the_engine() {
+        // Isolate the wind so the much louder engine cannot hide gusts.
+        let mut mix = Mix::default();
+        mix.air.add(0.75, 0., true);
+        let mut mixer = Mixer::new(Arc::default());
+        mixer.controls.update(mix);
+        listen(&mut mixer, 10);
+        let (mut low, mut high) = (1_f32, 0_f32);
+        for _ in 0..100 {
+            mixer.controls.update(mix);
+            let rms = listen(&mut mixer, 10);
+            low = low.min(rms);
+            high = high.max(rms);
+        }
+        assert!(high < 1.7 * low, "wind RMS {low} to {high}");
     }
 
     #[test]
