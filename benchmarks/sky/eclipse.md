@@ -251,3 +251,37 @@ of rebuilding the mesh while the map moves.
 Run `python3 -B benchmarks/frame/compare.py benchmarks/sky/eclipse.csv.gz`
 to summarize the release timings. Use the other two CSV archives above
 to inspect the first trials.
+
+## Mapped terrain
+
+Repeat the [captures](#capture-the-four-views) and [paired timing procedure](#timing-procedure)
+at `0b3e3340` to include the [mapped relief](../../content/terrain/README.md).
+The two builds differ only in the terrain and sky shaders. Use
+`python3 -B benchmarks/frame/compare.py benchmarks/sky/eclipse-mapped.csv.gz`
+for the [recorded comparison](eclipse-mapped.csv.gz).
+
+The same 36 KFR v24 views and controls repeated exactly on each backend
+(four draws on Metal, three on MoltenVK). Across the three mesh and camera
+settings, the worst p95 absolute luminance error was 0.02707 stops on Metal
+and 0.02644 stops on Vulkan. The corresponding worst p95 channel errors
+were 1.240 and 1.037 levels. The Metal probe's maximum visible fraction
+error was 0.0003626.
+
+On the same M3 Max, all 240 processes produced the expected images and
+patch counts. Low Power Mode was off. The OS reported nominal thermal
+state for 15 control and 14 candidate starts, fair for the other 211.
+The longest of the 86,400 measured intervals was 24.751 ms on clear Earth.
+
+| View | Pooled p95 before → after (ms) | Pooled p99 before → after (ms) | Paired p95 [95% interval] | Paired p99 [95% interval] |
+|---|---:|---:|---:|---:|
+| Solar | 2.883 → 2.778 | 3.371 → 3.215 | +2.75% [2.16, 3.56] | +2.41% [0.70, 4.21] |
+| Earth, clear | 2.863 → 2.797 | 3.805 → 3.543 | +2.09% [0.75, 2.80] | +2.96% [0.97, 4.93] |
+| Partial lunar | 2.345 → 2.279 | 2.973 → 2.965 | +2.30% [0.93, 2.89] | +0.72% [0.02, 4.14] |
+| Moon, clear | 2.572 → 1.719 | 3.262 → 3.109 | +1.25% [−0.85, 2.92] | +1.70% [−2.90, 4.23] |
+
+The paired changes compare percentiles within each process pair before
+taking the median. Pooling all frames gives slow runs more influence on
+the reported tails, so the two summaries can differ in sign. All four
+paired p99 intervals stayed under 5% on the mapped inputs. The earlier
+solar trials still cross 5%. The comparison leaves other geometries,
+live presentation and native PC hardware open.
