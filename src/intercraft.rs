@@ -3358,7 +3358,7 @@ impl Workspace {
             // Only accepted common epochs reach this point. Return before
             // another sweep can carry a new source past its neighbours.
             if (world.time != began || world.collision_count != initial_hits)
-                && (world.impact_pending()
+                && (world.rock_event_pending()
                     || world.rupture_count() > burning
                     || (long && world.time > began && world.collision_count != initial_hits))
             {

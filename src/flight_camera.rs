@@ -516,6 +516,15 @@ impl FlightCamera {
         if self.mode != Follow::Auto || !f.grounded() || f.eva().is_some() {
             return None;
         }
+        // Frame the midpoint and pull back as the wakes diverge.
+        // Leave distant entries out of the shot.
+        fn pair(center: Vec3, range: f64, offsets: impl Iterator<Item = Vec3>) -> (Vec3, f64) {
+            let offset = offsets
+                .filter(|v| v.dot(*v) < (2. * range).powi(2))
+                .min_by(|a, b| a.dot(*a).total_cmp(&b.dot(*b)))
+                .unwrap_or(Vec3::ZERO);
+            (center + offset * 0.5, range.hypot(1.25 * offset.len()))
+        }
         for e in f.events().iter().rev() {
             if let flight::Cue::Explosion { part, .. } = e.cue
                 && part.natural()
@@ -525,25 +534,44 @@ impl FlightCamera {
                     continue;
                 }
                 let site = (e.pos - f.pos) + e.vel * age;
+                let others = f.events().iter().filter_map(|other| {
+                    if other.id != e.id
+                        && (e.time - other.time).abs() < 0.1
+                        && matches!(other.cue, flight::Cue::Explosion { part: p, .. } if p == part)
+                    {
+                        Some(other.pos - f.pos + other.vel * (f.time - other.time) - site)
+                    } else {
+                        None
+                    }
+                });
                 let pullback = (age / 0.95).clamp(0., 1.);
                 let pullback = pullback * pullback * (3. - 2. * pullback);
-                let range = (135. + f64::from(e.radius) * 72.) * (1. + 0.53 * pullback);
+                let (site, range) = pair(site, 135. + f64::from(e.radius) * 72., others);
+                let range = range * (1. + 0.53 * pullback);
                 return Some((site + f.up() * (range * (0.09 + 0.045 * pullback)), range));
             }
         }
-        let d = f
+        let mut rocks = f
             .debris()
             .iter()
-            .find(|d| d.natural() && d.body == f.body && !d.parked())?;
+            .filter(|d| d.natural() && d.body == f.body && !d.parked());
+        let d = rocks.next()?;
         let position = d.pos - f.body.position(f.time);
         let h = position.len() - f.body.radius();
         if h > f.body.atmosphere() || (d.vel - f.vel).len() < 80. {
             return None;
         }
         let range = 50. + f64::from(d.instances()[0].width()) * d.rock_scale() * 26.;
+        let others = rocks
+            .filter(|other| other.instances()[0].part == d.instances()[0].part)
+            .map(|other| other.pos - d.pos);
         let ground = 1. - (h / 2400.).clamp(0., 1.);
         let offset = (d.vel - f.vel).normalized() * (-range * 0.13);
-        Some((d.pos - f.pos + offset, range * (1. + 0.9 * ground)))
+        Some(pair(
+            d.pos - f.pos + offset,
+            range * (1. + 0.9 * ground),
+            others,
+        ))
     }
 
     pub(super) fn view(&mut self, area: Rect, size: StackSize, f: &Flight, dt: f64) -> Camera {
@@ -804,9 +832,11 @@ mod tests {
     fn auto_frames_entry_and_flash_and_releases_control_to_free_view() {
         let mut m = suit_mission(Departure::Meteors);
         let mut camera = FlightCamera::default();
-        for t in [8., 10.52] {
+        m.run.sim.step_to(1.);
+        for t in [8., 9.8, 10.52, 13.1, 13.25] {
             m.run.sim.step_to(t);
             let f = &m.run.sim;
+            assert_eq!(f.time, t);
             let (subject, range) = camera.meteor_subject(f).unwrap();
             let lens = camera.view(AREA, f.display_group().size, f, 0.);
             let east = f.east();
@@ -817,6 +847,25 @@ mod tests {
             );
             assert!((local - lens.eye - lens.forward * range).len() < 1e-6);
             assert!(subject.len() > 700.);
+            let points = if t < 10.5 {
+                [0, 3].map(|i| f.debris()[i].pos - f.pos)
+            } else {
+                let mut flashes = f.events().iter().rev().filter(
+                    |e| matches!(e.cue, flight::Cue::Explosion { part, .. } if part.natural()),
+                );
+                std::array::from_fn(|_| {
+                    let e = flashes.next().unwrap();
+                    e.pos - f.pos + e.vel * (t - e.time)
+                })
+            };
+            for p in points {
+                let point = Vec3::new(p.dot(east), p.dot(f.up()), p.dot(east.cross(f.up())));
+                let v = lens.view_vector(point - lens.eye);
+                assert!(v.z > 0.);
+                let (x, y) = lens.screen(v);
+                assert!((x - AREA.cx()).abs() < AREA.w * 0.4, "{t} {x}");
+                assert!((y - AREA.cy()).abs() < AREA.h * 0.4, "{t} {y}");
+            }
             let mut manual = camera.clone();
             manual.set_view("free", 1.).unwrap();
             assert!(manual.meteor_subject(f).is_none());

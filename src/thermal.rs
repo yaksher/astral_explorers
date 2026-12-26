@@ -381,6 +381,17 @@ pub(crate) struct Trial {
 }
 
 impl Thermal {
+    /// A splitting stone can spend only the heat retained above equilibrium.
+    /// Removal never repairs thermal damage or recovers vaporized material.
+    pub(crate) fn rock_expansion(&mut self, requested: f64) -> f64 {
+        let store = self.stacks[0].stores[0];
+        let cell = &mut self.cells[store.id];
+        let cooling = (requested / store.dry_capacity).min((cell.kelvin - EQUILIBRIUM).max(0.));
+        cell.kelvin -= cooling;
+        self.quiet = (cell.kelvin - EQUILIBRIUM).abs() < 0.001;
+        cooling * store.dry_capacity
+    }
+
     /// Lost rock carries away its share of stored heat. Keep the surviving
     /// material at its current temperature and shrink its radiating area.
     pub(crate) fn recede_rock(&mut self, ratio: f64) {

@@ -2319,7 +2319,7 @@ impl Flight {
             if firing {
                 self.end_light();
             }
-            let landed = self.resolve_impacts();
+            let rock_event = self.resolve_rock_events();
             let current = self.rupture_count();
             let opened = current > active;
             if leaking {
@@ -2328,8 +2328,8 @@ impl Flight {
             if current > 0 || self.time >= deadline {
                 self.combust(if active > 0 { elapsed } else { 0. });
             }
-            let impact = landed || self.collision_count != impacts;
-            let resolved = landed || opened || long && impact;
+            let impact = rock_event || self.collision_count != impacts;
+            let resolved = rock_event || opened || long && impact;
             // A tank can burst at the very start of a tick, before
             // any clock advances. The burst has consumed its source
             // and the loss is final. Let the wreck spend that tick.

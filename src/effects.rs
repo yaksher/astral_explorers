@@ -552,7 +552,9 @@ mod tests {
         use astral_explorers::recording::Start;
         let c = Craft::decode("KSP7 0 AaBa").unwrap();
         let mut flight = Start::Meteors.run(&c).unwrap().sim;
+        flight.step_to(1.);
         flight.step_to(8.);
+        assert_eq!(flight.debris().len(), 4);
         let d = &flight.debris()[0];
         let delta = d.pos - flight.pos;
         let east = flight.east();
@@ -573,7 +575,12 @@ mod tests {
             - d.body.velocity(d.time)
             - d.body.surface_velocity(d.pos - d.body.position(d.time));
         assert!(Vec3::new(x, y, z).normalized().dot(local(air).normalized()) < -0.999999);
-        assert!(wake.air > 0.9 && wake.scale > 2.);
+        assert!(wake.air > 0.9);
+        assert_eq!(wake.scale, d.entry_heating().unwrap().radius as f32);
+        let sibling = &flight.debris()[3];
+        assert!(out.iter().any(|p| p.kind == Effect::ENTRY_WAKE
+            && p.seed != wake.seed
+            && p.scale == sibling.entry_heating().unwrap().radius as f32));
         assert!(wake.normal[0] > 0.9);
         let vacuum = Start::Asteroids.run(&c).unwrap().sim;
         assert!(draw(&vacuum).is_empty());
@@ -707,6 +714,7 @@ mod tests {
         use astral_explorers::recording::Start;
         let c = Craft::decode("KSP7 0 AaBa").unwrap();
         let mut flight = Start::Meteors.run(&c).unwrap().sim;
+        flight.step_to(1.);
         flight.step_to(10.64);
         let event = flight
             .events()

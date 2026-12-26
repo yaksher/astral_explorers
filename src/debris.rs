@@ -86,9 +86,8 @@ pub struct Debris {
     born_at: f64,
     pub body: Body,
     motion: Motion,
-    // Energy is positive only between swept contact and the accepted-epoch release.
-    // Zero marks a spent natural body awaiting safe roster compaction.
-    strike: Option<meteors::Strike>,
+    // A trial can mark a split or strike. Only the accepted world publishes it.
+    rock: Option<meteors::Rock>,
     attitude: Attitude,
     instances: Vec<Instance>,
     props: Properties,
@@ -112,7 +111,7 @@ reuse_clone!(Debris {
     born_at,
     body,
     motion,
-    strike,
+    rock,
     attitude,
     instances,
     props,
@@ -294,7 +293,8 @@ impl Debris {
             born_at: p.time,
             body: p.body,
             motion: Motion::Free(None),
-            strike: None,
+            rock: (instances.len() == 1 && instances[0].part.natural())
+                .then_some(meteors::Rock::Intact),
             attitude,
             instances,
             props,
@@ -1228,6 +1228,9 @@ impl Debris {
                 self.settle(arc);
                 self.follow_support(target);
                 return;
+            }
+            if self.breakup_due(arc, terrain) {
+                break;
             }
         }
         let world = arc.world();

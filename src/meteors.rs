@@ -4,8 +4,19 @@ use super::*;
 
 // Effective energy to heat, melt and vaporize one kg of stone.
 pub(super) const ABLATION_J_PER_KG: f64 = 6_000_000.;
+// Effective crushing strength in Pa for the intact bodies in this scenario.
+const BREAKUP_PRESSURE: f64 = 4_000_000.;
 
-#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+pub(super) enum Rock {
+    Intact,
+    Splitting(f64),
+    Fragment,
+    Impact(Strike),
+    Spent,
+}
+
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Strike {
     joules: f64,
     rim_radius: f64,
@@ -64,9 +75,13 @@ impl Debris {
         let kg = self.mass() - joules / ABLATION_J_PER_KG;
         if kg < 1. {
             // Entrained dust leaves the roster without a surface impact.
-            self.strike = Some(Strike::default());
+            self.rock = Some(Rock::Spent);
             return;
         }
+        self.resize_rock(kg);
+    }
+
+    fn resize_rock(&mut self, kg: f64) {
         let ratio = (kg / self.mass()).cbrt();
         self.feed.set_rock_mass(kg);
         self.airframe.recede_rock(kg);
@@ -78,18 +93,98 @@ impl Debris {
     }
 
     pub fn natural(&self) -> bool {
-        self.instances.len() == 1 && self.instances[0].part.natural()
+        self.rock.is_some()
     }
 
     pub(in crate::flight) fn destroyed(&self) -> bool {
-        self.pressure_loss() || self.strike.is_some_and(|s| s.joules == 0.)
+        self.pressure_loss() || matches!(self.rock, Some(Rock::Spent))
+    }
+
+    fn density(&self) -> f64 {
+        let part = &self.instances[0];
+        let volume =
+            std::f64::consts::PI * f64::from(part.width()).powi(2) * f64::from(part.height()) / 6.;
+        part.part.spec().dry / volume
+    }
+
+    // Test the accepted atmospheric substep. The first over-strength sample
+    // interrupts the common clock just like a fracture on a released stage.
+    pub(super) fn breakup_due(&mut self, arc: Arc, terrain: &Terrain) -> bool {
+        if !matches!(self.rock, Some(Rock::Intact)) {
+            return false;
+        }
+        let h = arc.local.r.len() - arc.body.radius();
+        let density = atmosphere::air_density(arc.body, h);
+        let flow = arc.local.v - arc.body.surface_velocity(arc.local.r);
+        let pressure = 0.5 * density * flow.dot(flow);
+        if pressure < BREAKUP_PRESSURE || self.mass() < 2. {
+            return false;
+        }
+        // A surface hit or terminal pressure takes precedence if there
+        // is no longer room to separate the stones above that boundary.
+        let clearance = 2. * self.radius();
+        let blocked = match arc.body.pressure_limit_atm() {
+            Some(limit) => arc.body.pressure_at_altitude(h - clearance) >= limit,
+            None => arc.ground_bound(clearance, terrain) <= clearance,
+        };
+        if blocked {
+            return false;
+        }
+        self.rock = Some(Rock::Splitting(pressure));
+        true
+    }
+
+    /// Equal-volume daughters. Keep the angular rate of the remaining
+    /// material and carry the difference in spin as orbital momentum.
+    fn split_rock(&mut self, pressure: f64) -> Self {
+        let mass = self.mass();
+        let volume = mass / self.density();
+        let heat = self.thermal.rock_expansion(0.5 * pressure * volume);
+        let momentum = self.angular_momentum();
+        let spin = self.attitude.basis.world(self.angular_velocity());
+        self.resize_rock(mass * 0.5);
+        let orbital = momentum - self.angular_momentum() * 2.;
+        let local = self.pos - self.body.position(self.time);
+        let flow = self.vel - self.body.velocity(self.time) - self.body.surface_velocity(local);
+        // Put the centers across the flow and perpendicular to the
+        // transferred angular momentum. Axial spin has no preferred side.
+        let cross = flow.cross(orbital);
+        let axis = if cross.len() > 1e-10 * flow.len() * orbital.len() {
+            cross.normalized()
+        } else {
+            let n = if orbital == Vec3::ZERO { flow } else { orbital }.normalized();
+            if n.z.abs() < 0.9 {
+                n.clockwise()
+            } else {
+                n.cross(Vec3::X)
+            }
+            .normalized()
+        };
+        let arm = self.radius() + 0.001;
+        let drift = orbital.cross(axis) * (1. / (mass * arm));
+        // The change in spin energy funds the orbital motion. Turn the
+        // remainder and a bounded dose of retained heat into separation.
+        let outward = ((2. * heat + spin.dot(orbital)) / mass - drift.dot(drift))
+            .max(0.)
+            .sqrt();
+        let delta = drift + axis * outward;
+        self.rock = Some(Rock::Fragment);
+        self.motion = Motion::Free(None);
+        let mut other = self.clone();
+        other.born_at = self.time;
+        other.feedback = Default::default();
+        self.pos = self.pos - axis * arm;
+        other.pos = other.pos + axis * arm;
+        self.vel = self.vel - delta;
+        other.vel = other.vel + delta;
+        other
     }
 
     /// A discarded trial must never touch shared terrain or the event stream.
     pub(super) fn strike_terrain(&mut self, arc: Arc, terrain: &Terrain) -> bool {
         let incoming = arc.local.v - arc.body.surface_velocity(arc.local.r);
         let speed2 = incoming.dot(incoming);
-        if speed2 < 80_f64.powi(2) || self.strike.is_some() {
+        if speed2 < 80_f64.powi(2) || !matches!(self.rock, Some(Rock::Intact | Rock::Fragment)) {
             return false;
         }
         // Use the surviving mass and the uncut slope. A grazing strike
@@ -101,12 +196,11 @@ impl Debris {
         // radius at fixed bulk density. Only normal motion excavates soil.
         let part = &self.instances[0];
         let diameter_cubed = f64::from(part.width()).powi(2) * f64::from(part.height());
-        let density = part.part.spec().dry * 6. / (std::f64::consts::PI * diameter_cubed);
         let a = 0.5 * diameter_cubed.cbrt() * self.rock_scale();
-        self.strike = Some(Strike {
+        self.rock = Some(Rock::Impact(Strike {
             joules: 0.5 * self.mass() * (0.25 * speed2 + 0.75 * into * into),
-            rim_radius: rim_radius(arc.body, a, density, into),
-        });
+            rim_radius: rim_radius(arc.body, a, self.density(), into),
+        }));
         self.body = arc.body;
         self.settle(arc);
         self.follow_support(arc.time);
@@ -237,25 +331,26 @@ impl Flight {
         self.reference = Reference::Target;
     }
 
-    pub(in crate::flight) fn impact_pending(&self) -> bool {
+    pub(in crate::flight) fn rock_event_pending(&self) -> bool {
         self.debris
             .iter()
-            .any(|d| d.strike.is_some_and(|s| s.joules > 0.))
+            .any(|d| matches!(d.rock, Some(Rock::Splitting(_) | Rock::Impact(_))))
     }
 
-    pub(in crate::flight) fn resolve_impacts(&mut self) -> bool {
-        if !self.impact_pending() {
+    pub(in crate::flight) fn resolve_rock_events(&mut self) -> bool {
+        if !self.rock_event_pending() {
             return false;
         }
         let mut terrain = self.terrain.clone();
         let mut batch = blast::Batch::default();
         let mut edited = false;
-        for i in 0..self.debris.len() {
+        let count = self.debris.len();
+        for i in 0..count {
             let d = &mut self.debris[i];
-            let Some(strike) = d.strike.filter(|s| s.joules > 0.) else {
+            let Some(Rock::Impact(strike)) = d.rock else {
                 continue;
             };
-            d.strike = Some(Strike::default());
+            d.rock = Some(Rock::Spent);
             let part = d.instances[0].part;
             let body = d.body;
             let r = d.pos - body.position(self.time);
@@ -282,6 +377,17 @@ impl Flight {
         }
         if edited {
             self.set_terrain(terrain);
+        }
+        // Simultaneous blasts saw the original roster. Keep the first
+        // daughter in the tracked slot and append siblings in body order.
+        for i in 0..count {
+            if let Some(Rock::Splitting(pressure)) = self.debris[i].rock {
+                let sibling = self.debris[i].split_rock(pressure);
+                self.debris.push(sibling);
+            }
+        }
+        if self.debris.len() != count {
+            self.recheck_supports();
         }
         true
     }
@@ -324,10 +430,148 @@ mod tests {
         rock.ablate(rock.mass() * ABLATION_J_PER_KG);
         assert!(rock.destroyed());
         f.debris = vec![rock];
-        assert!(!f.resolve_impacts());
+        assert!(!f.resolve_rock_events());
         f.retire_destroyed();
         assert!(f.debris.is_empty());
         assert_eq!(f.terrain().revision(), 0);
+    }
+
+    #[test]
+    fn breakup_uses_rotating_air_and_leaves_room_for_two_stones() {
+        let mut f = observer();
+        f.meteor_watch();
+        let body = f.body;
+        let arc = |height: f64, speed: f64| {
+            let r = Vec3::X * (body.radius() + height);
+            let wind = body.surface_velocity(r);
+            Arc::new(
+                body,
+                0.,
+                body.position(0.) + r,
+                body.velocity(0.) + wind + wind.normalized() * speed,
+                None,
+            )
+        };
+        let mut rock = f.debris[0].clone();
+        let h = 20_000.;
+        let speed = (2. * BREAKUP_PRESSURE / atmosphere::air_density(body, h)).sqrt();
+        assert!(!rock.breakup_due(arc(ATMOSPHERE + 1., 2. * speed), f.terrain()));
+        let low = f.terrain().height(body, Vec3::X, 0.) + rock.radius();
+        assert!(!rock.breakup_due(arc(low, speed), f.terrain()));
+        assert!(!rock.breakup_due(arc(h, speed - 1.), f.terrain()));
+        let fast = arc(h, speed + 1.);
+        let mut dust = rock.clone();
+        dust.resize_rock(1.99);
+        assert!(!dust.breakup_due(fast, f.terrain()));
+        assert!(rock.breakup_due(fast, f.terrain()));
+        assert!(!rock.breakup_due(fast, f.terrain()));
+        let sibling = rock.split_rock(BREAKUP_PRESSURE);
+        assert!(!rock.breakup_due(fast, f.terrain()));
+        assert!(!sibling.destroyed());
+    }
+
+    #[test]
+    fn terminal_pressure_precedes_breakup_at_a_gas_giant() {
+        let body = Body::Jupiter;
+        let limit = body.pressure_limit_atm().unwrap();
+        let (mut low, mut high) = (0., body.atmosphere());
+        for _ in 0..60 {
+            let h = 0.5 * (low + high);
+            if body.pressure_at_altitude(h) > limit {
+                low = h;
+            } else {
+                high = h;
+            }
+        }
+        let r = Vec3::X * (body.radius() + high + 0.25);
+        let vel = body.velocity(0.) + body.surface_velocity(r) - Vec3::X * 5000.;
+        let mut rock = Debris::rock(body, 0., 0, body.position(0.) + r, vel, Vec3::ZERO);
+        let terrain = Terrain::default();
+        let arc = Arc::new(body, 0., rock.pos, rock.vel, None);
+        assert!(
+            0.5 * atmosphere::air_density(body, high + 0.25) * 5000_f64.powi(2) > BREAKUP_PRESSURE
+        );
+        assert!(!rock.breakup_due(arc, &terrain));
+        rock.step_to(CONTROL_DT, &terrain);
+        assert!(rock.pressure_loss());
+    }
+
+    #[test]
+    fn breakup_conserves_mass_momenta_and_the_heat_budget() {
+        let body = Body::Earth;
+        let r = Vec3::X * (body.radius() + 20_000.);
+        let vel = body.velocity(0.) + body.surface_velocity(r) + Vec3::Z * 10_000.;
+        let kinetic = |d: &Debris| {
+            let v = d.vel - vel;
+            let w = d.attitude.basis.world(d.angular_velocity());
+            0.5 * (d.mass() * v.dot(v) + w.dot(d.angular_momentum()))
+        };
+        for (spin, heat) in [
+            (Vec3::ZERO, 1e5),
+            (Vec3::Z, 0.),
+            (Vec3::new(0.3, -1., 0.8), 1e9),
+        ] {
+            let mut parent = Debris::rock(body, 0., 0, body.position(0.) + r, vel, spin);
+            parent.thermal.deposit(0, 0, 0., heat);
+            let mut a = parent.clone();
+            let b = a.split_rock(BREAKUP_PRESSURE);
+            let arm = (b.pos - a.pos) * 0.5;
+            let drift = (b.vel - a.vel) * 0.5;
+            assert_eq!(a.mass(), b.mass());
+            assert_eq!(a.mass() + b.mass(), parent.mass());
+            assert!(arm.len() > a.radius());
+            assert!(arm.dot(Vec3::Z).abs() < 1e-6);
+            assert!(((a.pos - parent.pos) + (b.pos - parent.pos)).len() < 1e-6);
+            assert!(((a.vel - vel) + (b.vel - vel)).len() < 1e-8);
+            let total =
+                a.angular_momentum() + b.angular_momentum() + arm.cross(drift) * parent.mass();
+            assert!((total - parent.angular_momentum()).len() / parent.mass() < 1e-6);
+            let cooling = parent.part_heat(0).unwrap().kelvin - a.part_heat(0).unwrap().kelvin;
+            let spent = cooling * parent.mass() * 850.;
+            assert_eq!(a.part_heat(0), b.part_heat(0));
+            let work = 0.5 * BREAKUP_PRESSURE * parent.mass() / parent.density();
+            assert!((spent - heat.min(work)).abs() < 0.001);
+            assert!((kinetic(&a) + kinetic(&b) - kinetic(&parent) - spent).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn only_an_accepted_breakup_changes_the_roster_and_both_daughters_ablate() {
+        let mut f = observer();
+        f.meteor_watch();
+        f.debris.truncate(1);
+        for tick in 1..=420 {
+            f.step_to(tick as f64 / 60.);
+        }
+        assert_eq!(f.time, 7.);
+        let mut trial = f.debris[0].clone();
+        trial.step_to(9., f.terrain());
+        assert!(matches!(trial.rock, Some(Rock::Splitting(_))));
+        assert!((7. ..8.).contains(&trial.time));
+        assert_eq!(f.debris.len(), 1);
+        assert!(!f.resolve_rock_events());
+        f.time_warp_to(9., 5.);
+        assert!((f.time - trial.time).abs() < 1e-10, "{}", f.time);
+        assert_eq!(f.debris.len(), 2);
+        assert!(
+            f.debris
+                .iter()
+                .all(|d| d.time == f.time && matches!(d.rock, Some(Rock::Fragment)))
+        );
+        let total = f.debris[0].mass() + f.debris[1].mass();
+        assert!((total - trial.mass()).abs() < 1e-8);
+        assert_eq!(f.debris[1].born_at(), f.time);
+        assert!(!f.resolve_rock_events());
+        f.step_to(9.);
+        assert_eq!(f.debris.len(), 2);
+        assert!(
+            f.debris
+                .iter()
+                .all(|d| d.time == 9. && d.mass() < 0.5 * trial.mass())
+        );
+        assert_ne!(f.debris[0].mass(), f.debris[1].mass());
+        assert_eq!(f.terrain().revision(), 0);
+        assert_eq!(f.encounters.release.released, 0.);
     }
 
     #[test]
@@ -335,6 +579,7 @@ mod tests {
         let mut f = observer();
         let mut hardware = Debris::unfired(&f, f.attitude.basis);
         f.meteor_watch();
+        f.step_to(1.);
         f.step_to(8.);
         let rock = &f.debris[0];
         let sample = rock.entry_heating().unwrap();
@@ -365,6 +610,7 @@ mod tests {
         let mut f = observer();
         f.meteor_watch();
         let mass = f.debris[0].mass();
+        f.step_to(1.);
         f.step_to(9.);
         let entry = f.debris[0].mass();
         f.step_to(10.);
@@ -393,7 +639,10 @@ mod tests {
                 None,
             );
             assert!(d.strike_terrain(arc, f.terrain()));
-            d.strike.unwrap().joules
+            let Some(Rock::Impact(strike)) = d.rock else {
+                panic!()
+            };
+            strike.joules
         };
         let mass = f.debris[0].mass();
         let normal = release(Vec3::Y * -1000., 0.);
@@ -436,7 +685,10 @@ mod tests {
                 None,
             );
             assert!(d.strike_terrain(arc, f.terrain()));
-            d.strike.unwrap().rim_radius
+            let Some(Rock::Impact(strike)) = d.rock else {
+                panic!()
+            };
+            strike.rim_radius
         };
         let r = strike(0., 0.);
         assert!((strike(5000., 0.) - r).abs() < 1e-8);
@@ -474,27 +726,29 @@ mod tests {
         let mut f = observer();
         let old = Terrain::default();
         f.meteor_watch();
-        f.step_to(10.41);
-        let impact = f
+        f.step_to(1.);
+        f.step_to(10.5);
+        let mut peaks: Vec<_> = f
             .events()
             .iter()
-            .find(|e| matches!(e.cue, Cue::Explosion { part, .. } if part.natural()))
-            .unwrap();
-        let peak = impact.time + Flight::IMPACT_FLASH_RISE;
-        assert_eq!(f.terrain().revision(), 1);
+            .filter(|e| matches!(e.cue, Cue::Explosion { part, .. } if part.natural()))
+            .map(|e| e.time + Flight::IMPACT_FLASH_RISE)
+            .collect();
+        peaks.sort_by(f64::total_cmp);
+        assert_eq!(peaks.len(), 2);
+        assert_eq!(f.terrain().revision(), 2);
         assert!(f.display_terrain(&old).same_snapshot(&old));
-        f.step_to(peak - 0.0001);
+        f.step_to(peaks[0] - 0.0001);
         assert_eq!(f.display_terrain(f.terrain()).revision(), 0);
         assert!(f.display_terrain(&old).same_snapshot(&old));
-        f.step_to(peak);
-        assert!(f.display_terrain(&old).same_snapshot(f.terrain()));
-        let first = f.terrain().clone();
-        f.step_to(12.31);
-        assert_eq!(f.terrain().revision(), 2);
+        f.step_to(peaks[0]);
+        let first = f.display_terrain(&old);
+        assert_eq!(first.revision(), 1);
+        f.step_to(peaks[1] - 0.0001);
         assert!(f.display_terrain(&first).same_snapshot(&first));
         assert_eq!(f.display_terrain(&old).encode(), first.encode());
-        f.step_to(12.7);
-        assert_eq!(f.display_terrain(&old).revision(), 3);
+        f.step_to(peaks[1]);
+        assert!(f.display_terrain(&first).same_snapshot(f.terrain()));
     }
 
     #[test]
@@ -502,6 +756,7 @@ mod tests {
         let mut f = observer();
         f.meteor_watch();
         let mut hits = vec![];
+        let mut sites = Vec::<Vec3>::new();
         for tick in 1..=1200 {
             let t = tick as f64 / 60.;
             f.step_to(t);
@@ -510,15 +765,19 @@ mod tests {
                     && part.natural()
                     && !hits.contains(&event.id)
                 {
-                    assert!((10.1..12.6).contains(&event.time));
-                    assert!(kg > 10_000. && event.radius > 0.8);
+                    assert!((10.1..13.5).contains(&event.time));
+                    assert!(kg > 3000. && event.radius > 0.6);
+                    let site = event.pos - f.body.position(event.time);
+                    let fixed = f.body.rotation().carry(site, -event.time);
+                    assert!(sites.iter().all(|&p| (p - fixed).len() > 100.));
+                    sites.push(fixed);
                     hits.push(event.id);
                 }
             }
         }
-        assert_eq!(hits.len(), 3);
+        assert_eq!(hits.len(), 6);
         assert!(f.debris.is_empty());
-        assert_eq!(f.terrain().revision(), 3);
+        assert_eq!(f.terrain().revision(), 6);
     }
 
     #[test]
@@ -526,10 +785,12 @@ mod tests {
         let mut f = observer();
         f.meteor_watch();
         f.target = Some(TargetSlot::Debris(2));
+        f.step_to(1.);
         f.step_to(10.7);
-        assert_eq!(f.terrain().revision(), 1);
+        assert_eq!(f.time, 10.7);
+        assert_eq!(f.terrain().revision(), 2);
         assert_eq!(f.target, Some(TargetSlot::Debris(1)));
-        assert_eq!(f.debris.len(), 2);
+        assert_eq!(f.debris.len(), 4);
         let strike = f
             .events()
             .iter()
@@ -542,7 +803,7 @@ mod tests {
         assert!(level < uncut - 3., "{level} vs {uncut}");
         f.step_to(16.);
         assert_eq!(f.time, 16.);
-        assert_eq!(f.terrain().revision(), 3);
+        assert_eq!(f.terrain().revision(), 6);
         assert!(f.target().is_none());
     }
 

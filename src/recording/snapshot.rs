@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x1e";
+const TAG: &[u8; 4] = b"KSS\x1f";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -467,45 +467,57 @@ mod tests {
     fn paused_impact_restores_the_expanding_flash_before_the_crater() {
         let craft = Craft::decode("KSP7 0 AaBa").unwrap();
         let mut live = Session::recorded(craft, Start::Meteors).unwrap();
-        for _ in 0..625 {
+        for _ in 0..840 {
             live.tick();
+            if live.run.sim.terrain().revision() > 0 {
+                break;
+            }
         }
         live.command(Command::Suspend(true));
         let mut resumed = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
         let old = crate::terrain::Terrain::default();
         for session in [&mut live, &mut resumed] {
             let f = &session.run.sim;
-            assert_eq!(f.terrain().revision(), 1);
+            assert_eq!(f.terrain().revision(), 2);
             assert_eq!(f.display_terrain(&old).revision(), 0);
             session.command(Command::Suspend(false));
             for _ in 0..6 {
                 session.tick();
             }
-            assert_eq!(session.run.sim.display_terrain(&old).revision(), 1);
+            assert_eq!(session.run.sim.display_terrain(&old).revision(), 2);
         }
     }
 
     #[test]
     fn natural_bodies_replay_through_rotation_impact_and_excavation() {
-        for start in [Start::Meteors, Start::Asteroids] {
+        // Restore before, between and after the atmospheric breakups.
+        for (start, checkpoint, stones) in [
+            (Start::Meteors, 420, 3),
+            (Start::Meteors, 480, 4),
+            (Start::Meteors, 540, 6),
+            (Start::Asteroids, 540, 4),
+        ] {
             let craft = Craft::decode("KSP7 0 AaBa").unwrap();
             let mut live = Session::recorded(craft.clone(), start.clone()).unwrap();
             assert_eq!(live.practice_craft(), Some(&craft));
-            for _ in 0..540 {
+            for _ in 0..checkpoint {
                 live.tick();
             }
-            assert!(live.run.sim.debris().iter().any(|d| d.natural()));
+            assert_eq!(
+                live.run.sim.debris().iter().filter(|d| d.natural()).count(),
+                stones
+            );
             live.command(Command::Suspend(true));
             let bytes = live.snapshot().unwrap();
             let mut resumed = Session::from_snapshot(&bytes).unwrap();
             for s in [&mut live, &mut resumed] {
                 s.command(Command::Suspend(false));
-                for _ in 0..222 {
+                for _ in checkpoint..840 {
                     s.tick();
                 }
                 s.command(Command::Suspend(true));
                 if start == Start::Meteors {
-                    assert_eq!(s.run.sim.terrain().revision(), 3);
+                    assert_eq!(s.run.sim.terrain().revision(), 6);
                     assert_eq!(s.run.sim.debris().len(), 0);
                 } else {
                     assert!(s.run.sim.target().unwrap().natural());
