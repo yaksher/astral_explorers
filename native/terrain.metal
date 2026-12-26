@@ -452,6 +452,10 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     // local flight world. Other bodies keep their vertex palettes.
     bool resolved=primary || (map && int(s[46])==in.key);
     bool mapped=resolved && albedo.get_width()>1 && (!home || aa>250.f);
+    // Body slots from src/platform/terrain_maps.rs. Vesta and
+    // Iapetus share palettes with Callisto and Ganymede.
+    constexpr int europaSlot=12,ganymedeSlot=13,callistoSlot=14,ioSlot=15;
+    int slot=in.key>>7;
     float3 up=float3(0,1,0);
     float radius=max(1.f,map?s[49]:s[9]);
     float footprint=aa/radius;
@@ -522,7 +526,19 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         soil=minerals(body,value,in.land.z);
         if(mapped){
             float tone=paint.r;
-            if(body==WorldMars){
+            if(slot==ioSlot || slot==ganymedeSlot){
+                // The merged color is premultiplied by coverage. Apply
+                // the same coverage to the black point in the stretch.
+                float3 rock=max(1.28f*paint.rgb-.08f*paint.a,0.f);
+                soil=soil*(1.f-.91f*paint.a)+.91f*rock;
+            }else if(slot==europaSlot){
+                // The normalized monochrome mosaic locates dark lineae.
+                float3 iceColor=mix(float3(.79f,.51f,.33f),float3(.94f,.97f,1.f),
+                                    smoothstep(.32f,.61f,tone));
+                soil=mix(soil,iceColor*saturate(1.32f*tone-.04f),.89f);
+            }else if(slot==callistoSlot){
+                soil=mix(soil,float3(.94f,.90f,.85f)*saturate(.03f+1.5f*tone),.88f);
+            }else if(body==WorldMars){
                 // Let TES brightness pick out irregular ice within the
                 // polar belts. Bright equatorial dust stays ochre.
                 float cap=smoothstep(.90f,.98f,abs(up.z))*smoothstep(.62f,.95f,tone);
@@ -655,6 +671,15 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             if(visible<1.f)light=sqrt(mix(ambient*ambient,light*light,visible));
         }
         soil*=light;
+        if(mapped && (slot==ioSlot || slot==europaSlot)){
+            // Preserve the color ratios and fine detail of sunlit frost
+            // and sulfur deposits as the brightest channel approaches 1.
+            float peak=max(soil.r,max(soil.g,soil.b));
+            if(peak>.8f){
+                float excess=peak-.8f;
+                soil*=(.8f+excess/(1.f+5.f*excess))/peak;
+            }
+        }
     }
     if(s[87]<0.f&&body==int(-s[87]))soil*=ringShadow(ray,distance,aa,s);
     if(primary && flight && distance>=lights[0].z && distance<=lights[0].w)

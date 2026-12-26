@@ -20,7 +20,7 @@ impl Image {
         let width = u16::from_le_bytes([header[4], header[5]]) as u32;
         assert!(width.is_power_of_two() && width >= 8 && width <= 8192);
         let channels = header[6] as u32;
-        assert!((channels == 4) == matches!(body, Body::Earth));
+        assert!((channels == 4) == matches!(body, Body::Earth | Body::Io | Body::Ganymede));
         let bytes = 2 * (width * width - 16) / 3 * channels;
         assert!(pixels.len() == bytes as usize);
         Self {
@@ -48,6 +48,10 @@ const IMAGES: &[Image] = images! {
     Ceres => "ceres",
     Vesta => "vesta",
     Iapetus => "iapetus",
+    Io => "io",
+    Europa => "europa",
+    Ganymede => "ganymede",
+    Callisto => "callisto",
 };
 
 // The layout is shared with native/terrain_maps.h. kl_run_with_assets borrows the
@@ -72,6 +76,10 @@ impl Assets {
 }
 
 const _: () = {
+    // The four named material slots in native/terrain.metal use stable
+    // Body IDs, independent of the shared procedural palettes.
+    assert!(Body::Europa as u8 == 12 && Body::Ganymede as u8 == 13);
+    assert!(Body::Callisto as u8 == 14 && Body::Io as u8 == 15);
     assert!(std::mem::offset_of!(Image, body) == size_of::<*const u8>());
     assert!(size_of::<Image>() == size_of::<*const u8>() + 16);
     assert!(size_of::<Assets>() == 4 * size_of::<usize>());
@@ -80,15 +88,20 @@ const _: () = {
 #[cfg(test)]
 #[test]
 fn surface_images_are_unique_and_distinguish_shared_palettes() {
-    let mut seen = [false; Body::ALL.len()];
+    let mut seen = [None; Body::ALL.len()];
     for image in IMAGES {
         let index = image.body as usize;
         let body = Body::ALL[index];
         assert!(body.is_solid());
         assert_eq!(crate::landscape::terrain_key(body) >> 7, index as i16);
-        assert!(!seen[index]);
-        seen[index] = true;
+        assert!(seen[index].replace(image.pixels).is_none());
     }
-    assert!(seen[Body::Vesta as usize] && !seen[Body::Callisto as usize]);
-    assert!(seen[Body::Iapetus as usize] && !seen[Body::Ganymede as usize]);
+    for (a, b) in [
+        (Body::Vesta, Body::Callisto),
+        (Body::Iapetus, Body::Ganymede),
+    ] {
+        assert_eq!(a.style(), b.style());
+        assert_ne!(seen[a as usize].unwrap(), seen[b as usize].unwrap());
+    }
+    assert!(seen[Body::Io as usize].is_some() && seen[Body::Europa as usize].is_some());
 }

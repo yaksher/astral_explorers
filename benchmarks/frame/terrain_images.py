@@ -21,6 +21,9 @@ CASES["moon-limb"] = ["map", "0", "30", "65", "1.8", "--focus-body", "Moon"]
 CASES["mars-seam"] = ["map", "0", "180", "90", "1.35", "--focus-body", "Mars"]
 CASES["mars-pole"] = ["map", "0", "0", "5", "1.35", "--focus-body", "Mars"]
 CASES["earth-west"] = ["map", "0", "90", "90", "1.5", "--focus-body", "Earth"]
+BRIGHT = {body.lower() + "-lit": ["map", "0", "152", "70", "1.55", "--focus-body", body]
+          for body in ("Io", "Europa", "Ganymede", "Callisto")}
+CASES.update(BRIGHT)
 MISSION = Path(__file__).resolve().parents[1] / "mission" / "lune.kmr"
 CASES["ascent"] = ["flight", "53"]
 CASES["approach"] = ["recording", MISSION, "--tick", "83343", "--camera", "orbital", "1.8"]
@@ -83,13 +86,18 @@ def check(binary, other, names, panel=False):
         cx, cy, radius = 722, 388, 140
         flight = np.s_[435:665, 900:1330]
     y, x = np.ogrid[:size[1], :size[0]]
-    center = (x - cx) ** 2 + (y - cy) ** 2 < radius ** 2
+    dist2 = (x - cx) ** 2 + (y - cy) ** 2
+    center = dist2 < radius ** 2
+    near = dist2 < (600 if panel else 245) ** 2
+    del dist2
     with TemporaryDirectory(prefix="terrain-images-") as tmp:
         root = Path(tmp)
         env["XDG_DATA_HOME"] = str(root / "data")
         replay_env = {**env, "ASTRAL_EXPLORERS_VERIFY_REPLAY": "3"}
         for name in names:
             sample = center if CASES[name][0] == "map" else flight
+            if name in BRIGHT:
+                sample = near
             frame = root / f"{name}.kfr"
             original = root / f"{name}.png"
             replay = root / f"{name}-replay.png"
@@ -101,6 +109,8 @@ def check(binary, other, names, panel=False):
                 raise ValueError(f"{name}: capture and replay RGB differ")
             if np.ptp(a[sample].reshape(-1, 3), axis=0).max() < 8:
                 raise ValueError(f"{name}: blank terrain sample")
+            if name in ("io-lit", "europa-lit") and np.mean(a[sample].max(axis=1) == 255) > .005:
+                raise ValueError(f"{name}: over 0.5% of the sample clipped in at least one channel")
             report = "matched capture and three replay frames"
             if other:
                 delta = compare_sample(other, frame, a, sample, replay_env)
