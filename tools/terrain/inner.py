@@ -5,7 +5,6 @@ import hashlib
 from pathlib import Path
 from urllib.request import urlopen
 
-import h5py
 import numpy as np
 
 from atlas import write_atlas
@@ -43,6 +42,8 @@ def source_path(world, cache, fetch):
 
 
 def load_grid(path):
+    import h5py
+
     with h5py.File(path) as grid:
         z = grid["z"]
         if (z.shape != (1800, 3600) or grid.attrs["node_offset"].item() != 1

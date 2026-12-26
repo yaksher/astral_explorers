@@ -22,6 +22,14 @@ For more bodies and alternate models, search the [download list](catalog.csv) by
 
 For a landing site on the Moon or Mars, [search the regional index](regional.md) by latitude and east longitude. It includes 4,846 LROC and HiRISE records. An optional download adds CTX and Kaguya stereo coverage.
 
+## Offline verification
+
+From the checkout, run `python3 -B -m unittest discover -s tools/terrain -p 'test_*.py'`.
+The tests require Python 3.11 or later, NumPy, Pillow and SciPy. They run without network access.
+To bake the GMT grids described in [inner.md](inner.md), install h5py as well and
+provide the cached source grids. Use `--out` with a temporary directory to compare
+the output before replacing any packed files.
+
 ## Rendering levels of detail
 
 The [CPU sampler](../../src/terrain/atlas.rs) wraps longitude, reflects the polar rows and interpolates 4 × 4 posts with a centered cubic on each axis. It selects a filtered level by angular grid spacing. At arbitrary spacings it blends adjacent levels smoothly. The regular power-of-two steps of the cube sphere each need one level. Subgrid noise fades out with increasing cell size. Contact queries always use the finest field.
