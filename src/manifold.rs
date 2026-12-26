@@ -1,5 +1,6 @@
-//! Persistent contact hints. Geometry and the right hand side are
-//! always recomputed. The hints only seed the iterative velocity solve.
+//! Contact history. Recompute geometry and the right hand side every
+//! time. The points seed the velocity solve. A handoff identifies one
+//! ongoing collision independently of whether the seed is usable.
 use super::{Basis, Body, Constraint, Gear, Motion, Vec3, View};
 
 // Store poses alongside the compact velocity rows only during setup.
@@ -84,16 +85,34 @@ struct Point {
     impulse: [f32; 3],
 }
 
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+pub(super) struct Handoff {
+    pub time: f64,
+    pub bodies: [usize; 2],
+    pub features: [super::ContactFeature; 2],
+}
+
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(in crate::flight) struct History {
     points: Vec<Point>,
     time: f64,
     dt: f64,
+    pub(super) handoff: Option<Handoff>,
 }
-reuse_clone!(History { points, time, dt });
+reuse_clone!(History {
+    points,
+    time,
+    dt,
+    handoff
+});
 
 impl History {
     pub fn clear(&mut self) {
+        self.handoff = None;
+        self.clear_points();
+    }
+
+    pub(super) fn clear_points(&mut self) {
         self.points.clear();
     }
 
@@ -147,7 +166,7 @@ impl History {
         time: f64,
         dt: f64,
     ) {
-        self.clear();
+        self.clear_points();
         if dt < 1e-6 || rows.iter().any(|r| r.before.dot(r.before) > 0.25) {
             return;
         }

@@ -9,7 +9,7 @@ use crate::{
 use bincode::Options;
 use std::io::{self, BufWriter, Write};
 
-const TAG: &[u8; 4] = b"ALC\x02";
+const TAG: &[u8; 4] = b"ALC\x03";
 const HEADER: usize = 13;
 const TRAILER: usize = 4;
 pub(super) const MAX_BYTES: usize = 256 * 1024 * 1024;
@@ -320,6 +320,25 @@ mod tests {
             assert_same(&restored, &bytes);
             assert_same(&cloned, &bytes);
         }
+    }
+
+    #[test]
+    fn t10_checkpoint_keeps_a_pressure_handoff_without_a_second_onset() {
+        let mut live = Session::new(&Craft::decode("KSP7 0 AaBaDa").unwrap(), Site::Orbit).unwrap();
+        live.run.sim = crate::flight::Flight::unloading_rim_fixture();
+        let before = live.world().last_collision.unwrap();
+        let bytes = encode(&live).unwrap();
+        let mut restored = decode(&bytes).unwrap();
+        assert_same(&restored, &bytes);
+        for session in [&mut live, &mut restored] {
+            session.advance();
+            let hit = session.world().last_collision.unwrap();
+            assert!(session.world().collision_starts().is_empty());
+            assert_eq!(session.world().collision_count, 1);
+            assert_eq!(hit.time, before.time);
+            assert!((hit.impulse - before.impulse).len() > 30.);
+        }
+        assert_same(&restored, &encode(&live).unwrap());
     }
 
     #[test]

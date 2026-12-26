@@ -83,6 +83,116 @@ fn t04_tilted_caps_under_pressure() {
 }
 
 #[test]
+fn t04_report_follows_the_loaded_rim_across_updates() {
+    for mm in [200, 250, 300, 400, 550] {
+        let start = approach(mm);
+        let first = start.last_collision.unwrap();
+        let end = start.time + 0.05;
+        let mut free = start.clone();
+        free.compression = None;
+        assert!(free.unopposed(end, None).is_none());
+        let initial = energy(&free);
+        for n in [1, 3, 50, 500, 2000] {
+            let mut f = start.clone();
+            let mut after = 0.;
+            let mut plastic = 0.;
+            for i in 1..=n {
+                if f.compression_active() {
+                    plastic = f.stress.plastic_energy;
+                }
+                f.step_to(if i == n {
+                    end
+                } else {
+                    start.time + 0.05 * i as f64 / n as f64
+                });
+                if !f.compression_active() {
+                    // During compression the collision already includes
+                    // damping. After handoff it includes the budget for
+                    // new pulses, some of which can return to vibration.
+                    after += f.stress.damping_loss - f.stress.pulse_work;
+                }
+            }
+            assert_eq!(f.time, end);
+            assert!(!f.compression_active() && !f.encounters.limited);
+            assert_eq!(f.collision_count, 1);
+            let hit = f.last_collision.unwrap();
+            assert_eq!(hit.time, first.time);
+            let a = (free.vel - f.vel) * f.mass();
+            let b = (f.debris[0].vel - free.debris[0].vel) * f.debris[0].mass();
+            let error = (a - hit.impulse).len().max((b - hit.impulse).len());
+            assert!((a - b).len() < 1e-6);
+            assert!(error < 1e-4, "{mm} mm, {n} advances, missing {error} N·s");
+            // Stress exposes the most recent frame interval. Sample
+            // fast enough to see the free frame damp after release.
+            if n >= 500 {
+                let residual =
+                    (initial - energy(&f) - after - (f.stress.plastic_energy - plastic)) / initial;
+                eprintln!("{mm} mm, {n} advances: impulse error {error:.9}, energy {residual:.8}");
+                assert!(residual.abs() < 0.001);
+            }
+        }
+    }
+}
+
+impl Flight {
+    // Share the same pressure handoff between solo and LAN checkpoints.
+    pub(crate) fn unloading_rim_fixture() -> Self {
+        let mut f = approach(250);
+        let start = f.time;
+        for i in 1..2000 {
+            f.step_to(start + 0.05 * i as f64 / 2000.);
+            if !f.compression_active() {
+                assert!(f.manifold.handoff.is_some());
+                return f;
+            }
+        }
+        panic!("rim never left the pressure solver");
+    }
+}
+
+#[test]
+fn t04_restore_a_rim_between_position_correction_and_impulse() {
+    use crate::pilot::{Command, Run};
+    use crate::recording::Session;
+
+    let f = Flight::unloading_rim_fixture();
+    let before = f.last_collision.unwrap();
+    let mut live = Run::new(f);
+    live.command(Command::Suspend(true));
+    let bytes = Session::unrecorded(live.clone()).snapshot().unwrap();
+    let loaded = Session::from_snapshot(&bytes).unwrap();
+    assert!(loaded.snapshot().unwrap() == bytes);
+    let mut restored = loaded.run().clone();
+    for pilot in [&mut live, &mut restored] {
+        pilot.command(Command::Suspend(false));
+        let run = &mut pilot.sim;
+        run.step_to(before.time + 0.05);
+        let complete = run.last_collision.unwrap();
+        assert_eq!(complete.time, before.time);
+        assert_eq!(run.collision_count, 1);
+        assert!((complete.impulse - before.impulse).len() > 30.);
+        assert!(complete.dissipated > before.dissipated);
+        assert!(run.manifold.handoff.is_none());
+    }
+    let mut f = live.sim;
+    assert!(bincode::serialize(&f).unwrap() == bincode::serialize(&restored.sim).unwrap());
+
+    // Return the same loose piece to the same face after a clear gap.
+    let d = &mut f.debris[0];
+    d.strike(Strike {
+        slot: 0,
+        arm: Vec3::ZERO,
+        impulse: (f.vel - d.vel - Vec3::X * 1.9) * d.mass(),
+        joules: 0.,
+        work: 0.,
+    });
+    let clear = f.time;
+    f.step_to(clear + 0.1);
+    assert_eq!(f.collision_count, 2);
+    assert!(f.last_collision.unwrap().time > clear);
+}
+
+#[test]
 #[ignore = "release CPU timing for a full 50 ms encounter"]
 fn tilted_caps_timing() {
     for offset in OFFSETS_MM {
