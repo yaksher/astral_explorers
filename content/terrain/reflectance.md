@@ -1,0 +1,48 @@
+# Surface reflectance sources
+
+These eight inputs supply terrain color or relative albedo. Elevation comes from the [height maps](README.md). All output grids run north to south and −180° to 180° east. Each uses the elevation grid's pixel registration and body-fixed axes.
+
+## Rebuild
+
+Use Python 3.11+ with NumPy and Pillow, and curl for the first download. The [source decoders](../../tools/terrain/reflectance.py) and [material writer](../../tools/terrain/materials.py) pin the SHA-256 of each input. `--fetch` retrieves missing sources. Omit it to use the local cache. The writer stages outputs under `target/terrain-materials` by default. Review them before replacing the checked-in versions.
+
+```sh
+python3 -B tools/terrain/materials.py --fetch
+python3 -B tools/terrain/test_reflectance.py
+python3 -B tools/terrain/test_materials.py
+for f in content/terrain/*.alb; do cmp "$f" "target/terrain-materials/${f##*/}" || exit 1; done
+```
+
+An ALB file starts with the three ASCII letters, version byte 1, then little-endian unsigned 16-bit width and channel count. Levels use the [same spherical filtering and offsets as DEM](README.md#dem-file-version-1), from full resolution to 8 × 4, with one unsigned byte per channel. Earth stores interleaved RGB multiplied by the land fraction, then that fraction. The other files have one channel. Mars, Mercury and Vesta fade missing areas to the nearest available latitude mean. No fill is a new observation.
+
+## Earth
+
+NASA Earth Observatory’s [Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/), by Reto Stöckli, supplies the [July 2004 unshaded GeoTIFF](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/july/world.200407.3x5400x2700_geo.tif). The 5400 × 2700 EPSG:4326 RGB image is contrast enhanced. Residual clouds and snow can be ambiguous. See the [technical description](https://earthobservatory.nasa.gov/ContentFeature/BlueMarble/bmng.pdf) and [NASA imagery reuse guidance](https://science.nasa.gov/earth/faq/).
+
+The 2048 × 1024 result uses the sign of the [GEBCO bed](inner.md) for land coverage. Rebuild the color map when changing the Earth DEM. The ocean keeps its own material.
+
+## Moon
+
+The [NASA SVS CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/) credits Ernie Wright/USRA, Noah Petro/NASA GSFC, LROC/ASU and LOLA. The [2025 color map](https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/lroc_color_16bit_srgb_4k.tif) is 4096 × 2048. It uses Hapke-normalized WAC imagery in sRGB with exposure and white balance adjustments and monochrome LOLA fill poleward of 70°. Linearize sRGB before computing relative luminance. See the [SVS reuse FAQ](https://science.nasa.gov/svs/svs-faq/).
+
+## Mars
+
+The [ASU TES products](https://tes.mars.asu.edu/products/) provide Philip Christensen’s 2002 MGS/TES global albedo map as an [image](https://tes.mars.asu.edu/mineral_map/global_albedo_8ppd.img) and [label](https://tes.mars.asu.edu/mineral_map/global_albedo_8ppd.lbl). The 2880 × 1440 grid gives planetocentric bolometric Lambert albedo. Subtract 0.06 and divide by 0.26 to map the display range to [0, 1]. Mask values ≤ 0.060001 to remove the inferred artificial polar floor. The label does not identify these cells as missing.
+
+## Mercury
+
+The [USGS global MDIS mosaic](https://astrogeology.usgs.gov/search/map/mercury_messenger_mdis_basemap_md3_color_global_mosaic_665m) and [MESSENGER MDIS archive](https://pds.nasa.gov/ds-view/pds/viewProfile.jsp?dsid=MESS-H-MDIS-5-RDR-MD3-V1.0) credit NASA/MESSENGER, Applied Coherent Technology and USGS. See [USGS credit guidance](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits). The 23040 × 11520 mosaic’s 750 nm green plane is normalized to 30° incidence, 0° emission and 30° phase. DN zero marks missing data in 3.15% of cells. Use relative values only and expect residual polar shadows.
+
+## Enceladus
+
+[Ntinos and Rodriguez (2026)](https://doi.org/10.5281/zenodo.23669861) describe the [processing method](https://planetary-research.org/article/view/349) and release the dataset under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit NASA/Caltech-JPL/University of Arizona/Osuna-CNRS-Nantes Université, [Brown et al.](https://doi.org/10.1007/s11214-004-1453-x) and [Le Mouélic et al.](https://doi.org/10.1016/j.icarus.2018.09.017). The VIMS file `vims_sr_mosaics/data_enceladus/enc_vims_sr_1_80401.img` contains 1440 × 720 near-infrared I/F at 1.80401 μm, normalized to 0° incidence, emission and phase. NaN denotes missing data. Adaptations under CC BY include resampling, filtering, contrast adjustments and colorization.
+
+## Ceres and Vesta
+
+Weirich, Gaskell, Schorghofer and Mazarico, [Ceres SPC V2.0](https://doi.org/10.26033/pg55-5p20), NASA PDS, 2026. The [DataCite record](https://api.datacite.org/dois/10.26033/pg55-5p20) lists CC0. The [2222 × 1111 GeoTIFF](https://sbnarchive.psi.edu/pds4/dawn/dwarf_planet-ceres.dawn.shape-models-maps_v2.0/data/global/ceres_albedo_g.tif) is centered on 180° E. Use the [product description](https://sbnarchive.psi.edu/pds4/dawn/dwarf_planet-ceres.dawn.shape-models-maps_v2.0/document/productdescription.pdf) for dimensionless relative albedo despite the [label's](https://sbnarchive.psi.edu/pds4/dawn/dwarf_planet-ceres.dawn.shape-models-maps_v2.0/data/global/ceres_albedo_g.xml) metre unit. Using the full 360° extent aligns [Cerealia Facula](https://planetarynames.wr.usgs.gov/Feature/15530) with the DTM. Divide by 1.5 before quantization to retain the bright spots.
+
+Roatsch et al., [Dawn FC2 Vesta mosaics](https://sbn.psi.edu/pds/resource/dawn/dwnvfcmosaics.html), NASA/JPL-Caltech/UCLA/MPS/DLR/IDA, 2015. The [555 nm browse JPEG](https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/BROWSE/HAMO_COLOR/VE_HAMO_00N_330E_CYL_FILT2.JPG) is a display stretch of [photometrically corrected imagery](https://pds.nasa.gov/ds-view/pds/viewProfile.jsp?dsid=DAWN-A-FC2-5-MOSAIC-V1.0). See [NASA Open Data](https://data.nasa.gov/dataset/dawn-fc2-derived-vesta-global-mosaics-v1-0-53c09) and the [errata](https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/ERRATA.TXT). Use 330° E as the central meridian and treat the 1024 × 512 samples as nodes, matching the explicit −210° to 150° bounds and [Vesta terrain](shapes.md). The mask discards the black border, values ≤8 or ≥250, and pixels outside 80° S to 60° N. These cutoffs are estimates. Aricia Tholus and Canuleia ejecta check the alignment.
+
+## Iapetus
+
+The [Cassini and Voyager mosaic](outer.md#photographic-estimates) supplies relative variation. Credit the Space Science Institute, Cassini team and Jet Propulsion Laboratory. Illumination changes and contrast matching across frames limit its use for albedo. The game treats this as an approximation.
