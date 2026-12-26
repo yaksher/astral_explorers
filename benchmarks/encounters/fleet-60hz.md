@@ -5,11 +5,14 @@ The largest ship has 500 parts, ten nearby ships have 50 each, and another
 remain in the simulation. The collision pair stays in the foreground
 through compression and separation. All four scenes include publication.
 
-**All four scenes and both recovery clocks met the physics targets.** The
-slowest wall p95 was 3.11 ms during Launch. Recovery after a rendezvous
-collision had the largest p99 at 4.60 ms. No frame in the new 1,011-ship
-measurements below took longer than 1/60 s, including the first frame of
-each window.
+**All four scenes and both recovery clocks met the physics targets.**
+With two 120 Hz steps per frame, Launch had the highest wall p95 at
+3.11 ms and recovery after a rendezvous collision had the highest p99 at
+4.60 ms. No frame on either unpaced clock took longer than 1/60 s in
+the optimized 1,011-ship runs, including the first frame of each window.
+On the [paced worker](#paced-worker), 22 of 50,654 warm publications
+missed the next tick (0.043%), down from 10,672 (21.07%). All 86
+rendezvous impacts finished on time.
 
 Compare `d45ff8cf` (stock model 345) with `5320487e` (371) on the same
 14-core Apple M3 Max, 36 GiB, macOS 27.2.1, arm64, Rust 1.95.0 release
@@ -67,6 +70,76 @@ time for that frame fell from 16.84 ms to 4.73 ms in recovery. Across
 frames 115–118 the median of the four-frame mean fell from 12.94 to
 3.22 ms. In the 11-ship recovery control, wall p95/p99 fell from
 6.91/12.48 ms to 1.37/3.88 ms.
+
+## Paced worker
+
+The [live worker](README.md#paced-fleet-worker) runs at 60 Hz with a
+concurrent reader. Each tick includes the session, copying a complete
+view and exchanging it with the reader's mailbox. The clock starts at
+tick entry and stops just after publication. The reader can skip
+intermediate views. This test excludes input handling outside the worker,
+drawing and presentation.
+
+The [archive](fleet-worker-5320487e.csv.gz) contains all 593 ticks of
+each of 172 fresh processes. Each side has 50,654 warm frames across
+four scenes. Transfer, Launch and Low each contribute 10,234. Approach
+continues through frame 233 and contributes 19,952. Recovery is a
+second look at 10,234 of those Approach frames. Its first frame is
+the collision at 114. The warm Recovery percentiles begin at 115.
+Launch registers 11 contacts on the worker's control clock, compared
+with 13 on the fixed 120 Hz schedule. Both builds agreed within each
+schedule.
+
+Tick-to-publication time met both physics targets in every window.
+The same paired method and units as above apply. The last two columns
+show the worst first frame and worst frame overall in the optimized
+build. The first Recovery frame measures contact itself.
+
+| Work | Wall before p95 / p99 | Wall after p95 / p99 | CPU after p95 / p99 | Paired wall p95 | Paired wall p99 | First max | All max |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Transfer | 5.453 / 6.359 | 1.254 / 2.452 | 1.081 / 2.168 | −76.0% [−77.4, −73.8] | −57.9% [−64.0, −54.7] | 7.839 | 16.283 |
+| Launch | 10.066 / 12.829 | 4.541 / 6.390 | 4.028 / 6.004 | −54.2% [−57.6, −52.0] | −53.5% [−57.1, −51.1] | 10.873 | 41.746 |
+| Low | 9.165 / 10.967 | 3.246 / 4.205 | 2.947 / 3.336 | −64.0% [−65.1, −61.8] | −58.5% [−60.9, −55.0] | 8.508 | 13.700 |
+| Approach | 12.577 / 20.268 | 3.158 / 5.234 | 2.869 / 4.880 | −78.9% [−81.9, −76.2] | −72.4% [−73.8, −71.1] | 10.344 | 16.492 |
+| Recovery | 15.926 / 23.487 | 3.856 / 6.645 | 3.682 / 5.955 | −78.3% [−82.6, −76.7] | −69.2% [−71.0, −65.6] | 9.312 | 16.492 |
+
+Start lag measures how late the tick began. Finish lag includes that
+delay and the work above. Both use the original 60 Hz clock, even if the
+worker resets its epoch. A miss is a finish after the next tick was due.
+A gap is the interval between two publications in the same run. A worker
+can publish regularly while behind schedule.
+
+| Cadence | Start after p95 / p99 | Finish before p95 / p99 | Finish after p95 / p99 | Misses | Runs with clock reset | Gaps over 1/30 s | After max gap |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Transfer | 0.700 / 2.717 | 10.461 / 12.294 | 1.937 / 3.957 | 18 → 3 | 0 → 0 | 1 → 2 | 36.448 |
+| Launch | 0.807 / 3.214 | 74.754 / 145.205 | 5.211 / 7.426 | 887 → 15 | 86 → 1 | 204 → 3 | 53.298 |
+| Low | 0.726 / 2.498 | 13.297 / 17.508 | 3.788 / 5.692 | 123 → 1 | 1 → 0 | 13 → 1 | 35.666 |
+| Approach | 0.753 / 3.227 | 43.907 / 315.265 | 3.762 / 6.366 | 9644 → 3 | 86 → 0 | 125 → 0 | 30.300 |
+| Recovery | 0.822 / 3.280 | 147.904 / 386.801 | 4.373 / 7.732 | 9601 → 2 | 86 → 0 | 119 → 0 | 29.771 |
+
+Across all four scenes, warm tick-to-publication wall p95/p99 fell from
+9.880/16.528 to 3.618/5.404 ms. With start lag included, the new worker
+finished in 4.062/6.438 ms at p95/p99. The maximum worker CPU time was
+11.451 ms. Three warm ticks exceeded 1/60 s of wall work, down from
+484. One exceeded 1/30 s, down from 30. None of the 344 initial ticks
+missed its deadline, down from 22. At first contact in Approach, misses
+fell from 37 to zero and maximum finish lag fell from 27.116 to 9.337 ms.
+
+Six gaps exceeded 1/30 s, down from 343. They occurred in four process
+pairs. The longest gap included 41.746 ms of wall work with only 3.771 ms
+of thread CPU time. In pair 42, Launch frame 115 stopped after the next
+tick was due, triggering the only clock reset on the new worker. The five
+remaining ticks of that scene each counted as late against the original
+clock. The observations include other activity on a shared machine.
+
+| Pair | Scene | Frame | Gap | CPU | Wall | Start lag | Finish lag |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 42 | Launch | 92 | 53.298 | 3.771 | 41.746 | 1.562 | 43.308 |
+| 42 | Launch | 115 | 35.213 | 3.636 | 23.209 | 0.160 | 23.369 |
+| 60 | Transfer | 78 | 36.448 | 0.457 | 10.223 | 11.177 | 21.400 |
+| 61 | Launch | 46 | 36.444 | 2.511 | 3.169 | 20.727 | 23.896 |
+| 61 | Low | 85 | 35.666 | 2.827 | 13.386 | 8.286 | 21.671 |
+| 76 | Transfer | 82 | 35.389 | 0.580 | 0.897 | 18.257 | 19.154 |
 
 ## Accuracy
 
@@ -126,6 +199,16 @@ capture_fleet writer.csv.gz fleet_writer_recovery 235001 --writer
 "$AFTER" --ignored --nocapture t04_fleet_pressure_convergence
 ```
 
+For the paced comparison, start with clean checkouts of the same two
+revisions. Apply only the [worker probe](README.md#paced-fleet-worker),
+rebuild and set `BEFORE` and `AFTER` to those two test executables. Keep
+both checkouts available for the lifetime of the comparison.
+
+```sh
+python3 -B benchmarks/encounters/worker_pairs.py worker.csv.gz \
+    --compare "$BEFORE" "$AFTER" --pairs 86 --seed 235002
+```
+
 Read the [scene](fleet-scenes-5320487e.csv.gz),
 [recovery](fleet-recovery-5320487e.csv.gz) and
 [writer](fleet-writer-5320487e.csv.gz) archives from the repository root. Omit
@@ -137,4 +220,6 @@ cd benchmarks/encounters
 python3 -B fleet_compare.py fleet-scenes-5320487e.csv.gz --budget
 python3 -B fleet_compare.py fleet-recovery-5320487e.csv.gz --recovery --budget
 python3 -B fleet_compare.py fleet-writer-5320487e.csv.gz --writer --budget
+python3 -B worker_pairs.py fleet-worker-5320487e.csv.gz
+python3 -B worker_pairs.py fleet-worker-5320487e.csv.gz --paired
 ```
