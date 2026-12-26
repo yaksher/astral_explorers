@@ -451,6 +451,26 @@ pub fn lamp(g: &mut Canvas, x: f32, y: f32, c: Color) {
     g.circle(x - 0.7, y - 0.8, 1.4, mix(c, WHITE, 0.35));
 }
 
+/// The whole row is a single target, even if a shortcut arrives with a click.
+pub fn toggle(g: &mut Canvas, row: Rect, label: &str, on: bool, shortcut: Option<u8>) -> bool {
+    let on = on ^ (g.clicked(row) || shortcut.is_some_and(|k| g.hit(k)));
+    well(g, row);
+    lamp(
+        g,
+        row.x + 18.,
+        row.cy(),
+        if on { 0x58ed9cff } else { 0x54697bff },
+    );
+    g.txt(row.x + 33., row.cy() - 8., 12., WHITE, BOLD, label);
+    key(
+        g,
+        rect(row.right() - 73., row.cy() - 17., 68., 34.),
+        if on { "ON" } else { "OFF" },
+        on,
+    );
+    on
+}
+
 pub fn key(g: &mut Canvas, r: Rect, title: impl Display, active: bool) -> bool {
     let hot = g.over(r);
     let (top, bottom, label) = if active {
