@@ -24,6 +24,7 @@ fn control_ticks(elapsed: Duration) -> u8 {
 #[derive(Default)]
 pub(super) struct Rtt {
     origin: Option<Instant>,
+    last_echo: Option<Instant>,
     issued: u64,
     echoed: u64,
     samples: [u8; SAMPLES],
@@ -58,6 +59,20 @@ impl Rtt {
         sorted[..self.count].sort_unstable();
         self.median = sorted[(self.count - 1) / 2];
         self.p95 = sorted[(self.count * 95).div_ceil(100) - 1];
+        // A guest echoes only the newest clock from each poll. Two normal
+        // RTTs can straddle a short stall that held up the control stream.
+        if let Some(previous) = self.last_echo.replace(now)
+            && self.count == SAMPLES
+        {
+            let gap = control_ticks(now.saturating_duration_since(previous));
+            if (4..=2 * MAX_EXTRAPOLATION).contains(&gap) {
+                // Estimate the age of a control sent at the first missing
+                // echo. We skipped gap - 1 polls and read the order one
+                // boundary before advancing the input clock.
+                let needed = (self.median.div_ceil(2) + gap - 2).min(MAX_DELAY);
+                self.reserve(u64::from(needed), now);
+            }
+        }
     }
 
     /// Report typical transit for the guest's clock estimate. A single
@@ -71,7 +86,10 @@ impl Rtt {
     /// is the minimum buffer that would have kept this tick open. Only
     /// future deadlines change. Ancient orders cannot train the buffer.
     pub(super) fn input(&mut self, present: u64, target: u64, now: Instant) {
-        let needed = present.saturating_sub(target);
+        self.reserve(present.saturating_sub(target), now);
+    }
+
+    fn reserve(&mut self, needed: u64, now: Instant) {
         if needed <= u64::from(MIN_DELAY) || needed > u64::from(MAX_DELAY) {
             return;
         }
@@ -229,6 +247,34 @@ mod tests {
         assert_eq!(sample(66, 1), (1, MIN_DELAY));
         assert_eq!(sample(67, 1000), (1, MIN_DELAY));
         assert_eq!(sample(68, 1000), (1, 32));
+    }
+
+    #[test]
+    fn t10_echo_gaps_protect_idle_pilots_without_biasing_their_clock() {
+        for (ms, median, nominal) in [(67, 4, 4), (167, 10, 7), (367, 22, 13), (1017, 61, 33)] {
+            let mut rtt = Rtt::default();
+            let start = Instant::now();
+            let sample = |rtt: &mut Rtt, frame| {
+                let sent = start + Duration::from_secs_f64(frame as f64 / 60.);
+                let now = sent + Duration::from_millis(ms);
+                let probe = rtt.probe(sent);
+                rtt.echo(probe, now);
+                (probe, now)
+            };
+            // An early gap during connection setup is not a pattern yet.
+            sample(&mut rtt, 0);
+            for frame in 7..SAMPLES + 6 {
+                let (_, now) = sample(&mut rtt, frame);
+                assert_eq!((rtt.ticks(), rtt.delay(now)), (median, nominal));
+            }
+            // The newest of seven bunched clocks looks perfectly normal.
+            let (probe, now) = sample(&mut rtt, SAMPLES + 12);
+            assert_eq!((rtt.ticks(), rtt.delay(now)), (median, nominal + 3));
+            rtt.echo(probe, now + Duration::from_millis(120));
+            assert_eq!(rtt.delay(now + INPUT_WINDOW), nominal);
+            let (_, later) = sample(&mut rtt, SAMPLES + 150);
+            assert_eq!(rtt.delay(later), nominal, "outage trained the delay");
+        }
     }
 
     #[test]

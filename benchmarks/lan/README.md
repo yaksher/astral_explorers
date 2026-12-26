@@ -154,6 +154,39 @@ at 500 ms occurred in both sets of runs. Total misses on the steady
 routes fell from 40 to 23 in 193,920 toggles per build. All failures
 produced explicit refusals and all guests converged without repairs.
 
+### Gaps between clock echoes
+
+The guest echoes just the newest clock each poll. A burst can delay
+several clocks together and still give the last one its usual round
+trip. On a warmed connection the host now uses the time between
+fresh echoes to reserve space for another short stall. This works
+even before the pilot presses a key. The same two-second window,
+three-tick margin and 36-tick ceiling apply.
+
+[Two batches of 60 pairs](gaps.csv) compare 7ff2e98b with only the
+timing change. Each batch used `--deadlines --pairs 60` with the
+same order seed. Recompute the medians with
+`python3 benchmarks/lan/compare.py benchmarks/lan/gaps.csv`. Each
+row represents 96,960 toggles per build with jitter. Delay columns
+give medians across runs in control ticks.
+
+| One-way delay | Misses before → after | Median misses per 808 | Median host delay | p95 host delay |
+| --- | ---: | ---: | ---: | ---: |
+| 20 ms | 211 → 100 | 1.5 → 1 | 6 → 6 | 6 → 6 |
+| 80 ms | 310 → 28 | 2 → 0 | 10 → 10 | 10 → 10 |
+| 180 ms | 460 → 24 | 3.5 → 0 | 17 → 17 | 17 → 18 |
+| 500 ms | 544 → 47 | 3 → 0 | 36 → 36 | 36 → 36 |
+
+Across jitter routes the first batch went from 771 to 92 misses
+and the second from 754 to 107. Combined, 1,525 fell to 199 of
+387,840 toggles per build. Steady routes went from 44 to 56 in
+the first batch and from 99 to 31 in the second. Their median
+miss count was zero throughout. Socket scheduling on this machine
+varied enough that the steady results give no clear direction. All
+misses were explicitly refused and all guests converged without
+repairs. The reserve cannot guarantee the first control after a
+new stall, and the host can delay commitment for every pilot.
+
 ## Control channel capacity
 
 ```sh
