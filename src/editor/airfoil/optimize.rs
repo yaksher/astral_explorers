@@ -1,9 +1,17 @@
-//! Search in the designer only. A candidate costs one ordinary section bake
-//! and one pass through the flight polar, independent of craft size.
+//! Panel search costs one ordinary polar bake per candidate. The optional
+//! aircraft search runs the same candidate sequence on a private assembly.
 use super::*;
 
+mod aircraft;
 #[cfg(test)]
 mod timing;
+
+#[derive(Clone, Copy)]
+pub(super) struct Assembly<'a> {
+    pub craft: &'a Craft,
+    pub index: usize,
+    pub horizontal: bool,
+}
 
 /// Mach in twentieths, incidence in half degrees. Both Mach endpoints count.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -69,11 +77,15 @@ fn feasible(foil: Airfoil) -> bool {
 }
 
 fn search(wing: Wing, draft: Airfoil, target: Target) -> Airfoil {
+    refine(draft, |foil| target.score(polar(wing, foil))).0
+}
+
+fn refine(draft: Airfoil, mut evaluate: impl FnMut(Airfoil) -> f64) -> (Airfoil, f64) {
     let mut best = draft;
-    let mut score = target.score(polar(wing, draft));
+    let mut score = evaluate(draft);
     let mut improve = |best: &mut Airfoil, foil: Airfoil| {
         if foil != *best && feasible(foil) {
-            let trial = target.score(polar(wing, foil));
+            let trial = evaluate(foil);
             if trial > score + 1e-9 {
                 score = trial;
                 *best = foil;
@@ -111,10 +123,19 @@ fn search(wing: Wing, draft: Airfoil, target: Target) -> Airfoil {
             }
         }
     }
-    best
+    (best, score)
+}
+
+enum Goal {
+    Panel,
+    Aircraft,
+    Running(aircraft::Job),
+    Compared,
+    Unchanged(&'static str),
 }
 
 pub(super) struct Optimizer {
+    goal: Goal,
     pub target: Target,
     start: Option<Airfoil>,
     chart: Sweep,
@@ -126,6 +147,7 @@ impl Optimizer {
     pub fn new(wing: Wing, draft: Airfoil) -> Self {
         let target = Target::default();
         let mut state = Self {
+            goal: Goal::Panel,
             target,
             start: None,
             chart: Sweep::new(target),
@@ -137,10 +159,27 @@ impl Optimizer {
     }
 
     pub fn improved(&self, draft: Airfoil) -> bool {
-        self.start.is_some_and(|start| start != draft)
+        matches!(self.goal, Goal::Compared) || self.start.is_some_and(|start| start != draft)
+    }
+
+    pub fn whole_aircraft(&self) -> bool {
+        !matches!(self.goal, Goal::Panel)
+    }
+
+    pub fn busy(&self) -> bool {
+        matches!(self.goal, Goal::Running(_))
+    }
+
+    pub fn cancel_pending(&mut self) {
+        if self.busy() {
+            self.goal = Goal::Aircraft;
+        }
     }
 
     pub fn manual(&mut self, wing: Wing, draft: Airfoil) {
+        if self.whole_aircraft() {
+            self.goal = Goal::Aircraft;
+        }
         self.start = None;
         self.refresh(wing, draft);
     }
@@ -167,6 +206,36 @@ impl Optimizer {
         self.refresh(wing, *draft);
     }
 
+    pub fn capture_aircraft(
+        &mut self,
+        assembly: Assembly<'_>,
+        draft: &mut Airfoil,
+    ) -> Result<(), &'static str> {
+        let result = aircraft::Job::start(assembly, self.target, *draft)?.wait()?;
+        self.compare(draft, result);
+        Ok(())
+    }
+
+    fn compare(&mut self, draft: &mut Airfoil, result: aircraft::ResultPlot) {
+        self.start = Some(*draft);
+        *draft = result.section;
+        self.chart = result.chart;
+        self.means = result.means;
+        self.cursor = (self.target.low + self.target.high) / 2;
+        self.goal = Goal::Compared;
+    }
+
+    fn poll(&mut self, draft: &mut Airfoil) {
+        if let Goal::Running(job) = &self.goal
+            && let Some(outcome) = job.poll()
+        {
+            match outcome {
+                Ok(result) => self.compare(draft, result),
+                Err(reason) => self.goal = Goal::Unchanged(reason),
+            };
+        }
+    }
+
     pub fn draw(
         &mut self,
         g: &mut Canvas,
@@ -174,7 +243,10 @@ impl Optimizer {
         drag: &mut Option<Drag>,
         wing: Wing,
         draft: &mut Airfoil,
+        assembly: Option<Assembly<'_>>,
     ) {
+        let was_busy = self.busy();
+        self.poll(draft);
         let old = self.target;
         let changed = self.improved(*draft);
         let t = &mut self.target;
@@ -203,19 +275,51 @@ impl Optimizer {
             MONO,
             format_args!("{:.1} deg", f64::from(t.angle) * 0.5),
         );
-        let run = key(g, rect(r.x, r.y + 174., 143., 34.), "Run search", true);
+        let was_aircraft = self.whole_aircraft();
+        let mut aircraft = was_aircraft;
+        if assembly.is_some() {
+            if key(g, rect(r.x + 336., r.y, 79., 34.), "Panel L/D", !aircraft) {
+                aircraft = false;
+            }
+            if key(g, rect(r.x + 421., r.y, 97., 34.), "Aircraft L/D", aircraft) {
+                aircraft = true;
+            }
+        } else {
+            g.right(r.right(), r.y + 9., 14., GOLD, BOLD, "Maximize mean L/D");
+        }
+        let run = key(
+            g,
+            rect(r.x, r.y + 174., 143., 34.),
+            if self.busy() {
+                "Stop search"
+            } else {
+                "Run search"
+            },
+            true,
+        );
         let revert = changed && key(g, rect(r.x + 152., r.y + 174., 85., 34.), "Revert", false);
-        if run {
-            self.run(wing, draft);
-        } else if old != self.target || revert {
+        if was_aircraft != aircraft || old != self.target || revert || (run && aircraft) {
             // A new target starts from the same hand-drawn section.
             if let Some(start) = self.start.take() {
                 *draft = start;
             }
-            self.refresh(wing, *draft);
+            let start_job = run && aircraft && !was_busy;
+            self.goal = if aircraft {
+                Goal::Aircraft
+            } else {
+                Goal::Panel
+            };
+            self.manual(wing, *draft);
+            if start_job && let Some(assembly) = assembly {
+                self.goal = match aircraft::Job::start(assembly, self.target, *draft) {
+                    Ok(job) => Goal::Running(job),
+                    Err(reason) => Goal::Unchanged(reason),
+                };
+            }
+        } else if run {
+            self.run(wing, draft);
         }
         let [a, b] = self.means;
-        g.right(r.right(), r.y + 9., 14., GOLD, BOLD, "Maximize mean L/D");
         if self.improved(*draft) {
             if a.is_finite() {
                 g.right(
@@ -237,23 +341,40 @@ impl Optimizer {
                 );
             }
         } else {
-            let label = if self.start.is_some() {
-                "No better section found"
-            } else if a.is_finite() {
-                "Keep positive lift and avoid stall"
-            } else {
-                "Draft stalls or loses lift in range"
+            let label = match self.goal {
+                Goal::Running(_) => "Testing aircraft in wind tunnel...",
+                Goal::Unchanged(reason) => reason,
+                Goal::Aircraft => "Maximize installed aircraft L/D",
+                _ if self.start.is_some() => "No better section found",
+                _ if a.is_finite() => "Keep positive lift and avoid stall",
+                _ => "Draft stalls or loses lift in range",
             };
             g.right(r.right(), r.y + 183., 14., STEEL, NORMAL, label);
         }
-        g.txt(r.x, r.y + 234., 14., WHITE, BOLD, "Panel lift / drag");
+        let compared = matches!(self.goal, Goal::Compared);
+        g.txt(
+            r.x,
+            r.y + 234.,
+            14.,
+            WHITE,
+            BOLD,
+            if compared {
+                "Aircraft lift / drag"
+            } else {
+                "Panel lift / drag"
+            },
+        );
         g.right(
             r.right(),
             r.y + 235.,
             13.,
             STEEL,
             NORMAL,
-            "Dashed = starting draft     Shaded = target",
+            if compared {
+                "Dashed = installed     Shaded = target"
+            } else {
+                "Dashed = starting draft     Shaded = target"
+            },
         );
         let plot = rect(r.x + 58., r.y + 266., r.w - 75., 118.);
         if drag.is_none() && g.over(plot) {

@@ -489,9 +489,12 @@ The plots estimate one panel in straight flow. After applying, use **Wind → Lo
 
 ### Optimize a Mach range
 
-In **Design airfoil → Optimize**, set **Min Mach** and **Max Mach** between 0.05 and 5.00. Set the panel angle from 1° to 8° and click **Run search**. Try Mach 0.20–0.60 at 2°, then raise the upper limit first and try Mach 1.80–3.00 at the same angle.
+In **Design airfoil → Optimize**, set **Min Mach** and **Max Mach** between 0.05 and 5.00 and the angle from 1° to 8°. Pick a goal and click **Run search**. Try Mach 0.20–0.60 at 2°, then raise the upper limit first and try Mach 1.80–3.00 at the same angle.
 
-The search maximizes the panel's average lift-to-drag ratio (L/D) at that angle. It checks both endpoints and every 0.05 Mach in between. Candidates must produce positive lift without stalling at every sample and reach at least 6% chord thickness at 25% or 50% chord. Hover over the graph to compare the solid result to your dashed starting draft. Changing the target or choosing **Revert** restores that draft. Dragging a point makes the edited section your next starting draft.
+- **Panel L/D** quickly searches for the best average lift-to-drag ratio of this panel alone. The dashed line shows your starting draft.
+- **Aircraft L/D** is available on attached wings. It tests each shape on a copy of the whole aircraft with linked panels installed. It uses your launch configuration at 10 km with the fuel you loaded, gear up and controls neutral. The angle applies to the aircraft. The search runs in the background. Use **Stop search** or edit the section to cancel. A result must beat the aircraft currently in the hangar, shown by the dashed line.
+
+Both searches check the endpoints and every 0.05 Mach in between. Candidates must produce positive lift without stalling at every sample and reach at least 6% chord thickness at 25% or 50% chord. Hover over the graph to compare the solid result with its reference. Changing the target, switching goals or choosing **Revert** restores your starting draft. Dragging a point makes the edited section your next starting draft.
 
 Choose **Apply + Wind** to install the section and compare the complete aircraft. The tunnel opens near the middle of the shaded target range at your design angle. The dashed curve shows the aircraft before installation, including its original stock sections if applicable. Drag **Aircraft L/D** to sample a speed or use the Mach slider to go beyond the graph. **Mean L/D change** shows gains and losses below, within and above the target over the speeds plotted. The **Change** row shows lift, drag and pitch moment for the installed aircraft minus the previous aircraft at the cursor speed. Negative drag change saves drag. Positive pitch change turns the nose up. A section can improve its own L/D while reducing aircraft lift and increasing the need for trim.
 

@@ -507,9 +507,10 @@ fn main() -> Result<(), &'static str> {
                     "--wind-roll" => game.editor.capture_wind_roll()?,
                     "--engine" => game.editor.capture_engine()?,
                     "--airfoil" => game.editor.capture_airfoil()?,
-                    "--optimize" | "--wind-compare" => game
+                    "--wind-compare" => game.editor.capture_comparison()?,
+                    "--optimize" | "--optimize-aircraft" => game
                         .editor
-                        .capture_optimization(option == "--wind-compare")?,
+                        .capture_optimization(option == "--optimize-aircraft")?,
                     "--tank" | "--booster" => game.editor.capture_tank(option == "--booster")?,
                     "--struts" => {
                         game.editor
@@ -539,7 +540,7 @@ fn main() -> Result<(), &'static str> {
                     }
                     _ => {
                         return Err(
-                            "Expected --craft, --category, --examples, --find, --hover-preview, --orbits, --welds, --struts, --loads, --wind, --wind-frame, --wind-mach, --wind-roll, --engine, --airfoil, --optimize, --wind-compare, --tank, --booster, --jets, --legs, --blocked-legs, --dock, --station or --rendezvous",
+                            "Expected --craft, --category, --examples, --find, --hover-preview, --orbits, --welds, --struts, --loads, --wind, --wind-frame, --wind-mach, --wind-roll, --engine, --airfoil, --optimize, --optimize-aircraft, --wind-compare, --tank, --booster, --jets, --legs, --blocked-legs, --dock, --station or --rendezvous",
                         );
                     }
                 }
@@ -563,16 +564,19 @@ fn main() -> Result<(), &'static str> {
                     game.editor.open_wind()?;
                 } else if flag == "--airfoil" && assembly_craft_loaded {
                     game.editor.capture_airfoil()?;
+                } else if flag == "--wind-compare" && assembly_craft_loaded {
+                    game.editor.capture_comparison()?;
                 } else if assembly_craft_loaded
-                    && matches!(flag.as_str(), "--optimize" | "--wind-compare")
+                    && matches!(flag.as_str(), "--optimize" | "--optimize-aircraft")
                 {
-                    game.editor.capture_optimization(flag == "--wind-compare")?;
+                    game.editor
+                        .capture_optimization(flag == "--optimize-aircraft")?;
                 } else if flag == "--legs" && assembly_craft_loaded {
                     game.editor.capture_legs(seconds(args.next(), 2.4)?)?;
                 } else {
                     if flag != "--hover-preview" || preview_hover.is_some() {
                         return Err(
-                            "Expected --hover-preview X Y SECONDS, --configure INDEX, --wind, --wind-frame, --wind-mach, --wind-roll, --airfoil, --optimize, --wind-compare or --legs SECONDS after --craft",
+                            "Expected --hover-preview X Y SECONDS, --configure INDEX, --wind, --wind-frame, --wind-mach, --wind-roll, --airfoil, --optimize, --optimize-aircraft, --wind-compare or --legs SECONDS after --craft",
                         );
                     }
                     preview_hover = Some(hover_args(&mut args)?);
@@ -1164,7 +1168,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--wind-compare|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

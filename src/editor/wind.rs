@@ -129,6 +129,21 @@ pub(super) struct Preview {
     orbit: spatial::Orbit,
 }
 
+/// Match the optimization target and the initial full-aircraft comparison.
+pub(super) fn reference_flow(horizontal: bool) -> Wind {
+    Wind {
+        incidence: 8_f64.to_radians(),
+        // Wind::roll selects the lift plane from +X toward +Z.
+        // In the aircraft hangar +Z points up through the cockpit.
+        roll: if horizontal {
+            std::f64::consts::FRAC_PI_2
+        } else {
+            0.
+        },
+        ..Wind::default()
+    }
+}
+
 impl Editor {
     pub(crate) fn open_wind(&mut self) -> Result<(), &'static str> {
         let tunnel = Tunnel::new(&self.report)?;
@@ -136,17 +151,7 @@ impl Editor {
             tunnel,
             comparison: None,
             row: self.report.groups.len() - 1,
-            wind: Wind {
-                incidence: 8_f64.to_radians(),
-                // Wind::roll selects the radial lift plane from +X toward
-                // +Z. In the aircraft hall, +Z is the dorsal axis.
-                roll: if self.is_hangar() {
-                    std::f64::consts::FRAC_PI_2
-                } else {
-                    0.
-                },
-                ..Wind::default()
-            },
+            wind: reference_flow(self.is_hangar()),
             applied: None,
             page: Page::Loads,
             displayed: Page::Loads,

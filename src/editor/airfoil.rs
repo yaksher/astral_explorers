@@ -1,5 +1,5 @@
 //! Draft one logical panel and compare its polar with the stock section.
-//! The assembly is only checked and rebuilt when the user accepts an edit.
+//! Aircraft searches check a private copy. Only Apply edits the assembly.
 use super::*;
 use astral_explorers::flight::wind::WingPolar;
 use craft::{Airfoil, Wing};
@@ -87,37 +87,46 @@ impl Editor {
         Ok(())
     }
 
-    pub(crate) fn capture_optimization(&mut self, wind: bool) -> Result<(), &'static str> {
+    pub(crate) fn capture_optimization(&mut self, aircraft: bool) -> Result<(), &'static str> {
         self.capture_airfoil()?;
-        let mut bench = self.airfoil.take().unwrap();
+        let horizontal = self.is_hangar();
+        let bench = self.airfoil.as_mut().unwrap();
         let mut opt = Box::new(optimize::Optimizer::new(bench.wing, bench.draft));
-        opt.run(bench.wing, &mut bench.draft);
-        bench.optimizer = Some(opt);
-        if wind {
-            if bench.target().is_none() || bench.wing.airfoil == Some(bench.draft) {
-                return Err("No improvement to compare");
-            }
-            self.install_airfoil(&bench, Some(bench.draft))?;
-            self.open_wind()
+        if aircraft {
+            let assembly = optimize::Assembly {
+                craft: &self.craft,
+                index: bench.index,
+                horizontal,
+            };
+            opt.capture_aircraft(assembly, &mut bench.draft)?;
         } else {
-            bench.tab = Tab::Optimize;
-            bench.shape = section::Shape::new(bench.draft);
-            bench.plots.rebake(bench.wing, bench.draft);
-            self.airfoil = Some(bench);
-            Ok(())
+            opt.run(bench.wing, &mut bench.draft);
         }
+        bench.optimizer = Some(opt);
+        bench.tab = Tab::Optimize;
+        bench.shape = section::Shape::new(bench.draft);
+        bench.plots.rebake(bench.wing, bench.draft);
+        Ok(())
+    }
+
+    pub(crate) fn capture_comparison(&mut self) -> Result<(), &'static str> {
+        self.capture_optimization(false)?;
+        let bench = self.airfoil.take().unwrap();
+        if bench.target().is_none() || bench.wing.airfoil == Some(bench.draft) {
+            return Err("No improvement to compare");
+        }
+        self.install_airfoil(&bench, Some(bench.draft))?;
+        self.open_wind()
     }
 
     pub(super) fn draw_airfoil(&mut self, g: &mut Canvas, time: f32) {
         let mut bench = self.airfoil.take().unwrap();
-        let i = bench.index;
         let bay = rect(0., 0., g.w, g.h);
         g.scene(0, bay, time);
         self.view
             .draw_assembly(g, bay, &self.orbit, &self.craft, &self.report);
         g.fill(bay, alpha(BLACK, 172));
-        let connected = !self.craft.is_floating(i);
-        let action = bench.draw(g, self.craft.copies(i), connected);
+        let action = bench.draw(g, &self.craft, self.is_hangar());
         let foil = match action {
             Action::Stay => {
                 self.airfoil = Some(bench);
@@ -195,7 +204,9 @@ impl Designer {
             .map(|opt| opt.target)
     }
 
-    fn draw(&mut self, g: &mut Canvas, copies: u8, connected: bool) -> Action {
+    fn draw(&mut self, g: &mut Canvas, craft: &Craft, horizontal: bool) -> Action {
+        let copies = craft.copies(self.index);
+        let connected = !craft.is_floating(self.index);
         let r = bounds(g);
         let x = r.x + 24.;
         let right = r.right() - 24.;
@@ -259,10 +270,17 @@ impl Designer {
             let optimizer = self
                 .optimizer
                 .get_or_insert_with(|| Box::new(optimize::Optimizer::new(self.wing, self.draft)));
-            optimizer.draw(g, rhs, &mut self.drag, self.wing, &mut self.draft);
+            let assembly = connected.then_some(optimize::Assembly {
+                craft,
+                index: self.index,
+                horizontal,
+            });
+            optimizer.draw(g, rhs, &mut self.drag, self.wing, &mut self.draft, assembly);
             if self.draft != before {
                 self.shape = section::Shape::new(self.draft);
             }
+        } else if let Some(opt) = &mut self.optimizer {
+            opt.cancel_pending();
         }
         let drawn = self.draft;
         self.section(g, section_area(r));
@@ -300,8 +318,15 @@ impl Designer {
         {
             return Action::Test;
         }
-        let tip = if can_test {
+        let busy = self.optimizer.as_ref().is_some_and(|o| o.busy());
+        let tip = if busy {
+            "Testing each fit at 10 km with neutral controls. Editing cancels the search."
+        } else if can_test {
             "Compare aircraft L/D in the wind tunnel."
+        } else if self.tab == Tab::Optimize
+            && self.optimizer.as_ref().is_some_and(|o| o.whole_aircraft())
+        {
+            "Whole aircraft at 10 km. As loaded, gear up, controls neutral."
         } else if self.tab == Tab::Optimize {
             "Search for a section at least 6% thick. Changing the target resets the result."
         } else {
@@ -323,6 +348,9 @@ impl Designer {
         ) || g.hit(27)
         {
             return Action::Cancel;
+        }
+        if busy {
+            return Action::Stay;
         }
         if key(
             g,
@@ -404,6 +432,61 @@ mod tests {
                 ..test_input()
             },
         )
+    }
+
+    #[test]
+    fn airfoil_aircraft_job_only_installs_on_apply_and_supports_revert_and_undo() {
+        use std::time::{Duration, Instant};
+        let mut e = Editor::plane_bench();
+        let before =
+            Craft::decode(include_str!("../../benchmarks/air/cambered-jet.craft")).unwrap();
+        e.replace(before.clone());
+        let history = e.undo.len();
+        e.capture_airfoil().unwrap();
+        click(&mut e, "Optimize");
+        click(&mut e, "Aircraft L/D");
+        let run = |e: &mut Editor| {
+            let pending = click(e, "Run search");
+            assert!(
+                pending
+                    .texts
+                    .iter()
+                    .any(|s| s.text == "Testing aircraft in wind tunnel...")
+            );
+            assert!(!pending.texts.iter().any(|s| s.text == "Apply    Enter"));
+            let start = Instant::now();
+            loop {
+                let f = draw(e, test_input());
+                if !f.texts.iter().any(|s| s.text == "Stop search") {
+                    assert!(f.texts.iter().any(|s| s.text == "Aircraft lift / drag"));
+                    break;
+                }
+                assert!(start.elapsed() < Duration::from_secs(10));
+                std::thread::yield_now();
+            }
+            assert!(e.airfoil.as_ref().unwrap().target().is_some());
+            assert_eq!(e.craft, before);
+            assert_eq!(e.undo.len(), history);
+        };
+        run(&mut e);
+        let answer = e.airfoil.as_ref().unwrap().draft;
+        assert_ne!(answer, Airfoil::CAMBERED);
+        click(&mut e, "Revert");
+        assert_eq!(e.airfoil.as_ref().unwrap().draft, Airfoil::CAMBERED);
+        run(&mut e);
+        click(&mut e, "Apply + Wind");
+        let comparison = draw(&mut e, test_input());
+        assert!(comparison.texts.iter().any(|s| s.text == "Aircraft L/D"));
+        assert!(e.airfoil.is_none() && e.wind.is_some() && e.baseline.is_some());
+        assert_eq!(e.undo.len(), history + 1);
+        let mut input = test_input();
+        input.hits[27] = 1;
+        draw(&mut e, input);
+        let mut input = test_input();
+        input.hits[b'Z' as usize] = 1;
+        draw(&mut e, input);
+        assert_eq!(e.craft, before);
+        assert!(e.baseline.is_none());
     }
 
     #[test]

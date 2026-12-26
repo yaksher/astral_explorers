@@ -211,7 +211,7 @@ mod tests {
     fn airfoil_comparison_matches_independent_aircraft_and_keeps_current_loads() {
         let mut e = Editor::plane_bench();
         let mut original = Tunnel::new(&e.report).unwrap();
-        e.capture_optimization(true).unwrap();
+        e.capture_comparison().unwrap();
         let mut installed = Tunnel::new(&e.report).unwrap();
         let p = e.wind.as_mut().unwrap();
         let row = p.row;
@@ -313,7 +313,7 @@ mod tests {
     #[test]
     fn airfoil_tunnel_hides_comparison_when_the_wing_is_staged_away() {
         let mut e = Editor::default();
-        e.capture_optimization(true).unwrap();
+        e.capture_comparison().unwrap();
         let p = e.wind.as_mut().unwrap();
         assert!(p.comparison.as_ref().unwrap().visible);
         let last = p.row;
@@ -337,7 +337,7 @@ fn airfoil_tunnel_timing() {
     );
     // Benchmark the widest available Mach sweep, with both aircraft present.
     for (name, mut editor) in [("Dove", Editor::plane_bench()), ("56 panels", stress)] {
-        editor.capture_optimization(true).unwrap();
+        editor.capture_comparison().unwrap();
         let baseline = editor.baseline.as_mut().unwrap();
         baseline.target.high = 100;
         editor.open_wind().unwrap();
