@@ -1,10 +1,10 @@
-//! AEL v6. All integers and KMR scalars are little endian. Every frame
+//! AEL v7. All integers and KMR scalars are little endian. Every frame
 //! starts with a checked u32 payload length. Never allocate a claimed size.
 use super::*;
 use crate::recording::{self, Start};
 use std::io::{Read, Write};
 
-pub(super) const TAG: &[u8; 4] = b"AEL\x06";
+pub(super) const TAG: &[u8; 4] = b"AEL\x07";
 pub(super) const MAX_FRAME: usize = Craft::MAX_SAVE_BYTES + 96;
 const CHUNK: usize = 64 * 1024;
 

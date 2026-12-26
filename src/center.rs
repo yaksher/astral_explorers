@@ -12,6 +12,12 @@ pub(crate) use station::Clock;
 
 const GREEN: Color = 0xa3f0b8ff;
 
+#[derive(Clone, Copy)]
+pub(crate) struct LanSeat {
+    pub pilot: usize,
+    pub hosting: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Id {
     Ship(usize),
@@ -172,12 +178,18 @@ impl Center {
         g: &mut Canvas,
         design: &str,
         rows: &[Row],
-        lan: Option<usize>,
+        lan: Option<LanSeat>,
         world: Option<(&Flight, usize)>,
         clock: Option<Clock>,
     ) -> Option<Action> {
         let action = if self.tracking {
-            self.station(g, rows, lan, world.map(|(f, _)| f), clock)
+            self.station(
+                g,
+                rows,
+                lan.map(|seat| seat.pilot),
+                world.map(|(f, _)| f),
+                clock,
+            )
         } else {
             self.overview(g, design, world, lan)
         };
@@ -195,14 +207,14 @@ impl Center {
         g: &mut Canvas,
         design: &str,
         world: Option<(&Flight, usize)>,
-        lan: Option<usize>,
+        lan: Option<LanSeat>,
     ) -> Option<Action> {
         let confirming = self.confirm == Some(Action::Leave);
         let ships = world.map_or(0, |(_, count)| count);
         let cam = self
             .camera
             .draw(g, world.map(|(f, _)| f), ships > 0, !confirming);
-        header(g, "SPACE CENTER", lan);
+        header(g, "SPACE CENTER", lan.map(|seat| seat.pilot));
         g.gradient(rect(0., g.h - 90., g.w, 90.), 0x0a131d00, 0x0a131de9);
         g.txt(
             30.,
@@ -234,14 +246,14 @@ impl Center {
                 },
             );
         }
-        if let Some(id) = lan {
-            let leave = if id == 0 {
+        if let Some(seat) = lan {
+            let leave = if seat.hosting {
                 "End session"
             } else {
                 "Leave session"
             };
             if confirming {
-                let prompt = if id == 0 {
+                let prompt = if seat.hosting {
                     "End this session for everyone?"
                 } else {
                     "Leave this session?"
@@ -421,7 +433,7 @@ impl Center {
                 14.,
                 MUTED,
                 NORMAL,
-                "Only the host can cull shared debris.",
+                "Only P1 can cull shared debris.",
             );
             return None;
         }
@@ -557,7 +569,7 @@ mod tests {
         rows: &[Row],
         input: &Input,
         scale: UiScale,
-        lan: Option<usize>,
+        lan: Option<LanSeat>,
     ) -> (Option<Action>, Frame) {
         let mut frame = Frame::default();
         let mut g = Canvas::scaled(&mut frame, input, scale);
@@ -710,7 +722,16 @@ mod tests {
                 smallest: false
             })
         );
-        let (_, guest) = render(&mut center, &fleet(), &test_input(), UiScale::MAX, Some(1));
+        let (_, guest) = render(
+            &mut center,
+            &fleet(),
+            &test_input(),
+            UiScale::MAX,
+            Some(LanSeat {
+                pilot: 1,
+                hosting: false,
+            }),
+        );
         assert!(
             !guest
                 .texts
@@ -721,10 +742,15 @@ mod tests {
 
     #[test]
     fn space_center_leaving_requires_an_explicit_second_click() {
-        for (pilot, label) in [(0, "End session"), (1, "Leave session")] {
+        for (pilot, hosting, label) in [
+            (0, true, "End session"),
+            (0, false, "Leave session"),
+            (1, false, "Leave session"),
+        ] {
             let mut center = Center::default();
+            let seat = LanSeat { pilot, hosting };
             let mut draw =
-                |input: &Input| render(&mut center, &fleet(), input, UiScale::MAX, Some(pilot));
+                |input: &Input| render(&mut center, &fleet(), input, UiScale::MAX, Some(seat));
             let (_, first) = draw(&test_input());
             let (action, _) = draw(&click_label(&first, label));
             assert_eq!(action, None);
@@ -734,6 +760,12 @@ mod tests {
             let (_, second) = draw(&test_input());
             assert_eq!(draw(&click_label(&second, label)).0, None);
             let (_, confirm) = draw(&test_input());
+            let prompt = if hosting {
+                "End this session for everyone?"
+            } else {
+                "Leave this session?"
+            };
+            assert!(confirm.texts.iter().any(|t| t.text == prompt));
             assert_eq!(
                 draw(&click_label(&confirm, "Confirm")).0,
                 Some(Action::Leave)

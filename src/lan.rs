@@ -35,7 +35,12 @@ mod transfer;
 pub use connection::Connection;
 pub use guest::Guest;
 pub use host::Host;
+#[cfg(feature = "server")]
+pub use host::Listener;
 use prediction::{MAX_LEAD, MAX_PENDING, Prediction, Scheduled, speculative};
+
+/// The desktop address picker and dedicated server share this default.
+pub const PORT: u16 = 47655;
 
 const SPAWN: u8 = 1;
 const RETURN: u8 = 2;
@@ -102,7 +107,8 @@ impl Ticket {
 struct Writer {
     game: Session,
     warp_budget: WarpBudget,
-    tickets: Vec<Ticket>,
+    // Indexed by station. A locally hosted P1 has no reconnect ticket.
+    tickets: [Option<Ticket>; PILOTS],
     cursor: u64,
     history: Vec<u8>,
     event: Vec<u8>,
@@ -116,7 +122,7 @@ impl Writer {
         let mut writer = Self {
             game: Session::new(craft, site).map_err(io::Error::other)?,
             warp_budget: WarpBudget::default(),
-            tickets: Vec::new(),
+            tickets: [None; PILOTS],
             cursor: 0,
             history: Vec::new(),
             event: Vec::new(),
@@ -152,14 +158,18 @@ impl Writer {
         self.cursor += 1;
     }
 
-    fn join(&mut self, mut bytes: &[u8]) -> io::Result<usize> {
+    fn hello(mut bytes: &[u8]) -> io::Result<(Ticket, Craft, Site)> {
         if &take(&mut bytes)? != TAG {
             return Err(invalid());
         }
         let ticket = Ticket(take(&mut bytes)?);
         let (craft, site) = wire::design(bytes)?;
-        let id = if let Some(i) = self.tickets.iter().position(|t| *t == ticket) {
-            let id = i + 1;
+        Ok((ticket, craft, site))
+    }
+
+    fn join(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let (ticket, craft, site) = Self::hello(bytes)?;
+        let id = if let Some(id) = self.tickets.iter().position(|t| *t == Some(ticket)) {
             if !self.game.rejoin(id) {
                 return Err(invalid());
             }
@@ -167,7 +177,7 @@ impl Writer {
             id
         } else {
             let id = self.game.join(&craft, site).map_err(io::Error::other)?;
-            self.tickets.push(ticket);
+            self.tickets[id] = Some(ticket);
             self.begin(SPAWN, id);
             wire::craft(&mut self.event, &craft, site);
             id

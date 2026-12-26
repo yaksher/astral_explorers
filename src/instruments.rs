@@ -988,8 +988,8 @@ impl Mission {
         if self.menu_tab == MenuTab::Graphics {
             let body = rect(x, body, w, GRAPHICS_MENU_BODY_HEIGHT);
             Self::graphics_menu(g, body, frame_stats, clouds);
-        } else if let Some(b) = network {
-            let host = b.pilot == 0;
+        } else if network.is_some() {
+            let host = self.hosting_lan();
             g.center(
                 r.cx(),
                 body,

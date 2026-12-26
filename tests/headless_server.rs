@@ -1,0 +1,154 @@
+#![cfg(feature = "server")]
+
+use astral_explorers::{
+    craft::Craft,
+    flight::Site,
+    pilot::{
+        Command, WarpMode,
+        multiplayer::{
+            Brief, Input, Order, PILOTS, Session,
+            lan::{Guest, Ticket},
+        },
+    },
+};
+use std::{
+    io::{self, BufRead, BufReader},
+    net::SocketAddr,
+    process::{Child, Command as Process, Stdio},
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
+};
+
+const TIMEOUT: Duration = Duration::from_secs(5);
+
+struct Server(Child);
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn start() -> (Server, SocketAddr) {
+    let mut server = Server(
+        Process::new(env!("CARGO_BIN_EXE_astral-server"))
+            .args(["--bind", "127.0.0.1:0"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut output = BufReader::new(server.0.stdout.take().unwrap());
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut line = String::new();
+        if output.read_line(&mut line).is_ok() {
+            let _ = tx.send(line);
+        }
+        let _ = io::copy(&mut output, &mut io::sink());
+    });
+    let line = rx.recv_timeout(TIMEOUT).expect("server startup stalled");
+    let addr: SocketAddr = line
+        .trim()
+        .strip_prefix("Listening on ")
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(addr.ip().is_loopback());
+    assert_ne!(addr.port(), 0);
+    (server, addr)
+}
+
+#[track_caller]
+fn wait_for(peers: &mut [Guest], ready: impl Fn(&Session, Brief) -> bool) {
+    let deadline = Instant::now() + TIMEOUT;
+    loop {
+        for peer in peers.iter_mut() {
+            peer.poll(Instant::now()).unwrap();
+        }
+        if peers.iter().all(|peer| {
+            peer.current()
+                .is_some_and(|(s, id)| ready(s, s.brief(id).unwrap()))
+        }) {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "waiting for confirmed server state"
+        );
+        thread::sleep(Duration::from_millis(4));
+    }
+}
+
+fn send(peer: &mut Guest, sequence: u64, command: Command) {
+    let (s, id) = peer.current().unwrap();
+    peer.send(Order {
+        seen: s.brief(id).unwrap().seen,
+        sequence,
+        input: Input::Flight(command),
+    })
+    .unwrap();
+}
+
+#[test]
+#[ignore = "starts a headless server and opens loopback sockets"]
+fn t10_empty_server_keeps_the_world_and_can_admit_a_new_pilot_without_p1() {
+    let (_server, addr) = start();
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let join = || Guest::connect(addr, Ticket::new().unwrap(), &craft, Site::Orbit).unwrap();
+    let mut first = [join()];
+    wait_for(&mut first, |_, b| b.pilot == 0);
+    drop(first);
+
+    // This join needs a fresh checkpoint with P1's ship but no P1 lease.
+    let mut second = [join()];
+    wait_for(&mut second, |s, b| {
+        b.pilot == 1 && b.active == 0b10 && s.ships().count() == 2
+    });
+    send(&mut second[0], 1, Command::Select(WarpMode::Time, 1));
+    wait_for(&mut second, |_, b| b.rate > 1.);
+}
+
+#[test]
+#[ignore = "starts a headless server and opens loopback sockets"]
+fn t10_headless_server_leaves_all_stations_to_remote_pilots() {
+    let (_server, addr) = start();
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let join = |ticket| Guest::connect(addr, ticket, &craft, Site::Orbit).unwrap();
+    let ticket = Ticket::new().unwrap();
+    let mut peers = vec![join(ticket)];
+    wait_for(&mut peers, |s, b| b.pilot == 0 && s.ships().count() == 1);
+    let first = peers[0].current().unwrap().0.brief(0).unwrap();
+    for _ in 1..PILOTS {
+        peers.push(join(Ticket::new().unwrap()));
+    }
+    wait_for(&mut peers, |s, b| {
+        b.piloting == 0b1111 && s.ships().count() == PILOTS
+    });
+
+    send(&mut peers[0], 1, Command::Select(WarpMode::Time, 3));
+    wait_for(&mut peers, |_, b| b.vote.is_some() && b.rate == 1.);
+    for peer in &mut peers[1..] {
+        send(peer, 1, Command::Select(WarpMode::Time, 3));
+    }
+    wait_for(&mut peers, |_, b| b.rate == 50.);
+    send(&mut peers[0], 2, Command::CancelWarp);
+    wait_for(&mut peers, |_, b| b.rate == 1.);
+    send(&mut peers[0], 3, Command::Throttle(0.5));
+    wait_for(&mut peers, |s, _| s.world().throttle == 0.5);
+
+    drop(peers.remove(0));
+    wait_for(&mut peers, |s, b| {
+        b.active == 0b1110 && s.world().throttle == 0.
+    });
+    peers.insert(0, join(ticket));
+    wait_for(&mut peers, |s, b| {
+        b.active == 0b1111 && s.ships().count() == PILOTS
+    });
+    let (s, id) = peers[0].current().unwrap();
+    let rejoined = s.brief(id).unwrap();
+    assert_eq!(id, 0);
+    assert_eq!(rejoined.ship, first.ship);
+    assert!(rejoined.seen.lease > first.seen.lease);
+}

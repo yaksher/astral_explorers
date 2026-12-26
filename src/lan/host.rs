@@ -75,15 +75,71 @@ impl Peer {
     }
 }
 
-pub struct Host {
-    listener: TcpListener,
+/// Both hosting modes use the same listener. A dedicated process has no
+/// local craft, so it can accept connections before a world exists.
+pub struct Listener {
+    socket: TcpListener,
     lobby: transfer::Lobby,
+    scratch: wire::ReceiveBuffer,
+}
+
+impl Listener {
+    pub fn bind(address: SocketAddr) -> io::Result<Self> {
+        let socket = TcpListener::bind(address)?;
+        socket.set_nonblocking(true)?;
+        Ok(Self {
+            socket,
+            lobby: transfer::Lobby::default(),
+            scratch: wire::receive_buffer(),
+        })
+    }
+
+    pub fn address(&self) -> io::Result<SocketAddr> {
+        self.socket.local_addr()
+    }
+
+    fn accept(&mut self, now: Instant) -> io::Result<Vec<transfer::Joined>> {
+        self.lobby.accept(&self.socket, now, &mut self.scratch)
+    }
+
+    #[cfg(feature = "server")]
+    pub fn serve(mut self) -> io::Result<()> {
+        let period = Duration::from_secs_f64(1. / 60.);
+        let mut host = 'waiting: loop {
+            let mut arrivals = self.accept(Instant::now())?.into_iter();
+            while let Some(first) = arrivals.next() {
+                let Ok((ticket, craft, site)) = Writer::hello(&first.hello) else {
+                    continue;
+                };
+                let Ok(mut writer) = Writer::new(&craft, site) else {
+                    continue;
+                };
+                writer.tickets[0] = Some(ticket);
+                let mut host = Host::start(self, writer, None);
+                host.attach(0, first)?;
+                host.admit(arrivals)?;
+                break 'waiting host;
+            }
+            std::thread::sleep(period);
+        };
+        // Anchor the cadence to deadlines, not to the duration of a step.
+        // After a stall resume in real time without a burst of old ticks.
+        let mut next = Instant::now();
+        loop {
+            host.poll(Instant::now())?;
+            next = (next + period).max(Instant::now());
+            std::thread::sleep(next.saturating_duration_since(Instant::now()));
+        }
+    }
+}
+
+pub struct Host {
+    listener: Listener,
     pub(super) writer: Writer,
     peers: Vec<Peer>,
-    scratch: wire::ReceiveBuffer,
     pending: VecDeque<Scheduled>,
     delay: timing::Delay,
-    prediction: Prediction,
+    prediction: Option<Prediction>,
     roster_changed: bool,
     rejected: u64,
 }
@@ -91,24 +147,28 @@ pub struct Host {
 impl Host {
     pub fn bind(address: SocketAddr, craft: &Craft, site: Site) -> io::Result<Self> {
         let writer = Writer::new(craft, site)?;
-        let listener = TcpListener::bind(address)?;
-        listener.set_nonblocking(true)?;
-        Ok(Self {
+        Ok(Self::start(
+            Listener::bind(address)?,
+            writer,
+            Some(Prediction::default()),
+        ))
+    }
+
+    fn start(listener: Listener, writer: Writer, prediction: Option<Prediction>) -> Self {
+        Self {
             listener,
             writer,
-            prediction: Prediction::default(),
-            lobby: transfer::Lobby::default(),
+            prediction,
             peers: Vec::with_capacity(PILOTS),
-            scratch: wire::receive_buffer(),
             pending: VecDeque::new(),
             delay: timing::Delay::default(),
             roster_changed: false,
             rejected: 0,
-        })
+        }
     }
 
     pub fn address(&self) -> io::Result<SocketAddr> {
-        self.listener.local_addr()
+        self.listener.address()
     }
 
     /// The simulation authority, also used by headless observers.
@@ -117,7 +177,9 @@ impl Host {
     }
 
     pub fn predicted(&self) -> &Session {
-        self.prediction.view(self.session())
+        self.prediction
+            .as_ref()
+            .map_or(self.session(), |p| p.view(self.session()))
     }
 
     pub fn send(&mut self, order: Order) -> io::Result<()> {
@@ -163,7 +225,7 @@ impl Host {
 
     fn endpoints(&mut self) {
         let mut frame = vec![ENDPOINTS; 1];
-        for pilot in 1..PILOTS {
+        for pilot in 0..PILOTS {
             let endpoint = self
                 .peers
                 .iter()
@@ -188,9 +250,11 @@ impl Host {
             self.writer.receipts[id] = (sequence, false);
             return;
         }
-        self.prediction.reject(id, lease, sequence);
-        if id == 0 {
-            self.rejected = sequence;
+        if let Some(prediction) = &mut self.prediction {
+            prediction.reject(id, lease, sequence);
+            if id == 0 {
+                self.rejected = sequence;
+            }
         }
         let mut frame = vec![REJECT, id as u8];
         frame.extend(lease.to_le_bytes());
@@ -240,7 +304,9 @@ impl Host {
             // Flush to every pilot now, before we run physics or wait
             // for this input's scheduled boundary.
             self.broadcast(&hint);
-            self.prediction.hint(input.clone());
+            if let Some(prediction) = &mut self.prediction {
+                prediction.hint(input.clone());
+            }
         }
         let index = self.pending.partition_point(|s| s.key() < input.key());
         self.pending.insert(index, input);
@@ -266,7 +332,9 @@ impl Host {
     fn publish(&mut self, now: Instant) {
         let game = &self.writer.game;
         let digest = checkpoint::digest(game);
-        self.prediction.confirm(game.tick(), digest);
+        if let Some(prediction) = &mut self.prediction {
+            prediction.confirm(game.tick(), digest);
+        }
         let clock = wire::Clock {
             tick: game.tick(),
             digest,
@@ -313,7 +381,10 @@ impl Host {
         let mut lost = Vec::new();
         self.peers.retain_mut(|peer| {
             let before = batch.len();
-            if peer.receive(now, &mut self.scratch, &mut batch).is_ok() {
+            if peer
+                .receive(now, &mut self.listener.scratch, &mut batch)
+                .is_ok()
+            {
                 return true;
             }
             batch.truncate(before);
@@ -326,33 +397,49 @@ impl Host {
         for input in batch {
             self.schedule(input)?;
         }
-        for mut joined in self.lobby.accept(&self.listener, now, &mut self.scratch)? {
-            let Ok(id) = self.writer.join(&joined.hello) else {
-                continue;
-            };
-            let mut welcome = TAG.to_vec();
-            welcome.push(id as u8);
-            joined.link.queue(&welcome)?;
-            self.peers.push(Peer {
-                link: joined.link,
-                bulk: joined.bulk,
-                pilot: id,
-                cursor: self.writer.history.len(),
-                endpoint: joined.endpoint,
-                rtt: timing::Rtt::default(),
-                repair: Some(Vec::new()),
-                upload: None,
-            });
-            self.roster_changed = true;
-        }
+        let arrivals = self.listener.accept(now)?;
+        self.admit(arrivals)?;
         if self.roster_changed {
             self.endpoints();
         }
         Ok(())
     }
 
+    fn admit(&mut self, arrivals: impl IntoIterator<Item = transfer::Joined>) -> io::Result<()> {
+        for joined in arrivals {
+            if let Ok(id) = self.writer.join(&joined.hello) {
+                self.attach(id, joined)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn attach(&mut self, id: usize, mut joined: transfer::Joined) -> io::Result<()> {
+        let mut welcome = TAG.to_vec();
+        welcome.push(id as u8);
+        joined.link.queue(&welcome)?;
+        self.peers.push(Peer {
+            link: joined.link,
+            bulk: joined.bulk,
+            pilot: id,
+            cursor: self.writer.history.len(),
+            endpoint: joined.endpoint,
+            rtt: timing::Rtt::default(),
+            repair: Some(Vec::new()),
+            upload: None,
+        });
+        self.roster_changed = true;
+        Ok(())
+    }
+
     pub fn poll(&mut self, now: Instant) -> io::Result<()> {
         self.service(now)?;
+        if self.writer.game.active == 0 {
+            // The next arrival always receives a new checkpoint. Keep the
+            // fleet at its last boundary while the dedicated server is empty.
+            self.writer.history.clear();
+            return Ok(());
+        }
         let requested = self
             .peers
             .iter()
@@ -367,8 +454,10 @@ impl Host {
         if steps == 0 {
             self.publish(now);
         }
-        self.prediction
-            .advance(&self.writer.game, self.present(), Instant::now());
+        let present = self.present();
+        if let Some(prediction) = &mut self.prediction {
+            prediction.advance(&self.writer.game, present, Instant::now());
+        }
         Ok(())
     }
 }

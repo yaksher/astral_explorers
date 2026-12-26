@@ -2,7 +2,7 @@
 //! live worker while the player uses assembly and the tracking station.
 use super::*;
 use crate::{
-    center::{Action as Choice, Clock, Id, Row},
+    center::{Action as Choice, Clock, Id, LanSeat, Row},
     chart::Kind,
 };
 use astral_explorers::{
@@ -210,7 +210,7 @@ impl Game {
             } else if b.piloting != 0 {
                 Some("Pilots control warp")
             } else if b.pilot != 0 {
-                Some("Host controls warp")
+                Some("P1 controls warp")
             } else {
                 None
             };
@@ -254,7 +254,12 @@ impl Game {
                 .as_ref()
                 .map(|s| (&s.run().sim, s.vessels().len()))
         };
-        let pilot = self.lan.as_ref().and_then(|m| m.brief()).map(|b| b.pilot);
+        let seat = self.lan.as_ref().and_then(|m| {
+            Some(LanSeat {
+                pilot: m.brief()?.pilot,
+                hosting: m.hosting_lan(),
+            })
+        });
         let pad = if self.editor.is_hangar() {
             self.other_bench.as_deref().unwrap_or(&self.editor)
         } else {
@@ -267,7 +272,7 @@ impl Game {
         };
         let action = self
             .center
-            .draw(g, pad.design_name(), &rows, pilot, world, clock);
+            .draw(g, pad.design_name(), &rows, seat, world, clock);
         let slot = if g.f.scene[2] == 2. { 30 } else { 18 };
         g.f.scene[slot] = self.clouds as u8 as f32;
         if let Some(action) = action
@@ -511,7 +516,15 @@ mod debris_mass_tests {
         assert!(has(&f, &masses[1]) && !has(&f, &masses[0]));
         rows.clear();
         fragments(&mut rows, &pieces, false);
-        let (_, f) = draw(&mut c, &rows, test_input(), Some(1));
+        let (_, f) = draw(
+            &mut c,
+            &rows,
+            test_input(),
+            Some(LanSeat {
+                pilot: 1,
+                hosting: false,
+            }),
+        );
         assert!(has(&f, &masses[1]) && !has(&f, "Delete"));
     }
 }

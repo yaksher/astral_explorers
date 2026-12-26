@@ -124,20 +124,16 @@ impl Guest {
                 break;
             };
             let Some(me) = self.pilot else {
-                if &take(&mut frame)? != TAG
-                    || frame.len() != 1
-                    || !(1..PILOTS).contains(&(frame[0] as usize))
-                {
+                if &take(&mut frame)? != TAG || frame.len() != 1 || frame[0] as usize >= PILOTS {
                     return Err(invalid());
                 }
                 self.pilot = Some(frame[0] as usize);
                 continue;
             };
             match frame {
-                [ENDPOINTS, endpoints @ ..] if endpoints.len() == (PILOTS - 1) * 6 => {
+                [ENDPOINTS, endpoints @ ..] if endpoints.len() == PILOTS * 6 => {
                     if let Some(direct) = &mut self.direct {
-                        for (index, record) in endpoints.chunks_exact(6).enumerate() {
-                            let pilot = index + 1;
+                        for (pilot, record) in endpoints.chunks_exact(6).enumerate() {
                             let ip: [u8; 4] = record[..4].try_into().unwrap();
                             let port = u16::from_le_bytes(record[4..].try_into().unwrap());
                             direct.update(

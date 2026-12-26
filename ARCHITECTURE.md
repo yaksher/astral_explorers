@@ -54,7 +54,7 @@ Builder / pilot / VM / remote player ──► dated commands ──────
                                                       └─ Vulkan (future option)
 ```
 
-**The simulation host is the only writer of the shared world.** Offline play runs it in-process. The LAN host runs the server on its flight worker. The server code runs independently of the window, audio and GPU. A worker may solve an isolated trial in scratch memory. It cannot publish an event, advance time, modify another worker's inputs or change a player-visible resource. A preview uses a private revision and may be discarded without undoing any physics.
+**The simulation host is the only writer of the shared world.** Offline play runs it in-process. A desktop LAN host runs the server on its flight worker. The optional [headless server](README.md#run-a-headless-server) runs the same authority in a separate process with no local pilot, prediction, window, audio or GPU. A worker may solve an isolated trial in scratch memory. It cannot publish an event, advance time, modify another worker's inputs or change a player-visible resource. A preview uses a private revision and may be discarded without undoing any physics.
 
 ### Proposed source boundaries
 

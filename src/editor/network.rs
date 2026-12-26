@@ -1,10 +1,12 @@
 //! The assembly bay owns the design and reconnect tickets. Entering
 //! this panel does not open a socket or modify the undo history.
 use super::*;
-use astral_explorers::{flight::Site, pilot::multiplayer::lan::Ticket};
+use astral_explorers::{
+    flight::Site,
+    pilot::multiplayer::lan::{PORT, Ticket},
+};
 use std::net::{Ipv4Addr, SocketAddr};
 
-const PORT: u16 = 47655;
 const RECENT_HOSTS: usize = 8;
 
 pub(super) fn button() -> Rect {

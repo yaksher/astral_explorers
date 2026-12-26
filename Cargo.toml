@@ -3,12 +3,14 @@ resolver = "3"
 
 [package]
 name = "astral-explorers"
+default-run = "astral-explorers"
 version = "0.1.0"
 edition = "2024"
 publish = false
 
 [features]
 default = ["desktop"]
+server = []
 desktop = ["dep:serde_json"]
 dev-shaders = ["desktop"]
 civilian-profile = ["desktop"]
@@ -36,6 +38,11 @@ path = "src/lib.rs"
 name = "astral-explorers"
 path = "src/main.rs"
 required-features = ["desktop"]
+
+[[bin]]
+name = "astral-server"
+path = "src/server.rs"
+required-features = ["server"]
 
 [profile.release]
 lto = "thin"

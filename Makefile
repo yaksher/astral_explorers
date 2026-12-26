@@ -3,7 +3,7 @@ RUST_PIN := 1.95.0
 HEADLESS := --frozen --no-default-features
 REPORT := $(or $(CARGO_TARGET_DIR),target)/headless
 
-.PHONY: app headless
+.PHONY: app headless server
 app:
 	cargo build --release --locked
 	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
@@ -17,6 +17,9 @@ app:
 	install -m 644 native/Info.plist "$(APP)/Contents/Info.plist"
 	install -m 755 target/release/astral-explorers "$(APP)/Contents/MacOS/astral-explorers"
 	codesign --force --sign - "$(APP)"
+
+server:
+	cargo build --locked --release --no-default-features --features server --bin astral-server
 
 # Verify the installed release without asking rustup to download a toolchain.
 headless: export RUSTC := rustc

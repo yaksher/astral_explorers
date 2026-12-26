@@ -67,7 +67,7 @@ fn valid(session: &Session) -> bool {
     let world = session.world();
     let stations = session.seats.len();
     if !(1..=PILOTS).contains(&stations)
-        || session.active & 1 == 0
+        || session.active == 0
         || session.active >> stations != 0
         || session.vehicles.len() != world.ships().count()
         || run.suspended

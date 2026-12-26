@@ -312,7 +312,8 @@ impl Session {
     }
 
     pub fn leave(&mut self, id: usize) -> bool {
-        if id == 0 || id >= self.seats.len() || self.active & (1 << id) == 0 {
+        // P1 can be a remote pilot on a dedicated server.
+        if id >= self.seats.len() || self.active & (1 << id) == 0 {
             return false;
         }
         self.active &= !(1 << id);

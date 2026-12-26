@@ -96,6 +96,7 @@ pub(super) struct Network {
     writer: Worker<Link>,
     view: Visible<Snapshot>,
     address: SocketAddr,
+    hosting: bool,
     sequence: u64,
     displayed: Option<Stamp>,
     current: Option<Brief>,
@@ -173,6 +174,7 @@ impl Mission {
             writer,
             view: Visible::new(initial),
             address: connection.address,
+            hosting: connection.guest.is_none(),
             sequence: 0,
             displayed: None,
             current: None,
@@ -185,6 +187,11 @@ impl Mission {
 
     pub(crate) fn brief(&self) -> Option<Brief> {
         self.network.as_ref()?.brief()
+    }
+
+    // A dedicated server assigns P1 to a guest who can leave independently.
+    pub(crate) fn hosting_lan(&self) -> bool {
+        self.network.as_ref().is_some_and(|n| n.hosting)
     }
 
     pub(crate) fn lan_ships(&self) -> &[Ship] {
@@ -219,7 +226,7 @@ impl Mission {
         }
         let brief = n.brief().ok_or("No connection to the host")?;
         if brief.pilot != 0 || brief.piloting != 0 {
-            return Err("Only the host can set warp when all pilots are at the center");
+            return Err("Only P1 can set warp when all pilots are at the center");
         }
         if index >= mode.rates().len() {
             return Err("Invalid warp rate");
@@ -391,7 +398,12 @@ impl Mission {
                 format_args!("Ship {}   {status}", ship + 1),
             );
         } else {
-            g.center(r.cx(), r.y + 48., 11., GOLD, BOLD, "HOSTING");
+            let status = if self.hosting_lan() {
+                "HOSTING"
+            } else {
+                "CONNECTED"
+            };
+            g.center(r.cx(), r.y + 48., 11., GOLD, BOLD, status);
         }
         if b.vote.is_some() {
             let y = if self.view == View::Map { 112. } else { 172. };
@@ -468,7 +480,7 @@ impl Mission {
             self.warp_notice(g, r);
         } else {
             well(g, r);
-            let role = if b.pilot == 0 { "HOST" } else { "GUEST" };
+            let role = if self.hosting_lan() { "HOST" } else { "GUEST" };
             let address = self.network.as_ref().unwrap().address;
             g.center(
                 r.cx(),

@@ -6,6 +6,8 @@
 
 Run `cargo run --release --locked` from the checkout on macOS, Linux or Windows. Install the desktop build dependencies below first.
 
+To host a flight without the desktop build dependencies, [build the headless server](#run-a-headless-server).
+
 - **macOS:** Rust 1.95 and the Apple command-line development tools. To build a double-clickable application, run `make app` and open `target/Astral Explorers.app`. Metal is the default. To test Vulkan on Apple hardware, follow the [MoltenVK setup](native/vulkan/README.md#test-on-macos-with-moltenvk) and add `--features vulkan` to the Cargo command.
 - **Linux:** Rust 1.95, C compiler, SDL3 (3.4.22 recommended for Vulkan), FreeType, libpng, Python 3, glslang and a Vulkan driver. On Debian 13 / Ubuntu with SDL3 packages:
 
@@ -226,13 +228,26 @@ Use the same build and stock part definitions on all computers on a trusted loca
 
 The slowest ship’s physical limit applies to everyone. Only a moving flight in the atmosphere requires physics warp. A ship on the pad or at rest on the surface lets the fleet use time warp when another ship is in space. Launch, joining and leaving reset the clock to 1×. A vote appears in flight, on the map and in the flight menu. Opening the menu releases your held controls while the simulation continues.
 
-**Return to Space Center** releases your controls and keeps the connection open. The shared clock keeps running. When nobody is in flight, the host can change warp in the tracking station. When the host leaves the station the clock returns to 1×. Use the pad or choose **Launch** or **Orbit** in the VAB to add a ship in the same session. Use tracking to fly an earlier ship or delete one you own. Each station keeps one ship for reconnection. Only the host can delete or cull shared debris. The four-player limit counts stations, independently of the number of ships.
+**Return to Space Center** releases your controls and keeps the connection open. The shared clock keeps running. When nobody is in flight, P1 can change warp in the tracking station. When P1 leaves the station the clock returns to 1×. Use the pad or choose **Launch** or **Orbit** in the VAB to add a ship in the same session. Use tracking to fly an earlier ship or delete one you own. Each station keeps one ship for reconnection. Only P1 can delete or cull shared debris. The four-player limit counts stations, independently of the number of ships.
 
 **Leave flight** disconnects a guest and returns to the space center. The host keeps your ship in the world with its controls neutralized. Rejoin the same address in the same app to reclaim it. The app remembers tickets for the eight most recently attempted host addresses until it closes. **Previous Address** and **Next Address** in Join cycle through those addresses; only Join attempts a connection. **End hosted flight** closes the session for everyone. Flight saves and terrain tests are available in solo play. Each pilot can run a [flight program](#run-the-flight-computer) on their own ship. The program source travels to the other computers and the fleet clock stops accelerating for a scheduled wake.
 
 Each cockpit simulates ahead of the host’s confirmed clock. The host forwards controls as soon as they arrive. Guests can also exchange small inputs directly over UDP. Flight still works if UDP is blocked. A late correction can move your ship or undo a predicted contact. If **Input rejected** appears, check the ship’s current state before trying the command again. Warp votes and fleet changes wait for the host.
 
 Joining or reconnecting loads a checkpoint of the current fleet. The [LAN experiment](design/multiplayer.md) uses unencrypted connections. Keep it on a trusted network. The shared world lasts for the hosted session and stays separate from each pilot’s solo world.
+
+### Run a headless server
+
+Run `make server` or use Cargo directly. This builds the dedicated server without the desktop window, renderer or audio.
+
+```sh
+cargo build --locked --release --no-default-features --features server --bin astral-server
+./target/release/astral-server --bind 192.168.1.20
+```
+
+Replace the example address with the server computer’s IPv4 address on a trusted LAN. On Windows use `target\release\astral-server.exe`. Omit `--bind` for local testing on `127.0.0.1`. The desktop **LAN → Join** screen uses TCP port **47655**. A custom port in `--bind IPv4:PORT` is available for clients that accept a port. When moving the executable to another computer, copy `content/parts.toml` into a `content` directory beside it. Use the same game build and part catalogues on every machine, including any `ASTRAL_KSP_PARTS` imports.
+
+All players choose **Join** and enter the server’s address. The first pilot starts the world as **P1**. All four stations are available to remote pilots. P1 can leave without ending the flight. The server pauses the world while nobody is connected and retains ships and reconnect tickets in memory. **Ctrl+C** stops the server and discards the session.
 
 ## Fly a rendezvous
 
