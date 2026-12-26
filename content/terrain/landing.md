@@ -38,6 +38,24 @@ The [lunar sampler](../../src/terrain/atlas/landing.rs) uses a centered 4 × 4 c
 
 At coarser mesh spacings the sampler blends filtered levels, then fades the tile out between 16 and four cells across its extent. Within the surveys, synthetic craters and noise fade as measured detail takes their place. At full Kaguya resolution, only 12 m and 4 m noise remains, with combined amplitude below 0.19 m. This inferred roughness affects both ground contact and nearby triangles. Player excavations still modify the resulting surface. Flight guidance and contact use the finest available field independent of the camera. [Approach checks](../../tracker/51.md#guidance-and-contact-on-the-surveyed-moon) cover the shared grid edges, final surface and replay.
 
+### Local slope lighting
+
+The Moon uses one 2,048 × 1,024 RGBA8 slope texture. Red and green are
+the [global slopes](reflectance.md#relief-between-mesh-vertices). The left
+and right halves of blue and alpha hold the regional and descent slopes.
+Each pair gives east and south rise over run. The renderer computes both
+from the stored heights when the Moon enters the two-body cache. The
+source tiles add 5.33 MiB to this cache and no extra texture binding.
+
+The [shader](../../native/terrain.metal) projects the rotating direction
+onto the survey's east and south axes. Subtracting the gradient at the
+mesh scale from the finer gradient leaves the slopes between vertices.
+The shader skips details narrower than a screen pixel, tapers the survey
+edges and samples only the inner grid in its fully resolved core.
+The outermost row and column on each side of each tile have zero slope
+to prevent sampling across windows. No lighting term enters contact or
+the autopilot. See the [registration and replay checks](../../tracker/51.md#lunar-survey-lighting).
+
 ## Local file format
 
 The 40-byte little-endian header (`<4sHH4d`) contains magic `TIL\x01`, side length, last side length (16), metres per integer, east longitude and north latitude of the center in radians, and metres per post at the equator. Pixels run east and south from a half-cell inset. Signed int16 rows follow in order from finest to coarsest. Each level halves the side, preserving the extent. Average the original values with cosine latitude weights before quantizing each level. Each file occupies 2,796,072 bytes.

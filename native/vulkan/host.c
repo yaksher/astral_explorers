@@ -277,7 +277,10 @@ static bool upload_globe(Renderer *r,SDL_GPUCommandBuffer *cmd,const TerrainImag
     if(!p){SDL_ReleaseGPUTransferBuffer(r->gpu,st);return false;}
     bool ok=true;
     if(image->pixels)memcpy(p,image->pixels,image->bytes);
-    else ok=r->assets->slopes(image->body,p,image->bytes)==w;
+    else {
+        SlopeLayout actual=r->assets->slopes(image->body,p,image->bytes);
+        ok=actual.width==w && actual.channels==image->channels;
+    }
     SDL_UnmapGPUTransferBuffer(r->gpu,st);
     SDL_GPUCopyPass *pass=ok?SDL_BeginGPUCopyPass(cmd):NULL;
     if(!pass){SDL_ReleaseGPUTransferBuffer(r->gpu,st);return false;}
@@ -308,10 +311,10 @@ static SDL_GPUTexture *terrain_slopes(Renderer *r,SDL_GPUCommandBuffer *cmd,unsi
     if(!r->assets||!r->assets->slopes)return r->tex[UNMAPPED];
     unsigned slot=slope_slot(&r->slope_cache,body);
     if(r->slope_cache.tag[slot]!=body+1){
-        unsigned w=r->assets->slopes(body,NULL,0);
+        SlopeLayout grid=r->assets->slopes(body,NULL,0);
         release_texture(r,&r->slopes[slot]);
-        if(w){
-            TerrainImage image={NULL,body,w,2,terrain_slope_bytes(w)};
+        if(grid.width){
+            TerrainImage image={NULL,body,grid.width,grid.channels,terrain_slope_bytes(grid)};
             if(!image.bytes||!upload_globe(r,cmd,&image,&r->slopes[slot]))return NULL;
         }
         r->slope_cache.tag[slot]=body+1;

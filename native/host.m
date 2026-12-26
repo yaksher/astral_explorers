@@ -607,14 +607,16 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     if(!_writeSlopes)return _unmapped;
     unsigned slot=slope_slot(&_slopeCache,body);
     if(_slopeCache.tag[slot]!=body+1){
-        unsigned w=_writeSlopes(body,NULL,0);
+        SlopeLayout grid=_writeSlopes(body,NULL,0);
         id<MTLTexture> map=_unmapped;
-        if(w){
-            unsigned bytes=terrain_slope_bytes(w);
+        if(grid.width){
+            unsigned bytes=terrain_slope_bytes(grid);
             if(!bytes)return nil;
             uint8_t *src=malloc(bytes);
             if(!src)return nil;
-            map=_writeSlopes(body,src,bytes)==w?[self globe:src width:w channels:2]:nil;
+            SlopeLayout actual=_writeSlopes(body,src,bytes);
+            map=actual.width==grid.width && actual.channels==grid.channels ?
+                [self globe:src width:grid.width channels:grid.channels]:nil;
             free(src);
             if(!map)return nil;
         }

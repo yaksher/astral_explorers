@@ -57,7 +57,7 @@ pub(super) struct Assets {
     shader: *const c_char,
     images: *const Image,
     count: usize,
-    slopes: unsafe extern "C" fn(u32, *mut u8, usize) -> u32,
+    slopes: unsafe extern "C" fn(u32, *mut u8, usize) -> slopes::Layout,
 }
 
 impl Assets {

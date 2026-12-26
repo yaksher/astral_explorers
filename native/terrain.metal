@@ -324,11 +324,51 @@ inline float2 terrainUV(float3 up){
     return .5f+float2(.5f*east,asin(clamp(up.z,-1.f,1.f)))/M_PI_F;
 }
 
+inline float2 decodeSlope(float2 pair){
+    float2 code=pair*255.f-128.f;
+    return .25f*code/max(1.f,127.f-abs(code));
+}
+
 inline float2 terrainSlope(texture2d<float> slopes,float2 uv,float cells){
     constexpr sampler globe(s_address::repeat,t_address::clamp_to_edge,
                             filter::linear,mip_filter::linear);
-    float2 code=slopes.sample(globe,uv,level(log2(max(1.f,cells)))).rg*255.f-128.f;
-    return .25f*code/max(1.f,127.f-abs(code));
+    return decodeSlope(slopes.sample(globe,uv,level(log2(max(1.f,cells)))).rg);
+}
+
+// The left and right halves of the Moon's BA pair hold the two square
+// surveys. Match the position and scale tapers in terrain/atlas/landing.rs.
+inline float2 surveyBand(texture2d<float> slopes,float2 p,float side,float2 cells,float2 base){
+    if(cells.y<=max(1.f,cells.x) || cells.x>=64.f || max(abs(p.x),abs(p.y))>=.4f)return base;
+    constexpr sampler globe(s_address::repeat,t_address::clamp_to_edge,
+                            filter::linear,mip_filter::linear);
+    float2 uv=float2(.25f+.5f*(side+p.x),.5f+p.y);
+    float2 blend=1.f-smoothstep(.3f,.4f,abs(p));
+    float2 weight=1.f-smoothstep(16.f,64.f,cells);
+    float2 lod=log2(max(1.f,cells));
+    float2 band=decodeSlope(slopes.sample(globe,uv,level(lod.x)).ba)*weight.x;
+    if(cells.y<64.f)band-=decodeSlope(slopes.sample(globe,uv,level(lod.y)).ba)*weight.y;
+    return base+blend.x*blend.y*(band-base*weight.x);
+}
+
+// Projection constants from the two tile headers, verified in slopes.rs.
+// XY is the regional east basis, then the descent offset in radians
+// east and south. Z gives each survey's native step in metres.
+constant float3 lunarRegion=float3(-0.1434926220f,0.9896513868f,59.2252937972f);
+constant float3 lunarDescent=float3(0.0007156897f,0.0000633309f,18.9938324288f);
+
+inline float2 lunarBand(texture2d<float> slopes,float2 d,float radius,float2 metres,float2 base){
+    // Angular offsets about the outer window's centre, in radians east
+    // and south. The tangent projection avoids subtracting two large
+    // longitudes. The cubic correction is sufficient over +/- 0.8 degrees.
+    d+=d*(d*d/6.f+float2(.5f*d.y*d.y,0.f));
+    float2 fine=(d-lunarDescent.xy)*(radius/(1024.f*lunarDescent.z));
+    float2 cells=metres/lunarDescent.z;
+    // In the fully supported core only the descent grid contributes.
+    if(cells.x<=16.f && max(abs(fine.x),abs(fine.y))<=.3f)
+        return surveyBand(slopes,fine,1.f,cells,float2(0.f));
+    float2 wide=d*(radius/(1024.f*lunarRegion.z));
+    float2 regional=surveyBand(slopes,wide,0.f,metres/lunarRegion.z,base);
+    return surveyBand(slopes,fine,1.f,cells,regional);
 }
 
 // Positions and normals arrive in camera space, +Z forward.
@@ -421,8 +461,10 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     float grid=angle*distance/radius*texels;
     bool relief=resolved && slopes.get_width()>1 && grid>max(1.f,pixel)
                 && (!ocean || value>0.f) && scar<.05f;
+    bool survey=resolved && body==WorldMoon && slopes.get_width()==2048
+                && scar<.05f && aa<64.f*lunarRegion.z && 2.5f*angle*distance>lunarDescent.z;
     float2 rotation=map?float2(s[47],s[48]):spin;
-    if(resolved && (body>WorldMoon || mapped || relief)){
+    if(resolved && (body>WorldMoon || mapped || relief || survey)){
         float3 local=map ? delta-readAxis(s,43)
                          : flightBasis(s)*(delta+readAxis(s,20)+float3(0,s[8]+s[9],0));
         if(s[87]<0.f&&body==int(-s[87])){
@@ -432,7 +474,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         up=bodyAxes(normalize(local),rotation);
     }
     float4 paint=float4(0.f);
-    if(mapped || relief){
+    if(mapped || relief || survey){
         float2 uv=terrainUV(up);
         if(mapped){
             constexpr sampler globe(s_address::repeat,t_address::clamp_to_edge,
@@ -440,8 +482,20 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             float lod=log2(max(.000001f,footprint)*float(albedo.get_width())/(2.f*M_PI_F));
             paint=albedo.sample(globe,uv,level(lod));
         }
-        if(relief){
-            float2 gradient=terrainSlope(slopes,uv,pixel)-terrainSlope(slopes,uv,grid);
+        float2 localAngle=float2(0.f);
+        if(survey){
+            localAngle=float2(dot(up.xy,lunarRegion.xy),up.z);
+            survey=up.x<-.98f && max(abs(localAngle.x),abs(localAngle.y))<.015f;
+        }
+        if(relief || survey){
+            float2 gradient=float2(0.f);
+            if(relief)gradient=terrainSlope(slopes,uv,pixel)-terrainSlope(slopes,uv,grid);
+            if(survey){
+                // Approximate the extra coarsening of cells at grazing
+                // angles in landscape::radial_lod. The mesh carries the rest.
+                float grazing=map?1.f:sqrt(clamp(distance/max(1.f,s[13]),1.f,6.25f));
+                gradient=lunarBand(slopes,localAngle,radius,float2(aa,angle*distance*grazing),gradient);
+            }
             float3 east=float3(up.y,-up.x,0.f)/max(.000001f,length(up.xy));
             float3 tilt=east*gradient.x+cross(east,up)*gradient.y;
             tilt=bodyAxes(tilt,float2(-rotation.x,rotation.y));
