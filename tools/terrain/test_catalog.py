@@ -293,6 +293,8 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(len(rows), len({r["download"] for r in rows}))
         published = {tuple(r[field] for field in catalog.FIELDS) for r in rows}
         self.assertTrue(set(catalog.primary_rows()) <= published)
+        self.assertEqual(len(set(catalog.gebco_rows())), 72)
+        self.assertTrue(set(catalog.gebco_rows()) <= published)
         self.assertTrue(set(catalog.alternate_rows()) <= published)
         self.assertTrue(set(catalog.birch_rows()) <= published)
         self.assertTrue(set(surveys.mercury_poles()) <= published)

@@ -10,6 +10,7 @@ from urllib.parse import quote, urljoin
 import xml.etree.ElementTree as ET
 
 import damit
+import gebco
 import harmonics
 import pgda
 import spacecraft
@@ -70,6 +71,14 @@ def primary_rows():
                "https://doi.org/10.6084/m9.figshare.30434038.v1", "TIF", FIGSHARE + number)
     yield ("Ganymede and Callisto", "satellite", "elevation", "GalileanArcMapFiles · crater DEMs",
            "https://doi.org/10.6084/m9.figshare.25199435.v1", "ZIP", FIGSHARE + "44494754")
+
+
+def gebco_rows():
+    """Separate 30° tiles of the finer, pixel-registered Earth grid."""
+    for name in gebco.tiles():
+        yield ("Earth", "planet", "elevation", "GMT GEBCO 2025 1 arcminute " + name[:7],
+               "https://www.generic-mapping-tools.org/remote-datasets/earth-gebco.html",
+               "JP2", gebco.BASE_URL + name)
 
 
 def alternate_rows():
@@ -272,6 +281,7 @@ def collect(read, include_damit):
     yield from surveys.landing_strips()
     yield from surveys.mosaics()
     yield from surveys.etopo(read)
+    yield from gebco_rows()
     yield from harmonics.planetary(read)
     yield from harmonics.earth(read)
     yield from alternate_rows()
