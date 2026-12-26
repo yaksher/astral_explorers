@@ -183,15 +183,8 @@ fn metallic(f: &Flight, e: &Event, part: Part, other: Option<Part>) -> bool {
         return true;
     }
     let up = e.pos.normalized();
-    let (s, c) = (Body::Earth.angular_speed() * e.time).sin_cos();
-    if f.terrain().has_launch_deck()
-        && (up - Vec3::new(s, c, 0.)).len() * flight::EARTH_RADIUS <= 260.
-    {
-        // Match launchSite in native/terrain.metal. Most of the flat
-        // spaceport is grass, with a round apron and two paved roads.
-        let x = (up.x * c - up.y * s) * flight::EARTH_RADIUS;
-        let z = up.z * flight::EARTH_RADIUS;
-        return x.hypot(z) < 13.7 || (x.abs() < 3.88 && z >= -49.) || (z + 49.).abs() < 3.88;
+    if f.terrain().paved(up, e.time) {
+        return true;
     }
     let surface = f.terrain().surface(Body::Earth, up, e.time);
     (850.0..1450.).contains(&surface.height) && surface.biome < 0.85

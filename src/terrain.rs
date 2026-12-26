@@ -71,6 +71,36 @@ fn shore(h: f64) -> f64 {
 }
 
 impl Terrain {
+    /// Intact concrete in Earth-fixed coordinates. Match launchSite in
+    /// terrain.metal for the seven aprons, access lanes and service yards.
+    pub fn paved(&self, up: Vec3, time: f64) -> bool {
+        self.paved_fixed(Body::Earth.rotation().carry(up, -time))
+    }
+
+    pub(crate) fn paved_fixed(&self, fixed: Vec3) -> bool {
+        use crate::facilities::{RUNWAY_HALF_LENGTH, RUNWAY_HALF_WIDTH, RUNWAY_Z};
+        let p = (fixed - Vec3::Y) * Body::Earth.radius();
+        if p.dot(p) > 260_f64.powi(2) {
+            return false;
+        }
+        let (x, z) = (p.x, p.z);
+        if self.has_runway()
+            && x.abs() <= f64::from(RUNWAY_HALF_LENGTH)
+            && (z - f64::from(RUNWAY_Z)).abs() <= f64::from(RUNWAY_HALF_WIDTH)
+        {
+            return true;
+        }
+        let lane = x - 80. * (x / 80.).round().clamp(-3., 3.);
+        self.has_launch_deck()
+            && (lane.hypot(z) < 13.7
+                || (x.abs() < 3.88 && z >= -25.)
+                || (lane.abs() < 3.88 && (-25. ..=0.).contains(&z))
+                || (z + 25.).abs() < 3.88
+                || (x + 85.).abs() < 36. && (z + 56.).abs() < 22.
+                || (x - 85.).abs() < 23. && (z + 56.).abs() < 17.
+                || (x - 21.).abs() < 11. && (z + 9.).abs() < 5.)
+    }
+
     pub fn height(&self, body: Body, up: Vec3, time: f64) -> f64 {
         self.levels(body, up, time).height
     }

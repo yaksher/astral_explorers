@@ -102,6 +102,7 @@ pub(super) struct Contact {
     pub remaining: f64,
     pub wheel_work: f64,
     pub feedback: Option<super::feedback::Contact>,
+    pub terrain: Option<super::ground_damage::Mark>,
     #[cfg(test)]
     reused: bool,
 }
@@ -1905,6 +1906,17 @@ impl Hull {
         self.shape.coast_extent + self.growth + (self.midpoint - center).len()
     }
 
+    /// The floor has changed. Never reuse the old points or impulses.
+    /// A body pushing at this very epoch can still be in continuous
+    /// contact if the *new* gap is within the support skin.
+    pub fn invalidate_surface(&mut self, time: f64) {
+        let pushed = self.last_push == time;
+        self.invalidate_contact();
+        if pushed {
+            self.last_push = time;
+        }
+    }
+
     pub fn invalidate_contact(&mut self) {
         self.stamp = None;
         self.last_push = f64::NEG_INFINITY;
@@ -2566,6 +2578,7 @@ impl Hull {
         let mut loaded = crate::craft::Slots::new();
         let mut bent = false;
         let mut sample = None;
+        let mut soil = super::ground_damage::Work::default();
         for point in &self.points {
             let impulse = point.normal * point.push + point.friction;
             if point.push == 0. && point.separating {
@@ -2600,6 +2613,33 @@ impl Hull {
             let mut transmitted = impulse;
             let mid = (incoming + motion.work_end(point.arm, point.axis)) * 0.5;
             let mut energy = (-impulse.dot(mid)).max(0.) * scale;
+            // A building can transmit a large impulse without the hull
+            // reaching the soil. Count only work lost to the floor.
+            if point.building.is_none() && !frame.kind.natural() && energy > 0. && point.push > 0. {
+                let closing = -incoming.dot(point.normal);
+                let normal = (-point.push * mid.dot(point.normal) * scale).clamp(0., energy);
+                let velocity = motion.at(point.arm, point.axis) + point.drive * drive_scale;
+                let slip = velocity - point.normal * velocity.dot(point.normal);
+                if closing >= 80. && normal > 0. {
+                    soil.strike(normal, point.push, point.arm, frame.hardware(), closing);
+                } else if props.mass >= 500.
+                    && !frame.kind.spec().runway_wheel
+                    && slip.dot(slip) > 1.
+                    && slip.dot(point.friction) < 0.
+                {
+                    let shear = (-point.friction.dot(mid) * scale).clamp(0., energy);
+                    // The interval before a first strike included free
+                    // flight. Only sweep the full step during sustained drag.
+                    let width = f64::from(frame.hardware().width);
+                    let mut travel = slip * dt;
+                    if (time - dt - self.last_push).abs() > 1e-9
+                        && travel.dot(travel) > width.powi(2) * 0.25
+                    {
+                        travel = travel.normalized() * (0.5 * width);
+                    }
+                    soil.scrape(shear, point.arm, width, travel);
+                }
+            }
             let damage = &mut loss[frame.id];
             if point.push > 0. && (*damage < 1. || frame.exposed || frame.wall()) {
                 let (mut work, mut normal) = point.damaging_work(&before, &motion);
@@ -2684,6 +2724,7 @@ impl Hull {
             }
             self.fold_center = Some(props.center);
         }
+        result.terrain = soil.mark(body, time, props.mass, position, basis);
         if let Some((point, part, slip, closing)) = sample {
             let ground = position + basis.world(point.arm);
             let primary = body.center(time);

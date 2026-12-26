@@ -7,8 +7,11 @@ use std::{collections::HashMap, fmt, sync::Arc};
 const CELL: f64 = 64.;
 const SHORE: f64 = 8.;
 const MAX_CUTS: usize = 16384;
-const HEADER: &[u8; 4] = b"TER\x06";
+const HEADER: &[u8; 4] = b"TER\x07";
 const RECORD: usize = 2 + 5 * size_of::<f64>();
+const ENDPOINT: usize = 3 * size_of::<f64>();
+const MAX_SPAN: f64 = 64.;
+const MERGE_SPAN: f64 = 24.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EditError {
@@ -24,7 +27,7 @@ impl fmt::Display for EditError {
         f.write_str(match self {
             Self::NoGround => "This body has no solid ground",
             Self::Position => "Expected a finite position on the reference sphere",
-            Self::Size => "Use a positive radius (2–64 m for manual cuts) and positive depth up to one quarter of the radius",
+            Self::Size => "Check the terrain edit size (manual radius 2–64 m, trough half-width 0.25–4 m and length up to 64 m)",
             Self::Capacity => "Terrain edit log is full",
             Self::Format => "Unknown or incomplete terrain file",
         })
@@ -33,12 +36,28 @@ impl fmt::Display for EditError {
 impl std::error::Error for EditError {}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+enum Profile {
+    Manual,
+    Impact,
+    Trough(Vec3),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Cut {
     body: Body,
+    // On a trough this is the start. Both endpoints are in fixed metres.
     center: Vec3,
     radius: f64,
     depth: f64,
-    impact: bool,
+    profile: Profile,
+}
+
+#[derive(Default)]
+struct Relief {
+    depth: f64,
+    scar: f64,
+    bed: f64,
+    lip: f64,
 }
 
 impl Cut {
@@ -46,14 +65,26 @@ impl Cut {
         if !self.body.is_solid() {
             return Err(EditError::NoGround);
         }
-        let distance = self.center.len();
-        if !distance.is_finite() || (distance - self.body.radius()).abs() > 1e-6 {
+        let on_surface = |p: Vec3| (p.len() - self.body.radius()).abs() <= 1e-6;
+        if !on_surface(self.center) {
             return Err(EditError::Position);
         }
-        let valid = (self.impact || (2.0..=CELL).contains(&self.radius))
-            && (2. * self.radius).is_finite()
-            && self.depth > 0.
-            && self.depth <= 0.25 * self.radius;
+        let valid = match self.profile {
+            Profile::Trough(end) => {
+                if !on_surface(end) {
+                    return Err(EditError::Position);
+                }
+                (0.25..=4.).contains(&self.radius)
+                    && (0.0..=0.2 * self.radius).contains(&self.depth)
+                    && (end - self.center).len() <= MAX_SPAN + 1e-6
+            }
+            Profile::Manual | Profile::Impact => {
+                (self.profile == Profile::Impact || (2.0..=CELL).contains(&self.radius))
+                    && (2. * self.radius).is_finite()
+                    && self.depth > 0.
+                    && self.depth <= 0.25 * self.radius
+            }
+        };
         if !valid {
             return Err(EditError::Size);
         }
@@ -61,31 +92,145 @@ impl Cut {
     }
 
     fn extent(self) -> f64 {
-        if self.impact {
+        if self.profile == Profile::Impact {
             1.5 * self.radius
         } else {
             self.radius
         }
     }
 
+    fn distance2(self, p: Vec3) -> f64 {
+        let mut d = p - self.center;
+        if let Profile::Trough(end) = self.profile {
+            let span = end - self.center;
+            // Between the endpoint tangents measure offset from the great
+            // circle plane. A 64 m chord dips 8 cm below Deimos's surface.
+            let normal = self.center.cross(span);
+            if d.dot(normal.cross(self.center)) > 0. && (p - end).dot(normal.cross(end)) < 0. {
+                // Match the chord metric of the rounded caps without
+                // subtracting two nearly equal planet-sized distances.
+                let h2 = d.dot(normal).powi(2) / normal.dot(normal);
+                let cos = (1. - h2 / self.body.radius().powi(2)).max(0.).sqrt();
+                return 2. * h2 / (1. + cos);
+            }
+            if d.dot(span) > 0.5 * span.dot(span) {
+                d = p - end;
+            }
+        }
+        d.dot(d)
+    }
+
+    fn extend(self, next: Self) -> Option<Self> {
+        let (Profile::Trough(end), Profile::Trough(to)) = (self.profile, next.profile) else {
+            return None;
+        };
+        if self.body != next.body
+            || (self.radius - next.radius).abs() > 0.1 * self.radius
+            || (self.depth - next.depth).abs() > 0.1 * self.depth
+        {
+            return None;
+        }
+        // Retracing the same line or resting in its bed does not spend a
+        // record. Test both ends so a turn or crossing makes its own cut.
+        let tolerance = 0.05 * self.radius;
+        let length = (to - self.center).len();
+        let axis = end - self.center;
+        if length <= axis.len() + 1e-6
+            && self.distance2(next.center) <= tolerance.powi(2)
+            && self.distance2(to) <= tolerance.powi(2)
+        {
+            return Some(self);
+        }
+        let step = to - next.center;
+        if (end - next.center).len() > tolerance
+            || length > MERGE_SPAN
+            || length <= axis.len()
+            || axis.dot(step) < 0.998 * axis.len() * step.len()
+        {
+            return None;
+        }
+        let extended = Self {
+            profile: next.profile,
+            ..self
+        };
+        // Keep both ends of the join within 5% of the new center line.
+        (extended.distance2(end) <= tolerance.powi(2)
+            && extended.distance2(next.center) <= tolerance.powi(2))
+        .then_some(extended)
+    }
+
+    fn closes_deck(self) -> bool {
+        self.distance2(Vec3::Y * self.body.radius()) < (self.extent() + 5.).powi(2)
+    }
+
+    fn closes_runway(self) -> bool {
+        use crate::facilities::{RUNWAY_HALF_LENGTH, RUNWAY_HALF_WIDTH, RUNWAY_Z};
+        let l = f64::from(RUNWAY_HALF_LENGTH);
+        let w = f64::from(RUNWAY_HALF_WIDTH);
+        let project = |p: Vec3| Vec3::new(p.x, 0., p.z - f64::from(RUNWAY_Z));
+        let touches =
+            |p: Vec3| (p.x.abs() - l).max(0.).hypot((p.z.abs() - w).max(0.)) <= self.extent();
+        let start = project(self.center);
+        if touches(start) {
+            return true;
+        }
+        let Profile::Trough(end) = self.profile else {
+            return false;
+        };
+        let end = project(end);
+        let v = end - start;
+        // Check edge crossings and the nearest point to each corner. A
+        // parallel span can graze the paint with both ends off the strip.
+        for x in [-l, l] {
+            for z in [-w, w] {
+                let d = Vec3::new(x, 0., z) - start;
+                for t in [d.x / v.x, d.z / v.z, d.dot(v) / v.dot(v)] {
+                    if (0.0..=1.).contains(&t) && touches(start + v * t) {
+                        return true;
+                    }
+                }
+            }
+        }
+        touches(end)
+    }
+
     // Signed excavation depth and radial material coordinate. Collision,
     // bathymetry, the mesh and the deposit all use the same footprint.
-    fn sample(self, p: Vec3, spacing: f64) -> (f64, f64) {
-        let d = p - self.center;
-        let d2 = d.dot(d);
-        if d2 >= self.extent().powi(2) || spacing >= 2. * self.radius {
-            return (0., 0.);
+    fn sample(self, p: Vec3, spacing: f64, out: &mut Relief) {
+        if spacing >= 2. * self.radius {
+            return;
+        }
+        let d2 = self.distance2(p);
+        if d2 >= self.extent().powi(2) {
+            return;
         }
         let q = d2 / self.radius.powi(2);
         let weight = 1. - smooth(0.5 * self.radius, 2. * self.radius, spacing);
-        if !self.impact {
-            // Manual cuts keep a flat inner half for stable footings.
-            return (self.depth * (1. - smooth(0.25, 1., q)) * weight, 0.);
+        match self.profile {
+            Profile::Manual => {
+                // Manual cuts keep a flat inner half for stable footings.
+                out.depth += self.depth * (1. - smooth(0.25, 1., q)) * weight;
+            }
+            Profile::Impact => {
+                let x = q.sqrt();
+                let bowl = (1. - q).max(0.).powi(2);
+                let rim = 0.28 * smooth(0.68, 1., x) * (1. - smooth(1., 1.5, x));
+                out.depth += self.depth * (bowl - rim) * weight;
+                out.scar = out.scar.max((1. - x / 1.5) * weight);
+            }
+            Profile::Trough(_) => {
+                // Union the two smooth profiles separately. Where a stroke
+                // continues through another's cap, neither depth nor lip
+                // should accumulate. Keep loose soil below the glass band.
+                let x = q.sqrt();
+                let depth = self.depth * weight;
+                out.bed = out.bed.max(1.1 * depth * (1. - smooth(0., 0.75, x)));
+                out.lip = out.lip.max(0.1 * depth * (1. - smooth(0.6, 1., x)));
+                out.scar = out
+                    .scar
+                    .max((0.4 - 0.15 * x) * (1. - smooth(0.8, 1., x)) * weight);
+            }
         }
-        let x = q.sqrt();
-        let bowl = (1. - q).max(0.).powi(2);
-        let rim = 0.28 * smooth(0.68, 1., x) * (1. - smooth(1., 1.5, x));
-        (self.depth * (bowl - rim) * weight, (1. - x / 1.5) * weight)
     }
 }
 
@@ -99,6 +244,8 @@ struct Bucket {
     ids: Vec<u16>,
     slope: f64,
     depth: f64,
+    trough_slope: f64,
+    trough_depth: f64,
 }
 
 #[derive(Default, Debug, Clone)]
@@ -113,7 +260,8 @@ struct Grid {
 struct Journal {
     cuts: Vec<Cut>,
     grids: Vec<Grid>,
-    apron: Vec<u16>,
+    apron_edited: bool,
+    manual_shores: Vec<u16>,
     deck_removed: bool,
     runway_removed: bool,
 }
@@ -128,6 +276,11 @@ impl Journal {
 
     fn push(&mut self, cut: Cut) {
         debug_assert!(self.cuts.len() < MAX_CUTS && MAX_CUTS <= u16::MAX as usize);
+        // A zero-depth record in a file is inert, just as in a live stroke.
+        if cut.depth == 0. {
+            self.cuts.push(cut);
+            return;
+        }
         // Allocate only occupied scales. Even kilometre-wide rims use
         // at most four cells per axis, including on journal reload.
         let mut size = CELL;
@@ -144,7 +297,13 @@ impl Journal {
                 self.grids.last_mut().unwrap()
             }
         };
-        let extent = cut.extent();
+        // Reserve the full reach of an extendible stroke in advance. Its
+        // endpoint can advance without rebuilding or invalidating the grid.
+        let extent = cut.extent()
+            + match cut.profile {
+                Profile::Trough(end) => (end - cut.center).len().max(MERGE_SPAN),
+                _ => 0.,
+            };
         let r = Vec3::new(extent, extent, extent);
         let [body, x, y, z] = cell(cut.body, cut.center - r, size);
         let [_, u, v, w] = cell(cut.body, cut.center + r, size);
@@ -156,26 +315,34 @@ impl Journal {
                     cell.ids.push(self.cuts.len() as u16);
                     // Manual: |smooth'| <= 1.5 / 0.75, |q'| <= 2 / radius.
                     // Impact: |bowl'| < 1.55 and |rim'| <= 0.28 * 1.5 / 0.32.
-                    cell.slope += 4. * cut.depth / cut.radius;
+                    // Trough: maxima preserve the slope bound for each
+                    // profile, 1.1 * 1.5 / 0.75 + 0.1 * 1.5 / 0.4 < 4.
+                    let slope = 4. * cut.depth / cut.radius;
+                    if matches!(cut.profile, Profile::Trough(_)) {
+                        cell.trough_slope = cell.trough_slope.max(slope);
+                        cell.trough_depth = cell.trough_depth.max(cut.depth);
+                    } else {
+                        cell.slope += slope;
+                        cell.depth += cut.depth;
+                    }
                     let bound = &mut grid.slope[body as usize];
-                    *bound = bound.max(cell.slope);
-                    cell.depth += cut.depth;
+                    *bound = bound.max(cell.slope + cell.trough_slope);
                     let bound = &mut grid.depth[body as usize];
-                    *bound = bound.max(cell.depth);
+                    *bound = bound.max(cell.depth + cell.trough_depth);
                 }
             }
         }
         if cut.body == Body::Earth {
             let site = (cut.center - Vec3::Y * cut.body.radius()).len();
             if site < APRON + extent + SHORE {
-                self.apron.push(self.cuts.len() as u16);
-                self.deck_removed |= site < extent + 5.;
-                use crate::facilities::{RUNWAY_HALF_LENGTH, RUNWAY_HALF_WIDTH, RUNWAY_Z};
-                let dx = (cut.center.x.abs() - f64::from(RUNWAY_HALF_LENGTH)).max(0.);
-                let dz = ((cut.center.z - f64::from(RUNWAY_Z)).abs()
-                    - f64::from(RUNWAY_HALF_WIDTH))
-                .max(0.);
-                self.runway_removed |= dx.hypot(dz) <= extent;
+                self.apron_edited = true;
+                // Only flat manual cuts need the extra shoreline pass.
+                // Repeated impacts must not slow every vertex at the port.
+                if cut.profile == Profile::Manual {
+                    self.manual_shores.push(self.cuts.len() as u16);
+                }
+                self.deck_removed |= cut.closes_deck();
+                self.runway_removed |= cut.closes_runway();
             }
         }
         self.cuts.push(cut);
@@ -210,10 +377,9 @@ impl Changes<'_> {
             extent
         };
         self.removed.iter().chain(self.added).any(|cut| {
-            let d = p - cut.center;
             cut.body == body
                 && spacing < 2. * cut.radius
-                && d.dot(d) <= (cut.extent() + extent).powi(2)
+                && cut.distance2(p) <= (cut.extent() + extent).powi(2)
         })
     }
 }
@@ -246,14 +412,14 @@ impl MeshSampler<'_> {
 }
 
 impl Terrain {
-    pub const MAX_SAVE_BYTES: usize = 8 + MAX_CUTS * RECORD;
+    pub const MAX_SAVE_BYTES: usize = 8 + MAX_CUTS * (RECORD + ENDPOINT);
 
     fn cuts(&self) -> &[Cut] {
         self.0.as_ref().map_or(&[], |journal| &journal.cuts)
     }
 
-    /// Revision within this history. Compare snapshots when switching
-    /// histories, since a different edit can have the same ordinal.
+    /// Record count within this history. Compare snapshots for change
+    /// detection since extending a trough preserves the record count.
     pub fn revision(&self) -> usize {
         self.cuts().len()
     }
@@ -285,7 +451,9 @@ impl Terrain {
                 .nearby(body, p)
                 .filter(|&id| {
                     let cut = journal.cuts[id as usize];
-                    cut.impact && (cut.center - p).len() < 1e-5 && !hidden.contains(&id)
+                    cut.profile == Profile::Impact
+                        && (cut.center - p).len() < 1e-5
+                        && !hidden.contains(&id)
                 })
                 .max()
             {
@@ -338,7 +506,7 @@ impl Terrain {
             center: fixed.normalized() * body.radius(),
             radius,
             depth,
-            impact: false,
+            profile: Profile::Manual,
         })
     }
 
@@ -349,8 +517,58 @@ impl Terrain {
             center: fixed.normalized() * body.radius(),
             radius,
             depth: radius * 0.22,
-            impact: true,
+            profile: Profile::Impact,
         })
+    }
+
+    /// Drag a shallow, round-ended groove between two body-fixed directions.
+    /// Radius is the half-width, including the displaced soil on either side.
+    pub(crate) fn trough(
+        &mut self,
+        body: Body,
+        from: Vec3,
+        to: Vec3,
+        radius: f64,
+        depth: f64,
+    ) -> Result<(), EditError> {
+        let cut = Cut {
+            body,
+            center: from.normalized() * body.radius(),
+            radius,
+            depth,
+            profile: Profile::Trough(to.normalized() * body.radius()),
+        };
+        cut.validate()?;
+        if depth == 0. {
+            return Ok(());
+        }
+        // The latest contacts may interleave as several pieces slide at
+        // once. Bound the search independently of the journal length.
+        for (i, &old) in self.cuts().iter().enumerate().rev().take(16) {
+            let Some(merged) = old.extend(cut) else {
+                continue;
+            };
+            if old == merged {
+                return Ok(());
+            }
+            // Preserve existing closures when simplifying a slight bend.
+            let at_site = body == Body::Earth
+                && (old.center - Vec3::Y * body.radius()).len() < APRON + MERGE_SPAN;
+            if at_site
+                && ((old.closes_deck() && !merged.closes_deck())
+                    || (old.closes_runway() && !merged.closes_runway()))
+            {
+                continue;
+            }
+            let journal = Arc::make_mut(self.0.as_mut().unwrap());
+            journal.cuts[i] = merged;
+            if at_site {
+                journal.deck_removed |= merged.closes_deck();
+                journal.runway_removed |= merged.closes_runway();
+            }
+            return Ok(());
+        }
+        self.push(cut)
     }
 
     fn push(&mut self, cut: Cut) -> Result<(), EditError> {
@@ -391,7 +609,7 @@ impl Terrain {
                     for j in y..=v {
                         for k in z..=w {
                             if let Some(b) = g.cells.get(&[id, i, j, k]) {
-                                slope = slope.max(b.slope);
+                                slope = slope.max(b.slope + b.trough_slope);
                             }
                         }
                     }
@@ -442,13 +660,12 @@ impl Terrain {
             return base;
         };
         let p = unit * body.radius();
-        let mut depth = 0.;
-        let mut scar = 0_f64;
+        let mut relief = Relief::default();
         for i in journal.nearby(body, p) {
-            let (cut, deposit) = journal.cuts[i as usize].sample(p, spacing);
-            depth += cut;
-            scar = scar.max(deposit);
+            journal.cuts[i as usize].sample(p, spacing, &mut relief);
         }
+        let depth = relief.depth + (relief.bed - relief.lip);
+        let scar = relief.scar;
         if depth == 0. && scar == 0. {
             return base;
         }
@@ -471,7 +688,7 @@ impl Terrain {
     }
 
     pub(super) fn apron_edited(&self) -> bool {
-        self.0.as_ref().is_some_and(|j| !j.apron.is_empty())
+        self.0.as_ref().is_some_and(|j| j.apron_edited)
     }
 
     /// A cut into the strip closes it and removes its paint; the actual
@@ -506,14 +723,14 @@ impl Terrain {
     fn mesh_material(&self, body: Body, unit: Vec3, spacing: f64, mut s: Surface) -> Surface {
         if let Some(journal) = &self.0
             && body == Body::Earth
-            && !journal.apron.is_empty()
+            && !journal.manual_shores.is_empty()
             && (unit - Vec3::Y).len() * body.radius() < APRON
         {
             let p = unit * body.radius();
             let mut distance = SHORE;
-            for &i in &journal.apron {
+            for &i in &journal.manual_shores {
                 let cut = journal.cuts[i as usize];
-                if !cut.impact && spacing < 2. * cut.radius {
+                if spacing < 2. * cut.radius {
                     distance = distance.min((p - cut.center).len() - cut.radius);
                 }
             }
@@ -529,7 +746,12 @@ impl Terrain {
     }
 
     pub fn encode(&self) -> Vec<u8> {
-        let mut data = Vec::with_capacity(8 + RECORD * self.revision());
+        let troughs = self
+            .cuts()
+            .iter()
+            .filter(|cut| matches!(cut.profile, Profile::Trough(_)))
+            .count();
+        let mut data = Vec::with_capacity(8 + RECORD * self.revision() + ENDPOINT * troughs);
         data.extend_from_slice(HEADER);
         data.extend_from_slice(&(self.revision() as u32).to_le_bytes());
         for cut in self.cuts() {
@@ -543,19 +765,28 @@ impl Terrain {
             ] {
                 data.extend_from_slice(&value.to_le_bytes());
             }
-            data.push(u8::from(cut.impact));
+            match cut.profile {
+                Profile::Manual => data.push(0),
+                Profile::Impact => data.push(1),
+                Profile::Trough(end) => {
+                    data.push(2);
+                    for value in [end.x, end.y, end.z] {
+                        data.extend_from_slice(&value.to_le_bytes());
+                    }
+                }
+            }
         }
         data
     }
 
     pub fn decode(data: &[u8]) -> Result<Self, EditError> {
         let bytes = data.strip_prefix(HEADER).ok_or(EditError::Format)?;
-        let (count, rest) = bytes.split_first_chunk().ok_or(EditError::Format)?;
+        let (count, mut rest) = bytes.split_first_chunk().ok_or(EditError::Format)?;
         let n = u32::from_le_bytes(*count) as usize;
         if n > MAX_CUTS {
             return Err(EditError::Capacity);
         }
-        if rest.len() != n * RECORD {
+        if !(n * RECORD..=n * (RECORD + ENDPOINT)).contains(&rest.len()) {
             return Err(EditError::Format);
         }
         let mut terrain = Self::default();
@@ -564,7 +795,8 @@ impl Terrain {
         }
         let mut journal = Journal::default();
         journal.cuts.reserve_exact(n);
-        for record in rest.chunks_exact(RECORD) {
+        for _ in 0..n {
+            let record = rest.split_off(..RECORD).ok_or(EditError::Format)?;
             let body = Body::from_id(record[0]).ok_or(EditError::Format)?;
             let fields = record[1..].as_chunks::<8>().0;
             let [x, y, z, radius, depth] = std::array::from_fn(|i| f64::from_le_bytes(fields[i]));
@@ -573,14 +805,23 @@ impl Terrain {
                 center: Vec3::new(x, y, z),
                 radius,
                 depth,
-                impact: match record[RECORD - 1] {
-                    0 => false,
-                    1 => true,
+                profile: match record[RECORD - 1] {
+                    0 => Profile::Manual,
+                    1 => Profile::Impact,
+                    2 => {
+                        let end = rest.split_off(..ENDPOINT).ok_or(EditError::Format)?;
+                        let fields = end.as_chunks::<8>().0;
+                        let [x, y, z] = std::array::from_fn(|i| f64::from_le_bytes(fields[i]));
+                        Profile::Trough(Vec3::new(x, y, z))
+                    }
                     _ => return Err(EditError::Format),
                 },
             };
             cut.validate()?;
             journal.push(cut);
+        }
+        if !rest.is_empty() {
+            return Err(EditError::Format);
         }
         terrain.0 = Some(Arc::new(journal));
         Ok(terrain)
@@ -594,6 +835,151 @@ mod edit_benchmark;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trough_rounds_the_ends_and_exposes_soil_along_the_full_span() {
+        for body in [Body::Moon, Body::Deimos] {
+            let at = |x: f64, z: f64| Vec3::new(x, body.radius(), z).normalized();
+            let clean = Terrain::default();
+            let mut cut = clean.clone();
+            cut.trough(body, at(-32., 0.), at(32., 0.), 1., 0.15)
+                .unwrap();
+            let depth = |p| clean.sample(body, p, 0.).height - cut.sample(body, p, 0.).height;
+            for x in [-32., -17., -1., 0., 1., 17., 32.] {
+                let p = at(x, 0.);
+                assert!((depth(p) - 0.15).abs() < 1e-8);
+                assert!((0.2..0.55).contains(&cut.sample(body, p, 0.).scar));
+                assert!(depth(at(x, 0.75)) < -0.005);
+                assert!(depth(at(x, -0.75)) < -0.005);
+                assert_eq!(depth(at(x, 1.01)), 0.);
+            }
+            assert!((depth(at(32.5, 0.)) - depth(at(0., 0.5))).abs() < 1e-5);
+            assert_eq!(depth(at(-33.01, 0.)), 0.);
+            let changes = cut.changes_since(&clean);
+            assert!(changes.affects(body, at(32., 0.7), 0.));
+            assert!(!changes.affects(body, at(15., 1.1), 0.));
+            assert!(!changes.affects_grid(body, at(0., 0.), 0., 2.));
+            assert_eq!(cut.mesh_sample(body, at(0., 0.), 2.).scar, 0.);
+            assert!(cut.local_slope(body, at(32., 0.), 0.5) >= 0.15);
+            assert!(cut.mesh_edit_margin(body, at(32., 0.), 1.) >= 0.15);
+        }
+    }
+
+    #[test]
+    fn trough_extension_invalidates_both_snapshots_and_closes_only_crossed_facilities() {
+        let body = Body::Earth;
+        let at = |x: f64, z: f64| Vec3::new(x, body.radius(), z).normalized();
+        let mut cut = Terrain::default();
+        cut.trough(body, at(-11., 0.), at(-7., 0.), 1., 0.1)
+            .unwrap();
+        let old = cut.clone();
+        cut.trough(body, at(-7., 0.), at(11., 0.), 1., 0.1).unwrap();
+        assert_eq!(cut.revision(), old.revision());
+        assert!(!cut.same_snapshot(&old));
+        assert!(old.has_launch_deck() && !cut.has_launch_deck() && cut.has_runway());
+        assert_eq!(old.fixed_levels(body, Vec3::Y).floor, 0.);
+        assert!((cut.fixed_levels(body, Vec3::Y).floor + 0.1).abs() < 1e-12);
+        assert!(cut.changes_since(&old).affects(body, Vec3::Y, 0.));
+        assert!(old.changes_since(&cut).affects(body, Vec3::Y, 0.));
+        cut.trough(body, at(100., 39.), at(100., 91.), 1., 0.1)
+            .unwrap();
+        let loaded = Terrain::decode(&cut.encode()).unwrap();
+        assert!(!loaded.has_launch_deck() && !loaded.has_runway());
+        assert!(!loaded.changes_since(&cut).affects(body, Vec3::Y, 300.));
+        let mut clear = Terrain::default();
+        clear
+            .trough(body, at(242., 39.), at(242., 91.), 1., 0.1)
+            .unwrap();
+        assert!(clear.has_launch_deck() && clear.has_runway());
+    }
+
+    #[test]
+    fn trough_coalesces_interleaved_contacts_without_piling_up_at_joins() {
+        let body = Body::Moon;
+        let at = |x: f64, z: f64| Vec3::new(x, body.radius(), z).normalized();
+        let mut cut = Terrain::default();
+        for i in 0..1000 {
+            let x = f64::from(i) * 0.1;
+            for z in [0., 8.] {
+                cut.trough(body, at(x, z), at(x + 0.1, z), 1., 0.1).unwrap();
+            }
+        }
+        assert_eq!(cut.revision(), 10);
+        let old = cut.clone();
+        cut.trough(body, at(42., 0.), at(28., 0.), 1., 0.1).unwrap();
+        assert!(cut.same_snapshot(&old));
+        cut.trough(body, at(12., -4.), at(12., 12.), 1., 0.1)
+            .unwrap();
+        assert_eq!(cut.revision(), 11);
+        assert_eq!(cut.slope(body), old.slope(body));
+        let loaded = Terrain::decode(&cut.encode()).unwrap();
+        assert_eq!(loaded.encode(), cut.encode());
+        for i in 0..=1000 {
+            let x = f64::from(i) * 0.1;
+            for z in [0., 8.] {
+                let p = at(x, z);
+                let depth =
+                    super::super::sample(body, p, 0.).height - loaded.sample(body, p, 0.).height;
+                assert!((depth - 0.1).abs() < 1e-8, "{x}, {z}: {depth}");
+            }
+        }
+        assert_eq!(loaded.sample(body, at(20., 4.), 0.).scar, 0.);
+    }
+
+    #[test]
+    fn trough_validation_and_variable_length_journal_reject_invalid_inputs() {
+        let body = Body::Earth;
+        let at = |x: f64| Vec3::new(x, body.radius(), 0.).normalized();
+        let mut edits = Terrain::default();
+        edits.trough(body, at(0.), at(3.), 0.25, 0.).unwrap();
+        assert_eq!(edits.revision(), 0);
+        for (to, radius, depth) in [
+            (at(65.), 1., 0.1),
+            (at(1.), 0.24, 0.01),
+            (at(1.), 4.01, 0.1),
+            (at(1.), 1., 0.21),
+            (at(1.), 1., -0.01),
+            (at(1.), 1., f64::NAN),
+        ] {
+            assert_eq!(
+                edits.trough(body, Vec3::Y, to, radius, depth),
+                Err(EditError::Size)
+            );
+        }
+        assert_eq!(
+            edits.trough(body, Vec3::Y, Vec3::ZERO, 1., 0.1),
+            Err(EditError::Position)
+        );
+        assert_eq!(
+            edits.trough(Body::Sun, Vec3::Y, Vec3::Y, 1., 0.1),
+            Err(EditError::NoGround)
+        );
+        edits.excavate(body, Vec3::X, 3., 0.25).unwrap();
+        edits.trough(body, at(0.), at(0.), 0.25, 0.05).unwrap();
+        edits.crater(body, Vec3::Z, 10.).unwrap();
+        let bytes = edits.encode();
+        assert_eq!(bytes.len(), 8 + 3 * RECORD + ENDPOINT);
+        assert_eq!(&bytes[..4], b"TER\x07");
+        assert_eq!(Terrain::decode(&bytes).unwrap().encode(), bytes);
+        for n in 0..bytes.len() {
+            assert!(Terrain::decode(&bytes[..n]).is_err());
+        }
+        let mut extra = bytes.clone();
+        extra.push(0);
+        assert!(matches!(Terrain::decode(&extra), Err(EditError::Format)));
+        let endpoint = 8 + 2 * RECORD;
+        for (offset, bad) in [(3, 6), (endpoint - 1, 3), (endpoint - 1, 0)] {
+            let mut altered = bytes.clone();
+            altered[offset] = bad;
+            assert!(Terrain::decode(&altered).is_err());
+        }
+        let mut altered = bytes;
+        altered[endpoint..endpoint + 8].copy_from_slice(&f64::NAN.to_le_bytes());
+        assert!(matches!(
+            Terrain::decode(&altered),
+            Err(EditError::Position)
+        ));
+    }
 
     #[test]
     fn retained_mesh_noise_matches_original_bits_across_cells_and_snapshots() {

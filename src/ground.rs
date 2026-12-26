@@ -910,7 +910,7 @@ impl Flight {
             if self.status != Status::Pad && self.ground.on_pad() {
                 self.ground.release();
             }
-            self.ground.hulls[self.stages.len() - 1].invalidate_contact();
+            self.ground.hulls[self.stages.len() - 1].invalidate_surface(time);
             self.ground.settling = 0.;
             self.ground.touching = false;
             self.attitude.water = None;
@@ -1540,6 +1540,7 @@ impl Flight {
         {
             self.draw_drive(&drive.bus, hit.wheel_work / super::rover::WORK_PER_KJ, dt);
         }
+        self.earthworks.extend(hit.terrain);
         if let Some(sample) = hit.feedback {
             self.feedback.contact(sample);
         }
@@ -1942,6 +1943,7 @@ mod tests {
         let speed = f.horizontal_speed();
         eprintln!("unbraked aircraft after 2 s {speed} m/s");
         assert!((8.9..9.3).contains(&speed), "{speed} m/s");
+        assert_eq!(f.terrain.revision(), 0);
         f.set_throttle(0.);
         for _ in 0..150 {
             f.step(CONTROL_DT);
@@ -2703,8 +2705,13 @@ mod tests {
                 }
                 rise = rise.max(f.vertical_speed());
                 let now = far_height(&f);
+                // At 200 m/s the stack descends into its own crater
+                // while folding. The slower drops stay on intact pavement.
+                let excavated = speed == 200.;
+                assert_eq!(f.terrain.revision() > 0, excavated);
+                let max_drop = if excavated { 0.70 } else { 0.55 };
                 assert!(
-                    (now - last).abs() < 0.55 && f.altitude() < 0.01,
+                    (now - last).abs() < max_drop && f.altitude() < 0.01,
                     "{speed} m/s tick {tick} {} {}",
                     now - last,
                     f.altitude()
@@ -3156,6 +3163,10 @@ mod tests {
                 intact.time = f.time;
                 intact.attitude.basis = f.attitude.basis;
                 assert!(f.time < 0.0002 && intact.altitude() < 1e-6);
+                // Measure withdrawal against the original crest. The new
+                // floor includes the crater left at the same epoch.
+                assert!(f.terrain.revision() > 0);
+                f.set_terrain(intact.terrain.clone());
                 assert!((f.altitude() - f64::from(f.part_crush()[0].radial())).abs() < 0.001);
             } else {
                 assert_eq!(f.coast.unwrap().epoch, 0.);

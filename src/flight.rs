@@ -27,6 +27,8 @@ mod closest;
 pub use closest::{ClosestPass, PassError};
 #[path = "contact.rs"]
 mod contact;
+#[path = "ground_damage.rs"]
+mod ground_damage;
 pub use contact::{PartCrush, ShellSection};
 #[path = "panel_sweep.rs"]
 mod panel_sweep;
@@ -1108,6 +1110,8 @@ pub struct Flight {
     pub last_collision: Option<Collision>,
     pub collision_count: u64,
     feedback: feedback::History,
+    #[serde(skip)]
+    earthworks: Vec<ground_damage::Mark>,
     pub encounters: EncounterStats,
     pad_mass: f64,
     gear: Gear,
@@ -1185,6 +1189,7 @@ vehicle_fields!(
     last_collision,
     collision_count,
     feedback,
+    earthworks,
     encounters,
     pad_mass,
     gear,
@@ -1245,6 +1250,7 @@ impl Flight {
             last_collision: None,
             collision_count: 0,
             feedback: Default::default(),
+            earthworks: Vec::new(),
             encounters: EncounterStats::default(),
             airframe,
             autopilot: false,
@@ -2429,7 +2435,11 @@ impl Flight {
                 self.advance_vehicle(end, warp_band);
             }
             if self.time < end
-                && (!alone || !firing && !self.debris.is_empty() && self.rupture_count() == active)
+                && (!alone
+                    || self.earthworks.is_empty()
+                        && !firing
+                        && !self.debris.is_empty()
+                        && self.rupture_count() == active)
             {
                 let mut work = std::mem::take(&mut self.contacts);
                 work.advance(self, end, warp_band, active, firing);
@@ -2443,6 +2453,7 @@ impl Flight {
                 self.end_light();
             }
             let rock_event = self.resolve_rock_events();
+            let excavated = self.resolve_earthworks();
             let current = self.rupture_count();
             let opened = current > active;
             if leaking {
@@ -2452,7 +2463,7 @@ impl Flight {
                 self.combust(if active > 0 { elapsed } else { 0. });
             }
             let impact = rock_event || self.collision_count != impacts;
-            let resolved = rock_event || opened || recast || long && impact;
+            let resolved = excavated || rock_event || opened || recast || long && impact;
             // A tank can burst at the very start of a tick, before
             // any clock advances. The burst has consumed its source
             // and the loss is final. Let the wreck spend that tick.
@@ -2916,7 +2927,8 @@ impl Flight {
             if (!lost && self.status == Status::Crashed) || self.ground.stationary().is_some() {
                 break;
             }
-            if bodies != self.debris.len()
+            if !self.earthworks.is_empty()
+                || bodies != self.debris.len()
                 || (self.time < target
                     && (!burned.is_empty() || self.ground.transmitting)
                     && self.open_releases() > burning)

@@ -164,6 +164,7 @@ impl Flight {
         // can therefore produce at most one burst per original physical item.
         // Detached tanks outlive their launch vehicles. The number of
         // pilots no longer gives a bound on the world's inventory.
+        let mut terrain = self.terrain.clone();
         let mut first = 0;
         loop {
             let next = self.ruptures_from(first).find(|&(_, _, e)| match e {
@@ -176,6 +177,9 @@ impl Flight {
             };
             // Only this body or a struck recipient can have opened an
             // earlier tank. Resume there to preserve strict roster order.
+            let primary = self.collider(body).body;
+            let pos = self.source(body, slot).1.pos;
+            let before = self.encounters.release;
             first = match event {
                 Rupture::Sudden(amounts, mix) => self.sudden(&mut batch, body, slot, amounts, mix),
                 Rupture::Countdown(_) | Rupture::Discharge => {
@@ -183,7 +187,20 @@ impl Flight {
                 }
                 Rupture::Gradual(..) => unreachable!(),
             };
+            let after = self.encounters.release;
+            if let Some(mark) = ground_damage::explosion(
+                &self.terrain,
+                primary,
+                self.time,
+                pos,
+                after.released - before.released,
+                after.sink() - before.sink(),
+            ) {
+                mark.apply(&mut terrain);
+            }
         }
+        // Simultaneous releases all see the same original floor and shielding.
+        self.set_terrain(terrain);
     }
 
     fn discharge(&mut self, batch: &mut blast::Batch, body: usize, slot: usize) -> usize {

@@ -101,6 +101,8 @@ pub struct Debris {
     crush: contact::Crush,
     pub(super) thermal: crate::thermal::Thermal,
     pub(super) feedback: feedback::History,
+    #[serde(skip)]
+    pub(super) earthworks: Vec<ground_damage::Mark>,
     quiet: f64,
 }
 
@@ -125,6 +127,7 @@ reuse_clone!(Debris {
     crush,
     thermal,
     feedback,
+    earthworks,
     quiet,
 });
 
@@ -330,6 +333,7 @@ impl Debris {
             thermal,
             recovery: p.recovery.fragment(p.hull, mask),
             feedback: Default::default(),
+            earthworks: Vec::new(),
             pos,
             vel,
             time: p.time,
@@ -493,6 +497,7 @@ impl Debris {
         }
         survivor.born_at = self.born_at;
         survivor.feedback = std::mem::take(&mut self.feedback);
+        survivor.earthworks = std::mem::take(&mut self.earthworks);
         survivor.receive(p.props.center, retained);
         *self = survivor;
         cuts.energy
@@ -711,7 +716,7 @@ impl Debris {
 
     pub(super) fn invalidate_support(&mut self) {
         self.wake();
-        self.hull.invalidate_contact();
+        self.hull.invalidate_surface(self.time);
         self.attitude.water = None;
         self.quiet = 0.;
     }
@@ -1319,7 +1324,10 @@ impl Debris {
             {
                 break;
             }
-            if self.failed() || (arc.time < target && self.open_releases() > burning) {
+            if !self.earthworks.is_empty()
+                || self.failed()
+                || (arc.time < target && self.open_releases() > burning)
+            {
                 break;
             }
             if settled {
@@ -1418,6 +1426,7 @@ impl Debris {
             return self.check_rest(*arc, dt, None);
         };
         arc.coast = None;
+        self.earthworks.extend(hit.terrain);
         if let Some(mut sample) = hit.feedback {
             sample.cockpit = false;
             self.feedback.contact(sample);

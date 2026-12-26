@@ -3980,6 +3980,7 @@ impl Workspace {
             // another sweep can carry a new source past its neighbours.
             if (world.time != began || world.collision_count != initial_hits)
                 && (world.rock_event_pending()
+                    || world.earthworks_pending()
                     || world.rupture_count() > burning
                     || (long && world.time > began && world.collision_count != initial_hits))
             {

@@ -949,6 +949,28 @@ mod tests {
     }
 
     #[test]
+    fn mixed_terrain_survives_recording_and_snapshot() {
+        use crate::{flight::Vec3, recording::Recording, terrain::Terrain};
+        let craft = Craft::decode("KSP7 0 AaBa").unwrap();
+        let mut live = Session::recorded(craft, Start::Orbit(Body::Earth)).unwrap();
+        live.command(Command::Suspend(true));
+        let mut ground = Terrain::default();
+        let p = Vec3::Y * Body::Moon.radius();
+        ground.crater(Body::Moon, p, 4.).unwrap();
+        ground
+            .trough(Body::Moon, p, p + Vec3::X * 20., 0.8, 0.1)
+            .unwrap();
+        let bytes = ground.encode();
+        live.command(Command::Terrain(ground));
+        let tape = live.recording().unwrap().encode().unwrap();
+        let replay = Recording::decode(&tape).unwrap().resume().unwrap();
+        let restored = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for session in [&live, &replay, &restored] {
+            assert_eq!(session.run.sim.terrain().encode(), bytes);
+        }
+    }
+
+    #[test]
     fn terrain_cut_beneath_landed_craft_survives_snapshot() {
         use crate::{flight::Status, terrain::Terrain};
 

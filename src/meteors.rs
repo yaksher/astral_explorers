@@ -1,6 +1,7 @@
 //! Natural impactors share gravity, atmospheric loads, moving contact
 //! geometry, thermal state and the common encounter epoch with debris.
 use super::*;
+use crate::flight::ground_damage::rim_radius;
 
 // Effective energy to heat, melt and vaporize one kg of stone.
 pub(super) const ABLATION_J_PER_KG: f64 = 6_000_000.;
@@ -20,32 +21,6 @@ pub(super) enum Rock {
 pub(super) struct Strike {
     joules: f64,
     rim_radius: f64,
-}
-
-/// Holsapple–Housen simple craters. The terrain styles are proxies for
-/// homogeneous targets. See design/simulation.md for the calibration.
-fn rim_radius(body: Body, a: f64, density: f64, normal_speed: f64) -> f64 {
-    if normal_speed <= 0. {
-        return 0.;
-    }
-    use TerrainStyle::*;
-    // Target density (kg/m³), effective strength (Pa), K₁, μ, ν.
-    let (rho, strength, k, mu, nu) = match body.style() {
-        Earth | Mars => (1700., 200_000., 1.03, 0.41, 0.40),
-        Moon | Phobos | Deimos | Ceres => (1500., 10_000., 1.03, 0.41, 0.40),
-        Enceladus | Europa | Ganymede | Callisto | Pluto | Titan => {
-            (920., 15_000_000., 0.93, 0.55, 0.33)
-        }
-        _ => (2650., 15_000_000., 0.93, 0.55, 0.40),
-    };
-    // Both dimensionless groups include the same density correction
-    // before raising the strength term to (2 + μ) / 2.
-    let gravity = body.mu() / body.radius().powi(2);
-    let factor = (rho / density).powf(2. * nu / mu) / normal_speed.powi(2);
-    let pi2 = gravity * a * factor;
-    let pi3 = strength / rho * factor;
-    let transient = k * a * (pi2 + pi3.powf(1. + mu / 2.)).powf(-mu / (2. + mu));
-    1.3 * transient
 }
 
 impl Debris {
@@ -231,10 +206,10 @@ impl Flight {
     /// holds the old surface until the flash finishes expanding.
     pub fn display_terrain(&self, previous: &Terrain) -> Terrain {
         let sites = self.events().iter().rev().filter_map(|event| {
-            if let Cue::Explosion { part, .. } = event.cue
-                && part.natural()
-                && self.time >= event.time
-                && self.time < event.time + Self::IMPACT_FLASH_RISE
+            let flash = matches!(event.cue, Cue::Explosion { .. })
+                || matches!(event.cue, Cue::Impact { other: None, .. })
+                    && event.cue.impact_flash_kg().is_some();
+            if flash && self.time >= event.time && self.time < event.time + Self::IMPACT_FLASH_RISE
             {
                 let r = event.pos - self.body.position(event.time);
                 Some(self.body.rotation().carry(r.normalized(), -event.time))

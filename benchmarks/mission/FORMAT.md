@@ -27,7 +27,7 @@ padding. The whole file is limited to 64 MiB.
 |---|---|---|
 | Magic and version | 4 bytes | ASCII KMR followed by byte 13 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 409 for native parts only, model 410 when either vehicle uses imported hardware. Both use the smooth fairing shoulder for mass, air loads and contact. |
+| Rate, model | 2 × u32 | 60 Hz. Model 411 for native parts only, model 412 when either vehicle uses imported hardware. Both share terrain excavation across the fleet. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres, KSP16 with an axial root index, KSP17 with custom airfoils, KSP18 with ailerons, KSP19 with configurable fuselages, KSP20 with deployable fairings), each at most 512 KiB. Empty target for solo flight |
@@ -66,7 +66,7 @@ velocity changes use the same inertial axes as the simulation.
 | 18 | Cycle reference | None |
 | 19 | Throttle | f64 from 0 to 1 inclusive |
 | 20 | Sticks | Seven signed bytes in −1, 0, 1 for pitch, yaw, roll, throttle and translation X, Y, Z followed by two signed bytes in −127 to 127 for proportional yaw and pitch |
-| 21 | Terrain | Complete TER v6 blob with its ordered excavations |
+| 21 | Terrain | Complete TER v7 blob with its ordered excavations, including tag 2 troughs with a second endpoint of three f64 values |
 | 22 | Pilot program | u64 expected topology revision and UTF-8 source blob up to 8,192 bytes |
 | 23–26 | Board, exit for EVA, brake suit, grip or release rail | None |
 | 27 | Name the initial vessel | Printable ASCII title blob, 1–48 bytes |
