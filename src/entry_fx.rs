@@ -121,11 +121,7 @@ impl Entry {
         out.extend(model.entry_wakes.iter().take(remaining).copied());
         // Match the order of the visible hulls retained by Model::flight.
         let peers = f
-            .ships()
-            .skip(1)
-            .filter(|ship| {
-                !ship.pressure_loss() && !f.suit().is_some_and(|s| std::ptr::eq(*ship, s))
-            })
+            .render_companions()
             .enumerate()
             .map(|(i, ship)| (Some(i), ship));
         for (peer, ship) in std::iter::once((None, f)).chain(peers) {
