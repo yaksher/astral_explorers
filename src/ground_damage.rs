@@ -1,6 +1,9 @@
 //! Surface work from accepted contacts and sudden releases.
 use super::*;
 
+// 15-D5: a nearby trough can stall the ground sweep of grazing debris.
+const SKID_TROUGHS: bool = false;
+
 fn target(body: Body) -> (f64, f64, f64, f64, f64) {
     use TerrainStyle::*;
     // Target density (kg/m³), effective strength (Pa), K₁, μ, ν.
@@ -67,6 +70,9 @@ impl Work {
     }
 
     pub(super) fn scrape(&mut self, work: f64, arm: Vec3, width: f64, travel: Vec3) {
+        if !SKID_TROUGHS {
+            return;
+        }
         self.shear += work;
         if self.scrape.is_none_or(|s| work > s.0) {
             self.scrape = Some((work, arm, width, travel));
@@ -328,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn sliding_tank_scores_a_path_without_losing_the_clock() {
+    fn sliding_tank_advances_without_losing_the_clock() {
         let tank = Craft::decode("KSP7 0 Ba").unwrap();
         let mut f = drop(&tank, 1., 18.);
         for tick in 1..=30 {
@@ -338,6 +344,10 @@ mod tests {
                 f.step_to(t);
             }
             assert_eq!(f.time, t);
+        }
+        if !SKID_TROUGHS {
+            assert_eq!(f.terrain.revision(), 0);
+            return;
         }
         // A loaded tank stays on the ground. Check that at least
         // seven metres of the skid are scored without any holes.
@@ -365,13 +375,13 @@ mod tests {
     }
 
     #[test]
-    fn tank_slam_and_slide_leave_distinct_edits_but_soft_landing_is_clean() {
+    fn tank_slam_excavates_but_sliding_and_soft_landings_are_clean() {
         let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
         let mut dry = craft.config(1).unwrap();
         dry.fuel = 0;
         dry.oxidizer = 0;
         craft.set_config(1, dry).unwrap();
-        for (speed, slip, expected) in [(1., 0., None), (160., 0., Some(1)), (1., 18., Some(2))] {
+        for (speed, slip, expected) in [(1., 0., None), (160., 0., Some(1)), (1., 18., None)] {
             let mut f = drop(&craft, speed, slip);
             f.step(0.01);
             let bytes = f.terrain.encode();
