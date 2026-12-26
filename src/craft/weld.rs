@@ -19,7 +19,7 @@ impl CopySlots {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WeldSite {
     /// Physical slots in the full pad layout, never logical part indices.
     pub slots: Pair,
@@ -58,6 +58,8 @@ pub(super) struct Span {
 }
 
 impl Panel {
+    const MAX_GAP: f64 = 0.021;
+
     pub(super) fn reframe(&mut self, pose: super::structure::PartPose) {
         self.center = pose.point(self.center);
         self.axis = pose.direction(self.axis);
@@ -113,7 +115,7 @@ impl Panel {
         let transverse = distance - axis * offset;
         let spacing = transverse.len();
         let gap = spacing - (self.radius + side.radius);
-        if !(-0.001..=0.021).contains(&gap) {
+        if !(-0.001..=Self::MAX_GAP).contains(&gap) {
             return None;
         }
         let normal = transverse * spacing.recip();
@@ -176,6 +178,36 @@ impl Panels {
         }
         self.0[a]?.seam(self.0[b]?, [a, b])
     }
+
+    fn seams(&self) -> Vec<WeldSite> {
+        // An accepted centre separation is the sum of an axial offset
+        // bounded by both half-lengths and a transverse offset bounded
+        // by both radii plus MAX_GAP. This projects conservatively onto
+        // design Y even when the columns have been tilted.
+        let mut bounds = Vec::with_capacity(self.0.len());
+        for (slot, panel) in self.0.iter().enumerate() {
+            if let Some(p) = panel {
+                let reach = p.half + p.radius + Panel::MAX_GAP;
+                bounds.push((p.center.y - reach, p.center.y + reach, slot));
+            }
+        }
+        bounds.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        let mut options = Vec::new();
+        for (i, &(_, end, a)) in bounds.iter().enumerate() {
+            for &(start, _, b) in &bounds[i + 1..] {
+                if start > end {
+                    break;
+                }
+                // The lower slot owns the surface normal. The direct
+                // parent check also depends on the original pad order.
+                if let Some(site) = self.seam([a.min(b), a.max(b)]) {
+                    options.push(site);
+                }
+            }
+        }
+        options.sort_unstable_by_key(|s| s.slots);
+        options
+    }
 }
 
 impl Craft {
@@ -184,16 +216,9 @@ impl Craft {
         if self.rings.is_empty() {
             return Vec::new();
         }
-        let parts = self.layout();
-        let panels = Panels::new(self, &parts);
-        let mut options = Vec::new();
-        for a in 0..parts.len() {
-            for b in a + 1..parts.len() {
-                if let Some(mut site) = panels.seam([a, b]) {
-                    site.installed = self.welds.binary_search(&site.slots).is_ok();
-                    options.push(site);
-                }
-            }
+        let mut options = Panels::new(self, &self.layout()).seams();
+        for site in &mut options {
+            site.installed = self.welds.binary_search(&site.slots).is_ok();
         }
         options
     }
@@ -333,6 +358,29 @@ impl super::Ring {
 mod tests {
     use super::*;
     use crate::craft::{Part, Pose};
+
+    #[test]
+    fn weld_sweep_matches_every_ordered_pair_even_for_tilted_columns() {
+        let tanks = "Ba".repeat(32);
+        let craft = Craft::decode(&format!("KSP7 0 BaEa{tanks}Da 0,90,0,2,0,0,Ba{tanks}")).unwrap();
+        for angle in [0., 0.73, std::f64::consts::FRAC_PI_2, 2.9] {
+            let mut panels = Panels::new(&craft, &craft.layout());
+            for p in panels.0.iter_mut().flatten() {
+                p.center = p.center.rotated(Vec3::Z, angle);
+                p.axis = p.axis.rotated(Vec3::Z, angle);
+            }
+            let mut expected = Vec::new();
+            for a in 0..panels.0.len() {
+                for b in a + 1..panels.0.len() {
+                    if let Some(site) = panels.seam([a, b]) {
+                        expected.push(site);
+                    }
+                }
+            }
+            assert!(expected.len() >= 64 && expected.iter().all(|site| site.blocked));
+            assert_eq!(panels.seams(), expected, "rotation {angle}");
+        }
+    }
 
     #[test]
     fn splitting_symmetry_preserves_only_the_installed_physical_pairs() {

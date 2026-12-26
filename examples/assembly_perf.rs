@@ -1,5 +1,6 @@
 //! Time the complete staging and launch report for independent craft designs.
 //! Run with cargo run --frozen --release --no-default-features --example assembly_perf.
+//! Append -- --welds for the complete weld preview, including geometry and marks.
 use astral_explorers::craft::{Craft, EngineDesign, Part};
 use std::{
     fmt::Write,
@@ -63,7 +64,41 @@ fn sample(name: &str, craft: Craft) {
     );
 }
 
+fn weld_sample(name: &str, craft: Craft) {
+    let sites = craft.weld_sites();
+    let mut hash = DefaultHasher::new();
+    for site in &sites {
+        (site.slots, site.installed, site.blocked).hash(&mut hash);
+        site.radius.to_bits().hash(&mut hash);
+        for v in [site.socket, site.normal] {
+            [v.x, v.y, v.z].map(f64::to_bits).hash(&mut hash);
+        }
+    }
+    let (p50, p95) = measure(|| black_box(&craft).weld_sites());
+    println!(
+        "{name},{},{:016x},{},{p50},{p95}",
+        craft.count(),
+        hash.finish(),
+        sites.len()
+    );
+}
+
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--welds") {
+        println!("case,parts,site_hash,sites,p50_ns,p95_ns");
+        weld_sample("kestrel", Craft::default());
+        weld_sample(
+            "yard",
+            Craft::decode(include_str!("weld-yard.craft")).unwrap(),
+        );
+        weld_sample("mixed", radial(30, 8, false));
+        for height in [16, 32, 128, 256] {
+            let column = "Ba".repeat(height);
+            let design = format!("KSP7 0 {column} 0,90,0,1,0,0,{column}|1,{}", height + 1);
+            weld_sample(&format!("pair_{height}"), Craft::decode(&design).unwrap());
+        }
+        return;
+    }
     println!("case,parts,report_hash,rows_p50_ns,rows_p95_ns,check_p50_ns,check_p95_ns");
     sample("kestrel", Craft::default());
     sample("saturn", Craft::lunar());
