@@ -441,7 +441,20 @@ For planform experiments, open the hangar and choose **Demo** to load the [Dove 
 
 For a turboprop runway flight, follow the [Caravan pusher walkthrough](examples/caravan-pusher.md).
 
-Linked copies change together. Area and dry mass are shown per panel. Each preset keeps its original thickness and mass per square metre. **Reset** restores the starting preset. The craft file stores panel geometry and gimbal settings. See the [planform model](benchmarks/air/README.md#configurable-wing-planforms) for the effect on lift, drag and torque.
+Linked copies change together. Area and dry mass are shown per panel. Stock sections keep the preset thickness. Changing the section preserves mass per square metre. **Reset** restores the starting preset. The craft file stores panel geometry and gimbal settings. See the [planform model](benchmarks/air/README.md#configurable-wing-planforms) for the effect on lift, drag and torque.
+
+### Design an airfoil
+
+Right-click a placed wing or control surface and choose **Design airfoil**. Start with **Symmetric**, **Cambered** or **Thin wedge**. Drag a blue upper point or green lower point up or down. Use the slider and **− / +** for fine changes. Each step is 0.1% of the local chord. **Flip** reverses the camber. The gold dashed line shows the mean of the two surfaces.
+
+- **Angle sweep** compares lift and drag from −24° to +24° at a fixed Mach number. Set Mach 0.30, choose **Cambered** and move over zero incidence to see the lift from camber.
+- **Mach sweep** holds the angle fixed. Compare the thin wedge with the cambered section near Mach 2. Solid lines show the draft, dashed lines show the stock section on the same planform and red shading marks predicted stall.
+
+The [lift model](benchmarks/air/README.md#custom-wing-sections) changes automatically with the airflow across the leading edge. Sweep can keep that flow subsonic even above Mach 1. The plots estimate one panel in straight flow. Use **Wind** after applying to check the complete aircraft.
+
+**Apply** or **Enter** updates all linked copies in one edit. **Esc** cancels. **Z** undoes an applied edit. **Edit airfoil → Restore stock** keeps the planform and the fixed or movable setting. Save the design to keep your section.
+
+### Test the whole vehicle
 
 Press **N** or click **Wind** beside the balance controls. The wind tunnel uses the current craft and the same cold-skin forces and heat input as flight. Switch stage layouts with **[** and **]**. Pick **Ascent**, **Sonic** or **Entry**, or drag a slider and scroll over it for fine changes. **G** tests the endpoints of the landing gear stroke.
 
@@ -750,7 +763,7 @@ Design a ridiculous vehicle, understand why it flies or falls apart, change it, 
 ## Construction and control
 
 - Make placement and symmetry straightforward. The physical topology is a graph. Offer weld suggestions or an explicit multi-weld tool so adjacent tank columns can be joined all along their length. Preview connections, allow undo and preserve intentional clearances and moving joints.
-- Parameterize parts. Once baked, a user-designed part should use the same runtime data path as a stock one. Custom wing and nozzle profiles are later options.
+- Parameterize parts. Once baked, a user-designed part should use the same runtime data path as a stock one. Custom wing sections and nozzle profiles use this path.
 - Provide strong defaults for stability assistance, translation, attitude hold, reaction control and main thrust. Allow any suitable engine to serve in either role. Provide programmable control with clear limits and reproducible inputs, including control of multiple associated units.
 
 ## Longer-term prototype requirements

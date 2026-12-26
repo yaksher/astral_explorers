@@ -1,4 +1,5 @@
 use crate::{draw::*, model, spatial};
+mod airfoil;
 mod balance;
 mod catalogue;
 pub(crate) use catalogue::Scroll;
@@ -146,6 +147,7 @@ pub struct Editor {
     touch_part: Option<usize>,
     part_window: Option<config::Window>,
     engine: Option<Box<engine::Designer>>,
+    airfoil: Option<Box<airfoil::Designer>>,
     right_click: Option<(usize, f32, f32)>,
     orbit: spatial::Orbit,
     view: BayView,
@@ -213,6 +215,7 @@ impl Editor {
             touch_part: None,
             part_window: None,
             engine: None,
+            airfoil: None,
             right_click: None,
             orbit: spatial::Orbit::assembly(horizontal),
             tools,
@@ -265,6 +268,7 @@ impl Editor {
         self.struts = None;
         self.wind = None;
         self.engine = None;
+        self.airfoil = None;
         self.legs = None;
         self.orbit_selection = None;
         self.loads = None;
@@ -1244,6 +1248,7 @@ impl Editor {
             && self.struts.is_none()
             && self.welding.is_none()
             && self.engine.is_none()
+            && self.airfoil.is_none()
             && self.wind.is_none()
             && self.legs.is_none()
             && !self.rendezvous.open()
@@ -1283,6 +1288,10 @@ impl Editor {
         }
         if self.welding.is_some() {
             self.draw_welds(g, time, true);
+            return None;
+        }
+        if self.airfoil.is_some() {
+            self.draw_airfoil(g, time);
             return None;
         }
         if self.engine.is_some() {
@@ -1757,6 +1766,7 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
                 Profile::Engine { .. } if craft::EngineDesign::supports(p) => {
                     "Right-click to design engine"
                 }
+                Profile::Module { .. } if spec.wing_area > 0. => "Right-click to design airfoil",
                 Profile::Module { .. } if p == Part::Turret => "Aim with Swivel and Pitch, B fires",
                 Profile::Module { .. } if p == Part::Cannon => {
                     "Aim forward, B fires once per mount"

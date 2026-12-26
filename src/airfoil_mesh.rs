@@ -51,9 +51,8 @@ impl Builder<'_> {
             (0.82, 0.93, GOLD),
             (0.93, 1., INK),
         ] {
-            for side in 0..2 {
-                for j in 0..24 {
-                    let x = stations[j];
+            for side in [0, 1] {
+                for (j, &x) in stations[..24].iter().enumerate() {
                     let color = if x < 0.035 { STEEL } else { paint };
                     let i = self.out.vertices.len() as u32;
                     // Winding follows span then chord on the upper surface.

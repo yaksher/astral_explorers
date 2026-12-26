@@ -303,7 +303,7 @@ impl Window {
 fn rows_top(part: Part) -> f32 {
     match part.spec().profile {
         Profile::Tank { .. } if TankShape::for_part(part).is_some() => 118.,
-        Profile::Module { .. } if part.spec().wing_area > 0. => 118.,
+        Profile::Module { .. } if part.spec().wing_area > 0. => 158.,
         Profile::Booster if part.spec().booster_titles.is_some() => 118.,
         Profile::Separator | Profile::Rail => 114.,
         Profile::Engine { .. } if EngineDesign::supports(part) => 118.,
@@ -318,6 +318,9 @@ fn close(r: Rect) -> Rect {
 }
 fn design_key(r: Rect) -> Rect {
     rect(r.x + 12., r.y + 76., r.w - 24., 32.)
+}
+fn airfoil_key(r: Rect) -> Rect {
+    rect(r.x + 12., r.y + 116., r.w - 24., 32.)
 }
 fn reset(r: Rect) -> Rect {
     rect(r.right() - 79., r.bottom() - 39., 67., 28.)
@@ -541,6 +544,13 @@ impl Editor {
         };
         let mut next = current;
         if g.i.pressed && !window.dragging() {
+            if let Some(wing) = current.wing
+                && g.clicked(airfoil_key(r))
+            {
+                self.part_window = Some(window);
+                self.open_airfoil(i, wing);
+                return true;
+            }
             if EngineDesign::supports(part) && g.clicked(design_key(r)) {
                 self.part_window = Some(window);
                 self.open_engine(i);
@@ -774,6 +784,17 @@ impl Editor {
         if let Some(wing) = config.wing {
             key(g, toggle(r, false), "Fixed", !wing.movable);
             key(g, toggle(r, true), "Movable", wing.movable);
+            let custom = wing.airfoil.is_some();
+            key(
+                g,
+                airfoil_key(r),
+                if custom {
+                    "Edit airfoil"
+                } else {
+                    "Design airfoil"
+                },
+                custom,
+            );
         }
         match part.spec().profile {
             Profile::Booster if part.spec().booster_titles.is_some() => {
@@ -1928,6 +1949,53 @@ mod tests {
         assert_eq!(e.craft, initial);
         hit(&mut e, b'Z');
         assert_eq!(e.craft.config(i).unwrap().wing.unwrap().tip_cm, 0);
+    }
+
+    #[test]
+    fn airfoil_editor_applies_to_linked_panels_with_cancel_undo_and_stock_reset() {
+        let (mut e, i, panel) = linked_wings();
+        let original = e.craft.clone();
+        let button = |e: &mut Editor, label: &str| {
+            let f = draw(e, test_input());
+            let t = f.texts.iter().find(|t| t.text == label).unwrap();
+            click(e, rect(t.x, t.y, 6., 8.));
+        };
+        let f = click(&mut e, airfoil_key(panel));
+        assert!(f.texts.iter().any(|t| t.text == "Design airfoil"));
+        assert!(!e.touch_camera_enabled());
+        button(&mut e, "Cambered");
+        button(&mut e, "Flip");
+        hit(&mut e, 27);
+        assert_eq!(e.craft, original);
+        assert!(e.undo.is_empty() && e.airfoil.is_none());
+
+        click(&mut e, airfoil_key(panel));
+        button(&mut e, "Cambered");
+        hit(&mut e, 13);
+        let mut wing = original.config(i).unwrap().wing.unwrap();
+        wing.airfoil = Some(craft::Airfoil::CAMBERED);
+        let linked: Vec<_> = e
+            .report
+            .instances()
+            .iter()
+            .filter(|v| v.index == i)
+            .collect();
+        assert_eq!(linked.len(), 2);
+        assert!(linked.iter().all(|v| v.wing == Some(wing)));
+        assert_eq!(e.undo.len(), 1);
+        assert!(e.part_window.is_none() && e.airfoil.is_none());
+        let custom = e.craft.clone();
+        hit(&mut e, b'Z');
+        assert_eq!(e.craft, original);
+        hit(&mut e, b'Y');
+        assert_eq!(e.craft, custom);
+        let panel = open(&mut e, i);
+        let f = click(&mut e, airfoil_key(panel));
+        assert!(f.texts.iter().any(|t| t.text == "Edit airfoil"));
+        button(&mut e, "Restore stock");
+        assert_eq!(e.craft, original);
+        hit(&mut e, b'Z');
+        assert_eq!(e.craft, custom);
     }
 
     #[test]

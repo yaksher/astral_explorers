@@ -11,6 +11,10 @@ pub(super) struct Section {
     wave: f64,
 }
 
+pub(super) fn supersonic_fraction(normal: f64) -> f64 {
+    smooth((normal - 0.8) * 2.5)
+}
+
 impl Section {
     pub(super) fn bake(foil: Airfoil, edge_cos: f64) -> Self {
         // Thin-airfoil zero-lift angle = integral z'(x)(1-cos theta) dtheta / pi.
@@ -50,7 +54,7 @@ impl Section {
         // Blend on Mach normal to the leading edge. Bound both singular
         // limits before entering the 0.8..1.2 transonic band.
         let normal = normal_sq.sqrt();
-        let supersonic = smooth((normal - 0.8) * 2.5);
+        let supersonic = supersonic_fraction(normal);
         let shock = smooth((normal - 0.65) * 2.5);
         let mut slope = 0.;
         let mut wave = 0.;

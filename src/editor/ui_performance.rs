@@ -27,7 +27,7 @@ fn run(name: &str, profile: bool) {
         ui_scale: UiScale::MAX,
         ..Game::default()
     };
-    if name == "hangar-stock" {
+    if matches!(name, "hangar-stock" | "hangar-airfoil") {
         game.open_bench(true);
     }
     let mut input = test_input();
@@ -46,6 +46,8 @@ fn run(name: &str, profile: bool) {
         assert!(game.editor.report.groups.len() >= 20);
     } else if name == "vab-engine" {
         game.editor.capture_engine().unwrap();
+    } else if name == "hangar-airfoil" {
+        game.editor.capture_airfoil().unwrap();
     } else if name == "vab-filtered" {
         game.editor.filter_parts("tank").unwrap();
     }
@@ -59,12 +61,15 @@ fn run(name: &str, profile: bool) {
     let mut digest = std::collections::hash_map::DefaultHasher::new();
     let mut count = 0;
     let samples = if profile { 6000 } else { SAMPLES };
-    let pressure =
-        (name == "vab-engine").then(|| engine::pressure_track(&Canvas::new(&mut frame, &input)));
+    let slider = match name {
+        "vab-engine" => Some(engine::pressure_track(&Canvas::new(&mut frame, &input))),
+        "hangar-airfoil" => Some(airfoil::height_slider(&Canvas::new(&mut frame, &input))),
+        _ => None,
+    };
     for i in 0..WARM + samples {
         input.scroll = 0.;
-        (input.mx, input.my) = if let Some(bar) = pressure {
-            // Keep changing chamber pressure during the measured frames.
+        (input.mx, input.my) = if let Some(bar) = slider {
+            // Keep changing the draft during the measured frames.
             input.pressed = i == 0;
             input.down = true;
             (bar.cx() + bar.w * 0.48 * (i as f32 * 0.13).sin(), bar.cy())
@@ -145,4 +150,10 @@ fn civilian_editor_ui_frames() {
 #[ignore = "release engine editor callback timing with a moving pressure slider"]
 fn engine_designer_frames() {
     run("vab-engine", false);
+}
+
+#[test]
+#[ignore = "release airfoil editor callback timing with a moving surface handle"]
+fn airfoil_designer_frames() {
+    run("hangar-airfoil", false);
 }

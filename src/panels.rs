@@ -89,6 +89,12 @@ impl Polar {
         self.coefficients(sine, cosine, mach, 0.)
     }
 
+    /// Weight of the supersonic lift law for a custom section at zero sideslip.
+    pub fn supersonic_fraction(&self, incidence: f64, mach: f64) -> f64 {
+        let (sine, cosine) = incidence.sin_cos();
+        section::supersonic_fraction(mach * (sine * sine + (cosine * self.edge_cos).powi(2)).sqrt())
+    }
+
     fn response(&self, normal_sq: f64, mach: f64) -> Response {
         if let Some(section) = self.section {
             return section.response(normal_sq, self.inv_section, self.induced);
