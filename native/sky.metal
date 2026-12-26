@@ -32,6 +32,26 @@ inline float3 airCenter(constant float* s){
     return !chartView(s)&&airKey(s)==int(s[10]) ? -float3(s[20],s[21]+s[8]+s[9],s[22])
                                             : float3(s[35],s[36],s[37]);
 }
+inline float2 cloudSpin(constant float* s){
+    return chartView(s)?float2(sin(s[28]),cos(s[28])):float2(s[52],s[53]);
+}
+inline int cloudQuality(constant float* s){
+    return int(s[chartView(s)?30:18]);
+}
+
+// The receiver is relative to Earth's centre in metres, in camera axes
+// on the map and local axes in flight. The map Sun is already inertial.
+inline float surfaceCloudShadow(float3 hit,float footprint,constant float* s,
+                                texture3d<float> noise,texturecube<float> weather){
+    if(cloudQuality(s)<CloudsBalanced)return 1.f;
+    bool map=chartView(s);
+    float3x3 basis=map?chartBasis(s):flightBasis(s);
+    float2 spin=cloudSpin(s);
+    float3 sun=float3(s[39],s[40],s[41]);
+    float3 fixedSun=bodyAxes(map?sun:basis*sun,spin);
+    float3 ground=bodyAxes(basis*hit,spin)*.001f;
+    return cloudShadow(ground,fixedSun,footprint*.001f,noise,weather,cloudWind(spin).shear);
+}
 
 // Fraction of a uniform solar disc left after one spherical blocker.
 // The cross product resolves small separations even when the dot of the
@@ -142,10 +162,8 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
     float2 p=(float2(gid)+.5f)*float2(s[0],s[1])/size;
     float3 eye=-airCenter(s),ray,sun;
     float3x3 basis;
-    float2 spin;
     if(!chartView(s)){
         basis=flightBasis(s);
-        spin=float2(s[52],s[53]);
         ray=flightRay(p,s);
         sun=float3(s[39],s[40],s[41]);
     }else{
@@ -158,7 +176,6 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
         }
         ray=normalize(float3(p.x-s[16],s[17]-p.y,s[18]));
         basis=chartBasis(s);
-        spin=float2(sin(s[28]),cos(s[28]));
         sun=transpose(basis)*chartSun(s);
     }
     float pixel=(s[1]/size.y)/(chartView(s)?s[18]:s[34]);
@@ -167,7 +184,9 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
     float eyeHeight=primary?s[12]*.001f:0.f;
     float radius=.001f*airRadius(s),depth=.001f*airDepth(s);
     AirPath path=airPath(eye,ray,pixel,eyeHeight,radius,depth);
-    if(path.start>=path.end){
+    // In airless replays the two roots can round apart. Never pass a
+    // zero shell depth to the haze integral.
+    if(depth<=0.f||path.start>=path.end){
         sky.write(float4(0),gid);
         skyCloud.write(float4(1),gid);
         surface.write(float4(0,0,0,1),gid);
@@ -193,21 +212,17 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
     // Transform the small impact vector instead of rotating an interplanetary
     // position in single precision. Distances along the ray stay unchanged.
     // Use the same rotating frame as the terrain for climate and shadows.
+    float2 spin=cloudSpin(s);
     CloudWind wind=cloudWind(spin);
     AirPath fixedPath=path;
     fixedPath.closest=bodyAxes(basis*path.closest,spin);
     float3 fixedRay=bodyAxes(basis*ray,spin);
     float3 fixedSun=bodyAxes(basis*sun,spin);
     float origin=dot(eye,ray);
-    int quality=int(s[chartView(s)?30:18]);
+    int quality=cloudQuality(s);
     CloudLight cloud=marchClouds(fixedPath,fixedRay,fixedSun,pixel,origin,noise,weather,wind.shear,quality);
-    float groundLight=cloud.foreground;
     float3 terrain=surfaceExposure(air.a)*air.rgb;
     air.rgb*=14.f;
-    if(quality>=CloudsBalanced&&path.end<0.f&&groundLight>.01f){
-        float footprint=pixel*max(0.f,path.end-origin);
-        groundLight*=cloudShadow(fixedPath.closest+path.end*fixedRay,fixedSun,footprint,noise,weather,wind.shear);
-    }
     float3 clearSky=air.rgb;
     if(cloud.transmission<1.f){
         // Integrate the air in front of the opacity-weighted cloud depth
@@ -250,7 +265,7 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
         air.rgb=mix(air.rgb,near.rgb,near.a);
         terrain=mix(terrain,near.rgb,near.a);
         cloud.transmission*=1.f-near.a;
-        groundLight*=1.f-near.a;
+        cloud.foreground*=1.f-near.a;
     }
     if(eclipse){
         float visible=columnDaylight(basis,path,ray,radius,s);
@@ -260,7 +275,7 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
     sky.write(float4(rollOff(air.rgb),air.a),gid);
     skyCloud.write(float4(cloud.transmission),gid);
     // Store radiance in display space to retain dark tones in RGBA8.
-    surface.write(float4(sqrt(rollOff(terrain)),groundLight),gid);
+    surface.write(float4(sqrt(rollOff(terrain)),cloud.foreground),gid);
 }
 
 struct SkyLight {

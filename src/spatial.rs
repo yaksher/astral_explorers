@@ -414,6 +414,43 @@ impl<'a> HullArt<'a> {
     }
 }
 
+// These private drawings supply mesh and pose data only. Physics and
+// network snapshots still build complete passive images. A single rigid
+// part has no struts or relative motion, so a translation alone can
+// keep its local vertices, mass center, articulation and thermal stores.
+fn translate_peer(image: &mut Debris, ship: &Flight) -> bool {
+    let ([old], [part]) = (image.instances(), ship.display_group().instances.as_slice()) else {
+        return false;
+    };
+    // Signed zeros survive in some camera-relative KFR poses.
+    let bits = |v: Vec3| [v.x, v.y, v.z].map(f64::to_bits);
+    let [right, nose, _] = image.basis();
+    if ship.status != Status::Flying
+        || part.part.gear()
+        || image.gear() != ship.gear()
+        || part.part.natural()
+        || vehicle::has_rotor(part)
+        || !old.same_assembly_geometry(*part)
+        || !image.part_poses().is_empty()
+        || !ship.part_poses().is_empty()
+        || !image.part_crush().is_empty()
+        || !ship.part_crush().is_empty()
+        || image.impact_damage() != ship.impact_damage()
+        || image.part_heat(0) != ship.part_heat(0)
+        || image.mass() != ship.mass()
+        || bits(image.center_of_mass()) != bits(ship.center_and_spin().0)
+        || bits(right) != bits(ship.right())
+        || bits(nose) != bits(ship.direction())
+    {
+        return false;
+    }
+    image.pos = ship.pos;
+    image.vel = ship.vel;
+    image.time = ship.time;
+    image.body = ship.body;
+    true
+}
+
 impl Model {
     /// Preview translating wheels after the bay has baked its landing-leg
     /// configuration. The wind tunnel has no frame flex or thermal effects.
@@ -629,8 +666,18 @@ impl Model {
         terrain: &astral_explorers::terrain::Terrain,
     ) {
         let mut peers = std::mem::take(&mut self.peers);
-        peers.clear();
-        peers.extend(f.companion_hulls());
+        let mut count = 0;
+        for ship in f.render_companions() {
+            if let Some(image) = peers.get_mut(count) {
+                if !translate_peer(image, ship) {
+                    *image = ship.passive_image();
+                }
+            } else {
+                peers.push(ship.passive_image());
+            }
+            count += 1;
+        }
+        peers.truncate(count);
         if f.pressure_loss() {
             self.update(
                 &[],

@@ -262,10 +262,12 @@ mod tests {
             input
         };
         game.render(&escape, &mut frame);
-        assert!(!has(&frame, "DEBUG FRAME STATS   F"));
+        assert!(!has(&frame, "FRAME STATS   F"));
         game.render(&click(&frame, "GRAPHICS"), &mut frame);
+        assert!(!has(&frame, "FRAME STATS   F") && !has(&frame, "FPS"));
+        game.render(&click(&frame, "DEBUG"), &mut frame);
         assert!(has(&frame, "OFF") && !has(&frame, "FPS"));
-        game.render(&click(&frame, "DEBUG FRAME STATS   F"), &mut frame);
+        game.render(&click(&frame, "FRAME STATS   F"), &mut frame);
         assert!(has(&frame, "ON") && has(&frame, "FLIGHT MENU"));
         assert!(has(&frame, "FPS") && has(&frame, "P99"));
         game.render(&escape, &mut frame);
@@ -285,11 +287,10 @@ mod tests {
         game.render(&map, &mut frame);
         assert!(has(&frame, "ORBITAL MAP") && has(&frame, "P99"));
         game.render(&escape, &mut frame);
+        game.render(&click(&frame, "DEBUG"), &mut frame);
         let mut shortcut = test_input();
         shortcut.hits[b'F' as usize] = 1;
         game.render(&shortcut, &mut frame);
-        assert!(!has(&frame, "FPS"));
-        game.render(&click(&frame, "GRAPHICS"), &mut frame);
         assert!(has(&frame, "OFF") && !has(&frame, "FPS"));
         game.render(&escape, &mut frame);
         assert!(has(&frame, "ORBITAL MAP") && !has(&frame, "P99"));

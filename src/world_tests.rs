@@ -131,7 +131,12 @@ fn persistent_world_cold_restart_reverts_resume_deletion_and_reset() {
     let mut g = start(&dir);
     assert_eq!(g.world.parked.as_ref().unwrap().run().sim.sample(), sample);
     click(&mut g, "VAB");
-    click(&mut g, "Jets");
+    click(&mut g, "Load");
+    click(&mut g, "Examples");
+    let mut select = test_input();
+    select.text_edits[..11].copy_from_slice(b"Mercury RCS");
+    select.hits[13] = 1;
+    g.render(&select, &mut Frame::default());
     g.start_flight(Departure::Orbit(Body::Titan));
     assert_eq!(g.mission().run.sim.ships().count(), 2);
     assert_eq!(g.mission().run.sim.body, Body::Titan);

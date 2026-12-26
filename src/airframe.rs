@@ -1273,6 +1273,7 @@ impl Airframe {
         let mut result = Loads::default();
         let stack = &self.stacks[props.stack];
         let half_rho = 0.5 * density;
+        let extension = gear.fraction();
         // A frozen sweep or a nonrotating flight state has one local
         // velocity for all body faces, including wake centroids.
         let uniform = omega == Vec3::ZERO;
@@ -1284,6 +1285,33 @@ impl Airframe {
         let shared = uniform.then(|| kinematics(velocity));
         for (i, site) in stack.sites.iter().enumerate() {
             let arm = site.center - props.center;
+            // A recessed wheel can have no exposed area. Check the
+            // current end discs too, since deformation can open a seam.
+            if site.side == 0.
+                && extension == 0.
+                && site.gear_area > 0.
+                && gear != Gear::Missing
+                && site.fore == 0.
+                && site.aft == 0.
+                && site.profile.rise == 0.
+                && site.canopy == 0.
+            {
+                if let Some(out) = &mut parts {
+                    // The zero-area pressure still points against the
+                    // local velocity. Keep its signed zeros for replays.
+                    let v = if uniform {
+                        velocity
+                    } else {
+                        velocity + omega.cross(arm)
+                    };
+                    out.sites[i] = Loads {
+                        force: v * -0.,
+                        torque: Vec3::ZERO,
+                    };
+                    out.watts[i] = 0.;
+                }
+                continue;
+            }
             let (v, speed_sq, speed, wave) =
                 shared.unwrap_or_else(|| kinematics(velocity + omega.cross(arm)));
             if speed_sq == 0. {
@@ -1308,7 +1336,7 @@ impl Airframe {
                 site.axis * signed
             };
             if site.gear_area > 0. && gear != Gear::Missing {
-                pressure = pressure + v * (site.gear_area * speed * gear.fraction());
+                pressure = pressure + v * (site.gear_area * speed * extension);
             }
             let (force, moment, lateral) = if !stack.sides.is_empty()
                 && let Some(shade) = exposure::shadow(stack, i, cross, cross_speed, along)
@@ -1340,12 +1368,12 @@ impl Airframe {
             };
             // The line pulls against the local airflow. Fabric drag is
             // independent of body shielding and does not heat the pack.
-            let canopy = v * (-half_rho * speed * site.canopy);
-            result.apply(arm, force + canopy);
+            let total = force + v * (-half_rho * speed * site.canopy);
+            result.apply(arm, total);
             result.torque = result.torque + moment;
             if let Some(out) = &mut parts {
                 out.sites[i] = Loads {
-                    force: force + canopy,
+                    force: total,
                     torque: moment,
                 };
                 out.watts[i] = 0.;
@@ -1663,8 +1691,13 @@ mod tests {
                 fins: Default::default(),
             };
             let sample = |gear| {
-                let mut sites = vec![Loads::default(); stack.sites.len()];
-                let mut watts = vec![0.; sites.len()];
+                // Wind reuses buffers from the preceding sample.
+                let stale = Loads {
+                    force: Vec3::X,
+                    torque: Vec3::Z,
+                };
+                let mut sites = vec![stale; stack.sites.len()];
+                let mut watts = vec![f64::NAN; sites.len()];
                 let value = frame.loads(
                     props,
                     gear,
@@ -1679,11 +1712,23 @@ mod tests {
                 for &i in &wheels {
                     let power = -sites[i].force.dot(flow.velocity);
                     assert_eq!(watts[i], power);
-                    assert_eq!(power == 0., gear == Gear::Stowed);
+                    assert_eq!(sites[i].torque, Vec3::ZERO);
+                    assert_eq!(power == 0., gear.fraction() == 0.);
+                    if gear.fraction() == 0. {
+                        assert_eq!(sites[i].force, Vec3::ZERO);
+                    }
+                    if gear == Gear::Stowed {
+                        let f = sites[i].force;
+                        assert_eq!(
+                            [f.x, f.y, f.z].map(f64::to_bits),
+                            [-0., -0., 0.].map(f64::to_bits),
+                        );
+                    }
                 }
                 -value.force.dot(flow.velocity) / flow.velocity.len()
             };
             let up = sample(Gear::Stowed);
+            assert_eq!(sample(Gear::Missing), up);
             let half = sample(Gear::preview(1.2));
             let down = sample(Gear::Deployed);
             let area = (down - up) / (0.5 * flow.density * flow.velocity.dot(flow.velocity));

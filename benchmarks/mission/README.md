@@ -613,6 +613,10 @@ Models 337 and 338 preserve the [inboard and outboard heat loads on wings](../..
 
 Models 339 and 340 reuse the [large frame vibration solve](../../tracker/20.md#vibration-after-rebound) after contact. The five mission tapes and the short hop differ from model 337 only in the model ID and checksum. The six contact groups are unchanged.
 
+Models 341 and 342 check [Swift wheel clearance](../../tracker/31.md#swift-wheel-clearance-31-s8) during deployment. The five mission tapes and the short hop differ from model 339 only in the model ID and checksum. The six lunar event ticks and six contact groups are unchanged.
+
+Models 343 and 344 use [Cassini stereo on Iapetus](../../content/terrain/iapetus.md#game-terrain). All six recordings change only in the model ID and checksum. The six lunar event ticks and all six contact groups match model 341.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

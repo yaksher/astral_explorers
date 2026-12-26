@@ -2,7 +2,8 @@
 //! All contour, planform and longitudinal sampling happens at assembly.
 //! Flight keeps two steady drag areas and one transonic increment per shell.
 use super::{Instance, PI};
-use crate::craft::{Hardware, Wing};
+use crate::craft::{ChordPoint, Hardware, Wing};
+use std::sync::LazyLock;
 
 /// Equal-width sections through the nominal body, ordered nose to tail.
 /// The section curves are a design diagnostic, never saved in the flight state.
@@ -18,6 +19,9 @@ pub struct AreaRule {
 }
 
 const STATIONS: usize = 64;
+
+static THICKNESS_GRID: LazyLock<[ChordPoint; STATIONS]> =
+    LazyLock::new(|| std::array::from_fn(|i| ChordPoint::new((i as f64 + 0.5) / STATIONS as f64)));
 
 // A manufactured airframe has explicit wall friction. LF fuselages with
 // a calibrated stock polar retain their original cylindrical skin loss.
@@ -74,9 +78,9 @@ impl Planform {
         // one cumulative section per wing across all its scaled chords.
         let mut prefix = [0.; STATIONS + 1];
         if let Some(foil) = wing.airfoil {
-            let surface = foil.interpolator();
-            for i in 0..STATIONS {
-                let [top, bottom] = surface((i as f64 + 0.5) / STATIONS as f64);
+            let surface = foil.grid_sampler();
+            for (i, &point) in THICKNESS_GRID.iter().enumerate() {
+                let [top, bottom] = surface(point);
                 prefix[i + 1] = prefix[i] + (top - bottom) / STATIONS as f64;
             }
         }

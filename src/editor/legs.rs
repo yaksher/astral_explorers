@@ -123,7 +123,11 @@ impl Editor {
         {
             return Err("Fit a gear ring or retractable wheel to preview travel");
         }
-        self.legs = Some(Box::new(Preview::new(&self.report, self.orbit)));
+        self.legs = Some(Box::new(Preview::new(
+            &self.craft,
+            &self.report,
+            self.orbit,
+        )));
         Ok(())
     }
 
@@ -163,7 +167,7 @@ enum Action {
 }
 
 impl Preview {
-    fn new(report: &Report, orbit: spatial::Orbit) -> Self {
+    fn new(craft: &Craft, report: &Report, orbit: spatial::Orbit) -> Self {
         let mut view = Self {
             stage: Self::last(report),
             paths: Vec::new(),
@@ -177,7 +181,7 @@ impl Preview {
             playing: false,
             scrubbing: false,
         };
-        view.load(report);
+        view.load(craft, report);
         view
     }
     fn last(report: &Report) -> usize {
@@ -190,9 +194,9 @@ impl Preview {
             .or(report.pad.as_ref())
             .unwrap()
     }
-    fn load(&mut self, report: &Report) {
+    fn load(&mut self, craft: &Craft, report: &Report) {
         let group = self.layout(report);
-        self.check = Clearance::check(group);
+        self.check = Clearance::check(craft, report, self.stage);
         self.instances.clone_from(&group.instances);
         self.size = group.size;
         self.paths.clear();
@@ -235,7 +239,7 @@ impl Preview {
             self.playing = false;
         }
     }
-    fn header(&mut self, g: &mut Canvas, report: &Report) -> bool {
+    fn header(&mut self, g: &mut Canvas, craft: &Craft, report: &Report) -> bool {
         rails(g);
         icon(g, 39., 32., 23.);
         g.txt(74., 10., 18., WHITE, BOLD, "LANDING GEAR");
@@ -251,7 +255,7 @@ impl Preview {
             self.stage = (self.stage + 1).min(Self::last(report));
         }
         if self.stage != old {
-            self.load(report);
+            self.load(craft, report);
         }
         well(g, rect(x - 71., 12., 142., 39.));
         if self.stage == report.groups.len() {
@@ -334,8 +338,6 @@ impl Preview {
         };
         let limit = check.travel.until();
         let (status, color) = match check.travel {
-            Travel::Clear if check.rings == 0 => ("Wheel travel", MINT),
-            Travel::Clear if check.wheels > 0 => ("Legs clear", MINT),
             Travel::Clear => ("Full travel clear", MINT),
             Travel::Contact { seconds: 0., .. } => ("Contact while folded", RED),
             Travel::Contact { .. } => ("Travel obstructed", AMBER),
@@ -471,7 +473,7 @@ impl Preview {
                 13.,
                 STEEL,
                 NORMAL,
-                "Wheel bays assumed clear",
+                "Internal bays assumed clear",
             );
         }
         if let Travel::Contact { slots, .. } | Travel::Unresolved { slots, .. } = check.travel {
@@ -562,7 +564,7 @@ impl Preview {
         craft: &Craft,
         report: &Report,
     ) -> Action {
-        let close = self.header(g, report);
+        let close = self.header(g, craft, report);
         if g.hit(b'C') {
             self.orbit = spatial::Orbit::assembly(self.orbit.horizontal);
         }
@@ -640,6 +642,47 @@ fn swift_gear_preview_tracks_three_wheel_centers() {
                 .all(|p| (p[1] - p[0]).dot(path.radial) > 0.)
         );
     }
+}
+
+#[test]
+fn swift_wheel_inspection_selects_the_obstructing_copy() {
+    use crate::platform::{Frame, Input, test_input};
+    // Put the first copy of the obstacle on the far side. Only the
+    // second one crosses the path of the inspected tyre.
+    let sample =
+        include_str!("../../examples/wheel-fit.craft").replace("1,65,55,1,", "1,245,55,2,");
+    let craft = Craft::decode(&sample).unwrap();
+    let original = craft.encode();
+    let mut e = Editor {
+        report: craft.check(),
+        craft,
+        ..Editor::default()
+    };
+    e.capture_legs(SECONDS).unwrap();
+    let mut frame = Frame::default();
+    let input = test_input();
+    e.draw_legs(&mut Canvas::new(&mut frame, &input), 0., true);
+    for label in [
+        "Travel obstructed",
+        "1 WHEEL",
+        "0.862 s",
+        "T-22 tank",
+        "#06",
+    ] {
+        assert!(frame.texts.iter().any(|t| t.text == label), "{label}");
+    }
+    let tap = Input {
+        mx: 219.,
+        my: input.height - FOOT - 16. - 315. + 282.,
+        pressed: true,
+        released: true,
+        ..input
+    };
+    e.draw_legs(&mut Canvas::new(&mut frame, &tap), 0., true);
+    assert!(e.legs.is_none() && e.tools.tool == Tool::Translate);
+    assert_eq!((e.selected, e.copy), (Some(4), 1));
+    assert_eq!(e.craft.encode(), original);
+    assert!(e.undo.is_empty());
 }
 
 #[test]

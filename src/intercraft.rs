@@ -2244,8 +2244,11 @@ impl Workspace {
             let wide = excursion > 0. && (start.time + STEP).next_up() < end.time;
             let sides = turns.map(|s| &self.solids[s.solids.clone()]);
             let [left, right] = if wide {
-                // The material envelope below can exceed the chord bound.
-                sides
+                // The envelope covers the full trial even after an earlier hit.
+                let views = [&av, &bv];
+                sweep_bounds::with_envelope(sides, d, dt, sag.max(jump), |side, p| {
+                    Some(p.envelope(views[side], turns[side], dt))
+                })
             } else {
                 sweep_bounds::candidates(sides, d, earliest, sag.max(jump))
             };

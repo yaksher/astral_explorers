@@ -10,7 +10,8 @@ from statistics import median
 import subprocess
 import sys
 
-TEST = "spatial::hull_workload::retained_hull_workload"
+RETAINED = "spatial::hull_workload::retained_hull_workload"
+LIVE = "spatial::hull_workload::live_hull_workload"
 RAW = ("hulls", "frame", "rebuild", "draws", "vertices", "indices", "cpu_ns", "wall_ns")
 HEADER = ("pair", "first", "side", *RAW)
 SIDES = ("before", "after")
@@ -82,7 +83,7 @@ def check_side(canonical, rows, side):
         same_work(canonical["before"], canonical["after"])
 
 
-def capture(before, after, path):
+def capture(before, after, path, test):
     firsts = list(SIDES) * (PAIRS // 2)
     random.Random(SEED).shuffle(firsts)
     executables = dict(zip(SIDES, (before.resolve(), after.resolve())))
@@ -94,7 +95,7 @@ def capture(before, after, path):
             print(f"pair {pair}/{PAIRS}: {first} first", file=sys.stderr, flush=True)
             for side in (first, SIDES[1 - SIDES.index(first)]):
                 result = subprocess.run([str(executables[side]), "--ignored", "--exact",
-                                         "--nocapture", TEST], capture_output=True,
+                                         "--nocapture", test], capture_output=True,
                                         text=True, check=True)
                 rows = parse_output(result.stdout)
                 check_side(canonical, rows, side)
@@ -170,6 +171,7 @@ def report(runs, stream):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--live", action="store_true", help="include live companion extraction")
     parser.add_argument("paths", nargs="+", type=Path, metavar="PATH",
                         help="archive to report, or before executable, after executable, new archive")
     args = parser.parse_args()
@@ -177,7 +179,7 @@ def main():
         parser.error("provide an archive or two executables and a new archive")
     try:
         if len(args.paths) == 3:
-            capture(*args.paths)
+            capture(*args.paths, LIVE if args.live else RETAINED)
         report(read(args.paths[-1]), sys.stdout)
     except (OSError, ValueError, csv.Error, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)

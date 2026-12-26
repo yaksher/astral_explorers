@@ -224,8 +224,16 @@ python3 benchmarks/lan/compare.py /tmp/stress.csv
 ```
 
 Each guest changes the stick every poll. The stress CSV prefixes each
-socket row with the pair number, first build and measured build. The
-summary compares local input lag in polls, guest simulation advances,
+socket row with the pair number, first build and measured build. Both
+executables must emit exactly one `HEALTH` row per route. The collector
+checks that each guest sent one stick per poll and one throttle sample
+per started second, with a decision for every order. It appends the
+five counts and ages to the matching socket row. The summary reports
+any rejections or repairs on standard error, including rare events
+that disappear from the medians. It also accepts the archived files
+without the extra columns.
+
+The summary compares local input lag in polls, guest simulation advances,
 mean guest thread CPU time and guest elapsed p95 and p99 in ns. It
 uses the same pairing and bootstrap procedure as the replay benchmark.
 The real sockets and time budgets can change which tick receives an

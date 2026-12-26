@@ -984,6 +984,7 @@ fn main() -> Result<(), &'static str> {
             let mut args = args.peekable();
             let mut menu = false;
             let mut graphics = false;
+            let mut debug = false;
             let mut store = None;
             // Include every live departure and restored flight. A second
             // list of destinations silently lost runway camera/input flags.
@@ -1024,6 +1025,10 @@ fn main() -> Result<(), &'static str> {
                         graphics = true;
                         continue;
                     }
+                    if flag == "--debug" {
+                        debug = true;
+                        continue;
+                    }
                     if flag == "--save-flight" && mode == "recording" && store.is_none() {
                         store = Some(args.next().ok_or("Missing save directory")?);
                         continue;
@@ -1034,10 +1039,6 @@ fn main() -> Result<(), &'static str> {
                     }
                     if flag == "--loads" && !map {
                         game.mission().show_loads();
-                        continue;
-                    }
-                    if flag == "--ground" && !map && !replay {
-                        game.mission().preview_ground();
                         continue;
                     }
                     if flag == "--camera" && !map {
@@ -1117,7 +1118,9 @@ fn main() -> Result<(), &'static str> {
                     // Recheck actual file identity before rendering.
                     Mission::protect_slots(dir, &path)?;
                 }
-                if graphics {
+                if debug {
+                    game.mission().capture_debug();
+                } else if graphics {
                     game.mission().capture_graphics();
                 } else if replay || menu {
                     game.mission().capture_menu(menu);
@@ -1168,7 +1171,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }
