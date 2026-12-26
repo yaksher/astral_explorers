@@ -2,6 +2,8 @@
 
 For the cost of using the loaded parts, see [assembly checks and weld previews](assembly.md), [fuel scheduling under changing pressure](pressure.md), [fuel delivery after a break](cuts.md) and [solar power during a coast](solar.md).
 
+[Water loads](shoreline.md) cover buoyancy, drag and torque as the hull crosses the shoreline.
+
 **Decision.** Load the manifests once at startup. On this arm64 Mac the stock catalogue added 0.18 ms before the first assembly report. With 218 local parts added it cost 1.80 ms. The largest median increase for a guided tick was 35 ns. The same executable can now read edits on its next launch.
 
 ## Results

@@ -322,7 +322,7 @@ fn prism<const N: usize, const K: usize>(
     top: [Vec3; N],
 ) -> Displaced {
     // Traverse outward faces. The base has opposite winding to the top.
-    let mut storage = [[Vec3::ZERO; 18]; 2];
+    let mut storage = [[Vec3::ZERO; 18]; K];
     let mut poly = |points: &[Vec3]| face(apex, planes, points, &mut storage);
     let mut sum = poly(&top) + poly(&base).scale(-1.);
     let mut a = N - 1;
@@ -339,16 +339,16 @@ fn face<const K: usize>(
     apex: Vec3,
     planes: [Plane; K],
     points: &[Vec3],
-    storage: &mut [[Vec3; 18]; 2],
+    storage: &mut [[Vec3; 18]; K],
 ) -> Displaced {
-    let [mut input, mut output] = storage.each_mut();
-    let mut count = points.len();
-    input[..count].copy_from_slice(points);
-    for plane in planes {
-        let mut a = input[count - 1];
+    // The original face is already contiguous. Clip straight from it
+    // into one scratch polygon per plane, keeping the winding unchanged.
+    let mut input = points;
+    for (plane, output) in planes.into_iter().zip(storage) {
+        let mut a = input[input.len() - 1];
         let mut da = plane.distance(a);
         let mut end = 0;
-        for &b in &input[..count] {
+        for &b in input {
             let db = plane.distance(b);
             if (da < 0. && db > 0.) || (da > 0. && db < 0.) {
                 output[end] = a + (b - a) * (da / (da - db));
@@ -364,12 +364,11 @@ fn face<const K: usize>(
         if end < 3 {
             return Displaced::default();
         }
-        std::mem::swap(&mut input, &mut output);
-        count = end;
+        input = &output[..end];
     }
     let a = input[0];
     let mut result = Displaced::default();
-    for i in 2..count {
+    for i in 2..input.len() {
         let b = input[i - 1];
         let c = input[i];
         let volume = (a - apex).dot((b - a).cross(c - a)) / 6.;
