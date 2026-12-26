@@ -67,6 +67,42 @@ class FleetCompareTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare.load(io.StringIO(archive()), recovery=True)
 
+    def test_budget_counts_warm_frames_by_side_and_clock(self):
+        thresholds = (5000, 5001, 7000, 7001, 16666.666, 16666.667, 33333.333, 33333.334)
+        limit_fields = ("over_5ms", "over_7ms", "over_1_60s", "over_1_30s")
+        for recovery in (False, True):
+            with self.subTest(recovery=recovery), tempfile.TemporaryDirectory() as tmp:
+                source = csv.DictReader(io.StringIO(archive(recovery=recovery)))
+                path = Path(tmp) / "pairs.csv"
+                with path.open("w", newline="") as stream:
+                    writer = csv.DictWriter(stream, fieldnames=source.fieldnames)
+                    writer.writeheader()
+                    for row in source:
+                        frame = int(row["frame"]) - fleet.first_frame(recovery)
+                        if row["scene"] == "Approach" and row["distant"] == "1000":
+                            if row["side"] == "before" and 1 <= frame <= len(thresholds):
+                                row["cpu_us"] = thresholds[frame - 1]
+                            if row["side"] == "after" and frame == 1:
+                                row["wall_us"] = 40000
+                        writer.writerow(row)
+                args = ["fleet_compare.py", str(path), "--budget"]
+                if recovery:
+                    args.append("--recovery")
+                with patch("sys.argv", args), patch("sys.stdout", new_callable=io.StringIO) as out:
+                    self.assertEqual(compare.main(), 0)
+                rows = list(csv.DictReader(io.StringIO(out.getvalue())))
+                self.assertEqual(len(rows), len(fleet.groups(recovery)) * 4)
+                for row in rows:
+                    self.assertEqual(row["warm_frames"], "238")
+                    cell = tuple(row[field] for field in ("side", "scene", "distant", "clock"))
+                    expected = (0, 0, 0, 0)
+                    if cell == ("before", "Approach", "1000", "cpu_us"):
+                        expected = (14, 10, 6, 2)
+                        self.assertEqual((row["p95_us"], row["p99_us"]), ("7000.000", "33333.333"))
+                    if cell == ("after", "Approach", "1000", "wall_us"):
+                        expected = (2, 2, 2, 2)
+                    self.assertEqual(tuple(int(row[field]) for field in limit_fields), expected, cell)
+
     def test_warp_archive_and_capture(self):
         text = archive(warp=True)
         runs, pairs = compare.load(io.StringIO(text), warp=True)
