@@ -530,6 +530,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     uint64_t _revision;
     id<MTLTexture> _albedo;
     id<MTLTexture> _terrainMaps[TerrainSlots], _unmapped;
+    TerrainSlopes _writeSlopes;
+    TerrainSlopeCache _slopeCache;
+    id<MTLTexture> _slopes[2];
     uint64_t _albedoRevision;
     id<MTLTexture> _thumbnails;
     uint64_t _thumbnailRevision;
@@ -569,29 +572,56 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
 @implementation Renderer
 // These levels include spherical weights and pole filtering. Preserve
 // their bytes rather than generating rectangular mips on the GPU.
+-(id<MTLTexture>)globe:(const uint8_t*)pixels width:(unsigned)w channels:(unsigned)channels{
+    MTLPixelFormat format=channels==4?MTLPixelFormatRGBA8Unorm:
+                          channels==2?MTLPixelFormatRG8Unorm:MTLPixelFormatR8Unorm;
+    MTLTextureDescriptor *d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
+                                                   width:w height:w/2 mipmapped:NO];
+    unsigned levels=terrain_mips(w);
+    d.mipmapLevelCount=levels;
+    d.storageMode=MTLStorageModeShared;
+    d.usage=MTLTextureUsageShaderRead;
+    id<MTLTexture> map=[_device newTextureWithDescriptor:d];
+    if(!map)return nil;
+    for(unsigned k=0;k<levels;k++,w>>=1){
+        unsigned pitch=w*channels;
+        [map replaceRegion:MTLRegionMake2D(0,0,w,w/2) mipmapLevel:k withBytes:pixels bytesPerRow:pitch];
+        pixels+=pitch*(w/2);
+    }
+    return map;
+}
+
 -(BOOL)loadTerrain:(const RenderAssets*)assets{
+    _writeSlopes=assets->slopes;
     for(size_t i=0;i<assets->count;i++){
         const TerrainImage *image=&assets->images[i];
-        unsigned levels=terrain_levels(image);
-        if(!levels || _terrainMaps[image->body])return NO;
-        unsigned w=image->width;
-        MTLPixelFormat format=image->channels==4?MTLPixelFormatRGBA8Unorm:MTLPixelFormatR8Unorm;
-        MTLTextureDescriptor *d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
-                                                       width:w height:w/2 mipmapped:NO];
-        d.mipmapLevelCount=levels;
-        d.storageMode=MTLStorageModeShared;
-        d.usage=MTLTextureUsageShaderRead;
-        id<MTLTexture> map=[_device newTextureWithDescriptor:d];
+        if(!terrain_levels(image) || _terrainMaps[image->body])return NO;
+        id<MTLTexture> map=[self globe:image->pixels width:image->width channels:image->channels];
         if(!map)return NO;
-        const uint8_t *src=image->pixels;
-        for(unsigned k=0;k<levels;k++,w>>=1){
-            unsigned pitch=w*image->channels;
-            [map replaceRegion:MTLRegionMake2D(0,0,w,w/2) mipmapLevel:k withBytes:src bytesPerRow:pitch];
-            src+=pitch*(w/2);
-        }
         _terrainMaps[image->body]=map;
     }
     return YES;
+}
+
+-(id<MTLTexture>)slopesForBody:(unsigned)body{
+    if(!_writeSlopes)return _unmapped;
+    unsigned slot=slope_slot(&_slopeCache,body);
+    if(_slopeCache.tag[slot]!=body+1){
+        unsigned w=_writeSlopes(body,NULL,0);
+        id<MTLTexture> map=_unmapped;
+        if(w){
+            unsigned bytes=terrain_slope_bytes(w);
+            if(!bytes)return nil;
+            uint8_t *src=malloc(bytes);
+            if(!src)return nil;
+            map=_writeSlopes(body,src,bytes)==w?[self globe:src width:w channels:2]:nil;
+            free(src);
+            if(!map)return nil;
+        }
+        _slopes[slot]=map;
+        _slopeCache.tag[slot]=body+1;
+    }
+    return _slopes[slot];
 }
 
 -(BOOL)setup:(id<MTLDevice>)device shader:(NSString*)code cb:(Callback)cb host:(void*)host samples:(NSUInteger)samples{
@@ -799,6 +829,8 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     // Commands retain these immutable buffers, so a new craft can replace both
     // without waiting for previous frames to leave the GPU.
     BOOL showModel=p.scene[34]>0 && p.activeCount>0;
+    id<MTLTexture> slopes=p.patchCount?[self slopesForBody:terrain_slot(p.scene)]:nil;
+    if(p.patchCount && !slopes)return NO;
     BOOL showMesh=showModel || p.portrait;
     if(showMesh && (!_albedo || p.albedoRevision!=_albedoRevision)){
 #if TARGET_OS_IOS
@@ -929,6 +961,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         [enc setFragmentTexture:_shaders->_ground atIndex:3];
         [enc setFragmentTexture:_shaders->_weather atIndex:7];
         [enc setFragmentTexture:_terrainMaps[terrain_slot(p.scene)]?:_unmapped atIndex:5];
+        [enc setFragmentTexture:slopes atIndex:8];
         [enc setDepthStencilState:_depth];
         [enc setVertexBuffer:buf offset:terrainOffset atIndex:0];
         [enc setVertexBytes:p.scene length:sizeof(p.scene) atIndex:2];

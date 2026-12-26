@@ -8,7 +8,15 @@ At startup the [native hosts](../../native/terrain_maps.h) upload 19.33 MiB of f
 
 The [terrain shader](../../native/terrain.metal) computes the angular width of a pixel before the longitude wrap and blends the adjacent levels. Longitude repeats and latitude clamps. The measured field replaces the orbital grain once a pixel spans a texel. The local rock, edit and launch-site treatments remain. On Earth the land map fades in between 250 and 1,800 metres per pixel, outside the launch island. On Mars the bright part of the polar belts supplies an estimated ice mask. These display choices have no effect on contact.
 
-Run the [image check](../../benchmarks/frame/terrain_images.py) with Python, NumPy and Pillow. With one executable the check compares 16 fresh captures with three replays each. Pass a second executable from the same revision to compare the central 140-pixel radius of each globe within two RGB counts. The test uses the 1440 × 900 capture layout. Use `--case mars-seam` or `--case mars-pole` to isolate a view.
+### Relief between mesh vertices
+
+On a cache miss, the [slope generator](../../src/platform/terrain_maps/slopes.rs) takes centered east and south differences at each resolution of the global DEM. It uses physical distances, wraps longitude, flattens the two polar rows and attenuates unsupported stencils with the coverage mask. The two components are stored as RG8, with 128 representing zero. A nonlinear scale reserves precision for gentle slopes. Metal and Vulkan retain two worlds for switching between flight and a chart target. Two 2,048-wide pyramids require 10.67 MiB of texels, excluding staging, alignment and resources still in flight. No new slope data goes into the build or frame recording.
+
+Where the mesh spacing exceeds the pixel footprint, the shader subtracts the slope at the estimated mesh scale from the slope at pixel scale. It transforms the difference back to the scene's axes before lighting. The mesh supplies the longer wavelengths and local edits. Filtering uses the chart's lens-adjusted terrain angle and a half-degree estimate in flight. The effect fades out at fresh cuts and the launch site, and skips open water and undersampled detail. It affects neither physics nor silhouettes. [Measurements and checks](../../tracker/51.md#lighting-between-terrain-vertices) include the additional GPU cost.
+
+### Image checks
+
+Run the [image check](../../benchmarks/frame/terrain_images.py) with Python, NumPy and Pillow. With one executable the check compares 29 fresh captures with three replays each. Pass a second executable from the same revision to compare a 140-pixel-radius sample on each globe and a 430 × 230 terrain sample in flight. The cross-backend threshold is two RGB counts. Only Pluto allows up to two pixels to differ by as much as five, matching the earlier renderer on MoltenVK. The test uses the 1440 × 900 layout. Use `--case mars-seam` or `--case mars-pole` to isolate a view.
 
 ```sh
 python3 -B benchmarks/frame/terrain_images.py target/metal/release/astral-explorers --compare target/vulkan/release/astral-explorers

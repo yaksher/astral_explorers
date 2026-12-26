@@ -312,6 +312,41 @@ static void thumbnailLayers(Renderer *r,Fixture *frame,MTLRenderPassDescriptor *
     }
 }
 
+static unsigned fills;
+static uint32_t testSlopes(uint32_t body,uint8_t *out,size_t size){
+    if(body>2)return 0;
+    if(out){
+        require(size==16*8*2+8*4*2,"slope pyramid capacity");
+        memset(out,body+1,16*8*2);
+        memset(out+16*8*2,body+8,8*4*2);
+        fills++;
+    }
+    return 16;
+}
+
+static void terrainSlopes(Renderer *r){
+    RenderAssets assets={.slopes=testSlopes};
+    fills=0;
+    require([r loadTerrain:&assets],"slope writer");
+    id<MTLTexture> primary=[r slopesForBody:0];
+    id<MTLTexture> target=[r slopesForBody:1];
+    require(primary && target && primary!=target && fills==2,"first two slope uploads");
+    require([r slopesForBody:0]==primary && [r slopesForBody:0]==primary && fills==2,
+            "return to flight without upload");
+    require([r slopesForBody:2] && [r slopesForBody:0]==primary && fills==3,"replace map only");
+    require([r slopesForBody:1]!=target && fills==4,"evicted globe uploads again");
+    require([r slopesForBody:3]==r->_unmapped && fills==4,"unmapped body");
+    // Still-held command resources remain readable after eviction.
+    uint8_t pixels[16*8*2];
+    require(target.pixelFormat==MTLPixelFormatRG8Unorm && target.mipmapLevelCount==2,"RG slope levels");
+    for(unsigned level=0;level<2;level++){
+        unsigned w=16>>level;
+        [target getBytes:pixels bytesPerRow:w*2 fromRegion:MTLRegionMake2D(0,0,w,w/2)
+             mipmapLevel:level];
+        for(unsigned i=0;i<w*w;i++)require(pixels[i]==(level?9:2),"retained slope pixels");
+    }
+}
+
 static void exercise(id<MTLDevice> dev,NSString *code,NSUInteger samples){
     Fixture frame;
     Renderer *r=[Renderer new];
@@ -359,6 +394,7 @@ static void exercise(id<MTLDevice> dev,NSString *code,NSUInteger samples){
     largePoseTable(r,&frame,c);
     diffuseLayers(r,&frame,c);
     thumbnailLayers(r,&frame,c);
+    terrainSlopes(r);
     fprintf(stderr,"%lux MSAA: 5 then 1 in flight, 6 allocation failures, 6 ring reuses, sky, effect and texture checks passed\n",samples);
 }
 

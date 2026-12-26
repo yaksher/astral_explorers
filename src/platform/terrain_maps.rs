@@ -2,6 +2,7 @@
 //! putting the image payload into the recorded frame.
 use astral_explorers::flight::Body;
 use std::ffi::c_char;
+mod slopes;
 
 #[repr(C)]
 struct Image {
@@ -56,6 +57,7 @@ pub(super) struct Assets {
     shader: *const c_char,
     images: *const Image,
     count: usize,
+    slopes: unsafe extern "C" fn(u32, *mut u8, usize) -> u32,
 }
 
 impl Assets {
@@ -64,6 +66,7 @@ impl Assets {
             shader,
             images: IMAGES.as_ptr(),
             count: IMAGES.len(),
+            slopes: slopes::write,
         }
     }
 }
@@ -71,7 +74,7 @@ impl Assets {
 const _: () = {
     assert!(std::mem::offset_of!(Image, body) == size_of::<*const u8>());
     assert!(size_of::<Image>() == size_of::<*const u8>() + 16);
-    assert!(size_of::<Assets>() == 3 * size_of::<usize>());
+    assert!(size_of::<Assets>() == 4 * size_of::<usize>());
 };
 
 #[cfg(test)]

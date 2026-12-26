@@ -113,7 +113,10 @@ the map. The atmosphere key and depth in metres use 11 and 19 in
 flight, 42 and 29 on the map. Flight slot 10 selects the primary's
 terrain key and slot 69 supplies gravity for effects. Map slots 43–49
 give the largest visible globe's camera-relative center in inertial axes,
-key, sine and cosine of its spin angle, and radius. The road course
+key, sine and cosine of its spin angle, and radius. Map slot 50 gives
+the tangent of the terrain split angle after lens adjustment. A zero
+selects the default half-degree estimate for slope filtering. The
+height grids and their derived slopes live with the executable. The road course
 uses 88 and 89 for the second driver's heading.
 
 In map mode (2), the vehicle pose block at 56–67 instead describes
