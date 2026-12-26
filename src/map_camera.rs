@@ -196,8 +196,9 @@ impl MapCamera {
         match focus {
             Focus::Craft | Focus::Target => (START_DISTANCE, MIN_CRAFT_DISTANCE),
             Focus::Node(_) => (START_DISTANCE, MIN_DISTANCE),
-            // Focus View fits 1.25 radii in the chart at the standard layout.
-            Focus::Body(b) => (4.5 * b.radius(), MIN_DISTANCE.max(2. * b.radius())),
+            // The node distance floor would put even Phobos beyond its
+            // normal framing range. Match angular scales on every body.
+            Focus::Body(b) => (4.5 * b.radius(), 2. * b.radius()),
             Focus::Path | Focus::System => unreachable!(),
         }
     }
@@ -400,7 +401,7 @@ impl MapCamera {
             Focus::Body(b) => (
                 Vec3::ZERO,
                 fit(b.radius(), 0.68),
-                MIN_DISTANCE.max(2. * b.radius()),
+                Self::object_range(focus).1,
             ),
             Focus::Craft => (
                 frame.position(sample.unwrap()),
@@ -462,6 +463,10 @@ impl MapCamera {
         let scale = focal / depth;
         Projection {
             origin: frame.origin,
+            terrain_focus: match focus {
+                Focus::Body(b) if b.is_solid() => Some(b),
+                _ => None,
+            },
             right,
             up,
             forward,
@@ -479,6 +484,7 @@ impl MapCamera {
 
 pub(super) struct Projection {
     pub origin: Origin,
+    terrain_focus: Option<Body>,
     right: Vec3,
     up: Vec3,
     forward: Vec3,
@@ -579,10 +585,11 @@ impl Projection {
             g.f.terrain.stream_map();
         }
         g.f.terrain
-            .draw_system(
+            .draw_focused_system(
                 terrain,
                 Body::ALL.map(|body| self.eye - frame.center(body)),
                 &view,
+                self.terrain_focus,
             )
             .submit_map(&mut g.f.scene);
         let s = &mut g.f.scene;
@@ -954,6 +961,27 @@ mod tests {
         camera.magnify(0.5);
         let m = camera.view(AREA, focus, frame, &f, &[], false);
         assert!((m.eye.len() - 4. * EARTH_RADIUS).abs() < 1e-6);
+    }
+
+    #[test]
+    fn body_inspection_uses_the_same_angular_range_on_small_moons() {
+        let f = Flight::try_new(&Craft::default()).unwrap();
+        for body in [Body::Phobos, Body::Deimos, Body::Moon, Body::Earth] {
+            let focus = Focus::Body(body);
+            let frame = Reference::new(&f, focus);
+            let mut camera = MapCamera::default();
+            let initial = camera.view(AREA, focus, frame, &f, &[], false);
+            assert!((initial.eye.len() / body.radius() - 4.5).abs() < 1e-12);
+            assert_eq!(initial.terrain_focus, Some(body));
+            camera.magnify(1e6);
+            let close = camera.view(AREA, focus, frame, &f, &[], false);
+            assert!((close.eye.len() / body.radius() - 2.).abs() < 1e-12);
+            assert!(close.eye.len() > body.radius() + body.terrain_bounds().1);
+            assert_eq!(close.lens, 1.);
+            camera.magnify(0.5);
+            let out = camera.view(AREA, focus, frame, &f, &[], false);
+            assert!((out.scale / close.scale - 0.5).abs() < 1e-12);
+        }
     }
 
     #[test]

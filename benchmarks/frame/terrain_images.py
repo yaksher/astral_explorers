@@ -27,6 +27,8 @@ BRIGHT.update({body.lower() + "-lit": ["map", "0", "-55", "88", "1.65", "--focus
                for body in ("Miranda", "Titania", "Pluto", "Charon", "Venus")})
 BRIGHT["triton-lit"] = ["map", "0", "-115", "100", "1.55", "--focus-body", "Triton"]
 BRIGHT["titan-lit"] = ["map", "0", "60", "75", "1.7", "--focus-body", "Titan"]
+BRIGHT["phobos-lit"] = ["map", "0", "60", "75", "2.1", "--focus-body", "Phobos"]
+BRIGHT["deimos-lit"] = ["map", "0", "-55", "88", "2.15", "--focus-body", "Deimos"]
 CHECK_HIGHLIGHTS = ("io-lit", "europa-lit", "miranda-lit", "titania-lit",
                     "triton-lit", "pluto-lit", "charon-lit")
 CASES.update(BRIGHT)
@@ -63,6 +65,24 @@ def oblique_sun(frame):
     out = frame.with_suffix(".oblique.kfr")
     out.write_bytes(data)
     return out
+
+
+def check_moon_focus(frame, args):
+    """The nearby parent must not take the material slot during inspection."""
+    slot = {"Phobos": 5, "Deimos": 8}.get(args[-1])
+    if slot is None:
+        return
+    with frame.open("rb") as stream:
+        if stream.read(4) != b"KFR\x19":
+            raise ValueError("check KFR layout before reading the terrain focus")
+        stream.seek(36)
+        scene = struct.unpack("<92f", stream.read(92 * 4))
+    if int(scene[46]) >> 7 != slot:
+        raise ValueError(f"{frame.stem}: missing moon material")
+    zoom = float(args[4]) if args[2] != "--focus-body" else 1.
+    distance = math.hypot(*scene[43:46]) / scene[49]
+    if not math.isclose(distance, 4.5 / zoom, rel_tol=1e-6):
+        raise ValueError(f"{frame.stem}: unexpected camera range {distance} radii")
 
 
 def compare_sample(other, frame, reference, sample, env):
@@ -109,6 +129,7 @@ def check(binary, other, names, panel=False):
             replay = root / f"{name}-replay.png"
             run(binary, ["--capture", original, *CASES[name]],
                 {**env, "ASTRAL_EXPLORERS_RECORD_FRAME": str(frame)})
+            check_moon_focus(frame, CASES[name])
             run(binary, ["--replay-frame", frame, replay], replay_env)
             a, b = pixels(original, size), pixels(replay, size)
             if not np.array_equal(a, b):

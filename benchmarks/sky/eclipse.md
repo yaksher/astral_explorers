@@ -1,6 +1,6 @@
 # Eclipses on the orbital map
 
-The map lights its largest visible globe from a finite solar disc. During a
+The map lights its [selected terrain surface](../frame/FORMAT.md) from a finite solar disc. During a
 solar eclipse, look for the Moon's shadow on Earth's dayside and the clouds
 above it. During a lunar eclipse, sunlight fades across the Moon while
 the terrain's soft fill still shows the craters. These effects follow the
