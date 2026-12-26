@@ -164,6 +164,28 @@ impl<S: Simulation> Drop for Worker<S> {
     }
 }
 
+fn deadline(epoch: Instant, tick: u64) -> Instant {
+    epoch + astral_explorers::epoch::Epoch::tick_offset(tick, 60).unwrap()
+}
+
+fn after_tick(
+    epoch: Instant,
+    tick: u64,
+    start_lag: Duration,
+    published: Instant,
+    stop: bool,
+) -> (Instant, u64) {
+    let next = tick + 1;
+    // A contact ends queued catch-up. If the next tick isn't due yet
+    // there is no debt to drop. Resetting here would add the cost of
+    // every consecutive impact to the wall time of the mission.
+    if start_lag > Duration::from_millis(100) || stop && published >= deadline(epoch, next) {
+        (published, 1)
+    } else {
+        (epoch, next)
+    }
+}
+
 fn simulate<S: Simulation>(
     world: &mut S,
     input: Receiver<S::Command>,
@@ -177,7 +199,7 @@ fn simulate<S: Simulation>(
     let mut tick = 1_u64;
     loop {
         let active = world.running();
-        let due = epoch + astral_explorers::epoch::Epoch::tick_offset(tick, 60).unwrap();
+        let due = deadline(epoch, tick);
         let first = if active {
             match input.recv_timeout(due.saturating_duration_since(Instant::now())) {
                 Ok(command) => Some(command),
@@ -205,25 +227,22 @@ fn simulate<S: Simulation>(
         if out.retired.load(Ordering::Relaxed) {
             return;
         }
+        let mut completed = None;
         if !active && world.running() {
             epoch = Instant::now();
             tick = 1;
         } else if world.running() && Instant::now() >= due {
-            let start = Instant::now();
-            let stop = world.tick();
-            tick += 1;
-            // Bound wall-clock debt after sleep or sustained overload.
-            // Slow game time, never skip a physical interval.
-            if stop || start.saturating_duration_since(due) > Duration::from_millis(100) {
-                epoch = Instant::now();
-                tick = 1;
-            }
+            let lag = Instant::now().saturating_duration_since(due);
+            completed = Some((lag, world.tick()));
         }
         if out.retired.load(Ordering::Relaxed) {
             return;
         }
         world.publish(&mut back);
         back = out.exchange(back, true);
+        if let Some((lag, stop)) = completed {
+            (epoch, tick) = after_tick(epoch, tick, lag, Instant::now(), stop);
+        }
     }
 }
 
@@ -239,6 +258,28 @@ mod tests {
     };
     use astral_explorers::flight::Status;
     use std::hint::black_box;
+
+    #[test]
+    fn timely_contacts_keep_cadence_and_late_stops_end_catch_up() {
+        let epoch = Instant::now();
+        let mut clock = (epoch, 1);
+        for tick in 1..=120 {
+            let published = deadline(epoch, tick) + Duration::from_millis(8);
+            clock = after_tick(clock.0, clock.1, Duration::ZERO, published, tick >= 110);
+            assert_eq!(clock, (epoch, tick + 1));
+        }
+        // At the exact boundary, publication has consumed all the slack.
+        let next = deadline(epoch, 122);
+        let ns = Duration::from_nanos(1);
+        let advance = |lag, end, stop| after_tick(clock.0, clock.1, lag, end, stop);
+        assert_eq!(advance(Duration::ZERO, next - ns, true), (epoch, 122));
+        assert_eq!(advance(Duration::ZERO, next, true), (next, 1));
+        assert_eq!(advance(Duration::ZERO, next, false), (epoch, 122));
+        let limit = Duration::from_millis(100);
+        let late = next + limit;
+        assert_eq!(advance(limit, late, false), (epoch, 122));
+        assert_eq!(advance(limit + ns, late, false), (late, 1));
+    }
 
     #[test]
     fn reset_retires_a_busy_writer_without_waiting_for_the_tick() {
