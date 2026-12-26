@@ -41,7 +41,25 @@ The [bank test](../../tracker/42.md#roll-control-across-mach-1) branches from th
 
 The wheel test branches that recording five seconds into the flight and leaves the wheels down. At 90 s the two runs reached Mach 2.068 with the wheels up and 1.418 with them down. Each wheel exposes 70% of the projected tread area plus 90% of the fork area, scaled by the eased stroke and the local Mach drag multiplier. With all three wheels down, drag area increased by 0.495 m² at Mach 0.3, 0.673 m² at Mach 1.05 and 0.564 m² at Mach 2. The wheel and fork collision shapes follow the mesh. The game assumes internal bay clearance and uses a fixed mass distribution and load reference for each mount. It omits wheel wakes and bay door airflow.
 
-The [Spear](../../src/craft/catalog/intake.rs) is a fictional reheated turbojet rated at 160 kN. Its thrust and fuel flow follow separate piecewise linear Mach curves ending at Mach 2.8. For inlet flow, add 64% of forward dynamic pressure to ambient pressure and cap at one atmosphere. A single Comet intake halves the available flow. The model omits inlet shock dynamics, compressor surge, spool time and variable nozzle geometry. The flights cover takeoff, climb, a short cruise and roll inputs. Range and landing performance remain open.
+The [Spear](../../src/craft/catalog/intake.rs) is a fictional reheated turbojet rated at 160 kN. Its thrust and fuel flow follow separate piecewise linear Mach curves ending at Mach 2.8. For inlet flow, add 64% of forward dynamic pressure to ambient pressure and cap at one atmosphere. A single Comet intake halves the available flow. The model omits inlet shock dynamics, compressor surge, spool time and variable nozzle geometry. Range and landing performance remain open.
+
+### Slowing down through Mach 1
+
+After the steady minute, press **X** to cut power. Leave Stability on and press **Z** at Mach 0.75. The two [recordings](../../examples/supersonic.rs) end as the jet returns to Mach 2. Each time below starts at the indicated throttle change. With less air at 15 km, coasting and accelerating both take about three times as long.
+
+```sh
+cargo run --frozen --release --no-default-features --example supersonic -- --cruise --cycle target/low-cycle.kmr
+cargo run --frozen --release --no-default-features --example supersonic -- --high-cruise --cycle target/high-cycle.kmr
+```
+
+| Starting cruise | Throttle | Time to Mach 1 | Time to target | Peak drag area | Mach at peak | Fuel left |
+|---|---|---:|---:|---:|---:|---:|
+| 7.7 km | Cut | 19.90 s | 35.47 s | 1.4322 m² | 1.414 | 21.6% |
+| 7.7 km | Full | 5.95 s | 33.67 s | 1.4314 m² | 1.414 | 9.7% |
+| 15 km | Cut | 57.80 s | 102.72 s | 1.4878 m² | 1.411 | 23.8% |
+| 15 km | Full | 16.77 s | 105.87 s | 1.4771 m² | 1.414 | 11.0% |
+
+The test measures D/q once per tick with the [flight instruments](../../src/atmosphere.rs). This isolates the drag change from the speed and density terms in dynamic pressure. The peak is specific to this aircraft and its moving controls. The Mach sweep in Wind holds incidence fixed. [Regression limits and replay checks](../../tracker/42.md#power-off-and-reacceleration).
 
 ## Cost of Mach-dependent loads
 
