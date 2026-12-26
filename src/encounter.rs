@@ -618,7 +618,7 @@ impl Piece {
     // For any rotating point r, |n·(ω × (ω × r))| is bounded by
     // |n × ω| |ω × r|. Include the full rim speed here, since the
     // chord argument follows a material point even on a spinning cap.
-    fn acceleration(self, spin: Vec3, normal: Vec3) -> f64 {
+    pub(crate) fn acceleration(self, spin: Vec3, normal: Vec3) -> f64 {
         if spin == Vec3::ZERO {
             return 0.;
         }

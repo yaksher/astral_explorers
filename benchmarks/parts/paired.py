@@ -1,4 +1,4 @@
-"""Collect and compare assembly, weld, cut, feed, solar, water and exposure timings."""
+"""Collect and compare assembly, weld, joint, cut, feed, solar, water and exposure timings."""
 import argparse
 import csv
 import filecmp
@@ -30,20 +30,23 @@ WATER = {(case, metric) for case in ("tank", "box", "taper", "cone")
          for metric in ("shore", "tilted")}
 WATER.update(("tank", metric) for metric in ("dry", "deep", "ocean", "grazing"))
 WATER.add(("landing", "mixed"))
+JOINTS = {(case, "joint") for case in ("elbow_1", "inspection_1", "inspection_2", "inspection_3")}
 PRESCRIBED = {(case, metric) for case in ("arm", "kestrel", "wings", "columns")
               for metric in ("held", "sparse", "half", "dense")}
 EXPOSURE = PRESCRIBED | {("arm", "drive"), ("arm", "braked"), ("kestrel", "launch")}
 SUITES = {"assembly": EXPECTED, "cuts": CUTS, "solar": SOLAR,
           "pressure": PRESSURE, "water": WATER, "exposure": EXPOSURE,
-          "prescribed": PRESCRIBED}
+          "prescribed": PRESCRIBED, "joints": JOINTS}
 WORKLOADS = set().union(*SUITES.values())
 PERCENTILES = (50, 95, 99)
 
 
-def collect(path, binaries, pairs, *, solar=False, pressure=False, water=False, exposure=False):
+def collect(path, binaries, pairs, *, solar=False, pressure=False, water=False, exposure=False, joints=False):
     programs = [p.resolve(strict=True) for p in binaries]
     test_args = ("--ignored", "--nocapture", "--test-threads=1")
-    if solar or water:
+    if joints:
+        jobs = ((programs, ("--joints",)),)
+    elif solar or water:
         jobs = ((programs, ()),)
     elif pressure:
         jobs = ((programs, ("craft::routing::performance::", *test_args)),)
@@ -153,12 +156,13 @@ if __name__ == "__main__":
     capture.add_argument("--collect-pressure", nargs=2, type=Path, metavar=("BEFORE", "AFTER"))
     capture.add_argument("--collect-water", nargs=2, type=Path, metavar=("BEFORE", "AFTER"))
     capture.add_argument("--collect-exposure", nargs=2, type=Path, metavar=("BEFORE", "AFTER"))
+    capture.add_argument("--collect-joints", nargs=2, type=Path, metavar=("BEFORE", "AFTER"))
     capture.add_argument("--suite", choices=SUITES, help="require this workload set when reading an archive")
     parser.add_argument("--pairs", type=int, help="pairs to collect (default 30) or expect in an archive")
     args = parser.parse_args()
     modes = ((args.collect, EXPECTED), (args.collect_cuts, CUTS),
              (args.collect_solar, SOLAR), (args.collect_pressure, PRESSURE),
-             (args.collect_water, WATER), (args.collect_exposure, EXPOSURE))
+             (args.collect_water, WATER), (args.collect_exposure, EXPOSURE), (args.collect_joints, JOINTS))
     programs, expected = next(((paths, suite) for paths, suite in modes if paths), (None, SUITES.get(args.suite)))
     if programs:
         if args.pairs is None:
@@ -167,7 +171,7 @@ if __name__ == "__main__":
             parser.error("at least two paired processes required")
         collect(args.series, programs, args.pairs, solar=bool(args.collect_solar),
                 pressure=bool(args.collect_pressure), water=bool(args.collect_water),
-                exposure=bool(args.collect_exposure))
+                exposure=bool(args.collect_exposure), joints=bool(args.collect_joints))
     try:
         with gzip.open(args.series, "rt", newline="") as stream:
             report(read_blocks(csv.reader(stream), expected=expected, pair_count=args.pairs))
