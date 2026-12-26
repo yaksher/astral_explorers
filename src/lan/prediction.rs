@@ -134,7 +134,8 @@ struct Finishing {
     frame: Session,
     until: u64,
     // Preserve the latest completed tick if this pass expires before
-    // reaching its target, but never display a rewind behind the hold.
+    // reaching its target. Prefer the hold while it remains valid and
+    // is ahead of this pass.
     shown: bool,
 }
 
@@ -291,6 +292,19 @@ impl Prediction {
         self.size_history(bytes);
         if base.vote.is_some() {
             self.update_ballot(base);
+        }
+        // A confirmed impact can invalidate the old picture before the
+        // correction reaches its tick. Show a compatible pass immediately,
+        // even when replay has used the entire budget for this poll.
+        if let Some(pass) = &mut self.finishing
+            && !pass.shown
+            && self.held.as_ref().is_some_and(|s| !Self::can_hold(s, base))
+            && pass.frame.active == base.active
+            && base.run.warp() == Warp::REALTIME
+            && Self::can_hold(&pass.frame, base)
+        {
+            pass.shown = true;
+            self.extra_until = 0;
         }
     }
 
@@ -493,7 +507,10 @@ impl Prediction {
             return;
         };
         let frame = pass.frame;
-        if self.held.as_ref().is_some_and(|s| s.tick() > frame.tick())
+        if self
+            .held
+            .as_ref()
+            .is_some_and(|s| s.tick() > frame.tick() && Self::can_hold(s, base))
             || !Self::can_hold(&frame, base)
         {
             self.spare.push(frame);
@@ -2128,6 +2145,61 @@ mod tests {
             checkpoint::encode(branch.view(&game)).unwrap(),
             checkpoint::encode(&game).unwrap()
         );
+    }
+
+    #[test]
+    fn t10_a_confirmed_impact_reveals_the_compatible_display_pass() {
+        let craft = Craft::docking_trainer();
+        let mut base = Session::new(&craft, Site::Orbit).unwrap();
+        base.join(&craft, Site::Orbit).unwrap();
+        let mut missed = base.clone();
+        base.run.sim.docking_fixture();
+        while base.world().collision_count == 0 {
+            assert!(base.tick() < 750);
+            base.advance();
+        }
+        let hit = base.tick();
+        // The old picture missed the impact. An interrupted correction
+        // already includes it but is two ticks behind that picture.
+        while missed.tick() < hit + 15 {
+            missed.advance();
+        }
+        let mut pass = base.clone();
+        while pass.tick() < hit + 13 {
+            pass.advance();
+        }
+        assert!(!Prediction::can_hold(&missed, &base));
+        assert!(Prediction::can_hold(&pass, &base));
+        let mut branch = Prediction {
+            held: Some(missed),
+            finishing: Some(Finishing {
+                frame: pass,
+                until: hit + 2,
+                shown: false,
+            }),
+            ..Prediction::default()
+        };
+        let (digest, bytes) = checkpoint::fingerprint(&base);
+        assert!(branch.confirm(hit, digest).is_none());
+        branch.verified(&base, bytes);
+        // Replay can use the whole budget before prediction gets a turn.
+        assert_eq!(branch.displayed(&base).tick(), hit + 13);
+        assert_eq!(branch.view(&base).tick(), hit);
+        branch.advance_while(&base, hit + 16, |step| step < 1);
+        assert_eq!(branch.displayed(&base).tick(), hit + 14);
+        assert!(branch.displayed(&base).world().collision_count > 0);
+        assert_eq!(branch.view(&base).tick(), hit);
+
+        // Expiry keeps the better picture without promoting it into replay.
+        for _ in 0..3 {
+            base.advance();
+            let (digest, bytes) = checkpoint::fingerprint(&base);
+            assert!(branch.confirm(base.tick(), digest).is_none());
+            branch.verified(&base, bytes);
+        }
+        assert!(branch.finishing.is_none());
+        assert_eq!(branch.displayed(&base).tick(), hit + 14);
+        assert_eq!(branch.view(&base).tick(), base.tick());
     }
 
     #[test]

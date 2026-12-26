@@ -111,6 +111,42 @@ fn trial(players: usize, ms: u64, direct: bool, n: u64) {
     );
 }
 
+// A mismatch in a combined forecast checksum does not identify the first
+// differing simulation boundary. Compare these rows from the two builds
+// before involving prediction, socket scheduling or checkpoint repair.
+#[test]
+#[ignore = "write a cross-build flight trace"]
+fn lan_checkpoint_trace() {
+    let n = std::env::var("ASTRAL_LAN_TICKS").map_or(3000, |s| s.parse::<u64>().unwrap());
+    assert!(n > 0);
+    for (name, craft) in [
+        ("small", Craft::decode("KSP7 0 AaBaDa").unwrap()),
+        ("trainer", Craft::docking_trainer()),
+        ("default", Craft::default()),
+    ] {
+        for pilots in 2..=PILOTS {
+            let mut game = Session::new(&craft, Site::Orbit).unwrap();
+            for _ in 1..pilots {
+                game.join(&craft, Site::Orbit).unwrap();
+            }
+            let emit = |game: &Session| {
+                let (digest, bytes) = checkpoint::fingerprint(game);
+                eprintln!("COMMIT,{name},{pilots},{},{digest},{bytes}", game.tick());
+            };
+            emit(&game);
+            for inputs in orders(&game, n) {
+                for mut sample in inputs {
+                    sample.order.seen = game.brief(sample.pilot).unwrap().seen;
+                    assert!(game.submit(sample.pilot, sample.order));
+                }
+                game.advance();
+                emit(&game);
+            }
+            assert_eq!(game.tick(), n);
+        }
+    }
+}
+
 #[test]
 #[ignore = "release benchmark of matched control ticks"]
 fn lan_replay_matrix() {

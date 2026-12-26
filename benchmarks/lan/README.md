@@ -917,6 +917,37 @@ brake. This is a short loopback flight. Also compare the checksum column
 in the [matched replay](#matched-replay-comparison) for longer flights
 with contacts and engine restarts.
 
+### Comparing committed states between builds
+
+A combined forecast checksum can tell you that a flight differed. To
+locate the first divergent tick, run identical controls on independent
+copies of the writer without prediction or network repair. Use the same
+source, stock catalogue and compiler settings. The three craft and
+two through four pilots give nine rows per tick, including tick zero.
+Each row contains the design, pilot count, tick, host checkpoint digest
+and length in bytes.
+
+On a Mac with both Rust targets installed, run the following from the
+checkout. For separate machines, run the corresponding test on each,
+then compare the two CSVs together.
+
+```sh
+export ASTRAL_LAN_TICKS=3000
+cargo test --frozen --no-default-features --features server --lib lan_checkpoint_trace -- --ignored --nocapture --test-threads=1 > /tmp/arm.log 2>&1
+cargo test --frozen --no-default-features --features server --target x86_64-apple-darwin --lib lan_checkpoint_trace -- --ignored --nocapture --test-threads=1 > /tmp/intel.log 2>&1
+for build in arm intel; do
+    sed -n 's/^.*COMMIT,//p' /tmp/$build.log > /tmp/$build.csv
+    test "$(wc -l < /tmp/$build.csv)" -eq 27009 || exit 1
+done
+diff -u /tmp/arm.csv /tmp/intel.csv
+```
+
+The trace uses the throttle changes and stick samples from the
+[matched replay](#matched-replay-comparison). It stamps each order
+from the current authoritative state so a stale view cannot change the
+workload. Matching digests cover these flights only. The live comparison
+above also exercises the network, predicted controls and warp decisions.
+
 ## Reusing predictions
 
 [Raw blocks](reuse.csv) from an Apple M3 Max, macOS 27.2.1, arm64,
