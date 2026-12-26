@@ -40,14 +40,20 @@ LAN,players,ms,jitter,join_polls,end_crc,up,down,udp,backwards,behind,lag95,max_
 - Byte counts cover the measured interval on the first guest's two TCP
   streams and incoming UDP before impairment, excluding network headers.
 - Backwards counts guest polls where the visible prediction tick decreased.
+  A drop of five ticks counts once. Changes at the same tick do not count.
   Behind sums tick deficits against each guest's estimated present. Lag is
   the 95th percentile poll count until a guest sees its own sequence or a
   later one. A later sample may supersede an earlier input. This measure
   includes inputs that first appear during the quiet tail. The test fails
   if any sequences remain outstanding.
-- Position error compares the first displayed forecast with the eventual
-  committed ship positions at the same control tick and simulation time.
-  The comparison count reports how often such a forecast was available.
+- Position error is the largest distance in metres between a forecast
+  and a committed ship position. Each guest samples the first view at a
+  new high tick ahead of the host. A comparison counts one guest view
+  across all ships when a host poll reaches that exact tick and simulation
+  times agree within 1 ns. It omits lagging views, revisions at the same
+  tick and ticks skipped between host polls. The 120 quiet polls after
+  input stops also resolve forecasts from the measured interval. Earlier
+  runs through 7899c551 omitted those outstanding forecasts.
   Repairs count all guest checkpoint requests from connection through
   the final drain, including retries. Earlier archived runs counted
   transitions into recovery during the sample.
@@ -421,12 +427,12 @@ executables must emit exactly one `HEALTH` row per route. The collector
 checks that each guest sent one stick per poll and one throttle sample
 per started second, with a decision for every order. It appends the
 five counts and ages to the matching socket row. The summary reports
-backward ticks, rejections and repairs on standard error, including
+backward steps, rejections and repairs on standard error, including
 rare events that disappear from the medians. It also accepts the archived files
 without the extra columns.
 
 The summary includes the maximum position error per flight, the count
-of forecasts compared, backward ticks and accumulated tick deficits.
+of forecasts compared, backward steps and accumulated tick deficits.
 If a run has no matching forecasts, the script warns and omits that
 route's position result. The comparison count is descriptive and has no gain
 percentage. The summary also compares local input lag in polls, guest

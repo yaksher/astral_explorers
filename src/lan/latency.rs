@@ -11,13 +11,15 @@ mod rendezvous;
 mod replay_bench;
 use impairment::{Path, Relay};
 
+type Forecasts = VecDeque<(u64, f64, Vec<Vec3>)>;
+
 struct Client {
     guest: Guest,
     relay: Relay,
     path: Path,
     uplink: Option<Path>,
     sequence: u64,
-    views: VecDeque<(u64, f64, Vec<Vec3>)>,
+    views: Forecasts,
     sent: VecDeque<(u64, u64)>,
     last: u64,
     verified: u64,
@@ -79,11 +81,8 @@ struct Stats {
 }
 
 impl Stats {
-    fn observe(&mut self, c: &mut Client, game: &Session, wall: u64, now: Instant) {
-        let counts = std::mem::take(&mut c.guest.counts);
-        self.repairs += counts.repair_requests;
-        self.rejections += counts.rejections;
-        while let Some((tick, time, positions)) = c.views.front() {
+    fn compare(&mut self, views: &mut Forecasts, game: &Session) {
+        while let Some((tick, time, positions)) = views.front() {
             if *tick > game.tick() {
                 break;
             }
@@ -97,8 +96,15 @@ impl Stats {
                     }
                 }
             }
-            c.views.pop_front();
+            views.pop_front();
         }
+    }
+
+    fn observe(&mut self, c: &mut Client, game: &Session, wall: u64, now: Instant) {
+        let counts = std::mem::take(&mut c.guest.counts);
+        self.repairs += counts.repair_requests;
+        self.rejections += counts.rejections;
+        self.compare(&mut c.views, game);
         // A cockpit holds its previous view while recovery is in progress.
         // Compare it to the host even when the guest clock stops advancing.
         let prediction = c.guest.predicted();
@@ -246,6 +252,26 @@ impl Lab {
         }
     }
 
+    fn finish_sample(&mut self) -> Stats {
+        let mut measured = std::mem::take(&mut self.stats);
+        // Charge each forecast to the interval in which it was shown.
+        // Keep the quiet tail's own previews and timing samples separate.
+        let mut outstanding: Vec<_> = self
+            .clients
+            .iter_mut()
+            .map(|client| std::mem::take(&mut client.views))
+            .collect();
+        for _ in 0..120 {
+            self.tick(true);
+            for views in &mut outstanding {
+                measured.compare(views, self.host.session());
+            }
+        }
+        assert!(outstanding.iter().all(VecDeque::is_empty));
+        self.finish();
+        measured
+    }
+
     fn finish(&mut self) {
         let tick = self.host.session().tick();
         let end = self.wall + 240;
@@ -263,6 +289,35 @@ impl Lab {
             assert!(checkpoint::encode(c.guest.current().unwrap().0).unwrap() == expected);
         }
     }
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
+fn t10_only_measured_forecasts_contribute_to_position_error_during_the_quiet_tail() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let path = Path {
+        ms: 20,
+        jitter: false,
+    };
+    let mut lab = Lab::new(&craft, 2, path, false);
+    lab.until(Lab::ready);
+    let mut next = lab.host.session().clone();
+    next.advance();
+    let mut positions: Vec<_> = next.world().ships().map(|s| s.pos).collect();
+    positions[1].x += 3.;
+    positions[1].y += 4.;
+    let views = &mut lab.clients[0].views;
+    views.clear();
+    views.push_back((next.tick(), next.world().time, positions));
+    lab.begin_sample();
+    let measured = lab.finish_sample();
+    assert_eq!(measured.comparisons, 1);
+    assert!((measured.max_error - 5.).abs() < 1e-7);
+    assert!(
+        lab.stats.comparisons > 0,
+        "quiet polls produced no forecasts"
+    );
+    assert_eq!(lab.stats.max_error, 0.);
 }
 
 #[test]
@@ -329,13 +384,9 @@ fn lan_latency_matrix() {
                 }
                 lab.tick(true);
             }
-            let mut measured = std::mem::take(&mut lab.stats);
             let (up, down, udp) = lab.clients[0].relay.bytes();
             let (up, down, udp) = (up - start.0, down - start.1, udp - start.2);
-            for _ in 0..120 {
-                lab.tick(true)
-            }
-            lab.finish();
+            let mut measured = lab.finish_sample();
             // Include controls that did not become visible until the
             // quiet tail. Dropping them would hide a starved predictor.
             measured.input_lag.extend(&lab.stats.input_lag);
