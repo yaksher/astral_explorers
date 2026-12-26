@@ -1321,3 +1321,54 @@ The 95% interval resamples complete pairs 10,000 times with seed 733.
 It describes that median, which can differ from the ratio of pooled
 percentiles. If a baseline clock reads zero at the selected percentile
 in any process, the report leaves that change and interval blank.
+
+### Wake search in dense assemblies
+
+The live wake cuts off at the sum of the two half lengths plus 3.2
+times the sum of the radii. The [search](../../src/exposure.rs) used
+to pad this distance by 0.6 m for each part. Small thrusters could
+therefore retain most of the jet bank as possible blockers. Each end
+now contributes its own radius clamped to 0.015–0.6 m. The same limit
+guards the cached list at run time. The triangle inequality protects
+both moving ends. A receiver outside its limit searches all other
+columns, and a displaced blocker rejoins every relevant search.
+The final distance, incidence tests, force and moment use live geometry.
+
+Run `cargo test --frozen --no-default-features --lib exposure`. A
+72-thruster regression moves slot 64 just below and above its limit,
+into slot zero’s wake and back. It checks both receiver roles against
+an unrestricted search, including the covered area and centroid.
+The [work, energy and pressure sweeps](#work-damage-and-pressure)
+matched the original code byte for byte on model 321.
+
+For the [paired timings](wake.csv.gz) use the [comparison procedure](#comparing-two-fleet-builds)
+on an M3 Max with Rust 1.95.0. Both builds used `f0d50640` with
+`src/fleet.rs` and `src/fleet_fixture.rs` from `1045f417`. Apply only
+the radius change from this section’s commit to the second build.
+Use one line of diff context to exclude the separate angle-mask change.
+Both executables matched [the reference](fleet.csv.gz) for all 165,120
+frames across 86 pairs. Replay the report with
+`python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/wake.csv.gz`.
+
+Median paired changes with 95% intervals, in percent. The two columns
+for thread CPU and the wall p95 cover the same set of warm frames.
+
+| Scene | Distant | CPU p95 | CPU p99 | Wall p95 |
+|---|---:|---:|---:|---:|
+| Transfer | 0 | +0.56 [−0.64, +2.38] | +0.01 [−3.31, +3.13] | +0.53 [−0.65, +2.08] |
+| Launch | 0 | −42.87 [−43.22, −42.15] | −38.46 [−38.92, −37.94] | −42.93 [−43.25, −42.19] |
+| Low | 0 | −44.27 [−44.60, −43.83] | −43.02 [−43.66, −42.41] | −44.36 [−44.58, −43.90] |
+| Approach | 0 | −0.38 [−1.04, +0.03] | −0.48 [−1.03, −0.29] | −0.36 [−1.03, +0.04] |
+| Transfer | 1,000 | +1.40 [+0.08, +2.94] | +2.79 [−1.04, +6.54] | +0.88 [−0.15, +2.97] |
+| Launch | 1,000 | −31.53 [−32.22, −30.45] | −28.50 [−30.31, −27.79] | −31.49 [−32.39, −29.86] |
+| Low | 1,000 | −31.78 [−32.44, −31.56] | −31.29 [−31.99, −30.74] | −31.91 [−32.50, −31.50] |
+| Approach | 1,000 | −0.63 [−1.18, +0.34] | −0.29 [−1.04, +0.37] | −0.39 [−1.09, +0.44] |
+
+Both atmospheric scenes improved with either population. Other builds
+and tests ran on the host during part of the series. With all ships,
+pooled CPU p95 fell from 10.36 to 7.50 ms at launch and 9.58 to 6.89 ms
+in low flight. The warm approach p95 includes contact because seven
+of its 119 frames include touch or rebound. Approach p99 still exceeded
+180 ms. Quiet transfer has no aerodynamic work. Its pooled CPU p99 rose
+from 5.82 to 7.46 ms and the paired upper bound exceeds +5%. Transfer
+tails and full-frame qualification remain open.

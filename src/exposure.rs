@@ -192,6 +192,13 @@ impl Side {
     const SHIFT: f64 = 0.015;
     const TURN: f64 = 0.002;
 
+    // A tank can shift a long way before a fresh search pays off. For a
+    // close bank of small fittings that distance can span the whole bank.
+    // Retain the full incidence allowance even on the narrowest parts.
+    fn reach_margin(&self) -> f64 {
+        self.radius.clamp(Self::SHIFT, Self::REACH_MARGIN)
+    }
+
     // Distance depends only on center motion. The tighter incidence
     // test also requires an accurate receiving axis.
     pub fn bounds(&self, site: &Site) -> (bool, bool) {
@@ -199,7 +206,7 @@ impl Side {
         let shift = delta.dot(delta);
         let turn = self.axis - site.axis;
         (
-            shift <= Self::REACH_MARGIN.powi(2),
+            shift <= self.reach_margin().powi(2),
             shift <= Self::SHIFT.powi(2) && turn.dot(turn) <= Self::TURN.powi(2),
         )
     }
@@ -253,7 +260,8 @@ impl Side {
                 sides[i].other_columns.insert(j);
                 sides[j].other_columns.insert(i);
                 // Either center may move inside the cached bounds.
-                let reach = half + 3.2 * width + 2. * Self::REACH_MARGIN;
+                let reach =
+                    half + 3.2 * width + sides[i].reach_margin() + sides[j].reach_margin() + 1e-9;
                 let d = a.center - b.center;
                 if d.dot(d) < reach * reach {
                     sides[i].include(j, d, half, width);
@@ -502,6 +510,60 @@ mod tests {
             let a = fast.loads(p, Gear::Stowed, flow, None);
             let b = direct.loads(p, Gear::Stowed, flow, None);
             assert_eq!((a.force, a.torque), (b.force, b.torque));
+        }
+    }
+
+    #[test]
+    fn t07_small_wake_blockers_can_leave_and_reenter_the_baked_range() {
+        let mut craft = Craft::decode("KSP7 0 Ba").unwrap();
+        for row in -4..=4 {
+            craft.attach(Part::GR1, 0, 0, row * 17, 8).unwrap();
+        }
+        let report = craft.check();
+        let jets: Vec<_> = report
+            .instances()
+            .iter()
+            .copied()
+            .filter(|v| v.part == Part::GR1)
+            .collect();
+        let mut frame = Airframe::fragment(&jets);
+        let stack = &frame.stacks[0];
+        let [a, b] = [stack.sites[0], stack.sites[64]];
+        assert!(stack.sides[0].other_columns.contains(64));
+        assert!(!stack.sides[0].nearby.contains(64));
+        assert!(stack.sides[0].nearby.len() < jets.len() / 2);
+        let cross = a
+            .axis
+            .cross(if a.axis.x.abs() < 0.7 {
+                Vec3::X
+            } else {
+                Vec3::Y
+            })
+            .normalized();
+        let margin = stack.sides[64].reach_margin();
+        for (center, outside) in [
+            (b.center + cross * (0.99 * margin), false),
+            (b.center + cross * (1.01 * margin), true),
+            (a.center + cross * 0.08, true),
+            (b.center, false),
+        ] {
+            frame.reposition(0, 64, center, b.axis, cross);
+            let stack = &frame.stacks[0];
+            assert_eq!(stack.unbounded.contains(64), outside);
+            let mut full = stack.clone();
+            full.unbounded = Slots::all(jets.len());
+            // Exercise the moved site as both a blocker and a receiver.
+            for (i, wind) in [(0, cross), (64, cross * -1.)] {
+                for along in [-5., 0., 0.4] {
+                    let measure = |s| {
+                        shadow(s, i, wind, 1., along).map(|shade| (shade.fraction, shade.centroid))
+                    };
+                    assert_eq!(measure(stack), measure(&full));
+                }
+            }
+            if (center - a.center).len() < 0.1 {
+                assert!(shadow(stack, 0, cross, 1., 0.).is_some());
+            }
         }
     }
 
