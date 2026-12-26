@@ -599,12 +599,28 @@ impl Prediction {
     }
 
     pub fn advance(&mut self, base: &Session, target: u64, started: Instant) {
-        self.advance_while(base, target, |step| {
-            step == 0 || started.elapsed() < step_budget(step as usize)
-        });
+        self.advance_with(
+            base,
+            target,
+            |step| step == 0 || started.elapsed() < step_budget(step as usize),
+            // Estimate only the next two steps. A single expensive
+            // contact needn't make the rest of a long rewind expensive.
+            |done| started.elapsed() * (done as u32 + 2) >= step_budget(2) * done as u32,
+        );
     }
 
+    #[cfg(test)]
     fn advance_while(&mut self, base: &Session, target: u64, budget: impl Fn(u64) -> bool) {
+        self.advance_with(base, target, &budget, |done| !budget(done + 2));
+    }
+
+    fn advance_with(
+        &mut self,
+        base: &Session,
+        target: u64,
+        budget: impl Fn(u64) -> bool,
+        nearly_spent: impl Fn(u64) -> bool,
+    ) {
         if let Some(p) = &self.finishing
             && (p.frame.active != base.active
                 || base.run.warp() != Warp::REALTIME
@@ -622,6 +638,7 @@ impl Prediction {
             self.size_history(checkpoint::fingerprint(base).1);
         }
         let target = target.min(base.tick().saturating_add(MAX_LEAD));
+        let mut display = base.tick() < self.extra_until && self.held.is_some();
         // One relayed input can invalidate two full legs of the trip.
         // Allow that correction to finish if it fits the time budget.
         for step in 0..MAX_LEAD {
@@ -679,10 +696,13 @@ impl Prediction {
                 self.interrupted = true;
                 break;
             }
-            // First pay for two correction steps. Short rewinds usually
-            // fit in one poll and need no separate display work.
-            if step == 2 && target - tick > 2 && self.step_display(base, target) {
-                continue;
+            // Give correction priority until at most two more advances
+            // look affordable. Leave the last short stretch to finish.
+            if display && step >= 2 && target - tick > 2 && nearly_spent(step) {
+                display = false;
+                if self.step_display(base, target) {
+                    continue;
+                }
             }
             if let Some(p) = &mut self.finishing {
                 if step == 0 {
@@ -729,7 +749,7 @@ impl Prediction {
     // Spend at most one step of a long correction on visible controls.
     // This picture cannot seed replay or confirm a host clock.
     fn step_display(&mut self, base: &Session, target: u64) -> bool {
-        if base.tick() >= self.extra_until || base.run.warp() != Warp::REALTIME {
+        if base.run.warp() != Warp::REALTIME {
             return false;
         }
         let Some(held) = &mut self.held else {
@@ -848,6 +868,41 @@ mod tests {
         }
         branch.hint(burn);
         assert!(branch.inputs.is_empty());
+    }
+
+    #[test]
+    fn t10_a_correction_that_fits_needs_no_extra_display_step() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut game = Session::new(&craft, Site::Orbit).unwrap();
+        game.join(&craft, Site::Orbit).unwrap();
+        let turn = hint(
+            &game,
+            2,
+            1,
+            Command::Sticks(Sticks {
+                yaw: 1,
+                ..Sticks::default()
+            }),
+        );
+        for budget in [22, 23, 64] {
+            let mut branch = Prediction::default();
+            branch.confirm(0, checkpoint::digest(&game));
+            reach(&mut branch, &game, 24);
+            branch.hint(turn.clone());
+            let before = STEPS.get();
+            // Replaying ticks 2 through 24 costs exactly 23 advances.
+            branch.advance_while(&game, 25, |step| step < budget);
+            assert_eq!(STEPS.get() - before, budget.min(23));
+            assert_eq!(branch.displayed(&game).tick(), 25);
+            assert_eq!(branch.displayed(&game).seats[1].sticks.yaw, 1);
+            if budget >= 23 {
+                assert_eq!(branch.view(&game).tick(), 25);
+                assert!(branch.held.is_none());
+            } else {
+                assert_eq!(branch.view(&game).tick(), 23);
+                assert!(branch.held.is_some());
+            }
+        }
     }
 
     #[test]
