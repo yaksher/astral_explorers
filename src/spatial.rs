@@ -29,6 +29,9 @@ pub(crate) use flight_camera::{FlightCamera, Follow, SuitAxes};
 #[path = "spaceport.rs"]
 mod spaceport;
 pub(crate) use spaceport::SpaceportCamera;
+#[path = "strut_clearance.rs"]
+mod strut_clearance;
+pub(crate) use strut_clearance::StrutHit;
 #[path = "track_view.rs"]
 mod track_view;
 pub(crate) use track_view::TrackCamera;
@@ -116,7 +119,8 @@ pub struct Model {
     pub revision: u64,
     instances: Vec<Instance>,
     struts: Vec<Brace>,
-    pub strut_shafts: Vec<[Vec3; 2]>,
+    pub strut_shafts: Vec<vehicle::Shaft>,
+    strut_hits: std::cell::OnceCell<Vec<Option<StrutHit>>>,
     damage: Vec<u8>,
     folds: Vec<PartCrush>,
     pick_count: usize,
@@ -551,6 +555,7 @@ impl Model {
         // Pick only the hardware underneath links and the deck.
         self.pick_count = self.mesh.indices.len();
         self.strut_shafts.clear();
+        self.strut_hits.take();
         for &brace in &self.struts {
             self.strut_shafts.push(vehicle::append_strut(
                 &mut self.mesh,

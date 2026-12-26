@@ -571,10 +571,12 @@ fn main() -> Result<(), &'static str> {
                         .capture_optimization(flag == "--optimize-aircraft")?;
                 } else if flag == "--legs" && assembly_craft_loaded {
                     game.editor.capture_legs(seconds(args.next(), 2.4)?)?;
+                } else if flag == "--struts" && assembly_craft_loaded {
+                    game.editor.open_struts();
                 } else {
                     if flag != "--hover-preview" || preview_hover.is_some() {
                         return Err(
-                            "Expected --hover-preview X Y SECONDS, --configure INDEX, --wind, --wind-frame, --wind-mach, --wind-roll, --airfoil, --optimize, --optimize-aircraft, --wind-compare or --legs SECONDS after --craft",
+                            "Expected --hover-preview X Y SECONDS, --configure INDEX, --wind, --wind-frame, --wind-mach, --wind-roll, --airfoil, --optimize, --optimize-aircraft, --wind-compare, --struts or --legs SECONDS after --craft",
                         );
                     }
                     preview_hover = Some(hover_args(&mut args)?);

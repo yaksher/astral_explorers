@@ -70,9 +70,71 @@ fn surface(vertices: &[Vertex], hull: &[[u32; 3]], slot: u32, point: Vec3) -> Op
 }
 
 const SOCKET_HEIGHT: f32 = 0.125;
+const SOCKET_RADIUS: f32 = 0.085;
+const SHAFT_RADIUS: f32 = 0.046;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shaft {
+    pub ends: [Vec3; 2],
+    pub radius: f64,
+}
+
+impl Shaft {
+    /// The first cross-section clear of the shared socket, including
+    /// the round end of the clearance capsule.
+    pub(crate) fn beyond_socket(self, joint: Vec3) -> Option<[Vec3; 2]> {
+        let end = self.ends[usize::from(self.ends[0] == joint)];
+        let offset = end - joint;
+        let length = offset.len();
+        let trim = self.radius * (1. + f64::from(SOCKET_RADIUS / SHAFT_RADIUS));
+        (length > trim).then(|| [joint + offset * (trim / length), end])
+    }
+}
+
+// The placement preview, installed warning and visible tube must agree
+// on the raised sockets, including the reduced fittings on short braces.
+struct Fittings {
+    axes: [V; 2],
+    sockets: [V; 2],
+    size: f32,
+}
+
+fn xyz(p: Vec3) -> V {
+    [p.x as f32, p.y as f32, p.z as f32]
+}
+
+impl Fittings {
+    fn new(vertices: &[Vertex], indices: &[u32], (slots, points): Brace) -> Self {
+        let faces = indices.as_chunks::<3>().0;
+        let size = ((points[1] - points[0]).len() as f32 / 0.6).min(1.);
+        let axes = [0, 1].map(|i| {
+            let axis = surface(vertices, faces, slots[i] as u32, points[i])
+                .map(|(_, n)| n)
+                .unwrap_or_else(|| (points[1 - i] - points[i]).normalized());
+            xyz(axis)
+        });
+        let sockets = [0, 1].map(|i| add(xyz(points[i]), scale(axes[i], SOCKET_HEIGHT * size)));
+        Self {
+            axes,
+            sockets,
+            size,
+        }
+    }
+
+    fn shaft(&self) -> Shaft {
+        Shaft {
+            ends: self.sockets.map(vector),
+            radius: f64::from(SHAFT_RADIUS * self.size),
+        }
+    }
+}
+
+pub(crate) fn preview_shaft(vertices: &[Vertex], indices: &[u32], brace: Brace) -> Shaft {
+    Fittings::new(vertices, indices, brace).shaft()
+}
 
 impl Builder<'_> {
-    fn strut_foot(&mut self, point: V, axis: V, size: f32, slot: u32) -> V {
+    fn strut_foot(&mut self, point: V, axis: V, size: f32, slot: u32) {
         let first = self.out.vertices.len();
         self.lathe(&[
             (-0.025, 0., INK),
@@ -82,7 +144,7 @@ impl Builder<'_> {
             (0.048, 0.081, GOLD),
             (0.085, 0.081, INK),
             (0.085, 0.072, PANEL),
-            (SOCKET_HEIGHT, 0.085, PANEL),
+            (SOCKET_HEIGHT, SOCKET_RADIUS, PANEL),
             (0.167, 0.073, STEEL),
             (0.197, 0.042, STEEL),
             (0.209, 0., 0),
@@ -100,36 +162,28 @@ impl Builder<'_> {
             vertex.pos = add(point, scale(orient(vertex.pos), size));
             vertex.normal = orient(vertex.normal);
         }
-        add(point, scale(axis, SOCKET_HEIGHT * size))
     }
 }
 
 /// Only search the current hull, before links or scenery are added.
 /// Each end ring follows its own host under flex, including after staging.
-pub fn append_strut(
-    out: &mut Mesh,
-    hull: std::ops::Range<usize>,
-    (slots, points): Brace,
-) -> [Vec3; 2] {
+pub fn append_strut(out: &mut Mesh, hull: std::ops::Range<usize>, (slots, points): Brace) -> Shaft {
     let start = out.vertices.len();
+    let fit = Fittings::new(&out.vertices, &out.indices[hull], (slots, points));
+    let tube = fit.shaft();
     let mut b = Builder {
         out,
         origin: [0.; 3],
         part: 0,
         sides: 10,
     };
-    let size = ((points[1] - points[0]).len() as f32 / 0.6).min(1.);
     let tags = slots.map(|slot| slot as u32);
-    let [a, z] = [0, 1].map(|i| {
-        let faces = b.out.indices[hull.clone()].as_chunks::<3>().0;
-        let axis = surface(&b.out.vertices, faces, tags[i], points[i])
-            .map(|(_, n)| n)
-            .unwrap_or_else(|| (points[1 - i] - points[i]).normalized());
-        let xyz = |p: Vec3| [p.x as f32, p.y as f32, p.z as f32];
-        b.strut_foot(xyz(points[i]), xyz(axis), size, tags[i])
-    });
+    for i in [0, 1] {
+        b.strut_foot(xyz(points[i]), fit.axes[i], fit.size, tags[i]);
+    }
     let shaft = b.out.vertices.len();
-    b.tube(a, z, 0.046 * size, PANEL);
+    let [a, z] = fit.sockets;
+    b.tube(a, z, tube.radius as f32, PANEL);
     for pair in b.out.vertices[shaft..].chunks_exact_mut(2) {
         pair[0].slot = tags[0];
         pair[1].slot = tags[1];
@@ -137,7 +191,7 @@ pub fn append_strut(
     for vertex in &mut b.out.vertices[start..] {
         vertex.logical = 1 << 30;
     }
-    [vector(a), vector(z)]
+    tube
 }
 
 /// Add a short structural stand-off to the visible skin. The jet's
@@ -229,7 +283,10 @@ mod tests {
         build(&mut mesh, parts, false, &[], &[], None);
         let first = mesh.vertices.len();
         let hull = 0..mesh.indices.len();
-        let sockets = append_strut(&mut mesh, hull, ([0, 1], points));
+        let preview = preview_shaft(&mesh.vertices, &mesh.indices, ([0, 1], points));
+        let shaft = append_strut(&mut mesh, hull, ([0, 1], points));
+        assert_eq!(preview, shaft);
+        let sockets = shaft.ends;
         for i in [0, 1] {
             let offset = sockets[i] - points[i];
             // The tessellated taper interpolates normals across 7.5° sectors.
@@ -255,7 +312,7 @@ mod tests {
         let mut mesh = Mesh::default();
         build(&mut mesh, parts, false, &[], &[], None);
         let hull = 0..mesh.indices.len();
-        let sockets = append_strut(&mut mesh, hull, ([0, 1], points));
+        let sockets = append_strut(&mut mesh, hull, ([0, 1], points)).ends;
         let radial = vector(at(angle, 0., 1.));
         for i in [0, 1] {
             let raised = sockets[i] - points[i];
