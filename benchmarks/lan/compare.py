@@ -7,11 +7,14 @@ from pathlib import Path
 import random
 from statistics import median
 import subprocess
+import sys
 
 HEADER = "pair,first,build,players,ms,direct,forecast_crc,n,steps,cpu_ns,p50_ns,p95_ns,p99_ns,cpu95_ns,cpu99_ns"
+HEALTH_FIELDS = ("sent", "accepted", "rejected", "max_view_age", "max_verified_age")
 STRESS = ("pair,first,build,players,ms,jitter,join_polls,end_crc,up,down,udp,backwards,behind,"
           "lag95,max_m,comparisons,repairs,host_n,host_steps,host_cpu,host_p50,host_p95,host_p99,"
-          "guest_n,guest_steps,guest_cpu,guest_p50,guest_p95,guest_p99")
+          "guest_n,guest_steps,guest_cpu,guest_p50,guest_p95,guest_p99,"
+          + ",".join(HEALTH_FIELDS))
 CAPACITY = ("pair,first,build,players,ms,limit,up,down,age95,other_age95,recovery,accepted,repairs,"
             "host_n,host_steps,host_cpu,host_p50,host_p95,host_p99,"
             "guest_n,guest_steps,guest_cpu,guest_p50,guest_p95,guest_p99")
@@ -21,6 +24,16 @@ CASES = {(str(p), str(t), d) for p, d in [(2, "false"), (4, "false"), (4, "true"
 LIMITS = {("4", "80", limit) for limit in ("0", "256")}
 PATHS = {("2", str(ms), jitter) for ms in (20, 80, 180, 500) for jitter in ("false", "true")}
 SEED = 5073
+
+
+def check_health(key, ticks, counts):
+    if key not in CASES or len(counts) != len(HEALTH_FIELDS) or None in counts:
+        raise ValueError(f"Malformed HEALTH row for {key}: {counts}")
+    values = [int(value) for value in counts]
+    sent, accepted, rejected, _, _ = values
+    expected = (int(key[0]) - 1) * (ticks + (ticks + 59) // 60)
+    if min(values) < 0 or sent != expected or accepted + rejected != sent:
+        raise ValueError(f"Invalid HEALTH counts for {key}: {counts}")
 
 
 def run(binary, ticks, header):
@@ -42,6 +55,18 @@ def run(binary, ticks, header):
     rows = [line.split(",")[1:] for line in result.stderr.splitlines() if line.startswith(tag)]
     if header == STRESS and "21 parts per craft, one stick sample every 1 poll" not in result.stderr:
         raise ValueError("Both executables must include the trainer stress workload")
+    if header == STRESS:
+        health_rows = [line.split(",")[1:] for line in result.stderr.splitlines()
+                       if line.startswith("HEALTH,")]
+        health = {}
+        for row in health_rows:
+            key = tuple(row[:3])
+            if key in health:
+                raise ValueError(f"Duplicate HEALTH row in {binary}: {key}")
+            check_health(key, ticks, row[3:])
+            health[key] = row[3:]
+        if set(health) != CASES:
+            raise ValueError(f"Missing or unexpected HEALTH routes in {binary}")
     cases, size = CASES, "n" if header == HEADER else "host_n"
     if header == CAPACITY:
         cases = LIMITS
@@ -50,10 +75,14 @@ def run(binary, ticks, header):
         cases, size = PATHS, "sent"
         rows = [["2", *row] for row in rows]
     fields = header.split(",")[3:]
+    if header == STRESS:
+        fields = fields[:-len(HEALTH_FIELDS)]
     count = fields.index(size)
     if (len(rows) != len(cases) or {tuple(row[:3]) for row in rows} != cases
             or any(len(row) != len(fields) or int(row[count]) != ticks for row in rows)):
         raise ValueError(f"Incomplete benchmark in {binary}: {result.stderr}")
+    if header == STRESS:
+        rows = [[*row, *health[tuple(row[:3])]] for row in rows]
     return rows
 
 
@@ -104,6 +133,21 @@ def summarize(path):
     elif "jitter" in fields:
         mode, identity = "jitter", ("host_n", "guest_n")
         metrics = ("lag95", "guest_steps", "guest_cpu", "guest_p95", "guest_p99")
+        if any(field in fields for field in HEALTH_FIELDS):
+            if not all(field in fields for field in HEALTH_FIELDS):
+                raise ValueError("Incomplete HEALTH columns")
+            for r in rows:
+                check_health((r["players"], r["ms"], r[mode]), int(r["host_n"]),
+                             [r[field] for field in HEALTH_FIELDS])
+            metrics += HEALTH_FIELDS + ("repairs",)
+            # Medians alone can hide a rare rejection or repair.
+            for build in ("before", "after"):
+                selected = [r for r in rows if r["build"] == build]
+                rejected = sum(int(r["rejected"]) for r in selected)
+                repairs = sum(int(r["repairs"]) for r in selected)
+                if rejected or repairs:
+                    print(f"{build} ({len(selected)} runs) rejected_inputs={rejected} "
+                          f"repairs={repairs}", file=sys.stderr)
     else:
         mode, identity = "direct", ("forecast_crc", "n")
         metrics = ("cpu_ns", "cpu95_ns", "cpu99_ns", "p50_ns", "p95_ns", "p99_ns")
@@ -116,7 +160,7 @@ def summarize(path):
         for metric in metrics:
             old, new = [[int(index[i, b][metric]) for i in range(1, n + 1)]
                         for b in ("before", "after")]
-            if 0 in old:
+            if 0 in old or metric in ("sent", "accepted"):
                 print(*key, metric, median(old), median(new), "", "", "", sep=",")
                 continue
             gains = [100 * (1 - b / a) for a, b in zip(old, new)]
