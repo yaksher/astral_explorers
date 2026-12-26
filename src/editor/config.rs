@@ -1,7 +1,7 @@
 //! The part window edits one logical part, including its symmetry copies.
 //! A slider previews the live report, but records only one undo on release.
-mod hinge;
 mod snap;
+mod travel;
 use super::*;
 use astral_explorers::craft::{
     Config, Contents, EngineDesign, EngineRole, TankShape, Wing, WingControl,
@@ -246,7 +246,7 @@ pub(super) struct Window {
     drag: Option<Drag>,
     // Full rating at the two pressure settings offered in the bay.
     thrust: [f64; 2],
-    hinge: Option<hinge::Preview>,
+    travel: Option<travel::Preview>,
 }
 
 impl Window {
@@ -255,7 +255,7 @@ impl Window {
         (left, (width - RIGHT - WIDTH - 8.).max(left))
     }
 
-    fn open(g: &Canvas, index: usize, thrust: [f64; 2], hinge: Option<hinge::Preview>) -> Self {
+    fn open(g: &Canvas, index: usize, thrust: [f64; 2], travel: Option<travel::Preview>) -> Self {
         let (left, right) = Self::x_limits(g.w);
         // Choose the outside of the stack once. Dragging across the
         // centre of the bay must not flip the window to the other side.
@@ -274,7 +274,7 @@ impl Window {
             at: (x, g.my - 45.),
             drag: None,
             thrust,
-            hinge,
+            travel,
         }
     }
 
@@ -305,8 +305,10 @@ impl Window {
                 ROLE_ROW
             } else if solid_motor(part, config) {
                 BURN_ROW
+            } else if travel::axial(part) {
+                travel::DRIVE_HEIGHT
             } else if config.wing.is_some_and(Wing::movable) {
-                hinge::HEIGHT
+                travel::PANEL_HEIGHT
             } else {
                 0.
             };
@@ -321,7 +323,7 @@ impl Window {
             2. * row_height(part) + ROLE_ROW - BURN_ROW
         } else if config.wing.is_some_and(|w| !w.movable()) {
             // Toggling a hinge should leave the sliders under the pointer.
-            hinge::HEIGHT
+            travel::PANEL_HEIGHT
         } else {
             0.
         };
@@ -516,12 +518,7 @@ impl Editor {
             },
             drag: None,
             thrust: [0., 1.].map(|atm| spec.thrust_at_pressure(atm)),
-            hinge: hinge::Preview::new(
-                &self.report,
-                index,
-                self.craft.config(index).unwrap().wing,
-                None,
-            ),
+            travel: travel::Preview::new(self, index, None),
         });
         Ok(())
     }
@@ -537,8 +534,8 @@ impl Editor {
                 |curve| curve.at_pressure(atm).thrust,
             )
         });
-        let hinge = hinge::Preview::new(&self.report, index, config.wing, None);
-        self.part_window = Some(Window::open(g, index, thrust, hinge));
+        let travel = travel::Preview::new(self, index, None);
+        self.part_window = Some(Window::open(g, index, thrust, travel));
     }
 
     pub(super) fn part_click(&mut self, g: &mut Canvas, camera: &spatial::Camera, inside: bool) {
@@ -607,8 +604,8 @@ impl Editor {
         };
         let mut next = current;
         if g.i.pressed && !window.dragging() {
-            if let Some(hinge) = &mut window.hinge {
-                hinge.select(g, r, &self.report, i);
+            if let Some(travel) = &mut window.travel {
+                travel.select(g, r, self, i);
             }
             if let Some(wing) = current.wing
                 && g.clicked(airfoil_key(r))
@@ -728,8 +725,8 @@ impl Editor {
                 self.invalidate_preview();
                 self.report = self.craft.check();
                 if next.wing != current.wing {
-                    let row = window.hinge.map(hinge::Preview::row);
-                    window.hinge = hinge::Preview::new(&self.report, i, next.wing, row);
+                    let row = window.travel.map(travel::Preview::row);
+                    window.travel = travel::Preview::new(self, i, row);
                 }
                 if next.engine != current.engine {
                     window.thrust = [0., 1.].map(|atm| part.spec().thrust_at_pressure(atm));
@@ -814,6 +811,9 @@ impl Editor {
             MONO,
             format_args!("{kg:.1} {unit}"),
         );
+        if let Some(travel) = window.travel {
+            travel.draw(g, r, self, self.craft.is_floating(i));
+        }
         if !editable(part) {
             fitted_label(
                 g,
@@ -943,9 +943,6 @@ impl Editor {
             return;
         }
         if let Some(wing) = config.wing {
-            if let Some(hinge) = window.hinge {
-                hinge.draw(g, r, self, self.craft.is_floating(i));
-            }
             let unit = if copies > 1 { "m^2 each" } else { "m^2" };
             if g.over(contents_key(r, 2)) {
                 g.txt(
@@ -1292,7 +1289,7 @@ mod tests {
                 at: (300., 100.),
                 drag: None,
                 thrust: [0.; 2],
-                hinge: None,
+                travel: None,
             };
             editor.part_window = Some(window);
             let right = (window
@@ -1961,7 +1958,7 @@ mod tests {
                 at: (318., 176.),
                 drag: None,
                 thrust: [0.; 2],
-                hinge: None,
+                travel: None,
             };
             for scale in [UiScale::MIN, UiScale::MAX] {
                 let mut frame = Frame::default();
@@ -2119,6 +2116,67 @@ mod tests {
         assert_eq!(e.craft.config(other.index).unwrap(), liquid);
     }
 
+    #[test]
+    fn motor_travel_marks_the_obstruction_and_fits_both_rooms() {
+        use crate::{platform::measure, ui_scale::UiScale};
+        let c = Craft::decode(include_str!("../../examples/elbow-fit.craft")).unwrap();
+        let input = test_input();
+        for hangar in [false, true] {
+            let mut e = Editor::with_design(c.clone(), "Elbow fit", hangar);
+            e.capture_config(1).unwrap();
+            for scale in [UiScale::MIN, UiScale::MAX] {
+                let mut f = Frame::default();
+                let mut g = Canvas::scaled(&mut f, &input, scale);
+                let r = e
+                    .part_window
+                    .unwrap()
+                    .bounds(&g, Part::Elbow, c.config(1).unwrap());
+                e.draw_part_window(&mut g);
+                let labels = &g.f.texts[..g.text_count];
+                let get = |text: &str| labels.iter().find(|t| t.text == text).unwrap();
+                let end = |t: &crate::platform::Text| t.x + measure(&t.text, t.size, t.font);
+                assert!(end(get("Motor travel")) < travel::button(r, false).x * g.scale);
+                assert!(get("23.5% limit").x > (r.right() - 123.) * g.scale);
+                let hit = labels.iter().find(|t| t.text.contains(" hits ")).unwrap();
+                assert!(end(hit) < (r.right() - 8.) * g.scale);
+                assert!(
+                    get("From zero with the gear stowed").y + 14. * g.scale < r.bottom() * g.scale
+                );
+            }
+            if !hangar {
+                let f = draw(&mut e, test_input());
+                assert!(f.texts.iter().any(|t| t.text == "First contact"));
+            }
+            assert_eq!(e.craft, c);
+            assert!(e.undo.is_empty());
+        }
+    }
+
+    #[test]
+    fn motor_travel_steps_across_a_discarded_ram_without_editing() {
+        let mut c = Craft::empty();
+        for p in [
+            Part::Capsule,
+            Part::Split,
+            Part::Ballast,
+            Part::Ram,
+            Part::Tank,
+        ] {
+            c.insert(p, c.stack_len()).unwrap();
+        }
+        let mut e = Editor::with_design(c.clone(), "Drop ram", false);
+        let panel = open(&mut e, 3);
+        let has = |f: &Frame, label: &str| f.texts.iter().any(|t| t.text == label);
+        assert!(has(&draw(&mut e, test_input()), "Full stroke available"));
+        let staged = click(&mut e, travel::button(panel, false));
+        assert!(has(&staged, "Joint absent in this stage"));
+        assert!(!has(&staged, "100.0% clear"));
+        let initial = click(&mut e, travel::button(panel, true));
+        assert!(has(&initial, "100.0% clear"));
+        assert_eq!(e.craft, c);
+        assert!(e.undo.is_empty());
+    }
+
     fn hinge_example() -> (Editor, Rect) {
         let c = Craft::decode(include_str!("../../examples/hinge-fit.craft")).unwrap();
         let mut e = Editor::with_design(c, "Hinge fit", false);
@@ -2146,16 +2204,16 @@ mod tests {
             &mut e,
             Input {
                 mx: panel.cx(),
-                my: hinge::button(panel, false).y + 55.,
+                my: travel::button(panel, false).y + 55.,
                 ..test_input()
             },
         );
         assert!(!has(&positive, "First contact"));
-        let released = click(&mut e, hinge::button(panel, false));
+        let released = click(&mut e, travel::button(panel, false));
         assert!(!blocked(&released) && has(&released, "-15.00 deg"));
         assert!(!has(&released, "First contact"));
         assert!(has(&released, "STAGE 00"));
-        let pad = click(&mut e, hinge::button(panel, true));
+        let pad = click(&mut e, travel::button(panel, true));
         assert!(has(&pad, "PAD") && blocked(&pad));
         assert_eq!(e.craft, initial);
         assert!(e.undo.is_empty());
@@ -2182,7 +2240,7 @@ mod tests {
                 .part_window
                 .unwrap()
                 .bounds(&g, Part::Wing, e.craft.config(3).unwrap());
-            let stage = hinge::button(r, false);
+            let stage = travel::button(r, false);
             assert!(r.bottom() <= g.h - FOOT);
             assert!(track(r, Part::Wing, 3).bottom() < stage.y);
             e.draw_part_window(&mut g);

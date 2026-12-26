@@ -58,6 +58,21 @@ pub struct Piece {
     form: Form,
 }
 
+/// The collision envelope across the piece at a particular axial station.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CrossSection {
+    Disk {
+        center: Vec3,
+        axis: Vec3,
+        radius: f64,
+    },
+    Rectangle {
+        center: Vec3,
+        u: Vec3,
+        v: Vec3,
+    },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 enum Form {
     Sphere(f64),
@@ -87,6 +102,41 @@ fn same_vector(a: Vec3, b: Vec3) -> bool {
 }
 
 impl Piece {
+    pub(crate) fn cross_section(self, point: Vec3) -> CrossSection {
+        let d = point - self.offset;
+        match self.form {
+            Form::Box {
+                axes: [x, y, z],
+                half,
+            } => CrossSection::Rectangle {
+                center: self.offset + y * d.dot(y).clamp(-half.y, half.y),
+                u: x * half.x,
+                v: z * half.z,
+            },
+            Form::Taper {
+                axis,
+                half,
+                base,
+                top,
+            } => {
+                let h = d.dot(axis).clamp(-half, half);
+                CrossSection::Disk {
+                    center: self.offset + axis * h,
+                    axis,
+                    radius: base + (top - base) * (0.5 + 0.5 * h / half),
+                }
+            }
+            Form::Sphere(r) => {
+                let y = d.y.clamp(-r, r);
+                CrossSection::Disk {
+                    center: self.offset + Vec3::Y * y,
+                    axis: Vec3::Y,
+                    radius: (r * r - y * y).sqrt(),
+                }
+            }
+        }
+    }
+
     fn same_pose(self, other: Self) -> bool {
         same_vector(self.offset, other.offset)
             && match (self.form, other.form) {
@@ -2652,6 +2702,38 @@ fn advance_convex(
 mod tests {
     use super::*;
     use std::f64::consts::{PI, TAU};
+
+    #[test]
+    fn cross_sections_follow_the_local_axis_and_stop_at_the_caps() {
+        let c = Vec3::new(1.5, -3., 2.);
+        let panel = Piece::cuboid(c, Vec3::Y, Vec3::Z, Vec3::new(3., 1., 2.));
+        assert_eq!(
+            panel.cross_section(c + Vec3::Z * 1.1),
+            CrossSection::Rectangle {
+                center: c + Vec3::Z,
+                u: Vec3::Y * 3.,
+                v: Vec3::X * 2.,
+            }
+        );
+        let cone = Piece::tapered(c, Vec3::X, 4., 3., 1.);
+        assert_eq!(
+            cone.cross_section(c + Vec3::X + Vec3::Z * 1.5),
+            CrossSection::Disk {
+                center: c + Vec3::X,
+                axis: Vec3::X,
+                radius: 1.5,
+            }
+        );
+        let ball = Piece::sphere(c, 5.);
+        assert_eq!(
+            ball.cross_section(c + Vec3::Y * 3. + Vec3::X * 4.),
+            CrossSection::Disk {
+                center: c + Vec3::Y * 3.,
+                axis: Vec3::Y,
+                radius: 4.,
+            }
+        );
+    }
 
     fn path(x: f64, v: f64, r: f64) -> Path {
         Path {

@@ -4,6 +4,12 @@
 use super::*;
 use crate::encounter::{self, Path};
 
+#[path = "drive_sweep.rs"]
+mod clearance;
+pub use clearance::JointTravel;
+
+const BEARING_SLOP: f64 = 2e-5;
+
 // Joint commands carry a u32. The low bits are the permanent physical
 // member ordinal. Reserve the high bit for the second axis on that member.
 const PITCH: usize = 1 << 31;
@@ -95,6 +101,96 @@ struct Step {
     pivot: Vec3,
     change: Deflection,
     pose: PartPose,
+}
+
+#[derive(Debug)]
+enum DriveLock {
+    NoOutput,
+    Braced,
+}
+
+impl Step {
+    // The same output branch and pin geometry drive the flight motor
+    // and the static inspection of a particular staging row.
+    fn axial(
+        group: &Group,
+        structure: &Structure,
+        row: usize,
+        base: usize,
+        member: usize,
+        amount: f64,
+    ) -> Result<Self, DriveLock> {
+        let head = base.checked_sub(1).ok_or(DriveLock::NoOutput)?;
+        let parts = &group.instances;
+        if parts[base].column != parts[head].column || !parts[head].part.axial() {
+            return Err(DriveLock::NoOutput);
+        }
+        let ids = structure.branch(row, base, head).ok_or(DriveLock::Braced)?;
+        let part = parts[base];
+        let rest = structure
+            .rig
+            .get(member)
+            .copied()
+            .unwrap_or(PartPose::IDENTITY);
+        let vector = |[x, y, z]: [f32; 3]| Vec3::new(x.into(), y.into(), z.into());
+        let top = rest.point(vector(part.transform().point([0.; 3])));
+        let direction = |v| rest.direction(vector(part.direction(v))).normalized();
+        let bore = direction([0., 1., 0.]);
+        let (pivot, axis) = if part.part == Part::Elbow {
+            // The pin lies on the +X edge. A positive stroke lifts the
+            // opposite rim away from the base and swings toward +X.
+            (
+                top + direction([1., 0., 0.]) * f64::from(part.width()) * 0.5,
+                direction([0., 0., -1.]),
+            )
+        } else {
+            (top, bore)
+        };
+        let travel = stroke(part.part, member) * amount;
+        let (pose, change) = if part.part == Part::Ram {
+            (
+                PartPose::IDENTITY.translated(axis * travel),
+                Deflection {
+                    translation: axis * travel,
+                    ..Default::default()
+                },
+            )
+        } else {
+            (
+                PartPose::IDENTITY.rotated_about(pivot, axis, travel),
+                Deflection {
+                    rotation: axis * travel,
+                    ..Default::default()
+                },
+            )
+        };
+        Ok(Self {
+            ids,
+            base,
+            head,
+            pivot,
+            pose,
+            change,
+        })
+    }
+
+    fn path(&self, hull: &contact::Hull, gear: Gear, s: &contact::Solid, moving: bool) -> Path {
+        let piece = hull.member_piece(s, gear).deformed(hull.pose(s.slot));
+        Path {
+            piece: piece.placed(self.pivot, |v| v),
+            center: self.pivot,
+            spin: if moving {
+                self.change.rotation
+            } else {
+                Vec3::ZERO
+            },
+            velocity: if moving {
+                self.change.translation
+            } else {
+                Vec3::ZERO
+            },
+        }
+    }
 }
 
 impl Flight {
@@ -200,96 +296,36 @@ impl Flight {
     }
 
     fn joint_step(&self, base: usize, amount: f64) -> Option<Step> {
-        let head = base.checked_sub(1)?;
         let row = self.stages.len() - 1;
-        let parts = &self.group(row).instances;
-        if parts[base].column != parts[head].column || !parts[head].part.axial() {
-            return None;
-        }
-        let ids = self.structure.branch(row, base, head)?;
-        let part = parts[base];
-        let rest = self
-            .structure
-            .rig
-            .get(self.hardware_id(base))
-            .copied()
-            .unwrap_or(PartPose::IDENTITY);
-        let vector = |[x, y, z]: [f32; 3]| Vec3::new(x.into(), y.into(), z.into());
-        let top = rest.point(vector(part.transform().point([0.; 3])));
-        let direction = |v| rest.direction(vector(part.direction(v))).normalized();
-        let bore = direction([0., 1., 0.]);
-        let (pivot, axis) = if part.part == Part::Elbow {
-            // The pin lies on the +X edge. A positive stroke lifts the
-            // opposite rim away from the base and swings toward +X.
-            (
-                top + direction([1., 0., 0.]) * f64::from(part.width()) * 0.5,
-                direction([0., 0., -1.]),
-            )
-        } else {
-            (top, bore)
-        };
-        let travel = stroke(part.part, self.hardware_id(base)) * amount;
-        let (pose, change) = if part.part == Part::Ram {
-            (
-                PartPose::IDENTITY.translated(axis * travel),
-                Deflection {
-                    translation: axis * travel,
-                    ..Default::default()
-                },
-            )
-        } else {
-            (
-                PartPose::IDENTITY.rotated_about(pivot, axis, travel),
-                Deflection {
-                    rotation: axis * travel,
-                    ..Default::default()
-                },
-            )
-        };
-        Some(Step {
-            ids,
+        Step::axial(
+            self.group(row),
+            &self.structure,
+            row,
             base,
-            head,
-            pivot,
-            pose,
-            change,
-        })
+            self.hardware_id(base),
+            amount,
+        )
+        .ok()
     }
 
     /// Cast the output side against the rest of the vehicle about the
     /// actual pin. A coplanar bearing at t=0 may rotate or open freely.
     fn self_clear(&self, step: &Step) -> bool {
         let hull = &self.ground.hulls[self.stages.len() - 1];
-        let path = |s: &contact::Solid, moving: bool| {
-            let piece = hull.member_piece(s, self.gear).deformed(hull.pose(s.slot));
-            Path {
-                piece: piece.placed(step.pivot, |v| v),
-                center: step.pivot,
-                spin: if moving {
-                    step.change.rotation
-                } else {
-                    Vec3::ZERO
-                },
-                velocity: if moving {
-                    step.change.translation
-                } else {
-                    Vec3::ZERO
-                },
-            }
-        };
         let on = |s: &contact::Solid| step.ids.contains(hull.id(s.slot));
         for a in hull.solids().iter().filter(|s| on(s)) {
-            let p = path(a, true);
+            let p = step.path(hull, self.gear, a, true);
             for b in hull.solids().iter().filter(|s| !on(s)) {
                 if b.slot == step.base && a.slot == step.head && hull.shaft(a) {
                     continue;
                 }
-                let q = path(b, false);
+                let q = step.path(hull, self.gear, b, false);
                 if (a.slot == step.head && b.slot == step.base)
                     || encounter::support(p, q, 1e-6).is_some()
                 {
                     let old = encounter::support(p, q, 0.).map_or(0., |(_, gap)| gap);
-                    if encounter::support(p.at(1.), q, 0.).is_some_and(|(_, gap)| gap < old - 2e-5)
+                    if encounter::support(p.at(1.), q, 0.)
+                        .is_some_and(|(_, gap)| gap < old - BEARING_SLOP)
                     {
                         return false;
                     }
@@ -571,6 +607,83 @@ mod tests {
     }
 
     #[test]
+    fn axial_preview_matches_elbow_flight_and_pad_launch() {
+        let text = include_str!("../examples/elbow-fit.craft");
+        let craft = Craft::decode(text).unwrap();
+        assert_eq!(craft.encode().trim(), text.trim());
+        let report = craft.check();
+        let check = JointTravel::check(&craft, &report, 0, 1).unwrap();
+        let JointTravel::Limited {
+            fraction,
+            slots,
+            contact,
+        } = check
+        else {
+            panic!("{check:?}")
+        };
+        assert_eq!(slots, [0, 2]);
+        assert!((fraction - 0.23488).abs() < 1e-5);
+        let (point, section) = contact.unwrap();
+        let encounter::CrossSection::Disk {
+            center,
+            axis,
+            radius,
+        } = section
+        else {
+            panic!("{section:?}")
+        };
+        assert!((point - center).dot(axis).abs() < 1e-6);
+        assert!((point - center).len() <= radius + 1e-6);
+        let group = &report.groups[0];
+        let frame = Structure::for_group(&craft, &report, group);
+        let hull = contact::Hull::linked(&group.instances, &frame, 0);
+        let motion = Step::axial(group, &frame, 0, 1, 1, fraction).unwrap().pose;
+        for slot in slots {
+            assert!(hull.solids().iter().filter(|s| s.slot == slot).any(|s| {
+                let part = hull.member_piece(s, Gear::Stowed);
+                let surface = if slot == slots[0] {
+                    part.deformed(motion)
+                } else {
+                    part
+                };
+                surface.nearest(point).0.abs() < 1e-6
+            }));
+        }
+        let mut f = fly(&craft);
+        assert!(f.command_joint(1, Some(100)));
+        f.step_to(3.5);
+        let joint = f.joints().next().unwrap();
+        assert_eq!(joint.status, DriveStatus::Blocked);
+        assert!(
+            (joint.position - fraction).abs() < 0.003,
+            "{joint:?} {fraction}"
+        );
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.set_throttle(1.);
+        f.launch();
+        f.step_to(1.);
+        assert_eq!(f.status, Status::Flying);
+        assert!(f.under_thrust() && !f.grounded());
+    }
+
+    #[test]
+    fn axial_preview_checks_three_connected_drives() {
+        let c = Craft::decode(include_str!("../examples/inspection-arm.craft")).unwrap();
+        let report = c.check();
+        for i in [1, 2, 3] {
+            let result = JointTravel::check(&c, &report, 0, i);
+            assert_eq!(result, Some(JointTravel::Clear), "drive {i}");
+        }
+        assert_eq!(JointTravel::check(&c, &report, 0, 0), None);
+        assert_eq!(JointTravel::check(&c, &report, usize::MAX, 1), None);
+        let empty = build(&[Part::Ram, base()]);
+        assert_eq!(
+            JointTravel::check(&empty, &empty.check(), 0, 0),
+            Some(JointTravel::NoOutput)
+        );
+    }
+
+    #[test]
     fn free_payload_turns_about_its_pin_without_changing_spin_momentum() {
         for part in [Part::Slew, Part::Elbow, Part::Ram] {
             let c = build(&[Part::Ballast, part, base()]);
@@ -711,6 +824,10 @@ mod tests {
             Vec3::new(x.into(), y.into(), z.into())
         };
         let c = c.with_strut([0, 2], [foot(0), foot(2)]).unwrap();
+        assert_eq!(
+            JointTravel::check(&c, &c.check(), 0, 1),
+            Some(JointTravel::Braced)
+        );
         let mut f = fly(&c);
         assert!(f.command_joint(1, Some(100)));
         f.step_to(0.2);
@@ -741,7 +858,17 @@ mod tests {
                     0,
                 )
             };
-            let mut f = fly(&build(&parts));
+            let craft = build(&parts);
+            let report = craft.check();
+            assert_eq!(
+                JointTravel::check(&craft, &report, 1, id),
+                Some(JointTravel::Clear)
+            );
+            assert_eq!(
+                JointTravel::check(&craft, &report, 0, id),
+                (!loose).then_some(JointTravel::Clear)
+            );
+            let mut f = fly(&craft);
             assert!(f.command_joint(id, Some(90)));
             f.step_to(2.5);
             let at = |body: usize, f: &Flight| {
