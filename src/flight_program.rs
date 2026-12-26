@@ -380,6 +380,34 @@ mod tests {
     }
 
     #[test]
+    fn t06_program_failure_releases_live_steering_and_jet_demand() {
+        let mut run = orbit(DEMO);
+        load(
+            &mut run,
+            "pitch = 0.5\nfx = 1000\nm0 = 1\nif m0\n    roll = sum(sum(1))\nend",
+        );
+        run.tick();
+        assert!(run.sim.rcs());
+        assert!(run.sim.rcs_allocation().unwrap().achieved.force.x > 0.);
+        // Disabling jets on a copy exposes the still-held steering limit.
+        let mut without_jets = run.sim.clone();
+        without_jets.set_rcs(false);
+        assert_eq!(without_jets.time_warp_limit().1, "Manual steering");
+
+        run.tick();
+        assert!(matches!(
+            run.computer,
+            Computer::Failed(Error {
+                fault: Fault::Visits,
+                ..
+            })
+        ));
+        assert!(!run.sim.rcs());
+        assert!(run.sim.rcs_allocation().is_none());
+        assert_ne!(run.sim.time_warp_limit().1, "Manual steering");
+    }
+
+    #[test]
     fn t06_program_aborts_before_spending_fuel_and_relinquishes_manual_controls() {
         let mut run = orbit(DEMO);
         load(
