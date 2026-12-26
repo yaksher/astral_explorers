@@ -27,7 +27,7 @@ use super::{Craft, Instance, Part, Report, Slots};
 use crate::scratch::Scratch;
 use crate::{
     airframe::Loads,
-    flight::{Stage, Vec3},
+    flight::{PartCrush, ShellSection, Stage, Vec3},
     inertia::Tensor,
 };
 use frame::{Compliance, Limits, Section, Set};
@@ -1611,7 +1611,7 @@ impl Structure {
         row: usize,
         cuts: &mut Release,
         parts: &[Instance],
-        whole: impl Fn(usize) -> bool,
+        current_fold: impl FnOnce(usize) -> PartCrush,
     ) -> Option<Tear> {
         if cuts.masks.len() != 1 {
             return None;
@@ -1643,19 +1643,43 @@ impl Structure {
         let slot = if a >= b { j.parent } else { j.child };
         let member = stack.members[slot];
         let shell = parts[slot];
-        if !shell.part.can_tear() || !whole(member.id) {
+        if !shell.part.can_tear() {
             return None;
         }
+        let fold = current_fold(slot);
+        if fold.section != ShellSection::Whole {
+            return None;
+        }
+        // The section-load reference is the mass centre. The two
+        // fragments meet at the half-volume plane, which need not
+        // pass through it. Keep the nose fixed as the base folds in.
         let spec = shell.hardware();
-        let axis = vector(shell.transform().direction([0., 1., 0.])).normalized();
-        let toward = (j.socket - member.center).dot(axis);
+        let rig = self
+            .rig
+            .get(member.id)
+            .copied()
+            .unwrap_or(PartPose::IDENTITY);
+        let axis = rig
+            .direction(vector(shell.direction([0., 1., 0.])))
+            .normalized();
+        let center = rig.point(vector(shell.center()));
+        let height = f64::from(spec.height);
+        let length = height - f64::from(fold.axial);
+        let plane = 0.5 * height - length * spec.split_station(fold.radial());
+        let station = |point: Vec3| (point - center).dot(axis);
+        let socket = station(j.socket);
+        let toward = socket.signum();
+        // Anchors are baked from f32 poses. A fitting on the cut
+        // within those rounding errors has no unique owner.
+        let tolerance = 8. * f64::from(f32::EPSILON) * (1. + height + center.len());
         // A second attachment on this side would have to cross the
         // partition too. Never duplicate its feed or bypass a weld.
-        if toward.abs() < 0.25 * f64::from(spec.height)
+        if socket.abs() < 0.25 * height
+            || (socket - plane) * toward <= tolerance
             || stack.joints.iter().any(|k| {
                 k.id != j.id
                     && (k.child == slot || k.parent == slot)
-                    && (k.anchor(slot) - member.center).dot(axis) * toward >= 0.
+                    && (station(k.anchor(slot)) - plane) * toward >= -tolerance
             })
         {
             return None;
@@ -1807,6 +1831,105 @@ mod tests {
     use super::*;
     use crate::craft::RAIL_DEPTH;
     use crate::craft::{Placement, Source};
+
+    #[test]
+    fn t04_tapered_tear_uses_the_half_volume_plane_for_side_fittings() {
+        // From the narrow end a 1.70 m frustum with these diameters
+        // has its centroid at 1.199291 m and half its volume at
+        // 1.284679 m. The jet socket is at 1.28 or 1.30 m.
+        let whole = PartCrush::default();
+        let dent = PartCrush {
+            inset: [0.025, 0.],
+            ..whole
+        };
+        let short = PartCrush {
+            axial: 0.02,
+            ..whole
+        };
+        let torn = PartCrush {
+            section: ShellSection::Fore,
+            ..whole
+        };
+        for reverse in [false, true] {
+            for rotated in [false, true] {
+                // Compress the surviving shell until the cut runs
+                // through the jet socket, within the baked pose precision.
+                let on_cut = PartCrush {
+                    axial: if reverse { 0.062_711_01 } else { 0.006_192_066 },
+                    ..whole
+                };
+                for (cm, fold, allowed) in [
+                    (43, whole, true),
+                    (45, whole, false),
+                    (45, dent, true),
+                    (43, short, reverse),
+                    (if reverse { 45 } else { 43 }, on_cut, false),
+                    (43, torn, false),
+                ] {
+                    let (code, failed) = if reverse {
+                        (
+                            format!("KSP15 0 BaBa[1.25:0.2:1.7:M] 1,90,-{cm},1,0,0,Ja"),
+                            1,
+                        )
+                    } else {
+                        (
+                            format!("KSP15 0 AaBa[0.2:1.25:1.7:M]Da 1,90,{cm},1,0,0,Ja"),
+                            2,
+                        )
+                    };
+                    let craft = Craft::decode(&code).unwrap();
+                    let report = craft.check();
+                    let mut frame = Structure::new(&craft, &report);
+                    let parts = &report.groups[0].instances;
+                    if rotated {
+                        let step = PartPose::new(
+                            Vec3::ZERO,
+                            Deflection {
+                                translation: Vec3::new(-1., 3., 2.),
+                                rotation: Vec3::Z * 2.,
+                            },
+                        );
+                        frame.reposition_branch(&Slots::all(parts.len()), step);
+                    }
+                    // Give only the wide collar a transverse load. The
+                    // smaller section of the tapered wall must lose first.
+                    let joint = frame.stacks[0]
+                        .joints
+                        .iter()
+                        .find(|j| j.child == failed)
+                        .unwrap();
+                    let load = Loads {
+                        force: Vec3::Z * 1e7,
+                        ..Default::default()
+                    };
+                    frame.history[joint.id].seam = joint.flexibility.displacement(load) * -1.;
+                    frame.damage[joint.id] = 1.;
+                    let [_, a, b] = joint.sections_squared(load, &frame.stacks[0].members);
+                    let reaction = frame.reactions(0).find(|r| r.damage >= 1.).unwrap();
+                    assert_eq!(if a >= b { joint.parent } else { joint.child }, 1);
+                    assert!(reaction.wall_ratio > reaction.fitting_ratio);
+                    let mut cut = frame.failed_release(0);
+                    let before = cut.masks[0].clone();
+                    let tear = frame.split_wall(0, &mut cut, parts, |slot| {
+                        assert_eq!(slot, 1);
+                        fold
+                    });
+                    assert_eq!(tear.is_some(), allowed, "{code} {rotated} {fold:?}");
+                    if let Some(tear) = tear {
+                        assert_eq!(tear.slot, 1);
+                        assert!(tear.fore);
+                        assert!(cut.shared.contains(1) && !cut.lost.contains(1));
+                        assert_eq!(cut.masks[0].contains(parts.len() - 1), reverse);
+                        assert_eq!(frame.damage[failed], 0.);
+                    } else {
+                        assert!(cut.shared.is_empty());
+                        assert_eq!(cut.masks[0], before);
+                        assert_eq!(frame.damage[failed], 1.);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn full_bore_mounts_carry_rated_thrust_but_a_narrow_neck_can_yield() {

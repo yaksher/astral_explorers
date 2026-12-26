@@ -1,8 +1,8 @@
 //! Baked part geometry with live per-instance mass and thrust.
 //! Positions are in body axes (+Y toward the nose), measured from the tip.
 use crate::{
-    craft::{Instance, Report, Slots, Spec},
-    flight::{Gear, PartPose, Stage, Vec3},
+    craft::{Hardware, Instance, Part, Report, Slots, Spec},
+    flight::{Gear, PartCrush, PartPose, ShellSection, Stage, Vec3},
     inertia::{Inertia, Tensor},
     thermal::windward,
 };
@@ -249,11 +249,43 @@ reuse_clone!(Stack {
     panels,
 });
 
+// The projected envelope uses f32. For a fitted tank, rounding the
+// shared cut radius to that precision shifts both centroids and
+// creates momentum when a spinning vessel tears.
+fn mass_radii(
+    radius: f64,
+    taper: f32,
+    part: Part,
+    fitted: impl FnOnce() -> Option<(Hardware, PartCrush)>,
+) -> [f64; 2] {
+    if taper != 0.
+        && part.tank()
+        && let Some((spec, fold)) = fitted()
+    {
+        let inset = fold.radial();
+        let a = f64::from(0.5 * spec.top_width - inset);
+        let b = f64::from(0.5 * spec.bottom_width - inset);
+        if fold.section == ShellSection::Whole {
+            return [a, b];
+        }
+        let cut = a + (b - a) * spec.split_station(inset);
+        return if fold.section == ShellSection::Fore {
+            [a, cut]
+        } else {
+            [cut, b]
+        };
+    }
+    [
+        radius - f64::from(taper.max(0.)),
+        radius + f64::from(taper.min(0.)),
+    ]
+}
+
 fn site_tensor(
     center: Vec3,
     axis: Vec3,
-    [width, height]: [f64; 2],
-    taper: f32,
+    [a, b]: [f64; 2],
+    height: f64,
     part: crate::craft::Part,
     nose_curve: Option<u8>,
     panel: Option<&Panel>,
@@ -278,9 +310,7 @@ fn site_tensor(
         tensor.accumulate(Tensor::shift(hub), rotor_share);
         return (body + (hub - body) * rotor_share, tensor);
     }
-    if taper != 0. {
-        let a = width * 0.5 - f64::from(taper.max(0.));
-        let b = width * 0.5 + f64::from(taper.min(0.));
+    if a != b {
         let (shift, mut tensor) = if let Some(curve) = nose_curve {
             let rings =
                 crate::craft::Hardware::needle_shell(height as f32, a as f32, b as f32, curve);
@@ -296,8 +326,8 @@ fn site_tensor(
     }
     let mut tensor = match panel {
         Some(p) => p.inertia(),
-        None if part.natural() => Tensor::spheroid(axis, width * 0.5, height * 0.5),
-        None => Tensor::cylinder(axis, width * 0.5, height),
+        None if part.natural() => Tensor::spheroid(axis, a, height * 0.5),
+        None => Tensor::cylinder(axis, a, height),
     };
     tensor.accumulate(Tensor::shift(center), 1.);
     (center, tensor)
@@ -532,7 +562,7 @@ impl Airframe {
         s.dry = kg;
         s.half = height * 0.5;
         s.radius = radius as f32;
-        s.tensor = site_tensor(s.center, s.axis, [width, height], 0., s.part, None, None).1;
+        s.tensor = site_tensor(s.center, s.axis, [radius; 2], height, s.part, None, None).1;
         s.fore = PI * radius * radius * spec.face_cd;
         s.aft = BASE_DRAG * (PI * radius * radius);
         s.side = spec.side_cd * height * width;
@@ -615,8 +645,8 @@ impl Airframe {
                 let (mass_center, tensor) = site_tensor(
                     p,
                     axis,
-                    [2. * radius, height],
-                    taper,
+                    mass_radii(radius, taper, part, || Some((spec, PartCrush::default()))),
+                    height,
                     part,
                     spec.nose_curve,
                     panel.as_ref(),
@@ -791,15 +821,21 @@ impl Airframe {
         }
     }
 
+    #[cfg(test)]
+    fn reposition(&mut self, row: usize, i: usize, center: Vec3, axis: Vec3, right: Vec3) {
+        self.reposition_fitted(row, i, center, axis, right, || None)
+    }
+
     /// Update the full moving pose before refreshing either side of a
     /// seam. Leave commands and baked adjacency intact.
-    pub(crate) fn reposition(
+    pub(crate) fn reposition_fitted(
         &mut self,
         row: usize,
         i: usize,
         center: Vec3,
         axis: Vec3,
         right: Vec3,
+        fitted: impl FnOnce() -> Option<(Hardware, PartCrush)>,
     ) {
         let stack = &mut self.stacks[row];
         let site = &mut stack.sites[i];
@@ -817,8 +853,8 @@ impl Airframe {
         (site.mass_center, site.tensor) = site_tensor(
             center,
             axis,
-            [2. * f64::from(site.radius), height],
-            site.taper,
+            mass_radii(f64::from(site.radius), site.taper, site.part, fitted),
+            height,
             site.part,
             site.nose_curve,
             panel,
@@ -911,7 +947,7 @@ impl Airframe {
         &self,
         props: Properties,
         fuel: impl Iterator<Item = f64>,
-        pose: impl Fn(usize) -> (Vec3, Vec3, f64, f64),
+        pose: impl Fn(usize) -> (Vec3, Vec3, Hardware, PartCrush, f64),
     ) -> Inertia {
         let mut panels = self.stacks[props.stack].panels.iter().peekable();
         self.moments_at(
@@ -919,13 +955,14 @@ impl Airframe {
             fuel,
             |_| true,
             |i, site| {
-                let (center, axis, width, height) = pose(i);
+                let (center, axis, spec, fold, height) = pose(i);
+                let radius = f64::from(0.5 * spec.width - fold.radial());
                 let panel = panels.next_if(|p| p.site == i);
                 site_tensor(
                     center,
                     axis.normalized(),
-                    [width, height],
-                    site.taper,
+                    mass_radii(radius, site.taper, site.part, || Some((spec, fold))),
+                    height,
                     site.part,
                     site.nose_curve,
                     panel,
