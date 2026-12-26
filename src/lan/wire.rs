@@ -19,6 +19,17 @@ pub(super) fn receive_buffer() -> ReceiveBuffer {
     vec![0; CHUNK].into_boxed_slice().try_into().unwrap()
 }
 
+// Both TCP channels retry on a later poll. An interrupt transfers no
+// bytes and does not reset the inactivity timer. A zero byte count is
+// still EOF on read or a failed write.
+pub(super) fn poll_io(result: io::Result<usize>) -> io::Result<Option<usize>> {
+    use io::ErrorKind::{Interrupted, WouldBlock};
+    match result {
+        Err(e) if matches!(e.kind(), WouldBlock | Interrupted) => Ok(None),
+        other => other.map(Some),
+    }
+}
+
 pub(super) struct Link {
     socket: TcpStream,
     incoming: Vec<u8>,
@@ -52,16 +63,15 @@ impl Link {
         self.incoming.drain(..self.consumed);
         self.consumed = 0;
         if self.incoming.len() <= MAX_FRAME + 4 {
-            match self.socket.read(&mut buf[..]) {
-                Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
-                Ok(n) => {
+            match poll_io(self.socket.read(&mut buf[..]))? {
+                Some(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+                Some(n) => {
                     self.incoming.extend_from_slice(&buf[..n]);
                     // Do not retain an extra copy of the hello/ticket.
                     buf[..n].fill(0);
                     self.last = Some(now);
                 }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
-                Err(e) => return Err(e),
+                None => {}
             }
         }
         // Use the caller's poll clock for the entire inactivity interval,
@@ -156,11 +166,10 @@ impl Link {
         if self.outgoing.is_empty() {
             return Ok(());
         }
-        match self.socket.write(&self.outgoing[self.sent..]) {
-            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
-            Ok(n) => self.sent += n,
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
-            Err(e) => return Err(e),
+        match poll_io(self.socket.write(&self.outgoing[self.sent..]))? {
+            Some(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Some(n) => self.sent += n,
+            None => return Ok(()),
         }
         if self.sent == self.outgoing.len() {
             self.sent = 0;
@@ -395,6 +404,19 @@ impl Clock {
 
 #[cfg(test)]
 pub(super) use super::checkpoint::digest;
+
+#[test]
+fn t10_interrupted_tcp_defers_progress_without_masking_closed_links() {
+    use io::ErrorKind::*;
+    for kind in [WouldBlock, Interrupted] {
+        assert_eq!(poll_io(Err(kind.into())).unwrap(), None);
+    }
+    for kind in [BrokenPipe, ConnectionReset, TimedOut] {
+        assert_eq!(poll_io(Err(kind.into())).unwrap_err().kind(), kind);
+    }
+    assert_eq!(poll_io(Ok(0)).unwrap(), Some(0));
+    assert_eq!(poll_io(Ok(7)).unwrap(), Some(7));
+}
 
 #[test]
 fn t10_counters_are_canonical_bounded_and_independent() {
