@@ -33,6 +33,21 @@ For more bodies and alternate models, search the [download list](catalog.csv) by
 
 For a landing site on the Moon or Mars, [search the regional index](regional.md) by latitude and east longitude. It includes 7,586 LROC, HiRISE and Mars Express HRSC records and checks 86 [polar products](regional.md#lunar-polar-coverage) in the catalog. Add `--strips` to include 200,517 CTX and Kaguya stereo pairs offline.
 
+## Inspect a globe
+
+Use a desktop build for a north-up still of any solid world. The camera uses the same terrain meshes, materials, local relief and chart projection as the game. It isolates one body at time zero on a dark background, with no instruments, sky objects or atmospheric layer. A fixed directional light helps compare terrain across views. These are game renderings under test lighting.
+
+```sh
+cargo build --release --frozen --bin astral-explorers
+target/release/astral-explorers --capture target/mars.png terrain Mars -5 -93 42
+target/release/astral-explorers --capture target/stickney.png terrain Phobos -8 -58 68 2
+target/release/astral-explorers --capture target/charon.png terrain Charon
+```
+
+The syntax is `terrain BODY [LAT EAST [LIGHT [ZOOM]]]`. Latitude and east longitude in degrees specify the disc center, with ranges ±90 and ±180. Both default to 0°. Longitude also sets the orientation at the poles. Light angle is measured from the camera direction, positive toward screen left, from −90° to +90° (default 38°). At zero, the light is directly behind the viewer. Zoom is optical, from 0.5 to 4. The default value of 1 fits the complete outer relief bound to 91% of the shorter dimension, leaving more space around irregular bodies.
+
+The [reference views](../../benchmarks/frame/terrain_views.csv) cover all 21 worlds. Use `--globes` in the [image checks](reflectance.md#image-checks) to verify the entire frame on one or two graphics backends.
+
 ## Offline verification
 
 From the checkout, run `python3 -B -m unittest discover -s tools/terrain -p 'test_*.py'`.

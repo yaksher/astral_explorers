@@ -538,6 +538,13 @@ impl Sky {
 }
 
 impl View {
+    pub(crate) fn submit_map_lens(&self, scene: &mut Scene, center: (f32, f32)) {
+        scene[16..19].copy_from_slice(&[center.0, center.1, self.focal as f32]);
+        for (slot, v) in [19, 22, 25].into_iter().zip(self.axes) {
+            scene[slot..slot + 3].copy_from_slice(&[v.x as f32, v.y as f32, v.z as f32]);
+        }
+    }
+
     fn in_frustum(&self, delta: Vec3, bound: f64) -> bool {
         let z = delta.dot(self.axes[2]);
         z > -bound
@@ -695,6 +702,36 @@ impl Landscape {
     /// or when several draws consume one physics publication.
     pub fn draw_system(&mut self, terrain: &Terrain, eyes: [Vec3; BODIES], view: &View) -> Sky {
         self.draw_focused_system(terrain, eyes, view, None)
+    }
+
+    /// A diagnostic still uses the chart's geometry and surface uniforms
+    /// with one body centered on the optical axis. No orbital scene is needed.
+    pub(crate) fn draw_globe(
+        &mut self,
+        body: Body,
+        distance: f64,
+        sun: Vec3,
+        view: &View,
+        scene: &mut Scene,
+    ) {
+        let center = view.axes[2] * distance;
+        self.output_revision = self.output_revision.wrapping_add(1);
+        self.draw(&Terrain::default(), body, center * -1., view);
+        Sky {
+            body,
+            center: Vec3::new(0., 0., distance),
+            sun,
+            time: view.time,
+            surface: (body, center),
+            mesh_angle: view.angle.tan() as f32,
+            eclipse: [0.; 12],
+            rings: None,
+        }
+        .submit_map(scene);
+        // No atmosphere owner. In particular, avoid the Earth-specific
+        // shell selected by style even when the supplied depth is zero.
+        scene[29] = 0.;
+        scene[42] = -1.;
     }
 
     pub(crate) fn draw_focused_system(

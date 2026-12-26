@@ -604,10 +604,7 @@ impl Projection {
                 body.radius() as f32,
             ]);
         }
-        s[16..19].copy_from_slice(&[self.center.0, self.center.1, self.focal as f32]);
-        for (i, v) in [(19, self.right), (22, self.up), (25, self.forward)] {
-            s[i..i + 3].copy_from_slice(&[v.x as f32, v.y as f32, v.z as f32]);
-        }
+        view.submit_map_lens(s, self.center);
     }
     pub(super) fn pick_body(&self, cursor: Point, frame: Reference) -> Option<Body> {
         let ray = Vec3::new(

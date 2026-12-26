@@ -1,5 +1,6 @@
 """Check globe and flight terrain capture and replay, optionally across backends."""
 import argparse
+import csv
 import math
 import os
 from pathlib import Path
@@ -40,6 +41,12 @@ CASES["braking"] = ["recording", MISSION, "--tick", "110300", "--camera", "free"
 CASES["rim"] = ["recording", MISSION, "--tick", "115250", "--camera", "free", "3"]
 CASES["regional"] = ["recording", MISSION, "--tick", "117630", "--camera", "free", "3"]
 CASES["landed"] = ["recording", MISSION, "--camera", "free", "3"]
+with Path(__file__).with_name("terrain_views.csv").open(encoding="utf-8", newline="") as stream:
+    GLOBES = {row["body"].lower() + "-globe":
+              ["terrain", row["body"], row["latitude"], row["east"], row["light"]]
+              for row in csv.DictReader(stream)}
+if {v[1] for v in GLOBES.values()} != set(BODIES) - {"Jupiter"}:
+    raise ValueError("The isolated views must cover every solid body")
 
 
 def pixels(path, size):
@@ -70,6 +77,8 @@ def oblique_sun(frame):
 
 def check_moon_focus(frame, args):
     """The nearby parent must not take the material slot during inspection."""
+    if args[0] != "map":
+        return
     slot = {"Phobos": 5, "Deimos": 8}.get(args[-1])
     if slot is None:
         return
@@ -151,19 +160,30 @@ def check(binary, other, names, panel=False):
         env["XDG_DATA_HOME"] = str(root / "data")
         replay_env = {**env, "ASTRAL_EXPLORERS_VERIFY_REPLAY": "3"}
         for name in names:
-            sample = center if CASES[name][0] == "map" else flight
+            args = GLOBES.get(name) or CASES[name]
+            sample = center if args[0] == "map" else flight
             if name in BRIGHT:
                 sample = near
+            if name in GLOBES:
+                sample = np.s_[:, :]
             frame = root / f"{name}.kfr"
             original = root / f"{name}.png"
             replay = root / f"{name}-replay.png"
-            run(binary, ["--capture", original, *CASES[name]],
-                {**env, "ASTRAL_EXPLORERS_RECORD_FRAME": str(frame)})
-            check_moon_focus(frame, CASES[name])
+            record = {**env, "ASTRAL_EXPLORERS_RECORD_FRAME": str(frame)}
+            if name in GLOBES:
+                record["ASTRAL_EXPLORERS_TERRAIN"] = "0.35"
+            run(binary, ["--capture", original, *args], record)
+            check_moon_focus(frame, args)
             run(binary, ["--replay-frame", frame, replay], replay_env)
             a, b = pixels(original, size), pixels(replay, size)
             if not np.array_equal(a, b):
                 raise ValueError(f"{name}: capture and replay RGB differ")
+            if name in GLOBES:
+                borders = (a[:2], a[-2:], a[:, :2], a[:, -2:])
+                if any(np.any(border != a[0, 0]) for border in borders):
+                    raise ValueError(f"{name}: globe clipped or background not isolated")
+                if a[size[1] // 2, size[0] // 2].max() < a[0, 0].max() + 8:
+                    raise ValueError(f"{name}: unlit or missing center")
             if np.ptp(a[sample].reshape(-1, 3), axis=0).max() < 8:
                 raise ValueError(f"{name}: blank terrain sample")
             check_grain(name, a)
@@ -199,8 +219,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--compare", type=Path)
-    parser.add_argument("--case", choices=CASES, action="append")
+    which = parser.add_mutually_exclusive_group()
+    which.add_argument("--case", choices=[*CASES, *GLOBES], action="append")
+    which.add_argument("--globes", action="store_true", help="check all 21 isolated globes edge to edge")
     parser.add_argument("--panel", action="store_true", help="use 3456 × 2234 captures and larger samples")
     args = parser.parse_args()
     check(args.binary.resolve(), args.compare.resolve() if args.compare else None,
-          list(dict.fromkeys(args.case or CASES)), args.panel)
+          list(GLOBES) if args.globes else list(dict.fromkeys(args.case or CASES)), args.panel)
