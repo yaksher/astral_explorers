@@ -792,7 +792,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         float2 uv=in.uv/in.view.z;
         float eyeHeight=primary?s[12]*.001f:max(0.f,length(center)-airRadius(s))*.001f;
         float hitHeight=max(0.f,length(hit)-airRadius(s))*.001f;
-        SkyLight air=!localAir ? sampleSky(uv,sky,skyCloud)
+        SkyLight air=!localAir ? sampleBackdrop(uv,sky,skyCloud,s)
                     : home ? sampleSurface(uv,sky,surface,distance,eyeHeight,hitHeight)
                     : sampleHaze(uv,surface,distance,eyeHeight,airDepth(s));
         soil=throughAir(soil,air);
