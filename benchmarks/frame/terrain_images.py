@@ -30,10 +30,10 @@ CASES["regional"] = ["recording", MISSION, "--tick", "117630", "--camera", "free
 CASES["landed"] = ["recording", MISSION, "--camera", "free", "3"]
 
 
-def pixels(path):
+def pixels(path, size):
     with Image.open(path) as image:
-        if image.size != (1440, 900):
-            raise ValueError(f"{path}: expected 1440x900, got {image.size}")
+        if image.size != size:
+            raise ValueError(f"{path}: expected {size}, got {image.size}")
         return np.array(image.convert("RGB"), dtype=np.int16)
 
 
@@ -59,7 +59,8 @@ def oblique_sun(frame):
 def compare_sample(other, frame, reference, sample, env):
     cross = frame.with_suffix(".other.png")
     run(other, ["--replay-frame", frame, cross], env)
-    errors = np.abs(reference[sample] - pixels(cross)[sample]).max(axis=-1)
+    height, width = reference.shape[:2]
+    errors = np.abs(reference[sample] - pixels(cross, (width, height))[sample]).max(axis=-1)
     delta = errors.max()
     outliers = np.count_nonzero(errors > 2)
     if outliers:
@@ -67,15 +68,22 @@ def compare_sample(other, frame, reference, sample, env):
     return delta
 
 
-def check(binary, other, names):
+def check(binary, other, names, panel=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith("ASTRAL_EXPLORERS_")}
     env["ASTRAL_EXPLORERS_CLOUDS"] = "off"
-    # Keep the map sample inside the disc. The flight views leave a
-    # patch of terrain free of the craft, HUD and text to the right.
-    # Text rasterization differs between AppKit and SDL.
-    y, x = np.ogrid[:900, :1440]
-    center = (x - 722) ** 2 + (y - 388) ** 2 < 140 ** 2
-    flight = np.s_[435:665, 900:1330]
+    # Stay inside the globe on the map and to the right of the cabin in
+    # flight. Avoid HUD text, whose rasterization differs on AppKit and SDL.
+    if panel:
+        env["ASTRAL_EXPLORERS_PANEL"] = "1"
+        size = (3456, 2234)
+        cx, cy, radius = 1732, 962, 340
+        flight = np.s_[1060:1650, 2176:3080]
+    else:
+        size = (1440, 900)
+        cx, cy, radius = 722, 388, 140
+        flight = np.s_[435:665, 900:1330]
+    y, x = np.ogrid[:size[1], :size[0]]
+    center = (x - cx) ** 2 + (y - cy) ** 2 < radius ** 2
     with TemporaryDirectory(prefix="terrain-images-") as tmp:
         root = Path(tmp)
         env["XDG_DATA_HOME"] = str(root / "data")
@@ -88,7 +96,7 @@ def check(binary, other, names):
             run(binary, ["--capture", original, *CASES[name]],
                 {**env, "ASTRAL_EXPLORERS_RECORD_FRAME": str(frame)})
             run(binary, ["--replay-frame", frame, replay], replay_env)
-            a, b = pixels(original), pixels(replay)
+            a, b = pixels(original, size), pixels(replay, size)
             if not np.array_equal(a, b):
                 raise ValueError(f"{name}: capture and replay RGB differ")
             if np.ptp(a[sample].reshape(-1, 3), axis=0).max() < 8:
@@ -103,7 +111,7 @@ def check(binary, other, names):
                 side = oblique_sun(frame)
                 image = side.with_suffix(".png")
                 run(binary, ["--replay-frame", side, image], replay_env)
-                shaded = pixels(image)
+                shaded = pixels(image, size)
                 if np.mean(np.abs(shaded[sample] - a[sample])) < 8:
                     raise ValueError(f"{name}: unresponsive terrain lighting")
                 report += ", three oblique replays"
@@ -118,6 +126,7 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("--compare", type=Path)
     parser.add_argument("--case", choices=CASES, action="append")
+    parser.add_argument("--panel", action="store_true", help="use 3456 × 2234 captures and larger samples")
     args = parser.parse_args()
     check(args.binary.resolve(), args.compare.resolve() if args.compare else None,
-          list(dict.fromkeys(args.case or CASES)))
+          list(dict.fromkeys(args.case or CASES)), args.panel)

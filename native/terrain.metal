@@ -41,10 +41,10 @@ inline float3 turnGrain(float3 p){
 }
 // Fade out before only a handful of texels fill a whole repeat. At
 // that scale a trilinear sample starts to reveal the mip's voxel grid.
-inline float2 grainLayer(texture3d<float> noise,float3 uv,float lod){
+inline float2 grainLayer(texture3d<float> ground,float3 uv,float lod){
     constexpr sampler ss(coord::normalized,filter::linear,mip_filter::linear,address::repeat);
     if(lod>=3.4f)return 0.f;
-    return (noise.sample(ss,uv,level(lod)).rg-.5f)*(1.f-smoothstep(1.6f,3.4f,lod));
+    return (ground.sample(ss,uv,level(lod)).rg-.5f)*(1.f-smoothstep(1.6f,3.4f,lod));
 }
 inline float3 detail(float3 soil,float3 p,float3 block,float aa,bool lunar,float scar,
                      float3 normal,float3 ray,float3 sun,texture3d<float> noise){
@@ -63,12 +63,16 @@ inline float3 detail(float3 soil,float3 p,float3 block,float aa,bool lunar,float
     // coordinates magnifies tiny interpolation steps in the coarse samples.
     float3 q=turnGrain(p.zxy)+field.xyx*float3(12,-14,11)+meadow.xyy*float3(-39,45,37);
     float2 patch=grainLayer(noise,q/128.f,lod-5.4f);
-    float3 brush=turnGrain(p.yxz)+patch.xyy*float3(-5,3,4)+field.yxx*float3(8,-7,6);
+    // Fold the 32 m and 16 m coordinates before the fine rotations to
+    // retain sub-texel precision. Integer rotations preserve both periods.
+    // Patch and scrub can run together, then clump and grit can too.
+    float3 shortP=p-round(p/32.f)*32.f;
+    float3 brush=turnGrain(shortP.yxz)+meadow.xyy*float3(-2.5f,1.5f,2.f)+field.yxx*float3(4.f,-3.5f,3.f);
     float2 scrub=grainLayer(noise,brush/32.f+.67f,lod-3.4f);
-    float3 rotated=turnGrain(turnGrain(p).zxy);
-    float3 r=rotated+scrub.xyx*float3(5,-6,4)+patch.yxx*float3(11,9,-12);
+    float3 rotated=turnGrain(turnGrain(shortP).zxy);
+    float3 r=rotated+field.xyx*float3(2.5f,-3.f,2.f)+patch.yxx*float3(5.5f,4.5f,-6.f);
     float2 clump=grainLayer(noise,r/32.f,lod-1.7f);
-    float3 grit=turnGrain(rotated.yxz)+clump.xyy*float3(5,-6,4);
+    float3 grit=turnGrain(rotated.yxz)+scrub.xyy*float3(2.5f,-3.f,2.f);
     float grain=dot(grainLayer(noise,grit/16.f,lod+1.f),float2(.15f,.21f));
     float mottle=dot(wide,float2(.24f,.21f))+dot(meadow,float2(.41f,.29f))
                 +dot(field,float2(.36f,.28f))+dot(patch,float2(.35f,.31f))
