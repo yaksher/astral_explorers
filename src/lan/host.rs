@@ -187,6 +187,7 @@ pub struct Host {
     prediction: Option<Prediction>,
     roster_changed: bool,
     rejected: u64,
+    highest_refusal: [(u64, u64); PILOTS],
 }
 
 impl Host {
@@ -213,6 +214,7 @@ impl Host {
             delay: timing::Delay::default(),
             roster_changed: false,
             rejected: 0,
+            highest_refusal: [(0, 0); PILOTS],
         }
     }
 
@@ -273,9 +275,12 @@ impl Host {
         }
     }
 
-    fn broadcast(&mut self, frame: &[u8]) {
+    fn broadcast(&mut self, frame: &[u8], skip: Option<usize>) {
         let mut lost = Vec::new();
         self.peers.retain_mut(|p| {
+            if skip == Some(p.pilot) {
+                return true;
+            }
             let ok = p.link.queue(frame).and_then(|()| p.link.flush()).is_ok();
             if !ok {
                 lost.push(p.pilot);
@@ -303,7 +308,7 @@ impl Host {
             }
         }
         self.roster_changed = false;
-        self.broadcast(&frame);
+        self.broadcast(&frame, None);
     }
 
     fn reject(&mut self, input: &Scheduled) {
@@ -317,6 +322,7 @@ impl Host {
     }
 
     fn cancel(&mut self, id: usize, lease: u64, sequence: u64) {
+        self.highest_refusal[id] = self.highest_refusal[id].max((lease, sequence));
         if let Some(prediction) = &mut self.prediction {
             prediction.reject(id, lease, sequence);
             if id == 0 {
@@ -327,11 +333,12 @@ impl Host {
         frame[1] = id as u8;
         frame[2..10].copy_from_slice(&lease.to_le_bytes());
         frame[10..].copy_from_slice(&sequence.to_le_bytes());
-        self.broadcast(&frame);
+        self.broadcast(&frame, None);
     }
 
     fn schedule(&mut self, mut input: Scheduled) -> io::Result<()> {
         let tick = self.writer.game.tick();
+        let requested = input.tick;
         let order = &input.order;
         // TCP may deliver a burst after a gap. A current control sample
         // replaces the previous demand. Never silently retime an edge.
@@ -370,14 +377,19 @@ impl Host {
         if preview.is_some()
             && let Some(prediction) = &mut self.prediction
         {
-            prediction.hint(input.clone());
+            prediction.relay(input.clone());
         }
+        // The sender queued its own preview. Echo corrected targets and
+        // possible retries: a refusal still in transit can erase a retry
+        // with the same lease and sequence before the next clock arrives.
+        let fresh = (order.seen.lease, order.sequence) > self.highest_refusal[input.pilot];
+        let skip = (fresh && requested == input.tick).then_some(input.pilot);
         let index = self.pending.partition_point(|s| s.key() < input.key());
         self.pending.insert(index, input);
         // A failed write can disconnect the sender during broadcast.
         // Register the preview first so disconnect can cancel it too.
         if let Some(preview) = preview {
-            self.broadcast(&preview);
+            self.broadcast(&preview, skip);
         }
         Ok(())
     }

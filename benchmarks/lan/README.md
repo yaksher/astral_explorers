@@ -136,9 +136,11 @@ python3 benchmarks/lan/compare.py capacity.csv --capacity --before /path/to/old-
 
 All four pilots send different stick positions at 60 Hz for six seconds
 after a 240-poll warmup. Each direction takes 80 ms, rounded up to five
-polls, with direct datagrams disabled. The first run has no bandwidth
-limit. In the second, only the first guest's incoming TCP control stream
-is limited to 256 bytes per poll (15 KiB/s). Frames may span polls.
+polls, with direct datagrams disabled. Only the first guest's incoming
+TCP control stream is limited. The runs use unlimited bandwidth, 204
+bytes per poll (12,240 B/s) and 256 bytes per poll (15 KiB/s). Frames
+may span polls. Older runs omit the 204-byte case. Both executables in
+a comparison must cover the same limits.
 
 Each `CAPACITY` row reports the limit (zero for unlimited), upstream and
 downstream TCP payload bytes arriving at this guest's relay during input,
@@ -175,11 +177,40 @@ traffic fell from 197,028 to 78,745 bytes. There was no clear change
 in guest CPU or elapsed tails on that path. The improvement under load
 comes from avoiding the backlog and the extra prediction work it causes.
 
+### Avoiding redundant preview echoes
+
+The [echo comparison](echo.csv) uses 30 balanced process pairs on
+3caa8e16 and the change that skips a sender's unchanged preview.
+Both release builds include the same 204-byte route and test-only
+counter for previews returned to the sender. Both use AEL v9. Run
+`python3 benchmarks/lan/compare.py benchmarks/lan/echo.csv` to reproduce
+the summary. Each condition covers 10,800 measured polls per build.
+
+| Measure at 12,240 B/s | Before | After | Median paired decrease (95% interval) |
+| --- | ---: | ---: | ---: |
+| TCP bytes offered downstream | 77,920 | 69,973 | 10.2% (10.1–10.2%) |
+| Slow guest p95 clock age in ticks | 27 | 6 | 77.8% (77.8–77.8%) |
+| Second guest p95 clock age in ticks | 5 | 5 | 0% (0–0%) |
+| Extra recovery polls | 46 | 0 | 100% (98.9–100%) |
+| Simulation advances across three guests | 14,118 | 10,197.5 | 27.7% (27.2–28.4%) |
+| Guest elapsed p95 | 662 µs | 456 µs | 30.5% (22.7–37.1%) |
+
+This cap delivers 73,440 control bytes in six seconds. Previously all
+30 trials needed 46 or 47 extra polls. Now 20 recovered immediately
+and ten needed one to eight polls. Upstream payload increased from
+12,790 to 13,089 bytes under the cap. Without a limit, median downstream
+payload decreased from 78,796 to 70,060 bytes (11.1%), while median p95
+clock age stayed at five ticks. All 180 flights committed 1,440 inputs
+each, with matching final checkpoints and no repairs. Scheduling noise
+leaves the change in elapsed p99 uncertain across all three routes.
+
 ## Matched replay comparison
 
-Build both revisions with the same toolchain and test harness. Keep the
-working directories separate. Cargo prints the lib-test executable on its
-last line.
+Build both revisions with the same toolchain and test harness. Use
+separate working directories and Cargo target directories to avoid
+reusing a cached binary from the other checkout. Cargo prints the
+lib-test executable on its last line. The comparison script warns
+when the two files are identical.
 
 ```sh
 RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib --no-run

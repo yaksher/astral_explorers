@@ -8,6 +8,7 @@ const MAX_BACKLOG: u64 = 60;
 struct GuestCounts {
     repair_requests: usize,
     rejections: u64,
+    own_hints: u64,
 }
 
 pub struct Guest {
@@ -99,7 +100,7 @@ impl Guest {
         }
         self.replay
             .prediction
-            .hint(Scheduled { tick, pilot, order });
+            .local(Scheduled { tick, pilot, order });
         Ok(())
     }
 
@@ -157,6 +158,10 @@ impl Guest {
                     continue;
                 }
                 [HINT, id, bytes @ ..] => {
+                    #[cfg(test)]
+                    if *id as usize == me {
+                        self.counts.own_hints += 1;
+                    }
                     let mut data = bytes;
                     let tick = wire::number(&mut data)?;
                     self.replay.prediction.relay(Scheduled {
@@ -357,6 +362,13 @@ mod tests {
         }
     }
 
+    fn queue_order(guest: &mut Guest, tick: u64, order: &Order) {
+        let mut bytes = vec![ORDER];
+        wire::put_number(&mut bytes, tick);
+        wire::encode(&mut bytes, order).unwrap();
+        guest.link.queue(&bytes).unwrap();
+    }
+
     #[test]
     #[ignore = "opens loopback TCP and UDP sockets"]
     fn t10_guests_predict_directly_while_the_host_is_idle() {
@@ -402,10 +414,7 @@ mod tests {
         for (sequence, command) in [(1, Command::Throttle(0.6)), (2, Command::Stage)] {
             order.sequence = sequence;
             order.input = Input::Flight(command);
-            let mut bytes = vec![ORDER];
-            wire::put_number(&mut bytes, order.seen.tick);
-            wire::encode(&mut bytes, &order).unwrap();
-            guest.link.queue(&bytes).unwrap();
+            queue_order(guest, order.seen.tick, &order);
         }
         guest.link.flush().unwrap();
         let deadline = Instant::now() + Duration::from_secs(2);
@@ -415,10 +424,49 @@ mod tests {
             guest.poll(Instant::now()).unwrap();
         }
         assert_eq!(host.writer.cursor, cursor);
+        assert_eq!(guest.counts.own_hints, 1, "missing retimed preview");
         host.poll(Instant::now()).unwrap();
         assert_eq!(host.session().seats[id].sequence, 1);
         assert_eq!(host.session().world().ship(id).unwrap().throttle, 0.6);
         assert_eq!(host.writer.cursor, cursor + 1);
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_unread_refusal_cannot_erase_a_retried_preview() {
+        let (mut host, mut peers) = connect(1);
+        let guest = &mut peers[0];
+        let mut retry = throttle(guest);
+        retry.input = Input::Flight(Command::Sas);
+        let expired = retry.seen.tick - 1;
+        let sent = Instant::now();
+        let seen = sent + Duration::from_millis(100);
+        guest.sync = timing::Sync::default();
+        guest.sync.observe(host.session().tick(), 3, 2, sent);
+        // Retry before reading the refusal of the first attempt. A
+        // second expired edge fences all replies on the same stream.
+        queue_order(guest, expired, &retry);
+        guest.send_at(retry.clone(), sent).unwrap();
+        retry.sequence = 2;
+        queue_order(guest, expired, &retry);
+        guest.link.flush().unwrap();
+        let deadline = sent + Duration::from_secs(3);
+        while guest.last_rejection() != 2 {
+            assert!(Instant::now() < deadline);
+            host.service(sent).unwrap();
+            guest.poll(seen).unwrap();
+        }
+        assert_eq!(guest.counts.rejections, 2);
+        assert_eq!(guest.counts.own_hints, 1);
+        let (game, id) = guest.predicted().unwrap();
+        assert_eq!(game.seats[id].sequence, 1);
+        assert_eq!(host.session().seats[id].sequence, 0);
+        while host.session().seats[id].sequence == 0 {
+            assert!(Instant::now() < deadline);
+            host.poll(seen).unwrap();
+            guest.poll(seen).unwrap();
+        }
+        assert_eq!(host.session().seats[id].sequence, 1);
     }
 
     #[test]
@@ -566,7 +614,11 @@ mod tests {
                         .predicted()
                         .map(|(s, _)| (s.tick(), s.world().ship(id).unwrap().throttle))
                 );
-                host.service(Instant::now()).unwrap();
+                // The sender must see the local input before the host
+                // even reads it. The observer needs the immediate relay.
+                if guest.pilot != Some(id) {
+                    host.service(Instant::now()).unwrap();
+                }
                 guest.poll(received).unwrap();
                 std::thread::yield_now();
             }
@@ -605,6 +657,7 @@ mod tests {
                 checkpoint::digest(guest.current().unwrap().0),
                 checkpoint::digest(host.session())
             );
+            assert_eq!(guest.counts.own_hints, 0, "redundant preview echo");
         }
     }
 

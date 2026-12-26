@@ -405,7 +405,7 @@ fn lan_latency_matrix() {
 #[ignore = "release benchmark with bandwidth-limited loopback sockets"]
 fn lan_control_capacity() {
     let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
-    for limit in [0, 256] {
+    for limit in [0, 204, 256] {
         let mut lab = Lab::new(
             &craft,
             4,
@@ -1120,6 +1120,11 @@ fn t10_live_controls_survive_a_slow_checkpoint_on_the_other_socket() {
     }
     let guest = &lab.clients[0].guest;
     assert!(guest.download.is_some() && !guest.replay.pending.is_empty());
+    // Send a release from the frozen cockpit just before restore.
+    // Its preview must survive replacement of the local checkpoint.
+    let now = lab.now();
+    let target = guest.sync.present(now);
+    lab.clients[0].send(Command::Sticks(Sticks::default()), now, lab.wall);
     lab.until(|l| {
         let guest = &l.clients[0].guest;
         guest
@@ -1127,18 +1132,21 @@ fn t10_live_controls_survive_a_slow_checkpoint_on_the_other_socket() {
             .is_some_and(|(s, _)| s.tick() == guest.replay.prediction.latest())
             && guest
                 .predicted()
-                .is_some_and(|(s, _)| s.tick() > stamp.tick)
+                .is_some_and(|(s, _)| s.tick() > target.max(stamp.tick))
     });
     let guest = &lab.clients[0].guest;
     // The hint crossed the live channel during download. Its authoritative
     // order and clock are still in transit when prediction catches up.
     assert_eq!(guest.current().unwrap().0.seats[0].sequence, 0);
     assert_eq!(guest.predicted().unwrap().0.world().throttle, 0.35);
+    assert_eq!(guest.current().unwrap().0.seats[1].sequence, 0);
+    assert_eq!(guest.predicted().unwrap().0.seats[1].sequence, 1);
     for _ in 0..90 {
         lab.tick(true);
     }
     lab.finish();
     assert_eq!(lab.host.session().seats[0].sequence, 1);
+    assert_eq!(lab.host.session().seats[1].sequence, 1);
     assert_eq!(lab.stats.repairs, 1, "a second recovery was needed");
 }
 

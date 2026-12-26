@@ -244,6 +244,14 @@ impl Prediction {
     }
 
     pub fn hint(&mut self, input: Scheduled) {
+        // A delayed UDP copy can arrive after the refusal. An explicit
+        // local resubmission and the ordered relay are new attempts.
+        if !self.rejected.contains(&input.id()) {
+            self.insert(input, false);
+        }
+    }
+
+    pub fn local(&mut self, input: Scheduled) {
         self.insert(input, false);
     }
 
@@ -279,9 +287,6 @@ impl Prediction {
         if let Some(tick) = self.latest
             && !(tick..=tick.saturating_add(MAX_LEAD)).contains(&input.tick)
         {
-            return;
-        }
-        if !from_host && self.rejected.contains(&input.id()) {
             return;
         }
         if let Some(index) = self.inputs.iter().position(|s| s.same_command(&input)) {
@@ -989,6 +994,14 @@ mod tests {
             branch.hint(control);
         }
         assert!(branch.inputs.is_empty());
+        // The local pilot can explicitly resubmit a refused order
+        // without waiting for a copy to return over the relay.
+        let retry = hint(&game, 5, 2, Command::Sas);
+        branch.local(retry.clone());
+        branch.hint(hint(&game, 3, 2, Command::Sas));
+        assert_eq!(branch.inputs.len(), 1);
+        assert_eq!(branch.inputs[0].tick, 5);
+        branch.reject(1, retry.order.seen.lease, 2);
         assert!(game.leave(1) && game.rejoin(1));
         branch.rebase();
         branch.hint(hint(&game, 3, 1, Command::Sas));
