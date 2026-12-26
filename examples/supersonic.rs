@@ -134,6 +134,55 @@ fn swift_gear_speed_at_ninety_seconds() {
 }
 
 #[test]
+#[ignore = "branch the powered climb for opposite roll inputs at four speeds"]
+fn bank_through_the_sound_barrier() {
+    let flight = climb(95., 11.);
+    let mut playback = flight.recording().unwrap().playback().unwrap();
+    for mach in [0.6, 1., 1.5, 2.] {
+        while playback.run().sim.air_data().unwrap().mach < mach {
+            assert!(playback.advance().unwrap());
+        }
+        let start = &playback.run().sim;
+        let right = start.right();
+        // Project into the plane perpendicular to the initial heading.
+        // This excludes most of the pitch change as the climb continues.
+        let tangent = start.direction().cross(right);
+        let bank = |roll| {
+            let mut branch = playback.branch();
+            branch.command(Command::Sticks(Sticks {
+                roll,
+                ..Default::default()
+            }));
+            let mut deflection = 0_f64;
+            for tick in 0..198 {
+                if tick == 18 {
+                    branch.command(Command::Sticks(Sticks::default()));
+                }
+                branch.tick();
+                let f = &branch.run().sim;
+                assert_eq!(f.status, Status::Flying);
+                assert_eq!(f.hold(), Hold::Stability);
+                assert!(f.stress.utilization < 1. && f.stress.damage == 0.);
+                assert_eq!(f.crew_strain(), 0.);
+                assert_eq!(f.heat_damage(), 0.);
+                for surface in f.control_surfaces().filter(|s| s.aileron) {
+                    deflection = deflection.max(surface.angle.abs());
+                }
+            }
+            assert!(deflection > 0.);
+            let f = &branch.run().sim;
+            assert!(f.angular_velocity().y.abs() < 0.01);
+            let wing = f.right();
+            wing.dot(tangent).atan2(wing.dot(right)).to_degrees()
+        };
+        let [left, right] = [-1, 1].map(bank);
+        println!("Mach {mach:.1}, bank after release {left:.2} and {right:.2} deg");
+        assert!(left < -2. && right > 2.);
+        assert!((left + right).abs() < 0.1);
+    }
+}
+
+#[test]
 #[ignore = "twelve full runway climbs"]
 fn rotation_envelope() {
     for speed in [75., 85., 95., 105.] {
