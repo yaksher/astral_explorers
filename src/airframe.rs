@@ -1273,6 +1273,16 @@ impl Airframe {
     pub fn pressure_bound(&self, props: Properties) -> f64 {
         self.stacks[props.stack].pressure_bound
     }
+
+    pub fn can_interpolate_drag(&self, props: Properties) -> bool {
+        let stack = &self.stacks[props.stack];
+        stack.sites.len() >= crate::craft::structure::LARGE_FRAME
+            && !stack.sides.is_empty()
+            && stack.panels.is_empty()
+            && stack.fins.is_none()
+            && !stack.has_gear
+    }
+
     pub fn fin_angles(&self, row: usize, command: Hinges) -> [f32; 4] {
         self.stacks[row].fins.as_ref().map_or([0.; 4], |f| {
             std::array::from_fn(|i| f.deflection(i, command) as f32)

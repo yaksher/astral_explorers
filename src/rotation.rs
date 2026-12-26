@@ -428,6 +428,10 @@ impl Air<'_> {
         }
     }
 
+    pub(super) fn can_interpolate_drag(self) -> bool {
+        self.omega.dot(self.omega) < 0.25 * 0.25 && self.frame.can_interpolate_drag(self.props)
+    }
+
     pub fn force(self, body: Body, s: State) -> Vec3 {
         let Some(layer) = atmosphere::Layer::at(body, s.r.len() - body.radius()) else {
             return Vec3::ZERO;
