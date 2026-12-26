@@ -789,8 +789,8 @@ mod tests {
     #[test]
     fn aviation_voice_has_four_blade_passes_and_an_independent_spool() {
         let mut mix = Mix::default();
-        mix.rotor.add(0.8, -1., false, 30.);
-        mix.turbine.add(0.82, 1., false, 720.);
+        mix.rotor.add(0.8, -1., false, 30., 1.);
+        mix.turbine.add(0.82, 1., false, 720., 1.);
         let mut mixer = Mixer::new(Arc::default());
         let mut frame = [[0.; 2]; 480];
         let mut audio = Vec::new();
@@ -812,8 +812,10 @@ mod tests {
         };
         assert!(component(120., 0) > 0.1);
         assert!(component(120., 0) > 8. * component(120., 1));
+        assert!(component(360., 0) > 0.025);
         assert!(component(720., 1) > 0.038);
         assert!(component(720., 1) > 8. * component(720., 0));
+        assert!(component(720. * 1.57, 1) > 0.01);
         // An actual shutdown lets the compressor run down. Pause and
         // render stalls must still cut a long tail promptly.
         for _ in 0..16 {

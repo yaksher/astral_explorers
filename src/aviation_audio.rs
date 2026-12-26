@@ -11,12 +11,12 @@ pub(crate) struct Tone {
 }
 
 impl Tone {
-    pub(crate) fn add(&mut self, gain: f32, pan: f32, cockpit: bool, hz: f32) {
+    pub(crate) fn add(&mut self, gain: f32, pan: f32, cockpit: bool, hz: f32, load: f32) {
         if !hz.is_finite() || hz <= 0. {
             return;
         }
         let before = self.channel.power;
-        self.channel.add(gain, pan, cockpit);
+        self.channel.add_with_intensity(gain, pan, cockpit, load);
         self.weighted += (self.channel.power - before) * hz;
     }
 
@@ -41,6 +41,10 @@ pub(super) struct Drive {
     level: Level,
     hz: f32,
     phase: f32,
+    core_hz: f32,
+    core_phase: f32,
+    load: f32,
+    gust: f32,
     bass: f32,
     exhaust: f32,
     filter: f32,
@@ -56,42 +60,62 @@ impl Drive {
         noise: &mut Noise,
         output: &mut [[f32; 2]],
     ) -> bool {
-        let level = Level::read(control);
+        let mut level = Level::read(control);
         if self.level.left + self.level.right + level.left + level.right < 1e-5 {
             *self = Self::default();
             return false;
         }
         self.stopped = (self.stopped || muted) && control == 0;
         let pitch = (control >> 48) as f32 / 16.;
+        let demand = Channel::intensity(control);
         let rundown = !self.stopped && !rotor && control == 0;
-        let slew = if rundown { 0.00019 } else { 0.002 };
+        if rundown {
+            level.cabin = self.level.cabin;
+        }
+        let slew = if rundown { 0.000115 } else { 0.002 };
         for frame in output {
             // Prop speed already includes acceleration and rundown. Jets
             // use a separate slow spool response to the thrust estimate.
             let response = if rotor {
                 0.004
             } else if rundown {
-                0.000077
+                0.000013
             } else {
                 0.00018
             };
             let hz = follow(&mut self.hz, pitch, response);
+            let load = follow(&mut self.load, demand, 0.00052);
             self.phase += hz / RATE as f32;
             self.phase -= self.phase.floor();
             let random = noise.next();
             let bass = follow(&mut self.bass, random, 0.035);
             let wash = follow(&mut self.exhaust, random, 0.34);
+            let gust = follow(&mut self.gust, noise.next(), 0.00054).clamp(-0.035, 0.035);
             let value = if rotor {
-                // A slight once-per-turn imbalance and four blade passes.
+                // Four blades. Loading sharpens each pass and adds a burst
+                // of turbulent air. The shaft can still turn on the coast.
                 let angle = TAU * self.phase;
                 let (s, c) = (4. * angle).sin_cos();
                 let ripple = angle.sin();
-                let beat = 0.185 * s + 0.115 * s * c + 0.036 * ripple;
-                (beat + 0.30 * bass) * (1. + 0.09 * ripple) + 0.13 * wash * (1. + 0.64 * c)
+                let third = s * (4. * c * c - 1.);
+                let beat = 0.18 * s
+                    + 0.036 * ripple
+                    + (0.065 + 0.105 * load) * s * c
+                    + 0.052 * load * third;
+                let blade_wash = 0.10 + 0.12 * load * (1. + c).powi(2);
+                (beat + 0.46 * bass) * (1. + 0.12 * ripple) + blade_wash * wash * (1. + 8. * gust)
             } else {
+                // The higher core whine spools independently. The exhaust
+                // rush subsides before the compressor spins down.
+                let spool = if rundown { 0.000018 } else { 0.00012 };
+                let core = follow(&mut self.core_hz, pitch * 1.57, spool);
+                self.core_phase += core * (1. + 0.12 * gust) / RATE as f32;
+                self.core_phase -= self.core_phase.floor();
                 let (s, c) = (TAU * self.phase).sin_cos();
-                let turbine = s * (0.079 + 0.057 * c + 0.09 * bass);
-                turbine + 0.94 * bass + 0.28 * wash + 0.039 * (random - wash)
+                let turbine =
+                    s * (0.067 + 0.047 * c + 0.13 * bass) + 0.024 * (TAU * self.core_phase).sin();
+                let roar = (0.60 + 0.43 * load) * bass + (0.17 + 0.20 * load) * wash;
+                turbine + roar * (1. + 11. * gust) + 0.04 * (random - wash)
             };
             self.level.slew(level, slew);
             self.level.mix(frame, &mut self.filter, value);

@@ -115,20 +115,27 @@ impl Path {
             let spec = p.part.spec();
             if spec.airbreathing {
                 let force = output(i);
-                let thrust = (force / spec.thrust).clamp(0., 1.).sqrt() as f32;
+                let load = (force / spec.thrust).clamp(0., 1.) as f32;
+                let thrust = load.sqrt();
                 // Approximate compressor pitch by installed family. The
                 // shaft is independent and can spin with zero gas flow.
                 let (frequency, volume) = if let Some(hz) = shaft_hz(i) {
                     let rate = (hz * 60. / Spec::PROP_RPM).clamp(0., 1.) as f32;
                     let amplitude = rate * (0.22 + 0.57 * thrust);
-                    mix.rotor
-                        .add(self.gain * amplitude, self.pan, self.cockpit, hz as f32);
+                    mix.rotor.add(
+                        self.gain * amplitude,
+                        self.pan,
+                        self.cockpit,
+                        hz as f32,
+                        load,
+                    );
                     (2050., 0.26)
                 } else {
                     match p.part {
                         Part::Ghost => (2240., 0.63),
                         Part::HF120 => (1680., 0.54),
                         Part::PW1524G => (540., 0.89),
+                        Part::Spear => (1280., 0.92),
                         _ => (940., 0.78),
                     }
                 };
@@ -137,6 +144,7 @@ impl Path {
                     self.pan,
                     self.cockpit,
                     frequency * (0.47 + 0.53 * thrust),
+                    load,
                 );
             } else if p.part.jet() {
                 jets += output(i);
@@ -1042,6 +1050,12 @@ mod tests {
         );
         j.set_throttle(0.);
         assert_eq!(hear(&j).turbine.frequency(), 0.);
+
+        let sonic = Craft::decode(include_str!("../examples/sonic-jet.craft")).unwrap();
+        let mut spear = Flight::runway(&sonic).unwrap();
+        spear.set_throttle(1.);
+        let pitch = hear(&spear).turbine.frequency();
+        assert!((1200.0..=1280.0).contains(&pitch), "{pitch}");
     }
 
     #[test]
