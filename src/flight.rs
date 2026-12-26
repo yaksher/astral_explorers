@@ -35,6 +35,9 @@ mod cutoff_fixture;
 mod debris;
 #[path = "feedback.rs"]
 mod feedback;
+#[cfg(test)]
+#[path = "refresh_fixture.rs"]
+mod refresh_fixture;
 pub use feedback::{Cue, Event, relative_density};
 #[path = "blast.rs"]
 mod blast;

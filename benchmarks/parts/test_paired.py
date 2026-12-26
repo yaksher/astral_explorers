@@ -75,6 +75,7 @@ class TimingSeries(unittest.TestCase):
             with gzip.open(path, "wt", newline="") as stream:
                 csv.writer(stream).writerows(rows(paired.CUTS))
             for suite, pairs, message in [("pressure", "2", "incomplete pair"),
+                                          ("exposure", "2", "invalid workload"),
                                           ("water", "2", "invalid workload"),
                                           ("cuts", "3", "expected 3 pairs, found 2")]:
                 result = subprocess.run(
@@ -103,25 +104,47 @@ class TimingSeries(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "linked and restored"):
             paired.read_blocks(iter(data))
 
-    def test_collect_pressure_runs_one_filtered_process_per_build_and_pair(self):
-        with tempfile.TemporaryDirectory() as temp:
-            a, b, out = (Path(temp) / name for name in ("a", "b", "out"))
-            a.write_bytes(b"baseline")
-            b.write_bytes(b"candidate")
-            fixture = list(rows(paired.PRESSURE))[1:37]
-            stderr = "\n".join(",".join(["timing", *row[3:]]) for row in fixture)
-            with patch.object(paired.subprocess, "run", return_value=subprocess.CompletedProcess(
-                    args=[], returncode=0, stdout="", stderr=stderr)) as run, patch("builtins.print"):
-                paired.collect(out, [a, b], 2, pressure=True)
-            commands = [call.args[0] for call in run.call_args_list]
-            self.assertEqual(len(commands), 4)
-            self.assertEqual({command[0] for command in commands[:2]}, {a.resolve(), b.resolve()})
-            self.assertEqual({command[0] for command in commands[2:]}, {a.resolve(), b.resolve()})
-            for command in commands:
-                self.assertEqual(command[1:], ["craft::routing::performance::", "--ignored",
-                                                "--nocapture", "--test-threads=1"])
-            with gzip.open(out, "rt", newline="") as stream:
-                self.assertEqual(len(paired.read_blocks(csv.reader(stream), expected=paired.PRESSURE)), 2)
+    def test_collect_runs_one_filtered_process_per_build_and_pair(self):
+        for mode, test_filter in (("pressure", "craft::routing::performance::"),
+                                  ("exposure", "flight_exposure_refresh_timing")):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temp:
+                a, b, out = (Path(temp) / name for name in ("a", "b", "out"))
+                a.write_bytes(b"baseline")
+                b.write_bytes(b"candidate")
+                suite = paired.SUITES[mode]
+                fixture = list(rows(suite))[1:1 + len(suite)]
+                stderr = "\n".join(",".join(["timing", *row[3:]]) for row in fixture)
+                with patch.object(paired.subprocess, "run", return_value=subprocess.CompletedProcess(
+                        args=[], returncode=0, stdout="", stderr=stderr)) as run, patch("builtins.print"):
+                    paired.collect(out, [a, b], 2, **{mode: True})
+                commands = [call.args[0] for call in run.call_args_list]
+                self.assertEqual(len(commands), 4)
+                self.assertEqual({command[0] for command in commands[:2]}, {a.resolve(), b.resolve()})
+                self.assertEqual({command[0] for command in commands[2:]}, {a.resolve(), b.resolve()})
+                for command in commands:
+                    self.assertEqual(command[1:], [test_filter, "--ignored", "--nocapture", "--test-threads=1"])
+                with gzip.open(out, "rt", newline="") as stream:
+                    self.assertEqual(len(paired.read_blocks(csv.reader(stream), expected=suite)), 2)
+
+    def test_exposure_requires_complete_matching_101_sample_workloads(self):
+        data = list(rows(paired.EXPOSURE))
+        a, b = paired.read_blocks(iter(data))
+        self.assertEqual(len(a), 19)
+        self.assertEqual(a, b)
+        self.assertEqual(a["columns", "dense"], [[510, 960, 1000], [511, 961, 1001]])
+        self.assertEqual(a["arm", "drive"], a["kestrel", "launch"])
+        self.assertEqual(len(paired.read_blocks(rows(paired.PRESCRIBED))[0]), 16)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            paired.read_blocks(rows(paired.PRESCRIBED), expected=paired.EXPOSURE)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            paired.read_blocks(iter(data[:-1]), expected=paired.EXPOSURE)
+        for field, value, error in ((6, "dabebabef00dfeed", "output or batch mismatch"),
+                                    (7, "5", "output or batch mismatch"),
+                                    (8, "1 " * 401, "invalid timing series")):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, error):
+                broken = data[:-1] + [data[-1].copy()]
+                broken[-1][field] = value
+                paired.read_blocks(iter(broken), expected=paired.EXPOSURE)
 
     def test_output_and_work_must_match_across_blocks(self):
         for field, value in [(5, "7"), (6, "dabebabef00dfeed"), (7, "5")]:

@@ -1166,12 +1166,13 @@ impl Debris {
                 replan = true;
             }
             if changed
-                && self.hull.articulate(
+                && self.hull.update_geometry(
                     self.frame.as_ref().unwrap().structure.poses(),
                     &self.frame.as_ref().unwrap().structure.rig,
+                    &mut self.airframe,
+                    0,
                 )
             {
-                self.hull.update_sites(&mut self.airframe, 0);
                 self.props = self.airframe.moments(0, self.feed.masses());
                 if force > 0. && !replan && seized == 0 {
                     let mut outputs = crate::scratch::Scratch::new(self.instances.len(), 0.);

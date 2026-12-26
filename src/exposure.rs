@@ -107,6 +107,10 @@ fn segments(a: Face, b: Face, d: f64) -> (f64, f64) {
 }
 
 impl Seam {
+    pub fn touches(&self, slots: &std::ops::Range<usize>) -> bool {
+        slots.contains(&self.0.slot) || slots.contains(&self.1.slot)
+    }
+
     pub fn update(&self, sites: &mut [Site], open: &mut Vec<Shoulder>) {
         let Self(a, b) = *self;
         let x = &sites[a.slot];

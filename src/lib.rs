@@ -29,6 +29,9 @@ pub mod pilot;
 pub mod recording;
 pub mod render;
 mod scratch;
+#[cfg(test)]
+#[path = "../examples/common/series.rs"]
+mod series;
 pub mod terrain;
 mod thermal;
 #[cfg(test)]
