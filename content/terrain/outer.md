@@ -137,7 +137,8 @@ stereophotogrammetry. The companion `topo_4PPD.cub` has measurements in
 from the authors' interpolation. The 1,440 × 720 ISIS3 grid uses metres
 relative to a 2,575 km sphere. Its first post is 179.75° W, 89.75° N.
 Roll the last column to 180° W and use the nearest row mean at the missing
-north pole. The importer does not impose a gameplay sea level.
+north pole. The importer does not impose a gameplay sea level. A separate
+[shoreline layer](titan.md) records the mapped lakes and seas.
 
 **Miranda, Titania and Triton.** The [Voyager 2 importer](uranian.md)
 reconstructs approximate heights from published stereo and shading maps.
