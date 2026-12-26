@@ -132,19 +132,33 @@ fn search_aircraft(
         airfoil: Some(best),
         ..wing
     });
-    craft.set_config(index, config)?;
-    let mut next = Tunnel::new(&craft.check())?;
+    let mut candidate = craft.clone();
+    candidate.set_config(index, config)?;
+    let mut next = Tunnel::new(&candidate.check())?;
     let mut chart = Sweep::new(target);
-    chart.sample(|_, mach| {
-        [
-            ratio(sample(&mut previous, mach)),
-            ratio(sample(&mut next, mach)),
-        ]
+    // Confirm against the actual chart samples, including both endpoints.
+    // Ranking may have regrouped the body pressure terms.
+    let mut total = 0.;
+    chart.sample(|i, mach| {
+        let point = sample(&mut next, mach);
+        let value = ratio(point);
+        if (target.low..=target.high).contains(&(i as i32 + 1)) {
+            if point.stalled != 0 || point.lift <= 0. || point.drag <= 0. {
+                total = f64::NEG_INFINITY;
+            }
+            total += value;
+        }
+        [ratio(sample(&mut previous, mach)), value]
     });
+    let confirmed = total / f64::from(target.high - target.low + 1);
+    if !confirmed.is_finite() || confirmed <= installed + 1e-9 {
+        return Err("No gain over the installed aircraft");
+    }
+    *craft = candidate;
     Ok(ResultPlot {
         section: best,
         chart,
-        means: [installed, score],
+        means: [installed, confirmed],
     })
 }
 
@@ -207,6 +221,70 @@ mod tests {
         // strictly beat the section already installed by the first run.
         let again = search_aircraft(&mut craft, index, true, target, draft, &stop);
         assert_eq!(again.err(), Some("No gain over the installed aircraft"));
+    }
+
+    #[test]
+    fn airfoil_aircraft_winner_matches_a_fresh_tunnel_for_every_trial() {
+        for text in [
+            CAMBERED,
+            include_str!("../../../../examples/sonic-jet.craft"),
+            include_str!("../../../../benchmarks/air/panel-stress.craft"),
+        ] {
+            let (craft, index, draft) = design(text);
+            let config = craft.config(index).unwrap();
+            for (low, high, angle) in [(6, 16, 8), (17, 24, 12), (30, 60, 6), (1, 100, 8)] {
+                let target = Target { low, high, angle };
+                let direct = |assembly: &Craft| {
+                    let report = assembly.check();
+                    let mut tunnel = Tunnel::new(&report).ok()?;
+                    let mut sum = 0.;
+                    for step in low..=high {
+                        let wind = Wind {
+                            mach: Target::mach(step),
+                            incidence: target.radians(),
+                            ..crate::editor::wind::reference_flow(true)
+                        };
+                        let r = tunnel.sample(report.groups.len() - 1, wind).ok()?;
+                        if r.stalled != 0 || r.drag <= 0. || r.lift <= 0. {
+                            return None;
+                        }
+                        sum += r.lift / r.drag;
+                    }
+                    Some(sum / f64::from(high - low + 1))
+                };
+                let installed = direct(&craft).unwrap_or(f64::NEG_INFINITY);
+                let (best, score) = refine(draft, |section| {
+                    if !feasible(section) {
+                        return f64::NEG_INFINITY;
+                    }
+                    let mut trial = craft.clone();
+                    let mut edit = config;
+                    edit.wing.as_mut().unwrap().airfoil = Some(section);
+                    trial
+                        .set_config(index, edit)
+                        .ok()
+                        .and_then(|()| direct(&trial))
+                        .unwrap_or(f64::NEG_INFINITY)
+                });
+                let mut copy = craft.clone();
+                let result = search_aircraft(
+                    &mut copy,
+                    index,
+                    true,
+                    target,
+                    draft,
+                    &AtomicBool::new(false),
+                );
+                if score > installed + 1e-9 {
+                    let result = result.unwrap();
+                    assert_eq!(result.section, best, "{target:?}");
+                    assert_eq!(result.means, [installed, score]);
+                } else {
+                    assert!(result.is_err());
+                    assert_eq!(copy.config(index), Some(config));
+                }
+            }
+        }
     }
 
     #[test]

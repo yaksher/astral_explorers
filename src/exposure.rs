@@ -293,6 +293,39 @@ impl Side {
     }
 }
 
+/// At exactly zero upstream depth a wake switches off. If rescaling
+/// the velocity could change that sign through cancellation, the editor
+/// must resolve each speed independently. Used only on fresh geometry.
+pub(super) fn near_tangent(sides: &[Side], d: Vec3) -> bool {
+    for p in sides {
+        let (cross, scale) = if p.axis == Vec3::Y {
+            // An exact projection with one transverse component has no
+            // subtraction and its sign is independent of speed.
+            if d.x == 0. || d.z == 0. {
+                continue;
+            }
+            let v = Vec3::new(d.x, 0., d.z);
+            (v, Vec3::new(v.x.abs(), 0., v.z.abs()))
+        } else {
+            let a = p.axis;
+            let bound = Vec3::new(
+                d.x.abs() + a.x.abs(),
+                d.y.abs() + a.y.abs(),
+                d.z.abs() + a.z.abs(),
+            );
+            (d - a * d.dot(a), bound)
+        };
+        for j in p.nearby.iter() {
+            let r = sides[j].center - p.center;
+            let magnitude = scale.dot(Vec3::new(r.x.abs(), r.y.abs(), r.z.abs()));
+            if magnitude > 0. && cross.dot(r).abs() <= 64. * f64::EPSILON * magnitude {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Shadow {
     pub fraction: f64,
@@ -695,6 +728,25 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn t07_near_tangent_requires_cancellation_in_projected_wake_depth() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::TestTank, 0).unwrap();
+        let mut pair = [craft.check().instances()[0]; 2];
+        pair[1].column = 1;
+        pair[1].x = 1.;
+        pair[1].z = -1.;
+        let frame = Airframe::fragment(&pair);
+        let sides = &frame.stacks[0].sides;
+        assert!(near_tangent(sides, Vec3::new(0.1, 1., 0.1).normalized()));
+        assert!(near_tangent(
+            sides,
+            Vec3::new(0.1, 1., 0.1_f64.next_up()).normalized()
+        ));
+        assert!(!near_tangent(sides, Vec3::new(0.1, 1., 0.099).normalized()));
+        assert!(!near_tangent(sides, Vec3::Y));
     }
 
     #[test]
