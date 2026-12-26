@@ -1842,6 +1842,8 @@ pub(super) struct Workspace {
     // just one of several simultaneous pairs and evolve during compression.
     pub(super) starts: Vec<Collision>,
     pub(super) beam_surfaces: Vec<super::beam::Surface>,
+    #[cfg(test)]
+    pub(super) stage_balance: Option<Box<StageBalance>>,
     index: intercept::Index,
     stats: EncounterStats,
     trial: Option<Box<Flight>>,
@@ -3191,7 +3193,16 @@ impl Workspace {
                 .manifold
                 .store(&self.contacts, &self.frames, &self.motion, world.time, dt);
         }
+        #[cfg(test)]
+        let before = self
+            .stage_balance
+            .as_ref()
+            .map(|_| StageMotion::sample(world));
         self.transmit(world, count);
+        #[cfg(test)]
+        if let (Some(balance), Some(before)) = (&mut self.stage_balance, before) {
+            balance.check(before, StageMotion::sample(world), world.time);
+        }
         // All rows from one body pair are contiguous. Keep a single
         // event with the full impulse and loss. The strongest point
         // identifies the contact position and the participating parts.
@@ -4350,6 +4361,67 @@ impl Workspace {
 #[cfg(test)]
 #[path = "intercraft/sleep.rs"]
 mod sleep;
+
+// Sample the two bodies immediately around impulse delivery. They can
+// both be burning, so comparing consecutive ticks would include exhaust,
+// external forces and spin changes from moving centres of mass.
+#[cfg(test)]
+struct StageMotion {
+    mass: [f64; 2],
+    pos: [Vec3; 2],
+    vel: [Vec3; 2],
+    spin: [Vec3; 2],
+}
+
+#[cfg(test)]
+impl StageMotion {
+    fn sample(f: &Flight) -> Self {
+        let [b] = f.debris.as_slice() else {
+            panic!("expected one released stage");
+        };
+        Self {
+            mass: [f.mass(), b.mass()],
+            pos: [f.pos, b.pos],
+            vel: [f.vel, b.vel],
+            spin: [f.angular_momentum(), b.angular_momentum()],
+        }
+    }
+}
+
+#[cfg(test)]
+#[derive(Default)]
+pub(super) struct StageBalance {
+    pub pushes: usize,
+    pub impulse: f64,
+    pub peak_spin: f64,
+    pub linear: f64,
+    pub angular: f64,
+}
+
+#[cfg(test)]
+impl StageBalance {
+    fn check(&mut self, before: StageMotion, after: StageMotion, time: f64) {
+        assert_eq!(before.mass, after.mass);
+        assert_eq!(before.pos, after.pos);
+        let [a, b] = [0, 1].map(|i| (after.vel[i] - before.vel[i]) * before.mass[i]);
+        let [x, y] = [0, 1].map(|i| after.spin[i] - before.spin[i]);
+        // About the pilot's centre, only the stage has orbital momentum.
+        let r = before.pos[1] - before.pos[0];
+        let dp = (a + b).len();
+        let dl = (x + y + r.cross(b)).len();
+        assert!(
+            dp < 1e-7 && dl < 1e-6,
+            "at {time} s: {dp:e} N s, {dl:e} N m s"
+        );
+        self.linear = self.linear.max(dp);
+        self.angular = self.angular.max(dl);
+        self.peak_spin = self.peak_spin.max(x.len()).max(y.len());
+        if b.len() > 1e-6 {
+            self.pushes += 1;
+            self.impulse += b.len();
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

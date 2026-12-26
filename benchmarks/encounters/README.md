@@ -1584,6 +1584,37 @@ at each sample. Impulse and dissipated energy are pair totals repeated
 on both sides. Use the last row per case to compare their final values.
 Each of the 15 cases must keep both ships intact and register one contact.
 
+### Sustained thrust after staging
+
+The [Launch fixture](../../src/fleet_fixture.rs) separates four parts on
+frame 110. The released stage continues to push the 496-part ship.
+Test the actual exchange even when individual pushes fall below the
+0.25 m/s impact reporting threshold.
+
+```sh
+cargo test --frozen --release --no-default-features --lib t05_fleet_staging_momentum -- --nocapture
+cargo test --frozen --release --no-default-features --lib fleet_staging_publication -- --ignored --nocapture
+```
+
+The first test runs through frame 120. The second continues to 360 and
+rotates three complete views of all 1,011 ships. For each frame use
+one 60 Hz pilot tick, two fixed 120 Hz epochs or four fixed 240 Hz
+epochs. The last schedule is an accuracy check. After the copy and
+outside both clocks, check the epoch, impacts, roster, released parts
+and motion digest. The CSV covers frames 110–360. Exclude only 110 for
+warm timing.
+
+At every delivery sample both velocities and spins before and after
+the transfer. Require unchanged masses and centres. Check the sum of the
+two linear impulses. For angular momentum, add both spin changes to the
+stage's orbital change about the pilot's centre. These samples exclude
+thrust, fuel loss and gravity between ticks. The test-only checks are
+included in these times. `pushes` counts exchanges larger than 10⁻⁶ N s.
+`impulse_ns` sums their magnitudes in N s. Compare this sum across
+schedules to within 0.1%. The other columns track the largest individual
+spin change, linear residual and angular residual so far. The units are
+N m s, N s and N m s respectively.
+
 ### Paced FLEET worker
 
 Check the live [60 Hz worker](../../src/physics_worker.rs) in a disposable
