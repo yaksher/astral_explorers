@@ -74,6 +74,31 @@ fn relayed(order: &Order) -> bool {
     matches!(order.input, Input::Flight(_) | Input::NextTarget)
 }
 
+// Several decisions can arrive between drawables. Keep the pilot's
+// latest stick decision independent of the general HUD notification.
+#[derive(Default)]
+struct Refusals {
+    latest: u64,
+    axes: (u64, u64),
+    refused_axes: u64,
+}
+
+impl Refusals {
+    fn sent(&mut self, order: &Order) {
+        if matches!(order.input, Input::Flight(Command::Sticks(_))) {
+            self.axes = (order.seen.lease, order.sequence);
+            self.refused_axes = 0;
+        }
+    }
+
+    fn reject(&mut self, lease: u64, sequence: u64) {
+        self.latest = sequence;
+        if self.axes == (lease, sequence) {
+            self.refused_axes = sequence;
+        }
+    }
+}
+
 #[cfg(test)]
 thread_local! {
     // Count Session advances, including work discarded by rollback.

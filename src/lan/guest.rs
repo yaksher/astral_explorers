@@ -26,7 +26,7 @@ pub struct Guest {
     pilot: Option<usize>,
     sync: timing::Sync,
     lag: Option<ReplaySample>,
-    rejected: u64,
+    pub(super) refusals: Refusals,
     scratch: wire::ReceiveBuffer,
     checkpoints: u64,
     download: Option<bulk::Download>,
@@ -54,7 +54,7 @@ impl Guest {
             pilot: None,
             sync: timing::Sync::default(),
             lag: None,
-            rejected: 0,
+            refusals: Refusals::default(),
             scratch: wire::receive_buffer(),
             checkpoints: 0,
             download: None,
@@ -86,7 +86,7 @@ impl Guest {
     }
 
     pub fn last_rejection(&self) -> u64 {
-        self.rejected
+        self.refusals.latest
     }
 
     pub fn send(&mut self, order: Order) -> io::Result<()> {
@@ -102,6 +102,7 @@ impl Guest {
         wire::encode(&mut bytes, &order)?;
         self.link.queue(&bytes)?;
         self.link.flush()?;
+        self.refusals.sent(&order);
         if let Some(direct) = &self.direct {
             direct.send(&order, &bytes[1..]);
         }
@@ -184,7 +185,7 @@ impl Guest {
                     let sequence = u64::from_le_bytes(take(&mut data)?);
                     self.replay.prediction.reject(*id as usize, lease, sequence);
                     if *id as usize == me {
-                        self.rejected = sequence;
+                        self.refusals.reject(lease, sequence);
                         #[cfg(test)]
                         {
                             self.counts.rejections += 1;
@@ -822,7 +823,7 @@ mod tests {
                     Instant::now() < deadline,
                     "pilot {:?}, rejected {}, tip {:?}",
                     guest.pilot,
-                    guest.rejected,
+                    guest.last_rejection(),
                     guest
                         .predicted()
                         .map(|(s, _)| (s.tick(), s.world().ship(id).unwrap().throttle))

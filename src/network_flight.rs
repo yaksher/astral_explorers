@@ -24,6 +24,8 @@ struct Snapshot {
     ships: Vec<Ship>,
     receipt: (u64, bool),
     rejected: u64,
+    refused_axes: u64,
+    held_axes: Option<(usize, u64)>,
 }
 
 impl Link {
@@ -85,11 +87,21 @@ impl physics_worker::Simulation for Link {
             Self::Live(connection) => {
                 view.receipt = connection.receipt();
                 view.rejected = connection.last_rejection();
+                view.refused_axes = connection.refused_axes();
+                view.held_axes = connection.held_axes();
                 Ok(connection.publish(&mut view.run, &mut view.ships))
             }
             Self::Closed(why) => Err(why),
         };
     }
+}
+
+#[derive(Clone, Copy)]
+struct AxisSample {
+    sequence: u64,
+    seen: Stamp,
+    ship: usize,
+    neutral: bool,
 }
 
 pub(super) struct Network {
@@ -100,7 +112,7 @@ pub(super) struct Network {
     sequence: u64,
     // Remember the identity, never an old control demand. The next
     // drawable samples the actual keyboard and touch state again.
-    held_axes: Option<(u64, Stamp)>,
+    axes: Option<AxisSample>,
     displayed: Option<Stamp>,
     current: Option<Brief>,
     ships: Vec<Ship>,
@@ -140,29 +152,43 @@ impl Network {
         })
     }
 
+    fn refused_sample(&self, now: Brief) -> Option<AxisSample> {
+        self.axes.filter(|sent| {
+            self.view.refused_axes == sent.sequence
+                && now.seen.tick > sent.seen.tick
+                && now.ship == sent.ship
+                && now.piloting & (1 << now.pilot) != 0
+        })
+    }
+
     pub(super) fn resample_axes(&self) -> bool {
-        let (Some((sequence, sent)), Ok(Some(now))) = (self.held_axes, self.view.status) else {
+        let Ok(Some(now)) = self.view.status else {
             return false;
         };
-        // A repair can leave the last drawable on screen long enough
-        // for a press to expire. A later refusal may concern another
-        // command, so require this exact sequence and a newer frame.
-        self.view.rejected == sequence
-            && now.seen.tick > sent.tick
-            && same_controls(sent, now.seen)
-            && now.piloting & (1 << now.pilot) != 0
+        self.refused_sample(now)
+            .is_some_and(|sent| !sent.neutral && same_controls(sent.seen, now.seen))
     }
 
     pub(super) fn send(&mut self, input: Input) {
         let Some(seen) = input_stamp(&input, self.displayed, self.brief().map(|b| b.seen)) else {
             return;
         };
+        self.issue(seen, input);
+    }
+
+    fn issue(&mut self, seen: Stamp, input: Input) {
         self.sequence += 1;
         match &input {
             Input::Flight(Command::Sticks(axes)) => {
-                self.held_axes = (*axes != Sticks::default()).then_some((self.sequence, seen));
+                self.axes = self.current.map(|b| AxisSample {
+                    sequence: self.sequence,
+                    seen,
+                    ship: b.ship,
+                    neutral: *axes == Sticks::default(),
+                });
             }
-            Input::Flight(Command::Throttle(_)) | Input::Return => self.held_axes = None,
+            Input::Flight(Command::Throttle(_)) => self.axes = self.axes.filter(|s| s.neutral),
+            Input::Return | Input::Launch(..) | Input::Pilot(_) => self.axes = None,
             _ => {}
         }
         self.writer.send(Order {
@@ -181,16 +207,23 @@ impl Network {
         }
         match self.view.status {
             Ok(Some(b)) => {
-                if self
-                    .held_axes
-                    .is_some_and(|(_, sent)| !same_controls(sent, b.seen))
-                {
-                    self.held_axes = None;
-                }
+                self.axes = self
+                    .axes
+                    .filter(|s| s.ship == b.ship && (s.neutral || same_controls(s.seen, b.seen)));
                 if self.view.rejected != self.rejection.0 {
                     self.rejection = (self.view.rejected, Some(Instant::now()));
                 }
                 self.current = Some(b);
+                // A predicted dock can roll back to an earlier term.
+                // Release a verified demand even if a menu is still
+                // open and the flight key handler isn't running.
+                if let Some(sent) = self.refused_sample(b)
+                    && sent.neutral
+                    && b.seen.lease <= sent.seen.lease
+                    && self.view.held_axes == Some((b.ship, b.seen.lease))
+                {
+                    self.issue(b.seen, Input::Flight(Command::Sticks(Sticks::default())));
+                }
                 std::mem::swap(run, &mut self.view.run);
                 std::mem::swap(&mut self.ships, &mut self.view.ships);
                 true
@@ -216,6 +249,8 @@ impl Mission {
             ships: Vec::new(),
             receipt: (0, false),
             rejected: 0,
+            refused_axes: 0,
+            held_axes: None,
         };
         let writer = Worker::try_start(&initial, Link::Opening(connection, editor.craft.clone()))
             .map_err(|_| "Could not start the network worker")?;
@@ -225,7 +260,7 @@ impl Mission {
             address: connection.address,
             hosting: connection.guest.is_none(),
             sequence: 0,
-            held_axes: None,
+            axes: None,
             displayed: None,
             current: None,
             ships: Vec::new(),
@@ -827,9 +862,9 @@ mod tests {
         network.view.status = Ok(Some(other));
         assert!(!network.resample_axes());
         network.view.status = Ok(Some(live));
-        network.view.rejected = old + 1;
+        network.view.refused_axes = old + 1;
         assert!(!network.resample_axes());
-        network.view.rejected = old;
+        network.view.refused_axes = old;
         assert_eq!(guest.run.sim.throttle, 0.);
 
         // Still held on a fresh frame. The network gets one fresh
@@ -843,11 +878,72 @@ mod tests {
         assert_eq!(guest.network.as_ref().unwrap().view.rejected, old);
         guest.release_controls();
         assert_eq!(guest.network.as_ref().unwrap().sequence, old + 2);
-        assert!(guest.network.as_ref().unwrap().held_axes.is_none());
+        assert!(guest.network.as_ref().unwrap().axes.unwrap().neutral);
         guest.keys(&g);
-        assert!(guest.network.as_ref().unwrap().held_axes.is_some());
+        assert!(!guest.network.as_ref().unwrap().axes.unwrap().neutral);
         guest.command(Command::Throttle(0.));
-        assert!(guest.network.as_ref().unwrap().held_axes.is_none());
+        assert!(guest.network.as_ref().unwrap().axes.is_none());
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_a_refused_release_after_a_false_dock_stops_the_throttle_ramp() {
+        let (_host, mut guest) = flight_pair();
+        let mut input = platform::test_input();
+        input.keys[b'I' as usize] = 1;
+        let mut frame = platform::Frame::default();
+        guest.keys(&Canvas::new(&mut frame, &input));
+        let first = guest.brief().unwrap().seen;
+        wait(&mut guest, |b| b.seen.tick > first.tick + 15);
+        assert!(guest.run.sim.throttle > 0.);
+
+        // Model two drawables predicting a latch that never commits.
+        // Only the desktop stamps are speculative. The socket, refusal
+        // and both workers' physics remain live.
+        let mut latch = guest.brief().unwrap();
+        latch.seen.lease += 1;
+        latch.seen.topology += 1;
+        let n = guest.network.as_mut().unwrap();
+        n.current = Some(latch);
+        n.displayed = Some(latch.seen);
+        guest.set_menu(true);
+        let release = guest.network.as_ref().unwrap().sequence;
+        wait(&mut guest, |b| b.seen.tick > latch.seen.tick + 25);
+        let n = guest.network.as_ref().unwrap();
+        assert_eq!(n.view.rejected, release);
+        assert_eq!(guest.brief().unwrap().seen.lease, first.lease);
+        let stopped = guest.run.sim.throttle;
+        assert!(stopped > 0. && stopped < 1.);
+        wait(&mut guest, |b| b.seen.tick > latch.seen.tick + 45);
+        assert_eq!(guest.run.sim.throttle, stopped);
+        let n = guest.network.as_ref().unwrap();
+        assert_eq!(n.sequence, release + 1);
+        assert_eq!(n.view.refused_axes, 0);
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_desktop_another_refusal_cannot_hide_the_last_axis_decision() {
+        let (mut host, mut guest) = flight_pair();
+        let first = guest.brief().unwrap().seen.tick;
+        wait(&mut host, |b| b.seen.tick > first + 150);
+        let mut input = platform::test_input();
+        input.keys[b'I' as usize] = 1;
+        input.hits[b'T' as usize] = 1;
+        let mut frame = platform::Frame::default();
+        guest.keys(&Canvas::new(&mut frame, &input));
+        let latest = guest.network.as_ref().unwrap().sequence;
+        assert_eq!(latest, 2);
+        wait(&mut guest, |b| b.seen.tick > first + 190);
+        assert_eq!(guest.network.as_ref().unwrap().view.rejected, latest);
+        assert_eq!(guest.run.sim.throttle, 0.);
+        input.hits[b'T' as usize] = 0;
+        guest.keys(&Canvas::new(&mut frame, &input));
+        assert_eq!(guest.network.as_ref().unwrap().sequence, latest + 1);
+        let sent = guest.brief().unwrap().seen.tick;
+        wait(&mut guest, |b| b.seen.tick > sent + 30);
+        assert!(guest.run.sim.throttle > 0.);
+        assert_eq!(guest.network.as_ref().unwrap().view.rejected, latest);
     }
 
     #[test]
