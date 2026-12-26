@@ -306,6 +306,95 @@ fn t05_cart_patch_order() {
     }
 }
 
+#[test]
+fn t05_off_center_friction_preserves_pair_momentum() {
+    let centers = [Vec3::new(-1.25, 0.35, -0.2), Vec3::new(0.75, -0.4, 0.6)];
+    let masses: [f64; 2] = [2., 5.];
+    let inertia = [
+        Tensor::symmetric(|v| Vec3::new(3. * v.x, 2. * v.y, 4. * v.z)),
+        Tensor::symmetric(|v| Vec3::new(6. * v.x + v.y, v.x + 4. * v.y, 5. * v.z)),
+    ];
+    let inverse = [
+        Tensor::symmetric(|v| Vec3::new(v.x / 3., v.y / 2., v.z / 4.)),
+        Tensor::symmetric(|v| Vec3::new((4. * v.x - v.y) / 23., (6. * v.y - v.x) / 23., v.z / 5.)),
+    ];
+    let points = [Vec3::new(-0.1, 0.1, -0.25), Vec3::new(-0.1, 0.8, 0.7)];
+    let kicks = [Vec3::new(1.2, 0.2, -0.15), Vec3::new(1.7, -0.27, 0.1)];
+    let spin = Vec3::new(0.2, -0.3, 0.1);
+    let drift = Vec3::new(2., -3., 1.);
+    let common_velocity = |p| drift + spin.cross(p);
+    // Construct a sticking solution with two admissible impulses, then
+    // subtract their known momentum transfers to generate the incoming state.
+    let incoming: [Motion; 2] = std::array::from_fn(|i| {
+        let direction = [-1., 1.][i];
+        let angular_impulse =
+            (points[0] - centers[i]).cross(kicks[0]) + (points[1] - centers[i]).cross(kicks[1]);
+        Motion {
+            vel: common_velocity(centers[i]) - (kicks[0] + kicks[1]) * (direction / masses[i]),
+            spin: spin - inverse[i].apply(angular_impulse) * direction,
+            inv_mass: masses[i].recip(),
+            inv_i: inverse[i],
+            ..Motion::default()
+        }
+    });
+    let origin = Vec3::new(-5., 3., 7.);
+    let momentum = |bodies: &[Motion; 2]| {
+        let [pa, pb] = std::array::from_fn(|i| bodies[i].vel * masses[i]);
+        let angular = (centers[0] - origin).cross(pa)
+            + (centers[1] - origin).cross(pb)
+            + inertia[0].apply(bodies[0].spin)
+            + inertia[1].apply(bodies[1].spin);
+        (pa + pb, angular)
+    };
+    let (linear_before, angular_before) = momentum(&incoming);
+    let material = Material {
+        grip: 0.6,
+        restitution: 0.,
+        ..ELASTIC
+    };
+    for (ids, normal) in [([0, 1], Vec3::X), ([1, 0], Vec3::X * -1.)] {
+        let [a, b] = ids;
+        for reverse in [false, true] {
+            let mut bodies = incoming;
+            // Offset the raw witnesses to exercise recovery of one common
+            // point. Applying friction at separate witnesses adds a torque.
+            let skew = Vec3::new(0.004, -0.002, 0.003);
+            let mut rows = points.map(|point| {
+                let mut c = Constraint::new(
+                    ids,
+                    [0; 2],
+                    Touch {
+                        time: 0.,
+                        normal,
+                        arm_a: point - centers[a] + skew,
+                        arm_b: point - centers[b] - skew,
+                        penetration: 0.008,
+                    },
+                );
+                c.prepare(centers[b] - centers[a], &bodies, material);
+                c
+            });
+            if reverse {
+                rows.reverse();
+            }
+            solve(&mut rows, &mut bodies, 128, &mut Vec::new());
+            let label = format!("ids={ids:?}, reverse={reverse}");
+            let (linear_after, angular_after) = momentum(&bodies);
+            assert!((linear_after - linear_before).len() < 1e-11, "{label}");
+            assert!((angular_after - angular_before).len() < 1e-10, "{label}");
+            for (center, body) in centers.into_iter().zip(bodies) {
+                assert!((body.vel - common_velocity(center)).len() < 1e-8, "{label}");
+                assert!((body.spin - spin).len() < 1e-8, "{label}");
+            }
+            assert!(rows.iter().all(|c| c.push > 1.), "{label}");
+            assert!(
+                rows.iter().map(|c| c.slide.len()).sum::<f64>() > 0.1,
+                "{label}"
+            );
+        }
+    }
+}
+
 fn centered(a: usize, b: usize) -> Constraint {
     Constraint::new(
         [a, b],

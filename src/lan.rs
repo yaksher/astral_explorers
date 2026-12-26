@@ -229,16 +229,49 @@ struct Replay {
     game: Option<Session>,
     cursor: u64,
     prediction: Prediction,
-    // Hold at most one decoded frame while catching up to its boundary.
-    pending: Vec<u8>,
+    // One byte ring holds the entire ordered suffix, including a frame
+    // whose simulation boundary takes more than one poll to reach.
+    pending: VecDeque<u8>,
     verified: bool,
     receipt: (u64, bool),
 }
 
 impl Replay {
-    fn apply(&mut self, budget: &mut usize, started: Instant) -> io::Result<bool> {
+    fn abandon_suffix(&mut self) {
         self.verified = false;
-        let mut data = self.pending.as_slice();
+        self.pending = VecDeque::new();
+    }
+
+    fn queue(&mut self, frame: &[u8]) -> bool {
+        // Include the length words in the same limit as the host journal.
+        // Real frames were already length-checked by Link::next.
+        let needed = self.pending.len() + 4 + frame.len();
+        if needed > MAX_HISTORY {
+            return false;
+        }
+        if needed > self.pending.capacity() {
+            let capacity = needed.next_power_of_two().min(MAX_HISTORY);
+            self.pending.reserve_exact(capacity - self.pending.len());
+        }
+        self.pending.extend((frame.len() as u32).to_le_bytes());
+        self.pending.extend(frame);
+        true
+    }
+
+    fn apply(&mut self, budget: &mut usize, started: Instant) -> io::Result<bool> {
+        if self.pending.is_empty() {
+            return Ok(false);
+        }
+        // Only queue() writes the ring, always in complete frames. Leave
+        // the head in place on a partial replay. Rotate only if this frame
+        // itself straddles the end of the allocation.
+        let len = u32::from_le_bytes(std::array::from_fn(|i| self.pending[i])) as usize;
+        let end = 4 + len;
+        if self.pending.as_slices().0.len() < end {
+            self.pending.make_contiguous();
+        }
+        self.verified = false;
+        let mut data = &self.pending.as_slices().0[4..end];
         let [kind] = take(&mut data)?;
         let tick = wire::number(&mut data)?;
         let clock = if kind == CLOCK {
@@ -253,7 +286,7 @@ impl Replay {
                 self.prediction.recycle(old);
                 self.receipt = clock.receipt;
                 self.verified = true;
-                self.pending.clear();
+                self.pending.drain(..end);
                 return Ok(true);
             }
             Some(clock)
@@ -317,7 +350,7 @@ impl Replay {
                 }
             }
         }
-        self.pending.clear();
+        self.pending.drain(..end);
         Ok(true)
     }
 }

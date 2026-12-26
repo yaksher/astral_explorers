@@ -16,6 +16,16 @@ The game uses compact elevation pyramids built offline. These notes list product
 
 For more bodies and alternate models, search the [download list](catalog.csv) by name, format or product. The [archive guide](archives.md) explains coverage, duplicate solutions and how to refresh the list or include light-curve candidates.
 
+For a landing site on the Moon or Mars, [search the regional index](regional.md) by latitude and east longitude. It includes 4,846 LROC and HiRISE records. An optional download adds CTX and Kaguya stereo coverage.
+
+## Rendering levels of detail
+
+The [CPU sampler](../../src/terrain/atlas.rs) wraps longitude, reflects the polar rows and interpolates 4 × 4 posts with a centered cubic on each axis. It selects a filtered level by angular grid spacing. At arbitrary spacings it blends adjacent levels smoothly. The regular power-of-two steps of the cube sphere each need one level. Subgrid noise fades out with increasing cell size. Contact queries always use the finest field.
+
+The [renderer](../../src/landscape.rs) streams 8 × 8 cell patches and draws a complete parent level while the next one loads. Projected size controls subdivision all the way down to a six-patch disc. The first visibility check accounts for the body's radial limits and observed slopes. Each cached patch also records a bounding sphere and horizon distance for its posts and for each quadrant. The final check includes the fine grid and the parent positions it can morph toward. Hidden patches skip vertex projection and upload.
+
+Run `cargo run --release --frozen --example terrain_lod -- --fingerprint` for a repeatable camera sweep. Remove `--fingerprint` for timings. See [measurements and limits](../../tracker/51.md#terrain-visibility-from-the-ground-to-system-view).
+
 ## DEM file version 1
 
 The [writer](../../tools/terrain/atlas.py) expects a north-up grid covering an entire sphere. Longitudes run east from −180° to +180°, latitudes from +90° to −90°. The bounds describe the **edges** of the raster. The first sample center is half a cell east and south of the upper left corner. Values are signed metres relative to the datum specified in each product's notes.

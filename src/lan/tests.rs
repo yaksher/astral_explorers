@@ -65,17 +65,78 @@ fn installed_lan_join_checks_the_imported_joint_model() {
 }
 
 #[test]
+fn t10_queued_clocks_survive_split_headers_wrapped_payloads_and_partial_replay() {
+    let game = Session::new(&Craft::default(), Site::Apron).unwrap();
+    let mut next = game.clone();
+    for _ in 0..4 {
+        next.advance();
+    }
+    let clock = |s: &Session| {
+        wire::Clock {
+            tick: s.tick(),
+            digest: checkpoint::digest(s),
+            ..Default::default()
+        }
+        .encode()
+    };
+    let first = clock(&game);
+    let later = clock(&next);
+    let size = 4 + first.len();
+    assert_eq!(size, 4 + later.len());
+    for split in [1, 2, 3, 4, 9, size - 1] {
+        let mut replay = Replay {
+            game: Some(game.clone()),
+            pending: VecDeque::with_capacity(2 * size + split),
+            ..Replay::default()
+        };
+        assert!(replay.queue(&first) && replay.queue(&first));
+        assert!(replay.apply(&mut 30, Instant::now()).unwrap());
+        assert!(replay.queue(&later));
+        assert!(!replay.pending.as_slices().1.is_empty());
+        assert!(replay.apply(&mut 30, Instant::now()).unwrap());
+        assert!(!replay.apply(&mut 1, Instant::now()).unwrap());
+        assert!(!replay.verified);
+        assert_eq!(replay.pending.len(), size);
+        assert!(replay.queue(&later));
+        while !replay.pending.is_empty() {
+            replay.apply(&mut 1, Instant::now()).unwrap();
+        }
+        assert!(!replay.apply(&mut 1, Instant::now()).unwrap());
+        assert!(replay.verified);
+        assert_eq!(replay.game.unwrap().tick(), next.tick());
+    }
+}
+
+#[test]
+fn t10_replay_storage_counts_whole_frames_and_releases_an_abandoned_suffix() {
+    let mut replay = Replay::default();
+    let frame = wire::Clock::default().encode();
+    let size = 4 + frame.len();
+    let count = MAX_HISTORY / size;
+    for _ in 0..count {
+        assert!(replay.queue(&frame));
+    }
+    assert!(!replay.queue(&frame));
+    assert_eq!(replay.pending.len(), count * size);
+    assert!(replay.pending.capacity() <= MAX_HISTORY);
+    replay.abandon_suffix();
+    assert_eq!(replay.pending.capacity(), 0);
+    assert!(replay.queue(&frame));
+}
+
+#[test]
 fn t10_replay_never_publishes_a_partial_or_diverging_boundary() {
     let game = Session::new(&Craft::default(), Site::Apron).unwrap();
     let mut replay = Replay {
         game: Some(game),
         ..Replay::default()
     };
-    replay.pending = wire::Clock {
+    let clock = wire::Clock {
         tick: 80,
         ..Default::default()
     }
     .encode();
+    assert!(replay.queue(&clock));
     assert!(!replay.apply(&mut 30, Instant::now()).unwrap());
     assert!(replay.game.as_ref().unwrap().tick() <= 30);
     assert!(!replay.verified);
@@ -140,7 +201,7 @@ fn t10_replay_applies_host_physics_warp_reduction_at_the_same_tick() {
     let mut log = host.history.as_slice();
     while !log.is_empty() {
         let len = u32::from_le_bytes(take(&mut log).unwrap()) as usize;
-        replay.pending.extend_from_slice(&log[..len]);
+        assert!(replay.queue(&log[..len]));
         log = &log[len..];
         while !replay.apply(&mut 30, Instant::now()).unwrap() {}
     }
@@ -417,9 +478,10 @@ fn t10_delayed_journal_converges_despite_missing_and_reordered_hints() {
                 incoming.push_back((wall + lag, clock.encode()));
             }
             while incoming.front().is_some_and(|(due, _)| *due <= wall) {
-                replay.pending = incoming.pop_front().unwrap().1;
+                let frame = incoming.pop_front().unwrap().1;
+                assert!(replay.queue(&frame));
                 let mut budget = 30;
-                let clock = replay.pending[0] == CLOCK;
+                let clock = frame[0] == CLOCK;
                 while !replay.apply(&mut budget, Instant::now()).unwrap() {
                     budget = 30;
                 }

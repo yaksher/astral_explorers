@@ -1,9 +1,10 @@
 //! Fly the stock Spear Mach 2 from the runway with a single pitch-up input.
 //! Use --cruise or --high-cruise to level off near 7.7 or 15 km.
+//! Append --cycle to coast to Mach 0.75 and accelerate back to Mach 2.
 //! An optional final path saves the verified inputs.
 use astral_explorers::{
     craft::Craft,
-    flight::{Gear, Hold, Status},
+    flight::{AeroProbe, Flight, Gear, Hold, Status},
     pilot::{Command, Sticks},
     recording::{Recording, Session, Start},
 };
@@ -167,10 +168,92 @@ fn cruise(live: &mut Session, level: LevelOff) {
     assert!(high - low < 150. && rate < 7.);
 }
 
-fn verify(level: Option<LevelOff>) -> Vec<u8> {
+// Use drag area so a falling dynamic pressure cannot hide a jump.
+fn mach_and_drag_area(probe: &mut AeroProbe, flight: &Flight) -> (f64, f64) {
+    let sample = probe.sample(flight);
+    let air = sample.air.unwrap();
+    let drag = sample
+        .loads()
+        .map(|s| -s.drag.dot(sample.along))
+        .sum::<f64>();
+    let area = drag / air.pressure;
+    assert!(area.is_finite() && area > 0.);
+    (air.mach, area)
+}
+
+// Keep the pitch hold engaged. Test the pressure shift in both directions
+// at changing lift, fuel mass and hinge angles, without imposing a trim.
+fn power_cycle(live: &mut Session) {
+    let mut probe = AeroProbe::default();
+    for powered in [false, true] {
+        let start = &live.run().sim;
+        let (time, fuel) = (start.time, start.fuel_fraction());
+        let (mut peak_mach, first) = mach_and_drag_area(&mut probe, start);
+        let (mut peak, mut previous) = (first, first);
+        let mut sonic = None;
+        let (mut jump, mut rotation, mut load, mut frame) = (0_f64, 0_f64, 0_f64, 0_f64);
+        live.command(Command::Throttle(if powered { 1. } else { 0. }));
+        loop {
+            assert!(live.run().running());
+            live.tick();
+            let f = &live.run().sim;
+            assert!(f.time - time < 150., "failed to reach the target Mach");
+            assert_eq!(f.status, Status::Flying);
+            assert_eq!(f.hold(), Hold::Stability);
+            assert_eq!(f.under_thrust(), powered);
+            assert!(f.crew_strain() == 0. && !f.blacked_out());
+            assert!(f.heat_damage() == 0. && f.stress.damage == 0.);
+            load = load.max(f.load_g);
+            frame = frame.max(f.stress.utilization);
+            rotation = rotation.max(f.angular_velocity().len());
+
+            let (mach, area) = mach_and_drag_area(&mut probe, f);
+            jump = jump.max((area - previous).abs());
+            previous = area;
+            if area > peak {
+                peak = area;
+                peak_mach = mach;
+            }
+            if (mach >= 1.) == powered {
+                sonic.get_or_insert(f.time - time);
+            }
+            if (powered && mach >= 2.) || (!powered && mach <= 0.75) {
+                break;
+            }
+        }
+        let f = &live.run().sim;
+        let phase = if powered {
+            "Full throttle"
+        } else {
+            "Power off"
+        };
+        println!(
+            "{phase}, Mach 1 after {:.2} s, target after {:.2} s. Peaks {load:.2} g, {:.1}% yield, {rotation:.5} rad/s. {:.1}% fuel left.",
+            sonic.unwrap(),
+            f.time - time,
+            100. * frame,
+            100. * f.fuel_fraction()
+        );
+        println!("Peak D/q {peak:.4} m² at Mach {peak_mach:.3}, largest step {jump:.6} m².");
+        // This swept aircraft must have a distinct drag rise on each pass.
+        assert!((1.2..1.65).contains(&peak_mach) && peak > 1.1 * first.max(previous));
+        assert!(frame < 1. && load < 5. && rotation < 0.02 && jump < 0.005);
+        assert!(f.fuel_fraction() > 0.);
+        if powered {
+            assert!(f.fuel_fraction() < fuel);
+        } else {
+            assert_eq!(f.fuel_fraction(), fuel);
+        }
+    }
+}
+
+fn verify(level: Option<LevelOff>, cycle: bool) -> Vec<u8> {
     let mut live = climb(95., 11., level.map_or(0, |l| l.earliest_s));
-    if let Some(target) = level {
+    if let Some(target) = level.or(cycle.then_some(CRUISE)) {
         cruise(&mut live, target);
+    }
+    if cycle {
+        power_cycle(&mut live);
     }
     let bytes = live.recording().unwrap().encode().unwrap();
     let mut replay = Recording::decode(&bytes).unwrap().resume().unwrap();
@@ -187,7 +270,8 @@ fn main() {
     } else {
         args.next_if(|arg| arg == "--cruise").map(|_| CRUISE)
     };
-    let bytes = verify(level);
+    let cycle = args.next_if(|arg| arg == "--cycle").is_some();
+    let bytes = verify(level, cycle);
     println!("Replay matched the live flight.");
     if let Some(path) = args.next() {
         fs::write(PathBuf::from(path), bytes).unwrap();
@@ -196,17 +280,25 @@ fn main() {
 
 #[test]
 fn runway_to_mach_two_replays_exactly() {
-    verify(None);
+    verify(None, false);
 }
 
 #[test]
 fn fine_steering_pilot_cruise_replays_exactly() {
-    verify(Some(CRUISE));
+    verify(Some(CRUISE), false);
 }
 
 #[test]
 fn high_cruise_replays_exactly() {
-    verify(Some(HIGH_CRUISE));
+    verify(Some(HIGH_CRUISE), false);
+}
+
+#[test]
+#[ignore = "two cruise, power-off and reacceleration recordings"]
+fn cross_mach_one_in_both_directions() {
+    for level in [CRUISE, HIGH_CRUISE] {
+        verify(Some(level), true);
+    }
 }
 
 #[test]

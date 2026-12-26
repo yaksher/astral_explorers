@@ -176,6 +176,25 @@ and a percentile 95% interval from 10,000 resamples of whole pairs.
 Positive gain means less time. CPU tails help identify scheduling noise.
 The socket matrix separately tests live poll budgets and lost packets.
 
+### Replay queue storage
+
+`cargo test --frozen --no-default-features --lib t10_replay_storage`
+fills the guest queue with 729,444 small clocks. Each payload is 19 bytes.
+The byte ring reserves 16,777,216 bytes including the four-byte frame
+lengths. Abandoning the suffix releases that allocation. At the same
+count the old queue on this 64-bit build reserved 1,048,576 vector slots
+of 24 bytes each, plus a separate allocation for each payload. Together
+those capacities were 39,025,260 bytes, excluding allocator overhead.
+This stress case measures only the queue.
+
+The [matched replay runs](queue.csv) compare the 261820ac adapter with
+the ring on the 9e6b9f40 simulation. All 30 pairs agreed on every case's
+forecast checksum and each host's checkpoint bytes. Median paired p95
+elapsed changes ranged from 1.8% slower to 4.6% faster. The two-player
+p99 intervals were wide. The benefit here is bounded storage. Run
+`python3 benchmarks/lan/compare.py benchmarks/lan/queue.csv` for the
+individual intervals.
+
 ## Continuous control stress
 
 Run this separately from the matched replay. Both builds need the

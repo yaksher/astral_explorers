@@ -92,6 +92,9 @@ impl Tile {
     fn offset(self) -> usize {
         ((self.y as usize % 2) * ROW + self.x as usize % 2) * (N / 2)
     }
+    fn quadrant(self) -> usize {
+        (self.x & 1 | (self.y & 1) << 1) as usize
+    }
     fn children(self) -> [Self; 4] {
         std::array::from_fn(|i| Self {
             face: self.face,
@@ -231,6 +234,45 @@ impl<'a> GridScratch<'a> {
     }
 }
 
+/// Sphere about the central post and the longest tangent from any post
+/// to the inner terrain shell. Both bounds include the triangles between
+/// posts. Compute them once, along with the normals, when a grid changes.
+#[derive(Clone, Copy)]
+struct Bounds {
+    radius: f64,
+    tangent: f64,
+}
+
+fn inner_radius(body: Body) -> f64 {
+    // Oceans fill depressions, including excavations, up to sea level.
+    body.radius()
+        + if body.has_ocean() {
+            0.
+        } else {
+            body.terrain_bounds().0
+        }
+}
+
+impl Bounds {
+    fn measure(points: &[Point; COUNT], offset: usize, side: usize, inner2: f64) -> Self {
+        let center = points[offset + (ROW + 1) * (side / 2)].pos;
+        let mut radius2 = 0_f64;
+        let mut peak2 = inner2;
+        for y in 0..=side {
+            let start = offset + y * ROW;
+            for p in &points[start..=start + side] {
+                let d = p.pos - center;
+                radius2 = radius2.max(d.dot(d));
+                peak2 = peak2.max(p.pos.dot(p.pos));
+            }
+        }
+        Self {
+            radius: radius2.sqrt(),
+            tangent: (peak2 - inner2).sqrt(),
+        }
+    }
+}
+
 struct Patch {
     used: u64,
     // Streamed traversal uses the split bit and four visible-child
@@ -241,6 +283,8 @@ struct Patch {
     center: Vec3,
     directions: std::cell::OnceCell<Box<Directions>>,
     points: Box<[Point; COUNT]>,
+    bounds: Bounds,
+    quadrants: [Bounds; 4],
     grove: Option<trees::Grove>,
 }
 
@@ -269,10 +313,15 @@ impl Patch {
                 biome: s.biome,
             }
         }));
+        let inner2 = inner_radius(body).powi(2);
         Self {
             used: 0,
             prepared: 0,
             center: tile.cube(0.5, 0.5).normalized(),
+            bounds: Bounds::measure(&points, 0, N, inner2),
+            quadrants: tile
+                .children()
+                .map(|child| Bounds::measure(&points, child.offset(), N / 2, inner2)),
             directions: Default::default(),
             points,
             grove: None,
@@ -544,9 +593,40 @@ struct Observer<'a> {
     projection: f64,
     min_facing: f64,
     altitude: f64,
-    horizon: f64,
-    tan: [f64; 2],
+    clip: Visibility,
     angle: f64,
+}
+
+struct Visibility {
+    horizon: f64,
+    eye_tangent: f64,
+    outer2: f64,
+    relief2: f64,
+    tan: [f64; 2],
+    plane_length: [f64; 2],
+}
+
+impl Visibility {
+    fn new(body: Body, range: f64, tan: [f64; 2]) -> Self {
+        // Beyond the two tangent lengths even the highest peak is hidden.
+        let inner = inner_radius(body);
+        let outer = body.radius() + body.terrain_bounds().1;
+        let tangent = |radius: f64| (radius * radius - inner * inner).max(0.).sqrt();
+        Self {
+            horizon: tangent(range) + tangent(outer),
+            eye_tangent: tangent(range),
+            outer2: outer * outer,
+            relief2: (outer - inner).powi(2),
+            tan,
+            plane_length: tan.map(|s| (1. + s * s).sqrt()),
+        }
+    }
+
+    fn shell_radius(&self, size: f64) -> f64 {
+        // The normalized cube directions differ by at most half a diagonal.
+        // |au−bv|² = (a−b)² + ab|u−v|² for unit directions u and v.
+        (self.relief2 + self.outer2 * 0.5 * size * size).sqrt()
+    }
 }
 
 // Retain a bounded second historical generation for moderate flight
@@ -682,7 +762,7 @@ impl Landscape {
         self.sync(terrain);
         let r = body.radius();
         let range = from_center.len();
-        let (low, high) = body.terrain_bounds();
+        let (_, high) = body.terrain_bounds();
         if range <= 0.
             || (r + high) * view.focal < range
             || !view.in_frustum(from_center * -1., r + high)
@@ -696,17 +776,21 @@ impl Landscape {
         };
         let eye = spin(from_center);
         let up = eye * range.recip();
-        let altitude = range - r - terrain.sample(body, up, 0.).height;
-        if altitude <= 0. {
-            return;
-        }
         // Split when one cell spans more than the requested angle.
         // Normalize lengths by the radius of the body being viewed.
         let projection = SPLIT * N as f64 * view.angle.tan();
-        // Beyond the two tangent lengths even the highest peak is hidden.
-        // Oceans fill depressions, including excavations, to sea level.
-        let inner = if body.has_ocean() { r } else { r + low };
-        let tangent = |radius: f64| (radius * radius - inner * inner).max(0.).sqrt();
+        // No root can split when even the nearest possible point is
+        // smaller than the requested grid. Skip the full contact sample.
+        let roots_only = (range - r - high) * projection.min(0.65) >= 2. * SPLIT * r;
+        let altitude = if roots_only || !body.is_solid() {
+            range - r
+        } else {
+            range - r - terrain.sample(body, up, 0.).height
+        };
+        if altitude <= 0. {
+            return;
+        }
+        let tan = view.size.map(|s| s * 0.5 / view.focal);
         let observer = Observer {
             samples: Default::default(),
             terrain,
@@ -723,8 +807,7 @@ impl Landscape {
                 1.
             },
             altitude: altitude / r,
-            horizon: tangent(range) + tangent(r + high),
-            tan: view.size.map(|s| s * 0.5 / view.focal),
+            clip: Visibility::new(body, range, tan),
         };
         let cache = &mut self.cache[body as usize];
         let roots: [Tile; 6] = std::array::from_fn(|face| Tile {
@@ -777,13 +860,7 @@ impl Observer<'_> {
             let projected = self.projection / facing.max(self.min_facing).sqrt();
             lod = lod.max(distance * projected.min(0.65));
         }
-        // Keep Moon's largest impact basins even at system scale. Level
-        // three has a 6.25 km grid, four samples across the largest bowls.
-        if self.body.style() == TerrainStyle::Moon {
-            lod.min(0.8)
-        } else {
-            lod
-        }
+        lod
     }
 
     // Keep the exact expressions from lod() and radial_lod() in the
@@ -815,9 +892,6 @@ impl Observer<'_> {
             let projected = projection / facing.max(self.min_facing).sqrt();
             lod = lod.max_pair(distance * projected.min(0.65));
         }
-        if self.body.style() == TerrainStyle::Moon {
-            lod = lod.min(0.8);
-        }
         let values = ((lod * Pair::splat(inverse_size) - Pair::splat(3.36)) / Pair::splat(0.52)).0;
         #[cfg(test)]
         for (value, direction) in values.into_iter().zip([a, b]) {
@@ -845,19 +919,54 @@ impl Observer<'_> {
     }
 
     fn visible(&self, delta: Vec3, bound: f64) -> bool {
-        if delta.dot(delta) > (self.horizon + bound).powi(2) {
+        self.in_view(delta, bound, self.clip.horizon)
+    }
+
+    fn in_view(&self, delta: Vec3, bound: f64, horizon: f64) -> bool {
+        if delta.dot(delta) > (horizon + bound).powi(2) {
             return false;
         }
         let z = delta.dot(self.axes[2]);
+        // The side plane normal is right (or up) ± forward * tan.
+        // Leave room for the final conversion to camera-relative f32.
+        let bound = bound + 4. * f32::EPSILON as f64 * z.abs();
         z > -bound
             && (0..2).all(|i| {
-                delta.dot(self.axes[i]).abs() <= z * self.tan[i] + bound * (1. + self.tan[i])
+                delta.dot(self.axes[i]).abs()
+                    <= z * self.clip.tan[i] + bound * self.clip.plane_length[i]
             })
     }
 
-    fn visible_child(&self, points: &[Point; COUNT], tile: Tile) -> bool {
-        let mid = points[tile.offset() + (ROW + 1) * (N / 4)].pos;
-        self.visible(mid - self.eye, 1.1 * self.body.radius() * tile.size())
+    fn visible_child(&self, parent: &Patch, tile: Tile) -> bool {
+        let mid = parent.points[tile.offset() + (ROW + 1) * (N / 4)].pos;
+        // Allow another parent cell of detail beyond the observed slopes.
+        // A fixed fraction of the reference radius alone misses Vesta's cliffs.
+        let width = self.body.radius() * tile.size();
+        let measured = parent.quadrants[tile.quadrant()].radius;
+        let local = (1.1 * width).max(measured + width / 4.);
+        self.visible(
+            mid - self.eye,
+            local.min(self.clip.shell_radius(tile.size())),
+        )
+    }
+
+    fn visible_leaf(&self, patch: &Patch, parent: Option<&Patch>, tile: Tile) -> bool {
+        let mid = patch.points[COUNT / 2].pos;
+        let mut bounds = patch.bounds;
+        if let Some(parent) = parent {
+            // Every morphed position is a convex combination of a fine
+            // post and one of these 25 coarse posts. Enclose both grids
+            // even if an edit has replaced just one of the two cached tiles.
+            let coarse = parent.quadrants[tile.quadrant()];
+            let center = parent.points[tile.offset() + (ROW + 1) * (N / 4)].pos;
+            bounds.radius = bounds.radius.max(coarse.radius + (mid - center).len());
+            bounds.tangent = bounds.tangent.max(coarse.tangent);
+        }
+        self.in_view(
+            mid - self.eye,
+            bounds.radius,
+            self.clip.eye_tangent + bounds.tangent,
+        )
     }
 
     fn splits(&self, tile: Tile, center: Vec3) -> bool {
@@ -898,7 +1007,7 @@ impl Observer<'_> {
                 if self.splits(tile, patch.center) {
                     patch.prepared = GRID_SPLIT;
                     for (i, child) in tile.children().into_iter().enumerate() {
-                        if self.visible_child(&patch.points, child) {
+                        if self.visible_child(patch, child) {
                             patch.prepared |= 1 << i;
                             stream.next.push(child);
                         }
@@ -959,7 +1068,7 @@ impl Observer<'_> {
                 patch.prepared
             } else {
                 children.iter().enumerate().fold(0u8, |mask, (i, &child)| {
-                    if self.visible_child(&patch.points, child) {
+                    if self.visible_child(patch, child) {
                         mask | (1 << i)
                     } else {
                         mask
@@ -981,12 +1090,12 @@ impl Observer<'_> {
             return;
         }
 
-        if tile.level == 0 && !self.visible(patch.points[COUNT / 2].pos - self.eye, width) {
-            return;
-        }
         let patch = &cache[&tile];
         let offset = tile.offset();
         let parent = (tile.level > 0).then(|| &cache[&tile.parent()]);
+        if !self.visible_leaf(patch, parent, tile) {
+            return;
+        }
         // The distance varies by at most sqrt(1/2) tile widths from
         // the centre. At a split the parent is still full resolution
         // (2.65 + .71), its children fully collapsed (2*(2.65 - .71)).
@@ -1002,20 +1111,15 @@ impl Observer<'_> {
             let radius = size * std::f64::consts::FRAC_1_SQRT_2 + 16. * f64::EPSILON * (1. + d);
             let hi = d + radius;
             let lo = (d - radius).max(0.);
-            let cap = if self.body.style() == TerrainStyle::Moon {
-                0.8
-            } else {
-                f64::INFINITY
-            };
             let mut upper = self.radial_lod(hi);
             if self.min_facing < 1. {
                 // The map-facing term is nonnegative and bounded above by
                 // its value at the minimum permitted facing and far range.
                 upper = upper.max(hi * (self.projection / self.min_facing.sqrt()).min(0.65));
             }
-            if morph(upper.min(cap)) <= 0. {
+            if morph(upper) <= 0. {
                 Some(0.)
-            } else if morph(self.radial_lod(lo).min(cap)) >= 1. {
+            } else if morph(self.radial_lod(lo)) >= 1. {
                 Some(1.)
             } else {
                 None
@@ -1155,8 +1259,7 @@ mod tests {
                             projection: SPLIT * N as f64 * angle.tan(),
                             min_facing,
                             altitude,
-                            horizon: 1e9,
-                            tan: [1.; 2],
+                            clip: Visibility::new(body, body.radius(), [1.; 2]),
                             angle,
                         };
                         // Include the exact eye direction (distance can
@@ -1805,6 +1908,52 @@ mod tests {
         mesh.draw(&terrain, Body::Earth, eye, &view);
         assert!(mesh.trees.models.is_empty() && mesh.trees.sprites.is_empty());
         assert!(mesh.vertices.iter().any(|v| v.cover > 0));
+    }
+
+    #[test]
+    fn distant_moon_needs_only_the_six_root_grids() {
+        let terrain = Terrain::default();
+        let mut mesh = Landscape::default();
+        let mut view = view();
+        for map in [true, false] {
+            view.map = map;
+            mesh.begin();
+            mesh.draw(&terrain, Body::Moon, Vec3::Y * 384_400_000., &view);
+            assert_eq!(mesh.cache[Body::Moon as usize].len(), 6);
+            assert!(mesh.vertices.len() <= 6 * COUNT);
+            assert!(covers(&mesh.vertices, [0., 0.]));
+        }
+    }
+
+    #[test]
+    fn vesta_cliff_keeps_visible_corner_when_center_is_behind_camera() {
+        let body = Body::Vesta;
+        let terrain = Terrain::default();
+        let tile = Tile {
+            face: 5,
+            level: 14,
+            x: 6909,
+            y: 4865,
+        };
+        let width = body.radius() * tile.size();
+        let mut scratch = GridScratch::new(&terrain, body);
+        let coarse = Patch::generate(body, tile.parent(), width * 2., &mut scratch);
+        let corner = coarse.points[tile.offset()].pos;
+        let mid = coarse.points[tile.offset() + (ROW + 1) * (N / 4)].pos;
+        let eye = Vec3::new(-34331.82444146, -89028.08302622, -219213.18509119);
+        let forward = (corner - eye).normalized();
+        let right = forward.cross(Vec3::Z).normalized();
+        let mut view = view();
+        view.axes = [right, right.cross(forward), forward];
+        // The camera is above the surface and looking directly at the
+        // corner. The old width-only sphere was entirely behind the eye.
+        assert!(eye.len() > body.radius() + terrain.height(body, eye.normalized(), 0.));
+        assert!((mid - eye).dot(forward) < -1.1 * width);
+        assert!((mid - corner).len() <= coarse.quadrants[tile.quadrant()].radius);
+        let mut mesh = Landscape::default();
+        mesh.begin();
+        mesh.draw(&terrain, body, eye, &view);
+        assert!(mesh.cache[body as usize].contains_key(&tile));
     }
 
     #[test]

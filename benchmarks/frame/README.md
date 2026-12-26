@@ -656,3 +656,7 @@ allocated at the end, unchanged since the second edit. Resident memory
 grew across unique edits despite verified set retirement. The two-source
 control peaked at 30.13 MB. The measurements do not establish a bound
 for continued editing or identify the owner of the extra memory.
+
+[Memory after shader edits](reload_memory.md) compares the resident
+increase with the physical footprint after renderer retirement and
+isolates the file-backed growth during library compilation.

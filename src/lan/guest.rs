@@ -17,8 +17,6 @@ pub struct Guest {
     baseline: Vec<u8>,
     waiting: bool,
     verifying_repair: bool,
-    inbox: VecDeque<Vec<u8>>,
-    buffered: usize,
     last_ping: Instant,
     token: u64,
 }
@@ -45,8 +43,6 @@ impl Guest {
             baseline: Vec::new(),
             waiting: true,
             verifying_repair: false,
-            inbox: VecDeque::new(),
-            buffered: 0,
             last_ping: Instant::now(),
             token: 0,
         })
@@ -113,10 +109,7 @@ impl Guest {
         self.waiting = true;
         self.verifying_repair = true;
         self.lag = None;
-        self.replay.verified = false;
-        self.replay.pending.clear();
-        self.inbox.clear();
-        self.buffered = 0;
+        self.replay.abandon_suffix();
         Ok(())
     }
 
@@ -147,6 +140,7 @@ impl Guest {
                             );
                         }
                     }
+                    continue;
                 }
                 [HINT, id, bytes @ ..] => {
                     let mut data = bytes;
@@ -156,6 +150,7 @@ impl Guest {
                         pilot: *id as usize,
                         order: wire::decode(data)?,
                     });
+                    continue;
                 }
                 [REJECT, id, bytes @ ..] if bytes.len() == 16 => {
                     let mut data = bytes;
@@ -165,6 +160,7 @@ impl Guest {
                     if *id as usize == me {
                         self.rejected = sequence;
                     }
+                    continue;
                 }
 
                 [SNAPSHOT, marker @ ..] => {
@@ -177,33 +173,21 @@ impl Guest {
                     self.replay.prediction.seal_inputs(download.tick);
                     self.download = Some(download);
                     self.waiting = false;
-                    self.inbox.clear();
-                    self.buffered = 0;
-                    self.replay.pending.clear();
-                    self.replay.verified = false;
+                    self.replay.abandon_suffix();
+                    continue;
                 }
                 [CLOCK, ..] => {
                     let clock = wire::Clock::decode(frame)?;
                     self.replay.prediction.seal_inputs(clock.tick);
                     self.sync.observe(clock.tick, clock.delay, clock.rtt, now);
                     self.token = clock.probe;
-                    if !self.waiting {
-                        self.buffered += frame.len();
-                        self.inbox.push_back(frame.to_vec());
-                    }
                 }
-                [SPAWN | RETURN | LEAVE | ORDER | WARP_REDUCTION, ..] => {
-                    if !self.waiting {
-                        self.buffered += frame.len();
-                        self.inbox.push_back(frame.to_vec());
-                    }
-                }
+                [SPAWN | RETURN | LEAVE | ORDER | WARP_REDUCTION, ..] => {}
                 _ => return Err(invalid()),
             }
-            if self.buffered > MAX_HISTORY {
+            if !self.waiting && !self.replay.queue(frame) {
                 // Consume the old payload before requesting another anchor.
-                self.inbox.clear();
-                self.buffered = 0;
+                self.replay.abandon_suffix();
                 self.waiting = true;
                 if self.download.is_none() {
                     self.repair(false)?;
@@ -268,13 +252,6 @@ impl Guest {
         let started = Instant::now();
         let mut budget = 30;
         for _ in 0..128 {
-            if self.replay.pending.is_empty() {
-                let Some(frame) = self.inbox.pop_front() else {
-                    break;
-                };
-                self.buffered -= frame.len();
-                self.replay.pending = frame;
-            }
             match self.replay.apply(&mut budget, started) {
                 Err(e) if e.kind() == io::ErrorKind::InvalidData => return self.repair(true),
                 Err(e) => return Err(e),
