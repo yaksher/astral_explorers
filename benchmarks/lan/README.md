@@ -230,6 +230,30 @@ counted once per tick, sample count, simulation steps inside the timer
 The paired comparison requires matching fleet checksums and byte counts
 across all three cases and both builds.
 
+The [30 paired release runs](checkpoints.csv) compare 563eadfb with
+the shared image implementation on the same simulation. Run
+`python3 benchmarks/lan/compare.py benchmarks/lan/checkpoints.csv` to
+reproduce the summary. All cases matched on checksum and image bytes
+over 10,800 measured publications per case per build.
+
+| Recipients | Host measurement | Before | After | Median paired decrease (95% interval) |
+| ---: | --- | ---: | ---: | ---: |
+| 0 | Mean CPU | 79 µs | 80 µs | −1.6% (−3.1–0.7%) |
+| 0 | Elapsed p95 | 91 µs | 92 µs | −0.8% (−5.2–1.2%) |
+| 0 | Elapsed p99 | 118 µs | 120 µs | −0.2% (−3.0–5.3%) |
+| 1 | Mean CPU | 202 µs | 135 µs | 33.0% (31.8–33.9%) |
+| 1 | Elapsed p95 | 241 µs | 168 µs | 29.1% (27.4–31.3%) |
+| 1 | Elapsed p99 | 286 µs | 204 µs | 25.1% (22.8–29.8%) |
+| 3 | Mean CPU | 450 µs | 183 µs | 59.0% (58.5–60.0%) |
+| 3 | Elapsed p95 | 538 µs | 252 µs | 53.1% (51.2–54.8%) |
+| 3 | Elapsed p99 | 592 µs | 304 µs | 49.7% (46.5–52.3%) |
+
+A single transfer can supply the host checksum, avoiding a second
+pass through the fleet for the clock. Three full transfers can also
+share the same serialized allocation. Each still writes a complete
+payload to its own socket. These numbers cover host startup work
+only. No clear change was measured on the clock-only path.
+
 ## Matched replay comparison
 
 Build both revisions with the same toolchain and test harness. Use

@@ -21,6 +21,7 @@ fn stations() -> (Host, Vec<Guest>) {
 
 fn verify(host: &mut Host, guests: &mut [Guest]) -> Vec<u8> {
     let deadline = Instant::now() + Duration::from_secs(5);
+    let connected = host.peers.len();
     let image = checkpoint::encode(host.session()).unwrap();
     let target = host.session().tick();
     loop {
@@ -37,12 +38,76 @@ fn verify(host: &mut Host, guests: &mut [Guest]) -> Vec<u8> {
         assert!(Instant::now() < deadline);
         host.service(Instant::now()).unwrap();
         host.publish(Instant::now());
-        assert_eq!(host.peers.len(), guests.len());
+        assert_eq!(host.peers.len(), connected);
     }
     for guest in guests {
         assert!(checkpoint::encode(guest.current().unwrap().0).unwrap() == image);
     }
     image
+}
+
+#[test]
+#[ignore = "opens loopback TCP sockets"]
+fn t10_same_tick_departure_changes_the_next_checkpoint_and_clock() {
+    let (mut host, mut guests) = stations();
+    host.publish(Instant::now());
+    let before = verify(&mut host, &mut guests);
+    let departed = guests.pop().unwrap().current().unwrap().1;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while host.session().brief(departed).is_some() {
+        assert!(Instant::now() < deadline);
+        host.service(Instant::now()).unwrap();
+    }
+    // One guest gets a new image and the other replays the departure.
+    host.peers[0].repair = Some(Vec::new());
+    while guests.iter().any(|g| {
+        g.current()
+            .is_none_or(|(game, _)| game.brief(departed).is_some())
+    }) {
+        assert!(Instant::now() < deadline);
+        host.publish(Instant::now());
+        for guest in &mut guests {
+            guest.poll(Instant::now()).unwrap();
+        }
+    }
+    assert_eq!(host.session().tick(), 0);
+    assert_eq!(host.peers[0].checkpoints, 2);
+    assert_eq!(host.peers[1].checkpoints, 1);
+    assert!(verify(&mut host, &mut guests) != before);
+}
+
+#[test]
+#[ignore = "opens loopback TCP sockets"]
+fn t10_simultaneous_joins_share_one_image_and_drain_independently() {
+    let (mut host, mut guests) = stations();
+    // Exceed one poll's bulk budget with an ordinary fleet. All three
+    // uploads must retain their own progress into the next publication.
+    let craft = Craft::decode(&format!("KSP7 0 Aa{}BaDaEaBaDa", "La".repeat(256))).unwrap();
+    let mut sequence = 0;
+    while checkpoint::fingerprint(host.session()).1 <= 1024 * 1024 {
+        sequence += 1;
+        assert!(sequence <= 32);
+        let launch = Order {
+            seen: host.session().brief(0).unwrap().seen,
+            sequence,
+            input: Input::Launch(Box::new(craft.clone()), Site::Orbit),
+        };
+        assert!(host.writer.submit(0, launch).unwrap());
+    }
+    host.publish(Instant::now());
+    assert_eq!(host.peers.len(), 3);
+    let image = host.peers[0].upload.as_ref().unwrap();
+    for peer in &host.peers[1..] {
+        assert!(image.shares_image(peer.upload.as_ref().unwrap()));
+    }
+    let original = verify(&mut host, &mut guests[1..]);
+    assert!(guests[0].current().is_none());
+    assert!(verify(&mut host, &mut guests[..1]) == original);
+    assert!(
+        host.peers
+            .iter()
+            .all(|p| p.checkpoints == 1 && p.upload.is_none())
+    );
 }
 
 #[test]

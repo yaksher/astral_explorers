@@ -29,13 +29,18 @@ fn header(imported: bool) -> [u8; HEADER] {
 }
 
 pub(super) fn encode(session: &Session) -> io::Result<Vec<u8>> {
+    encode_with_digest(session).map(|(bytes, _)| bytes)
+}
+
+pub(super) fn encode_with_digest(session: &Session) -> io::Result<(Vec<u8>, u32)> {
     let mut bytes = header(session.world().uses_imported_parts()).to_vec();
     bincode::DefaultOptions::new()
         .with_limit((MAX_BYTES - HEADER - TRAILER) as u64)
         .serialize_into(&mut bytes, session)
         .map_err(|_| invalid())?;
-    bytes.extend(checksum(&bytes).to_le_bytes());
-    Ok(bytes)
+    let digest = checksum(&bytes);
+    bytes.extend(digest.to_le_bytes());
+    Ok((bytes, digest))
 }
 
 pub(super) fn decode(bytes: &[u8]) -> io::Result<Session> {
@@ -202,8 +207,8 @@ mod tests {
 
     #[track_caller]
     fn assert_same(session: &Session, expected: &[u8]) {
-        let actual = encode(session).unwrap();
-        assert_eq!(fingerprint(session).1, actual.len());
+        let (actual, digest) = encode_with_digest(session).unwrap();
+        assert_eq!(fingerprint(session), (digest, actual.len()));
         let difference = actual.iter().zip(expected).position(|(a, b)| a != b);
         assert!(
             difference.is_none() && actual.len() == expected.len(),
