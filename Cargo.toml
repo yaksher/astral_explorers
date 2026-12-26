@@ -55,3 +55,13 @@ codegen-units = 1
 
 [profile.dev]
 opt-level = 1
+# Keep source locations in backtraces without emitting full type and variable data.
+debug = "line-tables-only"
+
+# Optimize for short edit/run cycles. Keep release for performance measurements.
+[profile.play]
+inherits = "release"
+# Keep local ThinLTO within each crate. Turning it off slows the mission.
+lto = false
+codegen-units = 256
+incremental = true

@@ -806,6 +806,14 @@ The game checks dimensions, propellant, engine ratings, heat limits and impact e
 
 Each craft stores a two-byte handle per part type. The editor and flight setup index shared immutable definitions directly. Fill levels, throttle limits, poses and damage stay with the hardware. Run `cargo test` for the stock and test-only parts, and `cargo run --release --example parts_perf` to [measure startup, lookup, assembly, flight setup and guided ticks](benchmarks/parts/README.md).
 
+## Development builds
+
+`cargo build --locked` and `cargo test --locked` use optimized development code with source locations for backtraces. For full type and local variable information in a debugger, run `CARGO_PROFILE_DEV_DEBUG=2 cargo build --locked` or `CARGO_PROFILE_TEST_DEBUG=2 cargo test --locked --no-run`.
+
+For quick playtesting, run `cargo run --locked --profile play`. This keeps the release optimization level, enables incremental compilation and limits link-time optimization to each crate. Use `--release` for performance measurements and distribution.
+
+For the shortest optimized rebuilds, `CARGO_PROFILE_PLAY_LTO=off cargo run --locked --profile play` disables link-time optimization entirely. This [more than doubled the CPU time for a mission](tracker/00.md#desktop-compilation).
+
 ## Engineering conventions
 
 - Encode invariants in Rust types and validate user data before committing it. Use `Result` for recoverable input and resource failures. Prefer compact error types and box large error payloads when they would inflate common return paths. Fail fast for broken internal invariants with no valid recovery.
