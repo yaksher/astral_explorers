@@ -508,8 +508,22 @@ impl Panel {
                 out.sites[self.site].apply(arm - member, force);
                 out.absorb(self.site, v2, loss, 0.032, || {
                     // Chord and normal follow the moving panel. In the
-                    // material frame these are still +Y and +X.
-                    super::windward(Vec3::new(w * w.abs(), u * u.abs(), 0.))
+                    // material frame these are still +Y and +X. Each
+                    // Gauss station heats its own half of the span (+Z
+                    // outboard). The uniform-flow shortcut represents
+                    // both stations with their original area weights.
+                    let outer = if strip.offset == 0. {
+                        self.strips[1].area / self.area
+                    } else {
+                        f64::from(strip.offset > 0.)
+                    };
+                    let mut q = super::windward(Vec3::new(w * w.abs(), u * u.abs(), 0.));
+                    for i in 0..4 {
+                        let pair = q[i] + q[i + 4];
+                        q[i + 4] = pair * outer;
+                        q[i] = pair - q[i + 4];
+                    }
+                    q
                 });
                 if stalled {
                     *out.stalled |= PANEL_STALL;
@@ -835,6 +849,63 @@ mod tests {
             assert!((total.torque.z - expected).abs() < 1e-8);
             let loss = -total.force.dot(flow.velocity) - total.torque.dot(flow.omega);
             assert!(loss >= 0.5 * drag_power - 1e-8 && (watts[0] - loss).abs() < 1e-8);
+        }
+    }
+
+    #[test]
+    fn t07_panel_heating_follows_the_moving_half_span() {
+        use crate::{airframe::Entry, craft::structure::Structure, thermal::Thermal};
+        let craft = Craft::decode("KSP18 0 0 Ba 0,90,0,1,0,0,wa[w:600:200:200:0:false]").unwrap();
+        let report = craft.check();
+        let props = Airframe::new(&report).properties(&report.stages().unwrap());
+        let heat = Thermal::new(&report, &Structure::new(&craft, &report));
+        let sample = |wing: Wing, spin: f64| {
+            let panel = Panel::new(1, wing, Vec3::Y, Vec3::X);
+            let flow = Flow {
+                velocity: Vec3::Y * 450.,
+                omega: Vec3::X * spin,
+                density: 0.1,
+                inverse_sound: 1. / 300.,
+                fins: Default::default(),
+            };
+            let mut watts = [0.; 2];
+            let mut zones = [[0.; 8]; 2];
+            let mut load = Loads::default();
+            panel.resolve(
+                flow,
+                Vec3::ZERO,
+                &mut load,
+                Some(&mut Readings {
+                    sites: &mut [Loads::default(); 2],
+                    watts: &mut watts,
+                    entry: Some(Entry::new(&heat, props, flow.density, 288.).resolve(&mut zones)),
+                    stalled: &mut 0,
+                }),
+            );
+            let loss = -load.force.dot(flow.velocity) - load.torque.dot(flow.omega);
+            assert!(watts[1] > 0. && watts[1] <= 0.4 * loss);
+            assert!((zones[1].iter().sum::<f64>() - watts[1]).abs() < 1e-8);
+            zones[1]
+        };
+        // Cancel the forward velocity at exactly one Gauss station.
+        // Flip the spin and the moving station must switch sides.
+        let rate = 450. * 2. * 3_f64.sqrt() / RECTANGLE.span();
+        for (spin, moving) in [(rate, 0), (-rate, 4)] {
+            let zones = sample(RECTANGLE, spin);
+            for (i, q) in zones.into_iter().enumerate() {
+                assert_eq!(q > 0., (i & 6) == (moving | 2), "{zones:?}");
+            }
+        }
+        // The single uniform-flow sample must converge to the two
+        // station result as spin vanishes, even with a pointed tip.
+        for wing in [RECTANGLE, TRIANGLE] {
+            let still = sample(wing, 0.);
+            for (a, b) in still.into_iter().zip(sample(wing, 1e-10)) {
+                assert!((a - b).abs() < 1e-6);
+            }
+            if wing == TRIANGLE {
+                assert!(still[2] > still[6]);
+            }
         }
     }
 
