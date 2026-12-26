@@ -10,6 +10,7 @@ use super::{
 };
 use crate::scratch::Scratch;
 use std::mem::MaybeUninit;
+use std::sync::{Arc, Weak};
 
 #[path = "bridge.rs"]
 pub(super) mod bridge;
@@ -181,9 +182,16 @@ impl Normal {
 }
 
 #[derive(Clone, Copy)]
-struct Substep<'a> {
+pub(super) struct Substep<'a> {
     h: f64,
     tree: Option<&'a [tree_solve::Block]>,
+}
+
+#[cfg(test)]
+impl From<f64> for Substep<'_> {
+    fn from(h: f64) -> Self {
+        Self { h, tree: None }
+    }
 }
 
 fn axial(springs: &[Spring], masses: &[Mass]) -> bool {
@@ -481,6 +489,66 @@ impl Step<'_> {
 use super::{Impact, Material, PULSE_TIME, Relief, Stack, Stage, Stress, Structure};
 const DAMPING: f64 = 0.0015;
 
+/// Retain at most one pressure operator per side in the encounter workspace.
+/// Loads, port locations and plastic offsets change only the right hand side.
+#[derive(Clone, Default)]
+pub(crate) struct PressureFactor(Option<Arc<PreparedTree>>);
+
+struct PreparedTree {
+    // A weak handle prevents address reuse. Arc::make_mut also dissociates
+    // it on a mass or geometry edit even if there is just one strong owner.
+    stacks: Weak<Vec<Stack>>,
+    row: usize,
+    fuel: Box<[f64]>,
+    h: f64,
+    blocks: Box<[tree_solve::Block]>,
+}
+
+impl PressureFactor {
+    fn get(
+        &self,
+        stacks: &Arc<Vec<Stack>>,
+        row: usize,
+        fuel: &[f64],
+        h: f64,
+    ) -> Option<&[tree_solve::Block]> {
+        let saved = self.0.as_ref()?;
+        (saved.stacks.as_ptr() == Arc::as_ptr(stacks)
+            && saved.row == row
+            && saved.h == h
+            && saved.fuel.len() == fuel.len()
+            && saved
+                .fuel
+                .iter()
+                .zip(fuel)
+                .all(|(a, b)| a.to_bits() == b.to_bits()))
+        .then_some(&saved.blocks)
+    }
+
+    fn prepare(
+        &mut self,
+        stacks: &Arc<Vec<Stack>>,
+        row: usize,
+        fuel: &[f64],
+        h: f64,
+        masses: &[Mass],
+    ) -> Option<&[tree_solve::Block]> {
+        if self.get(stacks, row, fuel, h).is_none() {
+            let springs = &stacks[row].springs;
+            let mut storage = tree_solve::storage(masses, springs);
+            let blocks = tree_solve::prepare(masses, springs, 0.5 * h, DAMPING, &mut storage)?;
+            self.0 = Some(Arc::new(PreparedTree {
+                stacks: Arc::downgrade(stacks),
+                row,
+                fuel: fuel.into(),
+                h,
+                blocks: blocks.into(),
+            }));
+        }
+        Some(&self.0.as_ref()?.blocks)
+    }
+}
+
 fn projected_work(
     tail: &[Impact],
     v: &[Deflection],
@@ -696,18 +764,21 @@ impl Structure {
         let prepared_h = step_size;
         // Reuse the factor across equal steps. During compression even a
         // single step must resolve the same stiff frame as the port solve.
-        let mut storage = if nominal >= 2. || coupled {
+        let cached = coupled.and_then(|factor| factor.get(&self.stacks, row, fuel, prepared_h));
+        let mut storage = if cached.is_none() && (nominal >= 2. || coupled.is_some()) {
             tree_solve::storage(masses, &stack.springs)
         } else {
             Scratch::new(0, MaybeUninit::uninit())
         };
-        let tree = tree_solve::prepare(
-            masses,
-            &stack.springs,
-            0.5 * prepared_h,
-            DAMPING,
-            &mut storage,
-        );
+        let tree = cached.or_else(|| {
+            tree_solve::prepare(
+                masses,
+                &stack.springs,
+                0.5 * prepared_h,
+                DAMPING,
+                &mut storage,
+            )
+        });
         'substeps: while elapsed < dt {
             let h = step_size.min(dt - elapsed);
             // Rounding can shorten the final substep by a few ulps.
@@ -930,8 +1001,12 @@ impl Structure {
         ports: [bridge::Port; N],
         h: f64,
         wheel: Vec3,
+        factor: &mut PressureFactor,
     ) -> Option<bridge::Mobility<N>> {
         let stack = &self.stacks[row];
+        if !stack.walls.rows.is_empty() {
+            return None;
+        }
         let n = stack.members.len();
         let mut masses = Scratch::new(n, Mass::default());
         let mut x = Scratch::new(n, Deflection::default());
@@ -952,6 +1027,7 @@ impl Structure {
         };
         let mut loads = Scratch::new(n, Loads::default());
         loads[0].torque = wheel;
-        step.mobility(h, ports, &x, &v, &loads)
+        let tree = factor.prepare(&self.stacks, row, fuel, h, &masses);
+        step.mobility(Substep { h, tree }, ports, &x, &v, &loads)
     }
 }

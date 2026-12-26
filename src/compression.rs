@@ -2,11 +2,12 @@
 //! time. The contact disk and both frame responses are recomputed from
 //! the last accepted state. Other impacts keep the general patch solver.
 use super::*;
-use crate::craft::structure::{Mobility, Pad, Port};
+use crate::craft::structure::{Mobility, Pad, Port, PressureFactor};
 
 /// The frame sees the same mean force as the trajectory and attitude.
 /// These forces consume neither fuel nor a second residual pulse.
 pub(in crate::flight) struct ContactLoad {
+    pub(in crate::flight) factor: PressureFactor,
     slot: usize,
     local_arm: Vec3,
     arm: Vec3,
@@ -391,7 +392,7 @@ impl Workspace {
         };
         // Verify at first touch that both assemblies support the linear
         // tangent and have no conflicting wall or pending load.
-        let Some(plan) = pulse.plan(world, &face, STEP) else {
+        let Some(plan) = pulse.plan(world, &face, STEP, &mut self.factors) else {
             return false;
         };
         match self.neighbours(world, &pulse, &plan, STEP) {
@@ -450,6 +451,7 @@ impl Face {
         side: usize,
         ports: [Port; N],
         h: f64,
+        factor: &mut PressureFactor,
     ) -> Option<Mobility<N>> {
         let id = self.bodies[side];
         if let Some(ship) = world.ship(id) {
@@ -460,15 +462,22 @@ impl Face {
                 ports,
                 h,
                 self.wheel[side],
+                factor,
             )
         } else {
-            world.piece(id).surface_response(ports, h)
+            world.piece(id).surface_response(ports, h, factor)
         }
     }
 }
 
 impl Compression {
-    fn plan(&self, world: &Flight, face: &Face, h: f64) -> Option<Plan> {
+    fn plan(
+        &self,
+        world: &Flight,
+        face: &Face,
+        h: f64,
+        factors: &mut [PressureFactor; 2],
+    ) -> Option<Plan> {
         // Linearize the depth about this face. A metre at its pressure
         // centre changes the RMS depth by 'scale' metres. Transform
         // stiffness and damping with the square to preserve work.
@@ -483,8 +492,8 @@ impl Compression {
         let speed = face.slip_speed();
         let [a, b] = face.ports;
         let (pressure, slide, couple) = if speed < 1e-7 {
-            let left = face.response(world, 0, [a], h)?;
-            let right = face.response(world, 1, [b], h)?;
+            let left = face.response(world, 0, [a], h, &mut factors[0])?;
+            let right = face.response(world, 1, [b], h, &mut factors[1])?;
             let [pressure] = left.couple(right, [pad])?;
             (pressure, Vec3::ZERO, Vec3::ZERO)
         } else {
@@ -503,8 +512,8 @@ impl Compression {
                 couple: b.axis * moment,
                 ..b
             };
-            let left = face.response(world, 0, [a, ta], h)?;
-            let right = face.response(world, 1, [b, tb], h)?;
+            let left = face.response(world, 0, [a, ta], h, &mut factors[0])?;
+            let right = face.response(world, 1, [b, tb], h, &mut factors[1])?;
             let bulk = face.lateral.dot(axis) + face.spin * moment;
             let (pressure, shear) = left.friction(right, pad, h * bulk, HARDWARE.grip)?;
             (pressure, axis * shear, face.normal * (moment * shear))
@@ -512,6 +521,7 @@ impl Compression {
         let force = face.normal * pressure.force + slide;
         Some(Plan {
             loads: std::array::from_fn(|i| ContactLoad {
+                factor: factors[i].clone(),
                 slot: face.ports[i].slot,
                 local_arm: face.ports[i].arm,
                 arm: face.arms[i],
@@ -926,7 +936,7 @@ impl Workspace {
             let Some(face) = pulse.face(world, h) else {
                 return false;
             };
-            let Some(plan) = pulse.plan(world, &face, h) else {
+            let Some(plan) = pulse.plan(world, &face, h, &mut self.factors) else {
                 return false;
             };
             let check = if let Some(guard) = guard {

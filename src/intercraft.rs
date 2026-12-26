@@ -1589,6 +1589,7 @@ pub(super) struct Workspace {
     reserved: Option<PilotPath>,
     local_piece: Vec<Debris>,
     local_ship: Vec<Flight>,
+    factors: [crate::craft::structure::PressureFactor; 2],
     tracks: Vec<Track>,
     pairs: Vec<[usize; 2]>,
     sweeps: Vec<BodySweep>,

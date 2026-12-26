@@ -1565,3 +1565,53 @@ ran unrelated development work. The samples exclude the presentation
 thread. Recompute the whole report, including wall times and the
 11-ship control, with
 `python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/fleet-coasts.csv.gz`.
+
+### Reusing pressure factors
+
+During compression the free motion solve, unit port loads and the
+committed material step use the same midpoint matrix when the step
+length and assembly match. The encounter workspace keeps one factor
+per side. A weak reference to the baked stacks identifies geometry,
+spring properties and dry masses. The key also includes the current
+row, every fuel mass and the exact step length. Moving the contact
+centre or changing the loads still requires new right hand sides.
+The original residual check, shorter retries and wall handling remain
+in place. No checkpoint carries a factor.
+
+Run `cargo test --frozen --lib t04_` for frame, port, fallback and
+rebound tests. The nine-part frame changed ports and applied a wheel
+torque on a clone. Both results matched a fresh solve. Changing the
+row, step length by one representable increment, fuel or dry mass
+invalidated reuse. The dry mass edit had only one strong owner.
+
+For the [paired measurements](pressure-factors.csv.gz) follow the
+[FLEET procedure](#comparing-two-fleet-builds) on model 331 at
+`73fa2622` before and after the pressure change. The release test
+executables used the same workload. The cache test was built separately.
+Use `python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/pressure-factors.csv.gz`
+to include the 11-ship control and wall times. All 165,120 timed frames
+matched the reference outside timing. The [separate 120 Hz comparison](#shorter-encounter-trials)
+matched all 1,920 saved-state hashes and all three search counters.
+
+The table uses 10,234 warm frames per build and scene on the M3 Max
+with 1,011 ships, Rust 1.95.0, 86 randomized pairs and seed 235000.
+The time columns pool milliseconds. Percentage changes use the median
+of paired differences with 95% bootstrap intervals.
+
+| Scene | p95 before → after | Paired p95 | p99 before → after | Paired p99 |
+|---|---:|---:|---:|---:|
+| Transfer CPU | 1.978 → 1.966 | +0.45% [−0.64, +1.67] | 4.397 → 4.448 | −0.55% [−1.88, +1.78] |
+| Launch CPU | 7.158 → 7.023 | −2.03% [−5.42, −0.05] | 9.337 → 9.295 | −1.08% [−2.65, −0.09] |
+| Low CPU | 6.358 → 6.833 | +0.88% [−0.20, +1.51] | 9.805 → 10.204 | +0.07% [−1.36, +2.14] |
+| Approach CPU | 21.001 → 16.833 | −18.70% [−19.57, −18.17] | 40.067 → 33.488 | −0.99% [−1.92, −0.21] |
+| Approach wall | 21.428 → 17.708 | −18.64% [−19.57, −17.98] | 41.510 → 40.179 | −0.69% [−1.54, +0.54] |
+
+The median CPU cost of frame 115 with 1,011 ships fell from 41.09 to
+33.57 ms. Frame 119, after rebound, changed from 32.29 to 32.14 ms.
+The paired p99 CPU change for Approach with 11 ships was −21.88%
+[−22.46, −20.96]. Quiet transfer with 11 ships had a wide interval
+[−2.64, +6.19], so a regression above 5% there remains possible.
+Other work ran on this machine. In particular, Low's pooled wall p99
+rose from 24.86 to 33.80 ms despite a paired change of +0.25%
+[−1.46, +2.71]. Publication and rendering were outside the timed
+region. These results leave the full physics and display budgets open.

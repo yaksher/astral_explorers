@@ -507,9 +507,9 @@ fn partitioned<const N: usize>(
     });
     let mut loads = [Loads::default(); 21];
     let l = striker
-        .mobility(h, left, &x[STRIKER..], &v[STRIKER..], &loads)
+        .mobility(h.into(), left, &x[STRIKER..], &v[STRIKER..], &loads)
         .unwrap();
-    let r = ladder.mobility(h, right, x, v, &loads).unwrap();
+    let r = ladder.mobility(h.into(), right, x, v, &loads).unwrap();
     let forces = l
         .couple(
             r,

@@ -2,7 +2,7 @@
 //! points. Each side stays in its own axes and keeps its own slot indices.
 //! Only the forces in newtons are shared. Recompute after a cut or a
 //! change in the contact Jacobian, time interval or material tangent.
-use super::{Deflection, Loads, Mass, Normal, Scratch, Step, Substep, Vec3, tree_solve};
+use super::{Deflection, Loads, Mass, Normal, Scratch, Step, Substep, Vec3};
 use crate::airframe::Properties;
 
 /// Load direction in this assembly's axes. At the same physical point
@@ -65,7 +65,7 @@ impl Step<'_> {
     /// state. Keep them on the general nonlinear path for now.
     pub(in super::super) fn mobility<const N: usize>(
         &self,
-        h: f64,
+        Substep { h, tree }: Substep<'_>,
         ports: [Port; N],
         x: &[Deflection],
         v: &[Deflection],
@@ -77,10 +77,7 @@ impl Step<'_> {
         let n = self.masses.len();
         let mut a = Scratch::new(n, Deflection::default());
         // Free motion and every unit port load have the same operator.
-        // Keep one factor local to this face, mass state and interval.
         let half = h * 0.5;
-        let mut storage = tree_solve::storage(self.masses, self.springs);
-        let tree = tree_solve::prepare(self.masses, self.springs, half, self.damping, &mut storage);
         if !self.accelerate(Substep { h, tree }, x, v, loads, &mut a, &mut []) {
             return None;
         }
@@ -256,6 +253,72 @@ impl Mobility<2> {
         }
         None
     }
+}
+
+#[cfg(test)]
+#[test]
+fn t04_reuse_pressure_factor_only_for_an_unchanged_operator() {
+    use super::{PressureFactor, Structure};
+    use crate::craft::{Craft, Part};
+    use std::sync::Arc;
+
+    let mut craft = Craft::decode("KSP7 0 Ba").unwrap();
+    craft.attach(Part::GR1, 0, 0, 10, 8).unwrap();
+    let mut frame = Structure::new(&craft, &craft.check());
+    let mut fuel = vec![0.; frame.stacks[0].members.len()];
+    let h = 0.0001;
+    let port = Port {
+        slot: 0,
+        arm: Vec3::Z,
+        axis: Vec3::X,
+        couple: Vec3::ZERO,
+    };
+    let mut factor = PressureFactor::default();
+    let first = frame
+        .surface_response(0, &fuel, [port], h, Vec3::ZERO, &mut factor)
+        .unwrap();
+    let original = factor.0.clone().unwrap();
+    let solve = |frame: &Structure, fuel: &[f64], h, cache: &mut PressureFactor| {
+        let shifted = Port {
+            arm: Vec3::Z * 2.,
+            ..port
+        };
+        let response = frame
+            .surface_response(0, fuel, [shifted], h, Vec3::Y, cache)
+            .unwrap();
+        (response.free, response.per_newton)
+    };
+    let next = solve(&frame.clone(), &fuel, h, &mut factor);
+    assert!(Arc::ptr_eq(&original, factor.0.as_ref().unwrap()));
+    assert_ne!(first.free, next.0);
+    assert_ne!(first.per_newton, next.1);
+    assert_eq!(
+        next,
+        solve(&frame, &fuel, h, &mut PressureFactor::default())
+    );
+
+    assert!(factor.get(&frame.stacks, 1, &fuel, h).is_none());
+    assert!(factor.get(&frame.stacks, 0, &fuel, h.next_up()).is_none());
+    fuel[0] = 0.5;
+    assert!(factor.get(&frame.stacks, 0, &fuel, h).is_none());
+    let refilled = solve(&frame, &fuel, h, &mut factor);
+    assert_ne!(refilled, next);
+    assert_eq!(
+        refilled,
+        solve(&frame, &fuel, h, &mut PressureFactor::default())
+    );
+    assert!(!Arc::ptr_eq(&original, factor.0.as_ref().unwrap()));
+
+    // Even an edit with no other strong reference must invalidate the tree.
+    assert_eq!(Arc::strong_count(&frame.stacks), 1);
+    frame.set_dry_mass(0, frame.stacks[0].members[0].dry + 5.);
+    assert!(factor.get(&frame.stacks, 0, &fuel, h).is_none());
+    let modified = solve(&frame, &fuel, h, &mut factor);
+    assert_ne!(modified, refilled);
+    assert_eq!(
+        modified,
+        solve(&frame, &fuel, h, &mut PressureFactor::default())
+    );
 }
 
 #[cfg(test)]

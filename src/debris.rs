@@ -917,6 +917,7 @@ impl Debris {
         &self,
         ports: [Port; N],
         h: f64,
+        factor: &mut crate::craft::structure::PressureFactor,
     ) -> Option<Mobility<N>> {
         let Some(frame) = &self.frame else {
             return Some(Mobility::rigid(
@@ -930,7 +931,7 @@ impl Debris {
         }
         frame
             .structure
-            .surface_response(0, &self.feed.mass_slice(), ports, h, Vec3::ZERO)
+            .surface_response(0, &self.feed.mass_slice(), ports, h, Vec3::ZERO, factor)
     }
 
     pub(super) fn step_loaded(
@@ -1074,9 +1075,10 @@ impl Debris {
                     &self.feed,
                     self.attitude.omega(self.props.inertia),
                     &mut self.attitude.parts,
-                    self.hull.response_interval(dt, contact.is_some(), || {
-                        transient && force == 0. && !old.in_air()
-                    }),
+                    self.hull
+                        .response_interval(dt, contact.map(|load| &load.factor), || {
+                            transient && force == 0. && !old.in_air()
+                        }),
                 );
                 changed = true;
                 seized = std::mem::take(&mut frame.stress.seized);
