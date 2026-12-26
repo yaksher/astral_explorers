@@ -328,6 +328,13 @@ impl Craft {
         for ring in &self.rings {
             for copy in 0..ring.copies {
                 let host = self.host_slot(ring, copy);
+                if layout[host].part == Part::SparFuselage
+                    && ring.rail.is_none()
+                    && !ring.stack.is_empty()
+                    && layout[first + ring.anchor].wing.is_some()
+                {
+                    seated[first + ring.anchor] = Some(host);
+                }
                 if !layout[host].part.spec().wall_profile.is_empty()
                     || layout[host].hardware().tapered()
                 {
@@ -341,6 +348,30 @@ impl Craft {
                 first += ring.len();
             }
         }
+        // A rigid root can sit in a shallow rebate where a waisted barrel
+        // flares beside the wing. Allow at most 8% of the semispan or 25 cm.
+        // Never cut into a separate stack, a moving blade or a mechanism.
+        let root_joint = |panel: usize, neighbour: usize| {
+            let Some(host) = seated[panel] else {
+                return false;
+            };
+            let mount = &layout[host];
+            let other = &layout[neighbour];
+            let v = &layout[panel];
+            if mount.part != Part::SparFuselage
+                || other.part != Part::SparFuselage
+                || mount.column != other.column
+                || !matches!(
+                    v.wing.map(|w| w.control),
+                    Some(WingControl::Fixed | WingControl::Aileron)
+                )
+            {
+                return false;
+            }
+            let span = v.wall_depth();
+            let root = (v.x - other.x).hypot(v.z - other.z) - 0.5 * span;
+            0.5 * other.width() - root <= (0.08 * span).min(0.25)
+        };
         // Sort by axial extent so long parallel stacks compare only parts
         // that share a height. Integral engine fins and folded gear are excluded.
         let mut spans: Vec<_> = layout
@@ -373,7 +404,7 @@ impl Craft {
                 {
                     continue;
                 }
-                if Self::overlap(&layout[i], &layout[j]) {
+                if Self::overlap(&layout[i], &layout[j]) && !root_joint(i, j) && !root_joint(j, i) {
                     return Err("Parts overlap");
                 }
             }
@@ -1014,6 +1045,30 @@ mod tests {
                 assert_eq!(Craft::decode(&draft.encode()).unwrap(), draft);
                 assert_eq!(draft, original.placed(New(part), node, true).unwrap().0);
             }
+        }
+    }
+
+    #[test]
+    fn wing_root_fits_a_shallow_spar_waist_without_freeing_moving_panels() {
+        let design = "KSP19 0 0 ~0301a[1.9:1.5:1.5:F:100:0]~0301a[1.5:1.5:1:F:100:0]~0301a[1.5:1.9:1.5:F:100:0] 1,90,0,m2,0,0,wa[~02D3:450:400:225:20:aileron]";
+        let mut c = Craft::decode(design).unwrap();
+        assert_eq!(Craft::decode(&c.encode()).unwrap(), c);
+        let mut cfg = c.config(3).unwrap();
+        let mut change = cfg.wing.unwrap();
+        change.control = WingControl::Fixed;
+        cfg.wing = Some(change);
+        c.set_config(3, cfg).unwrap();
+        let fixed = c.clone();
+        change.control = WingControl::Movable;
+        cfg.wing = Some(change);
+        assert_eq!(c.set_config(3, cfg), Err("Parts overlap"));
+        assert_eq!(c, fixed);
+        for blocked in [
+            design.replace("1.5:", "1.2:"),
+            design.replace("450:400", "150:400"),
+            design.replacen("~0301", "~02D1", 1),
+        ] {
+            assert_eq!(Craft::decode(&blocked), Err("Parts overlap"), "{blocked}");
         }
     }
 
