@@ -1,6 +1,7 @@
 //! Release-mode network experiments. All helpers live behind cfg(test).
 use super::*;
-use crate::{flight::Vec3, thread_clock::thread_ns};
+use crate::flight::Vec3;
+use measure::Work;
 
 #[path = "impairment.rs"]
 mod impairment;
@@ -9,43 +10,6 @@ mod rendezvous;
 #[path = "replay_bench.rs"]
 mod replay_bench;
 use impairment::{Path, Relay};
-
-#[derive(Default)]
-struct Work {
-    ns: Vec<u64>,
-    cpu: Vec<u64>,
-    steps: u64,
-}
-
-impl Work {
-    fn measure<T>(&mut self, poll: impl FnOnce() -> T) -> T {
-        let steps = STEPS.get();
-        let cpu = thread_ns();
-        let started = Instant::now();
-        let result = poll();
-        let elapsed = started.elapsed().as_nanos() as u64;
-        let cpu = thread_ns() - cpu;
-        self.ns.push(elapsed);
-        self.cpu.push(cpu);
-        self.steps += STEPS.get() - steps;
-        result
-    }
-
-    fn summary(&mut self) -> String {
-        self.ns.sort_unstable();
-        let n = self.ns.len();
-        let percentile = |p: usize| self.ns[(n * p).div_ceil(100) - 1];
-        format!(
-            "{},{},{},{},{},{}",
-            n,
-            self.steps,
-            self.cpu.iter().sum::<u64>() / n as u64,
-            percentile(50),
-            percentile(95),
-            percentile(99)
-        )
-    }
-}
 
 struct Client {
     guest: Guest,

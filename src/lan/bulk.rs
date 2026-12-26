@@ -4,6 +4,7 @@ use super::*;
 use std::{
     hash::{DefaultHasher, Hasher},
     io::{Read, Write},
+    sync::Arc,
 };
 
 const BLOCK: usize = 4096;
@@ -53,12 +54,12 @@ fn valid_manifest(hashes: &[u8]) -> bool {
 
 /// A shorter payload starts with one bit per destination block, low bit
 /// first. Set bits carry replacement bytes in ascending block order.
-fn pack(bytes: Vec<u8>, hashes: &[u8]) -> io::Result<Vec<u8>> {
+fn patch(bytes: &[u8], hashes: &[u8]) -> io::Result<Option<Vec<u8>>> {
     if !valid_manifest(hashes) {
         return Err(invalid());
     }
     if hashes.is_empty() {
-        return Ok(bytes);
+        return Ok(None);
     }
     let mut mask = vec![0u8; mask_size(bytes.len())];
     let mut changed = 0;
@@ -70,7 +71,7 @@ fn pack(bytes: Vec<u8>, hashes: &[u8]) -> io::Result<Vec<u8>> {
         }
     }
     if mask.len() + changed >= bytes.len() {
-        return Ok(bytes);
+        return Ok(None);
     }
     let mut payload = Vec::with_capacity(mask.len() + changed);
     payload.extend_from_slice(&mask);
@@ -79,7 +80,7 @@ fn pack(bytes: Vec<u8>, hashes: &[u8]) -> io::Result<Vec<u8>> {
             payload.extend_from_slice(block);
         }
     }
-    Ok(payload)
+    Ok(Some(payload))
 }
 
 fn unpack(mut base: Vec<u8>, size: usize, payload: &[u8]) -> io::Result<Vec<u8>> {
@@ -119,34 +120,60 @@ fn complete(done: bool, last: Instant, now: Instant) -> io::Result<bool> {
     Ok(done)
 }
 
+/// One publication can serve several new or recovering guests. Keep
+/// the boundary and the bytes together, even while the host advances.
+pub(super) struct Snapshot {
+    bytes: Arc<Vec<u8>>,
+    digest: u32,
+    tick: u64,
+    cursor: u64,
+}
+
+impl Snapshot {
+    pub fn capture(game: &Session, cursor: u64) -> io::Result<Self> {
+        let (bytes, digest) = checkpoint::encode_with_digest(game)?;
+        Ok(Self {
+            bytes: Arc::new(bytes),
+            digest,
+            tick: game.tick(),
+            cursor,
+        })
+    }
+
+    pub fn fingerprint(&self) -> (u32, usize) {
+        (self.digest, self.bytes.len())
+    }
+
+    fn payload(&self, hashes: &[u8]) -> io::Result<Arc<Vec<u8>>> {
+        Ok(patch(&self.bytes, hashes)?.map_or_else(|| Arc::clone(&self.bytes), Arc::new))
+    }
+
+    pub fn upload(&self, link: &mut Link, hashes: &[u8], now: Instant) -> io::Result<Upload> {
+        let bytes = self.payload(hashes)?;
+        let mut marker = vec![SNAPSHOT];
+        marker.extend(self.tick.to_le_bytes());
+        marker.extend(self.cursor.to_le_bytes());
+        marker.extend((self.bytes.len() as u32).to_le_bytes());
+        marker.extend((bytes.len() as u32).to_le_bytes());
+        link.queue(&marker)?;
+        Ok(Upload {
+            bytes,
+            sent: 0,
+            last: now,
+        })
+    }
+}
+
 pub(super) struct Upload {
-    bytes: Vec<u8>,
+    bytes: Arc<Vec<u8>>,
     sent: usize,
     last: Instant,
 }
 
 impl Upload {
-    pub fn start(
-        link: &mut Link,
-        session: &Session,
-        cursor: u64,
-        hashes: &[u8],
-        now: Instant,
-    ) -> io::Result<Self> {
-        let bytes = checkpoint::encode(session)?;
-        let size = bytes.len();
-        let bytes = pack(bytes, hashes)?;
-        let mut marker = vec![SNAPSHOT];
-        marker.extend(session.tick().to_le_bytes());
-        marker.extend(cursor.to_le_bytes());
-        marker.extend((size as u32).to_le_bytes());
-        marker.extend((bytes.len() as u32).to_le_bytes());
-        link.queue(&marker)?;
-        Ok(Self {
-            bytes,
-            sent: 0,
-            last: now,
-        })
+    #[cfg(test)]
+    pub fn shares_image(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.bytes, &other.bytes)
     }
 
     pub fn poll(&mut self, socket: &mut TcpStream, now: Instant) -> io::Result<bool> {
@@ -316,25 +343,48 @@ mod tests {
         let mut current = base[..BLOCK * 9 + 7].to_vec();
         current[BLOCK + 3] ^= 1;
         current[8 * BLOCK + 1] ^= 1;
-        let delta = pack(current.clone(), &hashes).unwrap();
+        let delta = patch(&current, &hashes).unwrap().unwrap();
         assert_eq!(&delta[..2], &[0b10, 0b11]);
         assert_eq!(delta.len(), 2 + 2 * BLOCK + 7);
         assert_eq!(
             unpack(base.clone(), current.len(), &delta).unwrap(),
             current
         );
-        let reverse = pack(base.clone(), &manifest(&current)).unwrap();
+        let reverse = patch(&base, &manifest(&current)).unwrap().unwrap();
         assert_eq!(unpack(current.clone(), base.len(), &reverse).unwrap(), base);
         let short = &base[..BLOCK];
-        let growth = pack(current.clone(), &manifest(short)).unwrap();
+        let growth = patch(&current, &manifest(short)).unwrap().unwrap();
         assert_eq!(
             unpack(short.to_vec(), current.len(), &growth).unwrap(),
             current
         );
-        assert_eq!(pack(current.clone(), &[]).unwrap(), current);
+        assert!(patch(&current, &[]).unwrap().is_none());
         let replaced = vec![23; current.len()];
-        assert_eq!(pack(replaced.clone(), &hashes).unwrap(), replaced);
-        assert!(pack(current, &hashes[1..]).is_err());
+        assert!(patch(&replaced, &hashes).unwrap().is_none());
+        assert!(patch(&current, &hashes[1..]).is_err());
+    }
+
+    #[test]
+    fn t10_bulk_uses_each_pilots_own_manifest_on_a_shared_boundary() {
+        let session = Session::new(&Craft::docking_trainer(), Site::Orbit).unwrap();
+        let image = Snapshot::capture(&session, 1).unwrap();
+        let full = image.payload(&[]).unwrap();
+        let mut first = full.as_ref().clone();
+        let mut second = first.clone();
+        first[0] ^= 1;
+        second[BLOCK] ^= 1;
+        let a = image.payload(&manifest(&first)).unwrap();
+        let b = image.payload(&manifest(&second)).unwrap();
+        assert_ne!(a[0], b[0]);
+        assert!(unpack(first, full.len(), &a).unwrap() == *full);
+        assert!(unpack(second, full.len(), &b).unwrap() == *full);
+        let mut different = full.as_ref().clone();
+        for block in different.chunks_mut(BLOCK) {
+            block[0] ^= 1;
+        }
+        let replaced = image.payload(&manifest(&different)).unwrap();
+        assert!(Arc::ptr_eq(&full, &replaced));
+        assert!(checkpoint::encode(&session).unwrap() == *full);
     }
 
     #[test]
@@ -343,7 +393,7 @@ mod tests {
         let mut current = base.clone();
         current[0] = 9;
         let size = current.len();
-        let mut patch = pack(current, &manifest(&base)).unwrap();
+        let mut patch = patch(&current, &manifest(&base)).unwrap().unwrap();
         assert!(unpack(base.clone(), size, &[]).is_err());
         assert!(unpack(base.clone(), size, &patch[..patch.len() - 1]).is_err());
         assert!(unpack(base[..size - 1].to_vec(), size, &patch).is_err());
@@ -358,7 +408,7 @@ mod tests {
     fn t10_bulk_finish_validates_marker_tick_and_reconstructed_checkpoint() {
         let original = Session::new(&Craft::default(), Site::Apron).unwrap();
         let bytes = checkpoint::encode(&original).unwrap();
-        let patch = pack(bytes.clone(), &manifest(&bytes)).unwrap();
+        let patch = patch(&bytes, &manifest(&bytes)).unwrap().unwrap();
         assert_eq!(patch.len(), mask_size(bytes.len()));
         let now = Instant::now();
         let header = marker(original.tick(), bytes.len(), patch.len());
@@ -437,13 +487,14 @@ mod tests {
         previous.bytes.resize(17, 17);
         down.supersede(previous).unwrap();
         let prefix = size - 17;
+        let mut bytes = vec![95; prefix + size + 1];
+        bytes[..prefix].fill(17);
+        bytes[prefix + size] = 13;
         let mut up = Upload {
-            bytes: vec![95; prefix + size + 1],
+            bytes: Arc::new(bytes),
             sent: 0,
             last: start,
         };
-        up.bytes[..prefix].fill(17);
-        up.bytes[prefix + size] = 13;
         loop {
             let now = Instant::now();
             let sent = up.sent;

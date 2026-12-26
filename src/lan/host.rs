@@ -1,6 +1,10 @@
 //! Ordered authority. Immediate hints never mutate the committed session.
 use super::*;
 
+#[cfg(test)]
+#[path = "checkpoint_bench.rs"]
+mod checkpoint_bench;
+
 fn hint(input: &Scheduled) -> io::Result<Option<Vec<u8>>> {
     if !relayed(&input.order) {
         return Ok(None);
@@ -68,20 +72,16 @@ impl Peer {
 
     fn start_checkpoint(
         &mut self,
-        writer: &Writer,
+        snapshot: Option<&bulk::Snapshot>,
+        history_len: usize,
         pending: &VecDeque<Scheduled>,
         now: Instant,
     ) -> io::Result<()> {
         if let Some(hashes) = self.repair.take() {
-            self.upload = Some(bulk::Upload::start(
-                &mut self.link,
-                &writer.game,
-                writer.cursor,
-                &hashes,
-                now,
-            )?);
+            let snapshot = snapshot.ok_or_else(invalid)?;
+            self.upload = Some(snapshot.upload(&mut self.link, &hashes, now)?);
             self.checkpoints += 1;
-            self.cursor = writer.history.len();
+            self.cursor = history_len;
             // A new peer missed the broadcasts for controls which are
             // still pending at this checkpoint. Send just the previews
             // that fit in the initial control chunk. All eventual decisions
@@ -101,10 +101,11 @@ impl Peer {
         &mut self,
         writer: &Writer,
         pending: &VecDeque<Scheduled>,
+        snapshot: Option<&bulk::Snapshot>,
         clock: wire::Clock,
         now: Instant,
     ) -> io::Result<()> {
-        self.start_checkpoint(writer, pending, now)?;
+        self.start_checkpoint(snapshot, writer.history.len(), pending, now)?;
         if let Some(upload) = &mut self.upload
             && upload.poll(&mut self.bulk, now)?
         {
@@ -418,7 +419,25 @@ impl Host {
 
     fn publish(&mut self, now: Instant) {
         let game = &self.writer.game;
-        let (digest, bytes) = checkpoint::fingerprint(game);
+        // A join or fleet edit can change the world without advancing
+        // the tick. Share an image only within this publication.
+        let history_len = self.writer.history.len();
+        let exhausted = |p: &Peer| history_len - p.cursor > MAX_HISTORY;
+        let snapshot = if self
+            .peers
+            .iter()
+            .any(|p| p.repair.is_some() || (p.upload.is_none() && exhausted(p)))
+        {
+            // If the fleet exceeds the transfer limit, only guests
+            // requiring a checkpoint lose their links.
+            bulk::Snapshot::capture(game, self.writer.cursor).ok()
+        } else {
+            None
+        };
+        let (digest, bytes) = snapshot.as_ref().map_or_else(
+            || checkpoint::fingerprint(game),
+            bulk::Snapshot::fingerprint,
+        );
         if let Some(prediction) = &mut self.prediction {
             if let Some(frame) = prediction.confirm(game.tick(), digest) {
                 prediction.recycle(frame);
@@ -437,7 +456,7 @@ impl Host {
         // same game for this clock, even when a connection drops.
         let mut lost = Vec::new();
         self.peers.retain_mut(|peer| {
-            if self.writer.history.len() - peer.cursor > MAX_HISTORY {
+            if exhausted(peer) {
                 if peer.upload.is_some() {
                     lost.push(peer.pilot);
                     return false;
@@ -445,7 +464,7 @@ impl Host {
                 peer.repair = Some(Vec::new());
             }
             if peer
-                .publish(&self.writer, &self.pending, clock, now)
+                .publish(&self.writer, &self.pending, snapshot.as_ref(), clock, now)
                 .is_ok()
             {
                 return true;
@@ -691,8 +710,14 @@ fn crossing_repair(finish_upload_before_receive: bool) {
     let peer = &mut host.peers[0];
     let initial_checkpoints = peer.checkpoints;
     peer.repair = Some(Vec::new());
-    peer.start_checkpoint(&host.writer, &host.pending, Instant::now())
-        .unwrap();
+    let image = bulk::Snapshot::capture(&host.writer.game, host.writer.cursor).unwrap();
+    peer.start_checkpoint(
+        Some(&image),
+        host.writer.history.len(),
+        &host.pending,
+        Instant::now(),
+    )
+    .unwrap();
     assert!(peer.upload.is_some());
     let forced_checkpoint = peer.checkpoints;
     assert_eq!(forced_checkpoint, initial_checkpoints + 1);

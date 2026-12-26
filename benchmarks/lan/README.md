@@ -204,6 +204,56 @@ clock age stayed at five ticks. All 180 flights committed 1,440 inputs
 each, with matching final checkpoints and no repairs. Scheduling noise
 leaves the change in elapsed p99 uncertain across all three routes.
 
+## Simultaneous checkpoint transfers
+
+```sh
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib lan_checkpoint_batch -- --ignored --nocapture --test-threads=1
+python3 benchmarks/lan/compare.py /tmp/transfers.csv --checkpoint --before /path/to/baseline --after /path/to/candidate
+```
+
+In the [checkpoint workload](../../src/lan/checkpoint_bench.rs) a
+player host and three guests each fly a 21-part docking trainer in
+orbit. At each new tick, zero, one or three guests need a full image.
+Forcing that request on every publication measures the cost of a
+burst of transfers. Normal flights usually send only the clock and
+new journal entries. After 40 warmup ticks the test measures 360
+publications per case, adjustable with `ASTRAL_LAN_TICKS` or `--ticks`.
+
+The host timer covers its checksum, transfer setup, clock publication
+and first nonblocking writes. The physics step, further socket drains
+and guest verification are outside it. Every guest must verify the tick
+and match the host checkpoint byte for byte before the next step.
+`CHECKPOINT` rows report players, parts per ship, recipient count, a
+running CRC over the individual checkpoint checksums, total image bytes
+counted once per tick, sample count, simulation steps inside the timer
+(zero), mean thread CPU, elapsed p50/p95/p99 and CPU p95/p99 in ns.
+The paired comparison requires matching fleet checksums and byte counts
+across all three cases and both builds.
+
+The [30 paired release runs](checkpoints.csv) compare 563eadfb with
+the shared image implementation on the same simulation. Run
+`python3 benchmarks/lan/compare.py benchmarks/lan/checkpoints.csv` to
+reproduce the summary. All cases matched on checksum and image bytes
+over 10,800 measured publications per case per build.
+
+| Recipients | Host measurement | Before | After | Median paired decrease (95% interval) |
+| ---: | --- | ---: | ---: | ---: |
+| 0 | Mean CPU | 79 µs | 80 µs | −1.6% (−3.1–0.7%) |
+| 0 | Elapsed p95 | 91 µs | 92 µs | −0.8% (−5.2–1.2%) |
+| 0 | Elapsed p99 | 118 µs | 120 µs | −0.2% (−3.0–5.3%) |
+| 1 | Mean CPU | 202 µs | 135 µs | 33.0% (31.8–33.9%) |
+| 1 | Elapsed p95 | 241 µs | 168 µs | 29.1% (27.4–31.3%) |
+| 1 | Elapsed p99 | 286 µs | 204 µs | 25.1% (22.8–29.8%) |
+| 3 | Mean CPU | 450 µs | 183 µs | 59.0% (58.5–60.0%) |
+| 3 | Elapsed p95 | 538 µs | 252 µs | 53.1% (51.2–54.8%) |
+| 3 | Elapsed p99 | 592 µs | 304 µs | 49.7% (46.5–52.3%) |
+
+A single transfer can supply the host checksum, avoiding a second
+pass through the fleet for the clock. Three full transfers can also
+share the same serialized allocation. Each still writes a complete
+payload to its own socket. These numbers cover host startup work
+only. No clear change was measured on the clock-only path.
+
 ## Matched replay comparison
 
 Build both revisions with the same toolchain and test harness. Use
@@ -364,6 +414,42 @@ p95 improvements were 25.9–69.2% and p99 improvements were 8.9–46.3%.
 Four-pilot p95 at 500 ms went from 3.682 to 2.728 ms over TCP and
 from 3.759 to 1.155 ms with direct hints. These timings include the
 full work to reach every forecast tick even across multiple poll budgets.
+
+### Trainer flights over 30 seconds
+
+The [sustained control runs](sustained.csv) compare 0ec7ad97 with
+e8810fc0 using `--stress --ticks 1800 --pairs 30`. This isolates the
+period when interrupted corrections gained a display-only finishing
+pass and fleet edits began discarding obsolete views. It predates
+the later throttle, sparse history and preview relay changes. Use
+`python3 benchmarks/lan/compare.py benchmarks/lan/sustained.csv` for
+the paired summary.
+
+Across 360 flights per build all 1,537,200 sampled orders committed.
+Every guest finished at its host's event cursor with identical checkpoint
+bytes and no repairs. Of 1,512,000 measured guest polls per build,
+15 moved backward across three baseline flights, all on the four-pilot
+500 ms relay path. None moved backward on the candidate. The largest
+display deficit against the committed host fell from 28 ticks to zero.
+The verified client could still trail by 37 ticks on either build.
+
+| Four pilots, 500 ms each way | Before | After | Median paired decrease (95% interval) |
+| --- | ---: | ---: | ---: |
+| Relay p95 local input lag in polls | 4.5 | 4 | 26.8% (0–62.5%) |
+| Relay mean guest CPU | 1.531 ms | 1.523 ms | −0.1% (−3.3–5.2%) |
+| Relay guest elapsed p99 | 3.42 ms | 2.35 ms | 3.2% (−4.6–41.5%) |
+| Jitter and direct hints p95 local input lag in polls | 5 | 5 | 0% (0–0%) |
+| Jitter and direct hints mean guest CPU | 1.590 ms | 1.600 ms | 1.8% (0.6–3.4%) |
+| Jitter and direct hints guest elapsed p99 | 6.33 ms | 10.29 ms | −12.0% (−112.9–2.1%) |
+
+The worst individual run's p95 local lag fell from 34 polls to 13.
+The largest position difference at a matching tick and simulation time
+rose from 2.424 m to 3.051 m on the relay. It fell from 0.567 m to
+0.543 m on the four-pilot 500 ms jitter path. Holding a complete
+forecast can leave remote controls out of date. The runs used real
+poll budgets under variable CPU contention, so neither elapsed tail
+establishes a speedup. The intervals resample whole pairs and can
+differ from the change between the two column medians.
 
 ## Four remote pilots
 

@@ -20,6 +20,9 @@ CAPACITY = ("pair,first,build,players,ms,limit,up,down,age95,other_age95,recover
             "host_n,host_steps,host_cpu,host_p50,host_p95,host_p99,"
             "guest_n,guest_steps,guest_cpu,guest_p50,guest_p95,guest_p99")
 DEADLINES = "pair,first,build,players,ms,jitter,sent,missed,delay50,delay95"
+CHECKPOINT = ("pair,first,build,players,parts,recipients,checkpoint_crc,bytes,n,steps,"
+              "cpu_ns,p50_ns,p95_ns,p99_ns,cpu95_ns,cpu99_ns")
+CHECKPOINT_CASES = {("4", "21", str(n)) for n in (0, 1, 3)}
 CASES = {(str(p), str(t), d) for p, d in [(2, "false"), (4, "false"), (4, "true")]
          for t in (20, 80, 180, 500)}
 LIMITS = {("4", "80", limit) for limit in ("0", "256")}
@@ -55,6 +58,8 @@ def run(binary, ticks, header):
         case, tag = "lan_control_capacity", "CAPACITY,"
     elif header == DEADLINES:
         case, tag = "lan_discrete_deadlines", "DEADLINES,"
+    elif header == CHECKPOINT:
+        case, tag = "lan_checkpoint_batch", "CHECKPOINT,"
     result = subprocess.run(
         [str(binary.resolve()), case, "--ignored", "--nocapture", "--test-threads=1"],
         env=env, capture_output=True, text=True,
@@ -83,6 +88,8 @@ def run(binary, ticks, header):
     elif header == DEADLINES:
         cases, size = PATHS, "sent"
         rows = [["2", *row] for row in rows]
+    elif header == CHECKPOINT:
+        cases, size = CHECKPOINT_CASES, "n"
     fields = header.split(",")[3:]
     if header == STRESS:
         fields = fields[:-len(HEALTH_FIELDS)]
@@ -92,7 +99,17 @@ def run(binary, ticks, header):
         raise ValueError(f"Incomplete benchmark in {binary}: {result.stderr}")
     if header == STRESS:
         rows = [[*row, *health[tuple(row[:3])]] for row in rows]
+    if header == CHECKPOINT:
+        check_checkpoint([dict(zip(fields, row)) for row in rows], ticks)
     return rows
+
+
+def check_checkpoint(rows, ticks):
+    fleet = {(int(r["checkpoint_crc"]), int(r["bytes"])) for r in rows}
+    if len(fleet) != 1 or any(size <= 0 for _, size in fleet):
+        raise ValueError("Checkpoint fleet checksum or byte count differs")
+    if ticks < 1 or any(int(r["n"]) != ticks or int(r["steps"]) != 0 for r in rows):
+        raise ValueError("Checkpoint workload requires matching ticks and zero steps")
 
 
 def collect(args):
@@ -124,6 +141,8 @@ def collect(args):
                     # checks every guest against that run's own host.
                     if header == HEADER and expected.setdefault(key, row[3]) != row[3]:
                         raise ValueError(f"Forecasts differed at pair {pair}, {key}")
+                    if header == CHECKPOINT and expected.setdefault("fleet", row[3:5]) != row[3:5]:
+                        raise ValueError(f"Checkpoint fleet differed at pair {pair}, {key}")
                     writer.writerow([pair, first, build, *row])
             out.flush()
             print(f"Completed pair {pair}/{args.pairs}", flush=True)
@@ -133,15 +152,23 @@ def summarize(path):
     with path.open(newline="") as source:
         rows = list(csv.DictReader(source))
     fields = rows[0] if rows else {}
-    cases = (capacity_cases((r["players"], r["ms"], r["limit"]) for r in rows)
-             if "limit" in fields else PATHS if "missed" in fields else CASES)
+    if "recipients" in fields:
+        cases = CHECKPOINT_CASES
+    elif "limit" in fields:
+        cases = capacity_cases((r["players"], r["ms"], r["limit"]) for r in rows)
+    else:
+        cases = PATHS if "missed" in fields else CASES
     n = len(rows) // (2 * len(cases))
     if n < 2 or len(rows) != n * 2 * len(cases):
         raise ValueError("Need at least two complete process pairs")
     expected_builds = {(i, b) for i in range(1, n + 1) for b in ("before", "after")}
     rng = random.Random(SEED)
     draws = [rng.choices(range(n), k=n) for _ in range(10_000)]
-    if "limit" in fields:
+    if "recipients" in fields:
+        mode, identity = "recipients", ("checkpoint_crc", "bytes", "n", "steps")
+        check_checkpoint(rows, int(rows[0]["n"]))
+        metrics = ("cpu_ns", "p50_ns", "p95_ns", "p99_ns", "cpu95_ns", "cpu99_ns")
+    elif "limit" in fields:
         mode = "limit"
         identity = ("host_n", "guest_n", "accepted")
         metrics = ("up", "down", "age95", "other_age95", "recovery", "guest_steps", "guest_cpu",
@@ -172,9 +199,10 @@ def summarize(path):
     else:
         mode, identity = "direct", ("forecast_crc", "n")
         metrics = ("cpu_ns", "cpu95_ns", "cpu99_ns", "p50_ns", "p95_ns", "p99_ns")
-    print(f"players,ms,{mode},metric,before,after,gain_pct,low95,high95")
+    middle = "parts" if mode == "recipients" else "ms"
+    print(f"players,{middle},{mode},metric,before,after,gain_pct,low95,high95")
     for key in sorted(cases, key=lambda k: (k[0], k[2], int(k[1]))):
-        group = [r for r in rows if (r["players"], r["ms"], r[mode]) == key]
+        group = [r for r in rows if (r["players"], r[middle], r[mode]) == key]
         if len(group) != 2 * n or len({tuple(r[k] for k in identity) for r in group}) != 1:
             raise ValueError(f"Unmatched workload for {key}")
         index = {(int(r["pair"]), r["build"]): r for r in group}
@@ -205,6 +233,8 @@ if __name__ == "__main__":
                       help="collect control bandwidth runs over sockets")
     mode.add_argument("--deadlines", action="store_const", dest="header", const=DEADLINES,
                       help="measure discrete input deadlines on steady and jittery paths")
+    mode.add_argument("--checkpoint", action="store_const", dest="header", const=CHECKPOINT,
+                      help="measure simultaneous checkpoint publication")
     parser.add_argument("--ticks", type=int)
     parser.add_argument("--pairs", type=int, default=30)
     args = parser.parse_args()
