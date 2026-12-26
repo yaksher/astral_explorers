@@ -39,7 +39,11 @@ The server advances one committed session, with the host pilot’s forecast sepa
 
 Clock probes measure round trips without synchronized wall clocks. Until the first echo, the guest estimates transit from half the hello-to-welcome interval and the host grows the input buffer on alternate polls. A zero RTT field marks this warmup. Measured RTTs use at least one tick on the wire. The host takes the largest guest estimate of half the 95th percentile of 32 recent samples plus two ticks, clamped to 3–36 ticks. It grows the delay by holding a tick on alternate polls and shrinks it by taking an extra step after 12 steady polls. The pilot clock advances one tick per poll through either change. Guests estimate transit from half the median round trip and extrapolate at most six ticks without a new clock.
 
-The host also compares its input clock at receipt with the guest's requested tick. The difference is the delay needed to keep that tick open. This catches stalls that happen while the guest has no fresh probe to echo. For two seconds after a peak the host can reserve up to three extra ticks against another burst. The total stays within 36 ticks. Older inputs beyond that limit do not influence the estimate. A missed deadline stays closed, and disconnecting removes that guest's estimate.
+The host also compares its input clock at receipt with the guest's requested tick. The difference is the delay needed to keep that tick open. Even an idle pilot echoes clocks. When clocks bunch up the guest echoes only the newest, so two normal round trips can hide a stall. After 32 samples the host uses gaps of 4–12 ticks between fresh echoes to estimate how late a control could have been.
+
+The host keeps the largest measured or estimated control age over the past two seconds. It can reserve up to three extra ticks against another burst. The total stays within 36 ticks. Older inputs beyond that limit do not influence the estimate. A missed deadline stays closed, and disconnecting removes that guest's estimate.
+
+Each peer keeps a decreasing queue of recent input ages. A new sample replaces older samples of equal or smaller age. When the largest age expires, any smaller peak still in the window continues to count. This requires at most 33 entries per peer, regardless of how many controls arrive together.
 
 ### Prediction and correction
 
@@ -55,7 +59,7 @@ Prediction spans at most 80 ticks. It keeps recent fleet images within a 32 MiB 
 
 When successive late control samples land within eight ticks of each other, a long correction stores every boundary for the first eight ticks, then one in four until it reaches the previous tip. The simulator still executes each intervening tick in place. An input landing in a gap replays from the preceding image. If the host reaches a gap, ordinary replay verifies that clock and refills the forecast at full density. A single late sample keeps the full history. A suffix already missing a deferred input can run in place because it cannot be promoted.
 
-Warp also limits prediction to 80/60 simulated seconds ahead of the last verified state. A 50× step covers 5/6 s, so only one such step fits. If even one step exceeds the horizon, the cockpit waits for a verified clock. A pending clock command stops replay at its target tick until the host accepts or rejects it. This may briefly hold the view during a vote. The relay and timestamped input stream keep running.
+Warp also limits prediction to 80/60 simulated seconds ahead of the last verified state. A 50× step covers 5/6 s, so only one such step fits. If even one step exceeds the horizon, the cockpit waits for a verified clock. A pending clock command stops prediction at its target tick until the host accepts or rejects it. A pass finishing for display can show the controls applied up to that boundary. The relay and timestamped input stream keep running.
 
 At a maneuver stop the verified control clock keeps ticking while physics stays frozen. The cockpit predicts only through queued flight inputs and skips idle images beyond them. The normal input clock still sets the target for resume. This avoids showing a later idle tick and then stepping back to an earlier tick as physics resumes.
 
