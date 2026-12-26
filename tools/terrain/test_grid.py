@@ -11,6 +11,12 @@ from grid import blend, reduce_grid, source_path, taper
 
 
 class GridTests(unittest.TestCase):
+    def test_shared_masks_require_the_same_shape_and_boolean_values(self):
+        data = np.ones((4, 8))
+        for mask in (np.ones((4, 1), dtype=bool), np.ones_like(data)):
+            with self.assertRaisesRegex(ValueError, "boolean mask"):
+                reduce_grid(data, 0, -1, 8, mask=mask)
+
     def test_cached_range_checks_the_exact_member(self):
         url = "https://example.org/maps.zip"
         digest = hashlib.sha256(b"abc").hexdigest()

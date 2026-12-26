@@ -42,7 +42,7 @@ python3 -B tools/terrain/test_materials.py
 for f in content/terrain/*.alb; do cmp "$f" "target/terrain-materials/${f##*/}" || exit 1; done
 ```
 
-An ALB file starts with the three ASCII letters, version byte 1, then little-endian unsigned 16-bit width and channel count. Levels use the [same spherical filtering and offsets as DEM](README.md#dem-file-version-1), from full resolution to 8 × 4, with one unsigned byte per channel. Earth stores interleaved RGB multiplied by the land fraction, then that fraction. Io and Ganymede use the same layout with photographic support in place of land. Deimos stores two channels. The first is brightness multiplied by coverage and the second is coverage. The other files have one channel. Where a single-channel mosaic has gaps, the filter fades to the nearest available latitude mean. No fill is a new observation.
+An ALB file starts with the three ASCII letters, version byte 1, then little-endian unsigned 16-bit width and channel count. Levels use the [same spherical filtering and offsets as DEM](README.md#dem-file-version-1), from full resolution to 8 × 4, with one unsigned byte per channel. Earth stores interleaved RGB multiplied by the land fraction, then that fraction. Io, Ganymede, Pluto and Charon use the same layout with photographic support in place of land. Deimos stores two channels. The first is brightness multiplied by coverage and the second is coverage. The other files have one channel. Where a single-channel mosaic has gaps, the filter fades to the nearest available latitude mean. No fill is a new observation.
 
 ## Earth
 
@@ -96,3 +96,11 @@ The renderer stretches the merged color and blends toward the procedural palette
 ## Iapetus
 
 The [Cassini and Voyager mosaic](outer.md#photographic-estimates) supplies relative variation. Credit the Space Science Institute, Cassini team and Jet Propulsion Laboratory. Illumination changes and contrast matching across frames limit its use for albedo. The game treats this as an approximation.
+
+## Pluto and Charon
+
+Credit NASA, Johns Hopkins APL, Southwest Research Institute and the New Horizons teams. The [PDS composition archive](https://pds.nasa.gov/ds-view/pds/viewProfile.jsp?dsid=NH-P%2FPSA-LEISA%2FMVIC-5-COMP-V1.0) describes photometric correction and registration to the [panchromatic base maps](shapes.md#pluto-and-charon). The [Pluto](https://pds-smallbodies.astro.umd.edu/holdings/nh-p_psa-leisa_mvic-5-comp-v1.0/data/mosaic/nh_pluto_color_mosaic.lbl) and [Charon](https://pds-smallbodies.astro.umd.edu/holdings/nh-p_psa-leisa_mvic-5-comp-v1.0/data/mosaic/nh_charon_color_mosaic.lbl) labels describe processed values that approximate radiance factors. Their effective resolution varies strongly around the globe.
+
+The [color importer](../../tools/terrain/new_horizons.py) reads the near-infrared, red and blue planes. It skips the methane band. Pluto has 11,487 × 5,744 samples centred on 180°E. Charon has 3,808 × 1,904 centred on 0°. These are little-endian float32, north up, with eastward columns. Reject a sample from all three bands if any value falls outside [0, 1.25]. This removes ISIS nulls and rare hot pixels in Charon's blue band.
+
+The colors are illustrative. Display red combines 30% near-infrared and 70% red. Green averages red and blue. A common power curve stretches all channels. In gaps, the importer fits grayscale brightness to the overlap and blends to the [LORRI/MVIC mosaic](https://science.nasa.gov/photojournal/global-mosaics-of-pluto-and-charon/). No color is inferred beyond the measured color footprint. Unobserved regions fall back to the procedural palette. See the [registration check](../../tracker/51.md#new-horizons-surface-colors).
