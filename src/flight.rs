@@ -2536,8 +2536,15 @@ impl Flight {
             );
             self.recovery
                 .sync(&self.ground.hulls[row], &mut self.airframe, row);
-            let mut air = self.attitude.air(&self.airframe, props, self.gear);
             let mut arc = self.arc();
+            if arc.in_air() {
+                self.airframe.prepare_wakes(row, || {
+                    self.attitude
+                        .basis
+                        .local(arc.local.v - arc.body.surface_velocity(arc.local.r))
+                });
+            }
+            let mut air = self.attitude.air(&self.airframe, props, self.gear);
             let old = arc;
             control.sweep_nozzles =
                 paired && sweep_end.is_some() && gimbals.capacity != Vec3::ZERO && !old.in_air();

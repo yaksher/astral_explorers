@@ -215,6 +215,9 @@ struct Stack {
     seams: std::sync::Arc<[Seam]>,
     shoulders: Vec<Shoulder>,
     sides: std::sync::Arc<[Side]>,
+    // A search hint only. A cold restore can always visit all candidates.
+    #[serde(skip)]
+    cone: Option<std::sync::Arc<exposure::WakeCone>>,
     // Motion can invalidate the tight flow-angle rejection before
     // it exceeds the larger distance allowance for a nearby blocker.
     shifted: Slots,
@@ -234,6 +237,7 @@ reuse_clone!(Stack {
     seams,
     shoulders,
     sides,
+    cone,
     shifted,
     unbounded,
     thrust_moment,
@@ -717,6 +721,7 @@ impl Airframe {
             frame.stacks.push(Stack {
                 pressure_bound,
                 sides: Side::bake(&sites, group),
+                cone: None,
                 shifted: Slots::new(),
                 unbounded: Slots::new(),
                 sites,
