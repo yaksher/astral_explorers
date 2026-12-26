@@ -134,18 +134,27 @@ fn main() {
         .collect();
     let welded = sample.with_welds(sides).unwrap();
     assert_eq!(welded.welds().len(), 4);
+    // The loaded yard's vacuum engines cannot lift it off the pad.
+    // Compare the same two frames under thrust in orbit.
     for (name, craft) in [("Mounts only", &sample), ("Four welds", &welded)] {
-        let mut ascent = Flight::try_new(craft).unwrap();
-        ascent.launch();
-        ascent.step(4.);
-        assert!(ascent.altitude() > 1. && ascent.parts_lost == 0);
-        measure(&format!("{name} (per 60 ticks)"), 40, || {
-            f.clone_from(&ascent);
-            for _ in 0..60 {
-                f.step(1. / 60.);
-            }
-            black_box(&f);
-        });
+        let mut loaded = Flight::try_new(craft).unwrap();
+        loaded.orbit_test();
+        loaded.set_sas(false);
+        loaded.set_throttle(1.);
+        let start_mass = loaded.mass();
+        loaded.step(4.);
+        assert!(loaded.mass() < start_mass && loaded.parts_lost == 0);
+        measure(
+            &format!("{name} in powered orbit (per 60 ticks)"),
+            40,
+            || {
+                f.clone_from(&loaded);
+                for _ in 0..60 {
+                    f.step(1. / 60.);
+                }
+                black_box(&f);
+            },
+        );
     }
 
     let mut descent = Flight::try_new(&welded).unwrap();
@@ -183,8 +192,9 @@ fn main() {
     fixed.set_sas(false);
     for (name, mut orbit) in [("No spin", fixed), ("Pad spin", orbit)] {
         println!("{name} at {:.8} rad/s", orbit.angular_velocity().len());
-        orbit.pos = Vec3::Y * 1_265_000.;
-        orbit.vel = Vec3::X * 1671.;
+        let radius = orbit.body.radius() + 665_000.;
+        orbit.pos = Vec3::Y * radius;
+        orbit.vel = Vec3::X * (orbit.body.mu() / radius).sqrt();
         assert!(orbit.stage());
         // Separate laterally before establishing the two reference conics.
         orbit.pos.z = 2_000.;
