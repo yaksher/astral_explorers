@@ -595,6 +595,8 @@ the guidance commands. The cut at tick 9,112 is unchanged. Subsequent
 cuts occur at ticks 41,669 and 58,891. The flight log records 20 debris
 contact groups. Closing and Impact each add one.
 
+Models 323 and 324 include [aerodynamic steering for Stability](../air/README.md#powered-supersonic-flight) and the stock Spear engine. Against model 321 the five mission tapes and the short hop change only in model ID, catalogue stamp and checksum. The recorded controls, event ticks and all 22 contact groups match.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

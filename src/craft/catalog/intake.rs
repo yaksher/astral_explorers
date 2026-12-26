@@ -15,6 +15,7 @@ pub enum Turbine {
     LightFan,
     GearedFan,
     Turboprop,
+    Reheat,
 }
 
 impl Turbine {
@@ -22,6 +23,15 @@ impl Turbine {
     // A final zero knot is the edge of the modeled flight envelope.
     fn map(self) -> [[f64; 3]; 5] {
         match self {
+            // Fictional reheated high-speed engine. Installed thrust and
+            // fuel flow are relative to static takeoff ratings.
+            Self::Reheat => [
+                [0., 1., 1.],
+                [0.75, 0.93, 1.02],
+                [1.1, 1.02, 1.13],
+                [2., 1.1, 1.45],
+                [2.8, 0., 0.],
+            ],
             Self::Turbojet => [
                 [0., 1., 1.],
                 [0.4, 0.91, 1.01],
@@ -157,6 +167,80 @@ impl Spec {
         if fuel == 0. || atm <= 0. {
             return (0., 0.);
         }
-        (self.intake_fraction(atm) * fuel, thrust / fuel)
+        // The Spear's forward-facing inlet recovers part of the
+        // axial dynamic pressure. Cap the engine at its rated mass flow.
+        let flow = if matches!(self.turbine, Some(Turbine::Reheat)) {
+            let q = 0.5 * air.density * air.velocity.y.max(0.).powi(2);
+            (atm + 0.64 * q / 101_325.).min(1.)
+        } else {
+            self.intake_fraction(atm)
+        };
+        (flow * fuel, thrust / fuel)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::craft::{Craft, Part};
+
+    fn close(actual: f64, expected: f64) {
+        assert!((actual - expected).abs() < 1e-7, "{actual} != {expected}");
+    }
+
+    #[test]
+    fn spear_uses_paired_intakes_and_liquid_fuel_through_supersonic_flight() {
+        for intakes in [0, 1, 2] {
+            let mut craft = Craft::empty();
+            for part in [Part::SwiftCockpit, Part::SparFuselage, Part::Spear] {
+                craft.insert(part, craft.stack_len()).unwrap();
+            }
+            if intakes > 0 {
+                craft.attach(Part::RootInlet, 1, 90, 0, intakes).unwrap();
+            }
+            let mut r = craft.check().at_pressure(1.).routing;
+            let supply = f64::from(intakes) * 0.5;
+            close(r.pulse(0, 1.).thrust, 160_000. * supply);
+            for (mach, thrust, fuel) in [(1.1, 1.02, 1.13), (2., 1.1, 1.45), (2.8, 0., 0.)] {
+                r.inlet_air = Some(InletAir {
+                    mach,
+                    velocity: Vec3::Y * (340. * mach),
+                    ..InletAir::still(1.)
+                });
+                let burn = r.pulse(0, 1.);
+                close(burn.thrust, 160_000. * thrust * supply);
+                close(burn.flow, 160_000. / (3600. * G0) * fuel * supply);
+                let before = r.amounts(0, 1).unwrap();
+                r.consume(&burn, 1.);
+                let after = r.amounts(0, 1).unwrap();
+                close(before[0] - after[0], burn.flow);
+                assert_eq!(before[1..], after[1..]);
+            }
+            r.inlet_air = None;
+            close(r.pulse(0, 1.).thrust, 0.);
+            close(r.pulse(0, 1.).flow, 0.);
+        }
+    }
+
+    #[test]
+    fn spear_recovers_only_forward_ram_pressure_up_to_rated_flow() {
+        let engine = Part::Spear.spec();
+        let flow = |velocity| {
+            engine
+                .air_performance(
+                    0.2,
+                    Some(InletAir {
+                        mach: 2.,
+                        velocity,
+                        density: 0.3,
+                    }),
+                )
+                .0
+        };
+        let forward = Vec3::Y * 600.;
+        close(flow(forward), 1.45 * (0.2 + 0.64 * 54_000. / 101_325.));
+        close(flow(forward * -1.), 1.45 * 0.2);
+        close(flow(Vec3::X * 600.), 1.45 * 0.2);
+        close(flow(Vec3::Y * 1000.), 1.45);
     }
 }

@@ -1397,6 +1397,24 @@ impact = 579600
 heat_limit = 1250
 
 [[parts]]
+name = "Spear"
+code = 767
+profile = { shape = "engine" }
+height = 3.8
+width = 1.25
+dry = 1450
+airbreathing = true
+turbine = "reheat"
+air_draw_kg_s = 76
+thrust = 160000
+isp = 3600
+label = "Spear"
+title = "Spear reheated turbojet"
+kind = "Reheated turbojet / 76 kg/s air"
+impact = 333500
+heat_limit = 1600
+
+[[parts]]
 name = "RootInlet"
 code = 444
 profile = { shape = "module", radial = true }

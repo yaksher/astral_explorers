@@ -170,7 +170,7 @@ fn diag(a: Vec3, b: Vec3) -> Vec3 {
 
 #[derive(Default, Clone, Copy)]
 pub(super) struct Control {
-    demand: Vec3,
+    jet_braking: Vec3,
     gimbals: Gimbals,
     assisted: bool,
     interval: f64,
@@ -421,8 +421,8 @@ impl Attitude {
         self.commit_steering(frame, props, self.axes, elapsed);
     }
 
-    /// A rate-limited pointing servo brakes before reaching its target.
-    /// Compute the steering envelope from the current fuel, mounts and valves.
+    /// Capture the steering limits set by the current fuel, mounts and valves.
+    /// Panel authority is available once torque samples the local airflow.
     pub fn controls(
         &mut self,
         i: Inertia,
@@ -431,29 +431,15 @@ impl Attitude {
         assisted: bool,
         interval: f64,
     ) -> Control {
-        let capacity = self.wheel_limit + gimbals.capacity;
-        if !assisted {
-            return Control {
-                demand: diag(self.axes, capacity),
-                gimbals,
-                assisted,
-                interval,
-            };
-        }
-        let omega = self.omega(i);
-        // Stop at the solver tolerance instead of amplifying a residual
-        // damping torque during the next long warp interval.
-        if self.aim.is_none() && self.axes == Vec3::ZERO && omega.dot(omega) < 1e-24 {
-            self.momentum = Vec3::ZERO;
-            return Control {
-                demand: Vec3::ZERO,
-                gimbals,
-                assisted,
-                interval,
-            };
+        // Settle the spin before sampling the relative air velocity.
+        if assisted && self.aim.is_none() && self.axes == Vec3::ZERO {
+            let omega = self.omega(i);
+            if omega.dot(omega) < 1e-24 {
+                self.momentum = Vec3::ZERO;
+            }
         }
         Control {
-            demand: self.servo(i, capacity + jet_braking),
+            jet_braking,
             gimbals,
             assisted,
             interval,
@@ -524,24 +510,28 @@ impl Attitude {
         let cap = self.wheel_limit + control.gimbals.capacity;
         let sample = atmosphere::Layer::at(body, state.r.len() - body.radius())
             .map(|layer| (layer, air.flow(state, layer)));
-        let command = if control.assisted {
-            // Direct rate damping has no pointing target. At speed, the
-            // fins alone can exceed the requested moment on a weak axis
-            // like single-engine roll. Limit that gain near trim. Wheels
-            // and nozzles only need to supply the residual torque below.
-            let mut scale = cap;
-            if self.aim.is_none()
-                && let Some((_, flow)) = sample
-                && control.demand != Vec3::ZERO
-            {
-                let panel = air.frame.panel_authority(air.props, flow);
-                scale.x = scale.x.max(panel.x);
-                scale.y = scale.y.max(panel.y);
-                scale.z = scale.z.max(panel.z);
-            }
-            clamp(fractions(control.demand, scale))
+        let (command, requested) = if control.assisted {
+            // Stability hold also works on aircraft without wheels or
+            // gimbals. Include panel authority when planning how soon
+            // to brake and when converting that request to hinge travel.
+            // Direct rate damping only needs the latter. Other pointing
+            // modes keep the guidance controller's original limits.
+            let lock = self.stability.is_some() && self.aim.is_some();
+            let with_panels = || {
+                let Some((_, flow)) = sample else { return cap };
+                let p = air.frame.panel_authority(air.props, flow);
+                Vec3::new(cap.x.max(p.x), cap.y.max(p.y), cap.z.max(p.z))
+            };
+            let braking = if lock { with_panels() } else { cap };
+            let requested = self.servo(air.props.inertia, braking + control.jet_braking);
+            let scale = if self.aim.is_none() && requested != Vec3::ZERO {
+                with_panels()
+            } else {
+                braking
+            };
+            (clamp(fractions(requested, scale)), requested)
         } else {
-            self.axes
+            (self.axes, diag(self.axes, cap))
         };
         air.fins = Hinges::after(command, control.interval);
         let (mut loads, max_step) = if let Some((layer, mut flow)) = sample {
@@ -588,11 +578,11 @@ impl Attitude {
             // nozzle also loses axial force, so close the wheel loop on
             // the achieved moment after clamping each cone.
             limited(
-                control.demand - loads.torque - air.frame.thrust_torque(air.props, force),
+                requested - loads.torque - air.frame.thrust_torque(air.props, force),
                 cap,
             )
         } else {
-            control.demand
+            requested
         };
         let fraction = fractions(demand, cap);
         air.frame.vector_thrust(
@@ -614,7 +604,7 @@ impl Attitude {
             .drive(air.props, &mut self.parts, force, &self.gimbal_sample);
         let external = loads.torque + drive.torque;
         let wheel = if control.assisted {
-            limited(control.demand - external, self.wheel_limit)
+            limited(requested - external, self.wheel_limit)
         } else {
             diag(self.wheel_limit, fraction)
         };
@@ -817,6 +807,32 @@ mod tests {
             f.set_sas(false);
             f.step(2. * CONTROL_DT);
             assert!(f.control_surfaces().all(|c| c.angle == 0.));
+        }
+    }
+
+    #[test]
+    fn stability_recovers_a_bank_on_aerodynamic_controls_alone() {
+        let craft = Craft::decode(include_str!("../examples/sonic-jet.craft")).unwrap();
+        for speed in [160., 560.] {
+            // Give the unpowered jet a bank error with no angular
+            // velocity. Rate damping cannot sense this disturbance.
+            let mut f = Flight::runway(&craft).unwrap();
+            f.pos = f.pos + f.up() * 5000.;
+            f.vel = Body::Earth.surface_velocity(f.pos) + f.direction() * speed;
+            f.set_hold(Hold::Stability);
+            let target = f.right();
+            f.attitude.basis = f.attitude.basis.turn(f.direction() * 0.12);
+            f.attitude.momentum = Vec3::ZERO;
+            let mut max_deflection = 0_f64;
+            for _ in 0..180 {
+                f.step(CONTROL_DT);
+                assert_eq!(f.attitude.wheel_limit, Vec3::ZERO);
+                for aileron in f.control_surfaces().filter(|surface| surface.aileron) {
+                    max_deflection = max_deflection.max(aileron.angle.abs());
+                }
+            }
+            assert!(max_deflection > 0.);
+            assert!((f.right() - target).len() < 0.01);
         }
     }
 

@@ -1,0 +1,114 @@
+//! Fly the stock Spear Mach 2 from the runway with a single pitch-up input.
+//! Pass an optional output path to keep the verified input recording.
+use astral_explorers::{
+    craft::Craft,
+    flight::{Hold, Status},
+    pilot::{Command, Sticks},
+    recording::{Recording, Session, Start},
+};
+use std::{fs, path::PathBuf};
+
+fn climb(rotation: f64, release: f64) -> Session {
+    let craft = Craft::decode(include_str!("sonic-jet.craft")).unwrap();
+    assert_eq!(Craft::decode(&craft.encode()).unwrap(), craft);
+    let mut flight = Session::recorded(craft, Start::Runway).unwrap();
+    flight.command(Command::Hold(Hold::Stability));
+    flight.command(Command::Throttle(1.));
+
+    let (mut pull, mut neutral) = (None, None);
+    let (mut sonic, mut twice, mut sustained) = (None, None, 0);
+    let (mut load, mut pressure, mut nose, mut frame) = (0_f64, 0_f64, 0_f64, 0_f64);
+    for tick in 1..=60 * 140 {
+        assert!(flight.run().running());
+        flight.tick();
+        let s = &flight.run().sim;
+        assert_ne!(s.status, Status::Crashed);
+        assert!(!s.blacked_out() && s.crew_strain() == 0.);
+        assert!(s.impact_damage().iter().all(|&d| d == 0));
+        assert_eq!(s.heat_damage(), 0.);
+        assert_eq!(s.stress.damage, 0.);
+        let air = s.air_data().unwrap();
+        load = load.max(s.load_g);
+        pressure = pressure.max(air.pressure);
+        nose = nose.max(s.part_heat(0).unwrap().kelvin);
+        frame = frame.max(s.stress.utilization);
+
+        if air.mach >= 1. {
+            sonic.get_or_insert(s.time);
+        }
+        if air.mach >= 2. {
+            twice.get_or_insert(s.time);
+            sustained += 1;
+            if sustained >= 5 * 60 {
+                break;
+            }
+        } else {
+            sustained = 0;
+        }
+        let pitch = s.direction().dot(s.up()).clamp(-1., 1.).asin().to_degrees();
+        if pull.is_none() && s.horizontal_speed() >= rotation {
+            pull = Some(tick);
+            flight.command(Command::Sticks(Sticks {
+                pitch: 1,
+                ..Default::default()
+            }));
+        } else if pull.is_some() && neutral.is_none() && pitch >= release {
+            neutral = Some(tick);
+            flight.command(Command::Sticks(Sticks::default()));
+        }
+    }
+    let s = &flight.run().sim;
+    assert_eq!(s.status, Status::Flying);
+    assert_eq!(s.hold(), Hold::Stability);
+    assert!(sustained >= 5 * 60 && s.vertical_speed() > 0.);
+    assert!(frame < 1. && s.fuel_fraction() > 0.);
+    println!(
+        "{rotation} m/s to {release} deg, S ticks {} to {}, Mach 1 at {:.2} s, Mach 2 at {:.2} s",
+        pull.unwrap(),
+        neutral.unwrap(),
+        sonic.unwrap(),
+        twice.unwrap()
+    );
+    println!(
+        "After {:.2} s at {:.0} m ASL, {:.1}% fuel left. Peaks {load:.2} g, {:.1} kPa, {nose:.1} K nose, {:.1}% yield.",
+        s.time,
+        s.center_altitude(),
+        100. * s.fuel_fraction(),
+        pressure / 1000.,
+        frame * 100.
+    );
+    flight
+}
+
+fn verify() -> Vec<u8> {
+    let mut live = climb(95., 11.);
+    let bytes = live.recording().unwrap().encode().unwrap();
+    let mut replay = Recording::decode(&bytes).unwrap().resume().unwrap();
+    live.command(Command::Suspend(true));
+    replay.command(Command::Suspend(true));
+    assert_eq!(live.snapshot().unwrap(), replay.snapshot().unwrap());
+    bytes
+}
+
+fn main() {
+    let bytes = verify();
+    println!("Replay matched the live flight.");
+    if let Some(path) = std::env::args_os().nth(1) {
+        fs::write(PathBuf::from(path), bytes).unwrap();
+    }
+}
+
+#[test]
+fn runway_to_mach_two_replays_exactly() {
+    verify();
+}
+
+#[test]
+#[ignore = "twelve full runway climbs"]
+fn rotation_envelope() {
+    for speed in [75., 85., 95., 105.] {
+        for pitch in [10., 11., 12.] {
+            climb(speed, pitch);
+        }
+    }
+}

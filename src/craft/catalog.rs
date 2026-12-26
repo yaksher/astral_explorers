@@ -181,6 +181,7 @@ presets! {
     EagleLandingGear = 759,
     NSTAR = 765,
     CaravanTurboprop = 766,
+    Spear = 767,
     NeedleNose = 768,
     SparFuselage = 769,
     SwiftCockpit = 770,

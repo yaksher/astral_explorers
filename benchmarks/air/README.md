@@ -8,6 +8,24 @@ cargo run --release --locked --example wind_tunnel > target/wind.csv
 cargo run --release --locked -- --mission
 ```
 
+## Powered supersonic flight
+
+The [Spear Mach 2](../../examples/sonic-jet.craft) uses a 5 m needle nose, a 1.9 m inline cockpit and three liquid-fuel barrels. The wing station carries 26% fuel and uses a 175% frame. The tail narrows to a 1.25 m engine. Swept thin sections carry ailerons on the main wings and all-moving surfaces at the tail. The aircraft has no reaction wheels or engine gimbal.
+
+```sh
+cargo test --frozen --lib spear_
+cargo test --frozen --lib stability_recovers_a_bank
+cargo run --frozen --release --no-default-features --example supersonic -- target/spear.kmr
+cargo test --frozen --no-default-features --example supersonic -- --ignored --nocapture
+cargo run --frozen -- --capture target/spear.png recording target/spear.kmr --tick 6600 --aero
+```
+
+[The flight](../../examples/supersonic.rs) starts on the runway. It engages Stability, opens the throttle, pitches up at 95 m/s and releases the stick at 11°. The reference run held S from tick 185 to 246, crossed Mach 1 at 15.60 s and Mach 2 at 105.18 s. After five seconds above Mach 2 it was climbing through 8,488 m above sea level with 45.7% fuel. Peak values were 4.90 g, 101.0 kPa dynamic pressure, 342.6 K at the nose and 69.4% of structural yield. The replay reproduced the suspended snapshot byte for byte.
+
+The longer test repeats the climb at 75, 85, 95 and 105 m/s with release angles of 10°, 11° and 12°. All twelve runs sustained Mach 2 for five seconds without strain, impact, heat or structural damage. Peak yield usage ranged from 55.0% to 81.3%. In a separate bank recovery test, the unpowered aircraft at 5 km and 160 or 560 m/s corrects a 0.12 rad disturbance to within 0.01 rad in three seconds. Stability uses the current wing control authority to estimate available braking torque and scale the hinges.
+
+The [Spear](../../src/craft/catalog/intake.rs) is a fictional reheated turbojet rated at 160 kN. Its thrust and fuel flow follow separate piecewise linear Mach curves ending at Mach 2.8. For inlet flow, add 64% of forward dynamic pressure to ambient pressure and cap at one atmosphere. A single Comet intake halves the available flow. The model omits inlet shock dynamics, compressor surge, spool time and variable nozzle geometry. The flight demonstrates one short climb and leaves range and landing performance open.
+
 ## Cost of Mach-dependent loads
 
 For up to 64 physical parts, bake two 64-bit masks per receiving side. Each records which other columns could cover the receiver for a transverse-to-axial speed ratio up to 0.14 or 0.40. Use the wider candidate search for large assemblies, greater flow angles and parts that have moved beyond the bake tolerance. The masks change only rejection tests. The [wake integral](../../src/wake.rs) still uses current positions in slot order. The pressure and wing paths also skip zero angular offsets and exact axial projections where possible.
