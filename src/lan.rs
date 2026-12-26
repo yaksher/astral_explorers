@@ -12,6 +12,9 @@ use std::{
 mod wire;
 use wire::{Link, TAG, invalid, take};
 
+#[path = "lan/checkpoint.rs"]
+mod checkpoint;
+
 const SPAWN: u8 = 1;
 const RETURN: u8 = 2;
 const LEAVE: u8 = 3;

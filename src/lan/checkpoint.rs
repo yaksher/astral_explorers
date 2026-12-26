@@ -1,0 +1,300 @@
+//! A complete live session at one committed boundary. The journal cursor
+//! and acknowledgements belong to the enclosing LAN messages.
+use super::{PILOTS, Request, Session, Sticks, Warp, wire::invalid};
+use crate::{
+    checkpoint::{checksum, checksum_update},
+    craft::catalogue_stamp,
+    recording::{IMPORTED_MODEL, STOCK_MODEL},
+};
+use bincode::Options;
+use std::io::{self, BufWriter, Write};
+
+const TAG: &[u8; 4] = b"ALC\x01";
+const HEADER: usize = 13;
+const TRAILER: usize = 4;
+pub(super) const MAX_BYTES: usize = 256 * 1024 * 1024;
+
+fn header(imported: bool) -> [u8; HEADER] {
+    let model = if imported {
+        IMPORTED_MODEL
+    } else {
+        STOCK_MODEL
+    };
+    let mut header = [0; HEADER];
+    header[..4].copy_from_slice(TAG);
+    header[4..8].copy_from_slice(&model.to_le_bytes());
+    header[8..12].copy_from_slice(&catalogue_stamp(imported).to_le_bytes());
+    header[12] = u8::from(imported);
+    header
+}
+
+pub(super) fn encode(session: &Session) -> io::Result<Vec<u8>> {
+    let mut bytes = header(session.world().uses_imported_parts()).to_vec();
+    bincode::DefaultOptions::new()
+        .with_limit((MAX_BYTES - HEADER - TRAILER) as u64)
+        .serialize_into(&mut bytes, session)
+        .map_err(|_| invalid())?;
+    bytes.extend(checksum(&bytes).to_le_bytes());
+    Ok(bytes)
+}
+
+pub(super) fn decode(bytes: &[u8]) -> io::Result<Session> {
+    if !(HEADER + TRAILER..=MAX_BYTES).contains(&bytes.len()) {
+        return Err(invalid());
+    }
+    let (bytes, expected) = bytes.split_at(bytes.len() - TRAILER);
+    let (prefix, payload) = bytes.split_at(HEADER);
+    let imported = match prefix[12] {
+        0 => false,
+        1 => true,
+        _ => return Err(invalid()),
+    };
+    if prefix != header(imported) || checksum(bytes).to_le_bytes() != expected {
+        return Err(invalid());
+    }
+    let session: Session = bincode::DefaultOptions::new()
+        .with_limit(payload.len() as u64)
+        .deserialize(payload)
+        .map_err(|_| invalid())?;
+    if !valid(&session) || session.world().uses_imported_parts() != imported {
+        return Err(invalid());
+    }
+    Ok(session)
+}
+
+fn valid(session: &Session) -> bool {
+    let run = &session.run;
+    let world = session.world();
+    let stations = session.seats.len();
+    if !(1..=PILOTS).contains(&stations)
+        || session.active & 1 == 0
+        || session.active >> stations != 0
+        || session.vehicles.len() != world.ships().count()
+        || run.suspended
+        || run.sticks != Sticks::default()
+        || world.eva().is_some()
+        || run.stop.is_some_and(|(_, ticks)| ticks == 0)
+        || matches!(run.warp(), Warp::Manual(Some((mode, index))) if index >= mode.rates().len())
+        || matches!(run.warp(), Warp::ToNode(time) if !time.is_finite() || time <= world.time)
+    {
+        return false;
+    }
+    for (id, seat) in session.seats.iter().enumerate() {
+        let Sticks {
+            pitch,
+            yaw,
+            roll,
+            throttle,
+            translation,
+            analog,
+        } = seat.sticks;
+        if seat.term == 0
+            || session
+                .vehicles
+                .get(seat.ship)
+                .is_none_or(|v| v.owner != id)
+            || match seat.target {
+                None => stations != 1,
+                Some(target) => target >= stations || target == id,
+            }
+            || [pitch, yaw, roll, throttle]
+                .iter()
+                .chain(&translation)
+                .any(|axis| !(-1..=1).contains(axis))
+            || analog.contains(&i8::MIN)
+        {
+            return false;
+        }
+    }
+    if session.vehicles.iter().any(|vehicle| {
+        vehicle.owner >= stations
+            || vehicle.id >= session.next_id
+            || !(0.0..=world.time).contains(&vehicle.launched)
+    }) || session
+        .vehicles
+        .windows(2)
+        .any(|pair| pair[0].id >= pair[1].id)
+    {
+        return false;
+    }
+    if let Some(vote) = session.vote {
+        let piloting = session.piloting();
+        if vote.proposer >= stations
+            || vote.agreed & (1 << vote.proposer) == 0
+            || vote.agreed & !piloting != 0
+            || vote.agreed == piloting
+            || match vote.request {
+                Request::Rate(mode, index) => index == 0 || index >= mode.rates().len(),
+                Request::Node(time) => !time.is_finite() || time <= world.time,
+            }
+        {
+            return false;
+        }
+    }
+    true
+}
+
+struct Digest(u32);
+
+impl Write for Digest {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 = checksum_update(self.0, bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Match the checksum of a checkpoint without allocating the full payload.
+/// Timing and disposable solver scratch are excluded by the shared serializer.
+pub(super) fn digest(session: &Session) -> u32 {
+    let mut out = BufWriter::new(Digest(u32::MAX));
+    out.write_all(&header(session.world().uses_imported_parts()))
+        .expect("checksum writer cannot fail");
+    bincode::DefaultOptions::new()
+        .serialize_into(&mut out, session)
+        .expect("live fleet has a flat checkpoint layout");
+    out.flush().expect("checksum writer cannot fail");
+    !out.get_ref().0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        craft::Craft,
+        flight::{DockState, Site},
+        pilot::{
+            Command, WarpMode,
+            multiplayer::{Input, Order},
+        },
+    };
+
+    fn edge(session: &Session, pilot: usize, cmd: Command) -> Order {
+        Order {
+            seen: session.brief(pilot).unwrap().seen,
+            sequence: session.seats[pilot].sequence + 1,
+            input: Input::Flight(cmd),
+        }
+    }
+
+    fn pair(craft: &Craft) -> Session {
+        let mut live = Session::new(craft, Site::Orbit).unwrap();
+        live.join(craft, Site::Orbit).unwrap();
+        live
+    }
+
+    #[track_caller]
+    fn assert_same(session: &Session, expected: &[u8]) {
+        let actual = encode(session).unwrap();
+        let difference = actual.iter().zip(expected).position(|(a, b)| a != b);
+        assert!(
+            difference.is_none() && actual.len() == expected.len(),
+            "checkpoint differs at {difference:?}, sizes {} and {}",
+            actual.len(),
+            expected.len()
+        );
+    }
+
+    #[test]
+    fn t10_checkpoint_replays_live_controls_and_vote() {
+        let mut live = pair(&Craft::decode("KSP7 0 AaBaDa").unwrap());
+        let analog = [-61, 97];
+        let input = Command::Sticks(Sticks {
+            yaw: 1,
+            analog,
+            ..Sticks::default()
+        });
+        let before = digest(&live);
+        assert!(live.submit(1, edge(&live, 1, input)));
+        assert_ne!(before, digest(&live));
+        assert!(live.submit(0, edge(&live, 0, Command::Select(WarpMode::Physics, 2))));
+        let next = edge(&live, 1, Command::Select(WarpMode::Physics, 2));
+        live.run.timing.record(std::time::Duration::from_millis(1));
+
+        let bytes = encode(&live).unwrap();
+        let expected = u32::from_le_bytes(bytes[bytes.len() - TRAILER..].try_into().unwrap());
+        assert_eq!(expected, digest(&live));
+        let mut restored = decode(&bytes).unwrap();
+        let mut cloned = live.clone();
+        assert_eq!(restored.seats[1].sticks.analog, analog);
+        assert_eq!(restored.seats[1].sequence, live.seats[1].sequence);
+        assert_eq!(restored.vote, live.vote);
+        assert_eq!(restored.run.timing.steps, 0);
+        assert_eq!(digest(&restored), expected);
+        assert_eq!(digest(&cloned), expected);
+        for session in [&mut live, &mut restored, &mut cloned] {
+            assert!(session.submit(1, next.clone()));
+            for _ in 0..12 {
+                session.advance();
+            }
+        }
+        let bytes = encode(&live).unwrap();
+        assert_same(&restored, &bytes);
+        assert_same(&cloned, &bytes);
+    }
+
+    #[test]
+    fn t10_checkpoint_continues_after_docking_and_impact() {
+        for dock in [false, true] {
+            let mut live = pair(&Craft::docking_trainer());
+            live.run.sim.docking_fixture();
+            if dock {
+                for pilot in 0..2 {
+                    assert!(
+                        live.submit(pilot, edge(&live, pilot, Command::Dock(DockState::Armed)))
+                    );
+                }
+            }
+            for _ in 0..750 {
+                live.advance();
+                if live.world().docked() || live.world().collision_count > 0 {
+                    break;
+                }
+            }
+            assert_eq!(live.world().docked(), dock);
+            assert!(dock || live.world().collision_count > 0);
+            let bytes = encode(&live).unwrap();
+            let mut restored = decode(&bytes).unwrap();
+            let mut cloned = live.clone();
+            assert_same(&restored, &bytes);
+            assert_same(&cloned, &bytes);
+            for session in [&mut live, &mut restored, &mut cloned] {
+                if dock {
+                    assert!(session.submit(1, edge(session, 1, Command::Dock(DockState::Release))));
+                }
+                for _ in 0..12 {
+                    session.advance();
+                }
+                assert!(!session.world().docked());
+            }
+            let bytes = encode(&live).unwrap();
+            assert_same(&restored, &bytes);
+            assert_same(&cloned, &bytes);
+        }
+    }
+
+    #[test]
+    fn t10_checkpoint_rejects_corruption_and_invalid_authority() {
+        let mut live = pair(&Craft::decode("KSP7 0 AaBaDa").unwrap());
+        let bytes = encode(&live).unwrap();
+        assert!(decode(&bytes[..bytes.len() - 1]).is_err());
+        let mut corrupt = bytes.clone();
+        corrupt[HEADER] ^= 0b1000_0000;
+        assert!(decode(&corrupt).is_err());
+        for offset in [0, 4, 8] {
+            let mut incompatible = bytes[..bytes.len() - TRAILER].to_vec();
+            incompatible[offset] ^= 1;
+            incompatible.extend(checksum(&incompatible).to_le_bytes());
+            assert!(decode(&incompatible).is_err());
+        }
+        let mut trailing = bytes[..bytes.len() - TRAILER].to_vec();
+        trailing.push(0);
+        trailing.extend(checksum(&trailing).to_le_bytes());
+        assert!(decode(&trailing).is_err());
+        live.seats[1].ship = usize::MAX;
+        assert!(decode(&encode(&live).unwrap()).is_err());
+    }
+}

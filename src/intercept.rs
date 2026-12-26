@@ -307,7 +307,7 @@ fn separated(p: Vec3, q: Vec3, r: f64) -> bool {
     clear(p.x, q.x) || clear(p.y, q.y) || clear(p.z, q.z)
 }
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Default, serde::Deserialize)]
 pub(super) struct Index {
     from: f64,
     through: f64,
@@ -319,6 +319,19 @@ pub(super) struct Index {
     keys: Vec<Key>,
     #[serde(skip)]
     extents: Vec<Extent>,
+}
+
+impl serde::Serialize for Index {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        // An expired proof no longer constrains the next step. Match
+        // copy_clearance so rollback clones and checkpoints hash alike.
+        let (certified, gaps) = if self.through > self.from {
+            (self.certified.as_slice(), self.gaps.as_slice())
+        } else {
+            (&[][..], &[][..])
+        };
+        serde::Serialize::serialize(&(self.from, self.through, certified, gaps), serializer)
+    }
 }
 
 pub(super) enum Screen {

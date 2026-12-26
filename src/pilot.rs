@@ -96,7 +96,7 @@ pub enum MapAction {
 
 /// Edge commands are interpreted once, against the writer's current state.
 /// In particular a delayed "cancel warp" cannot accidentally stage the ship.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Command {
     Terrain(crate::terrain::Terrain),
     Program {

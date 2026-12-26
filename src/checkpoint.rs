@@ -61,7 +61,7 @@ pub(crate) fn checksum(bytes: &[u8]) -> u32 {
     !checksum_update(u32::MAX, bytes)
 }
 
-fn checksum_update(crc: u32, bytes: &[u8]) -> u32 {
+pub(crate) fn checksum_update(crc: u32, bytes: &[u8]) -> u32 {
     #[cfg(all(target_arch = "aarch64", target_feature = "crc"))]
     {
         let mut crc = crc;

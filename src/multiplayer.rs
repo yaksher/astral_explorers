@@ -13,13 +13,13 @@ pub mod lan;
 pub const PILOTS: usize = 4;
 const MAX_AGE: u64 = 120;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Request {
     Rate(WarpMode, usize),
     Node(f64),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Vote {
     pub proposer: usize,
     pub request: Request,
@@ -37,7 +37,7 @@ pub struct Stamp {
     pub round: u64,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Input {
     Flight(Command),
     NextTarget,
@@ -64,6 +64,7 @@ pub struct Ship {
     pub age: f64,
 }
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Vehicle {
     id: usize,
     owner: usize,
@@ -72,7 +73,7 @@ struct Vehicle {
     was_flying: bool,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Order {
     pub seen: Stamp,
     pub sequence: u64,
@@ -97,16 +98,31 @@ pub struct Brief {
     pub limit: (f64, &'static str, usize),
 }
 
-#[derive(Default)]
+// A live checkpoint must preserve proportional input even while it is held.
+// Solo saves use Sticks' suspended format, which drops the analog axes.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(remote = "Sticks")]
+struct LiveSticks {
+    pitch: i8,
+    yaw: i8,
+    roll: i8,
+    throttle: i8,
+    translation: [i8; 3],
+    analog: [i8; 2],
+}
+
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 struct Station {
     ship: usize,
     in_bay: bool,
     term: u64,
     sequence: u64,
+    #[serde(with = "LiveSticks")]
     sticks: Sticks,
     target: Option<usize>,
 }
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Session {
     run: Run,
     seats: Vec<Station>,

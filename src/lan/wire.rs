@@ -1,13 +1,10 @@
-//! AEL v4. All integers and KMR scalars are little endian. Every frame
+//! AEL v5. All integers and KMR scalars are little endian. Every frame
 //! starts with a checked u32 payload length. Never allocate a claimed size.
 use super::*;
-use crate::{
-    checkpoint::checksum,
-    recording::{self, Start},
-};
+use crate::recording::{self, Start};
 use std::io::{Read, Write};
 
-pub(super) const TAG: &[u8; 4] = b"AEL\x04";
+pub(super) const TAG: &[u8; 4] = b"AEL\x05";
 pub(super) const MAX_FRAME: usize = Craft::MAX_SAVE_BYTES + 64;
 const CHUNK: usize = 64 * 1024;
 
@@ -242,42 +239,7 @@ pub(super) fn decode(mut bytes: &[u8]) -> io::Result<Order> {
     })
 }
 
-/// Compare the actual committed fleet at a common event cursor. There is
-/// no prediction to roll back. Do not present divergent replay as live.
-pub(super) fn digest(s: &Session) -> u32 {
-    let f = s.world();
-    let mut data = Vec::with_capacity(512);
-    data.extend(f.time.to_le_bytes());
-    data.extend(f.collision_count.to_le_bytes());
-    data.extend(s.round.to_le_bytes());
-    let (mode, index) = s.run.warp_selection();
-    data.extend([u8::from(mode == WarpMode::Time), index as u8]);
-    data.extend([s.active, s.vote.map_or(0, |v| v.agreed)]);
-    for seat in &s.seats {
-        data.extend(seat.ship.to_le_bytes());
-        data.extend(seat.term.to_le_bytes());
-        data.push(u8::from(seat.in_bay));
-    }
-    for (ship, record) in f.ships().zip(&s.vehicles) {
-        data.extend(record.id.to_le_bytes());
-        data.push(record.owner as u8);
-        data.extend(ship.topology_revision().to_le_bytes());
-        data.extend([ship.body as u8, ship.status as u8]);
-        data.extend(ship.mass().to_le_bytes());
-        data.extend(ship.throttle.to_le_bytes());
-        for v in [ship.pos, ship.vel, ship.direction(), ship.right()] {
-            for value in [v.x, v.y, v.z] {
-                data.extend(value.to_le_bytes());
-            }
-        }
-    }
-    data.extend(f.debris().len().to_le_bytes());
-    for part in f.debris() {
-        data.extend(part.mass().to_le_bytes());
-        data.extend(part.born_at().to_le_bytes());
-    }
-    checksum(&data)
-}
+pub(super) use super::checkpoint::digest;
 
 #[test]
 #[ignore = "opens a loopback TCP socket"]
