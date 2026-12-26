@@ -62,11 +62,26 @@ fn sample(rows: &[[f64; 4]], t: f64) -> [f64; 4] {
 // A broad cheek shelf, shallow temples and a low crown. The animated
 // features use the same surface map as the underlying skull.
 pub(super) fn skull(p: Vec3) -> Vec3 {
-    let cheek = (1. - ((p.y + 0.077) / 0.155).powi(2)).max(0.).powi(2);
+    let cheek = (1. - ((p.y + 0.088) / 0.165).powi(2)).max(0.).powi(2);
+    let front = fade(0.035, 0.122, p.z);
+    let bulge = |x: f64, y: f64, w: f64, h: f64| {
+        (1. - ((p.x.abs() - x) / w).powi(2) - ((p.y - y) / h).powi(2))
+            .max(0.)
+            .powi(2)
+    };
+    // A rounder forehead, a cheek below each orbit and a short muzzle.
+    // The recessed jaw stays behind the moving lips and tongue.
+    let muzzle = 0.028 * bulge(0., -0.129, 0.167, 0.144);
+    let orbit = bulge(0.141, -0.013, 0.125, 0.119) + bulge(0., 0.104, 0.104, 0.101);
+    let bridge = 0.012 * bulge(0., -0.066, 0.085, 0.065);
+    let contour = muzzle + bridge + 0.025 * bulge(0.173, -0.119, 0.135, 0.090)
+        - 0.014 * orbit
+        - super::face::throat(p.x, p.y);
     P(
-        p.x * (0.932 + 0.13 * cheek),
-        p.y * 0.933,
-        p.z * (0.944 + 0.069 * cheek + 0.092 * fade(0., -0.18, p.z)) - p.y * 0.085,
+        p.x * (0.972 + 0.061 * cheek),
+        p.y * 0.945,
+        p.z * (0.944 + 0.069 * cheek + 0.092 * fade(0., -0.18, p.z)) - p.y * 0.085
+            + front * contour,
     )
 }
 

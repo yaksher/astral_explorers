@@ -11,6 +11,7 @@ const PLUM: Vec3 = Vec3::new(0.106, 0.025, 0.166);
 const VIOLET: Vec3 = Vec3::new(0.385, 0.117, 0.555);
 const PINK: Vec3 = Vec3::new(0.963, 0.276, 0.447);
 const PEARL: Vec3 = Vec3::new(1., 0.919, 0.819);
+const LILAC: Vec3 = Vec3::new(0.585, 0.241, 0.794);
 const WHITE: Vec3 = Vec3::new(1., 1., 1.);
 
 fn mix(a: Vec3, b: Vec3, f: f64) -> Vec3 {
@@ -94,6 +95,12 @@ impl Look {
     }
 }
 
+// The fixed cavity is smaller than the surrounding animated muzzle.
+pub(super) fn throat(x: f64, y: f64) -> f64 {
+    let r2 = (x / 0.117).powi(2) + ((y + 0.142) / 0.055).powi(2);
+    0.035 * (1. - r2 * r2).clamp(0., 1.).powi(3)
+}
+
 // A front-facing patch, parameterized left to right and bottom to top.
 // Keep every row and column in every shape, even through a closed blink.
 struct Face {
@@ -110,7 +117,8 @@ impl Face {
                     * (1. - (v.x / 0.316).powi(2) - (v.y / 0.273).powi(2))
                         .max(0.)
                         .sqrt();
-                let pos = self.head.at(skull(v + Vec3::Z * depth));
+                let shell = skull(v + Vec3::Z * depth);
+                let pos = self.head.at(shell + Vec3::Z * throat(v.x, v.y));
                 self.mesh.vertices.push(Vertex::skin(pos, color, HEAD));
             }
         }
@@ -151,15 +159,25 @@ impl Face {
         } else {
             (side * 0.141, -0.013, 0.086, 0.085)
         };
-        let at =
-            |x: f64, y: f64, z: f64| P(cx + w * x, cy + h * y, z + 0.026 * (1. - x * x - y * y));
+        // The exposed globe stands proud of the socket. Its cap turns
+        // gently toward the midline, accommodating the outer pair.
+        let at = |x: f64, y: f64, z: f64| {
+            let radius = x * x + y * y;
+            let dome = if crown { 0.040 } else { 0.047 };
+            let tilt = if crown { 0.009 * y } else { 0.014 * side * x };
+            P(cx + w * x, cy + h * y, z + (dome + tilt) * (1. - radius))
+        };
         // Ivory sclera. Darker toward the upper lid.
         self.patch(40, 18, |s, t| {
             let x = 0.999 * (s * 2. - 1.);
             let y = (t * 2. - 1.) * (1. - x * x).sqrt();
             (
                 at(x, y, 0.003),
-                mix(PEARL, P(0.53, 0.323, 0.497), 0.21 + 0.46 * y),
+                mix(
+                    PEARL,
+                    P(0.34, 0.157, 0.325),
+                    0.43 * (x * x + y * y).powi(2) + 0.26 * y + 0.14,
+                ),
             )
         });
         let [gx, gy] = eye.gaze;
@@ -173,7 +191,7 @@ impl Face {
             let (sn, cs) = a.sin_cos();
             let band = (t * 14.).round() as u8;
             let r = match band {
-                0 => 0.002,
+                0 => 0.0001,
                 1 => pupil * 0.55,
                 2 => pupil * 0.96,
                 3 => pupil,
@@ -189,12 +207,12 @@ impl Face {
                     P(0.176, 0.056, 0.156),
                     (sn * f64::from(band) / 3. - 0.30) * 1.07,
                 )
-            } else if band >= 13 {
+            } else if band >= 12 {
                 INK
             } else {
                 gold * fleck.min(1.)
             };
-            (iris(r * cs, -r * sn, 0.005 + 0.001 * (1. - r * r)), color)
+            (iris(r * cs, -r * sn, 0.0046 + 0.002 * (1. - r * r)), color)
         });
         for (x, y, r, c) in [
             (-0.31, 0.36, 0.195, WHITE),
@@ -204,7 +222,7 @@ impl Face {
             self.patch(16, 6, |u, v| {
                 let dx = (u * 2. - 1.) * 0.999;
                 let dy = (v * 2. - 1.) * (1. - dx * dx).sqrt();
-                (iris(x + r * dx, y + r * dy, 0.0073), c)
+                (iris(x + r * dx, y + r * dy, 0.0075), c)
             });
         }
         let [top, bottom, tilt, raise] = eye.lids;
@@ -218,8 +236,8 @@ impl Face {
                 let e = edge * arc + tilt * sign * x * arc;
                 let q = if upper { t } else { 1. - t };
                 let y = e + (dir * 1.1 * arc - e) * q;
-                let relief = (if upper { 0.016 } else { 0.014 }) * (1. - q)
-                    + 0.007 * q
+                let relief = (if upper { 0.025 } else { 0.022 }) * (1. - q)
+                    + 0.011 * q
                     + 0.004 * (PI * q).sin();
                 let color = mix(
                     if upper {
@@ -227,29 +245,30 @@ impl Face {
                     } else {
                         P(0.645, 0.229, 0.632)
                     },
-                    P(0.556, 0.22, 0.78),
+                    LILAC,
                     q,
                 );
                 (
-                    at(
-                        x * (1. + 0.11 * q),
-                        y,
-                        relief * (0.35 + 0.65 * (arc * 4.).min(1.)),
-                    ),
+                    at(x * (1. + 0.11 * q), y, relief * (0.23 + 0.77 * arc.powi(3))),
                     color,
                 )
             });
-            self.patch(44, 4, |s, t| {
+            self.patch(44, 6, |s, t| {
                 let x = ((s - 0.5) * PI).sin() * 0.999_999;
                 let arc = (1. - x * x).sqrt();
+                // Roll the margin into the eye so an angled view cannot see
+                // daylight between the dark rim and the glossy globe.
+                let fold = if upper { 1. - t } else { t };
+                let depth = ((fold - 0.8) * 5.).max(0.).powi(2);
                 let thickness = if upper { 0.083 } else { 0.046 };
                 let y = (edge + tilt * sign * x + thickness * (2. * t - 1.)) * arc;
-                let z = if upper { 0.0178 } else { 0.0151 };
+                let z = if upper { 0.0268 } else { 0.0231 };
                 (
                     at(
                         x,
                         y,
-                        (z + 0.0014 * (PI * t).sin()) * (0.35 + 0.65 * (arc * 4.).min(1.)),
+                        (z * (1. - 0.92 * depth) + 0.0014 * (PI * t).sin())
+                            * (0.23 + 0.77 * arc.powi(3)),
                     ),
                     if upper { INK } else { PLUM },
                 )
@@ -269,45 +288,106 @@ impl Face {
                 P(
                     cx + side * 0.022 + w * 0.77 * x,
                     cy + h * (y + (2. * t - 1.) * thick * shape),
-                    0.003 + 0.005 * shape * (PI * t).sin(),
+                    0.001 + 0.009 * shape * (PI * t).sin(),
                 ),
                 PLUM,
             )
         });
     }
 
+    fn nose(&mut self) {
+        // Twin inset nares in a single rounded bridge.
+        self.patch(72, 34, |s, t| {
+            let x = 2. * s - 1.;
+            let y = 2. * t - 1.;
+            let mound = (1. - x * x - y * y).max(0.).powi(2);
+            let dx = (x.abs() - 0.306 + 0.45 * (y + 0.166)) / 0.081;
+            let dy = (y + 0.166) / 0.212;
+            let r = dx.hypot(dy);
+            let hole = (1. - (r / 1.15).powi(2)).max(0.);
+            let lip = (1. - ((r - 1.14) / 0.63).powi(2)).max(0.).powi(2);
+            let height = 0.012 * mound + 0.0015 * lip - 0.005 * hole - 0.00006;
+            let skin = mix(LILAC, P(0.58, 0.192, 0.69), mound);
+            let color = mix(skin, INK, (1.28 - r) * 3.);
+            (P(x * 0.058, -0.069 + y * 0.042, height), color)
+        });
+    }
+
     fn mouth(&mut self, look: Look) {
         let [w, lift, open, smirk] = look.smile();
         let curve = |x: f64| -0.149 + lift * x * x + x * smirk;
-        self.patch(48, 12, |s, t| {
-            let x = (s * 2. - 1.) * 0.999;
-            let arc = (1. - x * x).sqrt();
-            let y = curve(x);
-            let tongue = 1. - (x / 0.72).powi(2) - ((t - 0.16) / 0.23).powi(2);
-            let color = mix(INK, PINK, tongue * 0.63);
-            (P(x * w, y + (t - 0.66) * open * arc, 0.0045), color)
+        let rim = |x: f64, y: f64| P(w * x, curve(x) + (0.5 * y - 0.10) * open, 0.);
+        // A recessed bowl, gumline, rounded lip and cheek form a single
+        // surface. Only the outer loop stays fixed as the jaw opens.
+        self.patch(80, 16, |s, t| {
+            let (y, x) = (-TAU * s).sin_cos();
+            let edge = rim(x, y);
+            let corner = (1. - x * x).sqrt();
+            let outer = P(
+                0.148 * x,
+                -0.14 + if y > 0. { 0.088 * y } else { 0.072 * y },
+                0.,
+            );
+            let band = (16. * t).round() as usize;
+            if band <= 6 {
+                let f = (band as f64 / 6.).max(0.0001);
+                let velvet = mix(INK, P(0.29, 0.04, 0.12), (-y * f).max(0.).powi(2));
+                let depth = -0.021 + 0.024 * f * f;
+                (rim(x * f, y * f) + Vec3::Z * depth, velvet)
+            } else {
+                let u = (band - 6) as f64 / 10.;
+                let roll = ((1. - u) * PI * 1.6).cos();
+                let depth =
+                    0.009 * (1. - u).powi(2) * (0.6 - 0.52 * roll) * corner - 0.00038 * u.powi(5);
+                let lip = mix(P(0.419, 0.102, 0.368), P(0.83, 0.297, 0.603), 0.5 - 0.5 * y);
+                let neutral = (1. - u) * (-0.149 + 0.006 * y) + outer.y * u;
+                let chin = ((-neutral * 0.945 - 0.171) / 0.078).clamp(0., 1.);
+                let skin = mix(
+                    LILAC,
+                    P(0.965, 0.681, 0.861),
+                    0.68 * chin * chin * (3. - 2. * chin),
+                );
+                let color = mix(lip, skin, (u - 0.06) * 2.3);
+                (mix(edge, outer, u) + Vec3::Z * depth, color)
+            }
         });
-        self.patch(32, 3, |s, t| {
-            let x = 0.76 * (s * 2. - 1.);
-            let y = curve(x);
+        self.patch(40, 6, |s, t| {
+            let x = 0.81 * (s * 2. - 1.);
             let arc = (1. - x * x).sqrt();
-            let thickness = (open - 0.016).max(0.0002) * (1. - x * x) * 0.32;
-            (
-                P(x * w, y + 0.31 * open * arc - (1. - t) * thickness, 0.0055),
-                PEARL,
-            )
+            let height = (open - 0.014).max(0.0002) * 0.45 * (1. - x * x);
+            let y = curve(x) + (arc * 0.50 - 0.1) * open - (1. - t) * height;
+            let z = -0.003 + 0.006 * t + 0.002 * (t * PI).sin() - (0.017 - open).max(0.);
+            (P(x * w, y, z), mix(PEARL, P(0.84, 0.58, 0.69), t * t))
+        });
+        self.patch(36, 10, |s, t| {
+            let x = 2. * s - 1.;
+            let y = (2. * t - 1.) * (1.001 - x * x).sqrt();
+            let bump = (1. - x * x - y * y).max(0.);
+            let mut v = rim(x * 0.74, -0.685 + y * 0.37);
+            v.z = -0.013 + 0.012 * bump - (0.021 - open).max(0.) * 1.4;
+            (v, mix(P(0.34, 0.047, 0.093), PINK, bump * 0.77))
         });
         for side in [-1., 1.] {
-            self.spot(P(side * w, curve(side), 0.0037), 0.006, 0.006, PLUM);
-            self.spot(P(side * 0.022, -0.076, 0.003), 0.006, 0.008, PLUM);
             let y = -0.123 + side * smirk * 0.27;
-            self.spot(P(side * 0.181, y, 0.002), 0.047, 0.017, PINK);
+            self.patch(22, 10, |u, v| {
+                let x = u * 2. - 1.;
+                let dy = v * 2. - 1.;
+                let bump = (1. - x * x - dy * dy).max(0.);
+                (
+                    P(
+                        side * 0.183 + x * 0.064,
+                        y + dy * 0.025,
+                        0.0018 * bump - 0.0003,
+                    ),
+                    mix(LILAC, PINK, 0.65 * bump * bump),
+                )
+            });
             for (x, dy, r) in [
                 (0.157, 0.001, 0.004),
                 (0.181, 0.006, 0.006),
                 (0.202, -0.003, 0.004),
             ] {
-                self.spot(P(side * x, y + dy, 0.004), r, r, PEARL);
+                self.spot(P(side * x, y + dy, 0.003), r, r, PEARL);
             }
         }
     }
@@ -321,6 +401,7 @@ pub(super) fn build(head: Joint, look: Look) -> Mesh {
     for side in [-1., 0., 1.] {
         face.eye(side, look.eye(side));
     }
+    face.nose();
     face.mouth(look);
     face.mesh
 }
