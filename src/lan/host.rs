@@ -211,7 +211,7 @@ pub struct Host {
     delay: timing::Delay,
     prediction: Option<Prediction>,
     roster_changed: bool,
-    rejected: u64,
+    pub(super) refusals: Refusals,
     highest_refusal: [(u64, u64); PILOTS],
 }
 
@@ -238,7 +238,7 @@ impl Host {
             pending: VecDeque::new(),
             delay: timing::Delay::default(),
             roster_changed: false,
-            rejected: 0,
+            refusals: Refusals::default(),
             highest_refusal: [(0, 0); PILOTS],
         }
     }
@@ -259,6 +259,7 @@ impl Host {
     }
 
     pub fn send(&mut self, order: Order) -> io::Result<()> {
+        self.refusals.sent(&order);
         let tick = self.present().max(order.seen.tick);
         self.schedule(
             Scheduled {
@@ -275,7 +276,7 @@ impl Host {
     }
 
     pub fn last_rejection(&self) -> u64 {
-        self.rejected
+        self.refusals.latest
     }
 
     fn present(&self) -> u64 {
@@ -355,7 +356,7 @@ impl Host {
         if let Some(prediction) = &mut self.prediction {
             prediction.reject(id, lease, sequence);
             if id == 0 {
-                self.rejected = sequence;
+                self.refusals.reject(lease, sequence);
             }
         }
         let mut frame = [REJECT; 18];

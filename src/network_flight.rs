@@ -24,6 +24,7 @@ struct Snapshot {
     ships: Vec<Ship>,
     receipt: (u64, bool),
     rejected: u64,
+    refused_axes: u64,
 }
 
 impl Link {
@@ -85,6 +86,7 @@ impl physics_worker::Simulation for Link {
             Self::Live(connection) => {
                 view.receipt = connection.receipt();
                 view.rejected = connection.last_rejection();
+                view.refused_axes = connection.refused_axes();
                 Ok(connection.publish(&mut view.run, &mut view.ships))
             }
             Self::Closed(why) => Err(why),
@@ -147,7 +149,7 @@ impl Network {
         // A repair can leave the last drawable on screen long enough
         // for a press to expire. A later refusal may concern another
         // command, so require this exact sequence and a newer frame.
-        self.view.rejected == sequence
+        self.view.refused_axes == sequence
             && now.seen.tick > sent.tick
             && same_controls(sent, now.seen)
             && now.piloting & (1 << now.pilot) != 0
@@ -216,6 +218,7 @@ impl Mission {
             ships: Vec::new(),
             receipt: (0, false),
             rejected: 0,
+            refused_axes: 0,
         };
         let writer = Worker::try_start(&initial, Link::Opening(connection, editor.craft.clone()))
             .map_err(|_| "Could not start the network worker")?;
@@ -827,9 +830,9 @@ mod tests {
         network.view.status = Ok(Some(other));
         assert!(!network.resample_axes());
         network.view.status = Ok(Some(live));
-        network.view.rejected = old + 1;
+        network.view.refused_axes = old + 1;
         assert!(!network.resample_axes());
-        network.view.rejected = old;
+        network.view.refused_axes = old;
         assert_eq!(guest.run.sim.throttle, 0.);
 
         // Still held on a fresh frame. The network gets one fresh
@@ -848,6 +851,31 @@ mod tests {
         assert!(guest.network.as_ref().unwrap().held_axes.is_some());
         guest.command(Command::Throttle(0.));
         assert!(guest.network.as_ref().unwrap().held_axes.is_none());
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_desktop_another_refusal_cannot_hide_the_last_axis_decision() {
+        let (mut host, mut guest) = flight_pair();
+        let first = guest.brief().unwrap().seen.tick;
+        wait(&mut host, |b| b.seen.tick > first + 150);
+        let mut input = platform::test_input();
+        input.keys[b'I' as usize] = 1;
+        input.hits[b'T' as usize] = 1;
+        let mut frame = platform::Frame::default();
+        guest.keys(&Canvas::new(&mut frame, &input));
+        let latest = guest.network.as_ref().unwrap().sequence;
+        assert_eq!(latest, 2);
+        wait(&mut guest, |b| b.seen.tick > first + 190);
+        assert_eq!(guest.network.as_ref().unwrap().view.rejected, latest);
+        assert_eq!(guest.run.sim.throttle, 0.);
+        input.hits[b'T' as usize] = 0;
+        guest.keys(&Canvas::new(&mut frame, &input));
+        assert_eq!(guest.network.as_ref().unwrap().sequence, latest + 1);
+        let sent = guest.brief().unwrap().seen.tick;
+        wait(&mut guest, |b| b.seen.tick > sent + 30);
+        assert!(guest.run.sim.throttle > 0.);
+        assert_eq!(guest.network.as_ref().unwrap().view.rejected, latest);
     }
 
     #[test]

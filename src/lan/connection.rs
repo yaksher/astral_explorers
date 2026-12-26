@@ -52,6 +52,14 @@ impl Connection {
         }
     }
 
+    /// Nonzero only when the most recently sent stick sample was refused.
+    pub fn refused_axes(&self) -> u64 {
+        match self {
+            Self::Host(s) => s.refusals.refused_axes,
+            Self::Guest(c) => c.refusals.refused_axes,
+        }
+    }
+
     pub fn publish(&self, run: &mut Run, ships: &mut Vec<Ship>) -> Option<Brief> {
         let (base, view, pilot) = match self {
             Self::Host(s) => (s.session(), s.predicted(), 0),

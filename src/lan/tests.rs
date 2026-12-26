@@ -9,6 +9,29 @@ fn edge(game: &Session, pilot: usize, cmd: Command) -> Order {
 }
 
 #[test]
+fn t10_axes_refusal_requires_the_latest_sample_on_the_exact_lease() {
+    let mut feedback = Refusals::default();
+    let mut axes = Order {
+        seen: Stamp {
+            lease: 5,
+            ..Stamp::default()
+        },
+        sequence: 7,
+        input: Input::Flight(Command::Sticks(Sticks::default())),
+    };
+    feedback.sent(&axes);
+    feedback.reject(4, 7);
+    assert_eq!(feedback.refused_axes, 0);
+    feedback.reject(5, 7);
+    feedback.reject(5, 8);
+    assert_eq!((feedback.latest, feedback.refused_axes), (8, 7));
+    axes.sequence = 9;
+    feedback.sent(&axes);
+    feedback.reject(5, 7);
+    assert_eq!(feedback.refused_axes, 0);
+}
+
+#[test]
 fn t10_wire_rejects_invalid_rates_untrusted_files_and_trailing_data() {
     let s = Session::new(&Craft::default(), Site::Apron).unwrap();
     let mut bytes = Vec::new();
