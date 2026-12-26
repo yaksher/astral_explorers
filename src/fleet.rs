@@ -110,7 +110,10 @@ impl Flight {
             .iter()
             .any(|v| v.part == crate::craft::Part::SwiftGear)
         {
-            let gear = Gear::Stowed.reverse().fit(hull).after(gear::SECONDS);
+            let gear = Gear::Stowed
+                .reverse()
+                .fit(hull, &self.structure.rig)
+                .after(gear::SECONDS);
             if gear != Gear::Deployed {
                 return Err("Landing gear cannot fully extend for runway start");
             }

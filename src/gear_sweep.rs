@@ -1,12 +1,12 @@
-//! Assembly-time travel of the landing gear in one stage layout.
+//! Landing gear travel in one stage layout, including powered poses.
 //! Use the same convex members and relative motion as flight.
 //! A symmetry copy has its own slot even when it shares an edit ID.
 use super::{Gear, LINK_ACCELERATION, LINK_SPEED, SECONDS};
 use crate::{
     craft::{Craft, Report, structure::Structure},
-    encounter::{self, Sweep},
+    encounter::{self, Piece, Sweep},
     flight::{
-        Vec3,
+        PartPose, Vec3,
         contact::{Hull, Solid, WheelBay},
     },
 };
@@ -85,162 +85,286 @@ impl Clearance {
 }
 
 pub(super) fn trace(hull: &Hull) -> Travel {
-    let mut first = Travel::Clear;
-    for (i, a) in hull.solids().iter().enumerate() {
-        let Some((origin, axis, radial)) = hull.gear_frame(a) else {
-            if let Some(bay) = hull.wheel_bay(a) {
-                first = wheel_travel(hull, i, bay, first);
-                if first.until() == 0. {
-                    return first;
-                }
+    StrokeSweep::new(hull, &[], 0., true).trace()
+}
+
+/// Actuators change the installed motion of a linkage. Elastic
+/// deflections still belong to the individual contact solve. A
+/// forecast and its source can share a shape with different rigs.
+struct StrokeSweep<'a> {
+    hull: &'a Hull,
+    rig: &'a [PartPose],
+    from: f64,
+    direction: f64,
+    remaining: f64,
+}
+
+pub(super) fn stop(hull: &Hull, rig: &[PartPose], phase: f64, extending: bool) -> f64 {
+    let sweep = StrokeSweep::new(hull, rig, phase, extending);
+    match sweep.trace() {
+        Travel::Clear => {
+            if extending {
+                1.
+            } else {
+                0.
             }
-            continue;
-        };
-        let dims = hull.linkage(a.slot);
-        for (j, b) in hull.solids().iter().enumerate() {
-            // The strut, bearing and shoe are one mechanism. Other
-            // moving rings need only one simultaneous pair query.
-            let peer_frame = hull.gear_frame(b);
-            if a.slot == b.slot || (j < i && peer_frame.is_some()) {
+        }
+        hit => (phase + sweep.direction * hit.until() / SECONDS).clamp(0., 1.),
+    }
+}
+
+impl<'a> StrokeSweep<'a> {
+    fn new(hull: &'a Hull, rig: &'a [PartPose], phase: f64, extending: bool) -> Self {
+        Self {
+            hull,
+            rig,
+            from: phase * SECONDS,
+            direction: if extending { 1. } else { -1. },
+            remaining: (if extending { 1. - phase } else { phase }) * SECONDS,
+        }
+    }
+
+    fn pose(&self, solid: &Solid) -> Option<PartPose> {
+        if self.rig.is_empty() {
+            return None;
+        }
+        let pose = self.rig[self.hull.id(solid.slot)];
+        (pose != PartPose::IDENTITY).then_some(pose)
+    }
+
+    fn deployed(&self, solid: &Solid) -> Piece {
+        self.pose(solid)
+            .map_or(solid.piece, |p| solid.piece.deformed(p))
+    }
+
+    fn frame(&self, solid: &Solid) -> Option<(Vec3, Vec3, Vec3)> {
+        let (origin, axis, radial) = self.hull.gear_frame(solid)?;
+        Some(match self.pose(solid) {
+            Some(p) => (p.point(origin), p.direction(axis), p.direction(radial)),
+            None => (origin, axis, radial),
+        })
+    }
+
+    fn bay(&self, solid: &Solid) -> Option<WheelBay> {
+        let mut bay = self.hull.wheel_bay(solid)?;
+        if let Some(p) = self.pose(solid) {
+            bay.mouth = p.point(bay.mouth);
+            bay.out = p.direction(bay.out);
+        }
+        Some(bay)
+    }
+
+    fn trace(&self) -> Travel {
+        let hull = self.hull;
+        let mut first = Travel::Clear;
+        for (i, a) in hull.solids().iter().enumerate() {
+            let Some((origin, axis, radial)) = self.frame(a) else {
+                if let Some(bay) = self.bay(a) {
+                    first = self.wheel_travel(i, bay, first);
+                    if first.until() == 0. {
+                        return first;
+                    }
+                }
                 continue;
-            }
-            if let Some((center, other, _)) = peer_frame {
-                let d = center - origin;
-                let peer = hull.linkage(b.slot);
-                if d.dot(d) > (dims.swing_radius + peer.swing_radius).powi(2) {
+            };
+            let dims = hull.linkage(a.slot);
+            for (j, b) in hull.solids().iter().enumerate() {
+                // The strut, bearing and shoe are one mechanism. Other
+                // moving rings need only one simultaneous pair query.
+                let peer_frame = self.frame(b);
+                if a.slot == b.slot || (j < i && peer_frame.is_some()) {
                     continue;
                 }
-                // All four links on each ring share one angle. At
-                // that angle every point lies between the hinge and
-                // pin heights, within the 0.195 m shoe radius. Even
-                // with 0.26 degrees of tilt the combined axial span
-                // is < 1.515 + 2 * 0.195 + 2.26 * 0.0046 < 1.92 m.
-                if dims.scale == 1.
-                    && peer.scale == 1.
-                    && axis.dot(other) > 0.99999
-                    && d.dot(axis).abs() > 1.92
-                {
-                    continue;
+                if let Some((center, other, _)) = peer_frame {
+                    let d = center - origin;
+                    let peer = hull.linkage(b.slot);
+                    if d.dot(d) > (dims.swing_radius + peer.swing_radius).powi(2) {
+                        continue;
+                    }
+                    // All four links on each ring share one angle. At
+                    // that angle every point lies between the hinge and
+                    // pin heights, within the 0.195 m shoe radius. Even
+                    // with 0.26 degrees of tilt the combined axial span
+                    // is < 1.515 + 2 * 0.195 + 2.26 * 0.0046 < 1.92 m.
+                    if dims.scale == 1.
+                        && peer.scale == 1.
+                        && axis.dot(other) > 0.99999
+                        && d.dot(axis).abs() > 1.92
+                    {
+                        continue;
+                    }
+                } else if !b.leg() {
+                    let piece = self.deployed(b);
+                    let (center, radius) = piece.bounds();
+                    let d = center - origin;
+                    if d.dot(d) > (radius + dims.swing_radius).powi(2) {
+                        continue;
+                    }
+                    // Test both the inner shoe edge and the root of the strut.
+                    if (piece.support(radial) - origin).dot(radial) < dims.inward_extent() - 0.01 {
+                        continue;
+                    }
                 }
-            } else if !b.leg() {
-                let (center, radius) = b.piece.bounds();
-                let d = center - origin;
-                if d.dot(d) > (radius + dims.swing_radius).powi(2) {
-                    continue;
-                }
-                // Test both the inner shoe edge and the root of the strut.
-                if (b.piece.support(radial) - origin).dot(radial) < dims.inward_extent() - 0.01 {
-                    continue;
-                }
-            }
-            if let Some(event) = pair(hull, a, b, first.until()) {
-                first = event;
-                if first.until() == 0. {
-                    return first;
+                if let Some(event) = self.pair(a, b, first.until()) {
+                    first = event;
+                    if first.until() == 0. {
+                        return first;
+                    }
                 }
             }
         }
+        first
     }
-    first
+
+    fn wheel_travel(&self, i: usize, bay: WheelBay, mut first: Travel) -> Travel {
+        let hull = self.hull;
+        let a = &hull.solids()[i];
+        let wheel = self.deployed(a);
+        let (center, r) = wheel.bounds();
+        for (j, b) in hull.solids().iter().enumerate() {
+            if a.slot == b.slot || bay.host == Some(b.slot) {
+                continue;
+            }
+            // Test two moving cartridges once. The ring loop tests wheels
+            // against swinging legs in either slot order.
+            if b.leg() && j < i {
+                continue;
+            }
+            let piece = self.deployed(b);
+            let (other, s) = piece.bounds();
+            let d = center - other;
+            let travel = Gear::WHEEL_STROKE * if b.leg() { 2. } else { 1. };
+            if d.dot(d) > (r + s + travel + 1e-6).powi(2) {
+                continue;
+            }
+            if b.leg() {
+                let Some(peer) = self.bay(b) else {
+                    continue;
+                };
+                // Folded cartridges can share the fuselage. A plane between
+                // diverging axes can separate the exterior sweeps even if the
+                // two mounts are staggered along the fuselage.
+                let offset = peer.mouth - bay.mouth;
+                let separate = |n: Vec3| {
+                    offset.dot(n) > bay.reach(wheel, n) + peer.reach(piece, n * -1.) + 1e-6
+                };
+                if separate((peer.out - bay.out).normalized()) || separate(offset.normalized()) {
+                    continue;
+                }
+            }
+            if let Some(event) = self.pair(a, b, first.until()) {
+                first = event;
+                if first.until() == 0. {
+                    break;
+                }
+            }
+        }
+        first
+    }
+
+    fn pair(&self, a: &Solid, b: &Solid, until: f64) -> Option<Travel> {
+        let hull = self.hull;
+        let until = until.min(self.remaining);
+        let slots = [a.slot, b.slot];
+        let motion = hull.linkage(a.slot).scale
+            + if b.leg() {
+                hull.linkage(b.slot).scale
+            } else {
+                0.
+            };
+        let rig = [self.pose(a), self.pose(b)];
+        let pieces = |t: f64| {
+            let gear = Gear::preview(self.from + self.direction * t);
+            let piece = |solid, pose: Option<PartPose>| {
+                let p = hull.member_piece(solid, gear);
+                pose.map_or(p, |transform| p.deformed(transform))
+            };
+            [piece(a, rig[0]), piece(b, rig[1])]
+        };
+        let acceleration = motion * LINK_ACCELERATION;
+        let mut start = 0.;
+        // A full stroke spans 144 flight ticks. For a nearly parallel
+        // face the first search can exhaust its plane budget. Continue
+        // from its certified frontier, without a blind forward step.
+        for _ in 0..8 {
+            let hit = encounter::articulated(
+                Vec3::ZERO,
+                until - start,
+                motion * LINK_SPEED,
+                acceleration,
+                encounter::LINK_SKIN,
+                |dt| (pieces(start + dt), Vec3::ZERO),
+            );
+            match hit {
+                Sweep::Clear => return None,
+                Sweep::Hit(h) => {
+                    if start == 0.
+                        && h.time == 0.
+                        && !self.rig.is_empty()
+                        && let Some(dt) = opening_prefix(pieces, h.normal, acceleration, until)
+                    {
+                        if dt >= until {
+                            return None;
+                        }
+                        start = dt;
+                        continue;
+                    }
+                    return Some(Travel::Contact {
+                        seconds: start + h.time,
+                        slots,
+                        point: h.arm_a,
+                    });
+                }
+                Sweep::Unresolved(dt) if start + dt > start => start += dt,
+                Sweep::Unresolved(_) => break,
+            }
+        }
+        Some(Travel::Unresolved {
+            seconds: start,
+            slots,
+        })
+    }
 }
 
 impl WheelBay {
     // Along the normal the exposed portion stays between the bay mouth
     // and the deployed tip. Translation preserves tangential support.
-    fn reach(&self, solid: &Solid, n: Vec3) -> f64 {
+    fn reach(&self, piece: Piece, n: Vec3) -> f64 {
         let tangent = n - self.out * n.dot(self.out);
-        let side = solid.piece.support(tangent.normalized()) - self.mouth;
-        let tip = solid.piece.support(self.out) - self.mouth;
+        let side = piece.support(tangent.normalized()) - self.mouth;
+        let tip = piece.support(self.out) - self.mouth;
         side.dot(tangent) + tip.dot(self.out).max(0.) * n.dot(self.out).max(0.)
     }
 }
 
-fn wheel_travel(hull: &Hull, i: usize, bay: WheelBay, mut first: Travel) -> Travel {
-    let a = &hull.solids()[i];
-    let (center, r) = a.piece.bounds();
-    for (j, b) in hull.solids().iter().enumerate() {
-        if a.slot == b.slot || bay.host == Some(b.slot) {
-            continue;
-        }
-        // Test two moving cartridges once. The ring loop tests wheels
-        // against swinging legs in either slot order.
-        if b.leg() && j < i {
-            continue;
-        }
-        let (other, s) = b.piece.bounds();
-        let d = center - other;
-        let travel = Gear::WHEEL_STROKE * if b.leg() { 2. } else { 1. };
-        if d.dot(d) > (r + s + travel + 1e-6).powi(2) {
-            continue;
-        }
-        if b.leg() {
-            let Some(peer) = hull.wheel_bay(b) else {
-                continue;
-            };
-            // Folded cartridges can share the fuselage. A plane between
-            // diverging axes can separate the exterior sweeps even if the
-            // two mounts are staggered along the fuselage.
-            let offset = peer.mouth - bay.mouth;
-            let separate =
-                |n: Vec3| offset.dot(n) > bay.reach(a, n) + peer.reach(b, n * -1.) + 1e-6;
-            if separate((peer.out - bay.out).normalized()) || separate(offset.normalized()) {
-                continue;
-            }
-        }
-        if let Some(event) = pair(hull, a, b, first.until()) {
-            first = event;
-            if first.until() == 0. {
-                break;
-            }
-        }
+// Reversing from a stop can start at exactly the previous contact.
+// For any two material points, their projected gap stays above the
+// endpoint chord minus a·t·(dt−t)/2. Prove that the initial gap cannot
+// shrink anywhere in the prefix and the end is clear. Cast the rest
+// to catch a later encounter with the same fitting.
+fn opening_prefix(
+    pieces: impl Fn(f64) -> [Piece; 2],
+    normal: Vec3,
+    acceleration: f64,
+    until: f64,
+) -> Option<f64> {
+    let gap = |t| {
+        let [a, b] = pieces(t);
+        (b.support(normal * -1.) - a.support(normal)).dot(normal)
+    };
+    let initial = gap(0.);
+    if initial < -encounter::TOL {
+        return None;
     }
-    first
-}
-
-fn pair(hull: &Hull, a: &Solid, b: &Solid, until: f64) -> Option<Travel> {
-    let slots = [a.slot, b.slot];
-    let motion = hull.linkage(a.slot).scale
-        + if b.leg() {
-            hull.linkage(b.slot).scale
-        } else {
-            0.
-        };
-    let mut start = 0.;
-    // A full stroke spans 144 flight ticks. For a nearly parallel
-    // face the first search can exhaust its plane budget. Continue
-    // from its certified frontier, without a blind forward step.
-    for _ in 0..8 {
-        let hit = encounter::articulated(
-            Vec3::ZERO,
-            until - start,
-            motion * LINK_SPEED,
-            motion * LINK_ACCELERATION,
-            encounter::LINK_SKIN,
-            |dt| {
-                let gear = Gear::preview(start + dt);
-                (
-                    [hull.member_piece(a, gear), hull.member_piece(b, gear)],
-                    Vec3::ZERO,
-                )
-            },
-        );
-        match hit {
-            Sweep::Clear => return None,
-            Sweep::Hit(h) => {
-                return Some(Travel::Contact {
-                    seconds: start + h.time,
-                    slots,
-                    point: h.arm_a,
-                });
-            }
-            Sweep::Unresolved(dt) if start + dt > start => start += dt,
-            Sweep::Unresolved(_) => break,
+    let mut dt = until;
+    for _ in 0..32 {
+        let end = gap(dt);
+        if end > encounter::TOL && end - initial > 0.5 * acceleration * dt * dt {
+            return Some(dt);
         }
+        dt *= 0.5;
     }
-    Some(Travel::Unresolved {
-        seconds: start,
-        slots,
-    })
+    None
 }
 
 #[test]
@@ -515,6 +639,173 @@ fn eagle_gear_can_hit_a_tank_outside_the_deployed_footprint() {
     }
     assert!((dims.place(Gear::preview(seconds).pose()).depth + 0.07 - 0.35).abs() < 1e-5);
     assert!(matches!(check(0), Travel::Clear));
+}
+
+#[test]
+fn swift_wheel_travel_carries_both_bays_with_the_rig() {
+    use crate::craft::Pose;
+    use std::f64::consts::FRAC_PI_2;
+
+    // Reuse the opposed Swift wheels that meet outside their common host.
+    let mut craft = Craft::decode("KSP7 0 AaBaDa 1,0,0,1,0,0,~0303a 1,180,0,1,0,0,~0303a").unwrap();
+    for (slot, x) in [(3, 200), (4, -200)] {
+        craft
+            .set_pose(
+                slot,
+                Pose {
+                    offset: [x, 0, 15],
+                    rotation: [0, 180, 0],
+                },
+            )
+            .unwrap();
+    }
+    let report = craft.check();
+    let group = &report.groups[0];
+    let layout = Structure::for_group(&craft, &report, group);
+    let hull = Hull::linked(&group.instances, &layout, 0);
+    let Travel::Contact {
+        seconds,
+        slots,
+        point,
+    } = StrokeSweep::new(&hull, &[], 0., true).trace()
+    else {
+        panic!("the installed wheels must touch");
+    };
+    assert_eq!(slots, [3, 4]);
+
+    let wheel = |slot| {
+        hull.solids()
+            .iter()
+            .find(|s| s.slot == slot && s.leg())
+            .unwrap()
+    };
+    let first_bay = hull.wheel_bay(wheel(3)).unwrap();
+    // Carry the host, both wheels, and all obstacles together. The shift
+    // makes a separating plane built from a stale bay especially visible.
+    let shift = first_bay.out * -8.;
+    let transform = PartPose::IDENTITY
+        .rotated_about(Vec3::ZERO, Vec3::Y, FRAC_PI_2)
+        .translated(shift);
+    let rig = vec![transform; report.instances().len()];
+    let turn = |v: Vec3| Vec3::new(v.z, v.y, -v.x);
+
+    let posed = StrokeSweep::new(&hull, &rig, 0., true);
+    for slot in slots {
+        let solid = wheel(slot);
+        let original = hull.wheel_bay(solid).unwrap();
+        let moved = posed.bay(solid).unwrap();
+        assert_eq!(original.host, Some(1));
+        assert_eq!(moved.host, original.host);
+        assert!((moved.out - turn(original.out)).len() < 1e-12);
+        assert!((moved.mouth - (turn(original.mouth) + shift)).len() < 1e-12);
+    }
+    let Travel::Contact {
+        seconds: moved,
+        slots: moved_slots,
+        point: witness,
+    } = posed.trace()
+    else {
+        panic!("moving the whole layout must preserve wheel contact");
+    };
+    assert_eq!(moved_slots, slots);
+    assert!((moved - seconds).abs() < 1e-6);
+    assert!((witness - (turn(point) + shift)).len() < 1e-5);
+}
+
+#[test]
+fn moving_the_side_tank_changes_only_its_own_gear_stop() {
+    use crate::{
+        craft::Slots,
+        flight::{Flight, PartPose},
+    };
+    let craft = Craft::decode(include_str!("../examples/gear-fit.craft")).unwrap();
+    let mut f = Flight::try_new(&craft).unwrap();
+    f.orbit_test();
+    let mut shifted = f.clone();
+    let center = f.ground.hulls[f.stages.len() - 1].member(5).1;
+    let out = Vec3::new(center.x, 0., center.z).normalized();
+    let move_tank = |ship: &mut Flight, offset: Vec3| {
+        let id = ship.part_id(5).unwrap();
+        let pose = PartPose::IDENTITY.translated(offset);
+        ship.structure.reposition_branch(&Slots::one(id), pose);
+        ship.update_geometry();
+    };
+    move_tank(&mut shifted, out * 2.3);
+    shifted.toggle_gear();
+    f.toggle_gear();
+    let stop = f.gear().after(SECONDS);
+    assert!(stop.blocked());
+    assert!((stop.fraction() - Gear::preview(1.42142147).fraction()).abs() < 1e-6);
+    assert_eq!(shifted.gear().after(SECONDS), Gear::Deployed);
+    move_tank(&mut shifted, out * -2.3);
+    shifted.refit_gear();
+    let restored = shifted.gear().after(SECONDS);
+    assert!(restored.blocked());
+    assert!((restored.fraction() - stop.fraction()).abs() < 1e-6);
+    move_tank(&mut shifted, out * 2.3);
+    shifted.refit_gear();
+    assert_eq!(shifted.gear().after(SECONDS), Gear::Deployed);
+    assert_eq!(f.gear().after(SECONDS), stop);
+}
+
+#[test]
+fn parked_ram_can_release_a_blocked_gear() {
+    use crate::flight::{CONTROL_DT, Flight};
+    let craft = Craft::decode(include_str!("../examples/reach-gear.craft")).unwrap();
+    let mut f = Flight::try_new(&craft).unwrap();
+    f.toggle_gear();
+    f.step(3.);
+    assert!(f.gear.blocked());
+    f.launch();
+    f.set_throttle(0.);
+    f.park_on_hardware();
+    let before = f.gear();
+    assert!(f.collider(0).rest);
+    assert!(f.command_joint(2, Some(100)));
+    assert!(!f.collider(0).rest);
+    for _ in 0..240 {
+        f.step(CONTROL_DT);
+        if f.gear.fraction() > before.fraction() {
+            break;
+        }
+    }
+    assert!(
+        f.gear.fraction() > before.fraction(),
+        "{:?} {:?} {:?} {:?}",
+        f.status,
+        f.gear(),
+        before,
+        f.joints().next()
+    );
+}
+
+#[test]
+fn separating_the_side_tank_frees_a_blocked_retraction() {
+    use crate::flight::{CONTROL_DT, Flight};
+    let craft = Craft::decode(include_str!("../examples/reach-gear.craft")).unwrap();
+    let mut f = Flight::try_new(&craft).unwrap();
+    f.orbit_test();
+    assert!(f.command_joint(2, Some(100)));
+    f.step(4.);
+    f.toggle_gear();
+    f.step(3.);
+    assert_eq!(f.gear(), Gear::Deployed);
+    assert!(f.command_joint(2, Some(0)));
+    f.step(4.);
+    f.toggle_gear();
+    f.step(1.);
+    let stop = f.gear();
+    assert!(stop.blocked() && !stop.extending());
+    assert!(f.stage());
+    assert!(f.gear().moving() && !f.gear().extending());
+    assert_eq!(f.gear().fraction(), stop.fraction());
+    let t = f.time;
+    for _ in 0..160 {
+        f.step(CONTROL_DT);
+    }
+    assert_eq!(f.gear(), Gear::Stowed);
+    assert!((f.time - t - 160. * CONTROL_DT).abs() < 1e-9);
+    assert_eq!(f.debris().len(), 1);
 }
 
 #[test]

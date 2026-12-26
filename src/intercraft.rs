@@ -530,7 +530,7 @@ impl Flight {
         }
         let props = self.airframe.properties(&self.stages);
         let (hull, _) = self.geometry(props);
-        let rest = self.grounded() && self.thrust() == 0.;
+        let rest = self.grounded() && self.thrust() == 0. && !self.driving();
         let basis = self.attitude.basis;
         View {
             coast: self.coast,
@@ -2138,7 +2138,7 @@ impl Workspace {
         let mut flex_jump = 0_f64;
         let index = self.solids.len();
         let mut extent = Vec3::ZERO;
-        let stroke = if dt > 0. && old.gear.requested() {
+        let stroke = if dt > 0. && (old.gear.requested() || old.gear.blocked()) {
             old.gear.through(new.gear, dt)
         } else {
             Gear::Missing
@@ -4012,7 +4012,7 @@ impl Workspace {
             // without building swept pairs or copying a trial world.
             if self.reserved.is_none()
                 && world.ships().all(|ship| {
-                    ship.ground.stationary().is_some()
+                    (ship.ground.stationary().is_some() && !ship.driving())
                         || (ship.status == Status::Pad && !ship.gear.moving())
                 })
                 && world.debris.iter().all(Debris::parked)

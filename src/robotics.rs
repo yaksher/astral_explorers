@@ -618,16 +618,21 @@ impl Flight {
         if dt <= 0. {
             return;
         }
+        let mut moved = false;
         for index in 0..self.drives.len() {
             let mut d = self.drives[index];
             if d.status != DriveStatus::Moving {
                 continue;
             }
             d.status = self.position_joint(&mut d, dt);
+            moved |= d.position != self.drives[index].position;
             if d.status != DriveStatus::Moving {
                 d.rate = 0.;
             }
             self.drives[index] = d;
+        }
+        if moved && (self.gear.requested() || self.gear.blocked()) {
+            self.refit_gear();
         }
     }
 }

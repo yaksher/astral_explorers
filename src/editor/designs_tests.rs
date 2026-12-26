@@ -524,6 +524,10 @@ fn both_workshops_load_the_guided_stack_jet_and_rcs_examples_with_undo() {
         for (title, expected) in [
             ("Saturn V", Craft::lunar()),
             ("Mercury RCS", Craft::rcs_trainer()),
+            (
+                "Reach Gear",
+                Craft::decode(include_str!("../../examples/reach-gear.craft")).unwrap(),
+            ),
             ("Dove Jet", Editor::survey()),
         ] {
             click(&mut e, "Load");

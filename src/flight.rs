@@ -1463,18 +1463,25 @@ impl Flight {
         if !self.has_control() || self.gear == Gear::Missing || self.gear_jammed() {
             return;
         }
+        self.wake_gear();
+        let (hull, _) = self.geometry(self.airframe.properties(&self.stages));
+        self.gear = self.gear.reverse().fit(hull, &self.structure.rig);
+    }
+
+    fn wake_gear(&mut self) {
         self.wake();
         self.ground.hulls[self.stages.len() - 1].invalidate_contact();
         self.recheck_supports();
-        let (hull, _) = self.geometry(self.airframe.properties(&self.stages));
-        self.gear = self.gear.reverse().fit(hull);
     }
 
     // Called after ignition, separation and changes of contact shape.
     // The retained component is always a flight row, even on the deck.
     fn refit_gear(&mut self) {
         self.gear = if self.airframe.has_gear(&self.stages) {
-            self.gear.fit(&self.ground.hulls[self.stages.len() - 1])
+            self.gear.fit(
+                &self.ground.hulls[self.stages.len() - 1],
+                &self.structure.rig,
+            )
         } else {
             Gear::Missing
         };
@@ -2515,8 +2522,17 @@ impl Flight {
                 self.advance_drives(end - self.time);
                 self.crew.advance(self.load_g, end - self.time);
                 self.follow_support(end);
+                // The ram needs the anchor while it lifts its load. Once
+                // a foot is free, leave the parked path so that the next
+                // interval can resolve the stroke and its contact loads.
+                if self.gear.moving() {
+                    self.wake_gear();
+                    break;
+                }
             }
-            return;
+            if self.time >= target || self.ground.stationary().is_some() {
+                return;
+            }
         }
         self.refresh_pressure();
         while self.time < target && matches!(self.status, Status::Flying | Status::Crashed) {

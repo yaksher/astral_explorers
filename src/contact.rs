@@ -3087,7 +3087,7 @@ mod tests {
         assert_eq!(f.gear(), Gear::Deployed);
         let stroke = Gear::Deployed.reverse().after(1.2);
         assert!((stroke.fraction() - 0.5).abs() < 1e-12);
-        let outward = stroke.reverse().fit(hull);
+        let outward = stroke.reverse().fit(hull, &f.structure.rig);
         let mut wheels = 0;
         for (slot, frame) in hull.shape.frames.iter().enumerate() {
             if frame.kind != Part::SwiftGear {
