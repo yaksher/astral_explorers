@@ -23,6 +23,12 @@ CASES["mars-pole"] = ["map", "0", "0", "5", "1.35", "--focus-body", "Mars"]
 CASES["earth-west"] = ["map", "0", "90", "90", "1.5", "--focus-body", "Earth"]
 BRIGHT = {body.lower() + "-lit": ["map", "0", "152", "70", "1.55", "--focus-body", body]
           for body in ("Io", "Europa", "Ganymede", "Callisto")}
+BRIGHT.update({body.lower() + "-lit": ["map", "0", "-55", "88", "1.65", "--focus-body", body]
+               for body in ("Miranda", "Titania", "Pluto", "Charon", "Venus")})
+BRIGHT["triton-lit"] = ["map", "0", "-115", "100", "1.55", "--focus-body", "Triton"]
+BRIGHT["titan-lit"] = ["map", "0", "60", "75", "1.7", "--focus-body", "Titan"]
+CHECK_HIGHLIGHTS = ("io-lit", "europa-lit", "miranda-lit", "titania-lit",
+                    "triton-lit", "pluto-lit", "charon-lit")
 CASES.update(BRIGHT)
 MISSION = Path(__file__).resolve().parents[1] / "mission" / "lune.kmr"
 CASES["ascent"] = ["flight", "53"]
@@ -109,8 +115,14 @@ def check(binary, other, names, panel=False):
                 raise ValueError(f"{name}: capture and replay RGB differ")
             if np.ptp(a[sample].reshape(-1, 3), axis=0).max() < 8:
                 raise ValueError(f"{name}: blank terrain sample")
-            if name in ("io-lit", "europa-lit") and np.mean(a[sample].max(axis=1) == 255) > .005:
+            if name in CHECK_HIGHLIGHTS and np.mean(a[sample].max(axis=1) == 255) > .005:
                 raise ValueError(f"{name}: over 0.5% of the sample clipped in at least one channel")
+            if name == "titania-lit":
+                # The unobserved northern hemisphere used to inherit
+                # Europa's saturated blue fissures at the camera edge.
+                north = a[sample & (y < cy - radius)]
+                if north[:, 0].mean() < .8 * north[:, 2].mean():
+                    raise ValueError("Titania inherited the Europa material")
             report = "matched capture and three replay frames"
             if other:
                 delta = compare_sample(other, frame, a, sample, replay_env)

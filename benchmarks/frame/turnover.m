@@ -331,9 +331,13 @@ static id<MTLTexture> selectSlopes(Renderer *r,unsigned body){
 }
 
 static void terrainTextures(Renderer *r){
-    uint8_t rgba[160*4],gray[160];
+    uint8_t rgba[160*4],gray[160],rg[160*2];
     memset(rgba,45,sizeof(rgba));memset(gray,15,sizeof(gray));memset(gray+128,28,32);
-    TerrainImage images[]={{rgba,0,16,4,sizeof(rgba)},{gray,1,16,1,sizeof(gray)},{gray,2,16,1,sizeof(gray)}};
+    for(unsigned i=0;i<160;i++){
+        rg[2*i]=i<128?24:39;
+        rg[2*i+1]=i<128?80:120;
+    }
+    TerrainImage images[]={{rgba,0,16,4,sizeof(rgba)},{gray,1,16,1,sizeof(gray)},{rg,2,16,2,sizeof(rg)}};
     RenderAssets assets={.images=images,.count=3,.slopes=testSlopes};
     fills=0;
     images[2].body=0;
@@ -343,6 +347,9 @@ static void terrainTextures(Renderer *r){
     images[2].body=2;images[2].bytes--;
     require(![r loadTerrain:&assets],"reject a truncated pyramid");
     images[2].bytes++;
+    images[2].channels=3;images[2].bytes=160*3;
+    require(![r loadTerrain:&assets],"reject RGB surface");
+    images[2].channels=2;images[2].bytes=sizeof(rg);
     require([r loadTerrain:&assets],"terrain source table");
     for(unsigned i=0;i<TerrainResident;i++)
         require(!r->_terrainMaps[i] && !r->_slopes[i] && !fills,"no eager globe textures");
@@ -365,7 +372,8 @@ static void terrainTextures(Renderer *r){
     }
     r->_device=bad->device;
     require(selectSlopes(r,1)==target && selectSlopes(r,0)==primary && fills==3,"failed miss retains both");
-    id<MTLTexture> survey=selectSlopes(r,2);
+    id<MTLTexture> survey=selectSlopes(r,2),rgMap=r->_terrainMaps[r->_terrain.current];
+    require(rgMap.pixelFormat==MTLPixelFormatRG8Unorm && rgMap.mipmapLevelCount==2,"RG surface levels");
     require(survey && selectSlopes(r,0)==primary && fills==4,"replace map only");
     require(survey.pixelFormat==MTLPixelFormatRGBA8Unorm,"global and local slope pairs");
     uint8_t local[8*4*4];
@@ -382,6 +390,8 @@ static void terrainTextures(Renderer *r){
         unsigned w=16>>level;
         [grayMap getBytes:pixels bytesPerRow:w fromRegion:MTLRegionMake2D(0,0,w,w/2) mipmapLevel:level];
         require(!memcmp(pixels,gray+(level?128:0),w*w/2),"retained albedo pixels");
+        [rgMap getBytes:pixels bytesPerRow:w*2 fromRegion:MTLRegionMake2D(0,0,w,w/2) mipmapLevel:level];
+        require(!memcmp(pixels,rg+(level?256:0),w*w),"retained tone and coverage pixels");
         [target getBytes:pixels bytesPerRow:w*2 fromRegion:MTLRegionMake2D(0,0,w,w/2)
              mipmapLevel:level];
         for(unsigned i=0;i<w*w;i++)require(pixels[i]==(level?9:2),"retained slope pixels");

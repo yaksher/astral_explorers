@@ -6,7 +6,9 @@ These data supply terrain color or relative albedo. Elevation comes from the [he
 
 The [native hosts](../../native/terrain_maps.h) validate the embedded images at startup. They upload surface color and slope maps together on the first terrain draw for a body. The two most recently drawn bodies stay resident. The largest pair of color pyramids occupies 13.33 MiB. A third body replaces the older pair of textures after both uploads succeed. See [residency and readback checks](../../tracker/51.md#terrain-texture-residency). The terrain draw binds one surface image for the primary flight body or the largest resolved globe on the map. Smaller bodies and those without an image retain their vertex palettes. The body identifier selects the texture independently of the palette, so Vesta and Callisto can share colors without sharing features. The image bytes stay out of frame recordings. Replay with the same set of embedded maps.
 
-The [terrain shader](../../native/terrain.metal) computes the angular width of a pixel before the longitude wrap and blends the adjacent levels. Longitude repeats and latitude clamps. The measured field replaces the orbital grain once a pixel spans a texel. The local rock, edit and launch-site treatments remain. On Earth the land map fades in between 250 and 1,800 metres per pixel, outside the launch island. On Mars the bright part of the polar belts supplies an estimated ice mask. These display choices have no effect on contact.
+The [terrain shader](../../native/terrain.metal) computes the angular width of a pixel before the longitude wrap and blends adjacent levels. Longitude repeats and latitude clamps. The observed field replaces orbital grain where coverage is complete and a pixel spans a texel. The local rock, edit and launch-site treatments remain. On Earth the land map fades in between 250 and 1,800 metres per pixel, outside the launch island. On Mars the bright part of the polar belts supplies an estimated ice mask. These display choices have no effect on contact.
+
+All 21 solid worlds have a separate surface material. The shader uses warm rock tints for the Mars moons, a weak radar contrast on Venus and near-infrared brightness on dry Titan terrain. For Miranda, Titania, Triton, Pluto and Charon, the camera coverage ends partway across the globe. In gaps the renderer samples the 32 × 16 level, or a coarser one if needed. Dividing this low-frequency color by its valid fraction lets nearby hues fade across the boundary. With little nearby coverage the local procedural palette takes over. This estimate is for display only. It leaves the mask, terrain heights and original color values intact. See the [paired renderer checks](../../tracker/51.md#surface-materials-on-all-solid-worlds).
 
 ### Relief between mesh vertices
 
@@ -20,7 +22,7 @@ The [ground shader](../../native/terrain.metal) bakes two repeatable noise chann
 
 ### Image checks
 
-Run the [image check](../../benchmarks/frame/terrain_images.py) with Python, NumPy and Pillow. With one executable the check compares 36 fresh captures with three replays each. It also replays two lunar frames with a test Sun 23° above the horizon. Pass a second executable from the same revision to compare a 140-pixel-radius sample on each globe and a 430 × 230 terrain sample in flight. The cross-backend threshold is two RGB counts per channel on every world. The test uses the 1440 × 900 layout. Use `--case mars-seam` or `--case mars-pole` to isolate a view. Use `--case rim --case regional --case landed` to check the [lunar approach](landing.md).
+Run the [image check](../../benchmarks/frame/terrain_images.py) with Python, NumPy and Pillow. With one executable the check compares 43 fresh captures with three replays each. It also replays two lunar frames with a test Sun 23° above the horizon. Pass a second executable from the same revision to compare a 140-pixel-radius sample on each globe and a 430 × 230 terrain sample in flight. The cross-backend threshold is two RGB counts per channel on every world. The test uses the 1440 × 900 layout. Use `--case mars-seam` or `--case mars-pole` to isolate a view. Use `--case rim --case regional --case landed` to check the [lunar approach](landing.md).
 
 ```sh
 python3 -B benchmarks/frame/terrain_images.py target/metal/release/astral-explorers --compare target/vulkan/release/astral-explorers
@@ -29,7 +31,7 @@ python3 -B benchmarks/frame/terrain_images.py target/metal/release/astral-explor
 
 `--panel` switches to 3456 × 2234. It checks a 340-pixel-radius sample on a globe and a 904 × 590 area starting at (2176, 1060) to the right of the cabin in flight. This catches differences in fine grain that can disappear at lower resolution.
 
-The four closer Galilean views (`--case io-lit`, `europa-lit`, `ganymede-lit`, `callisto-lit`) use radii of 245 and 600 pixels respectively at the two resolutions. Io and Europa also require fewer than 0.5% of sampled pixels to clip at 255 in any channel.
+The closer views with a `-lit` suffix use radii of 245 and 600 pixels respectively at the two resolutions. Io, Europa, Miranda, Titania, Triton, Pluto and Charon also require at most 0.5% of sampled pixels to clip at 255 in any channel. The Titania check samples the unseen north separately to catch a return of Europa's strong blue fissures.
 
 ## Rebuild
 

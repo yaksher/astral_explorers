@@ -32,10 +32,17 @@ int main(void){
     Renderer r={0};
     r.gpu=SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV,true,"vulkan");
     require(r.gpu!=NULL,"Vulkan device");
-    uint8_t rgba[160*4],gray[160];
+    uint8_t rgba[160*4],gray[160],rg[160*2];
     memset(rgba,45,sizeof(rgba));memset(gray,15,sizeof(gray));memset(gray+128,28,32);
-    TerrainImage images[]={{rgba,0,16,4,sizeof(rgba)},{gray,1,16,1,sizeof(gray)},{gray,2,16,1,sizeof(gray)}};
+    for(unsigned i=0;i<160;i++){
+        rg[2*i]=i<128?24:39;
+        rg[2*i+1]=i<128?80:120;
+    }
+    TerrainImage images[]={{rgba,0,16,4,sizeof(rgba)},{gray,1,16,1,sizeof(gray)},{rg,2,16,2,sizeof(rg)}};
     RenderAssets assets={.images=images,.count=3,.slopes=test_slopes};
+    images[2].channels=3;images[2].bytes=160*3;
+    require(!terrain_index(&r.terrain,&assets),"reject RGB surface");
+    images[2].channels=2;images[2].bytes=sizeof(rg);
     require(terrain_index(&r.terrain,&assets),"index");
     SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(r.gpu);
     SDL_GPUTransferBuffer *read=transfer(&r,SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,1024);
@@ -57,6 +64,8 @@ int main(void){
     copy=SDL_BeginGPUCopyPass(cmd);
     require(copy!=NULL,"read survey");
     download(copy,r.slopes[old],read,512);
+    require(r.terrain_maps[old]!=NULL,"RG surface");
+    download(copy,r.terrain_maps[old],read,768);
     SDL_EndGPUCopyPass(copy);
     require(use_terrain(&r,cmd,0) && writes==3 && use_terrain(&r,cmd,1) && writes==4,"revisit");
     require(use_terrain(&r,cmd,3) && !r.terrain_maps[r.terrain.current] &&
@@ -66,6 +75,7 @@ int main(void){
     require(data && !memcmp(data,gray+128,32),"retained albedo mip");
     for(unsigned i=0;i<64;i++)require(data[256+i]==4,"retained RG slope");
     for(unsigned i=0;i<128;i++)require(data[512+i]==5,"retained RGBA slope");
+    require(!memcmp(data+768,rg+256,64),"retained RG tone and coverage mip");
     SDL_UnmapGPUTransferBuffer(r.gpu,read);
     SDL_ReleaseGPUTransferBuffer(r.gpu,read);
     for(unsigned i=0;i<TerrainResident;i++){
