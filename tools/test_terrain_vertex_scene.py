@@ -33,7 +33,35 @@ static void check(float mode, int globe, float a, float b, float c, float d) {
     close_to(vertex[90], c); close_to(vertex[91], d);
 }
 
+static void biome(unsigned char *vertices, size_t patch, int16_t key) {
+    memcpy(vertices + patch * 81 * 32 + 28, &key, sizeof key);
+}
+
+static void check_families(void) {
+    /* Deliberately offset the packet to exercise unaligned input. */
+    _Alignas(int16_t) unsigned char storage[3 * 81 * 32 + 1] = {0};
+    unsigned char *vertices = storage + 1;
+    assert(terrain_family(NULL, 0) == TerrainMixed);
+    biome(vertices, 0, 0);
+    biome(vertices, 1, 32767);
+    assert(terrain_family(vertices, 2) == TerrainHome);
+    biome(vertices, 1, -129);
+    assert(terrain_family(vertices, 2) == TerrainMixed);
+    biome(vertices, 0, -129);
+    assert(terrain_family(vertices, 2) == TerrainLunar);
+    biome(vertices, 2, -130);
+    assert(terrain_family(vertices, 3) == TerrainMixed);
+    biome(vertices, 0, -130);
+    biome(vertices, 1, -259);
+    assert(terrain_family(vertices, 3) == TerrainOther);
+    biome(vertices, 2, -1);
+    assert(terrain_family(vertices, 3) == TerrainMixed);
+    biome(vertices, 0, -257);
+    assert(terrain_family(vertices, 1) == TerrainMixed);
+}
+
 int main(void) {
+    check_families();
     check(1, 0, 0.26f, 0.275f, 0.8f, 1.f); /* off-center flight */
     check(2, 0, -0.58f, -0.275f, 0.24f, 0.3f); /* chart lens */
     check(2, 1, 0.f, 0.f, 0.24f, 0.3f); /* isolated globe */

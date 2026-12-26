@@ -16,6 +16,12 @@ The Generic Mapping Tools (GMT) project distributes filtered versions of the fol
 
 Retain these credits with distributions. [USGS credits and use guidance](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits) distinguish USGS-produced data from third-party materials. The [GEBCO terms](https://www.gebco.net/data-products/gridded-bathymetry/terms-of-use) allow adaptation and distribution, including commercial use, with acknowledgement. These are game derivatives. GEBCO, IHO and IOC do not endorse the game. Never use these data for navigation or safety at sea.
 
+## One-arcminute Earth relief
+
+The [GMT GEBCO 2025](https://www.generic-mapping-tools.org/remote-datasets/earth-gebco.html) one-arcminute grid is a filtered version of the [15-arcsecond release](https://doi.org/10.5285/37c52e96-24ea-67ce-e063-7086abc05f29). It supplies additional relief for surface rendering. Flight contact still uses the six-arcminute source above. Each 30° tile is named for its southwest corner. The first pixel is in the northwest. The signed JPEG 2000 samples arrive in Pillow’s unsigned 16-bit mode with 32,768 added. The [reader](../../tools/terrain/gebco.py) checks the signed header and removes this bias before assembly. Height alone cannot identify water. Some exposed land lies below sea level.
+
+Run `python3 -B tools/terrain/gebco.py --fetch` with NumPy and Pillow built with OpenJPEG. Omit `--fetch` to use the local cache. The [72 checksums](../../tools/terrain/gebco.sha256) pin the inputs. See the [reconstruction check](../../tracker/51.md#one-arcminute-earth-relief) for the output digest and example cells.
+
 ## Other global and regional maps
 
 These sources offer independent checks or higher local detail. The game uses one continuous model per world to avoid steps from mismatched vertical references and boundaries between surveys.

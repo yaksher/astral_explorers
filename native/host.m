@@ -1001,7 +1001,8 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     [enc setFragmentTexture:outside?_skyCloud:_shaders->_air atIndex:4];
     [enc setFragmentTexture:shadowActive?_shipShadow:_shaders->_air atIndex:6];
     if(p.patchCount){
-        [enc setRenderPipelineState:_shaders->_pipelines[5]];
+        enum TerrainFamily family=terrain_family(p.terrain,p.patchCount);
+        [enc setRenderPipelineState:_shaders->_pipelines[groundPipeline(family)]];
         [enc setFragmentTexture:_shaders->_noise atIndex:2];
         [enc setFragmentTexture:_shaders->_ground atIndex:3];
         [enc setFragmentTexture:_shaders->_weather atIndex:7];

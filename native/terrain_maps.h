@@ -25,6 +25,27 @@ _Static_assert(sizeof(RenderAssets)==4*sizeof(size_t),"RenderAssets layout misma
 // Keep palette sharing independent of image selection.
 enum { TerrainSlots=256, TerrainResident=2 };
 
+// Each 9 x 9 patch belongs to one world. Inspect its first GroundVertex
+// without requiring the KFR buffer to be aligned. The material bound for
+// the camera alone cannot tell us whether other worlds share this draw.
+enum TerrainFamily { TerrainMixed, TerrainHome, TerrainLunar, TerrainOther, TerrainFamilyCount };
+static inline enum TerrainFamily terrain_family(const void *vertices,size_t patches){
+    const uint8_t *data=vertices;
+    enum TerrainFamily family=TerrainMixed;
+    for(size_t i=0;i<patches;i++){
+        int16_t biome;
+        memcpy(&biome,data+i*81*32+28,sizeof(biome));
+        enum TerrainFamily next;
+        if(biome>=0)next=TerrainHome;
+        else if(biome==-129)next=TerrainLunar;
+        else if(((-biome)&127)>=2)next=TerrainOther;
+        else return TerrainMixed;
+        if(i && next!=family)return TerrainMixed;
+        family=next;
+    }
+    return family;
+}
+
 // Specialize a copy for the terrain vertex stage. Compute the lens once
 // per draw so shader compilers cannot rearrange reciprocals on opposite
 // sides of a subpixel ridge. The fragment stage still needs the original

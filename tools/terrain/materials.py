@@ -18,7 +18,7 @@ import reflectance
 
 ROOT = Path(__file__).resolve().parents[2]
 TERRAIN = ROOT / "content/terrain"
-WIDTH = {"earth": 2048, "moon": 2048, "mars": 2048, "mercury": 1024,
+WIDTH = {"earth": 2048, "moon": 4096, "mars": 2048, "mercury": 1024,
          "enceladus": 1024, "iapetus": 1024, "ceres": 1024, "vesta": 1024,
          "io": 1024, "europa": 1024, "ganymede": 1024, "callisto": 1024,
          "phobos": 1024, "deimos": 1024, "pluto": 1024, "charon": 1024,

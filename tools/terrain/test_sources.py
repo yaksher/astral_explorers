@@ -4,6 +4,7 @@ import csv
 import unittest
 
 import catalog
+import gebco
 import inner
 import lunar
 import outer
@@ -23,6 +24,8 @@ class TerrainSources(unittest.TestCase):
         wanted.update(lunar.sldem_url(zone) for zone, *_ in lunar.STRIPS)
         wanted.add(next(surveys.landing_strips())[-1])
         self.assertEqual(len(wanted), 27)
+        wanted.update(gebco.BASE_URL + name for name in gebco.tiles())
+        self.assertEqual(len(wanted), 99)
         with (catalog.ROOT / "content/terrain/catalog.csv").open(encoding="utf-8", newline="") as stream:
             downloads = {row["download"] for row in csv.DictReader(stream)}
         self.assertEqual(wanted - downloads, set())
