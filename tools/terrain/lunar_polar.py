@@ -40,15 +40,23 @@ def project(lat, lon):
     return rho * math.sin(angle), (-rho if lat > 0 else rho) * math.cos(angle)
 
 
+def footprints():
+    """Pair each regional search record with the native bounds of its survey."""
+    with (DATA / "lunar_polar.csv").open(encoding="utf-8", newline="") as src:
+        bounds = {r["file"]: r for r in csv.DictReader(src)}
+    for name, series, link in products():
+        row = bounds[name]
+        yield {"body": "Moon", "series": series, "id": Path(name).stem,
+               "m_per_pixel": row["m_per_pixel"], "record": link["source"],
+               "primary": link["download"], "usgs_hirise": ""}, row
+
+
 def candidates(lat, lon, max_spacing=None):
     """Test the published raster footprints. Individual pixels may be masked."""
     x, y = project(lat, lon)
     if max_spacing is not None and not 0 < max_spacing < math.inf:
         raise ValueError("Maximum spacing must be a finite positive number of metres")
-    with (DATA / "lunar_polar.csv").open(encoding="utf-8", newline="") as src:
-        bounds = {r["file"]: r for r in csv.DictReader(src)}
-    for name, series, link in products():
-        row = bounds[name]
+    for result, row in footprints():
         if max_spacing is not None and float(row["m_per_pixel"]) > max_spacing:
             continue
         # The polar caps are advertised to a specific latitude. Do not
@@ -57,9 +65,7 @@ def candidates(lat, lon, max_spacing=None):
             continue
         if (float(row["xmin"]) <= x <= float(row["xmax"]) and
                 float(row["ymin"]) <= y <= float(row["ymax"])):
-            yield {"body": "Moon", "series": series, "id": Path(name).stem,
-                   "m_per_pixel": row["m_per_pixel"], "record": link["source"],
-                   "primary": link["download"], "usgs_hirise": ""}
+            yield result
 
 
 def metadata(cache, fetch, url, filename, start=None, size=65536):
