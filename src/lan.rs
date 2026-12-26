@@ -349,14 +349,15 @@ impl Replay {
             return Err(invalid());
         }
         if let Some(clock) = clock {
-            let (actual, bytes) = checkpoint::fingerprint(self.game.as_ref().unwrap());
+            let base = self.game.as_ref().unwrap();
+            let (actual, bytes) = checkpoint::fingerprint(base);
             if actual != clock.digest {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     "LAN flight diverged",
                 ));
             }
-            self.prediction.size_history(bytes);
+            self.prediction.verified(base, bytes);
             self.receipt = clock.receipt;
             self.verified = true;
         } else {

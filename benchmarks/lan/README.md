@@ -72,6 +72,21 @@ committed host tick during the sample. The view can predict ahead, in
 which case its age is zero. A partial replay or download keeps aging
 the last displayed and verified ticks until replacements are ready.
 
+## Asymmetric routes
+
+`cargo test --frozen --no-default-features --lib t10_asymmetric_links -- --ignored --nocapture --test-threads=1`
+starts two guest ships at half throttle. The first guest has 500 ms
+upstream and 20 ms downstream. The second has the opposite delays. Both
+use the TCP relay. After a second of continuous steering, the routes
+reverse and both pilots cut thrust. The relay preserves the delivery
+times and order of bytes already in flight.
+
+The `ASYMMETRIC` row gives the jitter flag, polls from sending cutoff
+to zero throttle on the host for each guest in the order above, then
+the worst displayed and verified ages in ticks. The test checks that
+thrust stays off, all 724 measured commands commit, neither guest asks
+for repair and both finish with the host's event cursor and bytes.
+
 ## Discrete control deadlines
 
 ```sh
