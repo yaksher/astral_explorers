@@ -31,36 +31,43 @@ WATER = {(case, metric) for case in ("tank", "box", "taper", "cone")
 WATER.update(("tank", metric) for metric in ("dry", "deep", "ocean", "grazing"))
 WATER.add(("landing", "mixed"))
 JOINTS = {(case, "joint") for case in ("elbow_1", "inspection_1", "inspection_2", "inspection_3")}
+SCALED = JOINTS | {(case, "joint") for case in
+                   ("slew_32", "ram_128", "blocked_256", "slew_500", "elbow_500", "radial_35")}
+JOINT_SCALE = SCALED | {(case, "joint_cpu") for case, _ in SCALED}
 PRESCRIBED = {(case, metric) for case in ("arm", "kestrel", "wings", "columns")
               for metric in ("held", "sparse", "half", "dense")}
 EXPOSURE = PRESCRIBED | {("arm", "drive"), ("arm", "braked"), ("kestrel", "launch")}
 SUITES = {"assembly": EXPECTED, "cuts": CUTS, "solar": SOLAR,
           "pressure": PRESSURE, "water": WATER, "exposure": EXPOSURE,
-          "prescribed": PRESCRIBED, "joints": JOINTS}
+          "prescribed": PRESCRIBED, "joints": JOINTS, "joint-scale": JOINT_SCALE}
 WORKLOADS = set().union(*SUITES.values())
 PERCENTILES = (50, 95, 99)
 
 
-def collect(path, binaries, pairs, *, solar=False, pressure=False, water=False, exposure=False, joints=False):
+TEST_ARGS = ("--ignored", "--nocapture", "--test-threads=1")
+# Each paired suite selects the same driver arguments on both builds.
+DRIVERS = {
+    "cuts": ("routing_cut_timing", *TEST_ARGS),
+    "solar": (),
+    "pressure": ("craft::routing::performance::", *TEST_ARGS),
+    "water": (),
+    "exposure": ("flight_exposure_refresh_timing", *TEST_ARGS),
+    "joints": ("--joints",),
+    "joint-scale": ("--joint-scale",),
+}
+
+
+def collect(path, binaries, pairs, *, suite="assembly"):
     programs = [p.resolve(strict=True) for p in binaries]
-    test_args = ("--ignored", "--nocapture", "--test-threads=1")
-    if joints:
-        jobs = ((programs, ("--joints",)),)
-    elif solar or water:
-        jobs = ((programs, ()),)
-    elif pressure:
-        jobs = ((programs, ("craft::routing::performance::", *test_args)),)
-    elif exposure:
-        jobs = ((programs, ("flight_exposure_refresh_timing", *test_args)),)
-    elif len(programs) == 2:
-        jobs = ((programs, ("routing_cut_timing", *test_args)),)
-    else:
+    if suite == "assembly":
         assembly, candidate, routing, revised = programs
         jobs = (
             ((assembly, candidate), ()),
             ((assembly, candidate), ("--welds",)),
-            ((routing, revised), ("routing_schedule_timing", *test_args)),
+            ((routing, revised), ("routing_schedule_timing", *TEST_ARGS)),
         )
+    else:
+        jobs = ((programs, DRIVERS[suite]),)
     if any(filecmp.cmp(a, b, shallow=False) for a, b in zip(programs[::2], programs[1::2])):
         raise ValueError("identical executables, build each revision in its own Cargo target directory")
     env = {k: v for k, v in os.environ.items() if not k.startswith("ASTRAL_")}
@@ -124,6 +131,10 @@ def read_blocks(rows, *, expected=None, pair_count=None):
             raise ValueError(f"incomplete pair {pair}")
     if expected == PRESSURE and identity["linked", "pressure"] != identity["restored", "pressure"]:
         raise ValueError("linked and restored feeds must produce the same output and work")
+    if expected == JOINT_SCALE:
+        for case, metric in SCALED:
+            if identity[case, metric] != identity[case, "joint_cpu"]:
+                raise ValueError(f"different outputs for the two clocks on {case}")
     return list(blocks.values())
 
 
@@ -147,31 +158,21 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("series", type=Path, help="gzip CSV recording")
     capture = parser.add_mutually_exclusive_group()
-    capture.add_argument("--collect", nargs=4, type=Path,
+    capture.add_argument("--collect", dest="assembly", nargs=4, type=Path,
                          metavar=("ASSEMBLY_BEFORE", "ASSEMBLY_AFTER", "ROUTING_BEFORE", "ROUTING_AFTER"))
-    capture.add_argument("--collect-cuts", nargs=2, type=Path,
-                         metavar=("ROUTING_BEFORE", "ROUTING_AFTER"))
-    capture.add_argument("--collect-solar", nargs=2, type=Path,
-                         metavar=("SOLAR_BEFORE", "SOLAR_AFTER"))
-    capture.add_argument("--collect-pressure", nargs=2, type=Path, metavar=("BEFORE", "AFTER"))
-    capture.add_argument("--collect-water", nargs=2, type=Path, metavar=("BEFORE", "AFTER"))
-    capture.add_argument("--collect-exposure", nargs=2, type=Path, metavar=("BEFORE", "AFTER"))
-    capture.add_argument("--collect-joints", nargs=2, type=Path, metavar=("BEFORE", "AFTER"))
+    for suite in DRIVERS:
+        capture.add_argument(f"--collect-{suite}", dest=suite, nargs=2, type=Path, metavar=("BEFORE", "AFTER"))
     capture.add_argument("--suite", choices=SUITES, help="require this workload set when reading an archive")
     parser.add_argument("--pairs", type=int, help="pairs to collect (default 30) or expect in an archive")
     args = parser.parse_args()
-    modes = ((args.collect, EXPECTED), (args.collect_cuts, CUTS),
-             (args.collect_solar, SOLAR), (args.collect_pressure, PRESSURE),
-             (args.collect_water, WATER), (args.collect_exposure, EXPOSURE), (args.collect_joints, JOINTS))
-    programs, expected = next(((paths, suite) for paths, suite in modes if paths), (None, SUITES.get(args.suite)))
-    if programs:
+    mode = next((key for key in ("assembly", *DRIVERS) if vars(args)[key]), None)
+    expected = SUITES.get(mode or args.suite)
+    if mode:
         if args.pairs is None:
             args.pairs = 30
         if args.pairs < 2:
             parser.error("at least two paired processes required")
-        collect(args.series, programs, args.pairs, solar=bool(args.collect_solar),
-                pressure=bool(args.collect_pressure), water=bool(args.collect_water),
-                exposure=bool(args.collect_exposure), joints=bool(args.collect_joints))
+        collect(args.series, vars(args)[mode], args.pairs, suite=mode)
     try:
         with gzip.open(args.series, "rt", newline="") as stream:
             report(read_blocks(csv.reader(stream), expected=expected, pair_count=args.pairs))

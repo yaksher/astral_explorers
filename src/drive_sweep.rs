@@ -23,6 +23,15 @@ impl JointTravel {
     /// Rows run from the last flying stage to the optional pad. Missing
     /// drives and ball mounts have no axial inspection in that row.
     pub fn check(craft: &Craft, report: &Report, row: usize, index: usize) -> Option<Self> {
+        Self::inspect::<true>(craft, report, row, index)
+    }
+
+    fn inspect<const PREPARE: bool>(
+        craft: &Craft,
+        report: &Report,
+        row: usize,
+        index: usize,
+    ) -> Option<Self> {
         let group = report.groups.iter().chain(&report.pad).nth(row)?;
         let mut copies = group
             .instances
@@ -44,19 +53,39 @@ impl JointTravel {
             };
             let [x, y, z] = part.direction([0., -1., 0.]);
             let down = Vec3::new(x.into(), y.into(), z.into()).normalized();
+            let solids = hull.solids();
             let moving = |s: &contact::Solid| step.ids.contains(hull.id(s.slot));
-            for a in hull.solids().iter().filter(|s| moving(s)) {
+            let fixed = || solids.iter().filter(|s| !moving(s));
+            // Large cuts can have hundreds of members on each side.
+            // One projection per fixed piece can reject most pairs
+            // before constructing a second path. Keep hull order for
+            // simultaneous contacts, and allocate nothing on small arms.
+            let mut floors = Vec::new();
+            let mut first = f64::INFINITY;
+            let large = PREPARE && solids.len() >= 24;
+            if large && step.ids.len() >= 3 {
+                for b in fixed() {
+                    let q = step.path(&hull, Gear::Stowed, b, false);
+                    let floor = q.piece.support(down * -1.).dot(down);
+                    floors.push((floor, b));
+                    first = first.min(floor);
+                }
+            }
+            for a in solids.iter().filter(|s| moving(s)) {
                 let p = step.path(&hull, Gear::Stowed, a, true);
                 let limit = face_limit(p, down);
-                for b in hull.solids().iter().filter(|s| !moving(s)) {
+                let mut check = |b: &contact::Solid| {
                     if a.slot == step.head && b.slot == base && hull.shaft(a) {
-                        continue;
+                        return;
                     }
                     let q = step.path(&hull, Gear::Stowed, b, false);
                     let end = match result {
                         Self::Limited { fraction, .. } => fraction,
                         _ => 1.,
                     };
+                    if large && clear_arc(p, q, end) {
+                        return;
+                    }
                     if let Some((fraction, point)) = cast(p, q, down, limit, end) {
                         result = Self::Limited {
                             fraction,
@@ -65,11 +94,37 @@ impl JointTravel {
                                 .map(|v| (v, hull.member_piece(b, Gear::Stowed).cross_section(v))),
                         };
                     }
+                };
+                if floors.is_empty() {
+                    fixed().for_each(check);
+                } else if limit + encounter::GRAZE_GAP >= first {
+                    for &(floor, b) in &floors {
+                        if limit + encounter::GRAZE_GAP >= floor {
+                            check(b);
+                        }
+                    }
                 }
             }
         }
         Some(result)
     }
+}
+
+// For an overhanging piece, try a plane facing the midpoint of
+// the center chord. An earlier obstruction shortens that chord.
+fn clear_arc(p: Path, q: Path, end: f64) -> bool {
+    let to = p.at(end);
+    let mid = (p.piece.bounds().0 + to.piece.bounds().0) * 0.5;
+    let n = (q.piece.bounds().0 - mid).normalized();
+    peak_overlap(p, to, q, n, end) < -encounter::GRAZE_GAP
+}
+
+// Each material point stays within a·dt²/8 of its chord on this
+// plane. The two extreme projections bound every chord, even when
+// different corners support the endpoints.
+fn peak_overlap(from: Path, to: Path, q: Path, n: Vec3, dt: f64) -> f64 {
+    let curve = from.piece.acceleration(from.spin, n);
+    from.overlap(q, n).max(to.overlap(q, n)) + curve * dt.powi(2) * 0.125
 }
 
 // A flat bearing may slide or open from zero gap. Bound the projection
@@ -126,12 +181,7 @@ fn cast(p: Path, q: Path, down: Vec3, limit: f64, end: f64) -> Option<(f64, Opti
         let next = (start + step).min(end);
         let to = p.at(next);
         let n = face.normal;
-        // Each material point stays within a·dt²/8 of its chord on
-        // this plane. The two extreme projections bound every chord,
-        // even when different corners support the endpoints.
-        let curve = p.piece.acceleration(p.spin, n);
-        let peak =
-            from.overlap(q, n).max(to.overlap(q, n)) + curve * (next - start).powi(2) * 0.125;
+        let peak = peak_overlap(from, to, q, n, next - start);
         if peak > BEARING_SLOP - best {
             if next - start <= 1e-7
                 && let Some((hit, gap)) = encounter::support(to, q, 0.)
@@ -187,6 +237,67 @@ mod tests {
 
     fn cast(p: Path, q: Path, down: Vec3, end: f64) -> Option<(f64, Option<Vec3>)> {
         super::cast(p, q, down, face_limit(p, down), end)
+    }
+
+    #[test]
+    fn prepared_cuts_match_every_pair() {
+        let check = |text: &str, index| {
+            let craft = Craft::decode(text).unwrap();
+            let report = craft.check();
+            let actual = JointTravel::check(&craft, &report, 0, index).unwrap();
+            let exhaustive = JointTravel::inspect::<false>(&craft, &report, 0, index).unwrap();
+            assert_eq!(actual, exhaustive, "{text}");
+            actual
+        };
+        for n in [23, 24, 25, 32, 63, 64, 65, 128, 500] {
+            let index = n / 2;
+            let top = "Ba".repeat(index - 1);
+            let bottom = "Ba".repeat(n - index - 2);
+            for code in ["~01C1a", "~01C2a", "~01C3a"] {
+                let text = format!("KSP7 0 {top}Ba{code}{bottom}~02F0a");
+                assert_eq!(check(&text, index), JointTravel::Clear);
+            }
+            let text = format!("KSP7 0 {top}~02F1a~01C2a~02F2a{bottom}");
+            let JointTravel::Limited { slots, contact, .. } = check(&text, index) else {
+                panic!("missed cabin on {n} part stack");
+            };
+            assert_eq!(slots, [index - 1, index + 1]);
+            assert!(contact.is_some());
+        }
+        // The same elbow with a longer payload and several fixed
+        // outboard columns extending back above the pivot.
+        for (version, side) in [
+            (8, "90,0,m2,0,0,Ba"),
+            (7, "0,0,8,0,2,BaBaBa"),
+            (7, "0,0,8,0,3,BaBaBaBa"),
+        ] {
+            let tower = "Ba".repeat(24);
+            let text = format!("KSP{version} 0 {tower}~02F1a~01C2a~02F2a 26,{side}");
+            let JointTravel::Limited { contact, .. } = check(&text, 25) else {
+                panic!("missed cabin with columns");
+            };
+            assert!(contact.is_some());
+        }
+    }
+
+    #[test]
+    fn radial_obstacles_on_both_sides_of_a_stage_cut_match_every_pair() {
+        let column = "Ba".repeat(8);
+        for joint in ["~01C1a", "~01C2a", "~01C3a"] {
+            for degrees in [0, 15, 30, 45, 90, 165] {
+                let text = format!(
+                    "KSP7 0 {column}{joint}{column}~02F0aEaBa 7,0,0,4,0,0,Ba 9,{degrees},0,4,0,0,Ba"
+                );
+                let craft = Craft::decode(&text).unwrap();
+                let report = craft.check();
+                assert_eq!(report.groups.len(), 2);
+                for row in [0, 1] {
+                    let expected = JointTravel::inspect::<false>(&craft, &report, row, 8).unwrap();
+                    let actual = JointTravel::check(&craft, &report, row, 8).unwrap();
+                    assert_eq!(actual, expected, "{text} row {row}");
+                }
+            }
+        }
     }
 
     #[test]
