@@ -489,11 +489,12 @@ impl Step<'_> {
 use super::{Impact, Material, PULSE_TIME, Relief, Stack, Stage, Stress, Structure};
 const DAMPING: f64 = 0.0015;
 
-/// Retain at most one pressure operator per side in the encounter workspace.
+/// Retain one immutable operator for an encounter side or vibrating frame.
 /// Loads, port locations and plastic offsets change only the right hand side.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Debug)]
 pub(crate) struct PressureFactor(Option<Arc<PreparedTree>>);
 
+#[derive(Debug)]
 struct PreparedTree {
     // A weak handle prevents address reuse. Arc::make_mut also dissociates
     // it on a mass or geometry edit even if there is just one strong owner.
@@ -762,15 +763,20 @@ impl Structure {
         let nominal = (dt / step_size).ceil().max(1.);
         step_size = dt / nominal;
         let prepared_h = step_size;
-        // Reuse the factor across equal steps. During compression even a
-        // single step must resolve the same stiff frame as the port solve.
-        let cached = coupled.and_then(|factor| factor.get(&self.stacks, row, fuel, prepared_h));
-        let mut storage = if cached.is_none() && (nominal >= 2. || coupled.is_some()) {
-            tree_solve::storage(masses, &stack.springs)
-        } else {
-            Scratch::new(0, MaybeUninit::uninit())
-        };
-        let tree = cached.or_else(|| {
+        // Contact pressure already factors both sides. After rebound a
+        // sweep can advance only one material step at a time. On a large
+        // branch the full iterative solve can still cost more than a fresh
+        // factor. Choose the same operator on cold and warm steps.
+        let mut storage;
+        let tree = if let Some(blocks) =
+            coupled.and_then(|factor| factor.get(&self.stacks, row, fuel, prepared_h))
+        {
+            Some(blocks)
+        } else if n >= 32 {
+            self.response_factor
+                .prepare(&self.stacks, row, fuel, prepared_h, masses)
+        } else if nominal >= 2. || coupled.is_some() {
+            storage = tree_solve::storage(masses, &stack.springs);
             tree_solve::prepare(
                 masses,
                 &stack.springs,
@@ -778,7 +784,9 @@ impl Structure {
                 DAMPING,
                 &mut storage,
             )
-        });
+        } else {
+            None
+        };
         'substeps: while elapsed < dt {
             let h = step_size.min(dt - elapsed);
             // Rounding can shorten the final substep by a few ulps.
@@ -1030,4 +1038,134 @@ impl Structure {
         let tree = factor.prepare(&self.stacks, row, fuel, h, &masses);
         step.mobility(Substep { h, tree }, ports, &x, &v, &loads)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn t04_unloaded_branch_vibration_preserves_momentum() {
+    use super::{RESPONSE_STEP, Slots};
+    use crate::craft::{Craft, Part};
+
+    // Same radial jet banks as the fleet pressure fixture.
+    let mut craft = Craft::decode("KSP7 0 AaBaDaEaIaFaHa").unwrap();
+    for bank in 0..8 {
+        craft
+            .attach(
+                Part::GR1,
+                1,
+                11 * (bank % 4) as u16,
+                (bank / 4) as i16 * 10 - 75,
+                8,
+            )
+            .unwrap();
+    }
+    let report = craft.check();
+    let stages = report.stages().unwrap();
+    let row = stages.len() - 1;
+    let fuel = &stages[row].loads;
+    let mut frame = Structure::new(&craft, &report);
+    let stack = &frame.stacks[row];
+    let n = stack.members.len();
+    assert_eq!(n, 71);
+    assert_eq!(stack.springs.len(), n - 1);
+    assert!(stack.walls.rows.is_empty());
+
+    // Start at the turning point of a local bend left by a contact.
+    let mut x = vec![Deflection::default(); n];
+    x[n - 1] = Deflection {
+        translation: Vec3::new(2e-5, -1e-5, 3e-5),
+        rotation: Vec3::new(1e-5, 2e-5, -1e-5),
+    };
+    frame.pose[stack.members[n - 1].id] = x[n - 1];
+    let masses: Vec<_> = stack
+        .members
+        .iter()
+        .zip(fuel)
+        .map(|(member, &fuel)| Mass::new(member, fuel))
+        .collect();
+    let mut storage = tree_solve::storage(&masses, &stack.springs);
+    let half = 0.5 * RESPONSE_STEP;
+    let blocks = tree_solve::prepare(&masses, &stack.springs, half, DAMPING, &mut storage).unwrap();
+    let step = Step {
+        masses: &masses,
+        springs: &stack.springs,
+        history: &frame.history,
+        damping: DAMPING,
+        patch: &[],
+    };
+    let mut internal = vec![Loads::default(); n];
+    let relief = stack.balance(fuel, Vec3::ZERO, &mut internal);
+    project(stack, &masses, &relief, &mut x, frame.reference);
+    for link in step.springs {
+        link.ends.scatter(
+            &mut internal,
+            link.k.load(link.elastic(&x, step.history)),
+            -1.,
+        );
+    }
+    let mut acceleration = vec![Deflection::default(); n];
+    assert!(step.tree(blocks, half, &internal, &mut acceleration));
+    // Check the factor's result before the solver can remove the rigid modes.
+    let origin = Vec3::new(0.5, -2., 1.);
+    let (mut linear, mut angular) = (Vec3::ZERO, Vec3::ZERO);
+    for ((member, mass), acceleration) in stack.members.iter().zip(&masses).zip(&acceleration) {
+        let p = acceleration.translation * (mass.kg * RESPONSE_STEP);
+        linear = linear + p;
+        angular = angular
+            + (member.center - origin).cross(p)
+            + mass.inertia.apply(acceleration.rotation) * RESPONSE_STEP;
+    }
+    assert!(
+        linear.len() < 1e-8 && angular.len() < 1e-8,
+        "{linear:?} {angular:?}"
+    );
+
+    // Compare the actual step against the direct result, so silently
+    // falling back to the iterative solver cannot pass by conserving momentum.
+    let mut rates: Vec<_> = acceleration
+        .into_iter()
+        .map(|a| a * RESPONSE_STEP)
+        .collect();
+    project(stack, &masses, &relief, &mut rates, Deflection::default());
+    let advance = |frame: &mut Structure| {
+        let mut substeps = 0;
+        let (stress, elapsed) = frame.respond(
+            &stages,
+            Vec3::ZERO,
+            &vec![Loads::default(); n],
+            &mut vec![Impact::default(); n],
+            RESPONSE_STEP.into(),
+            |_, _| substeps += 1,
+        );
+        assert_eq!(elapsed, RESPONSE_STEP);
+        assert_eq!(substeps, 1);
+        assert!(
+            stress.damage < 1. && stress.vibration_energy > 1e-9,
+            "{stress:?}"
+        );
+    };
+    advance(&mut frame);
+    for (member, rate) in frame.stacks[row].members.iter().zip(rates) {
+        assert_eq!(frame.rates[member.id], rate);
+    }
+    let vibration = frame.carried(row, fuel, origin, &Slots::all(n));
+    assert!(vibration.linear.len() < 1e-9, "{vibration:?}");
+    assert!(vibration.angular.len() < 1e-6, "{vibration:?}");
+
+    // A checkpoint contains the motion but no factor. Rebuilding from it
+    // must agree exactly with reusing the previous step's operator.
+    let saved = frame.response_factor.0.clone().unwrap();
+    let bytes = bincode::serialize(&frame).unwrap();
+    let mut restored: Structure = bincode::deserialize(&bytes).unwrap();
+    assert!(restored.response_factor.0.is_none());
+    advance(&mut frame);
+    advance(&mut restored);
+    assert!(Arc::ptr_eq(
+        &saved,
+        frame.response_factor.0.as_ref().unwrap()
+    ));
+    assert_eq!(
+        bincode::serialize(&frame).unwrap(),
+        bincode::serialize(&restored).unwrap()
+    );
 }

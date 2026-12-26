@@ -611,6 +611,8 @@ Models 335 and 336 resolve [temperature within parts](../../tracker/42.md#temper
 
 Models 337 and 338 preserve the [inboard and outboard heat loads on wings](../../tracker/42.md#heating-along-a-wing). The six command streams, lunar event ticks and two encounter payloads are unchanged. The four contact groups on the discarded stage have new measurements. KSS remains at v37.
 
+Models 339 and 340 reuse the [large frame vibration solve](../../tracker/20.md#vibration-after-rebound) after contact. The five mission tapes and the short hop differ from model 337 only in the model ID and checksum. The six contact groups are unchanged.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
