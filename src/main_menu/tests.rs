@@ -327,6 +327,53 @@ fn scenarios_run_from_the_title_screen_and_return_to_the_list_without_a_world() 
 }
 
 #[test]
+fn t07_sea_drop_shows_waterline_and_restarts_dry_at_both_scales() {
+    use astral_explorers::craft::{Craft, Part};
+
+    let mut pod = Craft::empty();
+    pod.insert(Part::FriendshipCommand, 0).unwrap();
+    for scale in [UiScale::MIN, UiScale::MAX] {
+        let mut game = Game {
+            ui_scale: scale,
+            ..Game::default()
+        };
+        game.main_menu();
+        click(&mut game, "Scenarios");
+        click(&mut game, "Sea Drop");
+        let Page::Prepare(Scenario::Sea, ship) = &game.menu.page else {
+            panic!("Expected Sea Drop briefing");
+        };
+        assert_eq!(ship.design_name(), "Friendship 7");
+        assert_eq!(ship.craft, pod);
+        click(&mut game, "Start Flight    Enter");
+        let f = &game.mission().run.sim;
+        let initial = f.sample();
+        assert_eq!(f.body, Body::Earth);
+        assert!(f.center_altitude() > 0. && f.immersion().is_none());
+        assert!(!has(&render(&mut game, test_input()), "WATERLINE"));
+
+        let mission = game.mission();
+        for _ in 0..600 {
+            if mission.run.sim.immersion().is_some() {
+                break;
+            }
+            mission.advance(1. / 60.);
+        }
+        assert!(mission.run.sim.immersion().is_some());
+        let wet = render(&mut game, test_input());
+        for label in ["WATERLINE", "WATER DEPTH", "SUBMERGED", "BUOYANCY / WEIGHT"] {
+            assert!(has(&wet, label), "Missing {label}");
+        }
+        press(&mut game, 27);
+        click(&mut game, "RESTART SCENARIO");
+        let f = &game.mission().run.sim;
+        assert_eq!(f.sample(), initial);
+        assert!(f.center_altitude() > 0. && f.immersion().is_none());
+        assert!(!has(&render(&mut game, test_input()), "WATERLINE"));
+    }
+}
+
+#[test]
 fn practice_browsing_copies_a_workbench_and_never_edits_either_bench_or_the_fleet() {
     let mut g = Game::default();
     g.launch();
