@@ -311,3 +311,41 @@ fn t04_fleet_pressure_convergence() {
         compare(live, finer, 0.02);
     }
 }
+
+// Two nose-to-nose ships without bystanders. Measure the shape search both
+// on approach and as supports unload, with the same geometry at each size.
+#[test]
+#[ignore]
+fn close_pair_workload() {
+    let mut bytes = Vec::new();
+    println!("pilot,target,tick,cpu_us,trials,casts,hits,digest");
+    for parts @ [pilot, target] in [[50, 50], [500, 50], [500, 500]] {
+        let mut f = fleet(0, Scene::Approach, parts);
+        f.companions.truncate(1);
+        for tick in 1..=360 {
+            let end = tick as f64 / 120.;
+            let start = thread_ns();
+            f.step_to(end);
+            let cpu = (thread_ns() - start) as f64 / 1000.;
+            assert_eq!(f.time, end);
+            assert_eq!(f.companions[0].time, end);
+            assert!(!f.encounters.limited);
+            let mut digest = DefaultHasher::new();
+            for ship in f.ships() {
+                bytes.clear();
+                bincode::serialize_into(&mut bytes, ship).unwrap();
+                bytes.hash(&mut digest);
+            }
+            println!(
+                "{pilot},{target},{tick},{cpu:.3},{},{},{},{:016x}",
+                f.encounters.trials,
+                f.encounters.casts,
+                f.collision_count,
+                digest.finish()
+            );
+        }
+        assert_eq!(f.collision_count, 1);
+        assert!(f.last_collision.unwrap().impulse.len() > 0.);
+        assert!(!f.compression_active());
+    }
+}
