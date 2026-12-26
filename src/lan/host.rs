@@ -391,6 +391,12 @@ impl Host {
             let input = self.pending.pop_front().unwrap();
             if !self.writer.submit(input.pilot, input.order.clone())? {
                 self.reject(&input);
+            } else if !relayed(&input.order)
+                && let Some(prediction) = &mut self.prediction
+            {
+                // Fleet edits have no preview. An impact can advance
+                // the round to the same number as a debris deletion.
+                prediction.rebase();
             }
         }
         let elapsed = advance_timed(&mut self.writer.game);
@@ -536,6 +542,88 @@ impl Host {
             prediction.advance(&self.writer.game, present, Instant::now());
         }
         Ok(())
+    }
+}
+
+#[test]
+#[ignore = "opens loopback TCP sockets"]
+fn t10_a_committed_cull_supersedes_an_anticipated_impact_on_both_cockpits() {
+    let craft = Craft::docking_trainer();
+    let mut host = Host::bind("127.0.0.1:0".parse().unwrap(), &craft, Site::Orbit).unwrap();
+    let game = &mut host.writer.game;
+    game.join(&craft, Site::Orbit).unwrap();
+    game.run.sim.docking_fixture();
+    let mut contact = game.clone();
+    while contact.world().collision_count == 0 {
+        assert!(contact.tick() < 750);
+        contact.advance();
+    }
+    while game.tick() + 12 < contact.tick() {
+        game.advance();
+    }
+    // The third ship releases a fragment unrelated to the encounter.
+    let id = game.join(&Craft::default(), Site::Orbit).unwrap();
+    let order = |game: &Session, id, input| Order {
+        seen: game.brief(id).unwrap().seen,
+        sequence: 1,
+        input,
+    };
+    assert!(game.submit(id, order(game, id, Input::Flight(Command::Stage))));
+    assert!(!game.world().debris().is_empty());
+    let mut replay = Replay {
+        game: Some(game.clone()),
+        cursor: host.writer.cursor,
+        ..Replay::default()
+    };
+    for prediction in [host.prediction.as_mut().unwrap(), &mut replay.prediction] {
+        while prediction.view(game).tick() < contact.tick() {
+            prediction.advance(game, contact.tick(), Instant::now());
+        }
+        prediction.relay(Scheduled {
+            tick: game.tick() + 2,
+            pilot: 1,
+            order: order(game, 1, Input::Flight(Command::Sas)),
+        });
+        let held = prediction.displayed(game);
+        assert!(held.world().collision_count > 0);
+        assert_eq!(held.round, game.round + 1);
+        assert!(!held.world().debris().is_empty());
+    }
+
+    let cull = Input::Cull {
+        keep: 0,
+        oldest: false,
+    };
+    let decision = Scheduled {
+        tick: game.tick(),
+        pilot: 0,
+        order: order(game, 0, cull),
+    };
+    host.schedule(decision).unwrap();
+    host.step().unwrap();
+    assert!(host.session().world().debris().is_empty());
+    assert!(replay.queue(&host.writer.event));
+    let clock = wire::Clock {
+        tick: host.session().tick(),
+        cursor: host.writer.cursor,
+        digest: checkpoint::digest(host.session()),
+        ..Default::default()
+    };
+    assert!(replay.queue(&clock.encode()));
+    replay.catch_up(|_| Duration::ZERO).unwrap();
+    host.publish(Instant::now());
+    let guest = replay.game.as_ref().unwrap();
+    assert!(replay.verified);
+    assert!(checkpoint::encode(guest).unwrap() == checkpoint::encode(host.session()).unwrap());
+    for (base, prediction) in [
+        (&host.writer.game, host.prediction.as_mut().unwrap()),
+        (guest, &mut replay.prediction),
+    ] {
+        assert!(prediction.displayed(base).world().debris().is_empty());
+        while prediction.view(base).tick() < base.tick() + 2 {
+            prediction.advance(base, base.tick() + 2, Instant::now());
+        }
+        assert_eq!(prediction.displayed(base).seats[1].sequence, 1);
     }
 }
 
