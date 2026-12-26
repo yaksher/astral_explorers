@@ -21,12 +21,18 @@ TERRAIN = ROOT / "content/terrain"
 WIDTH = {"earth": 2048, "moon": 2048, "mars": 2048, "mercury": 1024,
          "enceladus": 1024, "iapetus": 1024, "ceres": 1024, "vesta": 1024,
          "io": 1024, "europa": 1024, "ganymede": 1024, "callisto": 1024,
-         "phobos": 1024, "deimos": 1024, "pluto": 1024, "charon": 1024}
+         "phobos": 1024, "deimos": 1024, "pluto": 1024, "charon": 1024,
+         "titan": 1024, "venus": 1024, "miranda": 512, "titania": 512, "triton": 1024}
+TITAN = (USGS + "Titan_ISS_P19658_Mosaic_Global_4km.tif",
+         "ca0fe5f6f9bdba1b6d03245969a42336a010ddc17d636e5e06fffa939d10ca83")
+VENUS = (USGS + "Venus_Magellan_FresnelReflectivity_Global_4641m.tif",
+         "eb0973cd313bafa5c7c352d62ffe49ca9162ff212f44104c0f34058dfa517318")
 COLOR_MOSAICS = {
     "io": (USGS + "Io_GalileoSSI-Voyager_Global_Mosaic_ClrMerge_1km.tif",
            "135f88cb645bfdb4e045b380971ab2ba14e230590c96c9c86cfe7310fda881ac"),
     "ganymede": (USGS + "Ganymede_Voyager_GalileoSSI_Global_ClrMosaic_1435m.tif",
                  "da47087e75bc530456d8206d5100ad3c687706353700b0cb44a8400957005a33"),
+    "triton": (PHOTOS["triton"].url, PHOTOS["triton"].sha256),
 }
 HEADER = struct.Struct("<4sHH")
 CERES = ("https://sbnarchive.psi.edu/pds4/dawn/dwarf_planet-ceres.dawn.shape-models-maps_v2.0/"
@@ -73,6 +79,18 @@ def reduce_color(rgb, center, width):
     return np.dstack([band * support for band in bands] + [support])
 
 
+def reduce_fresnel(data, width):
+    """Read the padded Magellan grid as a relative radar brightness proxy."""
+    # The tie point is 4097 samples west and 2049 samples north of (0, 0).
+    if data.shape[1] != 2 * data.shape[0] - 1 or np.any(data[0]) or np.any(data[:, 0]):
+        raise ValueError("Expected the null north and west margin")
+    dn, area = reduce_grid(data[1:, 1:], 0, 0, width)
+    # GREDR DN = 200 * Fresnel power coefficient + 1. Average power
+    # before applying a display stretch from 0.055 to about 0.29.
+    tone = np.log2(np.maximum(dn - 1, 11) / 11) / 2.4
+    return tone.clip(0, 1), area
+
+
 def bake(world, cache, fetch):
     width = WIDTH[world]
     if world in facets.SOURCES:
@@ -82,7 +100,13 @@ def bake(world, cache, fetch):
     if world in COLOR_MOSAICS:
         path = source_path(cache, *COLOR_MOSAICS[world], fetch)
         return reduce_color(mosaic_pixels(path, color=True), PHOTOS[world].center_east, width)
-    if world in ("iapetus", "europa", "callisto"):
+    if world == "venus":
+        values, area = reduce_fresnel(mosaic_pixels(source_path(cache, *VENUS, fetch)), width)
+    elif world == "titan":
+        data = mosaic_pixels(source_path(cache, *TITAN, fetch))
+        values, area = reduce_grid(data, 180, 0, width)
+        values = (values / 255).clip(0, 1)
+    elif world in ("iapetus", "europa", "callisto", "miranda", "titania"):
         spec = PHOTOS[world]
         path = source_path(cache, spec.url, spec.sha256, fetch)
         values, area = reduce_grid(mosaic_pixels(path), spec.center_east, 0, width)
@@ -110,6 +134,9 @@ def bake(world, cache, fetch):
         # the coast and each level also carries its fractional land area.
         mask = earth_land(TERRAIN / "earth.dem", width)
         return np.dstack((values * mask[:, :, None], mask))
+    if world in ("venus", "miranda", "titania"):
+        support = taper(area)
+        return np.dstack((values * support, support))
     return fill_poles(values, area)
 
 
@@ -119,11 +146,11 @@ def write(path, values):
     if values.ndim == 2:
         values = values[:, :, None]
     if values.ndim != 3:
-        raise ValueError("Expected scalar or RGBA data")
+        raise ValueError("Expected scalar, RG or RGBA data")
     rows, width, channels = values.shape
     if (rows * 2 != width or channels not in (1, 2, 4) or width & (width - 1)
             or not atlas.MIN_WIDTH <= width <= 8192):
-        raise ValueError("Expected a 2:1, power-of-two R8 or RGBA8 globe")
+        raise ValueError("Expected a 2:1, power-of-two R8, RG8 or RGBA8 globe")
     if not np.all((values >= 0) & (values <= 1)):
         raise ValueError("Material outside [0, 1]")
     path.parent.mkdir(parents=True, exist_ok=True)

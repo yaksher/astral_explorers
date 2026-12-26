@@ -13,6 +13,28 @@ import new_horizons
 
 
 class MaterialTests(unittest.TestCase):
+    def test_fresnel_grid_removes_padding_and_averages_linear_power(self):
+        source = np.full((16, 32), 12, dtype=np.uint8)
+        source[:, 0] = 34
+        source[:, -1] = 0
+        padded = np.pad(source, ((1, 0), (1, 0)))
+        tone, area = m.reduce_fresnel(padded, 16)
+        np.testing.assert_allclose(tone[:, 0], 1 / 2.4)
+        np.testing.assert_allclose(tone[:, 1:], 0, atol=1e-12)
+        np.testing.assert_allclose(area[:, -1], .5)
+        np.testing.assert_allclose(area[:, :-1], 1)
+        with self.assertRaisesRegex(ValueError, "margin"):
+            m.reduce_fresnel(padded[::-1], 16)
+
+    def test_voyager_missing_north_stays_masked(self):
+        for world in ("miranda", "titania", "triton"):
+            raw = (m.TERRAIN / f"{world}.alb").read_bytes()
+            _, width, count = m.HEADER.unpack_from(raw)
+            surface = np.frombuffer(raw, "u1", width * width // 2 * count, m.HEADER.size)
+            grid = surface.reshape(width // 2, width, count)
+            self.assertTrue(np.all(grid[:width // 16] == 0), world)
+            self.assertTrue(np.all(grid[-width // 16:, :, -1] == 255), world)
+
     def test_mvic_masks_the_same_ground_in_all_three_filters(self):
         cube = np.full((3, 16, 32), .25, dtype=np.float32)
         cube[:, 6, 2] = [.8, .9, 9]  # Hot blue pixel in the Charon product.
@@ -104,7 +126,7 @@ class MaterialTests(unittest.TestCase):
         for world, width in m.WIDTH.items():
             data = (m.TERRAIN / f"{world}.alb").read_bytes()
             channels = 4 if world == "earth" or world in m.COLOR_MOSAICS or world in new_horizons.SOURCES else 1
-            if world == "deimos":
+            if world in ("deimos", "venus", "miranda", "titania"):
                 channels = 2
             self.assertEqual(m.HEADER.unpack_from(data), (b"ALB\x01", width, channels))
             offset = m.HEADER.size
@@ -138,6 +160,11 @@ class MaterialTests(unittest.TestCase):
             ("deimos", (0, -30), (0, -90), 95),
             ("pluto", (20, 177), (-5, 139), 130),     # Sputnik Planitia and dark equatorial terrain
             ("charon", (0, 0), (80, 0), 80),         # Equatorial plains and polar cap
+            ("venus", (65.2, 3.3), (65.2, 20), 100),  # Maxwell Montes
+            ("titan", (0, -120), (0, -150), 125),    # Xanadu and Shangri-La
+            ("miranda", (-66.9, -34.3), (-24.8, -102.9), 15),
+            ("titania", (-12.4, 45.2), (-15.8, -72.9), 45),
+            ("triton", (-50, -90), (0, -90), 85),    # Southern cap
             ("iapetus", (80, 0), (10, -90), 45),
             ("io", (-18.71, 94), (-18.71, 104.72), 65),  # Pele
             ("europa", (-25.20, 85), (-25.20, 88.60), 22),  # Pwyll

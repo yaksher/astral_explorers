@@ -42,7 +42,7 @@ python3 -B tools/terrain/test_materials.py
 for f in content/terrain/*.alb; do cmp "$f" "target/terrain-materials/${f##*/}" || exit 1; done
 ```
 
-An ALB file starts with the three ASCII letters, version byte 1, then little-endian unsigned 16-bit width and channel count. Levels use the [same spherical filtering and offsets as DEM](README.md#dem-file-version-1), from full resolution to 8 × 4, with one unsigned byte per channel. Earth stores interleaved RGB multiplied by the land fraction, then that fraction. Io, Ganymede, Pluto and Charon use the same layout with photographic support in place of land. Deimos stores two channels. The first is brightness multiplied by coverage and the second is coverage. The other files have one channel. Where a single-channel mosaic has gaps, the filter fades to the nearest available latitude mean. No fill is a new observation.
+An ALB file starts with the three ASCII letters, version byte 1, then little-endian unsigned 16-bit width and channel count. Levels use the [same spherical filtering and offsets as DEM](README.md#dem-file-version-1), from full resolution to 8 × 4, with one unsigned byte per channel. Earth stores interleaved RGB multiplied by the land fraction, then that fraction. Io, Ganymede, Pluto, Charon and Triton use the same layout with photographic support in place of land. Venus, Deimos, Miranda and Titania store two channels. The first is brightness multiplied by coverage and the second is coverage. The other files have one channel. Where a single-channel mosaic has gaps, the filter fades to the nearest available latitude mean. No fill is a new observation.
 
 ## Earth
 
@@ -61,6 +61,14 @@ The [ASU TES products](https://tes.mars.asu.edu/products/) provide Philip Christ
 ## Mercury
 
 The [USGS global MDIS mosaic](https://astrogeology.usgs.gov/search/map/mercury_messenger_mdis_basemap_md3_color_global_mosaic_665m) and [MESSENGER MDIS archive](https://pds.nasa.gov/ds-view/pds/viewProfile.jsp?dsid=MESS-H-MDIS-5-RDR-MD3-V1.0) credit NASA/MESSENGER, Applied Coherent Technology and USGS. See [USGS credit guidance](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits). The 23040 × 11520 mosaic’s 750 nm green plane is normalized to 30° incidence, 0° emission and 30° phase. DN zero marks missing data in 3.15% of cells. Use relative values only and expect residual polar shadows.
+
+## Venus
+
+The [Magellan GREDR product](https://astrogeology.usgs.gov/search/map/venus_magellan_global_fresnel_reflectivity_4641m) records radar power reflectivity. Credit Peter Ford, Gordon Pettengill, Fang Liu, Joan Quigley, Magellan and USGS. The 4,641 m GeoTIFF has a null row above and a null column west of the 8,192 × 4,096 grid centred on 0°. Discard the margins and ignore zeros. Average the power coefficient `(DN − 1) / 200` by area before stretching the range 0.055 to 0.29 logarithmically. This provides contrast for the rock palette. Radar reflectivity does not determine its visible color or elevation. The high radar return of [Maxwell Montes](https://planetarynames.wr.usgs.gov/Feature/3766) checks the registration.
+
+## Titan
+
+The [Cassini ISS global mosaic](https://astrogeology.usgs.gov/search/map/titan_cassini_iss_global_mosaic_4005m) credits NASA/JPL-Caltech/SSI and USGS. These near-infrared surface observations at 938 nm extend through flyby T100. The 4,040 × 2,020 grid has 4,005 m pixels and a central meridian of 180°. Divide nonzero brightness by 255 and rotate half a turn. [Xanadu](https://planetarynames.wr.usgs.gov/Feature/6958) and [Shangri-La](https://planetarynames.wr.usgs.gov/Feature/6990) check the longitude convention. The images have undergone extensive processing and lack usable topographic shading. The [radar elevations](outer.md) remain independent.
 
 ## Enceladus
 
@@ -96,6 +104,10 @@ The renderer stretches the merged color and blends toward the procedural palette
 ## Iapetus
 
 The [Cassini and Voyager mosaic](outer.md#photographic-estimates) supplies relative variation. Credit the Space Science Institute, Cassini team and Jet Propulsion Laboratory. Illumination changes and contrast matching across frames limit its use for albedo. The game treats this as an approximation.
+
+## Miranda, Titania and Triton
+
+The [Voyager 2 mosaics](outer.md#photographic-estimates) supply both surface markings and, in some places, a [weak estimate of relief](photos.md). Credits for [Miranda and Titania](https://space.jpl.nasa.gov/tmaps/uranus.html) go to NASA/JPL-Caltech and USGS, and for [Triton](https://astrogeology.usgs.gov/search/map/triton_voyager_2_global_color_mosaic_600m) to Paul Schenk, Lunar and Planetary Institute, NASA/JPL and USGS. Use the 1,440 × 720 monochrome mosaics for Miranda and Titania and all three display bands of the 14,138 × 7,069 Triton mosaic. Each is centred on 0°. Retain a separate coverage mask to avoid painting the unseen north with the dark frame border. Residual shading, contrast adjustments and repaired grid lines limit photometric accuracy. See [surface registration checks](../../tracker/51.md#radar-infrared-and-voyager-surface-maps).
 
 ## Pluto and Charon
 
