@@ -19,7 +19,9 @@ fn main() {
     const WARM: usize = 12;
     const SAMPLES: usize = 64;
     let verify = std::env::args().any(|a| a == "--fingerprint");
-    for case in ["flight", "orbit", "map", "jump", "edit", "paused"] {
+    for case in [
+        "flight", "orbit", "map", "jump", "edit", "paused", "disc", "distant", "vesta",
+    ] {
         let mut landscape = Landscape::default();
         let base = Terrain::default();
         let mut changed = base.clone();
@@ -31,14 +33,21 @@ fn main() {
         let mut cold = 0;
         for i in 0..WARM + SAMPLES {
             let j = if case == "paused" { 0. } else { i as f64 };
-            let body = if case == "orbit" {
-                Body::Moon
-            } else {
-                Body::Earth
+            let body = match case {
+                "orbit" | "distant" => Body::Moon,
+                "vesta" => Body::Vesta,
+                "disc" => Body::Mars,
+                _ => Body::Earth,
             };
             let (eye, direction) = match case {
                 "orbit" | "map" => (
                     Vec3::new(1000. * j, body.radius() * 1.15, 0.),
+                    Vec3::Y * -1.,
+                ),
+                "distant" => (Vec3::new(1000. * j, 384_400_000., 0.), Vec3::Y * -1.),
+                "disc" => (Vec3::new(1000. * j, body.radius() * 6., 0.), Vec3::Y * -1.),
+                "vesta" => (
+                    Vec3::new(0.2 * j, body.radius() + 28_000., 0.),
                     Vec3::Y * -1.,
                 ),
                 "jump" if i % 2 == 1 => (Vec3::X * (body.radius() + 3000.), Vec3::X * -1.),
@@ -57,7 +66,7 @@ fn main() {
                 size: [1440., 900.],
                 focal: 1200.,
                 angle: 0.5_f64.to_radians(),
-                map: case == "map",
+                map: matches!(case, "map" | "disc"),
                 time: j / 60.,
             };
             let mut eyes = [Vec3::Z * 1e14; Body::ALL.len()];
