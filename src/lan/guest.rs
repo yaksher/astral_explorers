@@ -118,12 +118,25 @@ impl Guest {
         Ok(())
     }
 
-    fn repair(&mut self, partial: bool) -> io::Result<()> {
+    fn repair(&mut self, diverged: bool) -> io::Result<()> {
+        // A slow transfer or a journal overflow can require a fresh
+        // anchor. Neither counts as a failed replay of a full retry.
+        let recovery = match (diverged, self.replay.recovery) {
+            (true, Recovery::RetryingFull) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "LAN replay still diverged after a full checkpoint",
+                ));
+            }
+            (true, Recovery::AwaitingProgress) => Recovery::RetryingFull,
+            (_, Recovery::Healthy) => Recovery::AwaitingProgress,
+            (false, stage) => stage,
+        };
         self.baseline.clear();
         // A patch can decode correctly yet fail the host's first clock.
         // In that case ask for an independent image, without the old base.
-        if partial
-            && !self.replay.verifying_repair
+        if diverged
+            && self.replay.recovery == Recovery::Healthy
             && let Some(game) = &self.replay.game
         {
             self.baseline = checkpoint::encode(game)?;
@@ -136,7 +149,7 @@ impl Guest {
         }
         self.link.flush()?;
         self.waiting = true;
-        self.replay.verifying_repair = true;
+        self.replay.recovery = recovery;
         self.lag = None;
         self.replay.abandon_suffix();
         Ok(())
@@ -269,6 +282,7 @@ impl Guest {
         if game.brief(self.pilot.ok_or_else(invalid)?).is_none() {
             return Err(invalid());
         }
+        self.replay.restored_at = game.tick();
         self.replay.game = Some(game);
         self.replay.cursor = cursor;
         self.replay.prediction.rebase();
@@ -883,6 +897,42 @@ mod tests {
 
     #[test]
     #[ignore = "opens loopback TCP sockets"]
+    fn t10_a_persistent_replay_mismatch_stops_after_the_full_retry() {
+        let (mut host, mut peers) = connect(1);
+        let guest = &mut peers[0];
+        guest.repair(true).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        for attempt in 1..=2 {
+            while guest.waiting || guest.download.is_some() {
+                assert!(Instant::now() < deadline);
+                host.poll(Instant::now()).unwrap();
+                guest.receive(Instant::now()).unwrap();
+                guest.restore(Instant::now()).unwrap();
+            }
+            // Both images decode, but this build cannot reproduce even
+            // the first clock after loading them.
+            guest.replay.game.as_mut().unwrap().run.sim.throttle = 0.9;
+            loop {
+                assert!(Instant::now() < deadline);
+                host.poll(Instant::now()).unwrap();
+                let result = guest.poll(Instant::now());
+                if result.is_err() || guest.waiting {
+                    assert!(guest.current().is_none());
+                    if attempt == 1 {
+                        result.unwrap();
+                        assert!(guest.baseline.is_empty());
+                    } else {
+                        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
+                    }
+                    break;
+                }
+            }
+        }
+        assert_eq!(guest.counts.repair_requests, 2);
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
     fn t10_failed_post_repair_clock_requires_an_independent_checkpoint() {
         let (mut host, mut peers) = connect(1);
         let guest = &mut peers[0];
@@ -903,12 +953,11 @@ mod tests {
             guest.poll(Instant::now()).unwrap();
         }
         assert!(guest.baseline.is_empty());
-        while guest.current().is_none() {
+        while guest.current().is_none() || guest.replay.recovery != Recovery::Healthy {
             assert!(Instant::now() < deadline);
             host.poll(Instant::now()).unwrap();
             guest.poll(Instant::now()).unwrap();
         }
-        assert!(!guest.replay.verifying_repair);
         assert_eq!(guest.counts.repair_requests, 2);
         assert_eq!(guest.current().unwrap().0.world().throttle, 0.);
     }

@@ -137,7 +137,8 @@ fn t10_a_split_after_each_order_still_publishes_every_verified_clock() {
     let mut replay = Replay {
         game: Some(host.game.clone()),
         cursor: host.cursor,
-        verifying_repair: true,
+        recovery: Recovery::RetryingFull,
+        restored_at: host.game.tick(),
         ..Default::default()
     };
     for n in 0..=64 {
@@ -159,7 +160,16 @@ fn t10_a_split_after_each_order_still_publishes_every_verified_clock() {
         }
         replay.catch_up(|_| Duration::ZERO).unwrap();
         assert!(replay.verified, "no verified picture at tick {n}");
-        assert!(!replay.verifying_repair);
+        // The snapshot's own clock can be shown immediately. A later
+        // verified step is needed before another patch may be attempted.
+        assert_eq!(
+            replay.recovery,
+            if n == 0 {
+                Recovery::RetryingFull
+            } else {
+                Recovery::Healthy
+            }
+        );
         assert_eq!(replay.receipt, clock.receipt);
         assert_eq!(replay.cursor, clock.cursor);
         let shown = replay.game.as_ref().unwrap();
