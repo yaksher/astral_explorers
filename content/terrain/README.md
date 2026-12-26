@@ -1,6 +1,16 @@
 # Planetary terrain data
 
-The game uses compact elevation pyramids built offline. [Inner planets and the Moon](inner.md) gives the source products, alternate surveys, credits and rebake commands. [Asteroids, the Martian moons, Pluto and Charon](shapes.md) covers conversion of stereo grids and shape meshes. Keep the source credits with any distributed derivatives.
+The game uses compact elevation pyramids built offline. These notes list products, credits, alternate surveys, gaps and rebuild commands. Keep the source credits with any distributed derivatives.
+
+| Worlds | Elevation sources |
+|---|---|
+| [Mercury, Venus, Earth, Moon and Mars](inner.md) | Global grid products, including Earth bathymetry |
+| [Ceres, Vesta, Phobos and Deimos](shapes.md) | Dawn terrain models and two triangulated shapes |
+| [Pluto and Charon](shapes.md) | New Horizons stereo and limb maps, with photographic and procedural fill |
+| [Io, Enceladus and Titan](outer.md) | Stereo, limb control and radar, with partial coverage or interpolation on Io and Titan |
+| [Europa, Ganymede and Callisto](outer.md) | Regional stereo and photoclinometry over image-derived relief |
+| [Miranda, Titania and Triton](uranian.md) | Partial elevation maps digitized from scientific figures, supplemented with imaging |
+| [Iapetus](outer.md) | Image-derived relief, reference ellipsoid and an estimated ridge profile |
 
 [Estimating height from images](photos.md) describes stereo reconstruction, calibrated photometric stereo and the single-mosaic approximation.
 
