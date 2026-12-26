@@ -1,4 +1,4 @@
-"""Collect and compare assembly, weld, joint, cut, feed, solar, water and exposure timings."""
+"""Collect and compare assembly, weld, joint, motor, cut, feed, solar, water and exposure timings."""
 import argparse
 import csv
 import filecmp
@@ -34,12 +34,15 @@ JOINTS = {(case, "joint") for case in ("elbow_1", "inspection_1", "inspection_2"
 SCALED = JOINTS | {(case, "joint") for case in
                    ("slew_32", "ram_128", "blocked_256", "slew_500", "elbow_500", "radial_35")}
 JOINT_SCALE = SCALED | {(case, "joint_cpu") for case, _ in SCALED}
+MOTORS = {(case, "motor") for case in
+          ("arm", "obstruction", "slew_32", "ram_128", "elbow_128", "slew_500")}
 PRESCRIBED = {(case, metric) for case in ("arm", "kestrel", "wings", "columns")
               for metric in ("held", "sparse", "half", "dense")}
 EXPOSURE = PRESCRIBED | {("arm", "drive"), ("arm", "braked"), ("kestrel", "launch")}
 SUITES = {"assembly": EXPECTED, "cuts": CUTS, "solar": SOLAR,
           "pressure": PRESSURE, "water": WATER, "exposure": EXPOSURE,
-          "prescribed": PRESCRIBED, "joints": JOINTS, "joint-scale": JOINT_SCALE}
+          "prescribed": PRESCRIBED, "joints": JOINTS, "joint-scale": JOINT_SCALE,
+          "motors": MOTORS}
 WORKLOADS = set().union(*SUITES.values())
 PERCENTILES = (50, 95, 99)
 
@@ -54,6 +57,7 @@ DRIVERS = {
     "exposure": ("flight_exposure_refresh_timing", *TEST_ARGS),
     "joints": ("--joints",),
     "joint-scale": ("--joint-scale",),
+    "motors": ("flight_motor_timing", *TEST_ARGS),
 }
 
 
