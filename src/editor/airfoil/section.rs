@@ -13,8 +13,9 @@ impl Shape {
     pub(super) fn new(foil: Airfoil) -> Self {
         let mut thickness = 0_f32;
         let mut camber = 0_f32;
+        let surface = foil.interpolator();
         let samples = std::array::from_fn(|i| {
-            let [u, l] = foil.surfaces(i as f64 / STEPS as f64).map(|y| y as f32);
+            let [u, l] = surface(i as f64 / STEPS as f64).map(|y| y as f32);
             thickness = thickness.max(u - l);
             let mid = (u + l) * 0.5;
             if mid.abs() > camber.abs() {

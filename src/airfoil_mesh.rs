@@ -18,6 +18,7 @@ impl Builder<'_> {
         let gap = 0.0015;
         let mut stations = [(0., [0.; 2]); 26];
         let (split, len) = if let Some(foil) = wing.airfoil {
+            let surface = foil.interpolator();
             for (i, station) in stations.iter_mut().enumerate() {
                 let x = match i {
                     16 => hinge,
@@ -27,7 +28,7 @@ impl Builder<'_> {
                         0.5 * (1. - (std::f32::consts::PI * j as f32 / 24.).cos())
                     }
                 };
-                *station = (x, foil.surfaces(f64::from(x)).map(|y| y as f32));
+                *station = (x, surface(f64::from(x)).map(|y| y as f32));
             }
             (16, 26)
         } else {
@@ -214,7 +215,8 @@ impl Builder<'_> {
                 0.5 * (1. - (std::f32::consts::PI * i as f32 / 24.).cos())
             }
         });
-        let heights = stations.map(|x| foil.surfaces(x as f64).map(|h| h as f32));
+        let surface = foil.interpolator();
+        let heights = stations.map(|x| surface(x as f64).map(|h| h as f32));
         let point = |t: f32, j: usize, side: usize| -> V {
             let chord = root * (1. - t) + tip * t;
             [

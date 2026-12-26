@@ -65,8 +65,9 @@ impl Section {
         let mut slope_sq = 0.;
         let (mut quarter, mut area) = (0., 0.);
         let (mut upper, mut lower) = (0., 0.);
+        let surface = foil.interpolator();
         for cell in GRID.iter() {
-            let [u, l] = foil.surfaces(cell.x);
+            let [u, l] = surface(cell.x);
             let dx = cell.dx;
             let du = (u - upper) / dx;
             let dl = (l - lower) / dx;

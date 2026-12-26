@@ -74,8 +74,9 @@ impl Planform {
         // one cumulative section per wing across all its scaled chords.
         let mut prefix = [0.; STATIONS + 1];
         if let Some(foil) = wing.airfoil {
+            let surface = foil.interpolator();
             for i in 0..STATIONS {
-                let [top, bottom] = foil.surfaces((i as f64 + 0.5) / STATIONS as f64);
+                let [top, bottom] = surface((i as f64 + 0.5) / STATIONS as f64);
                 prefix[i + 1] = prefix[i] + (top - bottom) / STATIONS as f64;
             }
         }
