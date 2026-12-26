@@ -1095,6 +1095,12 @@ impl Airframe {
         h
     }
 
+    /// An uncommanded fin may still be returning to neutral.
+    pub(crate) fn parked_surfaces(&self, row: usize) -> bool {
+        let stack = &self.stacks[row];
+        stack.panels.is_empty() && stack.fins.as_ref().is_none_or(|f| f.angles == [0.; 4])
+    }
+
     pub fn has_panels(&self, row: usize) -> bool {
         !self.stacks[row].panels.is_empty()
     }

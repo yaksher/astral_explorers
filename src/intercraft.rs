@@ -394,18 +394,23 @@ impl Flight {
         true
     }
 
-    // Only an inert, unoccupied part has no steering, power, heat or
-    // structural history to advance. Require one previous full step on
-    // this orbit to clear readings from the last burn or contact.
+    // A single inert part can be identified directly, even on restore.
     fn inert_companion(&self, dt: f64) -> bool {
         dt > 0.
             && dt <= CONTROL_DT + 1e-9
-            && self.coast.is_some_and(|c| c.epoch < self.time)
-            && self.auto_orbit
             && self.display_group().instances.len() == 1
             && !self.display_group().instances[0].part.chute()
-            && self.gear == Gear::Missing
             && self.crew.pod.is_none()
+            && self.settled_companion()
+            && self.passive_coast(dt)
+    }
+
+    // Require one previous full step on this orbit to clear readings
+    // from the last burn or contact.
+    fn settled_companion(&self) -> bool {
+        self.coast.is_some_and(|c| c.epoch < self.time)
+            && self.auto_orbit
+            && self.gear == Gear::Missing
             && self.crew.outside.is_none()
             && self.quiet_in_vacuum()
             && self.stress.damage == 0.
@@ -417,7 +422,6 @@ impl Flight {
             && self.attitude.water.is_none()
             && self.attitude.wheel_fraction == 0.
             && self.open_releases() == 0
-            && self.passive_coast(dt)
     }
 
     // Only consecutive clear sweeps in the same control tick share

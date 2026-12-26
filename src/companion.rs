@@ -1,4 +1,4 @@
-//! A ship in the flat fleet. While an inert hull samples the same orbit,
+//! A ship in the flat fleet. While an idle hull samples the same orbit,
 //! only its epoch, translational state and observations can change. Share
 //! an identity between copies so a warm publication can skip the rest.
 //! Never infer this from a slot, a timestamp or a partial state hash.
@@ -73,6 +73,31 @@ impl Clone for Companion {
     }
 }
 
+impl Flight {
+    // An assembled ship can carry batteries, engines and crew without
+    // changing any of them. Only establish this after a full vehicle
+    // step on the same conic. Charge and demand must stay constant
+    // even through an eclipse, so exclude generators and solar panels.
+    fn idle_after_step(&self, start: f64) -> bool {
+        self.coast.is_some_and(|c| c.epoch < start)
+            && self.display_group().instances.len() > 1
+            && self.settled_companion()
+            && self.no_coast_transients()
+            && self.hold == Hold::Inertial
+            && !self.autopilot
+            && self.attitude.gimbals.is_empty()
+            && self.airframe.parked_surfaces(self.stages.len() - 1)
+            && !self.layout.routing.turbines
+            && self.layout.routing.pressure_atm == 0.
+            && self.main_thrust() == 0.
+            && self.ground.pending.iter().all(|p| p.joules == 0.)
+            && self.display_group().instances.iter().all(|p| {
+                let s = p.part.spec();
+                s.drain == 0. && s.solar == 0. && s.generator == 0.
+            })
+    }
+}
+
 impl Companion {
     pub(in crate::flight) fn into_ship(self) -> Flight {
         self.ship
@@ -129,24 +154,33 @@ impl Companion {
         warp: Option<usize>,
         sweep: bool,
     ) {
-        if warp.is_none() && self.can_sample(end - self.ship.time) && self.ship.sample_coast(end) {
-            if self.coast_copy.is_none() {
-                self.ship.ground.hulls[self.ship.stages.len() - 1].begin_motion();
-                let view = self.ship.collider(0);
-                if !view.rest && view.stationary.is_none() && view.thrust == 0. {
-                    self.coast_copy = Some(Shared::new(InertHull {
-                        bounds: TrackBounds::new(&view),
-                        coast_radius: view.hull.coast_radius(view.props.center),
-                    }));
-                }
+        let start = self.ship.time;
+        if warp.is_none() && self.can_sample(end - start) && self.ship.sample_coast(end) {
+            if self.coast_copy.is_some() {
+                return;
             }
-            return;
-        }
-        if sweep {
-            let mut stop = end;
-            self.advance_loaded(VehicleStep::Sweep(&mut stop), warp);
+            self.ship.ground.hulls[self.ship.stages.len() - 1].begin_motion();
         } else {
-            self.advance_vehicle(end, warp);
+            if sweep {
+                let mut stop = end;
+                self.advance_loaded(VehicleStep::Sweep(&mut stop), warp);
+            } else {
+                self.advance_vehicle(end, warp);
+            }
+            if warp.is_some() || end <= start || self.time != end || !self.idle_after_step(start) {
+                return;
+            }
+        }
+        let view = self.ship.collider(0);
+        if !view.rest && view.stationary.is_none() && view.thrust == 0. {
+            let coast_radius = view.hull.coast_radius(view.props.center);
+            // clear_of_switches uses this much terrain clearance.
+            if coast_radius <= 2_000. {
+                self.coast_copy = Some(Shared::new(InertHull {
+                    bounds: TrackBounds::new(&view),
+                    coast_radius,
+                }));
+            }
         }
     }
 
@@ -223,6 +257,40 @@ mod tests {
             assert!(bincode::serialize(&guest).unwrap() == bincode::serialize(&full).unwrap());
         }
         assert!(guest.inert_radius().is_none());
+    }
+
+    #[test]
+    fn t04_idle_assembly_matches_every_epoch_and_wakes_on_steering() {
+        let craft = Craft::decode("KSP7 0 AaLaBaDaEaIaFaHa").unwrap();
+        let mut full = Flight::formation(&craft, Site::Orbit).unwrap();
+        full.set_sas(false);
+        full.set_rcs(false);
+        assert!(full.electricity().charge > 0. && full.crew.pod.is_some());
+        let mut guest = Companion::from(full.clone());
+        let mut view = guest.clone();
+        for i in 1..=36 {
+            let end = i as f64 / 9600.;
+            if i == 14 {
+                guest = bincode::deserialize(&bincode::serialize(&guest).unwrap()).unwrap();
+                assert!(guest.coast_copy.is_none());
+            }
+            if i == 30 {
+                full.steer(1., 0., 0.);
+                guest.steer(1., 0., 0.);
+                assert!(guest.coast_copy.is_none());
+            }
+            if (3..30).contains(&i) && i != 14 {
+                assert!(guest.can_sample(end - guest.time), "step {i}");
+            }
+            guest.advance_companion(end, None, i % 2 == 0);
+            full.advance_vehicle(end, None);
+            view.clone_from(&guest);
+            let expected = bincode::serialize(&full).unwrap();
+            assert!(bincode::serialize(&guest).unwrap() == expected, "step {i}");
+            assert!(bincode::serialize(&view).unwrap() == expected, "copy {i}");
+        }
+        assert!(guest.coast_copy.is_none());
+        assert!(guest.angular_momentum().len() > 0.);
     }
 
     #[test]
