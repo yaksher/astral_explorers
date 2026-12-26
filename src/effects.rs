@@ -89,7 +89,7 @@ impl Path {
         channel.add(self.gain * volume as f32, self.pan, self.cockpit);
     }
 
-    fn hit(self, channel: &mut Channel, volume: f64, intensity: f64) {
+    fn source(self, channel: &mut Channel, volume: f64, intensity: f64) {
         channel.add_with_intensity(
             self.gain * volume as f32,
             self.pan,
@@ -103,13 +103,14 @@ impl Path {
         mix: &mut Mix,
         parts: &[Instance],
         output: impl Fn(usize) -> f64,
+        rating: impl Fn(usize) -> f64,
         shaft_hz: impl Fn(usize) -> Option<f64>,
         pressure: f64,
     ) {
         if self.gain == 0. {
             return;
         }
-        let (mut engines, mut jets) = (0., 0.);
+        let (mut engines, mut rated, mut jets) = (0., 0., 0.);
         for (i, p) in parts.iter().enumerate() {
             let spec = p.part.spec();
             if spec.airbreathing {
@@ -139,11 +140,22 @@ impl Path {
                 );
             } else if p.part.jet() {
                 jets += output(i);
-            } else if p.part.spec().thrust > 0. {
-                engines += output(i);
+            } else if spec.thrust > 0. {
+                let force = output(i);
+                if force > 0. {
+                    engines += force;
+                    rated += rating(i);
+                }
             }
         }
-        self.add(&mut mix.engine, level(engines, 120_000.));
+        if engines > 0. {
+            // Only firing motors contribute to the available thrust. A large
+            // first stage still changes level even near the gain ceiling.
+            let load = engines / rated.max(engines);
+            let volume = level(engines, 120_000.) * (0.4 + 0.6 * load.sqrt());
+            let intensity = load * (0.55 + 0.45 * level(rated, 1_000_000.));
+            self.source(&mut mix.engine, volume, intensity);
+        }
         self.add(&mut mix.jet, level(jets, 4000.));
         self.add(&mut mix.air, level(pressure, 7500.));
     }
@@ -256,6 +268,7 @@ impl Effects {
             mix,
             &f.display_group().instances,
             |i| f.engine_output(i),
+            |i| f.engine_rating(i).thrust,
             |i| f.propeller_hz(i),
             f.air_data().map_or(0., |a| a.pressure),
         );
@@ -270,6 +283,7 @@ impl Effects {
                     mix,
                     d.instances(),
                     |i| d.engine_output(i),
+                    |i| d.engine_rating(i).thrust,
                     |i| d.propeller_hz(i),
                     pressure,
                 );
@@ -322,7 +336,7 @@ impl Effects {
                 path.add(&mut mix.spray, 0.86 * rush * fade);
             }
             Cue::Fire { .. } if age < 0.2 => {
-                path.add(&mut mix.engine, 0.56 * (1. - age / 0.2));
+                path.add(&mut mix.fire, 0.56 * (1. - age / 0.2));
             }
             Cue::Impact {
                 closing,
@@ -334,7 +348,7 @@ impl Effects {
                 // A gentle coupled impact starts before its impulse accrues.
                 let weight = level(impulse, 400.);
                 let energy = level(0.5 * closing * impulse, 24_000.);
-                path.hit(
+                path.source(
                     &mut mix.impact,
                     level(closing, 4.) * (0.35 + 0.65 * weight),
                     energy,
@@ -344,7 +358,7 @@ impl Effects {
                     0.67 * level(impulse, 65_000.).powi(2) * level(closing, 40.),
                 );
                 if metallic(f, e, part, other) {
-                    path.hit(
+                    path.source(
                         &mut mix.clang,
                         level(closing, 1.8) * (1. - 0.35 * weight),
                         energy,
@@ -353,20 +367,20 @@ impl Effects {
                 if let Some(kg) = e.cue.impact_flash_kg() {
                     // A flash adds a short pressure front under the collision.
                     // A simultaneous tank release shares the same voice.
-                    path.hit(&mut mix.explosion, 0.52 * level(kg, 280.), level(kg, 1800.));
+                    path.source(&mut mix.explosion, 0.52 * level(kg, 280.), level(kg, 1800.));
                 }
             }
             Cue::Failure { part } if fresh => {
                 let size = level(part.spec().dry, 200.);
-                path.hit(&mut mix.fracture, size, size)
+                path.source(&mut mix.fracture, size, size)
             }
-            Cue::Fracture if fresh => path.hit(&mut mix.fracture, 0.42, 0.4),
+            Cue::Fracture if fresh => path.source(&mut mix.fracture, 0.42, 0.4),
             Cue::Shot { .. } if fresh => {
                 path.add(&mut mix.explosion, 0.42);
                 path.add(&mut mix.clang, 0.56);
             }
             Cue::Explosion { kg, .. } if fresh => {
-                path.hit(&mut mix.explosion, level(kg, 280.), level(kg, 1800.));
+                path.source(&mut mix.explosion, level(kg, 280.), level(kg, 1800.));
                 rumble(mix, level(kg, 2600.).powi(2));
             }
             _ => {}
@@ -961,6 +975,32 @@ mod tests {
     }
 
     #[test]
+    fn rocket_load_tracks_delivered_thrust_independently_of_zoom() {
+        let c = Craft::decode("KSP7 0 ~02F0a~02AAa~01AEa").unwrap();
+        let mut f = Flight::try_new(&c).unwrap();
+        f.orbit_test();
+        let hear = |f: &Flight, distance| {
+            let mut fx = Effects {
+                mix: Some(Mix::default()),
+                ..Default::default()
+            };
+            fx.listen(&camera(distance), f);
+            fx.mix.unwrap().engine
+        };
+        f.set_throttle(1.);
+        let full = hear(&f, 10.);
+        let far = hear(&f, 500.);
+        assert!(full.gain() > 8. * far.gain());
+        assert_eq!(full.source_intensity(), far.source_intensity());
+        f.set_throttle(0.25);
+        let partial = hear(&f, 10.);
+        assert!(partial.gain() < 0.75 * full.gain());
+        assert!((partial.source_intensity() * 4. - full.source_intensity()).abs() < 0.01);
+        f.set_throttle(0.);
+        assert_eq!(hear(&f, 10.), Channel::default());
+    }
+
+    #[test]
     fn aviation_audio_uses_delivered_thrust_and_measured_shaft_coast() {
         let hear = |flight: &Flight| {
             let mut fx = Effects {
@@ -1035,6 +1075,9 @@ mod tests {
         };
         let pinhole = leak(0.05);
         let split = leak(32.);
+        let fire = hear(&make(Cue::Fire { part: Part::Tank }), false);
+        assert!(fire.fire.gain() > 0.);
+        assert_eq!(fire.engine.gain(), 0.);
         assert_eq!(pinhole.jet.gain(), 0.);
         assert!(pinhole.leak.gain() > pinhole.spray.gain());
         assert!(

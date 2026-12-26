@@ -12,7 +12,9 @@ use std::{
 
 #[path = "aviation_audio.rs"]
 mod aviation;
+mod rocket;
 use aviation::{Drive, Tone};
+use rocket::Rocket;
 
 const RATE: usize = 48_000;
 
@@ -67,11 +69,17 @@ impl Channel {
     fn intensity(word: u64) -> f32 {
         (word >> 8) as u8 as f32 / 255.
     }
+
+    #[cfg(test)]
+    pub(crate) fn source_intensity(self) -> f32 {
+        Self::intensity(self.word())
+    }
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct Mix {
     pub engine: Channel,
+    pub fire: Channel,
     pub rotor: Tone,
     pub turbine: Tone,
     pub jet: Channel,
@@ -90,6 +98,7 @@ pub struct Mix {
 
 #[derive(Default)]
 struct Controls {
+    rocket: AtomicU64,
     steady: [AtomicU64; 7],
     aviation: [AtomicU64; 2],
     hits: [AtomicU64; 5],
@@ -101,7 +110,8 @@ impl Controls {
     fn update(&self, m: Mix) {
         // Channels need no shared epoch. Slew each independently, retaining
         // each pending hit until the callback consumes it exactly once.
-        let levels = [m.engine, m.jet, m.air, m.scrape, m.drag, m.leak, m.spray];
+        self.rocket.store(m.engine.word(), Ordering::Relaxed);
+        let levels = [m.fire, m.jet, m.air, m.scrape, m.drag, m.leak, m.spray];
         for (slot, level) in self.steady.iter().zip(levels) {
             slot.store(level.word(), Ordering::Relaxed);
         }
@@ -121,9 +131,11 @@ impl Controls {
     }
 
     fn stop(&self) {
+        self.rocket.store(0, Ordering::Relaxed);
         for slot in self.steady.iter().chain(&self.aviation).chain(&self.hits) {
             slot.store(0, Ordering::Relaxed);
         }
+        self.updated.store(false, Ordering::Relaxed);
         self.stop.store(true, Ordering::Release);
     }
 }
@@ -196,7 +208,6 @@ struct Bed {
     rumble: f32,
     roar: f32,
     flutter: f32,
-    chamber: Ring,
     hiss: f32,
     wind: f32,
     gust: f32,
@@ -213,15 +224,13 @@ struct Bed {
 
 impl Bed {
     fn sample(&mut self, rng: &mut Noise, target: [Level; 7], frame: &mut [f32; 2]) {
-        // Broad exhaust roar over slowly varying pressure fluctuations.
+        // Flames on leaking tanks have their own uneven rush. They should
+        // never start the rocket or change its apparent throttle.
         let gas = rng.next();
         let rumble = follow(&mut self.rumble, gas, 0.014);
         let roar = follow(&mut self.roar, gas, 0.085);
         let flutter = follow(&mut self.flutter, rng.next(), 0.003);
-        // Combustion excites a low chamber mode around 320 Hz.
-        let chamber = self.chamber.strike(gas, 1.9902);
-        let engine =
-            (2.2 * rumble + 0.48 * roar + 0.04 * gas + 0.00066 * chamber) * (1. + 4. * flutter);
+        let fire = (2.2 * rumble + 0.48 * roar + 0.04 * gas) * (1. + 8. * flutter);
         let valve = rng.next();
         let jet = 0.34 * (follow(&mut self.hiss, valve, 0.48) - 0.18 * valve);
         let gust = follow(&mut self.gust, rng.next(), 0.00045);
@@ -255,7 +264,7 @@ impl Bed {
         self.sputter = sputter;
         let spray = 1.28 * turbulence * (0.7 + 0.56 * sputter - 6. * pressure)
             + 0.4 * follow(&mut self.spatter, rng.next(), 0.36) * sputter;
-        for (i, x) in [engine, jet, air, scrape, drag, leak, spray]
+        for (i, x) in [fire, jet, air, scrape, drag, leak, spray]
             .into_iter()
             .enumerate()
         {
@@ -395,6 +404,7 @@ struct Mixer {
     controls: Arc<Controls>,
     noise: Noise,
     bed: Bed,
+    rocket: Rocket,
     drives: [Drive; 2],
     /// Three overlapping voices per transient type.
     bursts: [[Burst; 3]; 5],
@@ -407,6 +417,7 @@ impl Mixer {
             controls,
             noise: Noise(0x36a5_41fd),
             bed: Bed::default(),
+            rocket: Rocket::default(),
             drives: Default::default(),
             bursts: Default::default(),
             stale: 0,
@@ -416,7 +427,11 @@ impl Mixer {
     fn fill(&mut self, output: &mut [[f32; 2]]) {
         let ctl = &self.controls;
         let muted = ctl.stop.swap(false, Ordering::Acquire);
+        const STALL: usize = RATE / 4;
         if muted {
+            // Stay muted across buffers until the next live mix. A zero
+            // throttle in a live mix means an actual engine cutoff.
+            self.stale = STALL;
             for voice in self.bursts.iter_mut().flatten() {
                 voice.stopping = true;
             }
@@ -426,7 +441,7 @@ impl Mixer {
         }
         // Let a held engine fade if rendering is suspended or minimized.
         let mut target = [Level::default(); 7];
-        let live = self.stale < RATE / 4;
+        let live = self.stale < STALL;
         if live {
             self.stale += output.len();
             target = std::array::from_fn(|i| Level::read(ctl.steady[i].load(Ordering::Relaxed)));
@@ -461,7 +476,9 @@ impl Mixer {
                 self.bed.sample(&mut self.noise, target, frame);
             }
         }
+        let engine = live.then(|| ctl.rocket.load(Ordering::Relaxed));
         let mut active = running;
+        active |= self.rocket.render(engine, &mut self.noise, output);
         for (i, drive) in self.drives.iter_mut().enumerate() {
             let word = if live {
                 ctl.aviation[i].load(Ordering::Relaxed)
@@ -706,10 +723,11 @@ mod tests {
 
     #[test]
     fn continuous_voices_follow_levels_and_expire_on_stall() {
-        for i in 0..7 {
+        for i in 0..8 {
             let mut mix = Mix::default();
             [
                 &mut mix.engine,
+                &mut mix.fire,
                 &mut mix.jet,
                 &mut mix.air,
                 &mut mix.scrape,
@@ -725,6 +743,40 @@ mod tests {
             listen(&mut mixer, 40);
             assert_eq!(listen(&mut mixer, 1), 0.);
         }
+    }
+
+    #[test]
+    fn rocket_load_changes_the_roar_and_only_cutoff_has_a_long_tail() {
+        let burn = |load| {
+            let mut mix = Mix::default();
+            mix.engine.add_with_intensity(0.85, 0., true, load);
+            mix
+        };
+        let mut mixer = Mixer::new(Arc::default());
+        let mut steady = |load| {
+            let mut rms = 0.;
+            // Cover at least one full cycle of the exhaust layer at both speeds.
+            for i in 0..80 {
+                mixer.controls.update(burn(load));
+                let level = listen(&mut mixer, 20);
+                if i >= 10 {
+                    rms += level;
+                }
+            }
+            rms / 70.
+        };
+        let idle = steady(0.15);
+        let full = steady(1.);
+        assert!(full > idle * 1.3 && full < 0.2, "{idle} -> {full}");
+
+        mixer.controls.update(Mix::default());
+        listen(&mut mixer, 24);
+        assert!(listen(&mut mixer, 4) > 0.01);
+        mixer.controls.update(burn(1.));
+        listen(&mut mixer, 40);
+        mixer.controls.stop();
+        listen(&mut mixer, 24);
+        assert_eq!(listen(&mut mixer, 4), 0.);
     }
 
     #[test]
