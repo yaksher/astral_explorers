@@ -571,12 +571,14 @@ fn main() -> Result<(), &'static str> {
                         .capture_optimization(flag == "--optimize-aircraft")?;
                 } else if flag == "--legs" && assembly_craft_loaded {
                     game.editor.capture_legs(seconds(args.next(), 2.4)?)?;
+                } else if flag == "--welds" && assembly_craft_loaded {
+                    game.editor.open_welds();
                 } else if flag == "--struts" && assembly_craft_loaded {
                     game.editor.open_struts();
                 } else {
                     if flag != "--hover-preview" || preview_hover.is_some() {
                         return Err(
-                            "Expected --hover-preview X Y SECONDS, --configure INDEX, --wind, --wind-frame, --wind-mach, --wind-roll, --airfoil, --optimize, --optimize-aircraft, --wind-compare, --struts or --legs SECONDS after --craft",
+                            "Expected --hover-preview X Y SECONDS, --configure INDEX, --wind, --wind-frame, --wind-mach, --wind-roll, --airfoil, --optimize, --optimize-aircraft, --wind-compare, --welds, --struts or --legs SECONDS after --craft",
                         );
                     }
                     preview_hover = Some(hover_args(&mut args)?);
@@ -1192,7 +1194,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--dock|--station]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--debug|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--dock|--station]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX|--welds|--struts]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--debug|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

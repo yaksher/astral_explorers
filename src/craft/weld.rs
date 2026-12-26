@@ -39,7 +39,9 @@ fn vec([x, y, z]: [f32; 3]) -> Vec3 {
 pub(super) struct Panel {
     center: Vec3,
     axis: Vec3,
+    // Radius at the centre and its derivative toward the nose.
     radius: f64,
+    slope: f64,
     half: f64,
     column: usize,
     // A barrier is the closest separator toward the root, even if
@@ -54,11 +56,17 @@ pub(super) struct Span {
     pub axis: Vec3,
     pub half: f64,
     pub normal: Vec3,
-    pub gap: f64,
+    pub gaps: [f64; 2],
+    min_radius: f64,
 }
 
 impl Panel {
+    const MIN_SPAN: f64 = 0.20;
     const MAX_GAP: f64 = 0.021;
+
+    fn allowed_gap(gap: &f64) -> bool {
+        (-0.001..=Self::MAX_GAP).contains(gap)
+    }
 
     pub(super) fn reframe(&mut self, pose: super::structure::PartPose) {
         self.center = pose.point(self.center);
@@ -66,7 +74,7 @@ impl Panel {
     }
 
     pub(super) fn tank(v: Instance) -> Option<Self> {
-        (v.part.tank() && !v.hardware().tapered()).then(|| Self::new(v, 0, None))
+        v.part.tank().then(|| Self::new(v, 0, None))
     }
 
     fn new(v: Instance, barrier: usize, direct_parent: Option<usize>) -> Self {
@@ -74,7 +82,13 @@ impl Panel {
         Self {
             center: vec(v.center()),
             axis: vec(v.direction([0., 1., 0.])).normalized(),
-            radius: f64::from(spec.width) * 0.5,
+            radius: if spec.tapered() {
+                0.25 * (f64::from(spec.top_width) + f64::from(spec.bottom_width))
+            } else {
+                f64::from(spec.width) * 0.5
+            },
+            slope: 0.5 * (f64::from(spec.top_width) - f64::from(spec.bottom_width))
+                / f64::from(spec.height),
             half: f64::from(spec.height) * 0.5,
             column: v.column,
             barrier,
@@ -91,7 +105,7 @@ impl Panel {
             slots,
             socket: span.midpoint,
             normal: span.normal,
-            radius: 0.8_f64.min(self.radius.min(side.radius)).min(span.half),
+            radius: 0.8_f64.min(span.min_radius).min(span.half),
             blocked: self.barrier != side.barrier,
             installed: false,
         })
@@ -104,18 +118,21 @@ impl Panel {
         let axis = (self.axis + side.axis).normalized();
         let distance = side.center - self.center;
         let offset = axis.dot(distance);
+        if self.slope != 0. || side.slope != 0. {
+            return self.taper_span(side, axis, distance - axis * offset);
+        }
         let start = (-self.half).max(offset - side.half);
         let end = self.half.min(offset + side.half);
         let overlap = end - start;
         // A seam needs enough common wall beyond the end bands. Nominal
         // surface mounts have a 10 mm gap. Never span arbitrary open space.
-        if overlap < 0.20 {
+        if overlap < Self::MIN_SPAN {
             return None;
         }
         let transverse = distance - axis * offset;
         let spacing = transverse.len();
         let gap = spacing - (self.radius + side.radius);
-        if !(-0.001..=Self::MAX_GAP).contains(&gap) {
+        if !Self::allowed_gap(&gap) {
             return None;
         }
         let normal = transverse * spacing.recip();
@@ -126,7 +143,66 @@ impl Panel {
             axis,
             half: overlap * 0.5,
             normal,
-            gap,
+            gaps: [gap; 2],
+            min_radius: self.radius.min(side.radius),
+        })
+    }
+
+    // Facing generators have to be parallel. A pair of cones which
+    // touches at just one rim cannot carry a straight seam or two bands
+    // of bearing pressure. Allow only rounding of the fitted f32 poses.
+    fn taper_span(self, side: Self, axis: Vec3, transverse: Vec3) -> Option<Span> {
+        let tolerance = 8. * f64::from(f32::EPSILON);
+        if self.slope * side.slope >= 0.
+            || (self.slope + side.slope).abs() > tolerance
+            || (self.axis - side.axis).len() > tolerance
+            || transverse == Vec3::ZERO
+        {
+            return None;
+        }
+        let radial = transverse.normalized();
+        let slope = 0.5 * (self.slope - side.slope);
+        let scale = (1. + slope * slope).sqrt();
+        let tangent = (axis + radial * slope) * scale.recip();
+        let normal = (radial - axis * slope) * scale.recip();
+        // Project the two finite wall segments into their common
+        // tangent frame. A radial gap also shifts the ends along it.
+        let edge = |p: Self, r: Vec3| {
+            let outward = (r - p.axis * r.dot(p.axis)).normalized();
+            let along = p.axis + outward * p.slope;
+            let projection = along.dot(tangent);
+            (
+                p.center + outward * p.radius,
+                along * projection.recip(),
+                p.half * projection,
+            )
+        };
+        let (a, da, ha) = edge(self, radial);
+        let (b, db, hb) = edge(side, radial * -1.);
+        let offset = tangent.dot(b - a);
+        let start = (-ha).max(offset - hb);
+        let end = ha.min(offset + hb);
+        if end - start < Self::MIN_SPAN {
+            return None;
+        }
+        // The separation is affine along the span. Testing both ends
+        // bounds every intervening gap, including pose rounding.
+        let gaps = [start, end].map(|s| normal.dot(b - a + db * (s - offset) - da * s));
+        if !gaps.iter().all(Self::allowed_gap) {
+            return None;
+        }
+        let mid = 0.5 * (start + end);
+        let narrow = |p: Self, d: Vec3, shift: f64| {
+            let dr = d.dot(p.axis) * p.slope;
+            p.radius + ((start - shift) * dr).min((end - shift) * dr)
+        };
+        Some(Span {
+            midpoint: (a + da * mid + b + db * (mid - offset)) * 0.5,
+            axis: tangent,
+            half: 0.5 * (end - start),
+            normal,
+            gaps,
+            min_radius: narrow(self, da, 0.).min(narrow(side, db, offset)),
         })
     }
 }
@@ -142,7 +218,7 @@ impl Panels {
         for (slot, v) in parts.iter().copied().take(craft.stack.len()).enumerate() {
             if v.part.separator() {
                 barrier = slot + 1;
-            } else if v.part.tank() && !v.hardware().tapered() {
+            } else if v.part.tank() {
                 panels.0[slot] = Some(Panel::new(v, barrier, None));
             }
             barriers[slot] = barrier;
@@ -160,7 +236,7 @@ impl Panels {
                 for i in 0..ring.stack.len() {
                     let v = parts[slot];
                     barriers[slot] = barrier;
-                    if v.part.tank() && !v.hardware().tapered() {
+                    if v.part.tank() {
                         let host = (i == ring.anchor && ring.rail.is_none()).then_some(parent);
                         panels.0[slot] = Some(Panel::new(v, barrier, host));
                     }
@@ -180,14 +256,13 @@ impl Panels {
     }
 
     fn seams(&self) -> Vec<WeldSite> {
-        // An accepted centre separation is the sum of an axial offset
-        // bounded by both half-lengths and a transverse offset bounded
-        // by both radii plus MAX_GAP. This projects conservatively onto
-        // design Y even when the columns have been tilted.
+        // Bound each wall by its full axial reach plus its larger end
+        // radius. Include the allowed gap before projecting onto design
+        // Y, even when the common seam slopes across a tilted column.
         let mut bounds = Vec::with_capacity(self.0.len());
         for (slot, panel) in self.0.iter().enumerate() {
             if let Some(p) = panel {
-                let reach = p.half + p.radius + Panel::MAX_GAP;
+                let reach = p.half + p.radius + p.slope.abs() * p.half + Panel::MAX_GAP;
                 bounds.push((p.center.y - reach, p.center.y + reach, slot));
             }
         }
@@ -358,6 +433,117 @@ impl super::Ring {
 mod tests {
     use super::*;
     use crate::craft::{Part, Pose};
+
+    fn tapered() -> Craft {
+        Craft::decode(include_str!("../../examples/tapered-weld.craft")).unwrap()
+    }
+
+    #[test]
+    fn complementary_tapers_have_a_side_seam() {
+        let craft = tapered();
+        let sites = craft.weld_sites();
+        assert_eq!(sites.len(), 2);
+        // The facing radii total 1.15 m over 1.70 m of tank height.
+        // Each wall gains 0.10 m radially for every 1.70 m axially.
+        for (site, sign) in sites.iter().zip([1., -1.]) {
+            let expected = (Vec3::X * (sign * 17.) + Vec3::Y).normalized();
+            assert!((site.normal - expected).len() < 1e-6);
+            assert!((site.socket - Vec3::new(sign * 0.58, -2.55, 0.)).len() < 1e-6);
+            assert!((site.radius - 0.525).abs() < 0.0001);
+            assert!(!site.blocked && !site.installed);
+        }
+        let mut welded = craft.with_welds(vec![[1, 4], [1, 6]]).unwrap();
+        let before = craft.check();
+        let after = welded.check();
+        assert_eq!((before.mass, before.dv), (after.mass, after.dv));
+        assert_eq!(Craft::decode(&welded.encode()).unwrap(), welded);
+        // Changing both copies must remove only the now-invalid seams.
+        welded
+            .set_pose(
+                4,
+                Pose {
+                    offset: [0, 0, -6],
+                    ..Pose::default()
+                },
+            )
+            .unwrap();
+        assert!(welded.welds().is_empty());
+        assert!(welded.weld_sites().is_empty());
+
+        let mut blocked = craft;
+        blocked.insert(Part::Split, 1).unwrap();
+        // The separator moves the core down 20 cm. At a slope of
+        // 1 in 17 that adds nearly 12 mm to the radial gap.
+        assert!(blocked.weld_sites().is_empty());
+        blocked
+            .set_pose(
+                5,
+                Pose {
+                    offset: [0, 0, -11],
+                    ..Pose::default()
+                },
+            )
+            .unwrap();
+        let sites = blocked.weld_sites();
+        assert_eq!(sites.len(), 2, "{sites:?}");
+        assert!(sites.iter().all(|s| s.blocked));
+        assert_eq!(
+            blocked.with_welds(vec![sites[0].slots]).unwrap_err(),
+            "Weld would prevent separation"
+        );
+    }
+
+    #[test]
+    fn tapered_seams_need_matching_faces_and_finite_overlap() {
+        let craft = tapered();
+        let mut panels = Panels::new(&craft, &craft.layout());
+        let a = panels.0[1].unwrap();
+        let b = panels.0[4].unwrap();
+        let span = a.overlap(b).unwrap();
+        let gap = 0.01 * 17. / 290_f64.sqrt();
+        assert!(span.gaps.iter().all(|g| (g - gap).abs() < 1e-7));
+        assert!(span.axis.dot(span.normal).abs() < 1e-12);
+        assert!((2. * span.half - (0.1 * 290_f64.sqrt() - gap / 17.)).abs() < 1e-6);
+        // Fitted slopes may differ by a few f32 rounding units. Put
+        // the middle just inside each limit, leaving one end outside.
+        let rounded = Panel {
+            slope: b.slope + 6. * f64::from(f32::EPSILON),
+            ..b
+        };
+        let fitted = a.overlap(rounded).unwrap();
+        let mean_gap = 0.5 * (fitted.gaps[0] + fitted.gaps[1]);
+        for limit in [-0.001 + 3e-7, Panel::MAX_GAP - 3e-7] {
+            let marginal = Panel {
+                center: b.center + fitted.normal * (limit - mean_gap),
+                ..rounded
+            };
+            assert!(Panel::allowed_gap(&limit));
+            assert!(a.overlap(marginal).is_none());
+            assert!(marginal.overlap(a).is_none());
+        }
+        // A tilted parent can turn the seam far from the design Y axis.
+        for p in panels.0.iter_mut().flatten() {
+            p.center = p.center.rotated(Vec3::Z, 1.1);
+            p.axis = p.axis.rotated(Vec3::Z, 1.1);
+        }
+        assert_eq!(panels.seams().len(), 2);
+        for slope in [0., -b.slope, b.slope * 0.99] {
+            assert!(a.overlap(Panel { slope, ..b }).is_none());
+        }
+        let shifted = |shift| Panel {
+            center: b.center + shift,
+            ..b
+        };
+        assert!(a.overlap(shifted(Vec3::X * -0.012)).is_none());
+        assert!(a.overlap(shifted(Vec3::X * 0.012)).is_none());
+        assert!(a.overlap(shifted(span.axis * 1.4)).is_some());
+        assert!(a.overlap(shifted(span.axis * 1.6)).is_none());
+        let tilted = Panel {
+            axis: b.axis.rotated(Vec3::Z, 0.001),
+            ..b
+        };
+        assert!(a.overlap(tilted).is_none());
+    }
 
     #[test]
     fn weld_sweep_matches_every_ordered_pair_even_for_tilted_columns() {

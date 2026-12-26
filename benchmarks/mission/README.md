@@ -635,6 +635,8 @@ Models 359 and 360 keep the [rim of a releasing disk](../../tracker/21.md#follow
 
 Models 361 and 362 [preserve spin energy](../../tracker/21.md#spin-during-position-correction-21-s5) while correcting an overlap at the end of pressure contact. Relative to model 359, the six recordings change only in model and checksum. Contact groups and lunar events are unchanged.
 
+Models 363 and 364 share the [sloping wall geometry](../../tracker/13.md#welds-between-tapered-tanks) between weld placement and bearing contact. KSS v40 and ALC v4 store the radius slope for each tank panel. All six KMR v12 recordings change only in the model ID and checksum from model 361. The contact log and all six lunar event ticks match.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

@@ -106,7 +106,7 @@ impl Walls {
         }
     }
 
-    /// Only remap the cold cylinder data. Surviving walls may now be
+    /// Only remap the cold panel data. Surviving walls may now be
     /// free to press together after a redundant weld has failed.
     pub fn remap(&self, slots: &[usize]) -> Self {
         Self {
@@ -147,7 +147,7 @@ impl Walls {
                 // Split the bearing stiffness between two end bands.
                 // A metre of common tank wall takes 200 kN per mm.
                 let stiffness = 2e8 * span.half;
-                for sign in [-1., 1.] {
+                for (sign, gap) in [-1., 1.].into_iter().zip(span.gaps) {
                     let point = span.midpoint + span.axis * (sign * span.half);
                     self.rows.push(Normal {
                         ends: Ends {
@@ -159,7 +159,7 @@ impl Walls {
                         normal: span.normal,
                         // The editor permits sub-mm fit tolerance. Never
                         // introduce a preload solely from that tolerance.
-                        gap: span.gap.max(0.),
+                        gap: gap.max(0.),
                         stiffness,
                     });
                 }
@@ -354,6 +354,49 @@ mod tests {
     use super::*;
     use crate::craft::{Craft, structure::Structure};
     use crate::flight::Vec3;
+
+    #[test]
+    fn t03_tapered_bearing_returns_after_the_weld_breaks() {
+        let craft = Craft::decode(include_str!("../examples/tapered-weld.craft")).unwrap();
+        let site = craft.weld_sites()[0];
+        let craft = craft.with_welds(vec![[1, 4], [1, 6]]).unwrap();
+        let mut report = craft.check();
+        let mut frame = Structure::new(&craft, &report);
+        assert_eq!(frame.wall_loads(0).len(), 0);
+        // Seven parts, followed by the two extra seams. Only the
+        // first seam breaks. Both placement paths are still attached.
+        frame.damage[7] = 1.;
+        let cut = frame.failed_release(0);
+        assert!(cut.components().is_empty());
+        assert_eq!(frame.detach_failed(&mut report, 0, &cut), 0);
+        let wall = frame.wall_loads(0).next().unwrap();
+        assert_eq!(frame.wall_loads(0).len(), 1);
+        assert_eq!(wall.slots, site.slots);
+        assert!((wall.socket - site.socket).len() < 1e-7);
+        let pressure = frame.stacks[0].walls.rows[0];
+        assert!((pressure.normal - site.normal).len() < 1e-7);
+        let gap = 0.01 * 17. / 290_f64.sqrt();
+        assert!((pressure.gap - gap).abs() < 1e-7);
+        let stages = report.stages().unwrap();
+        let solve = |frame: &mut Structure, f: f64| {
+            let mut loads = [Loads::default(); 7];
+            pressure.ends.scatter(
+                &mut loads,
+                Loads {
+                    force: pressure.normal,
+                    ..Default::default()
+                },
+                -f,
+            );
+            frame.update(&stages, Vec3::ZERO, &mut loads, 0.)
+        };
+        assert_eq!(solve(&mut frame, 1000.).wall_force, 0.);
+        let threshold = -1000. * pressure.gap / pressure.distance(&frame.pose);
+        assert!(threshold > 1000.);
+        assert_eq!(solve(&mut frame, -threshold).wall_force, 0.);
+        assert_eq!(solve(&mut frame, 0.9 * threshold).wall_force, 0.);
+        assert!(solve(&mut frame, 1.1 * threshold).wall_force > 0.);
+    }
 
     #[test]
     fn t03_tank_walls_only_carry_compression_across_a_closed_gap() {

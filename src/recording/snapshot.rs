@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x27";
+const TAG: &[u8; 4] = b"KSS\x28";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -104,6 +104,42 @@ mod tests {
     use crate::{
         control::program::Program, craft::Craft, flight::Body, pilot::Command, recording::Start,
     };
+
+    #[test]
+    fn tapered_tank_walls_resume_and_replay_with_or_without_welds() {
+        use crate::recording::Recording;
+        let craft = Craft::decode(include_str!("../../examples/tapered-weld.craft")).unwrap();
+        for pairs in [vec![], vec![[1, 4]], vec![[1, 4], [1, 6]]] {
+            let walls = 2 - pairs.len();
+            let mut session =
+                Session::recorded(craft.with_welds(pairs).unwrap(), Start::Orbit(Body::Earth))
+                    .unwrap();
+            session.command(Command::Throttle(0.5));
+            session.tick();
+            session.command(Command::Suspend(true));
+            let bytes = session.snapshot().unwrap();
+            let mut restored = Session::from_snapshot(&bytes).unwrap();
+            for s in [&mut session, &mut restored] {
+                assert_eq!(s.run.sim.wall_loads().len(), walls);
+                assert_eq!(
+                    s.run.sim.attachment_loads().filter(|l| l.weld).count(),
+                    2 - walls
+                );
+                s.command(Command::Suspend(false));
+                for _ in 0..6 {
+                    s.tick();
+                }
+                s.command(Command::Suspend(true));
+            }
+            let expected = session.snapshot().unwrap();
+            assert!(restored.snapshot().unwrap() == expected);
+            let replay = Recording::decode(&session.recording().unwrap().encode().unwrap())
+                .unwrap()
+                .resume()
+                .unwrap();
+            assert!(replay.snapshot().unwrap() == expected);
+        }
+    }
 
     #[test]
     fn automatic_speed_remembers_the_last_crossing_through_coast_and_restore() {
