@@ -23,8 +23,9 @@ WIDTH = {"earth": 2048, "moon": 2048, "mars": 2048, "mercury": 1024,
          "io": 1024, "europa": 1024, "ganymede": 1024, "callisto": 1024,
          "phobos": 1024, "deimos": 1024, "pluto": 1024, "charon": 1024,
          "titan": 1024, "venus": 1024, "miranda": 512, "titania": 512, "triton": 1024}
-TITAN = (USGS + "Titan_ISS_P19658_Mosaic_Global_4km.tif",
-         "ca0fe5f6f9bdba1b6d03245969a42336a010ddc17d636e5e06fffa939d10ca83")
+TITAN = ("https://www.sciencebase.gov/catalog/file/get/68a5107ad4be02198e361c35?name="
+         "Titan_Controlled_GlobalEqui_V6NoArcEdgesClouds_702M_WeightedAverage_ComboIncV2Ema60_Sharpen31x31.png",
+         "5b17af4c230f5f2434497d77621dbe6503458ac15d54557a946c1e1ca9562cb2")
 VENUS = (USGS + "Venus_Magellan_FresnelReflectivity_Global_4641m.tif",
          "eb0973cd313bafa5c7c352d62ffe49ca9162ff212f44104c0f34058dfa517318")
 COLOR_MOSAICS = {
@@ -104,7 +105,9 @@ def bake(world, cache, fetch):
         values, area = reduce_fresnel(mosaic_pixels(source_path(cache, *VENUS, fetch)), width)
     elif world == "titan":
         data = mosaic_pixels(source_path(cache, *TITAN, fetch))
-        values, area = reduce_grid(data, 180, 0, width)
+        # The preview has a single southern gap (0). Preserve clipped dark
+        # terrain (1), including the interior of Ontario Lacus.
+        values, area = reduce_grid(data, 180, 0, width, pixels_per_degree=64.020268146515647)
         values = (values / 255).clip(0, 1)
     elif world in ("iapetus", "europa", "callisto", "miranda", "titania"):
         spec = PHOTOS[world]

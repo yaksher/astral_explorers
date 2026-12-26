@@ -446,7 +446,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     float value=in.land.x;
     float biome=in.land.y;
     float scar=in.land.w;
-    float ice=body==WorldTitan?in.land.z:smoothstep(.865f,.957f,biome);
+    float ice=home?smoothstep(.865f,.957f,biome):0.f;
     float2 spin=home?float2(s[52],s[53]):float2(s[54],s[55]);
     float3 offset=bodyAxes(flightBasis(s)*delta,spin);
     float3 fixed=readAxis(s,84)+offset;
@@ -616,7 +616,6 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             support=step(0.f,value);
         }
         soil=mix(sea,land,saturate(.5f+value/max(1.f,fwidth(value))));
-        soil=mix(soil,float3(.82f,.905f,.97f),ice);
     }else{
         float3 sea=mix(float3(.023f,.103f,.221f),float3(.077f,.389f,.458f),smoothstep(-350.f,0.f,value));
         float glint=pow(saturate(dot(reflect(ray,normal),sun)),96.f);

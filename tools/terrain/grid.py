@@ -44,7 +44,7 @@ def source_path(cache, url, sha256, fetch, *, byte_range=None):
     return path
 
 
-def reduce_grid(data, center_east, missing, width, *, nodes=False, mask=None):
+def reduce_grid(data, center_east, missing, width, *, nodes=False, mask=None, pixels_per_degree=None):
     """Area-weighted averages and valid fractions on a global cylindrical grid."""
     rows, cols = data.shape
     if mask is not None and (mask.shape != data.shape or mask.dtype != np.bool_):
@@ -52,6 +52,16 @@ def reduce_grid(data, center_east, missing, width, *, nodes=False, mask=None):
     # A node grid includes both poles and one copy of its first meridian.
     y = np.linspace(0, rows - int(nodes), width // 2 + 1) + 0.5 * nodes
     x = np.linspace(0, cols, width + 1) - cols * center_east / 360 + 0.5 * nodes
+    span = cols
+    if pixels_per_degree is not None:
+        # Some ISIS exports round their bounds out to whole pixels. Clip
+        # fractional outer cells before rotating the reduced globe.
+        span = 360 * pixels_per_degree
+        shift = center_east * width / 360
+        if nodes or not 0 < span <= min(cols, 2 * rows) or shift != round(shift):
+            raise ValueError("Expected a full pixel grid and an integral output rotation")
+        x = cols / 2 + np.linspace(-span / 2, span / 2, width + 1)
+        y = rows / 2 + np.linspace(-span / 4, span / 4, width // 2 + 1)
     cell = np.floor(x).astype(int)
     index = cell % cols
 
@@ -61,7 +71,7 @@ def reduce_grid(data, center_east, missing, width, *, nodes=False, mask=None):
         prefix[0] = 0
         np.cumsum(line, out=prefix[1:])
         integral = (cell // cols) * prefix[-1] + prefix[index] + (x - cell) * line[index]
-        return np.diff(integral) * (width / cols)
+        return np.diff(integral) * (width / span)
 
     levels = np.zeros((width // 2, width))
     coverage = np.empty_like(levels)
@@ -80,6 +90,8 @@ def reduce_grid(data, center_east, missing, width, *, nodes=False, mask=None):
         np.divide(total, coverage[row], where=coverage[row] > 1e-9, out=levels[row])
     coverage[coverage < 1e-9] = 0
     coverage[coverage > 1 - 1e-9] = 1
+    if pixels_per_degree is not None:
+        return np.roll(levels, round(shift), 1), np.roll(coverage, round(shift), 1)
     return levels, coverage
 
 

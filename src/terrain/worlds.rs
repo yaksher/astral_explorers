@@ -154,7 +154,7 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
         TerrainStyle::Titan => {
             // A gameplay waterline 900 m below the radar grid datum
             // floods about two percent of the surface, mostly at the poles.
-            (relief + 900., 0., smooth(0.78, 0.96, pole), 0.30)
+            (relief + 900., 0., 0., 0.30)
         }
         TerrainStyle::Europa => {
             // Icy plates and fissures extend into unphotographed areas.
