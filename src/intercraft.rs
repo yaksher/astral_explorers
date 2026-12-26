@@ -493,6 +493,19 @@ impl Flight {
     /// moments from a rim then cancel just as in the actual load history.
     #[inline(never)]
     fn pulse_share(&mut self, patch: &[Constraint]) -> f64 {
+        // On large frames the auxiliary 25 ms compliance estimate can
+        // exhaust the iterative solve on every tap. Use the equal-share
+        // fallback when every contact stays within the normal wear speed.
+        // Only the internal energy allowance depends on this estimate.
+        if patch
+            .iter()
+            .all(|c| c.before.dot(c.before) <= NORMAL_WEAR_SPEED * NORMAL_WEAR_SPEED)
+            && patch[0].ids.iter().any(|&id| {
+                self.collider(id).hull.damage.len() >= crate::craft::structure::LARGE_FRAME
+            })
+        {
+            return 0.5;
+        }
         let mut work = [0.; 2];
         for (side, id) in patch[0].ids.into_iter().enumerate() {
             let view = self.collider(id);
@@ -646,6 +659,7 @@ struct Material {
     max_return: f64,
 }
 
+const NORMAL_WEAR_SPEED: f64 = 2.;
 const HARDWARE: Material = Material {
     grip: 0.45,
     restitution: 0.12,
@@ -3154,8 +3168,8 @@ impl Workspace {
                 let closing = c.closing();
                 let mid = c.mean_for_work(&self.motion);
                 let slip = c.before - n * c.before.dot(n);
-                let normal_loss = if closing > 2. {
-                    (-c.push * n.dot(mid)).max(0.) * (1. - (2. / closing).powi(2))
+                let normal_loss = if closing > NORMAL_WEAR_SPEED {
+                    (-c.push * n.dot(mid)).max(0.) * (1. - (NORMAL_WEAR_SPEED / closing).powi(2))
                 } else {
                     0.
                 };
@@ -4900,6 +4914,70 @@ mod tests {
         ship.attitude.momentum = Vec3::ZERO;
         ship.pos = Vec3::Y * (EARTH_RADIUS + 665_000.);
         ship
+    }
+
+    #[test]
+    fn t05_gentle_large_frame_strike_shares_one_loss_and_both_impulses() {
+        use crate::craft::structure::LARGE_FRAME;
+
+        // An axial column keeps the exact hard-contact work solve cheap.
+        let craft = Craft::decode(&format!("KSP7 0 {}", "Ba".repeat(LARGE_FRAME))).unwrap();
+        let mut f = Flight::formation(&craft, Site::Orbit).unwrap();
+        let mut small = dry_tank();
+        let origin = f.pos;
+        f.vel = Vec3::ZERO;
+        f.attitude.momentum = Vec3::ZERO;
+        small.pos = origin + Vec3::X * 2.;
+        small.vel = Vec3::X * -2.;
+        let masses = [f.mass(), small.mass()];
+        let small_before = small.vel;
+        assert!(masses[0] > masses[1]);
+        f.companions.push(small.into());
+        assert_eq!(f.collider(0).hull.damage.len(), LARGE_FRAME);
+
+        // Feed one off-center witness to the normal impulse and pulse
+        // delivery paths without letting gravity advance either body.
+        let arm = Vec3::new(0.75, 0.25, -0.125);
+        let row = Constraint::new(
+            [0, 1],
+            [0; 2],
+            Touch {
+                time: 0.,
+                normal: Vec3::X,
+                arm_a: arm,
+                arm_b: arm - (f.companions[0].pos - origin),
+                penetration: 0.,
+            },
+        );
+        let mut w = Workspace::default();
+        w.contacts.push(row);
+        w.resolve(&mut f, 0., false);
+        let hit = f.last_collision.unwrap();
+        assert_eq!(f.collision_count, 1);
+        assert_eq!(hit.closing_speed, 2.);
+        assert!(hit.dissipated > 1. && hit.impulse.len() > 1.);
+
+        let small = &f.companions[0];
+        let pa = f.vel * masses[0];
+        let pb = (small.vel - small_before) * masses[1];
+        assert!((pa + hit.impulse).len() < 1e-8);
+        assert!((pa + pb).len() < 1e-8);
+        assert!(f.angular_momentum().len() > 1. && small.angular_momentum().len() > 1.);
+        let angular =
+            f.angular_momentum() + small.angular_momentum() + (small.pos - origin).cross(pb);
+        assert!(angular.len() < 1e-8, "{angular:?}");
+        assert!((f.pending_work() + small.pending_work() - hit.dissipated).abs() < 1e-8);
+        assert!((f.pending_work() - 0.5 * hit.dissipated).abs() < 1e-8);
+
+        // A patch with even one harder row still uses the elastic share.
+        // The small singleton has no internal elastic mode.
+        let mut hard = w.contacts.pop().unwrap();
+        let mut soft = Constraint::new(hard.ids, hard.slots, hard.hit);
+        soft.before = hard.before;
+        soft.push = hard.push;
+        soft.slide = hard.slide;
+        hard.before = Vec3::X * -2.01;
+        assert_eq!(f.pulse_share(&[soft, hard]), 1.);
     }
 
     #[test]
