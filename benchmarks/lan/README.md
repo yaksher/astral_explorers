@@ -204,6 +204,32 @@ clock age stayed at five ticks. All 180 flights committed 1,440 inputs
 each, with matching final checkpoints and no repairs. Scheduling noise
 leaves the change in elapsed p99 uncertain across all three routes.
 
+## Simultaneous checkpoint transfers
+
+```sh
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib lan_checkpoint_batch -- --ignored --nocapture --test-threads=1
+python3 benchmarks/lan/compare.py /tmp/transfers.csv --checkpoint --before /path/to/baseline --after /path/to/candidate
+```
+
+In the [checkpoint workload](../../src/lan/checkpoint_bench.rs) a
+player host and three guests each fly a 21-part docking trainer in
+orbit. At each new tick, zero, one or three guests need a full image.
+Forcing that request on every publication measures the cost of a
+burst of transfers. Normal flights usually send only the clock and
+new journal entries. After 40 warmup ticks the test measures 360
+publications per case, adjustable with `ASTRAL_LAN_TICKS` or `--ticks`.
+
+The host timer covers its checksum, transfer setup, clock publication
+and first nonblocking writes. The physics step, further socket drains
+and guest verification are outside it. Every guest must verify the tick
+and match the host checkpoint byte for byte before the next step.
+`CHECKPOINT` rows report players, parts per ship, recipient count, a
+running CRC over the individual checkpoint checksums, total image bytes
+counted once per tick, sample count, simulation steps inside the timer
+(zero), mean thread CPU, elapsed p50/p95/p99 and CPU p95/p99 in ns.
+The paired comparison requires matching fleet checksums and byte counts
+across all three cases and both builds.
+
 ## Matched replay comparison
 
 Build both revisions with the same toolchain and test harness. Use

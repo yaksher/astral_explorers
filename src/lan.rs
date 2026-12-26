@@ -26,6 +26,9 @@ mod direct;
 mod guest;
 #[path = "lan/host.rs"]
 mod host;
+#[cfg(test)]
+#[path = "lan/measure.rs"]
+mod measure;
 #[path = "lan/prediction.rs"]
 mod prediction;
 #[path = "lan/timing.rs"]

@@ -105,12 +105,9 @@ fn trial(players: usize, ms: u64, direct: bool, n: u64) {
         visible =
             crate::checkpoint::checksum_update(visible, &checkpoint::digest(view).to_le_bytes());
     }
-    work.cpu.sort_unstable();
-    let cpu95 = work.cpu[(work.cpu.len() * 95).div_ceil(100) - 1];
-    let cpu99 = work.cpu[(work.cpu.len() * 99).div_ceil(100) - 1];
     eprintln!(
-        "REPLAY,{players},{ms},{direct},{visible},{},{cpu95},{cpu99}",
-        work.summary()
+        "REPLAY,{players},{ms},{direct},{visible},{}",
+        work.comparison()
     );
 }
 

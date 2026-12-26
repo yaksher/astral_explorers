@@ -1,6 +1,10 @@
 //! Ordered authority. Immediate hints never mutate the committed session.
 use super::*;
 
+#[cfg(test)]
+#[path = "checkpoint_bench.rs"]
+mod checkpoint_bench;
+
 fn hint(input: &Scheduled) -> io::Result<Option<Vec<u8>>> {
     if !relayed(&input.order) {
         return Ok(None);
