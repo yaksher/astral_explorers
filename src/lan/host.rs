@@ -19,6 +19,7 @@ struct Peer {
     cursor: usize,
     endpoint: Option<SocketAddr>,
     rtt: timing::Rtt,
+    checkpoints: u64,
     repair: Option<Vec<u8>>,
     upload: Option<bulk::Upload>,
 }
@@ -52,11 +53,10 @@ impl Peer {
                         order,
                     });
                 }
-                [REPAIR, hashes @ ..] if bulk::valid_manifest(hashes) => {
-                    // A guest can request repair just before it sees a
-                    // forced snapshot. The in-flight image already covers
-                    // that request. Keep receiving the following controls.
-                    if self.upload.is_none() {
+                [REPAIR, data @ ..] => {
+                    if let Some(hashes) = bulk::requested_blocks(self.checkpoints, data)?
+                        && self.upload.is_none()
+                    {
                         self.repair = Some(hashes.to_vec());
                     }
                 }
@@ -66,11 +66,10 @@ impl Peer {
         Ok(())
     }
 
-    fn publish(
+    fn start_checkpoint(
         &mut self,
         writer: &Writer,
         pending: &VecDeque<Scheduled>,
-        clock: wire::Clock,
         now: Instant,
     ) -> io::Result<()> {
         if let Some(hashes) = self.repair.take() {
@@ -81,6 +80,7 @@ impl Peer {
                 &hashes,
                 now,
             )?);
+            self.checkpoints += 1;
             self.cursor = writer.history.len();
             // A new peer missed the broadcasts for controls which are
             // still pending at this checkpoint. Send just the previews
@@ -94,6 +94,17 @@ impl Peer {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn publish(
+        &mut self,
+        writer: &Writer,
+        pending: &VecDeque<Scheduled>,
+        clock: wire::Clock,
+        now: Instant,
+    ) -> io::Result<()> {
+        self.start_checkpoint(writer, pending, now)?;
         if let Some(upload) = &mut self.upload
             && upload.poll(&mut self.bulk, now)?
         {
@@ -490,6 +501,7 @@ impl Host {
             cursor: self.writer.history.len(),
             endpoint: joined.endpoint,
             rtt: timing::Rtt::default(),
+            checkpoints: 0,
             repair: Some(Vec::new()),
             upload: None,
         });
@@ -530,6 +542,13 @@ impl Host {
 #[test]
 #[ignore = "opens loopback TCP sockets"]
 fn t10_crossing_repair_does_not_cancel_an_upload_or_the_next_control() {
+    for finish_upload_before_receive in [false, true] {
+        crossing_repair(finish_upload_before_receive);
+    }
+}
+
+#[cfg(test)]
+fn crossing_repair(finish_upload_before_receive: bool) {
     let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
     let mut host = Host::bind("127.0.0.1:0".parse().unwrap(), &craft, Site::Orbit).unwrap();
     let mut guest = Guest::connect(
@@ -545,32 +564,44 @@ fn t10_crossing_repair_does_not_cancel_an_upload_or_the_next_control() {
         host.poll(Instant::now()).unwrap();
         guest.poll(Instant::now()).unwrap();
     }
+    while guest
+        .current()
+        .is_none_or(|(session, _)| session.tick() != host.session().tick())
+    {
+        assert!(Instant::now() < deadline);
+        host.publish(Instant::now());
+        guest.poll(Instant::now()).unwrap();
+    }
     let seen = guest.current().unwrap().0.brief(1).unwrap().seen;
-    let game = &host.writer.game;
-    let peer = &mut host.peers[0];
     let damaged = wire::Clock {
-        tick: game.tick(),
+        tick: host.session().tick(),
         cursor: host.writer.cursor,
-        digest: !checkpoint::digest(game),
+        digest: !checkpoint::digest(host.session()),
         ..Default::default()
     };
-    peer.link.queue(&damaged.encode()).unwrap();
-    peer.link.flush().unwrap();
-    // The host starts an independent transfer before the guest asks for
-    // repair. Do not flush the new marker until the request has crossed.
-    peer.upload = Some(
-        bulk::Upload::start(
-            &mut peer.link,
-            game,
-            host.writer.cursor,
-            &[],
-            Instant::now(),
-        )
-        .unwrap(),
-    );
+    host.peers[0].link.queue(&damaged.encode()).unwrap();
+    // Have the guest send a manifest before it can observe the new marker.
+    // The host has yet to read that request from the control stream.
     while guest.current().is_some() {
         assert!(Instant::now() < deadline);
+        host.peers[0].link.flush().unwrap();
         guest.poll(Instant::now()).unwrap();
+    }
+    let peer = &mut host.peers[0];
+    let initial_checkpoints = peer.checkpoints;
+    peer.repair = Some(Vec::new());
+    peer.start_checkpoint(&host.writer, &host.pending, Instant::now())
+        .unwrap();
+    assert!(peer.upload.is_some());
+    let forced_checkpoint = peer.checkpoints;
+    assert_eq!(forced_checkpoint, initial_checkpoints + 1);
+    if finish_upload_before_receive {
+        // Publishing also flushes the marker. Keep the guest unpolled so
+        // it cannot observe it before the host receives the crossed request.
+        while host.peers[0].upload.is_some() {
+            assert!(Instant::now() < deadline);
+            host.publish(Instant::now());
+        }
     }
     guest
         .send(Order {
@@ -584,7 +615,14 @@ fn t10_crossing_repair_does_not_cancel_an_upload_or_the_next_control() {
         host.service(Instant::now()).unwrap();
         assert_eq!(host.peers.len(), 1);
     }
-    assert!(host.peers[0].upload.is_some() && host.peers[0].repair.is_none());
+    assert_eq!(
+        host.peers[0].upload.is_some(),
+        !finish_upload_before_receive
+    );
+    assert!(
+        host.peers[0].repair.is_none(),
+        "the crossed request queued an extra checkpoint with upload already completed = {finish_upload_before_receive}"
+    );
     while host.session().seats[1].sequence != 1 {
         assert!(Instant::now() < deadline);
         host.poll(Instant::now()).unwrap();
@@ -592,11 +630,14 @@ fn t10_crossing_repair_does_not_cancel_an_upload_or_the_next_control() {
     }
     while guest
         .current()
-        .is_none_or(|(s, _)| s.tick() != host.session().tick())
+        .is_none_or(|(session, _)| session.tick() != host.session().tick())
     {
         assert!(Instant::now() < deadline);
         guest.poll(Instant::now()).unwrap();
     }
+    let peer = &host.peers[0];
+    assert_eq!(peer.checkpoints, forced_checkpoint);
+    assert!(peer.repair.is_none() && peer.upload.is_none());
     assert_eq!(host.session().world().ship(1).unwrap().throttle, 0.6);
     assert!(
         checkpoint::encode(guest.current().unwrap().0).unwrap()
