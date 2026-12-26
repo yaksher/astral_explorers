@@ -2,6 +2,8 @@
 
 The game uses compact elevation pyramids built offline. These notes list products, credits, alternate surveys, gaps and rebuild commands. Keep the source credits with any distributed derivatives.
 
+See [grid spacing and stored elevations](resolution.md) for all 21 worlds. Rebuild the table with `python3 -B tools/terrain/stats.py > content/terrain/resolution.md`.
+
 | Worlds | Elevation sources |
 |---|---|
 | [Mercury, Venus, Earth, Moon and Mars](inner.md) | Global grid products, including Earth bathymetry |
