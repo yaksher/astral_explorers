@@ -402,6 +402,91 @@ mod tests {
     use super::*;
     use crate::platform::{Frame, Input, test_input};
 
+    fn draw(e: &mut Editor, input: Input) -> Frame {
+        let mut f = Frame::default();
+        assert!(e.draw(&mut Canvas::new(&mut f, &input), 0.).is_none());
+        f
+    }
+
+    fn click(e: &mut Editor, label: &str) -> Frame {
+        let f = draw(e, test_input());
+        let t = f.texts.iter().find(|t| t.text == label).unwrap();
+        draw(
+            e,
+            Input {
+                mx: t.x + 3.,
+                my: t.y + 3.,
+                pressed: true,
+                ..test_input()
+            },
+        )
+    }
+
+    fn hit(e: &mut Editor, key: u8) {
+        let mut input = test_input();
+        input.hits[key as usize] = 1;
+        draw(e, input);
+    }
+
+    #[test]
+    fn tapered_seams_select_and_apply_as_one_undoable_edit() {
+        let craft = Craft::decode(include_str!("../../examples/tapered-weld.craft")).unwrap();
+        for horizontal in [false, true] {
+            let mut editor = Editor::with_design(craft.clone(), "Opposite tapers", horizontal);
+            let history = editor.undo.len();
+            editor.open_welds();
+            let plan = editor.welding.as_ref().unwrap();
+            assert_eq!(
+                plan.rows.iter().map(|r| r.site.slots).collect::<Vec<_>>(),
+                [[1, 4], [1, 6]]
+            );
+            assert!(
+                plan.rows
+                    .iter()
+                    .all(|r| !r.site.blocked && !r.site.installed)
+            );
+            for (label, remaining) in [("01", 1), ("02", 0)] {
+                let input = test_input();
+                let f = draw(&mut editor, test_input());
+                let marker = f
+                    .texts
+                    .iter()
+                    .find(|t| t.text == label && t.x < input.width - WIDTH - 24. && t.y >= TOP)
+                    .expect("seam marker inside the work area");
+                draw(
+                    &mut editor,
+                    Input {
+                        mx: marker.x + 6.,
+                        my: marker.y + 7.,
+                        pressed: true,
+                        ..input
+                    },
+                );
+                assert_eq!(editor.welding.as_ref().unwrap().pending(), (remaining, 0));
+            }
+            let selected = click(&mut editor, "Select all");
+            assert!(selected.texts.iter().any(|t| t.text == "Pending: +2  -0"));
+            assert_eq!(selected.texts.iter().filter(|t| t.text == "ADD").count(), 2);
+            assert_eq!(editor.craft, craft);
+            hit(&mut editor, 13);
+            assert!(editor.welding.is_none());
+            let welded = editor.craft.clone();
+            assert_eq!(welded.welds(), [[1, 4], [1, 6]]);
+            assert_eq!(editor.undo.len(), history + 1);
+            editor.open_welds();
+            let installed = draw(&mut editor, test_input());
+            assert_eq!(
+                installed.texts.iter().filter(|t| t.text == "KEEP").count(),
+                2
+            );
+            hit(&mut editor, 27);
+            hit(&mut editor, b'Z');
+            assert_eq!(editor.craft, craft);
+            hit(&mut editor, b'Y');
+            assert_eq!(editor.craft, welded);
+        }
+    }
+
     #[test]
     fn physical_seam_toggle_batch_undo_and_stale_generation() {
         let mut editor = Editor::default();
@@ -460,24 +545,6 @@ mod tests {
             let mut editor = Editor::default();
             editor.replace(craft.clone());
             let history = editor.undo.len();
-            let draw = |e: &mut Editor, input: Input| {
-                let mut f = Frame::default();
-                assert!(e.draw(&mut Canvas::new(&mut f, &input), 0.).is_none());
-                f
-            };
-            let click = |e: &mut Editor, label: &str| {
-                let f = draw(e, test_input());
-                let t = f.texts.iter().find(|t| t.text == label).unwrap();
-                draw(
-                    e,
-                    Input {
-                        mx: t.x + 3.,
-                        my: t.y + 3.,
-                        pressed: true,
-                        ..test_input()
-                    },
-                )
-            };
             let assert_pending = |e: &mut Editor, add, remove| {
                 assert_eq!(e.welding.as_ref().unwrap().pending(), (add, remove));
                 assert!(

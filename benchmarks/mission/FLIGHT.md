@@ -15,7 +15,7 @@ in the flight directory. Formation, slow and fast approaches share the
 rendezvous slot. Docking and station docking have their own slots.
 **Revert to VAB** leaves the current bay design and the previously
 parked world intact.
-The **Home** manual slot lives in `Flight/v42/model361` under the game’s data
+The **Home** manual slot lives in `Flight/v42/model363` under the game’s data
 directory. On macOS this is `~/Library/Application Support/Astral Explorers`.
 On iOS the game uses the app container’s Application Support directory
 under `Astral Explorers`. Both flight and world slots use the current
@@ -26,7 +26,7 @@ disk. Use **New World** to create a slot for the current model.
 
 **New World** publishes an empty world before opening the space center.
 **Load World** lists worlds with a checkpoint for the current model.
-**Home** uses `World/v26/model361`. Other worlds use a `world-<name>`
+**Home** uses `World/v26/model363`. Other worlds use a `world-<name>`
 subdirectory in each of the world and manual flight directories. For
 example, the world **Horizon** keeps its fleet and its manual save in
 separate `world-Horizon` folders. A failed load keeps the active
@@ -69,7 +69,7 @@ storage thread handles file I/O, validates the snapshot and starts the
 replacement flight writer on load. The main thread installs the new
 mission at a frame boundary.
 
-A [KSS v39 snapshot](../../src/recording/snapshot.rs) captures the fleet,
+A [KSS v40 snapshot](../../src/recording/snapshot.rs) captures the fleet,
 debris, terrain edits, mission clock, warp setting, pilot and vessel roster.
 It preserves solver state, gimbal and hinge angles, damage, stores, sleeping pilot programs and any
 EVA in progress. Each craft retains its automatic speed reference between
@@ -104,7 +104,9 @@ preceding bytes ends the file.
   by two blobs in order, the KSS snapshot and the display. Each blob starts
   with its own little-endian u32 byte count.
 
-### KSS v39
+### KSS v40
+
+Each [tank wall](../../src/craft/weld.rs) stores its radius at mid-height and the change in radius per metre toward the nose. The latter is zero for a cylinder. After a weld breaks, the bearing calculation uses those dimensions to recover the clearance at both ends of the overlap.
 
 When a pressure disk releases a rim that still overlaps the other hull, the [contact history](../../src/manifold.rs) stores the accepted time, body slots and both contact features. A matching projection in the next update can extend the recorded impulse and loss. A clear gap or a change of participants ends that connection. The saved identity is independent of the cached velocity estimates.
 
@@ -112,7 +114,7 @@ Each aerodynamic side stores forward and reverse wake thresholds and two directi
 
 | Field | Encoding |
 |---|---|
-| Magic and version | Four bytes `KSS\x27` |
+| Magic and version | Four bytes `KSS\x28` |
 | Simulation model | Little-endian u32, stock or imported [model ID](FORMAT.md#layout) |
 | Catalogue stamp | Little-endian u32, stock manifest CRC-32 combined by XOR with the local manifest CRC-32 if imported parts are in use |
 | Practice design | Little-endian u32 byte count followed by UTF-8 craft text up to 512 KiB. Practice flights retain the launch design. Other flights use zero bytes. |

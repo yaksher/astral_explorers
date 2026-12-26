@@ -56,7 +56,9 @@ proportion to cross-sectional area. Length increases burn duration through the
 additional inventory. These are gameplay scaling rules. The catalogue's
 propellant labels describe the reference hardware.
 
-The attachment and collision hulls use the same end radii as the mesh. A tapered tank uses a uniform frustum to approximate distributed dry and wet mass. Centre of mass, inertia and end-face shielding use that shape. A transverse rupture divides at the half-volume plane so both halves keep equal inventories. A half-damaged shell leaks one fitted liquid capacity per minute. Progressive fires consume one fitted capacity in 1.2 seconds. Torn halves each release their own share. Wall welds need parallel cylindrical surfaces. Invalid resizes roll back when they would strand a mounted part, weld or strut.
+The attachment and collision hulls use the same end radii as the mesh. A tapered tank uses a uniform frustum to approximate distributed dry and wet mass. Centre of mass, inertia and end-face shielding use that shape. A transverse rupture divides at the half-volume plane so both halves keep equal inventories. A half-damaged shell leaks one fitted liquid capacity per minute. Progressive fires consume one fitted capacity in 1.2 seconds. Torn halves each release their own share. Invalid resizes roll back when they would strand a mounted part, weld or strut.
+
+Side welds join cylinders or [two tanks with opposite tapers](../examples/tapered-weld.craft). On parallel tank axes, one wall must gain radius at the same rate the facing wall loses it. Project both edges onto the sloping line of the seam. At least 20 cm must overlap along that line, with a normal gap from −1 mm to 21 mm throughout. Checking both ends covers every intermediate point on straight walls. Without a weld the same two ends can bear compression. A single touching rim, skew tapers and dry adaptors do not qualify.
 
 ## Solid motors and small jets
 

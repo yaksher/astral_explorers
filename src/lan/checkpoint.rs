@@ -9,7 +9,7 @@ use crate::{
 use bincode::Options;
 use std::io::{self, BufWriter, Write};
 
-const TAG: &[u8; 4] = b"ALC\x03";
+const TAG: &[u8; 4] = b"ALC\x04";
 const HEADER: usize = 13;
 const TRAILER: usize = 4;
 pub(super) const MAX_BYTES: usize = 256 * 1024 * 1024;
@@ -337,6 +337,29 @@ mod tests {
             assert_eq!(session.world().collision_count, 1);
             assert_eq!(hit.time, before.time);
             assert!((hit.impulse - before.impulse).len() > 30.);
+        }
+        assert_same(&restored, &encode(&live).unwrap());
+    }
+
+    #[test]
+    fn t10_checkpoint_resumes_a_tapered_weld() {
+        let craft = Craft::decode(include_str!("../../examples/tapered-weld.craft").trim())
+            .unwrap()
+            .with_welds(vec![[1, 4]])
+            .unwrap();
+        assert_eq!(craft.welds(), [[1, 4]]);
+        let mut live = pair(&craft);
+        live.advance();
+        let bytes = encode(&live).unwrap();
+        let mut restored = decode(&bytes).unwrap();
+        assert_same(&restored, &bytes);
+
+        let start = live.world().time;
+        for session in [&mut live, &mut restored] {
+            for _ in 0..12 {
+                session.advance();
+            }
+            assert!(session.world().time > start);
         }
         assert_same(&restored, &encode(&live).unwrap());
     }
