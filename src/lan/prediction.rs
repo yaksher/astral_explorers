@@ -93,6 +93,9 @@ pub(super) struct Prediction {
     // to repeat the first part forever.
     interrupted: bool,
     deferred: Option<u64>,
+    // Allow one extra restart per held picture for a late engine
+    // start or cutoff. Noisy throttle axes can cross zero every poll.
+    restarted_for_throttle: Option<u64>,
     inputs: Vec<Scheduled>,
     // TCP decisions can precede a duplicate on the unordered peer path.
     rejected: VecDeque<(usize, u64, u64)>,
@@ -129,6 +132,7 @@ impl Prediction {
         self.finishing = None;
         self.interrupted = false;
         self.deferred = None;
+        self.restarted_for_throttle = None;
         self.capacity = 0;
     }
 
@@ -238,6 +242,27 @@ impl Prediction {
         self.insert(input, true);
     }
 
+    fn missed_throttle_change(&self, input: &Scheduled) -> bool {
+        let Input::Flight(Command::Throttle(next)) = &input.order.input else {
+            return false;
+        };
+        let Some(tip) = self
+            .finishing
+            .as_ref()
+            .map(|p| &p.frame)
+            .or_else(|| self.frames.back())
+        else {
+            return false;
+        };
+        input.tick < tip.tick()
+            && tip
+                .seats
+                .get(input.pilot)
+                .filter(|seat| seat.term == input.order.seen.lease)
+                .and_then(|seat| tip.world().ship(seat.ship))
+                .is_some_and(|ship| (ship.throttle == 0.) != (*next == 0.))
+    }
+
     fn insert(&mut self, input: Scheduled, from_host: bool) {
         if input.pilot >= PILOTS || !(speculative(&input.order) || clock_input(&input.order)) {
             return;
@@ -266,7 +291,13 @@ impl Prediction {
             input.order.input,
             Input::Flight(Command::Sticks(_) | Command::Throttle(_))
         );
-        if self.interrupted && continuous
+        if let Some(held) = &self.held
+            && self.restarted_for_throttle != Some(held.tick())
+            && self.missed_throttle_change(&input)
+        {
+            self.restarted_for_throttle = Some(held.tick());
+            self.invalidate_after(self.deferred.map_or(input.tick, |t| t.min(input.tick)));
+        } else if self.interrupted && continuous
             // A one-step correction costs no more than the minimum
             // advance and can correct the very last sample immediately.
             && self.frames.back().is_some_and(|s| s.tick().saturating_sub(input.tick) > 1)
@@ -556,8 +587,16 @@ mod tests {
     }
 
     #[test]
-    fn t10_back_to_back_late_stick_samples_cannot_starve_local_controls() {
-        for (budget, max_lag) in [(36, 1), (24, 2), (12, 5), (8, 8)] {
+    fn t10_back_to_back_late_samples_cannot_starve_local_controls() {
+        for (budget, max_lag, throttle) in [
+            (36, 1, false),
+            (24, 2, false),
+            (12, 5, false),
+            (8, 8, false),
+            // Cross zero on every poll. Repeated restarts would keep
+            // replaying the first few ticks without showing local input.
+            (8, 10, true),
+        ] {
             let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
             let mut game = Session::new(&craft, Site::Orbit).unwrap();
             game.join(&craft, Site::Orbit).unwrap();
@@ -569,15 +608,15 @@ mod tests {
             for t in 0..90 {
                 // A fresh remote sample reaches the guest two ticks ahead
                 // of the verified clock, sixty ticks behind the cockpit.
-                let remote = hint(
-                    &game,
-                    t + 2,
-                    t + 1,
+                let command = if throttle {
+                    Command::Throttle(if t % 2 == 0 { 0.4 } else { 0. })
+                } else {
                     Command::Sticks(Sticks {
                         analog: [t as i8 - 45, 0],
                         ..Sticks::default()
-                    }),
-                );
+                    })
+                };
+                let remote = hint(&game, t + 2, t + 1, command);
                 let local = Scheduled {
                     pilot: 0,
                     tick: t + 62,
@@ -772,6 +811,41 @@ mod tests {
         game.advance();
         let promoted = branch.confirm(25, checkpoint::digest(&game)).unwrap();
         assert!(checkpoint::encode(&promoted).unwrap() == checkpoint::encode(&game).unwrap());
+    }
+
+    #[test]
+    fn t10_a_late_engine_change_reaches_the_next_complete_forecast() {
+        // A cutoff arrives for a tick already passed on a display-only
+        // correction. Do not finish a picture with the engine still on.
+        let (mut game, mut branch) = unfinished_pass();
+        let cutoff = hint(&game, 4, 3, Command::Throttle(0.));
+        branch.relay(cutoff.clone());
+        branch.advance_while(&game, 25, |_| true);
+        let view = branch.displayed(&game);
+        assert_eq!(view.tick(), 25);
+        assert_eq!(view.world().ship(1).unwrap().throttle, 0.);
+        assert_eq!(view.seats[1].sequence, 3);
+        let image = checkpoint::encode(view).unwrap();
+        game.advance();
+        assert!(game.submit(1, cutoff.order));
+        while game.tick() < 25 {
+            game.advance();
+        }
+        assert!(image == checkpoint::encode(&game).unwrap());
+        assert!(branch.confirm(25, checkpoint::digest(&game)).is_some());
+
+        // Ignition crosses the other way during an ordinary partial pass.
+        branch.rebase();
+        reach(&mut branch, &game, 49);
+        branch.relay(hint(&game, 26, 4, Command::Sas));
+        branch.advance_while(&game, 49, |step| step < 6);
+        assert_eq!(branch.view(&game).tick(), 32);
+        branch.hint(hint(&game, 28, 5, Command::Throttle(0.25)));
+        branch.advance_while(&game, 50, |_| true);
+        let view = branch.displayed(&game);
+        assert_eq!(view.tick(), 50);
+        assert_eq!(view.world().ship(1).unwrap().throttle, 0.25);
+        assert_eq!(view.seats[1].sequence, 5);
     }
 
     #[test]
