@@ -78,6 +78,10 @@ pub(super) struct Prediction {
     // Display only. A repair may take multiple polls. Never feed this
     // invalidated tip to the solver or promote it on a host clock.
     held: Option<Session>,
+    // When a forecast spans polls, continuous samples must not force it
+    // to repeat the first part forever.
+    interrupted: bool,
+    deferred: Option<u64>,
     inputs: Vec<Scheduled>,
     // TCP decisions can precede a duplicate on the unordered peer path.
     rejected: VecDeque<(usize, u64, u64)>,
@@ -111,6 +115,8 @@ impl Prediction {
         self.frames.clear();
         self.spare.clear();
         self.held = None;
+        self.interrupted = false;
+        self.deferred = None;
         self.capacity = 0;
     }
 
@@ -205,7 +211,21 @@ impl Prediction {
             return;
         }
         let index = self.inputs.partition_point(|s| s.key() < input.key());
-        self.invalidate_after(input.tick);
+        if self.interrupted
+            && matches!(
+                input.order.input,
+                Input::Flight(Command::Sticks(_) | Command::Throttle(_))
+            )
+            // A one-step correction costs no more than the minimum
+            // advance and can correct the very last sample immediately.
+            && self.frames.back().is_some_and(|s| s.tick().saturating_sub(input.tick) > 1)
+        {
+            // Finish the current pass, then replay every queued sample
+            // from the earliest changed tick. Confirmation takes priority.
+            self.deferred = Some(self.deferred.map_or(input.tick, |t| t.min(input.tick)));
+        } else {
+            self.invalidate_after(input.tick);
+        }
         self.inputs.insert(index, input);
     }
 
@@ -222,6 +242,9 @@ impl Prediction {
     }
 
     fn invalidate_after(&mut self, tick: u64) {
+        if self.deferred.is_some_and(|t| tick <= t) {
+            self.deferred = None;
+        }
         if self.capacity > 1
             && self.held.is_none()
             && self.frames.back().is_some_and(|s| s.tick() > tick)
@@ -233,6 +256,8 @@ impl Prediction {
         }
         if self.frames.is_empty() {
             self.hashes.clear();
+            self.interrupted = false;
+            self.deferred = None;
         }
     }
 
@@ -244,6 +269,13 @@ impl Prediction {
         }
         self.anchor = Some((tick, digest));
         self.seal_inputs(tick);
+        // A queued sample may be absent from this speculative suffix.
+        // Never use the suffix to verify or skip a host decision.
+        if let Some(from) = self.deferred
+            && from < tick
+        {
+            self.invalidate_after(from);
+        }
         while self.hashes.front().is_some_and(|&(t, _)| t < tick) {
             self.hashes.pop_front();
         }
@@ -269,6 +301,22 @@ impl Prediction {
     }
 
     pub fn advance(&mut self, base: &Session, target: u64, started: Instant) {
+        self.advance_while(base, target, |step| {
+            // At one step per poll a correction would leave the cockpit
+            // permanently behind. Admit one extra step if the first fit
+            // comfortably within a 16.7 ms worker tick.
+            let budget_ms = if step == 1 { 6 } else { 2 };
+            step == 0 || started.elapsed() < Duration::from_millis(budget_ms)
+        });
+    }
+
+    fn advance_while(&mut self, base: &Session, target: u64, budget: impl Fn(u64) -> bool) {
+        if !self.interrupted
+            && let Some(tick) = self.deferred.take()
+        {
+            self.invalidate_after(tick);
+        }
+        self.interrupted = false;
         if self.capacity == 0 {
             self.size_history(checkpoint::fingerprint(base).1);
         }
@@ -299,11 +347,8 @@ impl Prediction {
             {
                 break;
             }
-            // At one step per poll a correction would leave the cockpit
-            // permanently behind. Admit one extra step if the first fit
-            // comfortably within a 16.7 ms worker tick.
-            let budget_ms = if step == 1 { 6 } else { 2 };
-            if step != 0 && started.elapsed() >= Duration::from_millis(budget_ms) {
+            if !budget(step) {
+                self.interrupted = true;
                 break;
             }
             if self.held.as_ref().is_some_and(|s| s.tick() <= tick + 1) {
@@ -387,6 +432,150 @@ mod tests {
             );
         }
         branch.hint(burn);
+        assert!(branch.inputs.is_empty());
+    }
+
+    #[test]
+    fn t10_back_to_back_late_stick_samples_cannot_starve_local_controls() {
+        for (budget, max_lag) in [(36, 1), (24, 2)] {
+            let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+            let mut game = Session::new(&craft, Site::Orbit).unwrap();
+            game.join(&craft, Site::Orbit).unwrap();
+            let mut branch = Prediction::default();
+            branch.confirm(0, checkpoint::digest(&game));
+            reach(&mut branch, &game, 62);
+            let mut scheduled = vec![Vec::new(); 90 + 62];
+            let mut promotions = 0;
+            for t in 0..90 {
+                // A fresh remote sample reaches the guest two ticks ahead
+                // of the verified clock, sixty ticks behind the cockpit.
+                let remote = hint(
+                    &game,
+                    t + 2,
+                    t + 1,
+                    Command::Sticks(Sticks {
+                        analog: [t as i8 - 45, 0],
+                        ..Sticks::default()
+                    }),
+                );
+                let local = Scheduled {
+                    pilot: 0,
+                    tick: t + 62,
+                    order: Order {
+                        seen: branch.displayed(&game).brief(0).unwrap().seen,
+                        sequence: t + 1,
+                        input: Input::Flight(Command::Throttle(0.2)),
+                    },
+                };
+                branch.hint(local.clone());
+                branch.relay(remote.clone());
+                // Submit the original stamps in the host's pilot order.
+                scheduled[local.tick as usize].push(local);
+                scheduled[remote.tick as usize].push(remote);
+                for input in scheduled[t as usize].drain(..) {
+                    assert!(game.submit(input.pilot, input.order));
+                }
+                game.advance();
+                if let Some(image) = branch.confirm(game.tick(), checkpoint::digest(&game)) {
+                    promotions += 1;
+                    assert!(
+                        checkpoint::encode(&image).unwrap() == checkpoint::encode(&game).unwrap()
+                    );
+                }
+                branch.advance_while(&game, t + 63, |step| step < budget);
+                let visible = branch.displayed(&game);
+                assert!(
+                    t + 63 - visible.tick() <= max_lag,
+                    "budget {budget}, at poll {t}, visible {}",
+                    visible.tick()
+                );
+                assert!(t + 1 - visible.seats[0].sequence <= max_lag);
+            }
+            assert!(promotions > 0);
+        }
+    }
+
+    #[test]
+    fn t10_continuous_samples_let_an_interrupted_forecast_finish_then_replay_in_order() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut game = Session::new(&craft, Site::Orbit).unwrap();
+        game.join(&craft, Site::Orbit).unwrap();
+        let mut branch = Prediction::default();
+        branch.confirm(0, checkpoint::digest(&game));
+        reach(&mut branch, &game, 5);
+        let inputs = [
+            hint(&game, 1, 1, Command::Throttle(0.3)),
+            hint(&game, 2, 2, Command::Throttle(0.6)),
+            hint(
+                &game,
+                2,
+                3,
+                Command::Sticks(Sticks {
+                    analog: [12, 0],
+                    ..Sticks::default()
+                }),
+            ),
+            hint(&game, 3, 4, Command::Throttle(0.2)),
+        ];
+        branch.hint(inputs[1].clone());
+        branch.advance_while(&game, 5, |step| step < 2);
+        assert_eq!(branch.view(&game).tick(), 4);
+        branch.hint(inputs[2].clone());
+        branch.hint(inputs[0].clone());
+        assert_eq!(branch.deferred, Some(1));
+        assert_eq!(branch.view(&game).tick(), 4);
+        branch.advance(&game, 5, Instant::now());
+        assert!(branch.held.is_none());
+        assert_eq!(branch.view(&game).tick(), 5);
+        branch.hint(inputs[3].clone());
+        reach(&mut branch, &game, 5);
+        assert!(branch.deferred.is_none());
+        for tick in 0..5 {
+            for input in inputs.iter().filter(|s| s.tick == tick) {
+                assert!(game.submit(input.pilot, input.order.clone()));
+            }
+            game.advance();
+        }
+        assert_eq!(
+            checkpoint::encode(branch.view(&game)).unwrap(),
+            checkpoint::encode(&game).unwrap()
+        );
+    }
+
+    #[test]
+    fn t10_discrete_edges_interrupt_a_partial_forecast_immediately() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut game = Session::new(&craft, Site::Orbit).unwrap();
+        game.join(&craft, Site::Orbit).unwrap();
+        let mut branch = Prediction::default();
+        branch.confirm(0, checkpoint::digest(&game));
+        branch.advance_while(&game, 50, |step| step < 5);
+        branch.hint(hint(&game, 1, 2, Command::Throttle(0.7)));
+        assert_eq!(branch.view(&game).tick(), 5);
+        assert_eq!(branch.deferred, Some(1));
+        branch.hint(hint(&game, 0, 1, Command::Stage));
+        assert_eq!(branch.view(&game).tick(), 0);
+        assert!(branch.deferred.is_none());
+    }
+
+    #[test]
+    fn t10_confirmation_cannot_reuse_a_forecast_past_a_deferred_sample() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut game = Session::new(&craft, Site::Orbit).unwrap();
+        game.join(&craft, Site::Orbit).unwrap();
+        let mut branch = Prediction::default();
+        branch.confirm(0, checkpoint::digest(&game));
+        branch.advance_while(&game, 50, |step| step < 5);
+        branch.relay(hint(&game, 1, 1, Command::Throttle(0.7)));
+        game.advance();
+        assert!(branch.confirm(1, checkpoint::digest(&game)).is_some());
+        assert_eq!(branch.deferred, Some(1));
+        // Even if a no-op or a refused order leaves the digest unchanged,
+        // the incomplete branch cannot vouch for the changed suffix.
+        game.advance();
+        assert!(branch.confirm(2, checkpoint::digest(&game)).is_none());
+        assert!(branch.deferred.is_none());
+        assert!(branch.frames.is_empty());
         assert!(branch.inputs.is_empty());
     }
 

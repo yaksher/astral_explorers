@@ -51,6 +51,8 @@ Warp also limits prediction to 80/60 simulated seconds ahead of the last verifie
 
 Committed catch-up admits 30 steps per poll. Prediction can cover the whole 80-tick window if it fits the soft 2 ms budget, so one late relay can be corrected in the same poll. Prediction can always start one step and start a second if less than 6 ms has elapsed. A single expensive step can exceed the budget.
 
+If a correction spans multiple polls, a stream of late stick or throttle samples could restart it every poll. The predictor queues those samples in tick order and finishes the current pass before replaying from the earliest changed tick. This can leave a remote control briefly out of date on screen. One-step corrections, discrete actions and host decisions still invalidate affected frames immediately. A host clock beyond a queued change discards the affected forecast before verification. This scheduling rule only affects prediction. The server relays inputs immediately and commits on its usual clock.
+
 When at least two images fit, the cockpit keeps its last whole forecast and original input stamp during a partial correction. A peer leaving or reconnecting can hold that view for another poll while the new trajectory catches up. Changes to a continuously occupied station's lease, the fleet, warp decision or ballot supersede the hold. The held image counts against the history budget. It cannot be promoted or used as the starting point for replay. A replacement checkpoint clears it.
 
 ### Checkpoints and recovery

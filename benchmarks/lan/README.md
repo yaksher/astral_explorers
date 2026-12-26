@@ -108,6 +108,48 @@ input. Each run must match its own host's checkpoint bytes and cursor.
 End checksums can differ between runs. Use the matched replay for
 comparisons that require identical forecasts.
 
+### Finishing a correction under sustained input
+
+The [stress blocks](stress.csv) compare two release builds on an Apple
+M3 Max, arm64 macOS 27.2.1 with rustc 1.95.0. Both use the simulation
+from 0b4d6094, the LAN and multiplayer files from 18b3f703 and the
+trainer workload in f88c218f. The candidate changes the prediction
+scheduler to finish an interrupted pass when late samples keep arriving.
+The host still relays immediately. Run `python3 benchmarks/lan/compare.py benchmarks/lan/stress.csv`
+to summarize all 30 pairs.
+
+With four pilots at 500 ms each way the following values are the
+medians of the per-run measurements. The last column reports the
+median paired improvement and its 95% bootstrap interval.
+
+| Connection | Guest measurement | Before | After | Gain |
+|---|---|---:|---:|---:|
+| TCP | p95 local input lag in polls | 12 | 2 | 83.3% [81.8, 84.0] |
+| TCP | Simulation advances | 43,127 | 28,597.5 | 33.8% [32.6, 34.7] |
+| TCP | Mean CPU per poll | 1.639 ms | 1.141 ms | 30.0% [28.3, 30.8] |
+| TCP | Elapsed p99 per poll | 2.108 ms | 2.109 ms | −0.1% [−0.3, 0.3] |
+| Jitter and direct hints | p95 local input lag in polls | 3 | 2 | 33.3% [33.3, 33.3] |
+| Jitter and direct hints | Mean CPU per poll | 1.464 ms | 1.310 ms | 10.9% [9.7, 11.7] |
+| Jitter and direct hints | Elapsed p99 per poll | 2.121 ms | 2.122 ms | 0.2% [−0.4, 1.3] |
+
+At 60 Hz, 12 polls represent 200 ms of virtual time and two polls
+represent 33 ms. The 2 ms soft budget still determines the slower
+polls. The TCP display deficit fell from a median 5,421 ticks to 454
+over 1,080 guest polls. Finishing an older pass can briefly display
+an older remote demand. The largest equal-epoch position error in the
+trainer runs rose from 0.455 m to 0.466 m. Both builds saw zero
+backward ticks and zero checkpoint repairs during the 302,400 measured
+guest polls per build. OS scheduling still causes individual outliers.
+
+The [matched replay follow-up](forecast.csv) uses the same candidate
+against df630a51 with the same underlying simulation as the
+[reuse benchmark](#reusing-predictions). All 30 pairs matched on
+every forecast sequence across all 12 cases. Median paired elapsed
+p95 improvements were 25.9–69.2% and p99 improvements were 8.9–46.3%.
+Four-pilot p95 at 500 ms went from 3.682 to 2.728 ms over TCP and
+from 3.759 to 1.155 ms with direct hints. These timings include the
+full work to reach every forecast tick even across multiple poll budgets.
+
 ## Four remote pilots
 
 ```sh
