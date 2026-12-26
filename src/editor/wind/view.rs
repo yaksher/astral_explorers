@@ -89,6 +89,7 @@ impl Preview {
             work.w - 12.,
             work.h - 144.,
         );
+        let open = open && !self.comparison.as_ref().is_some_and(|c| c.covers(g, work));
         let hover = if open && self.drag.is_none() && !g.i.right_down && g.over(area) {
             cam.pick(g)
         } else {

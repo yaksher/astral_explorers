@@ -53,7 +53,11 @@ impl Preview {
             12.,
             STEEL,
             MONO,
-            "Drag plot   Set angle     [ ]   Stage     Click part   Pin",
+            if self.comparison.is_some() {
+                "Drag L/D   Set Mach     Drag loads   Set angle     [ ]   Stage"
+            } else {
+                "Drag plot   Set angle     [ ]   Stage     Click part   Pin"
+            },
         );
         key(
             g,
@@ -272,7 +276,7 @@ impl Preview {
 impl Dial {
     fn get(self, w: Wind) -> f64 {
         match self {
-            Self::Mach => w.mach,
+            Self::Mach | Self::Comparison => w.mach,
             Self::Altitude => w.altitude * 0.001,
             Self::Incidence | Self::Plot => w.incidence.to_degrees(),
             Self::Roll => w.roll.to_degrees(),
@@ -282,7 +286,7 @@ impl Dial {
     }
     fn set(self, w: &mut Wind, v: f64) {
         match self {
-            Self::Mach => w.mach = v,
+            Self::Mach | Self::Comparison => w.mach = v,
             Self::Altitude => w.altitude = v * 1000.,
             Self::Incidence | Self::Plot => w.incidence = v.to_radians(),
             Self::Roll => w.roll = v.to_radians(),

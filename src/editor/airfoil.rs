@@ -4,6 +4,11 @@ use super::*;
 use astral_explorers::flight::wind::WingPolar;
 use craft::{Airfoil, Wing};
 
+mod comparison;
+mod optimize;
+pub(super) use comparison::Sweep;
+pub(super) use optimize::Target;
+
 mod plots;
 mod section;
 
@@ -16,6 +21,22 @@ enum Drag {
     Point(f32),
     Height,
     Test,
+    Low,
+    High,
+    Incidence,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Tab {
+    Angle,
+    Mach,
+    Optimize,
+}
+
+pub(super) struct Baseline {
+    pub target: Target,
+    pub index: usize,
+    pub report: Report,
 }
 
 pub(super) struct Designer {
@@ -27,6 +48,8 @@ pub(super) struct Designer {
     drag: Option<Drag>,
     shape: section::Shape,
     plots: plots::Plots,
+    tab: Tab,
+    optimizer: Option<Box<optimize::Optimizer>>,
     error: Option<&'static str>,
 }
 
@@ -34,6 +57,7 @@ enum Action {
     Stay,
     Cancel,
     Install(Option<Airfoil>),
+    Test,
 }
 
 impl Editor {
@@ -48,6 +72,8 @@ impl Editor {
             drag: None,
             shape: section::Shape::new(draft),
             plots: plots::Plots::new(wing, draft),
+            tab: Tab::Angle,
+            optimizer: None,
             error: None,
         }));
     }
@@ -61,6 +87,27 @@ impl Editor {
         Ok(())
     }
 
+    pub(crate) fn capture_optimization(&mut self, wind: bool) -> Result<(), &'static str> {
+        self.capture_airfoil()?;
+        let mut bench = self.airfoil.take().unwrap();
+        let mut opt = Box::new(optimize::Optimizer::new(bench.wing, bench.draft));
+        opt.run(bench.wing, &mut bench.draft);
+        bench.optimizer = Some(opt);
+        if wind {
+            if bench.target().is_none() || bench.wing.airfoil == Some(bench.draft) {
+                return Err("No improvement to compare");
+            }
+            self.install_airfoil(&bench, Some(bench.draft))?;
+            self.open_wind()
+        } else {
+            bench.tab = Tab::Optimize;
+            bench.shape = section::Shape::new(bench.draft);
+            bench.plots.rebake(bench.wing, bench.draft);
+            self.airfoil = Some(bench);
+            Ok(())
+        }
+    }
+
     pub(super) fn draw_airfoil(&mut self, g: &mut Canvas, time: f32) {
         let mut bench = self.airfoil.take().unwrap();
         let i = bench.index;
@@ -69,23 +116,57 @@ impl Editor {
         self.view
             .draw_assembly(g, bay, &self.orbit, &self.craft, &self.report);
         g.fill(bay, alpha(BLACK, 172));
-        match bench.draw(g, self.craft.copies(i)) {
-            Action::Stay => self.airfoil = Some(bench),
-            Action::Install(foil) if foil != bench.wing.airfoil => {
-                let mut next = self.craft.clone();
-                let mut config = next.config(i).unwrap();
-                config.wing.as_mut().unwrap().airfoil = foil;
-                if let Err(reason) = next.set_config(i, config) {
-                    // A thicker envelope may foul another part. Keep the draft.
-                    bench.error = Some(reason);
-                    self.airfoil = Some(bench);
-                    return;
-                }
-                let report = next.check();
-                self.commit(next, report, Some(i));
+        let connected = !self.craft.is_floating(i);
+        let action = bench.draw(g, self.craft.copies(i), connected);
+        let foil = match action {
+            Action::Stay => {
+                self.airfoil = Some(bench);
+                return;
             }
-            _ => {}
+            Action::Cancel => return,
+            Action::Install(foil) => foil,
+            Action::Test => Some(bench.draft),
+        };
+        if foil == bench.wing.airfoil {
+            return;
         }
+        if let Err(reason) = self.install_airfoil(&bench, foil) {
+            // A thicker envelope may foul another part. Keep the draft.
+            bench.error = Some(reason);
+            self.airfoil = Some(bench);
+        } else if matches!(action, Action::Test)
+            && let Err(reason) = self.open_wind()
+        {
+            self.notify(reason);
+        }
+    }
+
+    fn install_airfoil(
+        &mut self,
+        bench: &Designer,
+        foil: Option<Airfoil>,
+    ) -> Result<(), &'static str> {
+        let i = bench.index;
+        let mut next = self.craft.clone();
+        let mut config = next.config(i).unwrap();
+        config.wing.as_mut().unwrap().airfoil = foil;
+        next.set_config(i, config)?;
+        let report = next.check();
+        // Retain the exact old assembly, including mirrored copies, for this
+        // editor revision. Never store the target or history in flight data.
+        let baseline = bench
+            .target()
+            .filter(|_| foil.is_some() && !next.is_floating(i))
+            .map(|target| {
+                Box::new(Baseline {
+                    target,
+                    index: i,
+                    report: std::mem::take(&mut self.report),
+                })
+            });
+        self.commit(next, report, Some(i));
+        self.baseline = baseline;
+        Ok(())
     }
 }
 
@@ -107,7 +188,14 @@ pub(super) fn height_slider(g: &Canvas) -> Rect {
 }
 
 impl Designer {
-    fn draw(&mut self, g: &mut Canvas, copies: u8) -> Action {
+    fn target(&self) -> Option<Target> {
+        self.optimizer
+            .as_ref()
+            .filter(|opt| opt.improved(self.draft))
+            .map(|opt| opt.target)
+    }
+
+    fn draw(&mut self, g: &mut Canvas, copies: u8, connected: bool) -> Action {
         let r = bounds(g);
         let x = r.x + 24.;
         let right = r.right() - 24.;
@@ -148,14 +236,49 @@ impl Designer {
         if g.i.focus_lost || g.pointer.touch() && !g.i.down && !g.i.released {
             self.drag = None;
         }
+        let rhs = rect(x + 586., y, 518., 468.);
+        for (i, (tab, title)) in [
+            (Tab::Angle, "Angle sweep"),
+            (Tab::Mach, "Mach sweep"),
+            (Tab::Optimize, "Optimize"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if key(
+                g,
+                rect(rhs.x + i as f32 * 109., y, 103., 34.),
+                title,
+                tab == self.tab,
+            ) {
+                self.tab = tab;
+            }
+        }
         let before = self.draft;
+        if self.tab == Tab::Optimize {
+            let optimizer = self
+                .optimizer
+                .get_or_insert_with(|| Box::new(optimize::Optimizer::new(self.wing, self.draft)));
+            optimizer.draw(g, rhs, &mut self.drag, self.wing, &mut self.draft);
+            if self.draft != before {
+                self.shape = section::Shape::new(self.draft);
+            }
+        }
+        let drawn = self.draft;
         self.section(g, section_area(r));
+        if self.draft != drawn
+            && let Some(opt) = &mut self.optimizer
+        {
+            opt.manual(self.wing, self.draft);
+        }
         if self.draft != before {
             self.error = None;
             self.plots.rebake(self.wing, self.draft);
         }
-        self.plots
-            .draw(g, rect(x + 586., y, 518., 468.), &mut self.drag);
+        if self.tab != Tab::Optimize {
+            self.plots
+                .draw(g, rhs, &mut self.drag, self.tab == Tab::Mach);
+        }
         if !g.i.down || g.i.released {
             self.drag = None;
         }
@@ -165,15 +288,32 @@ impl Designer {
         if installed && key(g, rect(x, buttons, 132., 36.), "Restore stock", false) {
             return Action::Install(None);
         }
+        let can_test =
+            connected && self.target().is_some() && self.wing.airfoil != Some(self.draft);
+        if can_test
+            && key(
+                g,
+                rect(right - 448., buttons, 138., 36.),
+                "Apply + Wind",
+                false,
+            )
+        {
+            return Action::Test;
+        }
+        let tip = if can_test {
+            "Compare aircraft L/D in the wind tunnel."
+        } else if self.tab == Tab::Optimize {
+            "Search for a section at least 6% thick. Changing the target resets the result."
+        } else {
+            "Drag a point to shape the section. Move over either plot to compare with stock."
+        };
         g.txt(
             x + if installed { 150. } else { 0. },
             buttons + 10.,
             13.,
             if self.error.is_some() { RED } else { STEEL },
             NORMAL,
-            self.error.unwrap_or(
-                "Drag a point to shape the section. Move over either plot to compare with stock.",
-            ),
+            self.error.unwrap_or(tip),
         );
         if key(
             g,
@@ -206,6 +346,18 @@ fn adjust(
     value: i32,
     max: i32,
 ) -> i32 {
+    adjust_range(g, bar, drag, field, value, max, 0..=max)
+}
+
+fn adjust_range(
+    g: &mut Canvas,
+    bar: Rect,
+    drag: &mut Option<Drag>,
+    field: Drag,
+    value: i32,
+    max: i32,
+    allowed: std::ops::RangeInclusive<i32>,
+) -> i32 {
     let mut v = value;
     if g.clicked(config::step_key(bar, true)) {
         v += 1;
@@ -220,7 +372,7 @@ fn adjust(
     if live {
         v = ((g.mx - bar.x) / bar.w * max as f32).round() as i32;
     }
-    v = v.clamp(0, max);
+    v = v.clamp(*allowed.start(), *allowed.end());
     config::slider(g, bar, v as f32 / max as f32, BLUE, live);
     v
 }
@@ -234,6 +386,108 @@ mod tests {
         let mut frame = Frame::default();
         assert!(e.draw(&mut Canvas::new(&mut frame, &input), 0.).is_none());
         frame
+    }
+
+    fn click(e: &mut Editor, label: &str) -> Frame {
+        let frame = draw(e, test_input());
+        let text = frame
+            .texts
+            .iter()
+            .find(|t| t.text == label)
+            .unwrap_or_else(|| panic!("missing {label}"));
+        draw(
+            e,
+            Input {
+                mx: text.x + 2.,
+                my: text.y + 3.,
+                pressed: true,
+                ..test_input()
+            },
+        )
+    }
+
+    #[test]
+    fn airfoil_optimization_is_a_reversible_draft_until_installation() {
+        let mut e = Editor::plane_bench();
+        let original = e.craft.clone();
+        e.capture_airfoil().unwrap();
+        click(&mut e, "Cambered");
+        click(&mut e, "Optimize");
+        click(&mut e, "Run search");
+        assert!(e.airfoil.as_ref().unwrap().target().is_some());
+        click(&mut e, "Revert");
+        assert_eq!(e.airfoil.as_ref().unwrap().draft, Airfoil::CAMBERED);
+        click(&mut e, "Run search");
+        let r = bounds(&Canvas::new(&mut Frame::default(), &test_input()));
+        let set = |e: &mut Editor, row: i32, t: f32| {
+            draw(
+                e,
+                Input {
+                    mx: r.x + 610. + 194. + 284. * t,
+                    my: r.y + 80. + 63. + 40. * row as f32,
+                    pressed: true,
+                    ..test_input()
+                },
+            );
+        };
+        set(&mut e, 0, 1.);
+        assert_eq!(e.airfoil.as_ref().unwrap().draft, Airfoil::CAMBERED);
+        let target = |e: &Editor| {
+            e.airfoil
+                .as_ref()
+                .unwrap()
+                .optimizer
+                .as_ref()
+                .unwrap()
+                .target
+        };
+        assert_eq!(target(&e).low, 15);
+        set(&mut e, 1, 0.);
+        assert_eq!(target(&e).high, 16);
+        set(&mut e, 1, 0.6);
+        set(&mut e, 0, 0.36);
+        set(&mut e, 2, 0.);
+        let fast = Target {
+            low: 36,
+            high: 60,
+            angle: 2,
+        };
+        assert_eq!(target(&e), fast);
+        click(&mut e, "Run search");
+        let draft = e.airfoil.as_ref().unwrap().draft;
+        assert_ne!(draft, Airfoil::CAMBERED);
+        assert_eq!(original, e.craft);
+        assert!(e.undo.is_empty());
+        click(&mut e, "Flip");
+        assert!(e.airfoil.as_ref().unwrap().target().is_none());
+        click(&mut e, "Cancel    Esc");
+        assert!(e.baseline.is_none() && e.undo.is_empty());
+        e.capture_airfoil().unwrap();
+        click(&mut e, "Optimize");
+        set(&mut e, 1, 0.6);
+        set(&mut e, 0, 0.36);
+        set(&mut e, 2, 0.);
+        click(&mut e, "Run search");
+        click(&mut e, "Mach sweep");
+        click(&mut e, "Apply + Wind");
+        assert!(e.wind.is_some());
+        let b = e.baseline.as_ref().unwrap();
+        assert_eq!(b.target, fast);
+        assert_eq!(e.undo.len(), 1);
+        let installed = e.craft.clone();
+        assert_eq!(Craft::decode(&installed.encode()).unwrap(), installed);
+        let mut close = test_input();
+        close.hits[27] = 1;
+        draw(&mut e, close);
+        assert!(e.wind.is_none());
+        e.open_wind().unwrap();
+        let frame = draw(&mut e, test_input());
+        assert!(frame.texts.iter().any(|t| t.text == "Aircraft L/D"));
+        e.history(true);
+        assert_eq!(e.craft, original);
+        assert!(e.wind.is_none() && e.baseline.is_none());
+        e.history(false);
+        assert_eq!(e.craft, installed);
     }
 
     #[test]

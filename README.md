@@ -457,6 +457,16 @@ The [lift model](benchmarks/air/README.md#custom-wing-sections) changes automati
 
 **Apply** or **Enter** updates all linked copies in one edit. **Esc** cancels. **Z** undoes an applied edit. **Edit airfoil → Restore stock** keeps the planform and the fixed or movable setting. Save the design to keep your section.
 
+### Optimize a Mach range
+
+In **Design airfoil → Optimize**, set **Min Mach** and **Max Mach** between 0.05 and 5.00. Set the panel angle from 1° to 8° and click **Run search**. Try Mach 0.20–0.60 at 2°, then raise the upper limit first and try Mach 1.80–3.00 at the same angle.
+
+The search maximizes the panel's average lift-to-drag ratio (L/D) at that angle. It checks both endpoints and every 0.05 Mach in between. Candidates must produce positive lift without stalling at every sample and reach at least 6% chord thickness at 25% or 50% chord. Hover over the graph to compare the solid result to your dashed starting draft. Changing the target or choosing **Revert** restores that draft. Dragging a point makes the edited section your next starting draft.
+
+Choose **Apply + Wind** to install the section and compare the complete aircraft. The tunnel opens near the middle of the shaded target range at your design angle. The dashed curve shows the aircraft before installation, including its original stock sections if applicable. Drag **Aircraft L/D** to sample a speed or use the Mach slider to go beyond the graph. **Mean L/D change** shows gains and losses below, within and above the target over the speeds plotted. Compare lift as well as efficiency. A section can improve its own L/D while reducing the aircraft's lift at the same angle.
+
+**Apply** followed by **N** gives the same comparison. The graph disappears on stages without that wing. It stays available until the next assembly edit, undo or reload. Craft files save the finished shape. The range and comparison are temporary editor settings.
+
 ### Test the whole vehicle
 
 Press **N** or click **Wind** beside the balance controls. The wind tunnel uses the current craft and the same cold-skin forces and heat input as flight. Switch stage layouts with **[** and **]**. Pick **Ascent**, **Sonic** or **Entry**, or drag a slider and scroll over it for fine changes. **G** tests the endpoints of the landing gear stroke.

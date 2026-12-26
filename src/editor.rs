@@ -148,6 +148,7 @@ pub struct Editor {
     part_window: Option<config::Window>,
     engine: Option<Box<engine::Designer>>,
     airfoil: Option<Box<airfoil::Designer>>,
+    baseline: Option<Box<airfoil::Baseline>>,
     right_click: Option<(usize, f32, f32)>,
     orbit: spatial::Orbit,
     view: BayView,
@@ -216,6 +217,7 @@ impl Editor {
             part_window: None,
             engine: None,
             airfoil: None,
+            baseline: None,
             right_click: None,
             orbit: spatial::Orbit::assembly(horizontal),
             tools,
@@ -269,6 +271,7 @@ impl Editor {
         self.wind = None;
         self.engine = None;
         self.airfoil = None;
+        self.baseline = None;
         self.legs = None;
         self.orbit_selection = None;
         self.loads = None;

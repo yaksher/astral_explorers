@@ -10,6 +10,7 @@ use astral_explorers::{
     },
 };
 
+mod comparison;
 mod controls;
 mod plot;
 mod view;
@@ -41,6 +42,7 @@ enum Dial {
     Control,
     Fuel,
     Plot,
+    Comparison,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -93,6 +95,7 @@ struct Sample {
 
 pub(super) struct Preview {
     tunnel: Tunnel,
+    comparison: Option<Box<comparison::Comparison>>,
     row: usize,
     wind: Wind,
     applied: Option<(usize, Wind)>,
@@ -113,6 +116,7 @@ impl Editor {
         let tunnel = Tunnel::new(&self.report)?;
         let mut p = Box::new(Preview {
             tunnel,
+            comparison: None,
             row: self.report.groups.len() - 1,
             wind: Wind {
                 incidence: 8_f64.to_radians(),
@@ -135,6 +139,9 @@ impl Editor {
             pinned: None,
             orbit: spatial::Orbit::assembly(self.is_hangar()),
         });
+        if let Some(baseline) = &self.baseline {
+            p.comparison = Some(comparison::Comparison::new(baseline, &mut p.wind)?);
+        }
         p.sample(&self.report);
         self.part_window = None;
         self.right_click = None;
@@ -154,7 +161,8 @@ impl Preview {
     // Only an incidence scrub can keep the existing polar. Finish on
     // the displayed angle so the per-part buffers describe that pose.
     fn sample(&mut self, report: &Report) {
-        if self.applied == Some((self.row, self.wind)) {
+        let refresh = self.comparison.as_ref().is_some_and(|c| c.needs_refresh());
+        if !refresh && self.applied == Some((self.row, self.wind)) {
             return;
         }
         let changed_stage = self.applied.is_none_or(|(row, _)| row != self.row);
@@ -192,6 +200,15 @@ impl Preview {
                 };
             }
         }
+        if let Some(comparison) = &mut self.comparison {
+            comparison.sample(
+                &mut self.tunnel,
+                &report.groups[self.row],
+                self.row,
+                self.wind,
+                self.applied,
+            );
+        }
         self.current = self
             .tunnel
             .sample(self.row, self.wind)
@@ -216,6 +233,9 @@ impl Preview {
         }
         let close = self.header(g, report);
         self.plot_input(g, right);
+        if let Some(comparison) = &mut self.comparison {
+            comparison.input(g, work, &mut self.drag, &mut self.wind);
+        }
         self.controls(g, left, &report.groups[self.row]);
         if g.i.released {
             self.drag = None;
@@ -239,6 +259,9 @@ impl Preview {
         g.f.scene[14..18].copy_from_slice(&self.current.fins);
         g.f.model.deflect(&[], self.tunnel.control_surfaces());
         let site = self.view(g, &camera, work, time, open);
+        if let Some(comparison) = &mut self.comparison {
+            comparison.draw(g, work, self.wind, self.current);
+        }
         self.summary(g, left);
         self.results(g, right, site);
         close || g.hit(27) || (open && g.hit(b'N'))

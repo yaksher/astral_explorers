@@ -16,6 +16,12 @@ For flow normal to the leading edge below Mach 0.8, the attached two-dimensional
 
 Run `cargo test --locked --lib airfoil -- --nocapture` for the linear limits, stall, inversion, mirror symmetry, transonic transitions and pressure bounds. For a rectangular pair of 6 m panels with 2 m chords at zero incidence, the cambered preset gives CL 0.194 at Mach 0.3 and zero at Mach 2. At Mach 2 the thin section gives CD 0.018 and the round symmetric section 0.080. These are model outputs. No measured Reynolds, transonic, shock, separation or high-Mach validation is implied. The pressure point stays at quarter chord, with no independent section pitching moment or mutual downwash.
 
+### Mach range search
+
+The [optimizer](../../src/editor/airfoil/optimize.rs) keeps the wing planform and evaluates mean CL/CD at one positive angle. It starts with the player's section and tries 30 combinations of nose, thickness and camber. Three coordinate passes move the ten handles up and down by 0.9%, 0.3% and 0.1% chord. Each candidate gets one polar bake. The [editor rules](../../README.md#optimize-a-mach-range) also constrain thickness and attached lift. Candidate surfaces rise in magnitude to a single crest at quarter or half chord and then taper. A score tie keeps the earlier design. The original draft stays editable if no candidate improves it.
+
+The [tunnel](../../src/editor/wind/comparison.rs) samples both assemblies at identical settings, starting at Mach 0.05 and extending at least Mach 1 beyond the upper limit. The target includes its endpoints. The sums below and above it use the remaining samples on each side. Each reported change is the mean of the new L/D minus the previous L/D at those speeds. The tunnel holds angle fixed. It does not trim the vehicle for equal lift. Mach scrubbing reuses the sweep, other flow or stage changes refresh it, and hiding the graph defers that work. [Checks and timings](../../tracker/42.md#mach-range-optimization).
+
 ## Short fins
 
 A mirrored pair has 1.6 m of exposed span and 1.6 m² of planform after omitting the body gap. This defines an aspect ratio of 1.6 **for this comparison**. Each panel has a 1.2 m root chord, 0.8 m tip chord and 0.4 m leading-edge sweep. A strip gets the air velocity at its own pressure center, including spin and hinge throw.

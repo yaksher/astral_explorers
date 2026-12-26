@@ -64,18 +64,15 @@ impl Plots {
         }
     }
 
-    pub(super) fn draw(&mut self, g: &mut Canvas, r: Rect, drag: &mut Option<Drag>) {
+    pub(super) fn draw(
+        &mut self,
+        g: &mut Canvas,
+        r: Rect,
+        drag: &mut Option<Drag>,
+        mach_sweep: bool,
+    ) {
         let before = (self.mach_sweep, self.angle, self.mach);
-        for (i, label) in ["Angle sweep", "Mach sweep"].into_iter().enumerate() {
-            if key(
-                g,
-                rect(r.x + i as f32 * 132., r.y, 124., 34.),
-                label,
-                self.mach_sweep == (i == 1),
-            ) {
-                self.mach_sweep = i == 1;
-            }
-        }
+        self.mach_sweep = mach_sweep;
         let bar = rect(r.x + 182., r.y + 47., r.w - 222., 28.);
         if self.mach_sweep {
             self.angle = adjust(g, bar, drag, Drag::Test, self.angle + 48, 96) - 48;
