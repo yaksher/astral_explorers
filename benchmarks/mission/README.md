@@ -673,6 +673,10 @@ Models 381 and 382 [use each section’s exposed ends and remaining length for h
 
 Models 383 and 384 [check the closing speed across facing end caps](../../tracker/11.md#sliding-across-a-tank-cap-11-s3) when the tanks also slide past one another. The six KMR v12 recordings keep the same commands as model 381. Only the model ID and checksum changed. The event ticks and contact groups match.
 
+### Limits after a collision
+
+Models 385 and 386 [release a drag step limit](../../tracker/11.md#after-an-impact-in-air-11-p1) when the collision brings the two limiting bodies to the same velocity within the collision skin. The six KMR v12 recordings retain their model 383 command streams and event ticks. Only the model IDs and checksums changed.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

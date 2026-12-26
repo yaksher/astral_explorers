@@ -143,3 +143,87 @@ python3 -B benchmarks/encounters/tilted_caps.py benchmarks/encounters/oblique_va
 python3 -B benchmarks/encounters/tilted_caps.py benchmarks/encounters/oblique_repeat.csv.gz --pairs 160
 python3 -B benchmarks/encounters/test_drag_pass.py
 ```
+
+## After an impact
+
+The short step for a fresh approach can outlive the encounter. Once
+the two bodies involved in that limit have collided, measure the
+motion their relative velocity would give in the next 1/60 s. Up to
+2 nm, the solver would skip the drag fit on a fresh sweep. Let that
+sweep choose its own span. Every pair is still checked.
+
+Releasing the limit after **every** impact cost another trial on
+sliding hits at 1,000 and 1,800 m/s. After contact, those pairs
+still closed at 2.37 and 7.99 mm/s along a stack axis. The next
+sweep tried the full remainder and had to split again. Their p95
+rose 16.56% and 13.18% in 160 exploratory pairs. The velocity
+check retains their original spans.
+
+Use [fast axial passes](settled.csv.gz) at 3 and 4 km/s with four
+closing speeds. Repeat the [original axial](settled_axial.csv.gz)
+and [sliding](settled_oblique.csv.gz) cases. Each series contains
+160 pairs of processes with 101 timed calls per case, or 904,960
+calls across all three. Use the host, clock and paired estimates
+above. The timing includes the entire tick, including any motion
+after the impact. No rendering runs in this benchmark.
+
+| Air speed (m/s) | Closing speed (m/s) | Axial case | Trials | CPU p95 before → after (µs) | Paired p95 change [95% interval] | Paired p99 change [95% interval] |
+|---:|---:|---|---:|---:|---:|---:|
+| 1,000 | 3.6 | Hit | 4 → 3 | 34.04 → 23.44 | −17.40% [−18.63, −16.77] | −18.02% [−19.40, −16.89] |
+| 1,800 | 10.9 | Hit | 5 → 4 | 40.58 → 29.60 | −16.27% [−19.00, −15.01] | −17.49% [−21.59, −12.67] |
+| 3,000 | 20 | Hit | 8 → 4 | 48.96 → 29.54 | −39.54% [−40.90, −38.33] | −37.13% [−39.40, −35.30] |
+| 3,000 | 20 | Miss | 8 → 8 | 33.27 → 34.15 | −0.31% [−1.60, +1.46] | −3.59% [−6.13, +0.81] |
+| 4,000 | 18 | Hit | 10 → 5 | 59.04 → 34.08 | −40.59% [−42.57, −39.88] | −41.90% [−44.91, −38.30] |
+| 4,000 | 18 | Miss | 9 → 9 | 38.48 → 38.13 | −0.50% [−1.36, +1.23] | −0.74% [−6.39, +3.54] |
+| 4,000 | 34 | Hit | 10 → 6 | 57.29 → 38.21 | −34.08% [−35.62, −33.36] | −36.61% [−41.15, −33.33] |
+| 4,000 | 34 | Miss | 9 → 9 | 38.15 → 38.83 | −0.17% [−1.91, +1.06] | −1.83% [−4.68, +1.01] |
+| 4,000 | 88 | Hit | 10 → 10 | 53.73 → 54.67 | +1.22% [−0.04, +2.97] | +2.54% [+0.23, +6.69] |
+| 4,000 | 88 | Miss | 9 → 9 | 38.13 → 38.04 | 0.00% [−0.71, +0.68] | +3.51% [−0.55, +8.41] |
+
+All 28 cases matched the first load to the recorded nanosecond.
+The 14 misses and all ten sliding passes matched every physical
+field, including the number of trials and casts. Five direct hits
+saved trials. In those cases, using a longer span after contact
+changed the final axial velocity by at most 2.147 µm/s. The
+[convergence tests](../../tracker/11.md#after-an-impact-in-air-11-p1)
+compare one tick to as many as 64 subdivisions.
+
+The ten sliding p95 changes ranged from −1.61% to −0.25%. The
+largest p99 upper bound there was +5.44% on the 300 m/s hit.
+On the ten original axial cases the largest upper bound was
++4.38% on the 500 m/s miss. The late hit at 4 km/s still used ten
+trials and had a +2.54% p99 change with an upper bound of +6.69%.
+Its paired miss also had a wide interval.
+
+Repeat both series with the wide intervals at 400 process pairs each.
+The [fast repeat](settled_repeat.csv.gz) matched the same first loads
+and speed changes. The three early hits saved 39.60%, 40.16% and
+33.36% at p95. At 4,000 m/s with 88 m/s closing speed, p99 changed
+by −1.34% [−3.03, +0.60] on the hit and +0.33% [−0.87, +1.42] on
+the miss. The [sliding repeat](settled_oblique_repeat.csv.gz)
+again matched all physical results. The 300 m/s hit changed by
+−3.21% [−6.84, −0.63] at p99. The highest p99 upper bound over
+all ten sliding cases was +1.63%. These are macOS thread timings
+for one close pass. Whole-frame budgets and measurements on
+other targets remain separate checks.
+
+### Reproducing the test after impact
+
+Use two clean trees at `da88946b`. Copy this revision’s
+`src/drag_pass.rs` and `src/recording.rs` into both. Apply the
+`src/intercraft.rs` change from this revision in the candidate
+only. The control is expected to fail `t02_drag_resume_after_impact`.
+Build the release library test executables as above and use the
+current reader.
+
+```sh
+python3 -B benchmarks/encounters/drag_pass.py target/fast.csv.gz --pairs 160 --fast --collect "$BEFORE" "$AFTER"
+python3 -B benchmarks/encounters/drag_pass.py target/slide.csv.gz --pairs 160 --oblique --collect "$BEFORE" "$AFTER"
+python3 -B benchmarks/encounters/drag_pass.py target/direct.csv.gz --pairs 160 --collect "$BEFORE" "$AFTER"
+python3 -B benchmarks/encounters/drag_pass.py benchmarks/encounters/settled.csv.gz --pairs 160 --fast
+python3 -B benchmarks/encounters/drag_pass.py benchmarks/encounters/settled_oblique.csv.gz --pairs 160 --oblique
+python3 -B benchmarks/encounters/drag_pass.py benchmarks/encounters/settled_axial.csv.gz --pairs 160
+python3 -B benchmarks/encounters/drag_pass.py benchmarks/encounters/settled_repeat.csv.gz --pairs 400 --fast
+python3 -B benchmarks/encounters/drag_pass.py benchmarks/encounters/settled_oblique_repeat.csv.gz --pairs 400 --oblique
+python3 -B benchmarks/encounters/test_drag_pass.py
+```

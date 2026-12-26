@@ -2453,7 +2453,7 @@ impl Workspace {
         dt: f64,
         supported: bool,
     ) -> Result<f64, f64> {
-        let mut step = dt;
+        let mut step = None;
         self.first_sweep(start, end, dt, supported, false, &mut step)
     }
 
@@ -2467,7 +2467,7 @@ impl Workspace {
         dt: f64,
         supported: bool,
         rebound: bool,
-        drag_step: &mut f64,
+        drag_step: &mut Option<(f64, [usize; 2])>,
     ) -> Result<f64, f64> {
         self.contacts.clear();
         // A ground impulse breaks the smooth trajectory assumed by
@@ -2547,7 +2547,9 @@ impl Workspace {
                 && start.time + span < end.time
                 && start.time + span > start.time
             {
-                *drag_step = drag_step.min(span);
+                if drag_step.is_none_or(|(limit, _)| span < limit) {
+                    *drag_step = Some((span, ids));
+                }
                 return Err(span);
             }
             let curve = drag.map_or([two.burn - one.burn, Vec3::ZERO], |(curve, _)| curve);
@@ -3946,9 +3948,9 @@ impl Workspace {
             usize::MAX
         };
         let mut limit = 2_f64;
-        // Once a closing pair needs a shorter trial, keep that ceiling
-        // for the rest of this tick. Every prefix is still checked.
-        let mut drag_step = CONTROL_DT;
+        // Keep a shorter trial for every clear prefix. Remember which
+        // pair set the limit so another impact cannot release it.
+        let mut drag_step: Option<(f64, [usize; 2])> = None;
         #[derive(Clone, Copy, PartialEq)]
         enum Phase {
             Free,
@@ -4186,7 +4188,7 @@ impl Workspace {
                     }
                 }
                 if !long {
-                    max_turn = max_turn.min(drag_step);
+                    max_turn = max_turn.min(drag_step.map_or(CONTROL_DT, |(limit, _)| limit));
                 }
                 until = until.min(start + max_turn);
                 if until <= start {
@@ -4313,6 +4315,24 @@ impl Workspace {
                                         break;
                                     }
                                     continue;
+                                }
+                                // A sliding pair can keep closing along a stack axis.
+                                // Drop its limit only when the relative velocity no
+                                // longer calls for a drag fit, even for a full tick.
+                                if let Some((_, ids)) = drag_step
+                                    && self.contacts.iter().any(|c| c.ids == ids)
+                                {
+                                    let [a, b] = ids.map(|id| {
+                                        world
+                                            .ship(id)
+                                            .map_or_else(|| world.piece(id).vel, |s| s.vel)
+                                    });
+                                    let dv = b - a;
+                                    if dv.dot(dv) * CONTROL_DT.powi(2)
+                                        <= encounter::LINK_SKIN.powi(2)
+                                    {
+                                        drag_step = None;
+                                    }
                                 }
                                 // Probe short contact chains only. A second
                                 // static pass seldom pays on long intervals.
