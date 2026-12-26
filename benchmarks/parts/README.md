@@ -58,3 +58,21 @@ python3 benchmarks/parts/compare.py "$out/static-stock" "$out/static-extra" "$ou
 Each block pairs two fresh startup processes and two fresh workload processes. The runner balances which implementation goes first, interleaves catalogues, and checks the ordered part codes, masses, thrust ratings and launch report through a fingerprint. Each workload measures Kestrel scans, assembly validation and flight construction after 10% warmup iterations, then 10,000 consecutive 60 Hz guided ticks after 60 warmup ticks. The runner reports nearest-rank p95 across process samples and uses 10,000 bootstrap resamples of paired differences. Tick samples are run averages. Their p95 describes variability between processes.
 
 The [probe](../../examples/parts_perf.rs) reports nanoseconds per operation. `init_ns` times the first catalogue access. `ready_ns` includes that access, default design construction and the first assembly report. For `--startup-only`, the parent measures `process_ns` from spawn through exit, including the fingerprint and output. Runs use normal OS file caching. They exclude cold disk tests, opening a window, Metal initialization, model and texture streaming, and frame presentation.
+
+## Synthetic liquid engine comparisons
+
+Test the fixture generator offline with Python 3.11 or newer. The fixture supplies the stack and surface mounts in the [engine designer comparison](../../tracker/22.md#liquid-engine-comparisons-22-p10).
+
+```sh
+python3 -B -m unittest discover -s benchmarks/parts -p test_engine_fixture.py
+```
+
+Generate a fresh catalogue and verify both imports appear in the designer test output with the expected 0.5 atm ratings.
+
+```sh
+out=$(mktemp -d "${TMPDIR:-/tmp}/astral-engine.XXXXXX") &&
+python3 -B benchmarks/parts/engine_fixture.py "$out/imports" &&
+ASTRAL_KSP_PARTS="$out/imports/parts.toml" cargo test --frozen --bin astral-explorers \
+    custom_engine_reference -- --nocapture > "$out/designer.log" &&
+python3 -B benchmarks/parts/engine_fixture.py --check-report "$out/designer.log"
+```
