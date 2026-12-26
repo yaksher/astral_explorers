@@ -81,10 +81,28 @@ pub(super) struct Prediction {
     inputs: Vec<Scheduled>,
     // TCP decisions can precede a duplicate on the unordered peer path.
     rejected: VecDeque<(usize, u64, u64)>,
+    // The input stream keeps moving while the checkpoint socket is busy.
+    // Only the separate verified anchor can validate a fleet image.
+    latest: Option<u64>,
     anchor: Option<(u64, u32)>,
 }
 
 impl Prediction {
+    pub fn latest(&self) -> u64 {
+        self.latest.unwrap_or_default()
+    }
+
+    pub fn seal_inputs(&mut self, tick: u64) {
+        if self.latest.is_some_and(|latest| tick <= latest) {
+            return;
+        }
+        self.latest = Some(tick);
+        // Every older accepted control is already in the ordered journal
+        // or its replacement checkpoint. Keep space for future controls.
+        let expired = self.inputs.partition_point(|s| s.tick < tick);
+        self.inputs.drain(..expired);
+    }
+
     pub fn rebase(&mut self) {
         // Later orders may already have arrived on the control stream.
         // Old physical states can never replace a repaired world.
@@ -167,7 +185,7 @@ impl Prediction {
         if input.pilot >= PILOTS || !(speculative(&input.order) || clock_input(&input.order)) {
             return;
         }
-        if let Some((tick, _)) = self.anchor
+        if let Some(tick) = self.latest
             && !(tick..=tick.saturating_add(MAX_LEAD)).contains(&input.tick)
         {
             return;
@@ -225,8 +243,7 @@ impl Prediction {
             return None;
         }
         self.anchor = Some((tick, digest));
-        let expired = self.inputs.partition_point(|s| s.tick < tick);
-        self.inputs.drain(..expired);
+        self.seal_inputs(tick);
         while self.hashes.front().is_some_and(|&(t, _)| t < tick) {
             self.hashes.pop_front();
         }

@@ -57,6 +57,8 @@ When at least two images fit, the cockpit keeps its last whole forecast and orig
 
 A join or rejoin receives a current checkpoint with its tick and cursor. The [guest](../src/lan/guest.rs) continues to receive live orders on the first connection while the [second connection](../src/lan/bulk.rs) transfers up to 1 MiB per poll. After checking the snapshot it replays only the suffix after that cursor. The host drops journal bytes once every peer has queued them. The 16 MiB limit applies to outstanding history, so session duration no longer determines join work.
 
+Each received host clock moves the window for admitting hints, even during a download. The corresponding ordered events are already on the control stream or covered by the incoming checkpoint. Only replay and a matching host checksum advance the verified world. A slow download therefore keeps the newest inputs without filling the predictor with obsolete hints.
+
 On a confirmed replay mismatch the guest sends hashes of 4 KiB checkpoint blocks. The host returns changed blocks across the whole world, including distant effects, or a full image when smaller. A failed patch triggers a full request. A guest more than 60 ticks behind requests a fresh image if the backlog has failed to shrink for a second. A long transfer can therefore finish and catch up. A checkpoint is limited to 256 MiB. Invalid full images and stalled connections end that link. Cross-build play and the full [T10](validation.md#t10--cooperative-play) impaired-link trial remain outside this experiment.
 
 ## Desktop flight

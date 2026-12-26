@@ -346,6 +346,67 @@ fn lan_latency_matrix() {
 
 #[test]
 #[ignore = "requires loopback sockets"]
+fn t10_live_controls_survive_a_slow_checkpoint_on_the_other_socket() {
+    let mut lab = Lab::new(
+        &Craft::decode("KSP7 0 AaBaDa").unwrap(),
+        2,
+        Path {
+            ms: 500,
+            jitter: false,
+        },
+        false,
+    );
+    lab.until(Lab::ready);
+    while lab.wall < 180 {
+        lab.tick(true);
+    }
+    let start = lab.wall;
+    let c = &mut lab.clients[0];
+    c.relay.hold_checkpoint_until(start + 150);
+    c.guest.replay.game.as_mut().unwrap().run.sim.throttle = 0.9;
+    c.guest.repair(true).unwrap();
+    while lab.wall < start + 115 {
+        lab.tick(true);
+    }
+    let guest = &lab.clients[0].guest;
+    assert!(guest.download.is_some() && guest.current().is_none());
+    let stamp = lab.host.predicted().brief(0).unwrap().seen;
+    lab.host
+        .send(Order {
+            seen: stamp,
+            sequence: 1,
+            input: Input::Flight(Command::Throttle(0.35)),
+        })
+        .unwrap();
+    while lab.wall < start + 149 {
+        lab.tick(true);
+    }
+    let guest = &lab.clients[0].guest;
+    assert!(guest.download.is_some() && !guest.inbox.is_empty());
+    lab.until(|l| {
+        let guest = &l.clients[0].guest;
+        guest
+            .current()
+            .is_some_and(|(s, _)| s.tick() == guest.replay.prediction.latest())
+            && guest
+                .predicted()
+                .is_some_and(|(s, _)| s.tick() > stamp.tick)
+    });
+    let guest = &lab.clients[0].guest;
+    // The hint crossed the live channel during download. Its authoritative
+    // order and clock are still in transit when prediction catches up.
+    assert_eq!(guest.current().unwrap().0.seats[0].sequence, 0);
+    assert_eq!(guest.predicted().unwrap().0.world().throttle, 0.35);
+    for _ in 0..90 {
+        lab.tick(true);
+    }
+    lab.finish();
+    assert_eq!(lab.host.session().seats[0].sequence, 1);
+    assert_eq!(lab.stats.repairs, 0, "a second recovery was needed");
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
 fn t10_first_control_survives_the_initial_round_trip() {
     for ms in [20, 80, 180, 500] {
         let mut lab = Lab::new(

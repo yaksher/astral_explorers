@@ -10,7 +10,6 @@ pub struct Guest {
     replay: Replay,
     pilot: Option<usize>,
     sync: timing::Sync,
-    latest: u64,
     lag: Option<(Instant, u64)>,
     rejected: u64,
     scratch: wire::ReceiveBuffer,
@@ -39,7 +38,6 @@ impl Guest {
             replay: Replay::default(),
             pilot: None,
             sync: timing::Sync::default(),
-            latest: 0,
             lag: None,
             rejected: 0,
             scratch: wire::receive_buffer(),
@@ -178,7 +176,7 @@ impl Guest {
                 }
                 [CLOCK, ..] => {
                     let clock = wire::Clock::decode(frame)?;
-                    self.latest = clock.tick;
+                    self.replay.prediction.seal_inputs(clock.tick);
                     self.sync.observe(clock.tick, clock.delay, clock.rtt, now);
                     self.token = clock.probe;
                     if !self.waiting {
@@ -283,7 +281,7 @@ impl Guest {
             }
         }
         if let Some(base) = &self.replay.game {
-            let behind = self.latest.saturating_sub(base.tick());
+            let behind = self.replay.prediction.latest().saturating_sub(base.tick());
             if behind > MAX_BACKLOG {
                 // A slow transfer can itself take more than a second.
                 // Keep the snapshot while the buffered suffix is shrinking.

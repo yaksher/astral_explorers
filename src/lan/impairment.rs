@@ -37,6 +37,7 @@ struct Queue {
     bytes: u64,
     packets: VecDeque<(u64, Vec<u8>)>,
     sent: usize,
+    hold_until: u64,
 }
 
 impl Queue {
@@ -54,7 +55,7 @@ impl Queue {
             }
         }
         while let Some((due, bytes)) = self.packets.front() {
-            if *due > now {
+            if *due > now || now < self.hold_until {
                 break;
             }
             match to.write(&bytes[self.sent..]) {
@@ -115,6 +116,10 @@ pub(super) struct Relay {
 }
 
 impl Relay {
+    pub fn hold_checkpoint_until(&mut self, tick: u64) {
+        self.bulk.down.hold_until = tick;
+    }
+
     pub fn open(host: &Host, craft: &Craft, ticket: Ticket) -> (Guest, Self) {
         let listener = TcpListener::bind(LOCAL).unwrap();
         let guest =
