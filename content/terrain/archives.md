@@ -46,6 +46,22 @@ For example, search the file for `LDEM_875S` to find polar coverage from 87.5°S
 - In the [PDS asteroid archive](https://sbn.psi.edu/pds/archive/asteroids.html) look under shape models for **Eros, Itokawa, Lutetia, Steins and Arrokoth**. [Thomas optical models](https://sbn.psi.edu/pds/resource/oshape.html) include **Ida, Gaspra and Mathilde**. Prefer spacecraft products where the same object appears in the [radar collection](https://sbn.psi.edu/pds/archive/radar.html). Radar also extends coverage to objects such as Apophis and Toutatis.
 - The [Small Bodies Node model browser](https://sbn.psi.edu/pds/shape-models/) links original products and mesh downloads for **1P/Halley, 9P/Tempel 1, 67P/Churyumov–Gerasimenko, 81P/Wild 2 and 103P/Hartley 2**. Check viewing geometry on the unseen sides of flyby targets. For bilobed bodies such as 67P and Arrokoth, test for multiple radial intersections. A single height per direction loses recessed surfaces. Preserve the mesh where that happens.
 
+## Asteroid shape solutions
+
+Search [asteroids.csv.gz](asteroids.csv.gz) offline. A number matches the asteroid number exactly. Names and provisional designations support partial matches and ignore spacing, punctuation and letter case.
+
+```sh
+python3 -B tools/terrain/damit.py --find Pallas --km
+python3 -B tools/terrain/damit.py --find 469219
+python3 -B tools/terrain/damit.py --find '2008 TC3'
+```
+
+The December 26, 2026 snapshot lists **37,800 solutions for 23,794 objects**. The [main index](https://damit.cuni.cz/projects/damit/asteroid_models) contributes 37,792 and [the tumbler table](https://damit.cuni.cz/projects/damit/tumblers) contributes eight fits for bodies in excited rotation. The query preserves alternatives such as the [convex](https://damit.cuni.cz/projects/damit/asteroid_models/view/101) and [nonconvex](https://damit.cuni.cz/projects/damit/asteroid_models/view/102) models of Pallas. Check the authors' uncertainties, orientation and scale. A light-curve fit can constrain a silhouette without resolving small craters.
+
+The [field definitions](https://damit.cuni.cz/projects/damit/pages/documentation) distinguish 306 kilometre-scale fits (`calibrated_size=1`), 3,992 unit-volume fits (`0`) and 33,502 unspecified scales. Use `--km` to select only explicit calibrations. Blank convexity flags are also unknown. The solution page links to references and available files. The index does not imply a mesh was downloaded or checked.
+
+Metadata adapted from **DAMIT**, Astronomical Institute of Charles University, Josef Ďurech and Vojtěch Sidorin. See [Ďurech, Sidorin & Kaasalainen (2010), A&A 513, A46](https://ui.adsabs.harvard.edu/abs/2010A%26A...513A..46D/abstract) and [licensing and citations](https://damit.cuni.cz/projects/damit/pages/about_damit). The site uses [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) except where stated otherwise. The [builder](../../tools/terrain/damit.py) joins object and solution IDs, expands flags and adds links. Cite the original paper for each model you use as well as the database.
+
 ## Search and refresh
 
 From the repository root, search the checked-in file offline. The [builder](../../tools/terrain/catalog.py) uses Python 3 and curl for metadata only. It reads the [Small Bodies Node tables](https://sbn.psi.edu/pds/shape-models/) as text, joins dataset aliases, ignores previews and keeps the first entry per model URL. For example, the browser also lists Ceres' global ICQ under Occator. See the [Dawn regional releases](https://sbn.psi.edu/pds/resource/dawn/dwncfcshape.html) for the actual local DTMs.
@@ -55,7 +71,7 @@ grep -i 'dione.*elevation' content/terrain/catalog.csv
 python3 -B tools/terrain/test_catalog.py
 python3 -B tools/terrain/catalog.py --fetch
 diff -u content/terrain/catalog.csv target/terrain-archives/catalog.csv
-python3 -B tools/terrain/catalog.py --fetch --damit --out target/terrain-archives/expanded.csv
+python3 -B tools/terrain/catalog.py --damit --out target/terrain-archives/expanded.csv
 grep -i 'Pallas' target/terrain-archives/expanded.csv
 ```
 
@@ -63,6 +79,8 @@ grep -i 'Pallas' target/terrain-archives/expanded.csv
 
 For the first 257 downloads, 252 returned HTTP 200 to HEAD requests, including retries after rate limiting. For the other five, Figshare redirected to the expected filenames but its storage host rejected HEAD with HTTP 403. The cached files matched the pinned SHA-256 hashes and formats. See the [survey checks](../../tracker/51.md#inner-system-archive-checks) for the additional 526 downloads. Reachability alone does not establish suitability. Check the files and their labels before importing.
 
-`--damit` adds **23,795 candidate records** from the [asteroid table](https://damit.cuni.cz/projects/damit/exports) in the December check. Each points to the object's page by internal ID, with empty format and download fields. Some records lack a shape solution. Check [DAMIT's model fields](https://damit.cuni.cz/pages/documentation) before using a light-curve fit for a silhouette. A `calibrated_size` of 1 means kilometres and 0 means unit volume. Such fits alone cannot establish crater depths.
+`--damit` appends the local solution index to the catalog, giving 38,583 rows. A solution has a source page and empty format and download fields. It is counted separately from the 783 direct downloads.
+
+To refresh the asteroid snapshot, try `python3 -B tools/terrain/damit.py --tables --fetch` for the three [CSV exports](https://damit.cuni.cz/projects/damit/exports). If the bulk model table is unavailable, as it was in December, use `python3 -B tools/terrain/damit.py --pages --fetch`. This fallback reads the same asteroid and tumbler tables, then caches the model listing in ID order with a two-second delay between requests. The December run used 378 pages. It checks the total count on every page, ordering, foreign keys and uniqueness. Use an empty `--cache` for a new date. Omit `--fetch` to repeat from an intact cache. Both methods write `target/terrain-archives/damit/asteroids.csv.gz` by default. Review changes before replacing the tracked snapshot.
 
 For other releases check [USGS GeoSTAC](https://stac.astrogeology.usgs.gov/geostac/) and the [USGS inventories](https://fdp.astrogeology.usgs.gov/fdp/saturn/) by system. Before baking, record the source version, credits and reuse terms, coordinate frame, longitude direction, reference radius, units, valid footprint and effective resolution. Where only images exist, follow the [image reconstruction guide](photos.md).
