@@ -103,6 +103,7 @@ struct Step {
     base: usize,
     head: usize,
     pivot: Vec3,
+    down: Vec3,
     change: Deflection,
     pose: PartPose,
 }
@@ -173,6 +174,7 @@ impl Step {
             base,
             head,
             pivot,
+            down: bore * -1.,
             pose,
             change,
         })
@@ -291,6 +293,7 @@ impl Flight {
             base,
             head: base,
             pivot,
+            down: axis * -1.,
             pose: PartPose::IDENTITY.rotated_about(pivot, axis, travel),
             change: Deflection {
                 rotation: axis * travel,
@@ -337,6 +340,9 @@ impl Flight {
         }
         for a in solids.iter().filter(|s| on(s)) {
             let p = step.path(hull, self.gear, a, true);
+            // Only fittings in reach need the projection along the
+            // mounting axis. Reuse it for the rest of this piece.
+            let mut limit = None;
             // The center travels at most the length of its arc plus
             // translation. Rotation never enlarges the enclosing ball.
             let (center, radius) = p.piece.bounds();
@@ -346,7 +352,7 @@ impl Flight {
                 let d = other - center;
                 d.dot(d) <= (reach + size).powi(2)
             };
-            let clear = |b: &contact::Solid| {
+            let mut clear = |b: &contact::Solid| {
                 if b.slot == step.base && a.slot == step.head && hull.shaft(a) {
                     return true;
                 }
@@ -354,15 +360,10 @@ impl Flight {
                 if SCREEN && obstacles.is_empty() && !nearby(q.piece.bounds()) {
                     return true;
                 }
-                if (a.slot == step.head && b.slot == step.base)
-                    || encounter::support(p, q, encounter::GRAZE_GAP).is_some()
-                {
-                    let old = encounter::support(p, q, 0.).map_or(0., |(_, gap)| gap);
-                    encounter::support(p.at(1.), q, 0.)
-                        .is_none_or(|(_, gap)| gap >= old - BEARING_SLOP)
-                } else {
-                    matches!(encounter::sweep(p, q, 1.), encounter::Sweep::Clear)
-                }
+                let seat = a.slot == step.head && b.slot == step.base;
+                let limit = *limit.get_or_insert_with(|| clearance::face_limit(p, step.down));
+                let mode = clearance::SweepMode::Powered { seat };
+                clearance::cast(p, q, step.down, limit, 1., mode).is_none()
             };
             if obstacles.is_empty() {
                 if !fixed().all(clear) {
@@ -658,6 +659,92 @@ mod tests {
         let every_pair = f.branch_clear::<false>(&step);
         assert_eq!(decision, every_pair, "motor {id} travel {amount}");
         decision
+    }
+
+    #[test]
+    fn slew_cannot_pass_through_a_touching_fitting_in_one_tick() {
+        // At the rated speed the turntable covers π/240 in a tick.
+        // Two T-22 cylinders touch at both ends of that arc. Set the
+        // fixed radius from the cosine rule, then vary the moving arm.
+        for sign in [-1., 1.] {
+            for arm in [0.25, 0.62, 0.63, 1.] {
+                let mut f = fly(&build(&[Part::Tank, Part::Slew, Part::Tank, base()]));
+                let amount = sign * CONTROL_DT / 4.;
+                let tick = f.joint_step(1, amount).unwrap();
+                let axis = tick.change.rotation.normalized();
+                let half = tick.change.rotation.len() * 0.5;
+                let separation = 1.25_f64;
+                let radius =
+                    arm * half.cos() + (separation.powi(2) - (arm * half.sin()).powi(2)).sqrt();
+                let dip = arm + separation - radius;
+                // Isolate these two fittings above the mounting face.
+                let mid = tick.pivot + Vec3::Y * 5.;
+                let row = f.stages.len() - 1;
+                let hull = &f.ground.hulls[row];
+                let mut rig = vec![PartPose::IDENTITY; 4];
+                rig[0] = rig[0].translated(mid + Vec3::X * arm - hull.member(0).1);
+                rig[2] = rig[2]
+                    .translated(mid + Vec3::X.rotated(axis, half) * radius - hull.member(2).1);
+                f.structure.rig = rig;
+                f.update_geometry();
+                let hull = &f.ground.hulls[row];
+                let path = |slot| {
+                    let s = hull.solids().iter().find(|s| s.slot == slot).unwrap();
+                    tick.path(hull, f.gear, s, slot == 0)
+                };
+                let (p, q) = (path(0), path(2));
+                for (t, expected) in [(0., 0.), (0.5, -dip), (1., 0.)] {
+                    let (_, gap) = encounter::support(p.at(t), q, 1e-6).unwrap();
+                    assert!((gap - expected).abs() < 1e-9, "{t}: {gap} {expected}");
+                }
+                let clear = dip <= BEARING_SLOP;
+                assert_eq!(compare_clearance(&f, 1, amount), clear, "{dip}");
+                f.drives[0].position = 0.5;
+                f.drives[0].rate = sign * TAU / 8.;
+                assert!(f.command_joint(1, Some(if sign > 0. { 100 } else { 0 })));
+                // The drive may receive several shorter steps within
+                // one control tick. They share the same bearing allowance.
+                for n in [2, 4, 8, 16, 32, 64] {
+                    let mut split = f.clone();
+                    for _ in 0..n {
+                        split.advance_drives(CONTROL_DT / f64::from(n));
+                        let hull = &split.ground.hulls[row];
+                        let gap = (hull.member(0).1 - hull.member(2).1).len() - separation;
+                        assert!(gap >= -BEARING_SLOP - 1e-9, "{arm} {n} {gap}");
+                    }
+                    let d = split.drives[0];
+                    let expected = if clear {
+                        DriveStatus::Moving
+                    } else {
+                        DriveStatus::Blocked
+                    };
+                    assert_eq!(d.status, expected, "arm {arm}, parts {n}");
+                    if clear {
+                        assert!((d.position - 0.5 - amount).abs() < 1e-6);
+                    } else {
+                        assert_eq!(d.rate, 0.);
+                        assert!((d.position - 0.5).abs() < amount.abs() * 0.5);
+                    }
+                }
+                let before = f.electricity().charge;
+                let pose = f.part_poses().to_vec();
+                f.advance_drives(CONTROL_DT);
+                let d = f.drives[0];
+                eprintln!("arm {arm} intrusion {:.3} µm {d:?}", dip * 1e6);
+                if clear {
+                    assert_eq!(d.status, DriveStatus::Moving);
+                    assert!((d.position - 0.5 - amount).abs() < 1e-6);
+                    assert!(f.electricity().charge < before);
+                } else {
+                    assert_eq!(
+                        (d.status, d.position, d.rate),
+                        (DriveStatus::Blocked, 0.5, 0.)
+                    );
+                    assert_eq!(f.part_poses(), pose);
+                    assert_eq!(f.electricity().charge, before);
+                }
+            }
+        }
     }
 
     #[test]

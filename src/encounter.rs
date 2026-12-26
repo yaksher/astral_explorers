@@ -604,7 +604,7 @@ impl Piece {
             || cross_b.dot(cross_b) > (width + ha * sin).powi(2)
     }
 
-    fn reach(self, spin: Vec3) -> f64 {
+    pub(crate) fn reach(self, spin: Vec3) -> f64 {
         // A centered sphere cannot close a gap by spinning. For a body
         // of revolution only the angular component tilting its axis counts.
         spin.cross(self.offset).len()

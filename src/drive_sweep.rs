@@ -45,14 +45,13 @@ impl JointTravel {
         let structure = Structure::for_group(craft, report, group);
         let hull = contact::Hull::linked(&group.instances, &structure, 0);
         let mut result = Self::Clear;
-        for (base, part) in copies {
+        for (base, _) in copies {
             let step = match Step::axial(group, &structure, 0, base, hull.id(base), 1.) {
                 Ok(step) => step,
                 Err(DriveLock::NoOutput) => return Some(Self::NoOutput),
                 Err(DriveLock::Braced) => return Some(Self::Braced),
             };
-            let [x, y, z] = part.direction([0., -1., 0.]);
-            let down = Vec3::new(x.into(), y.into(), z.into()).normalized();
+            let down = step.down;
             let solids = hull.solids();
             let moving = |s: &contact::Solid| step.ids.contains(hull.id(s.slot));
             let fixed = || solids.iter().filter(|s| !moving(s));
@@ -86,7 +85,9 @@ impl JointTravel {
                     if large && clear_arc(p, q, end) {
                         return;
                     }
-                    if let Some((fraction, point)) = cast(p, q, down, limit, end) {
+                    if let Some((fraction, point)) =
+                        cast(p, q, down, limit, end, SweepMode::Inspection)
+                    {
                         result = Self::Limited {
                             fraction,
                             slots: [a.slot, b.slot],
@@ -130,7 +131,7 @@ fn peak_overlap(from: Path, to: Path, q: Path, n: Vec3, dt: f64) -> f64 {
 // A flat bearing may slide or open from zero gap. Bound the projection
 // onto the mounting normal for the entire stroke. For an elbow, both
 // sine and cosine lie in [0, 1] on its quarter turn.
-fn face_limit(p: Path, n: Vec3) -> f64 {
+pub(super) fn face_limit(p: Path, n: Vec3) -> f64 {
     let limit = |d: Vec3| p.piece.support(d.normalized()).dot(d);
     if p.spin.cross(n).len() < 1e-12 {
         limit(n) + p.velocity.dot(n).max(0.)
@@ -144,19 +145,62 @@ fn face_limit(p: Path, n: Vec3) -> f64 {
     }
 }
 
-fn cast(p: Path, q: Path, down: Vec3, limit: f64, end: f64) -> Option<(f64, Option<Vec3>)> {
-    // A strict gap separates the whole motion. Only an initially
-    // touching fitting gets the extra bearing allowance below.
+#[derive(Clone, Copy)]
+pub(super) enum SweepMode {
+    Inspection,
+    Powered { seat: bool },
+}
+
+impl SweepMode {
+    fn depth(self, gap: f64) -> f64 {
+        match self {
+            // The inspection begins at the installed pose. An embedded
+            // mount can open without ever returning to its original depth.
+            Self::Inspection => BEARING_SLOP - gap.min(0.),
+            // A flight step can start partway through the same contact.
+            // Do not grant another 20 µm on each subdivision. An already
+            // deeper fitting may open or slide with only roundoff to spare.
+            Self::Powered { .. } => BEARING_SLOP.max(encounter::LINK_SKIN - gap),
+        }
+    }
+}
+
+pub(super) fn cast(
+    p: Path,
+    q: Path,
+    down: Vec3,
+    limit: f64,
+    end: f64,
+    motion: SweepMode,
+) -> Option<(f64, Option<Vec3>)> {
+    // A strict gap separates the whole motion. A retracting head may
+    // also seat on its own base within the bearing tolerance.
     let floor = (q.center - p.center + q.piece.support(down * -1.)).dot(down);
-    if limit + encounter::GRAZE_GAP < floor {
+    let seat = matches!(motion, SweepMode::Powered { seat: true });
+    if limit + encounter::GRAZE_GAP < floor || (seat && limit <= floor + BEARING_SLOP) {
         return None;
     }
-    let Some((mut face, gap)) = encounter::support(p, q, encounter::GRAZE_GAP) else {
-        return free_cast(p, q, 0., end);
+    // A returning elbow can approach its own base from a gap all
+    // the way to the detent. Include the bow of the short final arc.
+    if seat && peak_overlap(p, p.at(end), q, down, end) <= BEARING_SLOP {
+        return None;
+    }
+    let (mut face, gap) = match encounter::proximity(p, q, encounter::GRAZE_GAP) {
+        encounter::Proximity::Apart(gap) => {
+            // Reuse the separating plane from the initial support query.
+            // The obstacle is fixed and no point on the moving piece can
+            // cross this much clear space during the remaining stroke.
+            if gap > encounter::GRAZE_GAP + (p.velocity.len() + p.piece.reach(p.spin)) * end {
+                return None;
+            }
+            return free_cast(p, q, 0., end);
+        }
+        encounter::Proximity::Near(face, gap) => (face, gap),
     };
     if limit <= floor + BEARING_SLOP {
         return None;
     }
+    let mut depth = motion.depth(gap);
     // An overhanging elbow can open only along the plane that turns
     // with the payload. In that frame the fixed fitting turns backwards.
     if p.velocity == Vec3::ZERO && p.spin != Vec3::ZERO {
@@ -169,9 +213,13 @@ fn cast(p: Path, q: Path, down: Vec3, limit: f64, end: f64) -> Option<(f64, Opti
         if face_limit(other, down * -1.) <= BEARING_SLOP - p.piece.support(down).dot(down) {
             return None;
         }
+        // In flight the output can already be turned. The touching
+        // plane then follows its current face instead of the base.
+        if peak_overlap(other, other.at(end), p, face.normal * -1., end) <= depth {
+            return None;
+        }
     }
 
-    let mut best = gap.min(0.);
     let mut start = 0.;
     let mut from = p;
     let mut step = end;
@@ -182,10 +230,10 @@ fn cast(p: Path, q: Path, down: Vec3, limit: f64, end: f64) -> Option<(f64, Opti
         let to = p.at(next);
         let n = face.normal;
         let peak = peak_overlap(from, to, q, n, next - start);
-        if peak > BEARING_SLOP - best {
+        if peak > depth {
             if next - start <= 1e-7
                 && let Some((hit, gap)) = encounter::support(to, q, 0.)
-                && gap < best - BEARING_SLOP
+                && gap < -depth
             {
                 // Penetration witnesses can lie between the surfaces.
                 // Mark the boundary of the fixed fitting in the editor.
@@ -207,7 +255,7 @@ fn cast(p: Path, q: Path, down: Vec3, limit: f64, end: f64) -> Option<(f64, Opti
         };
         // Apply the tolerance once over a continuous contact. Small
         // inward steps can otherwise add up to a deep intersection.
-        best = best.max(gap.min(0.));
+        depth = depth.min(motion.depth(gap));
         face = hit;
         from = to;
         step *= 2.;
@@ -236,7 +284,7 @@ mod tests {
     use crate::encounter::Piece;
 
     fn cast(p: Path, q: Path, down: Vec3, end: f64) -> Option<(f64, Option<Vec3>)> {
-        super::cast(p, q, down, face_limit(p, down), end)
+        super::cast(p, q, down, face_limit(p, down), end, SweepMode::Inspection)
     }
 
     #[test]
@@ -317,6 +365,57 @@ mod tests {
         assert!(cast(moving(-1e-4), fixed, Vec3::Y, 0.15).is_none());
         let (t, _) = cast(moving(-1e-4), fixed, Vec3::Y, 1.).unwrap();
         assert!((0.2..=0.205).contains(&t), "{t}");
+    }
+
+    #[test]
+    fn a_turning_rim_can_close_the_gap_even_when_its_centre_stays_put() {
+        let p = Path {
+            center: Vec3::ZERO,
+            piece: Piece::cuboid(Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::new(0.12, 1., 0.1)),
+            spin: Vec3::Z * (0.5 * TAU),
+            velocity: Vec3::ZERO,
+        };
+        let q = Path {
+            piece: Piece::sphere(Vec3::X * 0.8, 0.08),
+            spin: Vec3::ZERO,
+            ..p
+        };
+        // The near face reaches the sphere when 0.8 cos(angle) = 0.2.
+        let expected = 0.25_f64.acos() / (0.5 * TAU);
+        assert!(encounter::support(p.at(1.), q, 0.).is_none());
+        for mode in [SweepMode::Inspection, SweepMode::Powered { seat: false }] {
+            let (t, _) = super::cast(p, q, Vec3::Z, face_limit(p, Vec3::Z), 1., mode).unwrap();
+            assert!((t - expected).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn powered_contact_uses_the_remaining_allowance() {
+        let q = Path {
+            center: Vec3::ZERO,
+            piece: Piece::sphere(Vec3::ZERO, 0.5),
+            spin: Vec3::ZERO,
+            velocity: Vec3::ZERO,
+        };
+        for seat in [false, true] {
+            let clear = |initial: f64, travel: f64| {
+                let p = Path {
+                    piece: Piece::sphere(Vec3::X * (1. - initial), 0.5),
+                    velocity: Vec3::X * travel,
+                    ..q
+                };
+                let mode = SweepMode::Powered { seat };
+                super::cast(p, q, Vec3::Y, face_limit(p, Vec3::Y), 1., mode).is_none()
+            };
+            assert!(clear(15e-6, -4e-6));
+            assert!(!clear(15e-6, -6e-6));
+            // A deflection can already have driven two members deeper.
+            // Allow motion out of that condition, including a partial opening.
+            assert!(clear(100e-6, 0.));
+            assert!(clear(100e-6, 5e-6));
+            assert!(clear(100e-6, 200e-6));
+            assert!(!clear(100e-6, -1e-6));
+        }
     }
 
     #[test]
