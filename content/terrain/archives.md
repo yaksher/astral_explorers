@@ -1,11 +1,13 @@
 # Terrain archives beyond the playable worlds
 
-Search [catalog.csv](catalog.csv) by body, product or file format. The December 2026 snapshot lists **967 distinct downloads** for additional bodies and some [playable worlds](README.md). It includes alternate resolutions, regional surveys, different spin solutions and duplicate coverage in different formats. No single index covers every release. The game never downloads these files.
+Search [catalog.csv](catalog.csv) by body, product or file format. The December 2026 snapshot lists **1,041 distinct downloads** for additional bodies and some [playable worlds](README.md). It includes alternate resolutions, regional surveys, different spin solutions and duplicate coverage in different formats. No single index covers every release. The game never downloads these files.
 
 | Product | Files | Interpretation |
 |---|---:|---|
-| `elevation` | 640 | DEM or DTM heights. Check the label for the vertical datum, units, missing pixels and any interpolation. |
-| `radius` | 55 | Distance from the body's center at grid, control or mesh points. Subtract the local reference radius to obtain relief. |
+| `elevation` | 652 | DEM or DTM heights. Check the label for the vertical datum, units, missing pixels and any interpolation. |
+| `radius` | 67 | Distance from the body's center at grid, control or mesh points. Subtract the local reference radius to obtain relief. |
+| `elevation coefficients` | 9 | Spherical harmonic models of Earth topography relative to sea level. |
+| `radius coefficients` | 41 | [Spherical harmonic shape models](#spherical-harmonic-models). Evaluate the radius field before subtracting a reference surface. |
 | `shape` | 208 | Original model, including estimates from radar and imagery, laser data and SPICE digital shape kernels. Inspect coverage and uncertainty before treating a mesh as resolved terrain. |
 | `derived shape` | 63 | Alternate mesh format or reduced model from PDS or JAXA. Check the original dataset for resolution and provenance. |
 | `synthetic relief` | 1 | A radar simulation input with an ambiguous vertical scale. Exclude it from metric height queries. |
@@ -15,6 +17,28 @@ The `source` column leads to the dataset, directory or product label. The `downl
 The catalog also includes the primary [Dawn Vesta and Ceres grids](shapes.md#dawn), [New Horizons Pluto and Charon grids](shapes.md#pluto-and-charon), and [Phobos and Deimos meshes](shapes.md#martian-moons) used by the game. The mesh downloads are ZIP archives containing OBJ files. The [Ceres SPC V2 global radius](https://sbnarchive.psi.edu/pds4/dawn/dwarf_planet-ceres.dawn.shape-models-maps_v2.0/data/global/ceres_radius_g.xml) is an alternate model with absolute radii. Display reflectance inputs are documented separately in [reflectance.md](reflectance.md).
 
 The catalog covers all 27 numerical terrain inputs. The [guided lunar approach](landing.md) uses two SLDEM2015 files and one Kaguya stereo DTM. Two other Kaguya DTMs provide registration checks. Six are Dawn and New Horizons grids or Mars moon meshes. Another five are [GMT NetCDF grids](inner.md). The 13 [outer moon survey downloads](outer.md#surveyed-elevations) include six from the automatic USGS scans. The GMT files use the `.grd` extension. The Io ZIP contains `IoDEM.cub` and the Titan ZIP contains `topo_4PPD_interp.cub`. The shared `GalileanArcMapFiles.zip` entry covers Ganymede and Callisto. Four Parekh stereo downloads are GeoTIFFs with numeric Figshare URLs. The [Voyager figure plates](uranian.md) and [image-only estimates](photos.md) are described in the reconstruction notes and excluded from this numeric catalog.
+
+## Spherical harmonic models
+
+These files encode a whole surface as weighted spherical harmonics. Degree limits the spatial frequencies that can be represented. Multiple truncations of the same fit share observations. A low-degree solution can constrain global shape without resolving individual craters. The [indexer](../../tools/terrain/harmonics.py) keeps frame and format distinctions, and excludes gravity coefficients. Check the [SHTOOLS dataset guide](https://shtools.github.io/SHTOOLS/python-datasets.html) and each record before synthesis.
+
+| Body | Data and maximum degree | Registration and limits |
+|---|---|---|
+| Mercury | [USGS stereo 5759](https://zenodo.org/records/10809345) and [GTMES150](https://pds-geosciences.wustl.edu/messenger/mess-h-rss_mla-5-sdp-v1/messrs_1001/data/shadr/gtmes_150v05_sha.lbl) | The MESSENGER laser and occultation fit is a separate SHADR table. Coefficients are in kilometres. The label recommends stopping at 148 to reduce aliasing. |
+| Venus | [VenusTopo719](https://zenodo.org/records/3870926) | Text with four columns. The degree-zero term is 6,051,877.36 m. Avoid applying a Magellan raster offset. |
+| Moon | [LOLA 5759](https://zenodo.org/records/10820774), [LDEM128 11519](https://zenodo.org/records/11533784), [superseded MoonTopo2600p](https://zenodo.org/records/3870924) | LOLA uses DE421 mean Earth/polar axis coordinates. The other two use principal axes. Transform the coordinates before comparing heights. |
+| Mars | [MOLA 5759](https://zenodo.org/records/10794059) | The degree-zero term is 3,389,500.12 m. Obtain areoid heights by subtracting the radius of the areoid at each point. |
+| Ceres and Vesta | [Ceres DLR SPG 5399](https://zenodo.org/records/10820608), [Ceres JPL SPC 1023](https://zenodo.org/records/10812848), [Vesta DLR SPG 5759](https://zenodo.org/records/10820681) | Ceres has two distinct Dawn solutions. Their mean radii differ by 9.30 m. |
+| Eros and Psyche | [Eros laser 719 and SPC 511](https://zenodo.org/records/10820812), [Psyche 2017 and 2021](https://zenodo.org/records/12522382) | Psyche's two fits reach degrees 29 and 10. Use the corrected 2021 designation. A single radius per direction cannot describe overhangs. |
+| Enceladus and Titan | [JPL SPC 1023](https://zenodo.org/records/10813481), [Titan Mitri 6 and Corlies 8](https://zenodo.org/records/10806604) | Titan uses signed orders for cosine and sine, with uncertainty in column four. The functions are **unnormalized** and include the Condon–Shortley phase. |
+
+The Zenodo models credit Julia Maia (Mercury) and Mark Wieczorek (other bodies), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Except for Titan, these radius models use 4π normalization without the Condon–Shortley phase. Coefficients are in metres. Use the dataset description to identify each format. In particular, all 13 `.sh.gz` files contain compressed [BSHC](https://shtools.github.io/SHTOOLS/file-formats.html#bshc) binary data. Read little-endian float64 minimum and maximum degree, the triangle of cosine coefficients and then the sine triangle, each in ascending degree and order. The `.shape.gz` files contain compressed text.
+
+### Earth grids and spectra
+
+Hirt and Rexer's [Earth2014 notes](https://ddfe.curtin.edu.au/models/Earth2014/readme_earth2014.dat) distinguish the physical surface with water (`SUR`), the bed without water or ice (`BED`) and the bed with ice retained (`TBI`). The [1′](https://ddfe.curtin.edu.au/models/Earth2014/data_1min/) and [5′](https://ddfe.curtin.edu.au/models/Earth2014/data_5min/) directories supply elevations and geocentric radii, each in BIN and GMT formats. Both grids use geodetic latitudes. BIN is big-endian signed 16-bit metres with cell centres from west to east and rows from south to north. Add 6,371,000 m to `Earth2014Shape_minus_6371000m` to recover the radius. The 5′ grids average 5 × 5 finer cells.
+
+The corresponding BSHC files model elevations. The 2160-degree models truncate the 10800-degree fits. The earlier [Earth2012 archive](https://ddfe.curtin.edu.au/models/Earth2012/readme_earth2012.dat) supplies ZIP files containing degree-2160 text coefficients for both elevations and radii, in three water/ice variants. The index excludes rock-equivalent mass surfaces, ice thickness, masks and potentials. See the [file checks](../../tracker/51.md#shape-coefficients-and-earth-grids).
 
 ## Inner system surveys
 

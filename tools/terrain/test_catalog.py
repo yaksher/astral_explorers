@@ -1,12 +1,14 @@
 """Offline catalogue checks with small archive fixtures and the published CSV."""
 
 import csv
+import json
 from pathlib import Path
 import unittest
 from urllib.parse import urlsplit
 
 import catalog
 import damit
+import harmonics
 import pgda
 import spacecraft
 import surveys
@@ -227,6 +229,43 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual([r[2] for r in rows if r[0] == "Ganymede"], ["synthetic relief"])
         self.assertEqual(sum(r[5] == "OBJ" for r in rows), 3)
 
+    def test_coefficients_keep_frames_and_reject_partial_or_mislabelled_records(self):
+        def meta(name, url):
+            record = int(url.rsplit("/", 1)[1])
+            files = harmonics.MODELS[record][-1]
+            return json.dumps({"id": record, "files": [{"key": key} for key in files]})
+
+        rows = list(harmonics.planetary(meta))
+        self.assertEqual(len({r[-1] for r in rows}), 38)
+        self.assertEqual({r[2] for r in rows}, {"radius coefficients"})
+        self.assertEqual(sum("LDEM128 principal" in r[3] for r in rows), 5)
+        self.assertEqual(sum("LOLA mean Earth" in r[3] for r in rows), 4)
+        self.assertTrue(all("BSHC" in r[3] for r in rows if r[5] == "SH.GZ"))
+        self.assertEqual(sum("unnormalized" in r[3] for r in rows), 2)
+        for bad in ({"id": 10809345, "files": []},
+                    {"id": 42, "files": json.loads(meta("", "/10809345"))["files"]}):
+            with self.assertRaisesRegex(ValueError, "coefficient inventory"):
+                list(harmonics.planetary(lambda *_: json.dumps(bad)))
+
+    def test_curtin_keeps_height_and_radius_separate(self):
+        with (catalog.ROOT / "content/terrain/catalog.csv").open(encoding="utf-8", newline="") as f:
+            records = [r for r in csv.DictReader(f) if r["download"].startswith(harmonics.CURTIN)]
+        self.assertEqual(len(records), 36)
+        self.assertCountEqual([r["product"] for r in records], ["radius"] * 12 + ["elevation"] * 12 +
+                              ["radius coefficients"] * 3 + ["elevation coefficients"] * 9)
+        for row in records:
+            self.assertNotRegex(row["download"], r"RET20|ICE20|MSK|potential")
+            if row["format"] in ("GRD", "BIN"):
+                self.assertEqual("minus_6371000m" in row["download"], row["product"] == "radius")
+
+        def listing(name, url):
+            return "".join(f'<a href="{r["download"].removeprefix(url)}">' for r in records
+                           if r["download"].startswith(url)) + '<a href="unrelated.grd">'
+
+        self.assertEqual({r[-1] for r in harmonics.earth(listing)}, {r["download"] for r in records})
+        with self.assertRaisesRegex(ValueError, "Missing Earth terrain"):
+            list(harmonics.earth(lambda *_: ""))
+
     def test_published_downloads(self):
         path = catalog.ROOT / "content/terrain/catalog.csv"
         with path.open(encoding="utf-8", newline="") as f:
@@ -239,7 +278,8 @@ class CatalogTests(unittest.TestCase):
         self.assertTrue(set(catalog.alternate_rows()) <= published)
         self.assertTrue(set(surveys.mercury_poles()) <= published)
         self.assertEqual({r["product"] for r in rows},
-                         {"shape", "derived shape", "radius", "elevation", "synthetic relief"})
+                         {"shape", "derived shape", "radius", "elevation", "synthetic relief",
+                          "elevation coefficients", "radius coefficients"})
         for row in rows:
             for url in (row["source"], row["download"]):
                 self.assertEqual(urlsplit(url).scheme, "https")
@@ -253,6 +293,8 @@ class CatalogTests(unittest.TestCase):
                 ext = "CUB"
             elif url == catalog.MENEC:
                 ext = "TIF"
+            elif row["product"] == "radius coefficients" and ext == "GZ":
+                ext = ".".join(url.rsplit(".", 2)[1:]).upper()
             self.assertEqual("DSK" if ext == "BDS" else ext, row["format"])
             if row["product"] in ("radius", "elevation"):
                 self.assertNotRegex(Path(url).stem.lower(), r"shade|slope|ortho|_error|quality")
