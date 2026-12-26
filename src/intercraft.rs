@@ -537,6 +537,7 @@ impl Flight {
 
 // Compact bounds for the broad phase. The heavy shape and inertia data
 // stay out of this array and are fetched only for surviving pairs.
+#[cfg_attr(test, derive(Debug, PartialEq))]
 struct Track {
     id: usize,
     pos: Vec3,
@@ -556,32 +557,51 @@ struct PilotPath {
     radius: f64,
 }
 
-impl Track {
-    fn new(id: usize, view: &View<'_>, time: f64, dt: f64) -> Self {
-        let mut radius = view.hull.radius(view.props.center);
-        let pos = view.pos;
-        let vel = view.vel;
-        let world = view.body.center(time);
+/// The part of a local sweep independent of the current orbital sample.
+#[derive(Debug)]
+struct TrackBounds {
+    body: Body,
+    radius: f64,
+    accel: f64,
+    rest: bool,
+}
+
+impl TrackBounds {
+    fn new(view: &View<'_>) -> Self {
+        let thrust = if view.thrust > 0. {
+            4. * view.thrust / view.props.mass
+        } else {
+            0.
+        };
+        Self {
+            body: view.body,
+            radius: view.hull.radius(view.props.center),
+            accel: (view.body.mu() / view.body.radius().powi(2)).max(12.) + thrust,
+            rest: view.rest,
+        }
+    }
+
+    fn track(&self, id: usize, pos: Vec3, vel: Vec3, time: f64, dt: f64) -> Track {
+        let world = self.body.center(time);
         let relative = vel - world.v;
-        let height = (pos - world.r).len() - view.body.radius();
+        let height = (pos - world.r).len() - self.body.radius();
         // Inflate the tangent path for gravity, support rotation, burns,
         // and possible changes of velocity in air or on a terrain strike.
         let speed = relative.len();
         let reach = (speed + 200.) * dt;
-        let near_surface = height < reach + radius + view.body.terrain_bounds().1.max(15_000.);
-        let in_air = view.body.atmosphere() > 0. && height < view.body.atmosphere() + reach;
-        let powered = view.thrust > 0.;
-        let accel = (view.body.mu() / view.body.radius().powi(2)).max(12.)
-            + if powered {
-                4. * view.thrust / view.props.mass
-            } else {
-                0.
-            };
-        radius += 0.5 * dt * dt * accel;
-        if !view.rest && (near_surface || in_air) {
+        let near_surface = height < reach + self.radius + self.body.terrain_bounds().1.max(15_000.);
+        let in_air = self.body.atmosphere() > 0. && height < self.body.atmosphere() + reach;
+        let mut radius = self.radius + 0.5 * dt * dt * self.accel;
+        if !self.rest && (near_surface || in_air) {
             radius += 2. * dt * (speed + 200.);
         }
-        Self::span(id, pos, vel, radius, dt, view.rest.then_some(view.body))
+        Track::span(id, pos, vel, radius, dt, self.rest.then_some(self.body))
+    }
+}
+
+impl Track {
+    fn new(id: usize, view: &View<'_>, time: f64, dt: f64) -> Self {
+        TrackBounds::new(view).track(id, view.pos, view.vel, time, dt)
     }
 
     fn expand(&mut self, pad: f64) {
@@ -1773,6 +1793,11 @@ impl Workspace {
             {
                 let pos = p.pos + p.vel * (world.time - p.start);
                 Track::span(id, pos, p.vel, p.radius, dt, None)
+            } else if id > 0
+                && let Some(ship) = world.companions.get(id - 1)
+                && let Some(track) = ship.inert_track(id, world.time, dt)
+            {
+                track
             } else {
                 Track::new(id, &world.collider(id), world.time, dt)
             };
