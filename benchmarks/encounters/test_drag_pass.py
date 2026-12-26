@@ -74,7 +74,8 @@ class DragPassTest(unittest.TestCase):
                 load(rows)
 
     def test_collection_archives_validated_rows_and_strips_astral(self):
-        for suite, command in ((drag.DRAG, "drag_pass_timing"), (drag.OBLIQUE, "oblique_pass_timing")):
+        for suite, command in ((drag.DRAG, "drag_pass_timing"), (drag.OBLIQUE, "oblique_pass_timing"),
+                               (drag.FAST, "fast_pass_timing")):
             with self.subTest(suite=suite.prefix):
                 self.check_collection(suite, command)
 
@@ -119,6 +120,36 @@ class DragPassTest(unittest.TestCase):
         records[1][5] = "4"
         with self.assertRaisesRegex(ValueError, "out-of-order oblique row"):
             load(records, 8, drag.OBLIQUE)
+
+    def test_fast_report_and_archive_require_closing_speed(self):
+        records = list(archive(suite=drag.FAST))
+        results = load(records, 8, drag.FAST)
+        self.assertEqual(list(results), [(3000, 20, 4), (3000, 20, -4), (4000, 18, 4), (4000, 18, -4),
+                                        (4000, 34, 4), (4000, 34, -4), (4000, 88, 4), (4000, 88, -4)])
+        out = io.StringIO()
+        drag.report(results, out, drag.FAST)
+        rows = list(csv.DictReader(io.StringIO(out.getvalue())))
+        self.assertEqual(len(rows), 16)
+        self.assertEqual((rows[-1]["speed"], rows[-1]["closing"], rows[-1]["depth"]), ("4000", "88", "-4"))
+        for other in (drag.DRAG, drag.OBLIQUE):
+            with self.subTest(suite=other.prefix):
+                with self.assertRaisesRegex(ValueError, "unexpected fast archive header"):
+                    load(archive(suite=other), 8, drag.FAST)
+                with self.assertRaisesRegex(ValueError, f"unexpected {other.prefix} archive header"):
+                    load(records, 8, other)
+        with self.assertRaisesRegex(ValueError, "missing or out-of-order fast row"):
+            load(records[:-1], 8, drag.FAST)
+        records[1][5] = "18"
+        with self.assertRaisesRegex(ValueError, "missing or out-of-order fast row"):
+            load(records, 8, drag.FAST)
+
+    def test_cli_rejects_mixed_modes(self):
+        with patch("sys.argv", ["drag_pass.py", "unused.csv.gz", "--oblique", "--fast"]), patch(
+                "sys.stderr", new_callable=io.StringIO) as stderr:
+            with self.assertRaises(SystemExit) as error:
+                drag.main()
+            self.assertEqual(error.exception.code, 2)
+            self.assertIn("not allowed with argument --oblique", stderr.getvalue())
 
 
 if __name__ == "__main__":

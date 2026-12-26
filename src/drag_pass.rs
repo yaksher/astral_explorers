@@ -211,17 +211,92 @@ fn t02_drag_both_centres_can_separate_before_the_caps_touch() {
     assert!(hit > time && hit < CONTROL_DT && !start.encounters.limited);
 }
 
+const FAST: [(f64, f64, i32); 4] = [
+    (3000., 20., 53265),
+    (4000., 18., 24353),
+    (4000., 34., 86336),
+    (4000., 88., 566138),
+];
+
+#[test]
+fn t02_drag_refine_again_after_an_unrelated_impact() {
+    // First a direct hit, then a sliding pair 1 km away. Recheck the
+    // second pair even if the first impact ends a restricted trial.
+    for depth in [4, -4] {
+        let early = pass(FAST[0], 4);
+        let (_, arrival, _) = reference(&early, 4096);
+        let mut late = slide(14, -1., 0);
+        let offset = Vec3::Z * 1000.;
+        late.displace(offset);
+        late.debris[0].displace(offset);
+        let (low, _, _) = reference(&late, 1024);
+        late.debris[0].displace(Vec3::X * (low + f64::from(depth) * 1e-6));
+        let (gap, next, free) = reference(&late, 4096);
+        assert!((gap + f64::from(depth) * 1e-6).abs() < 1e-8);
+        assert_eq!(next.is_some(), depth > 0);
+        let first = arrival.unwrap();
+        assert!(first < CONTROL_DT * 0.5 && next.is_none_or(|t| t > CONTROL_DT * 0.6));
+        let mut single = late.clone();
+        single.step_to(CONTROL_DT);
+        assert_eq!(single.contacts.first_push.is_some(), depth > 0);
+        for reverse in [false, true] {
+            let (mut f, mut guest) = if reverse {
+                (late.clone(), early.clone())
+            } else {
+                (early.clone(), late.clone())
+            };
+            f.debris.append(&mut guest.debris);
+            guest.target = None;
+            f.companions.push(guest.into());
+            f.step_to(CONTROL_DT);
+            assert!(!f.encounters.limited);
+            assert!(f.ships().all(|s| s.time == CONTROL_DT));
+            assert!(f.debris.iter().all(|d| d.time == CONTROL_DT));
+            let hit = f.contacts.first_push.unwrap();
+            let v = f.debris[usize::from(!reverse)].vel.x;
+            let delta = v - single.debris[0].vel.x;
+            eprintln!(
+                "late {depth} {reverse} trials={} err={} ns kick={} diff={delta}",
+                f.encounters.trials,
+                (hit - first) * 1e9,
+                free - v
+            );
+            assert!((hit - first).abs() < 1e-6);
+            assert!(delta.abs() < 2e-6);
+            if depth > 0 {
+                assert!(free - v > 0.002);
+            } else {
+                assert!((free - v).abs() < 1e-6);
+            }
+        }
+    }
+}
+
+#[test]
+fn t02_drag_resume_after_impact() {
+    for (case, limit) in [(PASSES[10], 3), (PASSES[13], 4), (FAST[0], 4)] {
+        let mut f = pass(case, 4);
+        f.step_to(CONTROL_DT);
+        assert_eq!(f.time, CONTROL_DT);
+        assert!(f.contacts.first_push.is_some() && !f.encounters.limited);
+        assert!(f.encounters.trials <= limit, "{case:?} {:?}", f.encounters);
+    }
+    // In a sliding hit, the residual closing speed still needs the
+    // shorter span. Retrying the full remainder wastes another trial.
+    for (i, limit) in [(10, 4), (13, 5)] {
+        let mut f = slide(i, 1., 4);
+        f.step_to(CONTROL_DT);
+        assert_eq!(f.time, CONTROL_DT);
+        assert!(f.contacts.first_push.is_some() && !f.encounters.limited);
+        assert!(f.encounters.trials <= limit, "slide {i} {:?}", f.encounters);
+    }
+}
+
 #[test]
 fn t02_drag_short_prefixes_reach_the_same_epoch() {
     // Repeated splits at the minimum span can round to either side
     // of that span. The last pass also starts with a clear half tick.
-    let fast = [
-        (3000., 20., 53265),
-        (4000., 18., 24353),
-        (4000., 34., 86336),
-        (4000., 88., 566138),
-    ];
-    check_passes(fast, pass, 4096, 0.002, 0.00025);
+    check_passes(FAST, pass, 4096, 0.002, 0.00025);
 }
 
 fn check_passes<C: Copy + std::fmt::Debug>(
@@ -333,6 +408,20 @@ fn oblique_pass_timing() {
             time_pass(
                 &slide(i, 1., depth),
                 &format!("oblique,{speed},{cross},{depth}"),
+            );
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "release CPU timing through 4 km/s"]
+fn fast_pass_timing() {
+    for case @ (speed, closing, _) in FAST {
+        for depth in [4, -4] {
+            time_pass(
+                &pass(case, depth),
+                &format!("fast,{speed},{closing},{depth}"),
             );
         }
     }

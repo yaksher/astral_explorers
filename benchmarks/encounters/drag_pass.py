@@ -42,6 +42,12 @@ OBLIQUE = Suite(
     tuple((speed, cross, depth) for speed, cross in SPEEDS for depth in (4, -4)),
     ("speed", "cross", "depth"),
 )
+FAST = Suite(
+    "fast", "fast_pass_timing",
+    tuple((speed, closing, depth) for speed, closing in ((3000, 20), (4000, 18), (4000, 34), (4000, 88))
+          for depth in (4, -4)),
+    ("speed", "closing", "depth"),
+)
 
 
 def check_pair_count(pairs):
@@ -167,11 +173,16 @@ def main():
     parser.add_argument("archive", type=Path, help="gzip CSV archive")
     parser.add_argument("--collect", nargs=2, type=Path, metavar=("OLD", "NEW"))
     parser.add_argument("--pairs", type=int, help="number of process pairs to collect or require")
-    parser.add_argument("--oblique", action="store_true", help="use the oblique pass timing suite")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--oblique", dest="suite", action="store_const", const=OBLIQUE,
+                      help="use the oblique pass timing suite")
+    mode.add_argument("--fast", dest="suite", action="store_const", const=FAST,
+                      help="use the fast pass timing suite")
+    parser.set_defaults(suite=DRAG)
     args = parser.parse_args()
     if args.collect and args.pairs is None:
         parser.error("--collect requires --pairs")
-    suite = OBLIQUE if args.oblique else DRAG
+    suite = args.suite
     try:
         if args.collect:
             results = collect(args.collect, args.archive, args.pairs, suite)
