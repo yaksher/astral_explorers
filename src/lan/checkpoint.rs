@@ -32,12 +32,38 @@ pub(super) fn encode(session: &Session) -> io::Result<Vec<u8>> {
     encode_with_digest(session).map(|(bytes, _)| bytes)
 }
 
+// A bincode size limit walks the entire fleet before writing the first
+// byte. Enforce the same bound on the destination while writing once.
+struct Bounded<const LIMIT: usize>(Vec<u8>);
+
+impl<const LIMIT: usize> Write for Bounded<LIMIT> {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.write_all(bytes)?;
+        Ok(bytes.len())
+    }
+
+    #[inline]
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        if bytes.len() > LIMIT - self.0.len() {
+            return Err(invalid());
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 pub(super) fn encode_with_digest(session: &Session) -> io::Result<(Vec<u8>, u32)> {
-    let mut bytes = header(session.world().uses_imported_parts()).to_vec();
+    let mut out = Bounded::<{ MAX_BYTES - TRAILER }>(Vec::with_capacity(16 * 1024));
+    out.write_all(&header(session.world().uses_imported_parts()))?;
     bincode::DefaultOptions::new()
-        .with_limit((MAX_BYTES - HEADER - TRAILER) as u64)
-        .serialize_into(&mut bytes, session)
+        .serialize_into(&mut out, session)
         .map_err(|_| invalid())?;
+    let Bounded(mut bytes) = out;
     let digest = checksum(&bytes);
     bytes.extend(digest.to_le_bytes());
     Ok((bytes, digest))
@@ -190,6 +216,18 @@ mod tests {
             multiplayer::{Input, Order},
         },
     };
+
+    #[test]
+    fn t10_checkpoint_output_limit_refuses_partial_writes() {
+        let mut out = Bounded::<5>(Vec::with_capacity(16));
+        assert_eq!(out.write(&[1, 2]).unwrap(), 2);
+        assert!(out.write_all(&[3, 4, 5, 6]).is_err());
+        assert_eq!(out.0, [1, 2]);
+        out.write_all(&[3, 4, 5]).unwrap();
+        out.write_all(&[]).unwrap();
+        assert!(out.write(&[6]).is_err());
+        assert_eq!(out.0, [1, 2, 3, 4, 5]);
+    }
 
     fn edge(session: &Session, pilot: usize, cmd: Command) -> Order {
         Order {

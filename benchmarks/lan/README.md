@@ -584,10 +584,41 @@ bytes and CRC 1420121904. The short runs shared the machine with other
 tests. The longer run had no concurrent netcode jobs. Even after
 36,000 measured publications per case and build, the three-recipient
 intervals still allow a p99 regression greater than 5%. The
-[performance criteria](../../design/validation.md) favor keeping the
-current encoder. To recalculate any row, run
+[performance criteria](../../design/validation.md) favored keeping the
+original encoder in that comparison. To recalculate any row, run
 `python3 benchmarks/lan/compare.py benchmarks/lan/bounded-long.csv`
 with the corresponding file.
+
+### Writing compressed checkpoints in one pass
+
+The [bounded writer](../../src/lan/checkpoint.rs) reserves room for the
+checksum and refuses a write that would cross the 256 MiB limit.
+It removes bincode's size pass on transfer. Clock-only ticks still
+use the streaming digest.
+
+Two new `--checkpoint` comparisons use stock model 389, the same
+21-part trainers, 360 measured ticks and 30 process pairs each.
+[Writer alone](pack-once.csv) compares the two encoders with AEL v12
+compression enabled. [Both changes](pack-total.csv) compares AEL v11
+and the original writer with AEL v12 and the bounded writer. All 360
+rows matched on 69,287,340 bytes and running CRC 3906308785 per case.
+Use `python3 benchmarks/lan/compare.py` with either CSV to recalculate
+the median paired decreases and 95% intervals.
+
+| Comparison | Recipients | Host mean CPU | Elapsed p95 | Elapsed p99 |
+| --- | ---: | ---: | ---: | ---: |
+| Writer alone | 1 | 19.8% (19.3–20.5) | 18.9% (16.7–19.8) | 16.4% (13.7–19.3) |
+| Writer alone | 3 | 18.8% (18.4–19.2) | 17.0% (15.9–18.4) | 15.9% (13.8–19.0) |
+| Both changes | 0 | 1.1% (0.2–2.2) | 2.0% (−0.1–3.2) | 0.8% (−3.7–5.8) |
+| Both changes | 1 | 3.1% (2.3–3.6) | 0.2% (−1.5–2.9) | −4.7% (−7.9–0.6) |
+| Both changes | 3 | 19.6% (19.0–19.9) | 17.5% (15.9–20.6) | 16.9% (15.1–18.3) |
+
+The one-pass writer recovers the mean host cost of compression.
+With both changes, host p99 for one recipient went from 166 to
+173 µs. That interval still allows a regression larger than 5%.
+The [constrained link](#compressing-the-checkpoint-stream) measures
+time to a verified view. These host timings cover the publication
+and first writes only.
 
 ## Matched replay comparison
 
