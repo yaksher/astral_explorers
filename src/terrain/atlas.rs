@@ -3,6 +3,9 @@
 use super::{Body, Vec3, smooth};
 use std::f64::consts::TAU;
 
+mod landing;
+pub(super) use landing::lunar;
+
 /// The immutable, north-up grid before procedural detail and edits.
 /// Each 2:1 level halves the dimensions, from `width` down to eight.
 pub struct Atlas {
@@ -110,6 +113,29 @@ fn cubic([a, b, c, d]: [f64; 4], t: f64) -> f64 {
     b + 0.5 * t * (c - a + t * (2. * a - 5. * b + 4. * c - d + t * (3. * (b - c) + d - a)))
 }
 
+// +Y is the prime meridian at launch, +X points east, -Z north.
+fn angles(unit: Vec3) -> (f64, f64) {
+    (unit.x.atan2(unit.y), -unit.z.clamp(-1., 1.).asin())
+}
+
+// A dyadic patch step is 4/pi times a global mip interval. Leave that
+// range on one level. Blend smoothly for arbitrary sample spacing.
+#[inline]
+fn level(full: usize, last: usize, ratio: f64) -> (usize, f64) {
+    if ratio <= 4. / 3. {
+        return (full, 0.);
+    }
+    let index = (ratio.to_bits() >> 52) as u32 - 1023;
+    let width = full >> index.min(full.ilog2() - last.ilog2());
+    let phase = ratio * (width as f64 / full as f64);
+    let blend = if width == last || phase <= 4. / 3. {
+        0.
+    } else {
+        smooth(4. / 3., 2., phase)
+    };
+    (width, blend)
+}
+
 impl Atlas {
     #[inline]
     fn sample_level(&self, width: usize, u: f64, v: f64) -> Elevation {
@@ -143,25 +169,21 @@ impl Atlas {
     }
 
     fn sample(&self, unit: Vec3, angular_spacing: f64) -> Elevation {
-        // +Y is the prime meridian at launch, +X points east, -Z north.
+        let (east, north) = angles(unit);
+        self.sample_at(east, north, angular_spacing)
+    }
+
+    fn sample_at(&self, east: f64, north: f64, angular_spacing: f64) -> Elevation {
         // Pixel centers are half a texel inside the equirectangular edges.
-        let u = 0.5 + unit.x.atan2(unit.y) / TAU;
-        let v = 0.25 + unit.z.clamp(-1., 1.).asin() / TAU;
+        let u = 0.5 + east / TAU;
+        let v = 0.25 - north / TAU;
         let ratio = angular_spacing * (self.width as f64 / TAU);
-        if ratio <= 4. / 3. {
-            return self.sample_level(self.width, u, v);
-        }
-        // A dyadic patch step is 4/pi times a mip interval. Leave that
-        // range on one level. Blend smoothly for arbitrary sample spacing.
-        let level = (ratio.to_bits() >> 52) as u32 - 1023;
-        let width = self.width >> level.min(self.width.ilog2() - 3);
+        let (width, t) = level(self.width, 8, ratio);
         let a = self.sample_level(width, u, v);
-        let phase = ratio * (width as f64 / self.width as f64);
-        if width == 8 || phase <= 4. / 3. {
+        if t == 0. {
             return a;
         }
         let b = self.sample_level(width / 2, u, v);
-        let t = smooth(4. / 3., 2., phase);
         Elevation {
             metres: a.metres + (b.metres - a.metres) * t,
             missing: a.missing + (b.missing - a.missing) * t,

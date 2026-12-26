@@ -22,6 +22,8 @@ python3 -B tools/terrain/regional.py --at Mars 18.44 77.45
 
 A west bound greater than the east bound crosses the antimeridian. Archive rectangles can include gaps or span nearly every longitude near a seam or pole. Check the actual footprint and pixel validity.
 
+For the [guided Lune approach](landing.md), run `python3 -B tools/terrain/regional.py --strips --at Moon -0.003775325 -98.21458938`. The three TC pairs near 261° east cover the site. The two matches near 180° east are spurious seam crossings.
+
 - **record** points to a detached label, an IMG with embedded metadata, an ODE product page or a USGS STAC item. **m_per_pixel** is nominal sample spacing when supplied. Confirm the vertical reference, units and accuracy before merging.
 - **primary** links to the mission file. For LROC GeoTIFFs the index lists the detached label. The builder uses its matching `.TIF` name. For HiRISE it keeps ODE's original IMG link. One tested Arizona IMG endpoint returned HTTP 500. Try **usgs_hirise** for a GeoTIFF when available.
 - The builder matches 1,370 ODE products and 1,262 STAC records to the [USGS object listing](https://astrogeo-ard.s3-us-west-2.amazonaws.com/?list-type=2&prefix=mars/mro/hirise/controlled/dtm/). Some STAC links omit the stereo directory. The listing supplies 1,268 exact DTE file paths. Six revisions have only a file link, so their bounds remain blank. Hillshades, orthoimages and quality layers are excluded.

@@ -8,7 +8,7 @@ use crate::{
 };
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
-const MAX_THROW: f64 = PI / 12.;
+pub(crate) const MAX_THROW: f64 = PI / 12.;
 #[path = "body_wave.rs"]
 mod body_wave;
 pub use body_wave::AreaRule;
@@ -378,6 +378,10 @@ pub struct ControlSurface {
 }
 
 impl ControlSurface {
+    pub(crate) fn hinge(self) -> (Vec3, Vec3) {
+        (self.pivot, self.span)
+    }
+
     pub(crate) fn on_pad(slot: usize, part: &Instance) -> Self {
         let pose = part.transform();
         let wing = part.wing.expect("control surface has a wing");

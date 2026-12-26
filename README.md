@@ -485,6 +485,10 @@ For planform experiments, open the hangar and choose **Load → Examples → Dov
 
 Choose **Fixed** for a rigid wing, **Movable** to rotate the whole panel, or **Aileron** to hinge the outer trailing edge for roll. Ailerons work with stock and custom sections. Use **Q/E** in flight. A mirrored pair moves in opposite directions while the main wings stay put.
 
+**Hinge travel** checks each copy from neutral to 15° in both directions. Use **−** and **+** beside the stage name to inspect a different layout. Hover over either direction to see its first contact. In the [hinge clearance example](examples/hinge-fit.craft), the second elevon reaches the PSLV rail at −6.55° on the pad. Choose **Stage 00** to see the full travel once the rail is gone.
+
+The preview moves one panel at a time against stationary neighbours with the gear stowed. It checks the space occupied by the panel's contact boxes, including the skin thickness. An uncertain result shows how far the check reached. The warning leaves the controls and launch sequence unchanged.
+
 For a turboprop runway flight, follow the [Caravan pusher walkthrough](examples/caravan-pusher.md).
 
 Linked copies change together. Area and dry mass are shown per panel. Stock sections keep the preset thickness. Changing the section preserves mass per square metre. **Reset** restores the starting preset. The craft file stores panel geometry and gimbal settings. See the [planform model](benchmarks/air/README.md#configurable-wing-planforms) for the effect on lift, drag and torque.

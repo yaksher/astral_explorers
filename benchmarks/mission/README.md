@@ -621,7 +621,9 @@ Models 345 and 346 refine [powered foot contact](../../tracker/40.md#powered-foo
 
 Models 347 and 348 track [loaded sliding caps](../../tracker/21.md#sliding-contact-with-a-full-t-22-21-s4) through release. Only the model ID and checksum change in all six stock recordings. The six contact groups and six lunar event ticks match model 345.
 
-Models 349 and 350 adapt [pressure and rebound timing](../../tracker/20.md#60-hz-fleet-recovery) for large assemblies. The five mission recordings and the short hop change only in model ID and checksum. All six contact groups and six lunar event ticks match model 347.
+Models 349 and 350 use [SLDEM2015 and Kaguya at the lunar landing site](../../content/terrain/landing.md). The guided descent starts at tick 83,357 (six ticks earlier) and ends 70 ticks later than on model 347. The six command streams and six contact groups are unchanged.
+
+Models 351 and 352 adapt [pressure and rebound timing](../../tracker/20.md#60-hz-fleet-recovery) for large assemblies. The five mission recordings and the short hop change only in model ID and checksum. All six contact groups and six lunar event ticks match model 349.
 
 ## Coverage
 
@@ -630,7 +632,7 @@ lands on the Moon. The other four tapes exercise orbital encounters.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Saturn](lune.kmr) | 123,289 | Launch, release three stages, cross to the Moon, brake and land at 0.349748 m/s with 8.5226% fuel. Peak 4.6875 g |
+| [Saturn](lune.kmr) | 123,359 | Launch, release three stages, cross to the Moon, brake and land at 0.570274 m/s with 8.5152% fuel. Peak 4.6875 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 91 | Contact at 25.690330805 s, closing at 1.001 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.067908777 s, closing at 25.001 m/s |

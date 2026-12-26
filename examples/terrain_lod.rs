@@ -20,7 +20,8 @@ fn main() {
     const SAMPLES: usize = 64;
     let verify = std::env::args().any(|a| a == "--fingerprint");
     for case in [
-        "flight", "orbit", "map", "jump", "edit", "paused", "disc", "distant", "vesta",
+        "flight", "orbit", "map", "jump", "edit", "paused", "disc", "distant", "vesta", "descent",
+        "braking",
     ] {
         let mut landscape = Landscape::default();
         let base = Terrain::default();
@@ -34,12 +35,30 @@ fn main() {
         for i in 0..WARM + SAMPLES {
             let j = if case == "paused" { 0. } else { i as f64 };
             let body = match case {
-                "orbit" | "distant" => Body::Moon,
+                "orbit" | "distant" | "descent" | "braking" => Body::Moon,
                 "vesta" => Body::Vesta,
                 "disc" => Body::Mars,
                 _ => Body::Earth,
             };
             let (eye, direction) = match case {
+                "descent" | "braking" => {
+                    // Cross the equatorial stereo crop and its coarser surround.
+                    let (east, prime) = (-98.21458938_f64).to_radians().sin_cos();
+                    let up = Vec3::new(east, prime, 0.);
+                    let along = Vec3::new(prime, -east, 0.);
+                    if case == "descent" {
+                        let h = base.height(body, up, 0.);
+                        (
+                            up * (body.radius() + h + 35. - j * 0.14) + along * (j * 0.17),
+                            (along - up * 0.25).normalized(),
+                        )
+                    } else {
+                        (
+                            up * (body.radius() + 8200.) + along * (j * 210. - 8000.),
+                            up * -1.,
+                        )
+                    }
+                }
                 "orbit" | "map" => (
                     Vec3::new(1000. * j, body.radius() * 1.15, 0.),
                     Vec3::Y * -1.,

@@ -14,6 +14,20 @@ TOPO = PDS + "mgn/mgn-v-rss-5-gravity-l2-v1/mg_5201/topo/"
 ETOPO = "https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/"
 USGS = "https://planetarymaps.usgs.gov/mosaic/"
 ASTRO = "https://astrogeology.usgs.gov/search/map/"
+TC = "https://astrogeo-ard.s3-us-west-2.amazonaws.com/moon/kaguya/terrain_camera/usgs_dtms_v2/"
+TC_RECORD = ("https://stac.astrogeology.usgs.gov/api/collections/"
+             "kaguya_terrain_camera_usgs_dtms_v2_equi/items/")
+LANDING = (
+    "TC1W2B0_01_05791S002E2617__TC2W2B0_01_05791N001E2617",
+    "TC1W2B0_01_04947S004E2618__TC2W2B0_01_04947N003E2618",
+    "TC1W2B0_01_02781N005E2615__TC2W2B0_01_02781S002E2615",
+)
+
+
+def landing_strips():
+    for pair in LANDING:
+        yield ("Moon", "satellite", "elevation", "Kaguya TC v2 " + pair,
+               TC_RECORD + pair, "TIF", f"{TC}{pair}/{pair}-DEM.tif")
 
 
 def names(listing, url):

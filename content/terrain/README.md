@@ -7,6 +7,7 @@ See [grid spacing and stored elevations](resolution.md) for all 21 worlds. Rebui
 | Worlds | Elevation sources |
 |---|---|
 | [Mercury, Venus, Earth, Moon and Mars](inner.md) | Global grid products, including Earth bathymetry |
+| [Guided Lune approach](landing.md) | Nested 59 m SLDEM2015 and 19 m Kaguya stereo surveys |
 | [Ceres, Vesta, Phobos and Deimos](shapes.md) | Dawn terrain models and two triangulated shapes |
 | [Pluto and Charon](shapes.md) | New Horizons stereo and limb maps, with photographic and procedural fill |
 | [Io, Enceladus and Titan](outer.md) | Stereo, limb control and radar, with partial coverage or interpolation on Io and Titan |

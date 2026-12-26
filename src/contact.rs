@@ -411,7 +411,8 @@ pub(super) struct Hull {
     poses: Vec<PartPose>,
     growth: f64,
     dirty_sites: bool,
-    flexing: bool,
+    // Elastic motion and powered joints both override the permanent shape.
+    transient_pose: bool,
 }
 
 reuse_clone!(Hull {
@@ -430,7 +431,7 @@ reuse_clone!(Hull {
     poses,
     growth,
     dirty_sites,
-    flexing,
+    transient_pose,
 });
 
 fn percent(loss: f64) -> u8 {
@@ -1128,7 +1129,7 @@ impl Hull {
             poses: Vec::new(),
             growth: 0.,
             dirty_sites: false,
-            flexing: false,
+            transient_pose: false,
         }
     }
 
@@ -1359,19 +1360,20 @@ impl Hull {
     }
 
     pub fn articulate(&mut self, values: &[Deflection], rig: &[PartPose]) -> bool {
-        let flex = self
-            .shape
-            .frames
-            .iter()
-            .any(|p| values[p.id] != Deflection::default());
+        let transient = !rig.is_empty()
+            || self
+                .shape
+                .frames
+                .iter()
+                .any(|p| values[p.id] != Deflection::default());
         let dirty = std::mem::take(&mut self.dirty_sites);
-        let old = std::mem::replace(&mut self.flexing, flex);
-        if !dirty && !old && !flex && rig.is_empty() {
+        let old = std::mem::replace(&mut self.transient_pose, transient);
+        if !dirty && !old && !transient {
             return false;
         }
         self.poses.clear();
         self.growth = 0.;
-        if self.shape.shifts.is_empty() && !flex && rig.is_empty() {
+        if self.shape.shifts.is_empty() && !transient {
             return true;
         }
         self.poses.reserve(self.shape.frames.len());
@@ -3511,6 +3513,29 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn t05_removing_rig_restores_clearance_without_elastic_motion() {
+        for shifted in [false, true] {
+            let (mut hull, ..) = lander();
+            let rest = [Deflection::default(); 3];
+            if shifted {
+                // Keep the permanent displacement of a shortened stack.
+                std::sync::Arc::make_mut(&mut hull.shape).shifts = vec![Vec3::Y * 0.01; 3];
+                hull.dirty_sites = true;
+                assert!(hull.articulate(&rest, &[]));
+            }
+            let original = (hull.poses.clone(), hull.growth, hull.member(2));
+            let mut rig = [PartPose::IDENTITY; 3];
+            rig[2] = PartPose::IDENTITY.translated(Vec3::Y * -0.25);
+            assert!(hull.articulate(&rest, &rig));
+            assert_ne!(hull.member(2), original.2);
+            assert!(hull.growth >= 0.25);
+            assert!(hull.articulate(&rest, &[]));
+            assert_eq!((hull.poses.clone(), hull.growth, hull.member(2)), original);
+            assert!(!hull.articulate(&rest, &[]));
         }
     }
 
