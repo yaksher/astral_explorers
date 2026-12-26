@@ -1050,13 +1050,13 @@ impl Flight {
         let hull = &mut self.ground.hulls[row];
         // Structural flex and joint motion carry the gimbal bearing with
         // the motor. Only motion relative to the bearing costs servo travel.
-        for (slot, axis) in &mut self.attitude.gimbals {
+        for (slot, axis) in self.attitude.nozzle_bearings() {
             *axis = hull.pose(*slot).inverse_direction(*axis);
         }
         if hull.articulate(self.structure.poses(), &self.structure.rig) {
             hull.update_sites(&mut self.airframe, row);
         }
-        for (slot, axis) in &mut self.attitude.gimbals {
+        for (slot, axis) in self.attitude.nozzle_bearings() {
             *axis = hull.pose(*slot).direction(*axis).normalized();
         }
     }
