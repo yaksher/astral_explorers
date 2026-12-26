@@ -47,7 +47,7 @@ The editor uses integer percentages of usable mount dimensions. Each mount reser
 
 Initial proportions are estimates. The bench approximates the Apollo pressure-fed engines with its lowest pressure and an oxygen-fed mixture. Stock ratings and mixtures still apply until the design is installed.
 
-The F-1 cluster limits exit diameter to keep adjacent bells clear. Comparing the actual editor defaults per bell with the same references includes the effects of that clearance and slider rounding.
+The F-1 cluster limits exit diameter to keep adjacent bells clear at neutral. Comparing the actual editor defaults per bell with the same references includes the effects of that clearance and slider rounding.
 
 | Mount | Mass error | Vacuum thrust error | Specific impulse error |
 |---|---:|---:|---:|
@@ -56,3 +56,12 @@ The F-1 cluster limits exit diameter to keep adjacent bells clear. Comparing the
 | Five J-2s | −2.5% | +1.4% | −1.0% |
 | S-IVB J-2 | −1.8% | +1.5% | −0.9% |
 | Bare J-2 | −6.0% | −3.2% | −0.7% |
+
+## Cluster steering clearance
+
+The [designer](../src/editor/engine/section.rs) checks the full cone allowed by the draft gimbal limit. Enclose each nominal chamber and bell in a cylinder of radius `r` equal to the larger of the chamber and exit radii. Its length `L` runs from the steering bearing to the exit. Use the [installed nozzle spacing](../src/craft/catalog/nozzles.rs) and the same [shared steering direction](../src/gimbal.rs) as flight.
+
+- For two bells that turn together, the axes stay parallel. With bearing spacing `d` and maximum tilt `a`, their minimum perpendicular separation is `d cos(a)`. The gap has lower bound `d cos(a) − 2r`.
+- For an outer bell turning toward a fixed centre at distance `d`, the greatest inward reach is `L sin(t) + r cos(t)`, where `t = min(a, atan2(L, r))`. Subtract that reach and the fixed radius from `d`.
+
+Display the smaller bound. If negative, offer the greatest whole percentage of the mount's angle that keeps both bounds nonnegative. The result is conservative for these cylinders. A warning need not mean the actual curved surfaces touch. The check excludes feed lines, trim, adjacent parts, crush and flex. It imposes no contact force or automatic steering change.

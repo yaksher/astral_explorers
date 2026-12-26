@@ -44,6 +44,21 @@ impl Nozzles {
         })
     }
 
+    /// Nearest bearing separation among the bells that steer together.
+    pub(in crate::craft) fn moving_spacing(self) -> Option<f64> {
+        if self.count < 2 {
+            return None;
+        }
+        let outer = self.count - u8::from(self.centered());
+        let radius = f64::from(self.offset);
+        let chord = 2. * radius * (std::f64::consts::PI / f64::from(outer)).sin();
+        Some(if self.centered() && !self.fixed_center {
+            radius.min(chord)
+        } else {
+            chord
+        })
+    }
+
     /// Maximum neutral exit radius before crossing the skirt, an adjacent
     /// nozzle, or the central engine. Outboard bells share one steering input.
     pub fn clearance(self, width: f32) -> f32 {

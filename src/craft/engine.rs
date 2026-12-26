@@ -192,6 +192,29 @@ impl EngineDesign {
             as f32
     }
 
+    /// Conservative gap in metres between nominal bell envelopes over
+    /// the entire steering cone. A negative value means possible contact.
+    /// Covers the chamber and divergent section, excluding plumbing.
+    pub fn bell_margin(self, part: Part, limit: u8) -> Option<f64> {
+        let spec = part.spec();
+        let n = spec.nozzles();
+        let spacing = n.moving_spacing()?;
+        let angle = spec.limited_gimbal_degrees(limit.min(100)).to_radians();
+        let radius = self.exit_radius(part).max(self.chamber_radius(part));
+        // The moving bells stay parallel. Project their pivot separation
+        // perpendicular to the common axis at maximum deflection.
+        let mut gap = spacing * angle.cos() - 2. * radius;
+        if n.fixed_center {
+            // The worst azimuth points directly at the centre. The support
+            // of the tilted cylinder can peak *inside* its angular range.
+            let span = f64::from(self.height(part)) - f64::from(n.shoulder);
+            let (sin, cos) = angle.min(span.atan2(radius)).sin_cos();
+            let reach = span * sin + radius * cos;
+            gap = gap.min(f64::from(n.offset) - radius - reach);
+        }
+        Some(gap)
+    }
+
     pub fn radius_at(self, part: Part, t: f64) -> f64 {
         let r = self.max_radius(part) / 100.;
         let u = flare(t, self.curvature());
@@ -390,6 +413,66 @@ mod reference;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_engine_sweep_reaches_the_fixed_f1_bell_before_full_throw() {
+        let part = Part::FiveF1;
+        let design = EngineDesign::for_part(part).unwrap();
+        // The inner tip of the +Z bell turns toward the fixed centre.
+        // Use the actual pivot spacing and rotate the tip about its pivot.
+        let [_, z] = part.spec().nozzles().centers().next().unwrap();
+        let radius = design.exit_radius(part);
+        let span = EngineDesign::chamber_length(part) + design.length(part);
+        for percent in 0..=100 {
+            let tilt = (8.5 * f64::from(percent) / 100.).to_radians();
+            let tip = f64::from(z) - span * tilt.sin() - radius * tilt.cos();
+            let gap = design.bell_margin(part, percent).unwrap();
+            assert!((gap - (tip - radius)).abs() < 1e-6);
+            assert_eq!(gap >= 0., percent <= 18);
+        }
+        let shortened = EngineDesign {
+            length: 35,
+            ..design
+        };
+        assert!(shortened.bell_margin(part, 19).unwrap() > 0.);
+        let narrower = EngineDesign { exit: 70, ..design };
+        assert!(narrower.bell_margin(part, 100).unwrap() > 0.);
+    }
+
+    #[test]
+    fn custom_engine_parallel_bells_share_the_turn_and_include_the_chamber() {
+        assert_eq!(
+            EngineDesign::for_part(Part::F1)
+                .unwrap()
+                .bell_margin(Part::F1, 100),
+            None
+        );
+        for part in [
+            Part::Main,
+            Part::NineMerlin,
+            Part::NineRutherford,
+            Part::TwinRL10,
+        ] {
+            let d = EngineDesign {
+                throat: 32,
+                exit: 40,
+                ..EngineDesign::for_part(part).unwrap()
+            };
+            assert!(d.chamber_radius(part) > d.exit_radius(part));
+            let spec = part.spec();
+            let n = spec.nozzles();
+            assert!(!n.fixed_center);
+            let mut pitch = f64::INFINITY;
+            for (i, [x, z]) in n.centers().enumerate() {
+                for [a, b] in n.centers().take(i) {
+                    pitch = pitch.min(f64::from(x - a).hypot(f64::from(z - b)));
+                }
+            }
+            let expected =
+                pitch * spec.gimbal_degrees.to_radians().cos() - 2. * d.chamber_radius(part);
+            assert!((d.bell_margin(part, 100).unwrap() - expected).abs() < 1e-6);
+        }
+    }
 
     #[test]
     fn custom_engine_length_sets_installed_height_and_shroud() {

@@ -104,6 +104,7 @@ pub(super) struct Designer {
     part: Part,
     label: String,
     draft: EngineDesign,
+    gimbal_limit: u8,
     curve: EngineCurve,
     // Entry zero always belongs to this mount, even for a scenario-only part.
     references: Vec<Part>,
@@ -122,10 +123,8 @@ enum Action {
 impl Editor {
     pub(super) fn open_engine(&mut self, index: usize) {
         let part = self.craft.part(index).unwrap();
-        let draft = self
-            .craft
-            .config(index)
-            .unwrap()
+        let config = self.craft.config(index).unwrap();
+        let draft = config
             .engine
             .or_else(|| EngineDesign::for_part(part))
             .expect("liquid rocket");
@@ -135,6 +134,7 @@ impl Editor {
             // The desktop HUD glyph atlas uses ASCII.
             label: part.spec().label.replace('×', "x"),
             draft,
+            gimbal_limit: config.gimbal_limit,
             curve: draft.curve(part),
             references: std::iter::once(part)
                 .chain(
@@ -169,11 +169,18 @@ impl Editor {
         self.view
             .draw_assembly(g, bay, &self.orbit, &self.craft, &self.report);
         g.fill(bay, alpha(BLACK, 172));
-        match bench.draw(g, self.craft.copies(i), config.engine.is_some()) {
+        match bench.draw(g, self.craft.copies(i), config) {
             Action::Stay => self.engine = Some(bench),
-            Action::Install(engine) if config.engine != engine => {
-                let mut next = self.craft.clone();
+            Action::Install(engine) => {
+                let original = config;
                 config.engine = engine;
+                if engine.is_some() {
+                    config.gimbal_limit = bench.gimbal_limit;
+                }
+                if config == original {
+                    return;
+                }
+                let mut next = self.craft.clone();
                 if let Err(reason) = next.set_config(i, config) {
                     self.notify(reason);
                     return;
@@ -181,7 +188,7 @@ impl Editor {
                 let report = next.check();
                 self.commit(next, report, Some(i));
             }
-            _ => {}
+            Action::Cancel => {}
         }
     }
 }
@@ -205,7 +212,8 @@ fn track(r: Rect, field: Field) -> Rect {
 }
 
 impl Designer {
-    fn draw(&mut self, g: &mut Canvas, copies: u8, installed: bool) -> Action {
+    fn draw(&mut self, g: &mut Canvas, copies: u8, config: craft::Config) -> Action {
+        let installed = config.engine.is_some();
         let r = bounds(g);
         let x = r.x + MARGIN;
         let right = r.right() - MARGIN;
@@ -312,6 +320,7 @@ impl Designer {
             format_args!("LOX {oxygen:.2} kg/s"),
         );
         self.section(g, profile);
+        let overlap = self.sweep_control(g, profile, config.gimbal_limit);
         self.plots(g, rect(x + 666., y, right - x - 666., 466.));
 
         let buttons = r.bottom() - 55.;
@@ -324,7 +333,11 @@ impl Designer {
             13.,
             STEEL,
             NORMAL,
-            if self.burn {
+            if overlap {
+                "Bell envelopes overlap at this gimbal limit. Try a smaller exit or less travel."
+            } else if self.gimbal_limit != config.gimbal_limit {
+                "Apply to save the new gimbal limit with this engine."
+            } else if self.burn {
                 "Steady burn at full throttle with an unlimited supply of propellant."
             } else {
                 "Full throttle before the limiter. Hover over a curve to read both values."
@@ -391,6 +404,62 @@ mod tests {
         frame
     }
 
+    fn click(e: &mut Editor, name: &str) -> Frame {
+        let frame = draw(e, test_input());
+        let button = frame.texts.iter().find(|t| t.text == name).unwrap();
+        draw(
+            e,
+            Input {
+                mx: button.x + 2.,
+                my: button.y + 2.,
+                pressed: true,
+                ..test_input()
+            },
+        )
+    }
+
+    #[test]
+    fn custom_engine_sweep_limit_only_changes_linked_gimbals_on_apply() {
+        // Two independent physical clusters on one linked mount.
+        let original = Craft::decode("KSP7 0 ~0191a 0,90,0,2,0,0,~0191a~0192a").unwrap();
+        let mut e = Editor::with_design(original.clone(), "Pair", true);
+        e.open_engine(2);
+        click(&mut e, "Limit to 18%");
+        let frame = draw(&mut e, test_input());
+        assert!(frame.texts.iter().any(|t| t.text == "2.8 mm"));
+        click(&mut e, "Reset limit");
+        assert_eq!(e.engine.as_ref().unwrap().gimbal_limit, 100);
+        click(&mut e, "Limit to 18%");
+        click(&mut e, "Cancel    Esc");
+        assert_eq!(e.craft, original);
+        assert!(e.undo.is_empty());
+
+        e.open_engine(2);
+        click(&mut e, "Limit to 18%");
+        click(&mut e, "Apply    Enter");
+        assert_eq!(e.undo.len(), 1);
+        let motors: Vec<_> = e
+            .report
+            .instances()
+            .iter()
+            .filter(|i| i.index == 2)
+            .collect();
+        assert_eq!(motors.len(), 2);
+        for motor in motors {
+            assert_eq!(motor.engine, EngineDesign::for_part(Part::FiveF1));
+            assert_eq!(motor.gimbal_limit, 18);
+            assert!((motor.gimbal_degrees() - 1.53).abs() < 1e-9);
+        }
+        assert_eq!(Craft::decode(&e.craft.encode()).unwrap(), e.craft);
+        e.history(true);
+        assert_eq!(e.craft, original);
+        e.history(false);
+        e.open_engine(2);
+        click(&mut e, "Restore stock");
+        assert_eq!(e.craft.config(2).unwrap().gimbal_limit, 18);
+        assert_eq!(e.craft.config(2).unwrap().engine, None);
+    }
+
     #[test]
     fn custom_engine_reference_changes_both_plots_without_editing_the_mount() {
         let mut e = Editor::lunar();
@@ -418,19 +487,6 @@ mod tests {
         for excluded in [Part::NSTAR, Part::P120C, Part::JT8D, Part::GR1, Part::R4D] {
             assert!(!choices.contains(&excluded));
         }
-        let click = |e: &mut Editor, name: &str| {
-            let frame = draw(e, test_input());
-            let button = frame.texts.iter().find(|t| t.text == name).unwrap();
-            draw(
-                e,
-                Input {
-                    mx: button.x + 2.,
-                    my: button.y + 2.,
-                    pressed: true,
-                    ..test_input()
-                },
-            )
-        };
         let r = bounds(&Canvas::new(&mut Frame::default(), &test_input()));
         let curve = draft.curve(mount);
         let model = curve.at_pressure(0.5);

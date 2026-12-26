@@ -41,6 +41,61 @@ impl Section {
 }
 
 impl Designer {
+    /// The minimum gap only shrinks as the allowed cone grows. Search
+    /// the integer percentages the installed gimbal control can represent.
+    fn fitting_limit(&self) -> u8 {
+        let (mut lo, mut hi) = (0, self.gimbal_limit);
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if self.draft.bell_margin(self.part, mid).unwrap() >= 0. {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        lo
+    }
+
+    pub(super) fn sweep_control(&mut self, g: &mut Canvas, r: Rect, original: u8) -> bool {
+        let limit = self.gimbal_limit;
+        let Some(gap) = self.draft.bell_margin(self.part, limit) else {
+            return false;
+        };
+        let row = r.bottom() + 97.;
+        let button = rect(r.right() - 96., row - 5., 96., 24.);
+        let overlap = gap < 0.;
+        let changed = limit != original;
+        g.txt(
+            r.x,
+            row,
+            13.,
+            STEEL,
+            BOLD,
+            format_args!("Bell gap at {limit}%"),
+        );
+        g.right(
+            if overlap || changed {
+                button.x - 9.
+            } else {
+                r.right()
+            },
+            row,
+            13.,
+            if overlap { AMBER } else { MINT },
+            MONO,
+            format_args!("{:.1} mm", gap * 1000.),
+        );
+        if overlap {
+            let fit = self.fitting_limit();
+            if key(g, button, format_args!("Limit to {fit}%"), false) {
+                self.gimbal_limit = fit;
+            }
+        } else if changed && key(g, button, "Reset limit", false) {
+            self.gimbal_limit = original;
+        }
+        overlap
+    }
+
     pub(super) fn handles(&mut self, g: &Canvas, r: Rect) {
         let view = Section::new(r, self.part, self.draft);
         if g.i.pressed {

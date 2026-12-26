@@ -438,6 +438,8 @@ Each engine draws its own mixture. Throttling engines separately or releasing a 
 
 Drag the blue points on the cross-section to change throat and exit diameters. The sliders also set chamber pressure, bell length and curvature. The throat stays fixed when you shorten the bell. The exit moves up, shortening the engine and its shroud. The overall length includes the mount. At zero curvature the bell is a straight cone. A larger throat passes more propellant. A wider exit expands the exhaust farther, which can improve vacuum performance but cost thrust in air.
 
+On clusters, **Bell gap** estimates the smallest clearance between neighbouring bells as they steer. The percentage is the gimbal limit. An amber negative gap flags possible contact. Narrow the exit, shorten the bell or choose **Limit to** to try a smaller steering range. **Reset limit** returns to the installed setting. This [clearance check](design/engine-model.md#cluster-steering-clearance) covers only the bells on this mount. You can still apply the draft with a warning.
+
 The solid curves show your draft. Use **<** and **>** below the graphs to compare it with another liquid rocket engine, including a [local import](tools/ksp/README.md). The dashed curves and the kg/s reading beside the name follow that engine. **Stock** returns the comparison to the original mount. Changing the comparison leaves your draft and the vehicle untouched.
 
 - **Pressure** plots thrust in kN and specific impulse in seconds from vacuum to one atmosphere. Hover over either graph to read both values. **Vacuum** and **1 atm** select an endpoint.
@@ -445,7 +447,7 @@ The solid curves show your draft. Use **<** and **>** below the graphs to compar
 
 **Apply** or **Enter** updates all linked copies together. **Esc** discards the draft. **Z** undoes an applied change. Reopen **Edit engine** and choose **Restore stock** to keep the limiter, role and gimbal settings while returning to the original ratings and geometry. Save the craft to keep its custom engine settings.
 
-The [approximation](src/craft/engine.rs) uses choked flow, an ideal gas expansion and estimated losses from divergence and flow separation. The [dry mass estimate](design/engine-model.md) includes the curved bell surface, chamber pressure, throat area, feed hardware and number of bells. The mount and gimbal range stay fixed. The same pressure response drives stage estimates, fuel use, flight and released engines. Imported models, air-breathing engines, boosters and reaction jets keep their catalogue curves.
+The [approximation](src/craft/engine.rs) uses choked flow, an ideal gas expansion and estimated losses from divergence and flow separation. The [dry mass estimate](design/engine-model.md) includes the curved bell surface, chamber pressure, throat area, feed hardware and number of bells. The mount sets the maximum gimbal angle. The same pressure response drives stage estimates, fuel use, flight and released engines. Imported models, air-breathing engines, boosters and reaction jets keep their catalogue curves.
 
 ### Check landing gear travel
 
