@@ -59,6 +59,8 @@ A join or rejoin receives a current checkpoint with its tick and cursor. The [gu
 
 Each received host clock moves the window for admitting hints, even during a download. The corresponding ordered events are already on the control stream or covered by the incoming checkpoint. Only replay and a matching host checksum advance the verified world. A slow download therefore keeps the newest inputs without filling the predictor with obsolete hints.
 
+The host follows the checkpoint marker with pending controls that the recipient may have missed before joining. These hints share the first 64 KiB control chunk. If they would fill it, the host stops adding previews so the first clock can still be queued. The journal delivers every committed decision regardless of that preview limit.
+
 On a confirmed replay mismatch the guest sends hashes of 4 KiB checkpoint blocks. The host returns changed blocks across the whole world, including distant effects, or a full image when smaller. A failed patch triggers a full request. A guest more than 60 ticks behind requests a fresh image if the backlog has failed to shrink for a second. A long transfer can therefore finish and catch up. A checkpoint is limited to 256 MiB. Invalid full images and stalled connections end that link. Cross-build play and the full [T10](validation.md#t10--cooperative-play) impaired-link trial remain outside this experiment.
 
 ## Desktop flight

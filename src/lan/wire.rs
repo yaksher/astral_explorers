@@ -93,6 +93,14 @@ impl Link {
         Ok(())
     }
 
+    pub fn checkpoint_hint(&mut self, bytes: &[u8]) -> io::Result<bool> {
+        if self.outgoing.len() + 4 + bytes.len() >= CHUNK {
+            return Ok(false);
+        }
+        self.queue(bytes)?;
+        Ok(true)
+    }
+
     // The journal is already framed. A peer advances its cursor only
     // after the whole prefix is privately queued. A blocked socket keeps
     // one chunk, never a growing trail of stale clock anchors.
@@ -328,10 +336,14 @@ fn t10_stalled_journal_does_not_accumulate_stale_clocks() {
     // The initial welcome remains coalesced with the first journal chunk
     // so joining still delivers a verified clock on the accepting poll.
     link.queue(b"welcome").unwrap();
+    assert!(link.checkpoint_hint(b"control").unwrap());
+    let would_fill = vec![0; CHUNK - link.outgoing.len() - 4];
+    assert!(!link.checkpoint_hint(&would_fill).unwrap());
     link.stage_journal(&log, &mut cursor, b"clock 1").unwrap();
     let pending = link.outgoing.clone();
     let mut expected = Vec::new();
     frame(&mut expected, b"welcome");
+    frame(&mut expected, b"control");
     expected.extend_from_slice(&log);
     frame(&mut expected, b"clock 1");
     assert_eq!(pending, expected);

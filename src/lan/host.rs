@@ -1,6 +1,16 @@
 //! Ordered authority. Immediate hints never mutate the committed session.
 use super::*;
 
+fn hint(input: &Scheduled) -> io::Result<Option<Vec<u8>>> {
+    if !matches!(input.order.input, Input::Flight(_) | Input::NextTarget) {
+        return Ok(None);
+    }
+    let mut frame = vec![HINT, input.pilot as u8];
+    frame.extend(input.tick.to_le_bytes());
+    wire::encode(&mut frame, &input.order)?;
+    Ok(Some(frame))
+}
+
 struct Peer {
     link: Link,
     bulk: TcpStream,
@@ -48,7 +58,13 @@ impl Peer {
         Ok(())
     }
 
-    fn publish(&mut self, writer: &Writer, clock: wire::Clock, now: Instant) -> io::Result<()> {
+    fn publish(
+        &mut self,
+        writer: &Writer,
+        pending: &VecDeque<Scheduled>,
+        clock: wire::Clock,
+        now: Instant,
+    ) -> io::Result<()> {
         if let Some(hashes) = self.repair.take() {
             self.upload = Some(bulk::Upload::start(
                 &mut self.link,
@@ -58,6 +74,17 @@ impl Peer {
                 now,
             )?);
             self.cursor = writer.history.len();
+            // A new peer missed the broadcasts for controls which are
+            // still pending at this checkpoint. Send just the previews
+            // that fit in the initial control chunk. All eventual decisions
+            // still travel through the ordered journal.
+            for input in pending {
+                if let Some(frame) = hint(input)?
+                    && !self.link.checkpoint_hint(&frame)?
+                {
+                    break;
+                }
+            }
         }
         if let Some(upload) = &mut self.upload
             && upload.poll(&mut self.bulk, now)?
@@ -297,10 +324,7 @@ impl Host {
             self.reject(&input);
             return Ok(());
         }
-        if matches!(order.input, Input::Flight(_) | Input::NextTarget) {
-            let mut hint = vec![HINT, input.pilot as u8];
-            hint.extend(input.tick.to_le_bytes());
-            wire::encode(&mut hint, order)?;
+        if let Some(hint) = hint(&input)? {
             // Flush to every pilot now, before we run physics or wait
             // for this input's scheduled boundary.
             self.broadcast(&hint);
@@ -356,7 +380,10 @@ impl Host {
                 }
                 peer.repair = Some(Vec::new());
             }
-            if peer.publish(&self.writer, clock, now).is_ok() {
+            if peer
+                .publish(&self.writer, &self.pending, clock, now)
+                .is_ok()
+            {
                 return true;
             }
             lost.push(peer.pilot);

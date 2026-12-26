@@ -167,7 +167,9 @@ impl Guest {
                 }
 
                 [SNAPSHOT, marker @ ..] if self.download.is_none() => {
-                    self.download = Some(bulk::Download::start(marker, now)?);
+                    let download = bulk::Download::start(marker, now)?;
+                    self.replay.prediction.seal_inputs(download.tick);
+                    self.download = Some(download);
                     self.waiting = false;
                     self.inbox.clear();
                     self.buffered = 0;

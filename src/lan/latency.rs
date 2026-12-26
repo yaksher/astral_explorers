@@ -346,6 +346,60 @@ fn lan_latency_matrix() {
 
 #[test]
 #[ignore = "requires loopback sockets"]
+fn t10_a_late_join_receives_the_uncommitted_controls_after_its_checkpoint() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut lab = Lab::new(
+        &craft,
+        2,
+        Path {
+            ms: 500,
+            jitter: false,
+        },
+        false,
+    );
+    lab.until(Lab::ready);
+    while lab.wall < 180 {
+        lab.tick(true);
+    }
+    let stamp = lab.host.predicted().brief(0).unwrap().seen;
+    lab.host
+        .send(Order {
+            seen: stamp,
+            sequence: 1,
+            input: Input::Flight(Command::Throttle(0.35)),
+        })
+        .unwrap();
+    // The immediate broadcast is over. A new guest receives a checkpoint
+    // before the host executes the control already in its pending queue.
+    lab.clients.push(Client::new(
+        &lab.host,
+        &craft,
+        Ticket([2; 16]),
+        Path {
+            ms: 20,
+            jitter: false,
+        },
+        lab.now(),
+    ));
+    lab.until(|l| {
+        l.clients[1]
+            .guest
+            .predicted()
+            .is_some_and(|(s, _)| s.tick() > stamp.tick)
+    });
+    let joiner = &lab.clients[1].guest;
+    assert_eq!(lab.host.session().seats[0].sequence, 0);
+    assert_eq!(joiner.current().unwrap().0.seats[0].sequence, 0);
+    assert_eq!(joiner.predicted().unwrap().0.world().throttle, 0.35);
+    for _ in 0..100 {
+        lab.tick(true);
+    }
+    lab.finish();
+    assert_eq!(lab.host.session().seats[0].sequence, 1);
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
 fn t10_live_controls_survive_a_slow_checkpoint_on_the_other_socket() {
     let mut lab = Lab::new(
         &Craft::decode("KSP7 0 AaBaDa").unwrap(),
