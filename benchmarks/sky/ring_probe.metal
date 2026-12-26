@@ -34,7 +34,15 @@ kernel void sceneryProbe(texture2d<float,access::write> result [[texture(0)]],
         sun=normalize(float3(.916515139f,0,.4f));
         s[39]=sun.x;s[41]=sun.z;
         float shadow=ringShadow(normalize(delta),length(delta),.005f,s);
-        value=float4(shadow,shadow,shadow,1.f);
+        // Cross the terminator under the opaque B ring. Keep the ray in
+        // the same band so its edge cannot mask a discontinuous cutoff.
+        float day=.4f*(float(gid.x)+.5f)/256.f-.2f;
+        sun=float3(sqrt(.96f),0.f,.2f);
+        s[39]=sun.x;s[41]=sun.z;
+        float3 tangent=float3(.3f*sun.z,sqrt(.91f),-.3f*sun.x);
+        delta=day*sun+sqrt(1.f-day*day)*tangent+float3(0,0,4);
+        float sunset=ringShadow(normalize(delta),length(delta),.0005f,s);
+        value=float4(shadow,sunset,day,1.f);
     }else if(gid.y==4){
         // Distinct narrow and broad dust bands; independent linear opacity
         // and color checks before later tonemapping/compositing.

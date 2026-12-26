@@ -262,7 +262,12 @@ inline float3 rings(float3 background,float3 ray,float depth,constant float* s){
     float4 dust=ringDust(int(-s[87]),hit,width);
     if(dust.a<=0.f)return background;
     float3 sun=ringFrame(chartSun(s),s);
-    float shadow=dot(hit,sun)<0.f?1.f-smoothstep(.982f,1.015f,length(cross(hit,sun))):0.f;
+    // The penumbra widens with distance behind the planet. Include the
+    // projected pixel footprint when the rings are seen nearly edge-on.
+    float behind=-dot(hit,sun);
+    float penumbra=.012f+.013f*max(0.f,behind)+.5f*width;
+    float shadow=smoothstep(0.f,.2f,behind)
+                 *(1.f-smoothstep(1.f-penumbra,1.f+penumbra,length(cross(hit,sun))));
     float opening=dot(sun,pole);
     float light=.39f+.54f*sqrt(abs(opening))+.12f*saturate(dot(sun,dir));
     if(slope*opening>0.f)light*=.63f;
@@ -274,12 +279,26 @@ inline float ringShadow(float3 ray,float depth,float pixel,constant float* s){
     float3 sun=ringFrame(chartSun(s),s);
     float3 p=ringFrame(ray,s)*(depth/s[91])-float3(s[88],s[89],s[90]);
     float slope=dot(sun,pole);
-    if(abs(slope)<.0001f||dot(p,sun)<=0.f)return 1.f;
+    float day=dot(p,sun);
+    if(abs(slope)<.0001f||day<=0.f)return 1.f;
     float t=-dot(p,pole)/slope;
     if(t<=0.f)return 1.f;
-    float width=clamp(.005f+pixel/(s[91]*abs(slope)),.005f,.12f);
-    float tau=ringDust(int(-s[87]),p+sun*t,width).a;
-    return .31f+.69f*exp(-tau/max(.16f,abs(slope)));
+    float3 hit=p+sun*t;
+    float r=length(hit);
+    if(r<1.f||r>2.65f)return 1.f;
+    // A soft source projects a wider footprint on distant bands. This
+    // effective angular spread includes diffusion in the cloud tops.
+    float spread=.009f*t;
+    float footprint=pixel/s[91];
+    float width=clamp(sqrt(spread*spread+footprint*footprint)/abs(slope),.006f,.16f);
+    float3 offset=hit*(.5f*width/r);
+    int body=int(-s[87]);
+    // Filter transmitted light. Averaging optical depth instead would
+    // let a narrow opaque ring darken the entire footprint.
+    float3 tau=float3(ringDust(body,hit-offset,width).a,ringDust(body,hit,width).a,
+                      ringDust(body,hit+offset,width).a);
+    float direct=dot(exp(-tau/max(.16f,abs(slope))),float3(.25f,.5f,.25f));
+    return mix(1.f,direct,.94f*smoothstep(0.f,.16f,day));
 }
 
 float3 flightSky(float3 dir,constant float* s,SkyLight air){

@@ -769,6 +769,8 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
                 if(visible<0.f)visible=chartDaylight((delta-readAxis(s,43))/s[49],s);
             }
             if(home&&localAir)visible*=surfaceCloudShadow(hit,aa,s,noise,weather);
+            // The rings occlude sunlight, leaving the night-side fill intact.
+            if(s[87]<0.f&&body==int(-s[87]))visible*=ringShadow(ray,distance,aa,s);
             // Surface paint is display-valued. Scale only the direct
             // contribution in linear light, keeping the existing fill.
             if(visible<1.f)light=sqrt(mix(ambient*ambient,light*light,visible));
@@ -784,7 +786,6 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             }
         }
     }
-    if(s[87]<0.f&&body==int(-s[87]))soil*=ringShadow(ray,distance,aa,s);
     if(primary && flight && distance>=lights[0].z && distance<=lights[0].w)
         soil=lightSurface(soil,reflectance,localIrradiance(delta,normal,lights));
     if(localAir||length(center)<distance){
