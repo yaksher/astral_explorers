@@ -775,34 +775,14 @@ impl Routing {
 
     pub(super) fn new(c: &Craft, geometry: &[Instance], cut: &[usize], event: &[usize]) -> Self {
         let mut routes = Self {
-            tanks: vec![[0.; 3]; geometry.len()],
+            tanks: Vec::with_capacity(geometry.len()),
             sites: Vec::with_capacity(geometry.len()),
             ..Self::default()
         };
-        // Stack decouplers separate feed networks. Every closed radial
-        // decoupler gives its own *physical* side column a private network.
-        let mut networks = Vec::with_capacity(geometry.len());
-        let mut network = 0;
-        for (i, p) in c.stack.iter().enumerate() {
-            if p.part.separator() && !p.config.crossfeed {
-                network = i;
-            }
-            networks.push(network);
-        }
-        for r in &c.rings {
-            for copy in 0..r.copies {
-                let first = networks.len();
-                let supply = if r.rail.is_some() && !r.rail_config.crossfeed {
-                    first
-                } else {
-                    networks[c.host_slot(r, copy)]
-                };
-                networks.resize(first + r.len(), supply);
-            }
-        }
-        for (id, v) in geometry.iter().enumerate() {
+        let install = |routes: &mut Self, config: &Config, network: usize, copy_offset: usize| {
+            let id = routes.sites.len();
+            let v = &geometry[id];
             let index = v.index;
-            let config = c.config(index).unwrap();
             let s = v.part.spec();
             let [x, y, z] = v.direction([0., 1., 0.]);
             let ignition = if s.thrust == 0. {
@@ -817,15 +797,25 @@ impl Routing {
                 None
             };
             let amounts = config.amounts(v.part);
-            routes.tanks[id] = amounts;
-            let curve = v.engine.map(|d| Arc::new(d.curve(v.part)));
+            routes.tanks.push(amounts);
+            // Linked copies share only the immutable nozzle calculation.
+            // The axis, damage, valve and tank always belong to this slot.
+            let curve = v.engine.map(|d| {
+                if copy_offset == 0 {
+                    Arc::new(d.curve(v.part))
+                } else {
+                    let first = id - copy_offset;
+                    debug_assert_eq!(geometry[first].index, index);
+                    Arc::clone(routes.sites[first].curve.as_ref().unwrap())
+                }
+            });
             let rated = curve
                 .as_ref()
                 .map_or_else(|| v.hardware().thrust, |c| c.at_pressure(0.).thrust);
             routes.turbines |= s.airbreathing;
             routes.sites.push(Site {
                 dry: v.dry(),
-                network: networks[id],
+                network,
                 rank: (config.priority, cut[index]),
                 cut: cut[index],
                 device: if v.part.cannon() {
@@ -852,7 +842,33 @@ impl Routing {
                 incoming_leak: 0.,
                 loaded: amounts.iter().any(|a| *a > 0.),
             });
+        };
+        // Follow the physical layout, including the optional rail before
+        // each side stack. Closed decouplers start private feed networks.
+        let mut network = 0;
+        for (i, p) in c.stack.iter().enumerate() {
+            if p.part.separator() && !p.config.crossfeed {
+                network = i;
+            }
+            install(&mut routes, &p.config, network, 0);
         }
+        for ring in &c.rings {
+            for copy in 0..ring.copies {
+                let supply = if ring.rail.is_some() && !ring.rail_config.crossfeed {
+                    routes.sites.len()
+                } else {
+                    routes.sites[c.host_slot(ring, copy)].network
+                };
+                let offset = usize::from(copy) * ring.len();
+                if ring.rail.is_some() {
+                    install(&mut routes, &ring.rail_config, supply, offset);
+                }
+                for p in &ring.stack {
+                    install(&mut routes, &p.config, supply, offset);
+                }
+            }
+        }
+        debug_assert_eq!(routes.sites.len(), geometry.len());
         if routes
             .sites
             .iter()
@@ -2159,6 +2175,41 @@ mod tests {
             panic!("tank lost its rupture inventory");
         };
         close(combustible(amounts, mix), Tank.spec().fuel - burn.flow);
+    }
+
+    #[test]
+    fn custom_engine_copies_share_a_curve_but_burn_and_fail_independently() {
+        let mut craft = Craft::decode("KSP7 0 Fa 0,0,0,4,1,0,BaDa").unwrap();
+        let design = EngineDesign {
+            propellant: Propellant::Methane,
+            ..EngineDesign::for_part(Engine).unwrap()
+        };
+        set(&mut craft, 3, |p| {
+            p.engine = Some(design);
+            p.limit = 70;
+        });
+        let curve = design.curve(Engine);
+        let mut feed = craft.check().at_pressure(0.5).routing;
+        for motor in [3, 6, 9, 12] {
+            assert!(Arc::ptr_eq(
+                feed.sites[3].curve.as_ref().unwrap(),
+                feed.sites[motor].curve.as_ref().unwrap()
+            ));
+            assert_eq!(feed.sites[motor].network, motor - 2);
+            let [fuel, oxygen, _] = feed.tanks[motor - 1];
+            close(oxygen / fuel, 3.4);
+        }
+        let spare = feed.tanks[2];
+        feed.sites[3].damage(100);
+        let burn = feed.pulse(1, 1.);
+        assert_eq!(burn.outputs[3], 0.);
+        for motor in [6, 9, 12] {
+            close(burn.outputs[motor], 0.7 * curve.at_pressure(0.5).thrust);
+            close(burn.rates[motor - 1].iter().sum(), 0.7 * curve.flow);
+        }
+        feed.consume(&burn, 1.);
+        assert_eq!(feed.tanks[2], spare);
+        assert_eq!(feed.pulse(0, 1.).flow, 0.);
     }
 
     #[test]
