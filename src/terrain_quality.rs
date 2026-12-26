@@ -12,7 +12,12 @@ impl Default for TerrainQuality {
 }
 
 impl TerrainQuality {
-    const OPTIONS: [Self; 4] = [Self(1.2), Self(0.8), Self(0.5), Self(0.35)];
+    const OPTIONS: [(Self, &'static str); 4] = [
+        (Self(1.2), "Low"),
+        (Self(0.8), "Medium"),
+        (Self(0.5), "High"),
+        (Self(0.35), "Ultra"),
+    ];
 
     pub fn radians(self) -> f64 {
         self.0.to_radians()
@@ -20,7 +25,9 @@ impl TerrainQuality {
 
     fn parse(value: &str) -> Option<Self> {
         let degrees = value.parse::<f64>().ok()?;
-        Self::OPTIONS.into_iter().find(|q| q.0 == degrees)
+        Self::OPTIONS
+            .into_iter()
+            .find_map(|(q, _)| (q.0 == degrees).then_some(q))
     }
 
     pub fn startup() -> Result<Self, &'static str> {
@@ -38,21 +45,16 @@ pub fn selector(g: &mut Canvas, row: Rect) {
     well(g, row);
     g.txt(row.x + 14., row.y + 14., 12., WHITE, BOLD, "TERRAIN");
     let mut x = row.x + 84.;
-    let options = TerrainQuality::OPTIONS.map(|quality| {
+    let options = TerrainQuality::OPTIONS.map(|(quality, label)| {
         let button = rect(x, row.y + 5., 62., 34.);
         x = button.right() + 4.;
         if g.clicked(button) {
             g.f.terrain_quality = quality;
         }
-        (quality, button)
+        (quality, label, button)
     });
-    for (quality, button) in options {
-        key(
-            g,
-            button,
-            format_args!("{} deg", quality.0),
-            g.f.terrain_quality == quality,
-        );
+    for (quality, label, button) in options {
+        key(g, button, label, g.f.terrain_quality == quality);
     }
     g.center(
         row.cx(),
@@ -60,7 +62,7 @@ pub fn selector(g: &mut Canvas, row: Rect) {
         12.,
         MUTED,
         NORMAL,
-        "Smaller angles show finer detail farther away.",
+        "Higher settings show distant terrain in more detail.",
     );
 }
 
@@ -86,7 +88,7 @@ mod tests {
         let click = |frame: &Frame, label: &str| {
             let button = frame.texts[..frame.active_labels]
                 .iter()
-                .find(|t| t.text == label)
+                .rfind(|t| t.text == label) // Terrain follows Clouds, which also has High.
                 .unwrap();
             let mut click = test_input();
             click.mx = button.x + measure(label, button.size, button.font) * 0.5;
@@ -95,9 +97,13 @@ mod tests {
             click
         };
         game.render(&click(&frame, "GRAPHICS"), &mut frame);
-        for value in ["1.2", "0.8", "0.5", "0.35"] {
-            let label = format!("{value} deg");
-            game.render(&click(&frame, &label), &mut frame);
+        for (label, value) in [
+            ("Low", "1.2"),
+            ("Medium", "0.8"),
+            ("High", "0.5"),
+            ("Ultra", "0.35"),
+        ] {
+            game.render(&click(&frame, label), &mut frame);
             assert_eq!(TerrainQuality::parse(value), Some(frame.terrain_quality));
             assert_eq!(game.clouds, clouds);
             assert_eq!(game.mission().run.sim.time, time);

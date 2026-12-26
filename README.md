@@ -128,7 +128,7 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 | Stabilize | T toggles SAS rate damping. With SAS off, releasing the keys leaves the craft spinning until a torque slows it. Click **DATA** at lower right to show turn rate, drag, fin deflections, temperature, joint load and flight computer hints. Heat, high joint load, damage and fin stalls automatically reveal telemetry. |
 | Set thrust | Use Shift to raise throttle and Ctrl to lower it in flight or map view. I/K also adjust throttle in flights started without reaction thrusters or driven wheels. Drag the THR gauge, use Z for full thrust or X to cut thrust. |
 | Translate | On craft built with reaction or shared motors, R arms RCS. Hold I/K to move toward the nose/tail, J/L left/right or U/O along the local +Z/−Z axis. Y changes priority. |
-| [Drive a rover](#drive-the-test-track) | With driven wheels and RCS off, hold I/K for forward/reverse and J/L to steer or pivot. Release the keys to brake. The HUD shows speed in cm/s. |
+| [Drive a rover](#drive-on-rover-track) | With driven wheels and RCS off, hold I/K for forward/reverse and J/L to steer or pivot. Release the keys to brake. The HUD shows speed in cm/s. |
 | Stage and land | Space activates the highest numbered stage. Press again to work down to stage 0. G extends or retracts landing legs and Swift wheels. Free travel takes 2.4 seconds. Press again to reverse mid-stroke. |
 | Flight camera | Press V or click the camera mode below the top-right toolbar. Right-drag or hold the arrow keys to orbit. Scroll or hold +/− to zoom. Press C to reset to Auto. |
 | Part status | Right-click a part on the pad or in external flight to see its live readings. Drag the title to move the window or pin it to compare parts. Click away to dismiss an unpinned window. Use × or Esc to close a window. Windows close when their parts separate from your craft. |
@@ -355,13 +355,13 @@ Choose **Scenarios → Sea Drop → Start Flight**. The default craft is a singl
 
 The altimeter strip shows displaced water in litres and buoyancy in kilonewtons. **Waterline** shows local depth, the fraction of sealed volume submerged and buoyancy as a percentage of effective weight. Expect about 100% once a floating hull settles. Solid contact is with the seabed. Open nozzles, legs and fins add no displacement. There is no flooding. Run `cargo run -- --capture target/sea-drop.png splash 12` to inspect the built-in sea-drop scenario.
 
-## Drive the test track
+## Drive on Rover Track
 
 For a rover built from stock parts, load the [survey rover](examples/survey-rover.md) in the Plane Hangar and select **Runway**. Keep **RCS** off and use **I/K** for travel and **J/L** for steering. This craft runs on the ordinary flight surface at about 1 cm/s.
 
 Choose **Scenarios → Rover Track**. The course runs in its own instance of Earth, away from the space center and your fleet. Your rocket stays on the workbench while you drive an independent 108 kg rover. The center lane has 1 cm and 5 cm steps followed by a loose 14 kg ball. **Esc → Jump ramp** and **Esc → Low grip** start new runs in the two side lanes. Use **Esc → Back to Scenarios** to leave the course.
 
-Hold **W/S** to drive forward or reverse, **A/D** to steer, or use the arrows. Release to coast. **Space** brakes. **C** toggles a 1 m/s crawl, canceled by braking or taking manual drive. Right-drag to orbit the camera, scroll to zoom and use **F** to recenter. The lower-left instruments report spring travel from the installed position, vertical contact load and slip speed for each wheel. The center display shows forward speed, signed motor power and cumulative work. The test uses rigid, rounded wheel contacts and a box collider for the chassis. The sensor mast and antenna are visual details.
+Hold **W/S** to drive forward or reverse, **A/D** to steer, or use the arrows. Release to coast. **Space** brakes. **C** toggles a 1 m/s crawl, canceled by braking or taking manual drive. Right-drag to orbit the camera, scroll to zoom and use **F** to recenter. The lower-left instruments report spring travel from the installed position, vertical contact load and slip speed for each wheel. The center display shows forward speed, signed motor power and cumulative work. The rover uses rigid, rounded wheel contacts and a box collider for the chassis. The sensor mast and antenna are visual details.
 
 Choose **Esc → Paired run** to drive a second rover beside the step lane. Press **1** for amber, **2** for blue or **3** for both. The buttons above the two speeds also switch control. The lights beside each speed show which vehicles are linked. Unlinked rovers coast without drive or steering power. Losing a wheel interrupts that rover’s link. Select it again or press **3** to reconnect both. On a solo run, press **1** to reconnect. Both rovers can push each other and the ball. With both selected, amber supplies the detailed instruments and the camera widens to include blue while it is nearby.
 
@@ -563,7 +563,7 @@ Press **Esc** at the space center or in flight to open the pause menu. **World**
 
 **Heat distortion** bends the background around hot exhaust in air. It defaults to on and needs an extra scene-color texture and a second render pass when active. At high resolution or on bandwidth-limited GPUs, try switching this off first. Use `ASTRAL_EXPLORERS_HEAT_DISTORTION=off` to disable it at startup.
 
-**Terrain** sets the angular size at which terrain features gain detail. Smaller angles show finer detail farther away. Select 1.2°, 0.8°, **0.5°** (default) or 0.35°. Flight, map and test track use the same setting. For startup or captures use `ASTRAL_EXPLORERS_TERRAIN=0.35 cargo run --release`. Cloud quality is independent.
+**Terrain** controls how far away you can see fine surface detail in flight, on the map and on Rover Track. Choose **Low** (1.2°), **Medium** (0.8°), **High** (0.5°, the default) or **Ultra** (0.35°). For startup or captures use `ASTRAL_EXPLORERS_TERRAIN=0.35 cargo run --release`. Cloud quality is independent.
 
 To set the starting cloud quality, use `ASTRAL_EXPLORERS_CLOUDS=fast cargo run --release`. The values `off`, `fast`, `balanced` and `high` also work with [captures and frame profiling](benchmarks/frame/README.md).
 

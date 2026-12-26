@@ -79,7 +79,7 @@ impl Cut {
         let q = d2 / self.radius.powi(2);
         let weight = 1. - smooth(0.5 * self.radius, 2. * self.radius, spacing);
         if !self.impact {
-            // Ground Test keeps a flat inner half for stable footings.
+            // Manual cuts keep a flat inner half for stable footings.
             return (self.depth * (1. - smooth(0.25, 1., q)) * weight, 0.);
         }
         let x = q.sqrt();

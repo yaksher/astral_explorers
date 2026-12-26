@@ -71,8 +71,8 @@ pub(super) fn hud(g: &mut Canvas, v: &Display, lane: Lane) -> (bool, Option<Targ
     let pod = rect(14., 12., 273., 66.);
     panel(g, pod);
     lamp(g, 34., 33., if v.suspended { GOLD } else { LIT });
-    g.txt(49., 23., 14., WHITE, BOLD, "TEST TRACK");
-    g.txt(149., 23., 14., GOLD, BOLD, lane.title());
+    g.txt(49., 23., 14., WHITE, BOLD, "ROVER TRACK");
+    g.txt(166., 23., 14., GOLD, BOLD, lane.title());
     let clock = d.time as u64;
     g.txt(
         29.,
@@ -83,7 +83,7 @@ pub(super) fn hud(g: &mut Canvas, v: &Display, lane: Lane) -> (bool, Option<Targ
         format_args!("T+ {:02}:{:02}", clock / 60, clock % 60),
     );
     g.txt(
-        151.,
+        166.,
         46.,
         14.,
         WHITE,
@@ -92,7 +92,7 @@ pub(super) fn hud(g: &mut Canvas, v: &Display, lane: Lane) -> (bool, Option<Targ
     );
 
     let menu = rect(g.w - 136., 14., 120., 42.);
-    let open = key(g, menu, "ESC   Menu", false);
+    let open = key(g, menu, "Menu   Esc", false);
     let y = g.h - 150.;
     panel(g, rect(14., y, 326., 136.));
     let (title, accent) = match (v.peer.is_some(), v.target) {
@@ -264,7 +264,7 @@ pub(super) fn menu(g: &mut Canvas, view: &Display, lane: Lane, notice: Notice) -
     let y = g.h * 0.5 - 233.;
     let mut action = None;
     panel(g, rect(x - 183., y, 366., 466.));
-    g.center(x, y + 8., 21., WHITE, BOLD, "Test track");
+    g.center(x, y + 8., 21., WHITE, BOLD, "Rover Track");
     g.center(
         x,
         y + 33.,

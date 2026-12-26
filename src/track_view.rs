@@ -281,6 +281,11 @@ fn track_is_a_separate_scene_between_visits_to_the_space_center() {
     }
     assert!(matches!(game.screen, Screen::Track(_)));
     assert_eq!(frame.scene[2], 3.);
+    assert!(
+        frame.texts[..frame.active_labels]
+            .iter()
+            .any(|t| t.text == "ROVER TRACK")
+    );
     assert!(!frame.terrain.vertices.is_empty());
     assert!(frame.model.revision > bay_revision);
     assert!(frame.model.peers.is_empty() && frame.model.buildings.is_empty());
@@ -295,6 +300,11 @@ fn track_is_a_separate_scene_between_visits_to_the_space_center() {
     escape.hits[27] = 1;
     render(&mut game, &mut frame, &escape);
     assert_eq!(frame.model.revision, revision);
+    assert!(
+        frame.texts[..frame.active_labels]
+            .iter()
+            .any(|t| t.text == "Rover Track")
+    );
     click(&mut game, &mut frame, "Back to Scenarios");
     assert!(matches!(game.screen, Screen::Menu));
     for label in ["Back   Esc", "Resume", "VAB"] {
