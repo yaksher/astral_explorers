@@ -142,6 +142,16 @@ impl Session {
         })
     }
 
+    /// Free orbit uses the ordinary orbital start but owns a private roster,
+    /// just like the other practice flights. A fleet launch remains editable.
+    pub fn practice_orbit(craft: Craft, body: Body) -> std::result::Result<Self, &'static str> {
+        let run = Start::Orbit(body).run(&craft)?;
+        Ok(Self {
+            practice_craft: Some(craft),
+            ..Self::unrecorded(run)
+        })
+    }
+
     /// Opt into KMR recording from launch. Checkpoints never include this log.
     pub fn recorded(craft: Craft, start: Start) -> std::result::Result<Self, &'static str> {
         let run = start.run(&craft)?;

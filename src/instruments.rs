@@ -1012,14 +1012,20 @@ impl Mission {
             if key(
                 g,
                 rect(x + w - half, body + 73., half, 44.),
-                if self.return_to_hangar {
+                if self.in_scenario() {
+                    "BACK TO SCENARIOS"
+                } else if self.return_to_hangar {
                     "REVERT TO HANGAR"
                 } else {
                     "REVERT TO VAB"
                 },
                 false,
             ) {
-                return Action::Revert;
+                return if self.in_scenario() {
+                    Action::Scenarios
+                } else {
+                    Action::Revert
+                };
             }
             if self.origin.is_none() || self.in_scenario() {
                 g.center(

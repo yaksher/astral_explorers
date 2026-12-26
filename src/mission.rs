@@ -29,6 +29,7 @@ use crate::pause::Tab as MenuTab;
 pub enum Action {
     Stay,
     Revert,
+    Scenarios,
     Retry,
     Return,
     ResetWorld,
@@ -175,6 +176,18 @@ impl Mission {
             mission.worker = Some(Worker::<Session>::start(&mission.run, session));
         }
         Ok(mission)
+    }
+
+    pub fn practice_orbit(
+        editor: &Editor,
+        body: astral_explorers::flight::Body,
+        realtime: bool,
+    ) -> Result<Self, &'static str> {
+        Self::practice(
+            Session::practice_orbit(editor.craft.clone(), body)?,
+            "orbit",
+            realtime,
+        )
     }
 
     fn practice(session: Session, slot: &str, realtime: bool) -> Result<Self, &'static str> {

@@ -3,6 +3,9 @@
 use super::{Game, Screen, draw::*, editor, graphics, mission::World, platform, spatial};
 use astral_explorers::{craft::Craft, flight::Flight};
 
+mod scenarios;
+use scenarios::Scenario;
+
 const WIDTH: f32 = 456.;
 const ROWS: usize = 7;
 
@@ -23,6 +26,8 @@ enum Page {
     Main,
     New(editor::TextField<()>, Vec<String>),
     Load(Vec<String>, editor::Scroll),
+    Scenarios,
+    Prepare(Scenario, Box<editor::Editor>),
     Settings,
 }
 
@@ -31,6 +36,7 @@ enum Choice {
     Resume,
     New,
     Load,
+    Scenarios,
     Settings,
 }
 
@@ -72,9 +78,9 @@ impl Menu {
         let choices: &[Choice] = if online {
             &[Resume, Settings]
         } else if self.solo {
-            &[Resume, New, Load, Settings]
+            &[Resume, New, Load, Scenarios, Settings]
         } else {
-            &[New, Load, Settings]
+            &[New, Load, Scenarios, Settings]
         };
         let y = (g.h - 186. - 72. * choices.len() as f32) * 0.49;
         title(g, x, y);
@@ -96,6 +102,7 @@ impl Menu {
                 Resume => ("Resume", current),
                 New => ("New World", "Start a space program"),
                 Load => ("Load World", "Open a saved fleet"),
+                Scenarios => ("Scenarios", "Practice flights, docking and rover driving"),
                 Settings => ("Settings", "Graphics and interface"),
             };
             let active = i == self.focus;
@@ -171,6 +178,11 @@ fn icon(g: &mut Canvas, item: Choice, x: f32, y: f32, c: Color) {
                 g.line((x + a.0, y + a.1), (x + b.0, y + b.1), 2., c);
             }
         }
+        Choice::Scenarios => {
+            g.line((x - 8., y + 12.), (x - 8., y - 12.), 2., c);
+            g.triangle((x - 7., y - 12.), (x + 12., y - 6.), (x - 7., y + 1.), c);
+            g.line((x - 13., y + 12.), (x - 3., y + 12.), 2., c);
+        }
         Choice::Settings => {
             for (dx, dy) in [(-5., -9.), (5., 0.), (-3., 9.)] {
                 g.line((x - 12., y + dy), (x + 12., y + dy), 1.7, c);
@@ -243,6 +255,10 @@ impl Game {
     }
 
     pub(super) fn draw_main_menu(&mut self, g: &mut Canvas) {
+        if matches!(self.menu.page, Page::Prepare(..)) {
+            self.draw_preparation(g);
+            return;
+        }
         self.menu.backdrop(g, self.elapsed);
         g.f.scene[18] = self.clouds as u8 as f32;
         let x = (g.w * 0.095).min(240.);
@@ -268,9 +284,12 @@ impl Game {
                 Some(Choice::Resume) => self.home(),
                 Some(Choice::New) => self.world_page(true),
                 Some(Choice::Load) => self.world_page(false),
+                Some(Choice::Scenarios) => self.scenarios(),
                 Some(Choice::Settings) => self.menu.settings(),
                 None => {}
             },
+            Page::Scenarios => self.draw_scenarios(g, x),
+            Page::Prepare(..) => unreachable!(),
             Page::New(field, names) => {
                 let y = g.h * 0.5 - 171.;
                 heading(g, x, y, "New World");
@@ -384,7 +403,15 @@ impl Game {
             }
         }
         if let Some(error) = self.menu.notice {
-            g.txt(x, g.h - 57., 16., RED, BOLD, error);
+            let left = if matches!(self.menu.page, Page::Scenarios) {
+                x + 150.
+            } else {
+                x
+            };
+            editor::fitted_label(g, (left, g.h - 57.), x + WIDTH + 34., 16., RED, BOLD, error);
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

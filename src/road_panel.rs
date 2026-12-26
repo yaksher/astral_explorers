@@ -326,10 +326,10 @@ pub(super) fn menu(g: &mut Canvas, view: &Display, lane: Lane, notice: Notice) -
     if key(
         g,
         rect(x - 150., y + 377., 300., 43.),
-        "Return to assembly",
+        "Back to Scenarios",
         false,
     ) {
-        action = Some(Choice::Bay);
+        action = Some(Choice::Scenarios);
     }
     let footer = y + 434.;
     match notice {

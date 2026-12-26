@@ -13,10 +13,6 @@ const MODES: [(Approach, &str); 5] = [
     (Approach::Station, "5  Station"),
 ];
 
-pub(super) fn button() -> Rect {
-    rect(LEFT + 156., 11., 115., 40.)
-}
-
 fn default_target() -> Craft {
     Craft::rcs_target()
 }
@@ -51,7 +47,7 @@ struct Preview {
 enum Edit {
     Back,
     Fly,
-    Jets,
+    Browse,
     Copy,
     Swap,
     Reset,
@@ -110,12 +106,7 @@ impl Editor {
         Ok(())
     }
 
-    pub(super) fn draw_rendezvous(
-        &mut self,
-        g: &mut Canvas,
-        time: f32,
-        active: bool,
-    ) -> Option<Destination> {
+    pub(super) fn draw_rendezvous(&mut self, g: &mut Canvas, time: f32) -> Option<Destination> {
         let setup = &mut self.rendezvous;
         let preview = setup.preview.as_mut().expect("rendezvous preview");
         let edit = preview.draw(
@@ -125,9 +116,6 @@ impl Editor {
             &self.report,
             [&self.title.text, &setup.target_title.text],
         );
-        if !active {
-            return None;
-        }
         match edit? {
             Edit::Back => {
                 setup.preview = None;
@@ -151,7 +139,10 @@ impl Editor {
                 setup.target = default_target();
                 setup.target_title = Title::new("Target");
             }
-            Edit::Jets => self.load_jets(),
+            Edit::Browse => {
+                self.browse_examples();
+                return None;
+            }
             Edit::Choose(mode) => {
                 if setup.mode == mode && !matches!(mode, Approach::Dock | Approach::Station) {
                     return None;
@@ -245,8 +236,19 @@ impl Preview {
             }
         }
         rails(g);
-        let close = key(g, rect(14., 11., 140., 40.), "Esc    Assembly", false);
-        g.txt(179., 18., 21., WHITE, BOLD, "RENDEZVOUS");
+        let close = key(g, rect(14., 11., 140., 40.), "Esc    Scenarios", false);
+        g.txt(
+            179.,
+            18.,
+            21.,
+            WHITE,
+            BOLD,
+            match mode {
+                Approach::Dock => "DOCKING",
+                Approach::Station => "STATION DOCKING",
+                _ => "RENDEZVOUS",
+            },
+        );
         g.center(g.w * 0.5, 21., 16., STEEL, MONO, "EARTH    /    180 km");
         let (distance_label, distance) = if mode == Approach::Station
             && let Some(ports) = f.port_alignment()
@@ -293,8 +295,8 @@ impl Preview {
                 "First stage active at zero throttle"
             },
         );
-        if key(g, rect(x, y + 111., 134., 38.), "Load Jets", false) {
-            action = Some(Edit::Jets);
+        if key(g, rect(x, y + 111., 134., 38.), "Load craft", false) {
+            action = Some(Edit::Browse);
         }
         if key(
             g,
@@ -378,9 +380,9 @@ impl Preview {
             14.,
             STEEL,
             NORMAL,
-            "Swap designs to edit the target in Assembly",
+            "Swap designs to choose a new target craft",
         );
-        if close || g.hit(27) || g.hit(b'K') {
+        if close || g.hit(27) {
             Some(Edit::Back)
         } else if g.clicked(fly) || g.hit(13) {
             Some(Edit::Fly)
@@ -390,8 +392,17 @@ impl Preview {
     }
 }
 
+#[cfg(test)]
+fn mercury_choice() -> crate::platform::Input {
+    let mut input = crate::platform::test_input();
+    let name = b"Mercury RCS";
+    input.text_edits[..name.len()].copy_from_slice(name);
+    input.hits[13] = 1;
+    input
+}
+
 #[test]
-fn rendezvous_bay_keeps_both_designs_through_edit_and_launch() {
+fn rendezvous_preview_keeps_both_designs_through_edit_and_launch() {
     use crate::{
         Game, Screen,
         platform::{Frame, test_input},
@@ -412,10 +423,13 @@ fn rendezvous_bay_keeps_both_designs_through_edit_and_launch() {
         game.render(&input, &mut frame);
         frame.scene[2]
     };
-    assert_eq!(act(&mut game, 0, button().cx(), button().cy()), 1.);
+    game.editor.open_rendezvous().unwrap();
+    assert_eq!(act(&mut game, 0, 0., 0.), 1.);
     assert!(game.editor.rendezvous.open());
     act(&mut game, 0, 550., 740.); // Copy
-    act(&mut game, 0, 210., 740.); // Jets
+    act(&mut game, 0, 210., 740.); // Load craft
+    assert!(game.editor.picking_craft());
+    game.render(&mercury_choice(), &mut Frame::default());
     assert_eq!(game.editor.rendezvous.target.encode(), original);
     let pilot = game.editor.craft.encode();
     assert_ne!(pilot, original);
@@ -424,7 +438,7 @@ fn rendezvous_bay_keeps_both_designs_through_edit_and_launch() {
     assert_eq!(game.editor.rendezvous.target.encode(), pilot);
     act(&mut game, 27, 0., 0.);
     assert!(!game.editor.rendezvous.open());
-    act(&mut game, b'K', 0., 0.);
+    game.editor.open_rendezvous().unwrap();
     act(&mut game, 0, 365., 740.);
     act(&mut game, b'1', 0., 0.);
     assert_eq!(game.editor.rendezvous.mode, Approach::Formation);
@@ -525,7 +539,8 @@ fn rendezvous_names_follow_copy_swap_reset_and_fit_the_console() {
     click(&mut e, "Copy pilot here");
     names(&mut e, long, long);
     assert_eq!(e.rendezvous.target, original);
-    click(&mut e, "Load Jets");
+    click(&mut e, "Load craft");
+    draw(&mut e, mercury_choice());
     names(&mut e, "Mercury RCS", long);
     let jets = e.craft.clone();
     click(&mut e, "Swap designs");
@@ -581,7 +596,7 @@ fn station_preset_launches_live_and_survives_mode_and_design_changes() {
         );
     };
     let stock_pilot = game.editor.craft.clone();
-    press(&mut game, b'K');
+    game.editor.open_rendezvous().unwrap();
     press(&mut game, b'5');
     assert_eq!(game.editor.craft, Craft::station_visitor());
     assert_eq!(game.editor.rendezvous.target, Craft::solar_station());
@@ -603,7 +618,7 @@ fn station_preset_launches_live_and_survives_mode_and_design_changes() {
     press(&mut game, 27);
     press(&mut game, b'Z');
     assert_eq!(game.editor.craft, stock_pilot);
-    press(&mut game, b'K');
+    game.editor.open_rendezvous().unwrap();
     assert!(game.editor.rendezvous.open());
     assert_eq!(game.editor.rendezvous.mode, Approach::Closing);
     for (i, (mode, _)) in MODES[..4].iter().enumerate() {
@@ -621,13 +636,16 @@ fn station_preset_launches_live_and_survives_mode_and_design_changes() {
         );
     }
     for (label, mode) in [
-        ("Load Jets", Approach::Closing),
+        ("Load craft", Approach::Closing),
         ("Copy pilot here", Approach::Station),
         ("Swap designs", Approach::Station),
         ("Reset target", Approach::Closing),
     ] {
         press(&mut game, b'5');
         click(&mut game, label);
+        if label == "Load craft" {
+            render(&mut game, mercury_choice());
+        }
         let setup = &game.editor.rendezvous;
         assert_eq!(setup.mode, mode);
         assert_eq!(
@@ -669,7 +687,7 @@ fn docking_practice_launches_armed_and_releases_from_the_flight_controls() {
         input.hits[key as usize] = 1;
         g.render(&input, &mut frame);
     };
-    press(&mut game, b'K');
+    game.editor.open_rendezvous().unwrap();
     press(&mut game, b'4');
     assert_eq!(game.editor.rendezvous.mode, Approach::Dock);
     press(&mut game, 13);

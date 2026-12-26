@@ -590,3 +590,33 @@ fn practice_restarts_the_selected_scenario_and_keeps_its_own_save_slot() {
         }
     }
 }
+
+#[test]
+fn orbital_scenario_saves_remain_separate_from_orbital_fleet_launches() {
+    store("orbit-practice", |dir| {
+        let mut pilot = Editor::default();
+        pilot.load_jets();
+        let mut world = World::default();
+        let mut practice = Mission::practice_orbit(&pilot, Body::Titan, true).unwrap();
+        let manual = practice.files.dir.as_ref().unwrap().clone();
+        assert!(manual.ends_with("scenarios/orbit"));
+        practice.files.dir = Some(dir.into());
+        practice.set_menu(true);
+        practice.save_run();
+        complete(&mut practice, Notice::Saved(1));
+        let saved = writer(&practice);
+        assert!(saved.practice_craft().is_some());
+        practice.load_run();
+        complete(&mut practice, Notice::Loaded(1));
+        assert!(practice.in_scenario());
+        assert_eq!(practice.run.sim.body, Body::Titan);
+        assert!(world.park(&practice).is_err());
+        let mut fleet = world
+            .depart(&pilot, Departure::Orbit(Body::Titan), false)
+            .unwrap();
+        assert_ne!(fleet.files.dir.as_ref(), Some(&manual));
+        fleet.set_menu(true);
+        world.park(&fleet).unwrap();
+        assert_eq!(world.parked.as_ref().unwrap().vessels().len(), 1);
+    });
+}

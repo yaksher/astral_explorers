@@ -37,7 +37,9 @@ See [the Vulkan host notes](native/vulkan/README.md) for shader bindings, test c
 
 The game opens on the main menu. Choose **New World**, accept the suggested name or type one, then choose **Create World**. **Load World** opens a saved fleet. The default world is **Home**. Use the arrow keys and **Enter** or click a menu item. **Settings** controls the graphics and interface scale.
 
-For a quick look, open the **VAB**, select **Load → Examples → Mercury RCS**, then press **Shift+I** or right-click **Orbit**. Pick a destination to start in a circular orbit with the pilot off. The first stage fires immediately, so check the staging list if you bring your own vehicle. **I** alone keeps the 180 km Earth shortcut.
+For a quick look without creating a world, choose **Scenarios → Start in Orbit → Choose World**. Select a planet or moon. **Esc → Back to Scenarios** ends the exercise. From inside a solo world, go to the space center and choose **Esc → Main Menu → Scenarios**.
+
+To launch into the current fleet, open the **VAB**, select **Load → Examples → Mercury RCS**, then press **Shift+I** or right-click **Orbit**. Pick a destination to start in a circular orbit with the pilot off. The first stage fires immediately, so check the staging list if you bring your own vehicle. **I** alone keeps the 180 km Earth shortcut.
 
 Press **M** for the map and choose **System** to see the planets around the Sun. Use **[** and **]** to visit each world in orbital order, or right-click a world and choose **Focus View**. **Show Moons** zooms out to include a planet’s satellites. Click **Reset** to return to your craft.
 
@@ -67,6 +69,8 @@ The VAB, tracking station, dishes, launch tower and storage tanks are solid. Cra
 Click a building or its label. Select **VAB** (**V**) to edit a rocket, **Plane Hangar** (**H**) to assemble horizontally, **Launch Pad** (**L**) to send the current design to the pad, or **Tracking Station** (**T**) to manage the fleet. The **Space Center** button in the VAB keeps your edits. Save your design separately if you want it on the workbench after restarting.
 
 **Esc → Return to Space Center** saves the solo world, including other craft, released stages, terrain changes and elapsed time. The next launch joins that world. The whole fleet advances while you fly or run the tracking station clock. Time stops at the center and in the VAB. Return to the center before quitting to keep the current flight. Board any astronaut and let an impact finish before returning. Rendezvous, sea drop, meteor watch, asteroid flyby and the rover track are separate practice runs.
+
+**Scenarios** offers Rover Track, Sea Drop, Meteor Watch, Start in Orbit, Asteroid Flyby, Rendezvous, Docking and Station Docking. Each flight comes with a suitable craft. To try a different design, select **Load craft** and choose from **Examples** or **Saved**. **Use workbench** copies the design from the most recently used assembly room. Neither room loses its edits.
 
 In a practice flight, choose **Esc → Restart Scenario** to retry from the starting conditions. After loading a flight, **Revert to Start** returns to the saved instant. Each practice activity has its own save, separate from every solo world.
 
@@ -200,9 +204,9 @@ Run `cargo run --locked -- --capture target/pivot.png range --turret 1.05` to se
 
 ## Fly past an asteroid or watch a meteor strike
 
-Select **Load → Examples → Mercury RCS** in either assembly room. Press **Shift+I** or right-click **Orbit**. Choose **Asteroid flyby** with **A** to start in orbit beside a tumbling asteroid and three smaller fragments. The largest is your navigation target. Use the paired view and short thruster pulses to move alongside it.
+Choose **Scenarios → Asteroid Flyby → Start Flight** to start in orbit beside a tumbling asteroid and three smaller fragments. The largest is your navigation target. Use the paired view and short thruster pulses to move alongside it.
 
-Choose **Meteor watch** with **M** for three atmospheric entries over the spaceport. Use a liquid-powered craft to stay on the pad. The first stage activates at zero throttle. Solid motors still fire. The Auto camera follows the incoming rocks while your craft is grounded. Press **V** to return to your craft. A bright bow shock curves around fast craft and debris. As rocks lose mass, sparks and an expanding trail of vapor and dust join the glow. Watch the first trail split just before eight seconds. High air pressure breaks each incoming rock in two. Auto pulls back to follow the pair as their paths diverge. Each fragment keeps losing mass and can burn up entirely. Survivors strike separately, excavate larger craters on steep hits and can damage nearby hardware. The crater appears when the flash reaches full size. In air, a low wave of dust rolls out past the rising fireball. Look for glints on the dark, glassy floor, a raised lip of pale rubble and a band of scorched soil beyond the rim. Craters below sea level can fill with water. Revert to launch to replay the event with an intact landscape.
+Choose **Scenarios → Meteor Watch → Start Flight** for three atmospheric entries over the spaceport. Use a liquid-powered craft to stay on the pad. The first stage activates at zero throttle. Solid motors still fire. The Auto camera follows the incoming rocks while your craft is grounded. Press **V** to return to your craft. A bright bow shock curves around fast craft and debris. As rocks lose mass, sparks and an expanding trail of vapor and dust join the glow. Watch the first trail split just before eight seconds. High air pressure breaks each incoming rock in two. Auto pulls back to follow the pair as their paths diverge. Each fragment keeps losing mass and can burn up entirely. Survivors strike separately, excavate larger craters on steep hits and can damage nearby hardware. The crater appears when the flash reaches full size. In air, a low wave of dust rolls out past the rising fireball. Look for glints on the dark, glassy floor, a raised lip of pale rubble and a band of scorched soil beyond the rim. Craters below sea level can fill with water. Revert to launch to replay the event with an intact landscape.
 
 ## Move a payload in flight
 
@@ -258,7 +262,7 @@ All players choose **Join** and enter the server’s address. The first pilot st
 
 ## Fly a rendezvous
 
-Load **Mercury RCS** from **Examples**, then choose **K · Rendezvous**. The preview shows both designs facing each other 180 km above Earth. Drag to orbit the camera or scroll to zoom. Choose a starting condition and press **Enter**. The default target is the same Mercury stack with its radial jets removed.
+Choose **Scenarios → Rendezvous**. Mercury RCS is ready to fly. The preview shows both designs facing each other 180 km above Earth. Drag to orbit the camera or scroll to zoom. Choose a starting condition and press **Enter**. The default target is the same Mercury stack with its radial jets removed.
 
 | Key | Flight | Try it |
 |---|---|---|
@@ -272,17 +276,17 @@ In rendezvous, **TARGET** speed is your speed relative to the other craft. Purpl
 
 For a gentle head-on approach, leave the controls neutral and coast. Time warp stops when the two capsules touch. Physics warp can continue while the frames compress and release over the next few hundredths of a simulated second. You can still steer or stage during contact. Angled and high-speed impacts use the general collision solver.
 
-The pilot uses the ordinary Orbit test ignition sequence. Solid boosters can change the approach immediately. The target starts unlit with all its fuel and hardware. The two vehicles coast, collide and take damage independently. Auto camera frames the nearby pair. **V** switches back to a pilot view and **C** resets to Auto.
+The pilot uses the normal orbital ignition sequence. Solid boosters can change the approach immediately. The target starts unlit with all its fuel and hardware. The two vehicles coast, collide and take damage independently. Auto camera frames the nearby pair. **V** switches back to a pilot view and **C** resets to Auto.
 
-Use **Copy pilot here** to store a custom design as the target, then choose **Load Jets** or return to assembly with **Esc** and build a different pilot. **Swap designs** exchanges them so you can edit the target. The target slot lasts for this session. **Reset target** restores the three-part vehicle. The ordinary save command stores only the design in the bay.
+To fly two custom designs, select **Load craft** to choose the target first, then **Copy pilot here**. Use **Load craft** again to choose the pilot. **Swap designs** exchanges the roles and **Reset target** restores the three-part target. **Esc** returns to the scenario list.
 
 Press **M** to compare orbits. Violet dashes show the target’s own coast. **Tgt Ap** and **Tgt Pe** mark its apsides. Hover for altitude and time. The brackets surround the pilot marker when the vessels are too close to resolve. Predictions assume immediate engine cutoff and ignore future collisions. After a real impact both paths update. To capture the map use `cargo run -- --capture target/both.png map --rendezvous 1`.
 
-For offscreen captures use `cargo run -- --capture target/pair.png bay --rendezvous`, `cargo run -- --capture target/approach.png rendezvous 25.5` or `cargo run -- --capture target/contact.png rendezvous --impact 6.8`.
+For offscreen captures use `cargo run -- --capture target/pair.png scenarios --rendezvous`, `cargo run -- --capture target/approach.png rendezvous 25.5` or `cargo run -- --capture target/contact.png rendezvous --impact 6.8`.
 
 ### Practice docking
 
-Load **Mercury RCS** and open **K · Rendezvous**, press **4 · Dock**, then **Enter**. The default pair fits NDS ports to the Mercury capsules on tapered collars. Each design without a port is replaced by the fitted trainer. Both ports start armed and the practice target gives standing consent. Leave the controls neutral and coast toward the ring at 0.3 m/s. The port card offers **H** to close or arm your port. A clean capture changes it to **DOCKED / PILOT**.
+Choose **Scenarios → Docking** and press **Enter**. The default pair fits NDS ports to the Mercury capsules on tapered collars. Each design without a port is replaced by the fitted trainer. Both ports start armed and the practice target gives standing consent. Leave the controls neutral and coast toward the ring at 0.3 m/s. The port card offers **H** to close or arm your port. A clean capture changes it to **DOCKED / PILOT**.
 
 With your port armed and a working target port within 100 m, the
 [docking sight](design/docking.md#docking-sight) appears left of the gap strip.
@@ -302,7 +306,7 @@ Station** and **Mercury Visitor** in turn. Start each with **I** in a solo
 world. They begin facing the same way. The [two-launch flight](design/docking.md#reproduce-the-two-launch-flight)
 shows how to turn the visitor, brake, dock and release using pilot inputs.
 
-For a live powered target, choose **5 · Station** and press **Enter**. The
+For a live powered target, choose **Scenarios → Station Docking** and press **Enter**. The
 Mercury visitor starts 1.5 m from the solar station’s port, closing at
 0.075 m/s. Coast for about 20 seconds. The target card shows station port
 state, battery charge and net power. The station is a game assembly of
@@ -316,8 +320,8 @@ release. Manual throttle timing can vary, so watch the closing speed and
 alignment as you approach.
 
 With **Station** selected, compatible **Copy pilot here** and **Swap designs**
-keep the live exercise. **Load Jets**, **Reset target**, or an incompatible
-assembly edit returns to **Slow** while preserving the designs.
+keep the live exercise. Loading a craft without a port or choosing **Reset target**
+switches the approach to **Slow** and preserves the selected designs.
 
 In a two-pilot flight, each pilot arms their port with **H** before contact. Keep the faces aligned and approach below 0.5 m/s with little sideways drift. The controlling view reads **DOCKED / PILOT**; the other reads **DOCKED / PASSIVE**. Only the controlling pilot flies the joined pair. Watch **LOAD** during a burn. The port warns at 80% and disconnects above 100%. Either pilot can press **H** or click **UNDOCK** to release, then fly independently. A missed or fast contact can damage the ships. See the [docking limits](design/docking.md) for the full envelope.
 
@@ -345,7 +349,7 @@ You can also right-click a liquid engine with a **Role** control and set it to *
 
 ## Drop a design into the sea
 
-Press **O** or click **Sea** in the assembly bay. Try a single **Friendship 7** capsule from **Pods** first. The lowest part starts 2.5 m above a calm patch of Earth's ocean. This starts the first stage with the pilot off and liquid throttle at zero. Scheduled solid boosters still light. Use normal flight controls, including **Space** to stage. **Esc → Revert to VAB** keeps the design. **Revert to Launch** returns to the normal launch site for practice.
+Choose **Scenarios → Sea Drop → Start Flight**. The default craft is a single **Friendship 7** capsule. The lowest part starts 2.5 m above a calm patch of Earth's ocean. This starts the first stage with the pilot off and liquid throttle at zero. Scheduled solid boosters still light. Use normal flight controls, including **Space** to stage. **Esc → Restart Scenario** repeats the drop.
 
 The altimeter strip shows displaced water in litres and buoyancy in kilonewtons. **Waterline** shows local depth, the fraction of sealed volume submerged and buoyancy as a percentage of effective weight. Expect about 100% once a floating hull settles. Solid contact is with the seabed. Open nozzles, legs and fins add no displacement. There is no flooding. Run `cargo run -- --capture target/sea-drop.png splash 12` to inspect the built-in sea-drop scenario.
 
@@ -353,7 +357,7 @@ The altimeter strip shows displaced water in litres and buoyancy in kilonewtons.
 
 For a rover built from stock parts, load the [survey rover](examples/survey-rover.md) in the Plane Hangar and select **Runway**. Keep **RCS** off and use **I/K** for travel and **J/L** for steering. This craft runs on the ordinary flight surface at about 1 cm/s.
 
-Press **P** or click **Track** in the assembly bay. The course runs in its own instance of Earth, away from the space center and your fleet. Your rocket stays on the workbench while you drive an independent 108 kg rover. The center lane has 1 cm and 5 cm steps followed by a loose 14 kg ball. **Esc → Jump ramp** and **Esc → Low grip** start new runs in the two side lanes. Use **Esc → Return to assembly** to go back to your design.
+Choose **Scenarios → Rover Track**. The course runs in its own instance of Earth, away from the space center and your fleet. Your rocket stays on the workbench while you drive an independent 108 kg rover. The center lane has 1 cm and 5 cm steps followed by a loose 14 kg ball. **Esc → Jump ramp** and **Esc → Low grip** start new runs in the two side lanes. Use **Esc → Back to Scenarios** to leave the course.
 
 Hold **W/S** to drive forward or reverse, **A/D** to steer, or use the arrows. Release to coast. **Space** brakes. **C** toggles a 1 m/s crawl, canceled by braking or taking manual drive. Right-drag to orbit the camera, scroll to zoom and use **F** to recenter. The lower-left instruments report spring travel from the installed position, vertical contact load and slip speed for each wheel. The center display shows forward speed, signed motor power and cumulative work. The test uses rigid, rounded wheel contacts and a box collider for the chassis. The sensor mast and antenna are visual details.
 

@@ -112,7 +112,6 @@ pub enum Destination {
     Center,
     Flight(Departure),
     Network(Connection),
-    Track,
 }
 
 pub enum Departure {
@@ -185,7 +184,7 @@ impl Editor {
         Self::with_design(Craft::lunar(), "Saturn V", false)
     }
 
-    fn with_design(craft: Craft, title: &str, horizontal: bool) -> Self {
+    pub(crate) fn with_design(craft: Craft, title: &str, horizontal: bool) -> Self {
         let report = craft.check();
         let mut estimates = stages::Estimates::default();
         estimates.sea_level = horizontal;
@@ -253,6 +252,20 @@ impl Editor {
 
     pub(crate) fn is_hangar(&self) -> bool {
         self.orbit.horizontal
+    }
+
+    pub(crate) fn preview_open(&self) -> bool {
+        self.rendezvous.open() || self.orbit_selection.is_some()
+    }
+
+    pub(crate) fn preview_craft(&self, g: &mut Canvas, time: f32) {
+        let bay = rect(0., 0., g.w, g.h);
+        g.scene(0, bay, time);
+        let area = rect(430., 0., g.w - 430., g.h);
+        let parts = self.report.instances();
+        let struts = spatial::design_struts(&self.craft, &self.report, parts);
+        self.view.draw(g, area, &self.orbit, parts, struts, false);
+        g.fill(bay, 0x050f1c30);
     }
 
     pub fn design_name(&self) -> &str {
@@ -922,8 +935,8 @@ impl Editor {
                 }
             }
         }
-        // Leave room for undo between the centred name and Rendezvous.
-        let width = (g.w - 2. * (rendezvous::button().right() + 54.)).min(326.);
+        // Keep both history controls clear of the file and launch actions.
+        let width = (g.w - 2. * (g.w - files + 138.)).min(326.);
         let plate = rect((g.w - width) * 0.5, 10., width, 42.);
         well(g, plate);
         let hot = idle && g.over(plate);
@@ -960,9 +973,6 @@ impl Editor {
         if hot && g.i.pressed {
             self.edit_title(false);
         }
-        if !self.connected {
-            key(g, rendezvous::button(), "K   Rendezvous", false);
-        }
         for j in 0..2 {
             let x = if j == 0 {
                 plate.x - 49.
@@ -993,15 +1003,13 @@ impl Editor {
                 self.history(j == 0);
             }
         }
-        let button = |i: f32| rect(files - 174. + 57. * i, 11., 54., 40.);
+        let button = rect(files - 84., 11., 80., 40.);
         let visible = self.notice.is_none();
         let enabled = idle && !self.craft.is_empty();
-        let clicked = visible && !self.connected && key(g, button(0.), "P   Track", false);
-        let splash = visible && !self.connected && key(g, button(1.), "O   Sea", false);
-        let orbit = visible && key(g, button(2.), "I   Orbit", false);
-        let over_orbit = visible && enabled && !self.connected && g.over(button(2.));
+        let orbit = visible && key(g, button, "I   Orbit", false);
+        let over_orbit = visible && enabled && !self.connected && g.over(button);
         if over_orbit {
-            orbits::hint(g, button(2.));
+            orbits::hint(g, button);
         }
         if let Some((text, t)) = self.notice {
             let width = files - plate.right() - 54.;
@@ -1083,10 +1091,6 @@ impl Editor {
         }
         if idle && center {
             Some(Destination::Center)
-        } else if !self.connected && idle && (clicked || g.hit(b'P')) {
-            Some(Destination::Track)
-        } else if !self.connected && enabled && (splash || g.hit(b'O')) {
-            Some(Destination::Flight(Departure::Splash))
         } else if !self.connected
             && enabled
             && (g.hit(b'I') && g.i.keys[crate::platform::SHIFT] != 0
@@ -1270,7 +1274,7 @@ impl Editor {
 
     pub fn draw(&mut self, g: &mut Canvas, time: f32) -> Option<Destination> {
         if self.dialog.is_some() {
-            self.draw_dialog(g, time);
+            self.draw_dialog(g, time, None);
             return None;
         }
         let ready = self.grip.is_none() && self.handle.is_none() && self.stage_drag.is_none();
@@ -1299,7 +1303,7 @@ impl Editor {
             return None;
         }
         if self.rendezvous.open() {
-            return self.draw_rendezvous(g, time, true);
+            return self.draw_rendezvous(g, time);
         }
         if self.network.open {
             return self.draw_network(g, time);
@@ -1314,7 +1318,7 @@ impl Editor {
             && !self.part_window.is_some_and(config::Window::dragging)
         {
             self.find_parts();
-            self.draw_dialog(g, time);
+            self.draw_dialog(g, time, None);
             return None;
         }
         if ready && self.part_window.is_none() && (g.hit(b'/') || g.clicked(network::button())) {
@@ -1327,16 +1331,6 @@ impl Editor {
             }
             self.network.show();
             return self.draw_network(g, time);
-        }
-        if !self.connected
-            && ready
-            && self.part_window.is_none()
-            && (g.hit(b'K') || g.clicked(rendezvous::button()))
-        {
-            match self.open_rendezvous() {
-                Ok(()) => return self.draw_rendezvous(g, time, false),
-                Err(error) => self.notify(error),
-            }
         }
         if ready
             && self.part_window.is_none()
