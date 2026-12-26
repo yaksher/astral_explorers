@@ -91,6 +91,23 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing MOLA"):
             grids("<html>error</html>")
 
+    def test_sldem_compressed_grids_require_labels_and_exclude_quality(self):
+        url = surveys.MIT + "SLDEM2015/GLOBAL/JP2/"
+        listing = ('<a href="SLDEM2015_128_60S_60N_000_360.JP2">'
+                   '<a href="SLDEM2015_128_60S_60N_000_360_JP2.LBL">'
+                   '<a href="SLDEM2015_DATA_QUALITY.JP2">'
+                   '<a href="SLDEM2015_DATA_QUALITY_JP2.LBL">')
+
+        def grids(text):
+            return list(surveys.labelled(lambda *_: text, "fixture", url, "Moon",
+                                         "LOLA/Kaguya", r"SLDEM2015_\d+_\w+\.JP2", "_JP2.LBL"))
+
+        row, = grids(listing)
+        self.assertEqual(row[4:], (url + "SLDEM2015_128_60S_60N_000_360_JP2.LBL",
+                                   "JP2", url + "SLDEM2015_128_60S_60N_000_360.JP2"))
+        with self.assertRaisesRegex(ValueError, "Missing label"):
+            grids(listing.replace("_JP2.LBL", ".LBL"))
+
     def test_etopo_rejects_incomplete_directory(self):
         with self.assertRaisesRegex(ValueError, "tile count"):
             list(surveys.etopo(lambda *_: '<a href="ETOPO_2022_v1_15s_N75W045_bed.tif">'))
@@ -132,7 +149,12 @@ class CatalogTests(unittest.TestCase):
         self.assertTrue({row[-1] for row in surveys.mosaics()} <= files)
         lunar = [url for url in files if url.startswith(surveys.MIT)]
         self.assertEqual(sum("/LDEM_" in url for url in lunar), 62)
-        self.assertEqual(sum("/SLDEM2015_" in url for url in lunar), 40)
+        self.assertEqual(sum("/SLDEM2015_" in url and url.endswith(".IMG") for url in lunar), 40)
+        self.assertEqual(sum("/SLDEM2015_" in url and url.endswith(".JP2") for url in lunar), 41)
+        for r in records:
+            if r["download"].startswith(surveys.MIT + "SLDEM2015/"):
+                stem, ext = r["download"].rsplit(".", 1)
+                self.assertEqual(r["source"], stem + ("_JP2.LBL" if ext == "JP2" else ".LBL"))
         self.assertFalse(any("LDEC_" in url or "_QUALITY_" in url for url in lunar))
         pgda_files = [r for r in records if r["body"] == "Moon" and r["source"].startswith(surveys.PGDA)]
         self.assertCountEqual([r["format"] for r in pgda_files],
