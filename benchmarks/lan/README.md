@@ -410,6 +410,54 @@ p99 intervals were wide. The benefit here is bounded storage. Run
 `python3 benchmarks/lan/compare.py benchmarks/lan/queue.csv` for the
 individual intervals.
 
+## Forecasts at a fixed replay budget
+
+```sh
+ASTRAL_LAN_TICKS=1800 RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib lan_prediction_quality -- --ignored --nocapture --test-threads=1
+```
+
+The [four-pilot trainer trace](../../src/lan/accuracy.rs) runs without
+sockets. P1 coasts, P2 has SAS enabled and P2–P4 steer every poll,
+alternating between quarter throttle and cutoff each second. The default
+stick trace matches the continuous stress test. Set
+`ASTRAL_LAN_STEERING=turns` for staggered turns with a ramp, hold,
+return to centre and release. The default duration is 600 polls.
+
+P2 has a 62-tick lead on the verified world. P2's own inputs arrive
+immediately. Other inputs arrive after 60 ticks by relay, with an
+optional direct copy after 30. Each poll allows 8, 12, 24, 36 or 64
+prediction steps. These counts replace the real time budget so the same
+interruption is reproducible. The trace measures accuracy under limited
+replay work. It excludes transport timing, jitter and host deadlines.
+
+At every measured poll, even if the picture is held, compare three
+views at the displayed tick.
+
+- **Shown** is the cockpit picture, including any interrupted correction.
+- **Fresh** starts at the verified world and runs the full solver with
+  exactly the inputs that have arrived. It has no prediction step limit.
+- **Committed** includes every accepted input, even ones still in transit
+  at the time of display.
+
+```text
+QUALITY,direct,steps,polls,held,max_lag,backwards,local_max,stale_throttle,contact,clear_max,shown95,shown_max,fresh95,fresh_max,stale95,stale_max
+```
+
+Held and backwards count polls with equal and decreasing display ticks.
+Lag is the largest tick deficit against the target. Local maximum is
+P2's position error. Stale throttle counts polls where any remote
+throttle differs from fresh replay. Contact counts polls where the
+collision counter in at least one view differs from the verified
+base. Clear maximum excludes those polls.
+
+The final three pairs give p95 and maximum distances in metres, using
+the largest remote ship difference at each poll. Shown and fresh compare
+each estimate to the committed positions. Stale compares shown directly
+to fresh. These distances are not additive. A fresh forecast can also
+miss a contact because a remote control has yet to arrive. The 64-step
+case must reach the target and match fresh positions exactly. Each
+promoted image and the final drained world must match the host bytes.
+
 ## Continuous control stress
 
 Run this separately from the matched replay. Both builds need the

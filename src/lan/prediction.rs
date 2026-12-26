@@ -623,6 +623,10 @@ impl Prediction {
 }
 
 #[cfg(test)]
+#[path = "accuracy.rs"]
+mod accuracy;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::flight::DockState;
