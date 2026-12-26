@@ -193,7 +193,7 @@ impl Mission {
         let layout = if blocked || !self.can_steer() {
             None
         } else {
-            let left = 162. * scale;
+            let left = super::instruments::SWITCH_WIDTH * scale;
             let right = input.width * 0.5 + 237. * scale;
             let viewport =
                 |safe| Layout::in_viewport(input.width, input.height, safe, Corner::LowerLeft);
@@ -558,7 +558,10 @@ mod tests {
                     .unwrap();
                 let p = l.center();
                 assert!(p.x + l.radius() < w * 0.5 - 237. * s);
-                assert!(p.x - l.radius() > 162. * s || p.y + l.radius() < h - 236. * s);
+                assert!(
+                    p.x - l.radius() > crate::mission::instruments::SWITCH_WIDTH * s
+                        || p.y + l.radius() < h - 236. * s
+                );
                 i.pressed = true;
                 i.down = true;
                 i.released = true;

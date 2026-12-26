@@ -12,7 +12,7 @@ Loading restores the fleet and any walk or spacewalk in progress.
 or rendezvous, **Revert to Launch** puts the original design on the pad.
 **Revert to VAB** leaves the current bay design and the previously
 parked world intact.
-The manual slot lives in `Flight/v40/model331` under the game’s data
+The manual slot lives in `Flight/v41/model331` under the game’s data
 directory. On macOS this is `~/Library/Application Support/Astral Explorers`.
 On iOS the game uses the app container’s Application Support directory
 under `Astral Explorers`. Both flight and world slots use the current
@@ -32,7 +32,7 @@ world and any active flight intact.
 
 **Reset World** writes an empty generation. The manual save, design files,
 ground exports and rover runs stay independent. Both World v26 and Flight
-v40 use new directories. Earlier saves remain in place and this build
+v41 use new directories. Earlier saves remain in place and this build
 does not load them.
 
 ## Fast startup and recovery
@@ -90,7 +90,7 @@ preceding bytes ends the file.
 - [World v26 (KMW)](../../src/world.rs) contains `KMW\x1a` followed directly by
   a KSS snapshot. A reset contains only the four-byte tag. Deleting the
   last craft retains the simulation, including terrain, time and debris.
-- [Manual flight (KFS v40)](../../src/flight_save.rs) contains `KFS\x28` followed
+- [Manual flight (KFS v41)](../../src/flight_save.rs) contains `KFS\x29` followed
   by two blobs in order, the KSS snapshot and the display. Each blob starts
   with its own little-endian u32 byte count.
 
@@ -119,6 +119,8 @@ little-endian f64. Trail samples cannot extend past the saved mission time.
 The [map pose](../../src/chart_pose.rs) starts with one byte for parent orbits.
 Value 0 draws each parent orbit in its own frame. Value 1 uses the frame
 that rotates with the focused child's orbit. The loader rejects other values.
+
+The final display byte stores help, data, joint loads, air forces and fine pitch/yaw in bits 0 through 4 respectively. The upper three bits must be zero. Fine steering changes the input sent to the simulation. Recordings and LAN already carry those proportional inputs.
 
 The flight, camera and trail store one [body ID](../../src/system.rs) per primary. Map focus values 0–3 select Self, Trajectory, System and Node. Node includes a zero-based u32 index independent of the selected burn. Value 4 follows the current target vessel. Values 5 and up select a body by its ID plus five. The map camera stores the requested angles and zoom and starts settled. The external flight camera resumes a zoom or frame change in progress. The loader rejects unknown IDs.
 

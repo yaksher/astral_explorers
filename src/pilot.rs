@@ -85,6 +85,25 @@ pub struct Sticks {
     pub analog: [i8; 2],
 }
 
+impl Sticks {
+    /// Combine keyboard and stick input before reducing pitch and yaw to
+    /// one eighth of full travel. The result uses the normal analogue axes,
+    /// so the recorded command carries the exact demand on every platform.
+    pub fn fine_steering(mut self) -> Self {
+        let fine = |key: i8, stick: i8| {
+            let axis = (127 * i16::from(key) + i16::from(stick)).clamp(-127, 127);
+            ((axis + 4 * axis.signum()) / 8) as i8
+        };
+        self.analog = [
+            fine(self.yaw, self.analog[0]),
+            fine(self.pitch, self.analog[1]),
+        ];
+        self.yaw = 0;
+        self.pitch = 0;
+        self
+    }
+}
+
 /// The map only supplies a requested epoch. The flight writer owns
 /// validation, engine cutoff, warp limits and the final stop.
 #[derive(Clone, Copy, Debug)]

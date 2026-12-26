@@ -48,10 +48,18 @@ impl Mission {
 
 fn switches(h: f32, f: &Flight) -> Rect {
     let base = h - 70. - 42. * f.stages().len().min(3) as f32;
-    rect(0., base - 40., 162., 38.)
+    rect(0., base - 40., SWITCH_WIDTH, 38.)
+}
+
+fn fine_button(bar: Rect) -> Rect {
+    rect(159., bar.y + 4., 70., 30.)
 }
 
 impl Instruments {
+    pub(in crate::mission) fn fine_clicked(&self, g: &Canvas, f: &Flight) -> bool {
+        !self.help && g.clicked(fine_button(switches(g.h, f))) && !self.parts.captures(g)
+    }
+
     pub(super) fn over_forces(&self, g: &Canvas, f: &Flight) -> bool {
         let r = switches(g.h, f);
         let height = if self.forces.loads { GRAPH_HEIGHT } else { 0. }
@@ -113,6 +121,7 @@ impl Instruments {
         g.rounded(r, 4., BACK);
         key(g, loads, "LOADS   3", self.forces.loads);
         key(g, air, "AERO   4", self.forces.aero);
+        key(g, fine_button(r), "FINE   6", self.fine);
     }
 }
 
@@ -637,6 +646,29 @@ mod tests {
         let first = render(&mut m, click);
         assert!(has(&first, &large) && !has(&first, &small));
         assert_eq!(m.run.sim.time, now);
+    }
+
+    #[test]
+    fn fine_steering_button_and_key_share_one_mode() {
+        let mut m = Mission::new(&Editor::default()).unwrap();
+        let frame = render(&mut m, test_input());
+        let button = frame.texts[..frame.active_labels]
+            .iter()
+            .find(|t| t.text == "FINE   6")
+            .unwrap();
+        let click = Input {
+            mx: button.x + 2.,
+            my: button.y + 3.,
+            pressed: true,
+            ..test_input()
+        };
+        assert!(!m.hud.fine);
+        render(&mut m, click);
+        assert!(m.hud.fine && !m.hud.forces.aero && !m.hud.forces.loads);
+        let mut keys = test_input();
+        keys.hits[b'6' as usize] = 1;
+        render(&mut m, keys);
+        assert!(!m.hud.fine);
     }
 
     #[test]

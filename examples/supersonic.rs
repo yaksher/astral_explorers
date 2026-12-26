@@ -1,5 +1,5 @@
 //! Fly the stock Spear Mach 2 from the runway with a single pitch-up input.
-//! Pass an optional output path to keep the verified input recording.
+//! Use --cruise to level off. An optional final path saves the verified inputs.
 use astral_explorers::{
     craft::Craft,
     flight::{Gear, Hold, Status},
@@ -84,8 +84,65 @@ fn climb(rotation: f64, release: f64) -> Session {
     flight
 }
 
-fn verify() -> Vec<u8> {
+// Remain at full throttle. Fly the same fine W command as the pilot
+// and let Stability hold the new heading after the stick is released.
+fn cruise(live: &mut Session) {
+    let down = Sticks {
+        pitch: -1,
+        ..Default::default()
+    }
+    .fine_steering();
+    live.command(Command::Sticks(down));
+    let mut release = None;
+    let (mut low, mut high, mut rate) = (f64::INFINITY, 0_f64, 0_f64);
+    let (mut slow, mut fast) = (f64::INFINITY, 0_f64);
+    let (mut peak, mut load) = (0_f64, 0_f64);
+    for tick in 1..=70 * 60 {
+        assert!(live.run().running());
+        live.tick();
+        let f = &live.run().sim;
+        assert_eq!(f.hold(), Hold::Stability);
+        assert_eq!(f.status, Status::Flying);
+        assert!(f.crew_strain() == 0. && !f.blacked_out());
+        assert_eq!(f.heat_damage(), 0.);
+        assert_eq!(f.stress.damage, 0.);
+        peak = peak.max(f.stress.utilization);
+        load = load.max(f.load_g);
+        let mach = f.air_data().unwrap().mach;
+        assert!(mach > 2.);
+        // Allow ten seconds for the push-over and settling, then measure
+        // sixty seconds of hands-off flight in the actual atmosphere.
+        if tick >= 600 {
+            let h = f.center_altitude();
+            low = low.min(h);
+            high = high.max(h);
+            rate = rate.max(f.vertical_speed().abs());
+            slow = slow.min(mach);
+            fast = fast.max(mach);
+        }
+        if release.is_none() && f.tilt() >= 89.5 {
+            release = Some(f.time);
+            live.command(Command::Sticks(Sticks::default()));
+        }
+    }
+    let fuel = live.run().sim.fuel_fraction() * 100.;
+    println!(
+        "Fine W released at {:.2} s. Level-off peaks {load:.2} g and {:.1}% yield.",
+        release.unwrap(),
+        100. * peak
+    );
+    println!(
+        "60 s cruise at Mach {slow:.3} to {fast:.3}, {low:.0} to {high:.0} m ASL. Peak vertical speed {rate:.1} m/s, {fuel:.1}% fuel remaining."
+    );
+    assert!(peak < 1. && fuel > 0.);
+    assert!(high - low < 150. && rate < 7.);
+}
+
+fn verify(level: bool) -> Vec<u8> {
     let mut live = climb(95., 11.);
+    if level {
+        cruise(&mut live);
+    }
     let bytes = live.recording().unwrap().encode().unwrap();
     let mut replay = Recording::decode(&bytes).unwrap().resume().unwrap();
     live.command(Command::Suspend(true));
@@ -95,16 +152,23 @@ fn verify() -> Vec<u8> {
 }
 
 fn main() {
-    let bytes = verify();
+    let mut args = std::env::args_os().skip(1).peekable();
+    let level = args.next_if(|arg| arg == "--cruise").is_some();
+    let bytes = verify(level);
     println!("Replay matched the live flight.");
-    if let Some(path) = std::env::args_os().nth(1) {
+    if let Some(path) = args.next() {
         fs::write(PathBuf::from(path), bytes).unwrap();
     }
 }
 
 #[test]
 fn runway_to_mach_two_replays_exactly() {
-    verify();
+    verify(false);
+}
+
+#[test]
+fn fine_steering_pilot_cruise_replays_exactly() {
+    verify(true);
 }
 
 #[test]

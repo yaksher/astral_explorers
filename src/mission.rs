@@ -201,7 +201,7 @@ impl Mission {
             worker: None,
             network: None,
             files: files::Files::new(format!(
-                "Flight/v40/model{}",
+                "Flight/v41/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
             origin: None,
@@ -270,7 +270,14 @@ impl Mission {
         (self.run.timing.steps, self.run.timing.elapsed)
     }
 
-    fn command(&mut self, command: Command) {
+    fn command(&mut self, mut command: Command) {
+        // Keep the local keys and touch stick unscaled so either can
+        // change independently and a held key can switch sensitivity.
+        if self.hud.fine
+            && let Command::Sticks(sticks) = &mut command
+        {
+            *sticks = sticks.fine_steering();
+        }
         self.loader.on_input(&command);
         if let Some(network) = &mut self.network {
             match command {
@@ -610,7 +617,13 @@ impl Mission {
                 !self.translation_keys && g.held(b'K') || throttle_down,
             ),
         };
-        if input != self.sticks {
+        let toggle =
+            g.hit(b'6') || self.view == View::Pilot && self.hud.fine_clicked(g, &self.run.sim);
+        if toggle {
+            self.hud.fine = !self.hud.fine;
+        }
+        let steering = input.pitch != 0 || input.yaw != 0 || input.analog != [0; 2];
+        if input != self.sticks || toggle && steering {
             self.sticks = input;
             self.command(Command::Sticks(input));
         }
@@ -851,6 +864,63 @@ fn warp_fixture() -> Mission {
     let pod = astral_explorers::craft::Craft::decode("KSP7 0 AaBaDa").unwrap();
     let start = Start::Orbit(astral_explorers::flight::Body::Earth);
     Mission::from_run(start.run(&pod).unwrap())
+}
+
+#[test]
+fn fine_steering_rescales_held_keys_without_overwriting_the_touch_stick() {
+    let combined = Sticks {
+        pitch: -1,
+        yaw: 1,
+        analog: [22, 63],
+        roll: -1,
+        throttle: 1,
+        translation: [0, 1, 0],
+    };
+    assert_eq!(
+        combined.fine_steering(),
+        Sticks {
+            pitch: 0,
+            yaw: 0,
+            analog: [16, -8],
+            ..combined
+        }
+    );
+    let mut m = warp_fixture();
+    let mut reference = warp_fixture();
+    m.run.sim.set_sas(false);
+    reference.run.sim.set_sas(false);
+    let mut input = platform::test_input();
+    let mut frame = platform::Frame::default();
+    input.keys[b'W' as usize] = 1;
+    input.keys[b'D' as usize] = 1;
+    for (toggle, fine) in [(false, false), (true, true), (false, true), (true, false)] {
+        input.hits[b'6' as usize] = u8::from(toggle);
+        m.keys(&Canvas::new(&mut frame, &input));
+        m.sync_touch();
+        assert_eq!(m.hud.fine, fine);
+        let sticks = if fine {
+            Sticks {
+                analog: [16, -16],
+                ..Default::default()
+            }
+        } else {
+            Sticks {
+                yaw: 1,
+                pitch: -1,
+                ..Default::default()
+            }
+        };
+        reference.run.command(Command::Sticks(sticks));
+        m.advance(0.25);
+        reference.advance(0.25);
+        assert_ne!(m.run.sim.angular_velocity(), Vec3::ZERO);
+        assert_eq!(
+            m.run.sim.angular_velocity(),
+            reference.run.sim.angular_velocity()
+        );
+    }
+    m.release_controls();
+    assert_eq!(m.sticks, Sticks::default());
 }
 
 #[test]

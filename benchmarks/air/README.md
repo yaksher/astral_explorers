@@ -17,12 +17,15 @@ cargo test --frozen --lib spear_
 cargo test --frozen --lib --bin astral-explorers -- swift_gear runway_seats wheel_travel_follows hover_distinguish --nocapture
 cargo test --frozen --lib stability_recovers_a_bank
 cargo run --frozen --release --no-default-features --example supersonic -- target/spear.kmr
-cargo test --frozen --no-default-features --example supersonic -- --ignored --nocapture
+cargo run --frozen --release --no-default-features --example supersonic -- --cruise target/cruise.kmr
+cargo test --frozen --no-default-features --example supersonic -- --include-ignored --nocapture
 cargo run --frozen -- --capture target/spear.png recording target/spear.kmr --tick 5400 --aero
 cargo run --frozen -- --capture target/wheels.png hangar --craft examples/sonic-jet.craft --legs 1.2
 ```
 
 [The flight](../../examples/supersonic.rs) starts on the runway. It engages Stability, opens the throttle, pitches up at 95 m/s and releases the stick at 11°. Above 30 m it retracts the gear. The reference run held S from tick 187 to 252, pressed G at tick 336, crossed Mach 1 at 14.73 s and Mach 2 at 85.80 s. After five seconds above Mach 2 it was climbing through 7,438 m above sea level with 54.9% fuel. Peaks were 4.64 g, 118.0 kPa dynamic pressure, 347.4 K at the nose and 65.2% of structural yield. The replay reproduced the suspended snapshot byte for byte.
+
+With `--cruise` the pilot switches to [fine steering](../../tracker/32.md#fine-steering-and-supersonic-cruise) and holds W until TILT reaches 89.5°. The next minute of steady flight uses the same throttle and Stability setting. Reproduce the flight view with `cargo run --frozen -- --capture target/cruise.png recording target/cruise.kmr --tick 8400 --aero`.
 
 The longer test repeats the climb at 75, 85, 95 and 105 m/s with release angles of 10°, 11° and 12°. All twelve runs sustained Mach 2 for five seconds without strain, impact, heat or structural damage. Peak yield usage ranged from 52.3% to 76.0%. In a separate bank recovery test, the unpowered aircraft at 5 km and 160 or 560 m/s corrects a 0.12 rad disturbance to within 0.01 rad in three seconds. Stability uses the current wing control authority to estimate available braking torque and scale the hinges.
 
@@ -30,7 +33,7 @@ The [bank test](../../tracker/42.md#roll-control-across-mach-1) branches from th
 
 The wheel test branches that recording five seconds into the flight and leaves the wheels down. At 90 s the two runs reached Mach 2.068 with the wheels up and 1.418 with them down. Each wheel exposes 70% of the projected tread area plus 90% of the fork area, scaled by the eased stroke and the local Mach drag multiplier. With all three wheels down, drag area increased by 0.495 m² at Mach 0.3, 0.673 m² at Mach 1.05 and 0.564 m² at Mach 2. The wheel and fork collision shapes follow the mesh. The game assumes internal bay clearance and uses a fixed mass distribution and load reference for each mount. It omits wheel wakes and bay door airflow.
 
-The [Spear](../../src/craft/catalog/intake.rs) is a fictional reheated turbojet rated at 160 kN. Its thrust and fuel flow follow separate piecewise linear Mach curves ending at Mach 2.8. For inlet flow, add 64% of forward dynamic pressure to ambient pressure and cap at one atmosphere. A single Comet intake halves the available flow. The model omits inlet shock dynamics, compressor surge, spool time and variable nozzle geometry. The flight demonstrates one short climb and leaves range and landing performance open.
+The [Spear](../../src/craft/catalog/intake.rs) is a fictional reheated turbojet rated at 160 kN. Its thrust and fuel flow follow separate piecewise linear Mach curves ending at Mach 2.8. For inlet flow, add 64% of forward dynamic pressure to ambient pressure and cap at one atmosphere. A single Comet intake halves the available flow. The model omits inlet shock dynamics, compressor surge, spool time and variable nozzle geometry. The flights cover takeoff, climb, a short cruise and roll inputs. Range and landing performance remain open.
 
 ## Cost of Mach-dependent loads
 

@@ -264,12 +264,14 @@ const METAL: Color = 0x54697bff;
 const NIGHT: Color = 0x0c141bff;
 const SILVER: Color = 0xd1dee7ff;
 const SLATE: Color = 0x233441ff;
+pub(super) const SWITCH_WIDTH: f32 = 236.;
 pub(super) const HELP: Rect = rect(14., 118., 302., 532.);
 
 #[derive(Default)]
 pub(super) struct Instruments {
     pub(super) help: bool,
     pub(super) dragging: bool,
+    pub(super) fine: bool,
     data: bool,
     forces: forces::Overlays,
     pub(super) parts: parts::Inspector,
@@ -280,14 +282,16 @@ impl Instruments {
             | u8::from(self.data) << 1
             | u8::from(self.forces.loads) << 2
             | u8::from(self.forces.aero) << 3
+            | u8::from(self.fine) << 4
     }
     pub(super) fn from_flags(bits: u8) -> Option<Self> {
-        if bits > 15 {
+        if bits > 31 {
             return None;
         }
         let mut hud = Self {
             help: bits & 1 != 0,
             data: bits & 2 != 0,
+            fine: bits & 16 != 0,
             ..Self::default()
         };
         hud.forces.loads = bits & 4 != 0;
@@ -2196,6 +2200,8 @@ impl Mission {
             "Warp    ,  slower    .  faster"
         } else if f.autopilot {
             "Click PILOT to take control"
+        } else if self.hud.fine {
+            "Fine pitch and yaw    6 for full"
         } else {
             "S Up   W Down   A/D Yaw   Q/E Roll"
         };
@@ -2413,7 +2419,7 @@ impl Mission {
                             "Cabin view / EVA"
                         },
                     ),
-                    ("3 / 4", "Joint loads / air forces"),
+                    ("3 / 4 / 6", "Loads / Aero / Fine pitch, yaw"),
                     if lan {
                         ("Speed display", "Change reference")
                     } else {

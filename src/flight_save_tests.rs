@@ -15,6 +15,20 @@ fn pad() -> (Session, Mission) {
 }
 
 #[test]
+fn fine_steering_survives_a_manual_save_and_rejects_unknown_flags() {
+    let (session, mut mission) = pad();
+    mission.hud.fine = true;
+    mission.show_aero();
+    let mut view = Display::capture(&mission);
+    let bytes = encode(&session, &view).unwrap();
+    let (_, display) = decode(&bytes).unwrap();
+    assert!(display.hud.fine);
+    assert_eq!(display.hud.flags(), mission.hud.flags());
+    *view.last_mut().unwrap() |= 32;
+    assert!(Display::read(&view, 0.).is_none());
+}
+
+#[test]
 fn t09_moon_orbit_and_planet_focus_round_trip_independently() {
     let mut s = Session::new(Craft::default(), Start::Orbit(Body::Titan)).unwrap();
     s.tick();
@@ -37,7 +51,7 @@ fn t09_flight_record_bounds_and_view_reject_invalid_fields() {
     let (mut saved, mut m) = pad();
     let plain = Display::capture(&m);
     let original = encode(&saved, &plain).unwrap();
-    assert_eq!(&original[..4], b"KFS\x28");
+    assert_eq!(&original[..4], b"KFS\x29");
     let snapshot = saved.snapshot().unwrap();
     let mut payload = &original[4..];
     assert_eq!(blob(&mut payload, MAX_SNAPSHOT_BYTES).unwrap(), snapshot);
