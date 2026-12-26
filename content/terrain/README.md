@@ -48,6 +48,21 @@ The syntax is `terrain BODY [LAT EAST [LIGHT [ZOOM]]]`. Latitude and east longit
 
 The [reference views](../../benchmarks/frame/terrain_views.csv) cover all 21 worlds. Use `--globes` in the [image checks](reflectance.md#image-checks) to verify the entire frame on one or two graphics backends.
 
+## Browse the terrain atlas
+
+Generate the [offline atlas](../../tools/terrain/gallery.py) from a current desktop build with Python and Pillow.
+
+```sh
+python3 -B tools/terrain/gallery.py --binary target/release/astral-explorers --panel
+```
+
+Open `target/terrain-gallery/index.html` in a browser with JavaScript enabled. Keep the folder together. The full 3456 × 2234 build takes about 131 MiB. Omit `--panel` to capture at 1440 × 900. For a checked set of existing reference PNGs named `Mars.png`, `Earth.png` and so on, use `--frames DIRECTORY` in place of `--binary`. Verify the game build, camera table and panel setting before reusing older captures.
+
+* **Globe** shows the selected native still. Choose a world by name or use the arrows. The latitude and east longitude identify its center.
+* **Elevation** displays the packed signed contribution in metres. Choose a cell or move with the arrow keys. Longitude wraps. Move the level slider to inspect the stored area averages, down to 8 × 4. Each world keeps one color scale. Dark blanks have zero packed support.
+* **Support** shows the weight before procedural fill. A cell can have full weight from interpolation or estimated photographic relief. The percentage does not measure scientific certainty. The two local lunar tiles are separate from the global levels.
+* **Source archive** searches the checked-in download list. Type a body, designation, product or file format. Source links and file downloads require a connection. The notes, credits, grids and images are local. The [offline command](archives.md#search-the-collections-together) also searches DAMIT and regional footprints.
+
 ## Offline verification
 
 From the checkout, run `python3 -B -m unittest discover -s tools/terrain -p 'test_*.py'`.
