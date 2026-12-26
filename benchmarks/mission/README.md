@@ -621,6 +621,8 @@ Models 345 and 346 refine [powered foot contact](../../tracker/40.md#powered-foo
 
 Models 347 and 348 track [loaded sliding caps](../../tracker/21.md#sliding-contact-with-a-full-t-22-21-s4) through release. Only the model ID and checksum change in all six stock recordings. The six contact groups and six lunar event ticks match model 345.
 
+Models 349 and 350 adapt [pressure and rebound timing](../../tracker/20.md#60-hz-fleet-recovery) for large assemblies. The five mission recordings and the short hop change only in model ID and checksum. All six contact groups and six lunar event ticks match model 347.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

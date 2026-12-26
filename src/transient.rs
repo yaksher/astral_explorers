@@ -730,6 +730,7 @@ impl Structure {
             dt,
             excursion,
             coupled,
+            rebound,
         } = interval;
         let mut bounds = [0_f64; 2];
         let stack = &self.stacks[row];
@@ -757,22 +758,42 @@ impl Structure {
         };
         let mut stress = Stress::default();
         let mut elapsed = 0.;
-        // Resolve local pulses at 960 Hz. If a stiff fitting makes
-        // the solve ill-conditioned, retry shorter before committing.
-        let mut step_size = super::RESPONSE_STEP;
+        // Use the same midpoint interval as the pressure solver on
+        // both sides of a coupled impact. During free rebound a large
+        // frame can take longer unloaded steps. The sweep still bounds
+        // every quadratic segment. Keep the finer clock for applied
+        // loads, residual impulses, wall contact and ordinary motion.
+        let mut step_size = if coupled.is_some() {
+            dt
+        } else if rebound
+            && excursion.is_some()
+            && n >= super::LARGE_FRAME
+            && initial == 0.
+            && stack.walls.rows.is_empty()
+            && tail
+                .iter()
+                .all(|p| p.force == Vec3::ZERO && p.torque == Vec3::ZERO)
+            && loads[..n]
+                .iter()
+                .all(|p| p.force == Vec3::ZERO && p.torque == Vec3::ZERO)
+        {
+            super::LARGE_FRAME_STEP
+        } else {
+            super::RESPONSE_STEP
+        };
         let nominal = (dt / step_size).ceil().max(1.);
         step_size = dt / nominal;
         let prepared_h = step_size;
-        // Contact pressure already factors both sides. After rebound a
-        // sweep can advance only one material step at a time. On a large
-        // branch the full iterative solve can still cost more than a fresh
-        // factor. Choose the same operator on cold and warm steps.
+        // Contact pressure already factors both sides. An uncertain
+        // sweep after rebound may advance only one material step. On a
+        // large branch a fresh factor can still beat a full iterative solve.
+        // Choose the same operator on cold and warm steps.
         let mut storage;
         let tree = if let Some(blocks) =
             coupled.and_then(|factor| factor.get(&self.stacks, row, fuel, prepared_h))
         {
             Some(blocks)
-        } else if n >= 32 {
+        } else if n >= super::LARGE_FRAME {
             self.response_factor
                 .prepare(&self.stacks, row, fuel, prepared_h, masses)
         } else if nominal >= 2. || coupled.is_some() {

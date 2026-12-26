@@ -347,6 +347,29 @@ impl Flight {
         self.wake_dependents();
     }
 
+    fn large_frame(&self) -> bool {
+        self.display_group().instances.len() >= crate::craft::structure::LARGE_FRAME
+    }
+
+    // A swept free coast collects the whole elastic excursion, including
+    // interior reversals. Keep individual trials for driven and supported
+    // motion or when a boundary might interrupt the sweep.
+    fn can_sweep_rebound(&self, dt: f64) -> bool {
+        self.large_frame()
+            && self.status == Status::Flying
+            && self.coast.is_some()
+            && self.controls_idle()
+            && !self.sas()
+            && !self.rcs()
+            && self.pack_force == Vec3::ZERO
+            && !self.gear.requested()
+            && !self.driving()
+            && !self.ground.transmitting
+            && self.stress.damage < 1.
+            && self.angular_velocity().len() <= compression::ENTRY_SPIN
+            && self.coast_radius_through(dt).is_some()
+    }
+
     /// A clear vacuum interval on this primary. Use the rotation and
     /// articulation envelope even for an idle ship.
     fn coast_radius_through(&self, dt: f64) -> Option<f64> {
@@ -2207,15 +2230,27 @@ impl Workspace {
         time - world.time
     }
 
-    // Keep only the earliest simultaneous set. A resting or separating
-    // contact at t=0 may need a constraint at the end (for example, a
-    // motor lifting a loose stage), but must not consume the whole step.
+    #[cfg(test)]
     fn first(
         &mut self,
         start: &Flight,
         end: &Flight,
         dt: f64,
         supported: bool,
+    ) -> Result<f64, f64> {
+        self.first_sweep(start, end, dt, supported, false)
+    }
+
+    // Keep only the earliest simultaneous set. A resting or separating
+    // contact at t=0 may need a constraint at the end (for example, a
+    // motor lifting a loose stage), but must not consume the whole step.
+    fn first_sweep(
+        &mut self,
+        start: &Flight,
+        end: &Flight,
+        dt: f64,
+        supported: bool,
+        rebound: bool,
     ) -> Result<f64, f64> {
         self.contacts.clear();
         // A ground impulse breaks the smooth trajectory assumed by
@@ -2325,11 +2360,17 @@ impl Workspace {
                         let (w, k) = y.envelope(&bv, turns[1], dt);
                         let margin = h + k + sag + encounter::SUPPORT_BAND;
                         // Retry a potential crossing at material cadence.
-                        // An existing touch can absorb motion within its
-                        // normal position tolerance in the support solve.
-                        if x.bounds_overlap(y, delta, w - u, dt, margin)
-                            && (excursion > SLOP
-                                || encounter::support(x.path, y.path, encounter::TOL).is_none())
+                        // A resting contact can absorb motion within its
+                        // position tolerance. For free rebound even a
+                        // tiny excursion could hide a fresh strike.
+                        if sweep_bounds::envelopes_overlap(
+                            delta,
+                            (w - u) * dt,
+                            x.half + y.half,
+                            margin,
+                        ) && (rebound
+                            || excursion > SLOP
+                            || encounter::support(x.path, y.path, encounter::TOL).is_none())
                         {
                             return Err(STEP);
                         }
@@ -3290,7 +3331,9 @@ impl Workspace {
         }
         let (end, last) = match step {
             VehicleStep::Free(t) => (*t, 0),
-            VehicleStep::Sweep(t) => (**t, self.pairs.iter().map(|p| p[1]).max().unwrap()),
+            VehicleStep::Sweep(t) | VehicleStep::Rebound(t) => {
+                (**t, self.pairs.iter().map(|p| p[1]).max().unwrap())
+            }
             VehicleStep::Contact(..) => unreachable!(),
         };
         let dt = end - world.time;
@@ -3406,7 +3449,22 @@ impl Workspace {
         warp: Option<usize>,
         probe: Option<&Slots>,
     ) -> Result<(), f64> {
-        let sweep = matches!(step, VehicleStep::Sweep(_));
+        // The pilot advances even for two colliding companions. Only
+        // participants of this particular sweep use the coarser response.
+        let mut rebound = None;
+        let step = match step {
+            VehicleStep::Rebound(t) => {
+                let pair = self.pairs[0];
+                rebound = Some(pair);
+                if pair[0] == 0 {
+                    VehicleStep::Rebound(t)
+                } else {
+                    VehicleStep::Sweep(t)
+                }
+            }
+            other => other,
+        };
+        let sweep = matches!(step, VehicleStep::Sweep(_) | VehicleStep::Rebound(_));
         self.advance_pilot(trial, step, warp);
         loop {
             let earlier = if let Some(participants) = probe
@@ -3420,7 +3478,7 @@ impl Workspace {
                 debug_assert!(sweep || !participants.contains(0));
                 trial.probe_floor(world, participants)?
             } else {
-                trial.advance_pieces(warp, sweep)
+                trial.advance_pieces_with(warp, sweep, rebound.take())
             };
             let Some(earlier) = earlier else { break };
             if earlier == world.time {
@@ -3776,11 +3834,31 @@ impl Workspace {
                         max_turn = 0.12 / rate;
                     }
                 }
-                if track_material {
+                // Limit a free pair's elastic envelope to one nominal
+                // physics tick. After a possible crossing, take a short
+                // grid-aligned step. Give an opening pair one more wide
+                // sweep before staying on the material clock.
+                const STEP: f64 = crate::craft::structure::RESPONSE_STEP;
+                let rebound = track_material
+                    && self.stats.refinements < 2
+                    && (start + 2. * STEP).next_up() < until
+                    && until - start <= CONTROL_DT + 1e-9
+                    && warp.is_none()
+                    && world.supports.is_empty()
+                    && self.pairs.len() == 1
+                    && self.pairs[0].iter().all(|&id| {
+                        world
+                            .ship(id)
+                            .is_some_and(|ship| ship.can_sweep_rebound(until - start))
+                    });
+                if rebound {
+                    if until - start > 0.5 * CONTROL_DT + 1e-9 {
+                        until = start + 0.5 * CONTROL_DT;
+                    }
+                } else if track_material {
                     // Flex can unload the foot and let the drive recover
                     // between impulses. Resolve that cycle at half steps,
                     // still aligned to the frame clock after a partial hit.
-                    const STEP: f64 = crate::craft::structure::RESPONSE_STEP;
                     let step = if driven_flex { 0.5 * STEP } else { STEP };
                     let next = ((start / step + 1e-7).floor() + 1.) * step;
                     if next > start && next + 1e-9 < until {
@@ -3794,14 +3872,30 @@ impl Workspace {
                 self.stats.trials += 1;
                 // A candidate involving the pilot must use the same
                 // pre-cut geometry on the trial and any shorter replay.
-                let step = self.pair_step(world, &mut until);
+                let step = if rebound {
+                    VehicleStep::Rebound(&mut until)
+                } else {
+                    self.pair_step(world, &mut until)
+                };
                 let mut trial = self.motion_snapshot(world, &step, warp, previous);
                 // Avoid the extra pass on ordinary first attempts. A
                 // repeated floor strike can reject a sweep before all
                 // the loose parts have reached the trial endpoint.
                 let check = (self.stats.refinements > 0).then_some(&participants);
-                let probe = self.advance_trial(world, &mut trial, step, warp, check);
+                let mut probe = self.advance_trial(world, &mut trial, step, warp, check);
                 let dt = trial.time - start;
+                if rebound
+                    && probe.is_ok()
+                    && (start + STEP).next_up() < trial.time
+                    && self.pairs[0].iter().any(|&id| {
+                        let end = trial.collider(id);
+                        end.coast.is_none() || end.hull.pushed_since(start) || end.rest
+                    })
+                {
+                    // A projection or interrupted coast invalidates the
+                    // elastic envelope recorded during this trial.
+                    probe = Err(STEP);
+                }
                 // A commanded stage can release at the initial epoch.
                 // A free pilot outside the candidate set can also shed
                 // hardware mid-step. Limit the unswept span in that case.
@@ -3814,9 +3908,9 @@ impl Workspace {
                 if dt <= 0. || trial.debris.len() != count {
                     Self::accept_motion(world, &mut trial, true, 0);
                 } else {
-                    match probe
-                        .and_then(|()| self.first(world, &trial, dt, phase == Phase::Supported))
-                    {
+                    match probe.and_then(|()| {
+                        self.first_sweep(world, &trial, dt, phase == Phase::Supported, rebound)
+                    }) {
                         Err(shorter) => {
                             self.stats.refinements += 1;
                             // A real ground strike can be closer than the

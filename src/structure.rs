@@ -37,6 +37,11 @@ pub use wall::{WallBand, WallLoad};
 /// E-folding time of a localized contact impulse in the gameplay shell.
 pub(crate) const PULSE_TIME: f64 = 0.025;
 pub(crate) const RESPONSE_STEP: f64 = 1. / 960.;
+/// At this size a fresh branch factor pays off even for a single step.
+pub(crate) const LARGE_FRAME: usize = 32;
+/// Three implicit intervals per physics tick for nearly axial compression
+/// or a swept, unloaded rebound on large frames.
+pub(crate) const LARGE_FRAME_STEP: f64 = 1. / 360.;
 
 /// A free-flight sweep can need the interior of a multi-step pulse.
 /// The two bounds accumulate displacement in metres and turn in radians.
@@ -45,6 +50,7 @@ pub(crate) struct ResponseInterval<'a> {
     /// Present for a load from a shared finite-duration contact solve.
     pub coupled: Option<&'a PressureFactor>,
     pub excursion: Option<&'a mut [f64; 2]>,
+    pub rebound: bool,
 }
 
 #[cfg(test)]
@@ -54,6 +60,7 @@ impl From<f64> for ResponseInterval<'_> {
             dt,
             coupled: None,
             excursion: None,
+            rebound: false,
         }
     }
 }
