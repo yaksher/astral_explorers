@@ -152,15 +152,13 @@ impl Upload {
     pub fn poll(&mut self, socket: &mut TcpStream, now: Instant) -> io::Result<bool> {
         let end = self.bytes.len().min(self.sent + IO_BUDGET);
         while self.sent < end {
-            match socket.write(&self.bytes[self.sent..end]) {
-                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
-                Ok(n) => {
+            match wire::poll_io(socket.write(&self.bytes[self.sent..end]))? {
+                Some(0) => return Err(io::ErrorKind::WriteZero.into()),
+                Some(n) => {
                     self.sent += n;
                     self.last = now;
                 }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => break,
-                Err(e) => return Err(e),
+                None => break,
             }
         }
         complete(self.sent == self.bytes.len(), self.last, now)
@@ -234,9 +232,9 @@ impl Download {
                 self.payload - self.bytes.len()
             };
             let limit = scratch.len().min(budget).min(remaining);
-            match socket.read(&mut scratch[..limit]) {
-                Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
-                Ok(n) => {
+            match wire::poll_io(socket.read(&mut scratch[..limit]))? {
+                Some(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+                Some(n) => {
                     if self.discard != 0 {
                         self.discard -= n;
                     } else {
@@ -246,9 +244,7 @@ impl Download {
                     scratch[..n].fill(0);
                     self.last = now;
                 }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => break,
-                Err(e) => return Err(e),
+                None => break,
             }
         }
         complete(self.bytes.len() == self.payload, self.last, now)
