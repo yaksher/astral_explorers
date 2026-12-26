@@ -2,6 +2,7 @@
 """Pair matched replays or live loopback stress runs and summarize the raw blocks."""
 import argparse
 import csv
+import filecmp
 import os
 from pathlib import Path
 import random
@@ -22,8 +23,16 @@ DEADLINES = "pair,first,build,players,ms,jitter,sent,missed,delay50,delay95"
 CASES = {(str(p), str(t), d) for p, d in [(2, "false"), (4, "false"), (4, "true")]
          for t in (20, 80, 180, 500)}
 LIMITS = {("4", "80", limit) for limit in ("0", "256")}
+EXTENDED_LIMITS = LIMITS | {("4", "80", "204")}
 PATHS = {("2", str(ms), jitter) for ms in (20, 80, 180, 500) for jitter in ("false", "true")}
 SEED = 5073
+
+
+def capacity_cases(keys):
+    cases = set(keys)
+    if cases not in (LIMITS, EXTENDED_LIMITS):
+        raise ValueError(f"Invalid capacity routes: {sorted(cases)}")
+    return cases
 
 
 def check_health(key, ticks, counts):
@@ -69,7 +78,7 @@ def run(binary, ticks, header):
             raise ValueError(f"Missing or unexpected HEALTH routes in {binary}")
     cases, size = CASES, "n" if header == HEADER else "host_n"
     if header == CAPACITY:
-        cases = LIMITS
+        cases = capacity_cases(("4", "80", row[0]) for row in rows if row)
         rows = [["4", "80", *row] for row in rows]
     elif header == DEADLINES:
         cases, size = PATHS, "sent"
@@ -87,6 +96,9 @@ def run(binary, ticks, header):
 
 
 def collect(args):
+    if filecmp.cmp(args.before, args.after, shallow=False):
+        print("Warning: both executables are identical. This measures run-to-run noise.",
+              file=sys.stderr)
     header = args.header
     rng = random.Random(SEED)
     order = ["before", "after"] * (args.pairs // 2)
@@ -94,12 +106,19 @@ def collect(args):
         order.append(rng.choice(["before", "after"]))
     rng.shuffle(order)
     expected = {}
+    capacity_routes = None
     with args.csv.open("x", newline="") as out:
         writer = csv.writer(out, lineterminator="\n")
         writer.writerow(header.split(","))
         for pair, first in enumerate(order, 1):
             for build in [first, "after" if first == "before" else "before"]:
-                for row in run(getattr(args, build), args.ticks, header):
+                rows = run(getattr(args, build), args.ticks, header)
+                if header == CAPACITY:
+                    routes = capacity_cases(tuple(row[:3]) for row in rows)
+                    if capacity_routes is not None and routes != capacity_routes:
+                        raise ValueError("Capacity binaries must use the same limits")
+                    capacity_routes = routes
+                for row in rows:
                     key = tuple(row[:3])
                     # Socket scheduling varies across runs. The Rust test
                     # checks every guest against that run's own host.
@@ -114,10 +133,12 @@ def summarize(path):
     with path.open(newline="") as source:
         rows = list(csv.DictReader(source))
     fields = rows[0] if rows else {}
-    cases = LIMITS if "limit" in fields else PATHS if "missed" in fields else CASES
+    cases = (capacity_cases((r["players"], r["ms"], r["limit"]) for r in rows)
+             if "limit" in fields else PATHS if "missed" in fields else CASES)
     n = len(rows) // (2 * len(cases))
     if n < 2 or len(rows) != n * 2 * len(cases):
         raise ValueError("Need at least two complete process pairs")
+    expected_builds = {(i, b) for i in range(1, n + 1) for b in ("before", "after")}
     rng = random.Random(SEED)
     draws = [rng.choices(range(n), k=n) for _ in range(10_000)]
     if "limit" in fields:
@@ -157,6 +178,8 @@ def summarize(path):
         if len(group) != 2 * n or len({tuple(r[k] for k in identity) for r in group}) != 1:
             raise ValueError(f"Unmatched workload for {key}")
         index = {(int(r["pair"]), r["build"]): r for r in group}
+        if index.keys() != expected_builds:
+            raise ValueError(f"Incomplete or duplicate pairs for {key}")
         for metric in metrics:
             old, new = [[int(index[i, b][metric]) for i in range(1, n + 1)]
                         for b in ("before", "after")]
