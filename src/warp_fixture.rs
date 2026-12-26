@@ -215,14 +215,14 @@ fn reversing_target(n: usize) -> Flight {
 // Sample the two circular tracks directly from their initial positions and
 // velocities, independently of the conic propagator and collision search.
 // Reversing the tangent makes the target retrace its circular arc.
-fn sampled_reversal() -> (f64, f64) {
+fn sampled_reversal(turn_tick: usize) -> (f64, f64) {
     let f = reversing_target(1);
     let a = f.collider(0);
     let b = f.collider(1);
     let speed = (EARTH_MU / R).sqrt();
     let w = speed / R;
     let width = f64::from(Part::Tank.spec().width);
-    let turn = TURN_TICK as f64 * CONTROL_DT;
+    let turn = turn_tick as f64 * CONTROL_DT;
     let state = |r: Vec3, v: Vec3, t: f64| {
         let (s, c) = (w * t).sin_cos();
         (r * c + v * (s / w), v * c - r * (w * s))
@@ -380,7 +380,7 @@ fn warp_trace(n: usize, stride: usize, reference: Option<(f64, f64)>, live: bool
 
 #[test]
 fn t02_reversal_matches_sampled_tracks() {
-    let reference = sampled_reversal();
+    let reference = sampled_reversal(TURN_TICK);
     for stride in [1, 20, END_TICK] {
         warp_trace(9, stride, Some(reference), false);
     }
@@ -388,7 +388,7 @@ fn t02_reversal_matches_sampled_tracks() {
 
 #[test]
 fn t02_live_ships_match_sampled_tracks() {
-    let reference = sampled_reversal();
+    let reference = sampled_reversal(TURN_TICK);
     for stride in [1, 20, END_TICK] {
         warp_trace(9, stride, None, true);
         warp_trace(9, stride, Some(reference), true);
@@ -408,13 +408,126 @@ fn warp_ship_trace() {
 }
 
 fn population_trace(live: bool) {
-    let reference = sampled_reversal();
+    let reference = sampled_reversal(TURN_TICK);
     println!(
         "scene distant stride calls seconds sim_s/s batches cached resets swept casts avoided"
     );
     for scene in [None, Some(reference)] {
         for stride in [1, 20, END_TICK] {
             warp_trace(1000, stride, scene, live);
+        }
+    }
+}
+
+#[test]
+#[ignore = "paired live fleet timings for benchmarks/encounters/fleet_compare.py --warp"]
+fn warp_ship_workload() {
+    println!(
+        "scene,distant,frame,cpu_us,wall_us,ship_parts,released_parts,starts,hits,trials,casts,digest"
+    );
+    ship_workload::<false>();
+}
+
+#[test]
+#[ignore = "check every ship's complete saved state outside the timing runs"]
+fn warp_ship_saved_states() {
+    ship_workload::<true>();
+}
+
+fn ship_workload<const TRACE: bool>() {
+    use crate::thread_clock::thread_ns;
+    use std::hash::{DefaultHasher, Hash, Hasher};
+
+    // Turn after 35 requests so the collision interrupts the final one.
+    const TURN: usize = 35;
+    const CRUISE: usize = 20;
+    let (time, closing) = sampled_reversal(TURN * CRUISE);
+    let mut raw = Vec::new();
+    for n in [9, 500, 1000] {
+        for (scene, stride) in [
+            ("Step", 1),
+            ("Cruise", CRUISE),
+            ("Reverse", CRUISE),
+            ("Seek", END_TICK),
+        ] {
+            let reverse = scene == "Reverse";
+            let mut f = if reverse {
+                reversing_target(n)
+            } else {
+                fleet(n, false, true)
+            };
+            live_background(&mut f);
+            for frame in 1..=120 {
+                let turn = reverse && frame == TURN + 1;
+                if turn {
+                    reverse_last(&mut f);
+                }
+                let end = (frame * stride) as f64 * CONTROL_DT;
+                let cpu = thread_ns();
+                let wall = Instant::now();
+                if stride == 1 {
+                    f.step_to(end);
+                } else {
+                    f.time_warp_to(end, if stride == END_TICK { 1000. } else { 1. });
+                }
+                let wall_us = wall.elapsed().as_secs_f64() * 1e6;
+                let cpu_us = (thread_ns() - cpu) as f64 / 1000.;
+                let stats = f.encounters;
+                let starts = f.collision_starts().len();
+                let contact = reverse && frame == 120;
+                assert!(!stats.limited);
+                assert_eq!(stats.invalidations, usize::from(turn));
+                assert_eq!(stats.casts, usize::from(contact));
+                assert_eq!(starts, usize::from(contact));
+                assert_eq!(f.collision_count, u64::from(contact));
+                if contact {
+                    let hit = f.last_collision.unwrap();
+                    assert_eq!(hit.bodies, [0, n]);
+                    assert_eq!(hit.time, f.time);
+                    assert!((hit.time - time).abs() < 5e-8);
+                    assert!((hit.closing_speed - closing).abs() < 1e-6);
+                } else {
+                    assert_eq!(f.time, end);
+                }
+                assert_eq!(f.companions.len(), n);
+                assert!(f.debris.is_empty());
+                let mut digest = DefaultHasher::new();
+                [
+                    stats.batches,
+                    stats.swept_pairs,
+                    stats.candidates,
+                    stats.cache_hits,
+                    stats.invalidations,
+                    stats.curved_intervals,
+                ]
+                .hash(&mut digest);
+                for ship in f.ships() {
+                    assert_eq!(ship.time, f.time);
+                    assert_eq!(ship.display_group().instances.len(), 1);
+                    if TRACE {
+                        raw.clear();
+                        bincode::serialize_into(&mut raw, ship).unwrap();
+                        raw.hash(&mut digest);
+                    } else {
+                        let (p, v) = (ship.pos, ship.vel);
+                        [ship.time, p.x, p.y, p.z, v.x, v.y, v.z, ship.mass()]
+                            .map(f64::to_bits)
+                            .hash(&mut digest);
+                    }
+                }
+                let hash = digest.finish();
+                if TRACE {
+                    println!("complete,{scene},{n},{frame},{hash:016x}");
+                } else {
+                    println!(
+                        "{scene},{n},{frame},{cpu_us:.3},{wall_us:.3},{},0,{starts},{},{},{},{hash:016x}",
+                        n + 1,
+                        f.collision_count,
+                        stats.trials,
+                        stats.casts
+                    );
+                }
+            }
         }
     }
 }

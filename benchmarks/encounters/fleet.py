@@ -14,9 +14,15 @@ GROUPS = [(scene, distant) for distant in (0, 1000) for scene in SCENES]
 TIMINGS = ("cpu_us", "wall_us")
 FIELDS = tuple(k for k in HEADER if k not in TIMINGS)
 RECOVERY_GROUPS = [("Approach", distant) for distant in (0, 1000)]
+WARP_GROUPS = [(scene, distant) for distant in (9, 500, 1000)
+               for scene in ("Step", "Cruise", "Reverse", "Seek")]
 
 
-def groups(recovery=False):
+def groups(recovery=False, warp=False):
+    if warp:
+        if recovery:
+            raise ValueError("warp and recovery use different workloads")
+        return WARP_GROUPS
     return RECOVERY_GROUPS if recovery else GROUPS
 
 
@@ -24,8 +30,8 @@ def first_frame(recovery=False):
     return 114 if recovery else 1
 
 
-def load(stream, recovery=False):
-    workload = groups(recovery)
+def load(stream, recovery=False, warp=False):
+    workload = groups(recovery, warp)
     first = first_frame(recovery)
     lines = stream.read().splitlines()
     headers = [i for i, line in enumerate(lines) if line.strip() == ",".join(HEADER)]
@@ -66,13 +72,18 @@ def load(stream, recovery=False):
         if not re.fullmatch(r"[0-9a-f]{16}", row["digest"]):
             raise ValueError(f"{scene}/{distant}/{frame}: invalid digest")
         released = 4 if scene == "Launch" and frame >= 110 else 0
-        if (row["ship_parts"], row["released_parts"]) != (1000 + distant - released, released):
+        active = (1 if warp else 1000) + distant - released
+        if (row["ship_parts"], row["released_parts"]) != (active, released):
             raise ValueError(f"{scene}/{distant}/{frame}: invalid part counts")
         previous_hits = rows[-1]["hits"] if frame > first else 0
         if row["hits"] != previous_hits + row["starts"]:
             raise ValueError(f"{scene}/{distant}/{frame}: invalid contact counts")
         if recovery and row["starts"] != int(frame == first):
             raise ValueError(f"{scene}/{distant}/{frame}: unexpected recovery contact")
+        if warp:
+            contact = int(scene == "Reverse" and frame == 120)
+            if row["starts"] != contact or row["casts"] != contact:
+                raise ValueError(f"{scene}/{distant}/{frame}: unexpected warp contact or cast")
         if frame == first + 119:
             hits = row["hits"]
             if (scene in ("Transfer", "Low") and hits != 0 or
@@ -84,10 +95,10 @@ def load(stream, recovery=False):
     return rows
 
 
-def read(path, recovery=False):
+def read(path, recovery=False, warp=False):
     opener = gzip.open if str(path).endswith(".gz") else open
     with opener(path, "rt", encoding="utf-8", newline="") as stream:
-        return load(stream, recovery)
+        return load(stream, recovery, warp)
 
 
 def difference(a, b, fields=FIELDS):
@@ -106,11 +117,11 @@ def percentile(values, p):
     return ordered[math.ceil(p * len(ordered)) - 1]
 
 
-def summarize(rows, stream, recovery=False):
+def summarize(rows, stream, recovery=False, warp=False):
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(("scene", "distant", "clock", "p50_us", "p95_us", "p99_us",
                      "max_us", "peak_frame", "peak_starts", "peak_hits", "total_starts"))
-    for i, (scene, distant) in enumerate(groups(recovery)):
+    for i, (scene, distant) in enumerate(groups(recovery, warp)):
         group = rows[i * 120:(i + 1) * 120]
         for clock in TIMINGS:
             values = [r[clock] for r in group]
@@ -123,18 +134,20 @@ def summarize(rows, stream, recovery=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--recovery", action="store_true", help="validate the Approach recovery workload")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--recovery", action="store_true", help="validate the Approach recovery workload")
+    mode.add_argument("--warp", action="store_true", help="validate the live-ship WARP workload")
     parser.add_argument("files", nargs="+", help="cargo log or CSV, optionally .gz")
     args = parser.parse_args()
     if len(args.files) not in (1, 2):
         parser.error("provide one or two files")
     try:
-        runs = [read(path, args.recovery) for path in args.files]
+        runs = [read(path, args.recovery, args.warp) for path in args.files]
         if len(runs) == 2:
             change = difference(*runs)
             if change:
                 raise ValueError(change)
-        summarize(runs[-1], sys.stdout, args.recovery)
+        summarize(runs[-1], sys.stdout, args.recovery, args.warp)
     except (OSError, EOFError, ValueError, csv.Error) as error:
         print(error, file=sys.stderr)
         return 1

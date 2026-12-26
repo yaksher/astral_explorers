@@ -8,26 +8,56 @@ import unittest
 from fleet import HEADER, difference, first_frame, groups, load, percentile, read, summarize
 
 
-def fixture(recovery=False, approach=114):
+def fixture(recovery=False, approach=114, warp=False):
     out = io.StringIO()
     out.write("running 1 test\n")
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(HEADER)
-    for scene, distant in groups(recovery):
+    workload = ([(scene, distant) for distant in (9, 500, 1000)
+                 for scene in ("Step", "Cruise", "Reverse", "Seek")]
+                if warp else groups(recovery))
+    for scene, distant in workload:
         first = first_frame(recovery)
         for frame in range(first, first + 120):
             released = 4 if scene == "Launch" and frame >= 110 else 0
             contact = scene in ("Launch", "Approach")
             touch = approach if scene == "Approach" else 114
+            hit = int(scene == "Reverse" and frame == 120) if warp else int(contact and frame == touch)
+            hits = hit if warp else int(contact and frame >= touch)
             writer.writerow((scene, distant, frame, frame, frame + .5,
-                             1000 + distant - released, released,
-                             int(contact and frame == touch), int(contact and frame >= touch), 0, 0,
+                             (1 if warp else 1000) + distant - released, released,
+                             hit, hits, 0, hit if warp else 0,
                              "0123456789abcdef"))
     out.write("\ntest fleet_workload ... ok\ntest result: ok. 1 passed\n")
     return out.getvalue()
 
 
 class FleetTest(unittest.TestCase):
+    def test_warp(self):
+        text = fixture(warp=True)
+        rows = load(io.StringIO(text), warp=True)
+        self.assertEqual(len(rows), 12 * 120)
+        self.assertEqual([(rows[i]["scene"], rows[i]["distant"]) for i in range(0, len(rows), 120)],
+                         [(scene, d) for d in (9, 500, 1000)
+                          for scene in ("Step", "Cruise", "Reverse", "Seek")])
+        out = io.StringIO()
+        summarize(rows, out, warp=True)
+        self.assertEqual(len(out.getvalue().splitlines()), 25)
+        for column, value in ((5, "0"), (6, "1"), (7, "0"), (8, "0"), (10, "0")):
+            lines = text.splitlines()
+            index = next(i for i, line in enumerate(lines) if line.startswith("Reverse,9,120,"))
+            fields = lines[index].split(",")
+            fields[column] = value
+            lines[index] = ",".join(fields)
+            with self.subTest(column=column), self.assertRaises(ValueError):
+                load(io.StringIO("\n".join(lines)), warp=True)
+        for bad in (text.replace("Step,9,2,", "Step,9,1,", 1),
+                    text[:text.index("Seek,1000,120,")], fixture()):
+            with self.assertRaises(ValueError):
+                load(io.StringIO(bad), warp=True)
+        with self.assertRaises(ValueError):
+            load(io.StringIO(text))
+
     def test_recovery(self):
         text = fixture(True)
         rows = load(io.StringIO(text), recovery=True)

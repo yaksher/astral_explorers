@@ -111,6 +111,40 @@ clearance once and required four search batches. Every ship reached
 the pilot clock, and all three schedules found pair [0, 1000] at
 32.006913863 s within 50 ns and 1 µm/s of the independent sampler.
 
+### Comparing live ships at warp
+
+Build both [release test executables](#comparing-two-fleet-builds).
+Each process starts a fresh orbit for every combination of 9, 500 or
+1,000 companions and four request schedules. Step advances one control
+tick. Cruise and Reverse advance 20 ticks per request at the lowest
+warp band. Reverse flips the last ship's velocity after request 35,
+then stops at the independently sampled collision in request 120.
+Seek repeats 64 s requests at 1,000× for a total of 7,680 s. The
+fixture includes both the pilot and every companion's vehicle updates.
+It excludes rendering, publication and the impulse itself.
+
+```sh
+for arm in before after; do
+  bin="$BEFORE"
+  if [ "$arm" = after ]; then bin="$AFTER"; fi
+  "$bin" --ignored --nocapture --exact flight::intercept::fixture::warp_ship_saved_states > "target/$arm.log" &&
+    grep '^complete,' "target/$arm.log" > "target/$arm.states" || exit 1
+done
+cmp target/before.states target/after.states || exit 1
+python3 -B benchmarks/encounters/fleet_compare.py target/warp.csv.gz --warp \
+  --compare "$BEFORE" "$AFTER" --pairs 86 --seed 231201
+python3 -B benchmarks/encounters/fleet_compare.py target/warp.csv.gz --warp
+```
+
+The separate state run hashes the saved bytes of every ship at each
+of 1,440 endpoints. In timing runs the fixture checks clocks, roster,
+contact, casts and clearance resets, then hashes motion, mass and
+search work outside the timer. Each process must match the first run.
+Set `--reference` to a raw `warp_ship_workload` log to pin it explicitly.
+Use one compiler and content revision for these digests. The archive
+includes cold request 1, and the report uses requests 2–120
+(10,234 warm requests per arm per scene and population).
+
 ## Close formation
 
 The formation row of `warp_population` places the same bodies 10 m apart along one prograde circular track. At `95954f5`, 64 bodies or more exhausted the search budget before advancing. With 1,001 bodies an ordinary tick took 20.72 ms median over five runs, including 610,773 curved intervals. After bounding relative acceleration it took 0.308 ms median over seven runs. The 64 s seek took 0.512 ms. The chosen axis admitted 1,478 pairs. All passed the simultaneous gap check without a curved subdivision.
