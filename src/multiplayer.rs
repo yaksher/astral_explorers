@@ -433,13 +433,14 @@ impl Session {
         };
         let seen = order.seen;
         let seat = &self.seats[id];
-        // Even after a slow replay, the current lease can still release
-        // held axes or brake the clock. A late increase stays invalid.
+        // The current lease can always release held axes, cut thrust or
+        // brake the clock. Cutoff still needs the same assembly below.
         let release = match &order.input {
             Input::Return => true,
             Input::Flight(Command::Sticks(sticks)) => *sticks == Sticks::default(),
             Input::Flight(
-                Command::WarpStep { up: false, .. }
+                Command::Throttle(0.)
+                | Command::WarpStep { up: false, .. }
                 | Command::CancelWarp
                 | Command::Pause
                 | Command::Select(_, 0),
@@ -1205,6 +1206,29 @@ mod tests {
         assert!(s.vote.is_none());
         assert_eq!(s.brief(0).unwrap().rate, 8.);
         assert_eq!(s.brief(id).unwrap().rate, 8.);
+    }
+
+    #[test]
+    fn t10_a_delayed_cutoff_still_requires_the_same_hull_and_pilot() {
+        let mut s = start(2);
+        press(&mut s, 1, Command::Throttle(0.5));
+        let cutoff = order(&s, 1, Command::Throttle(0.));
+        let increase = order(&s, 1, Command::Throttle(1.));
+        for _ in 0..=MAX_AGE {
+            s.advance();
+        }
+        let mut wrong_hull = cutoff.clone();
+        wrong_hull.seen.topology += 1;
+        assert!(!s.submit(1, wrong_hull));
+        assert!(!s.submit(1, increase));
+        assert_eq!(s.world().ship(1).unwrap().throttle, 0.5);
+        assert!(s.submit(1, cutoff.clone()));
+        assert_eq!(s.world().ship(1).unwrap().throttle, 0.);
+        assert!(!s.submit(1, cutoff.clone()));
+        assert!(s.leave(1) && s.rejoin(1));
+        press(&mut s, 1, Command::Throttle(0.5));
+        assert!(!s.submit(1, cutoff));
+        assert_eq!(s.world().ship(1).unwrap().throttle, 0.5);
     }
 
     #[test]

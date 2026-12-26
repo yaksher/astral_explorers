@@ -116,6 +116,10 @@ pub(super) struct Relay {
 }
 
 impl Relay {
+    pub fn hold_uplink_until(&mut self, tick: u64) {
+        self.control.up.hold_until = tick;
+    }
+
     pub fn hold_checkpoint_until(&mut self, tick: u64) {
         self.bulk.down.hold_until = tick;
     }

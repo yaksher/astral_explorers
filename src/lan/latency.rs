@@ -417,6 +417,45 @@ fn t10_a_late_join_receives_the_uncommitted_controls_after_its_checkpoint() {
 
 #[test]
 #[ignore = "requires loopback sockets"]
+fn t10_a_stalled_uplink_still_delivers_engine_cutoff() {
+    let mut lab = Lab::new(
+        &Craft::decode("KSP7 0 AaBaDa").unwrap(),
+        2,
+        Path {
+            ms: 20,
+            jitter: false,
+        },
+        false,
+    );
+    lab.until(Lab::ready);
+    let now = lab.now();
+    lab.clients[0].send(Command::Throttle(0.5), now, lab.wall);
+    lab.until(|l| l.host.session().seats[1].sequence == 1);
+    let cursor = lab.host.writer.cursor;
+    let start = lab.wall;
+    let now = lab.now();
+    let pilot = &mut lab.clients[0];
+    // The control connection resumes after the ordinary stamp deadline,
+    // before the connection timeout. The downlink stays live throughout.
+    pilot.relay.hold_uplink_until(start + 150);
+    pilot.send(Command::Throttle(1.), now, start);
+    pilot.send(Command::Stage, now, start);
+    pilot.send(Command::Throttle(0.), now, start);
+    for _ in 0..149 {
+        lab.tick(true);
+    }
+    assert_eq!(lab.host.session().world().ship(1).unwrap().throttle, 0.5);
+    for _ in 0..90 {
+        lab.tick(true);
+    }
+    lab.finish();
+    assert_eq!(lab.host.session().world().ship(1).unwrap().throttle, 0.);
+    assert_eq!(lab.host.session().seats[1].sequence, 4);
+    assert_eq!(lab.host.writer.cursor, cursor + 1, "only cutoff can commit");
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
 fn t10_live_controls_survive_a_slow_checkpoint_on_the_other_socket() {
     let mut lab = Lab::new(
         &Craft::decode("KSP7 0 AaBaDa").unwrap(),
