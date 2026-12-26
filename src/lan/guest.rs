@@ -488,7 +488,13 @@ mod tests {
         }
         let order = throttle(&guests[0]);
         let start = Instant::now();
-        guests[0].send(order).unwrap();
+        // Include a tick of extrapolation at the sender. The host can
+        // relay an input immediately even when its forecast has not yet
+        // reached the timestamp at which that input should take effect.
+        let sent = start + Duration::from_secs_f64(1. / 60.);
+        let received = sent + Duration::from_millis(50);
+        let target = guests[0].sync.present(sent).max(order.seen.tick);
+        guests[0].send_at(order, sent).unwrap();
         // Service sockets without granting the host even one physics tick.
         let before = host.session().tick();
         let deadline = start + Duration::from_secs(3);
@@ -507,25 +513,39 @@ mod tests {
                         .map(|(s, _)| (s.tick(), s.world().ship(id).unwrap().throttle))
                 );
                 host.service(Instant::now()).unwrap();
-                guest.poll(Instant::now()).unwrap();
+                guest.poll(received).unwrap();
                 std::thread::yield_now();
             }
         }
         assert_eq!(host.session().tick(), before);
         assert_eq!(host.session().world().ship(id).unwrap().throttle, 0.);
-        host.poll(Instant::now()).unwrap();
-        assert_eq!(host.predicted().world().ship(id).unwrap().throttle, 0.6);
-        while host.session().world().ship(id).unwrap().throttle != 0.6 {
+        loop {
+            assert!(Instant::now() < deadline);
+            host.poll(Instant::now()).unwrap();
+            let tip = host.predicted();
+            assert!(
+                host.session().tick() <= target,
+                "preview arrived after commit"
+            );
+            assert_eq!(host.session().world().ship(id).unwrap().throttle, 0.);
+            if tip.tick() > target {
+                assert_eq!(tip.world().ship(id).unwrap().throttle, 0.6);
+                break;
+            }
+            assert_eq!(tip.world().ship(id).unwrap().throttle, 0., "early throttle");
+        }
+        while host.session().tick() <= target {
             assert!(Instant::now() < deadline);
             host.poll(Instant::now()).unwrap();
         }
+        assert_eq!(host.session().world().ship(id).unwrap().throttle, 0.6);
         for guest in &mut guests {
             while guest
                 .current()
                 .is_none_or(|(s, _)| s.tick() != host.session().tick())
             {
                 assert!(Instant::now() < deadline);
-                guest.poll(Instant::now()).unwrap();
+                guest.poll(Instant::now().max(received)).unwrap();
             }
             assert_eq!(
                 checkpoint::digest(guest.current().unwrap().0),
