@@ -150,3 +150,93 @@ fn t10_headless_server_leaves_all_stations_to_remote_pilots() {
     assert_eq!(rejoined.ship, first.ship);
     assert!(rejoined.seen.lease > first.seen.lease);
 }
+
+#[test]
+#[ignore = "starts a headless server and opens loopback sockets"]
+fn t10_a_pilot_resuming_an_empty_server_cannot_use_the_pre_return_lease() {
+    let (_server, addr) = start();
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let ticket = Ticket::new().unwrap();
+    let join = || Guest::connect(addr, ticket, &craft, Site::Orbit).unwrap();
+    let mut first = [join()];
+    wait_for(&mut first, |_, b| b.pilot == 0 && b.piloting == 1);
+    send(&mut first[0], 1, Command::Throttle(0.5));
+    wait_for(&mut first, |s, _| s.world().throttle == 0.5);
+    let (session, id) = first[0].current().unwrap();
+    let original = session.brief(id).unwrap();
+    first[0]
+        .send(Order {
+            seen: original.seen,
+            sequence: 2,
+            input: Input::Return,
+        })
+        .unwrap();
+    wait_for(&mut first, |s, b| {
+        b.active == 1 && b.piloting == 0 && s.world().throttle == 0.
+    });
+    let (session, id) = first[0].current().unwrap();
+    let returned = session.brief(id).unwrap();
+    assert!(returned.seen.lease > original.seen.lease);
+    drop(first);
+
+    // The server rejects a duplicate ticket until it has processed the old EOF.
+    let deadline = Instant::now() + TIMEOUT;
+    let mut resumed = join();
+    loop {
+        assert!(Instant::now() < deadline, "waiting for the pilot to resume");
+        match resumed.poll(Instant::now()) {
+            Ok(()) if resumed.current().is_some() => break,
+            Ok(()) => (),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset
+                ) =>
+            {
+                resumed = join()
+            }
+            Err(e) => panic!("resuming pilot: {e}"),
+        }
+        thread::sleep(Duration::from_millis(4));
+    }
+    let (session, id) = resumed.current().unwrap();
+    let rejoined = session.brief(id).unwrap();
+    assert_eq!(id, 0);
+    assert_eq!(rejoined.ship, original.ship);
+    assert_eq!(session.ships().count(), 1);
+    assert_eq!((rejoined.active, rejoined.piloting), (1, 1));
+    assert!(rejoined.seen.lease > returned.seen.lease);
+    assert_eq!(session.world().throttle, 0.);
+
+    for (sequence, input) in [
+        (90, Input::Return),
+        (91, Input::Flight(Command::Throttle(1.))),
+    ] {
+        resumed
+            .send(Order {
+                seen: original.seen,
+                sequence,
+                input,
+            })
+            .unwrap();
+    }
+    let deadline = Instant::now() + TIMEOUT;
+    while resumed.receipt() != (90, false)
+        || resumed.last_rejection() != 91
+        || resumed.current().is_none()
+    {
+        assert!(
+            Instant::now() < deadline,
+            "waiting for stale order rejection"
+        );
+        resumed.poll(Instant::now()).unwrap();
+        thread::sleep(Duration::from_millis(4));
+    }
+    let (session, id) = resumed.current().unwrap();
+    assert_eq!(session.brief(id).unwrap().seen.lease, rejoined.seen.lease);
+    assert_eq!(session.brief(id).unwrap().piloting, 1);
+    assert_eq!(session.world().throttle, 0.);
+
+    send(&mut resumed, 1, Command::Throttle(0.5));
+    wait_for(&mut [resumed], |s, _| s.world().throttle == 0.5);
+}
