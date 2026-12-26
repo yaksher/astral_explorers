@@ -104,7 +104,7 @@ mod isp;
 #[path = "nozzles.rs"]
 mod nozzles;
 
-fn default_flex() -> f32 {
+fn unit_scale() -> f32 {
     1.
 }
 fn default_heat_limit() -> f64 {
@@ -239,8 +239,11 @@ pub struct Spec {
     /// fitting, in metres. Additional welds have no folding sleeve.
     #[serde(default)]
     pub mount_crush: f32,
+    /// Yield multiplier for a panel root or a separator's full-width faces.
+    #[serde(default = "unit_scale")]
+    pub mount_strength: f32,
     /// Multiplier on the elastic compliance of this member's shell.
-    #[serde(default = "default_flex")]
+    #[serde(default = "unit_scale")]
     pub flex: f32,
     pub impact: f64,
     #[serde(default = "default_heat_limit")]
@@ -458,6 +461,7 @@ impl Spec {
             ("dry", self.dry),
             ("impact", self.impact),
             ("flex", self.flex.into()),
+            ("mount_strength", self.mount_strength.into()),
             ("width", self.width.into()),
             ("height", self.height.into()),
         ] {
@@ -571,6 +575,10 @@ impl Spec {
                             >= 0.5 * f64::from(self.height) * f64::from(self.mount_depth)
                         && Wing::TIP_CM.contains(&((100. * self.wing_tip_chord()).round() as i32))),
             "invalid radial wing area",
+        )?;
+        require(
+            self.mount_strength == 1. || self.wing_area > 0. || matches!(self.profile, Separator),
+            "mount_strength needs a lifting panel or separator",
         )?;
         require(
             self.wing_sweep_deg == 0
@@ -896,6 +904,21 @@ mod tests {
         toml::from_str::<Spec>(&input)
             .map_err(|e| e.to_string())?
             .checked()
+    }
+
+    #[test]
+    fn mount_strength_defaults_to_one_and_checks_the_fitting() {
+        let ring = r#"shape = "separator""#;
+        assert_eq!(parse(ring, "code = 1").unwrap().mount_strength, 1.);
+        for bad in ["0", "-1", "inf", "nan"] {
+            let fields = format!("code = 1\nmount_strength = {bad}");
+            assert!(parse(ring, &fields).unwrap_err().contains("mount_strength"));
+        }
+        let tank = parse(
+            r#"shape = "tank""#,
+            "code = 1\nfuel = 50\nmount_strength = 2",
+        );
+        assert!(tank.unwrap_err().contains("mount_strength"));
     }
 
     #[test]

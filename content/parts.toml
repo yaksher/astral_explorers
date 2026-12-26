@@ -7,6 +7,8 @@
 # along the stack. Engine bells shorten from the rim and rails fold inward.
 # Optional mount_crush adds folding travel to the installed fitting, in
 # metres. It does not extend the limit for pulling the fitting apart.
+# mount_strength scales yield at a wing root or a full-width separator
+# face, including the local wall reinforcement. Defaults to 1.0.
 # Optional flex multiplies elastic compliance. Higher values flex more.
 # It defaults to 1.0 and must be finite and positive.
 # Optional heat_conductivity in W/(m K) controls heat flow within the
@@ -792,6 +794,7 @@ height = 4.6
 width = 10.0584
 dry = 4355
 impact = 3400000
+mount_strength = 1.5
 flex = 0.08
 
 [[parts]]
@@ -805,6 +808,7 @@ height = 1.55
 width = 6.61416
 dry = 1540
 impact = 2300000
+mount_strength = 1.5
 flex = 0.10
 
 [[parts]]
@@ -2205,6 +2209,7 @@ docking = true
 [[parts]]
 name = "SicFixedFin"
 flex = 0.01
+mount_strength = 4.0
 code = 720
 category = "aerodynamics"
 profile = { shape = "module", radial = true }

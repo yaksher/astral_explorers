@@ -492,6 +492,30 @@ fn yield_forces(radius: f64, imported: bool) -> (f64, f64) {
     (600_000. * strength * radius, 1.45e6 * strength * radius)
 }
 
+fn mount_strength(child: &Instance, parent: Part, axial: bool, radius: f64) -> f64 {
+    if !axial {
+        // Editable panels share a part handle. The preset supplies the root fitting.
+        return child
+            .wing
+            .map_or(1., |w| f64::from(w.preset.spec().mount_strength));
+    }
+    // Both faces of a separator carry the reinforced ring. A narrow
+    // neighbour misses it, and two mating rings use the weaker rating.
+    [child.part, parent]
+        .into_iter()
+        .filter(|p| p.separator())
+        .map(|p| {
+            let ring = p.spec();
+            if radius < 0.5 * f64::from(ring.width) {
+                1.
+            } else {
+                f64::from(ring.mount_strength)
+            }
+        })
+        .reduce(f64::min)
+        .unwrap_or(1.)
+}
+
 /// Bake a leaves-first walk. Side stacks can extend in both directions
 /// from the mounted part. Every symmetry copy has its own host-side cut.
 fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
@@ -515,11 +539,12 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
         // bearing area. The links within the side stack are full bore.
         let full = |p: Part| !p.separator() && !p.gear() && !p.robotic();
         let continuous = axial && full(part) && full(parts[parent].part);
+        let strength = mount_strength(&parts[child], parts[parent].part, axial, radius);
         let inv_force = if continuous {
             // A thick shell cannot reinforce a thinner neighbour across a seam.
             wall * parts[child].frame_scale().min(parts[parent].frame_scale())
         } else {
-            fitting
+            fitting * strength
         }
         .recip();
         let mount_crush = f64::from(part.spec().mount_crush);
@@ -578,7 +603,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             flexibility,
             shell,
             limits,
-            wall_scale: wall.powi(-2),
+            wall_scale: (wall * strength).powi(-2),
             mount_crush,
             inv_force,
             inv_moment: inv_force / radius,
@@ -2268,6 +2293,79 @@ mod tests {
         }
         assert!(yield_forces(0.625 * 0.5, true).0 < 1.5e6);
         assert_eq!(yield_forces(1.25, false).0, 750_000.);
+    }
+
+    #[test]
+    fn saturn_fins_and_interstages_survive_manual_pitch_until_staged() {
+        use crate::flight::Flight;
+
+        let mut ascent = Flight::try_new(&Craft::lunar()).unwrap();
+        ascent.set_autopilot(true);
+        ascent.launch();
+        ascent.step_to(65.);
+
+        // A one-second pitch input followed by rate damping near max Q.
+        // The tank-side patch used to fail just after releasing the key.
+        let mut turn = ascent.clone();
+        turn.set_throttle(1.);
+        turn.set_sas(true);
+        turn.steer(1., 0., 0.);
+        turn.step_to(66.);
+        turn.steer(0., 0., 0.);
+        turn.step_to(67.);
+        let air = turn.air_data().unwrap();
+        assert!(air.pressure > 30_000. && air.incidence.to_degrees() > 7.);
+        turn.step_to(75.);
+        assert_eq!(turn.last_break, None);
+        assert_eq!(turn.parts_lost, 0);
+        assert_eq!(turn.stress.damage, 0.);
+        assert!(turn.impact_damage().iter().all(|&d| d == 0) && !turn.leaking());
+
+        // Repeat late in the guided first burn, when full gimbal puts
+        // the most bending load through the S-II ring and transition.
+        ascent.step_to(150.);
+        ascent.set_throttle(1.);
+        ascent.set_sas(true);
+        ascent.steer(1., 0., 0.);
+        ascent.step_to(150.5);
+        assert!(ascent.under_thrust() && ascent.stress.utilization < 1.);
+        ascent.steer(0., 0., 0.);
+        ascent.step_to(151.);
+        eprintln!(
+            "{:.2}° at {:.1} kPa at T+67 s, {:.1}% of yield at T+151 s.",
+            air.incidence.to_degrees(),
+            air.pressure / 1000.,
+            ascent.stress.utilization * 100.
+        );
+        assert_eq!(ascent.last_break, None);
+        assert_eq!(ascent.stress.damage, 0.);
+        assert_eq!(ascent.stages().len(), 4);
+        assert!(ascent.stage());
+        let booster = ascent.debris()[0].instances();
+        assert_eq!(booster.iter().filter(|v| v.wing.is_some()).count(), 4);
+        assert!(ascent.stage());
+        assert_eq!(ascent.stages().len(), 2);
+    }
+
+    #[test]
+    fn saturn_ring_reinforcement_requires_a_full_width_socket() {
+        let mut craft = Craft::empty();
+        for part in [Part::SIVB, Part::SIICollar, Part::Core] {
+            craft.insert(part, craft.stack_len()).unwrap();
+        }
+        let order = joints(&craft, &craft.check());
+        let rating = |child| {
+            let j = order.iter().find(|j| j.child == child).unwrap();
+            let (fitting, wall) = yield_forces(j.limits.lever, false);
+            (
+                j.inv_force.recip() / fitting,
+                j.wall_scale.sqrt().recip() / wall,
+            )
+        };
+        let (fitting, wall) = rating(1);
+        assert!(fitting > 1. && wall > 1.);
+        let (fitting, wall) = rating(2);
+        assert!((fitting - 1.).abs() < 1e-12 && (wall - 1.).abs() < 1e-12);
     }
 
     #[test]

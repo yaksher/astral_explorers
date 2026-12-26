@@ -36,7 +36,7 @@ CHECK_HIGHLIGHTS = ("io-lit", "europa-lit", "miranda-lit", "titania-lit",
 CASES.update(BRIGHT)
 MISSION = Path(__file__).resolve().parents[1] / "mission" / "lune.kmr"
 CASES["ascent"] = ["flight", "53"]
-CASES["approach"] = ["recording", MISSION, "--tick", "83368", "--camera", "orbital", "1.8"]
+CASES["approach"] = ["recording", MISSION, "--tick", "83405", "--camera", "orbital", "1.8"]
 CASES["braking"] = ["recording", MISSION, "--tick", "110300", "--camera", "free", "3"]
 CASES["rim"] = ["recording", MISSION, "--tick", "115250", "--camera", "free", "3"]
 CASES["regional"] = ["recording", MISSION, "--tick", "117630", "--camera", "free", "3"]

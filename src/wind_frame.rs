@@ -136,6 +136,32 @@ mod tests {
     }
 
     #[test]
+    fn saturn_fin_roots_carry_a_correction_but_can_still_overload() {
+        let craft = Craft::lunar();
+        let report = craft.check();
+        let mut tunnel = Tunnel::new(&report).unwrap();
+        let mut frame = FrameTest::new(&craft, &report).unwrap();
+        let row = report.groups.len() - 1;
+        // The fins are mounted at 45°. Load one opposing pair directly.
+        let [correction, upset] = [10_f64, 45.].map(|degrees| {
+            let wind = Wind {
+                mach: 1.5,
+                altitude: 10_000.,
+                roll: std::f64::consts::FRAC_PI_4,
+                incidence: degrees.to_radians(),
+                ..Wind::default()
+            };
+            tunnel.sample(row, wind).unwrap();
+            frame.sample(&tunnel).unwrap();
+            let peak = frame.worst().unwrap();
+            assert!(report.instances()[peak.slots[1]].wing.is_some());
+            eprintln!("{:.1}% of yield at {degrees}°", peak.utilization() * 100.);
+            peak.utilization()
+        });
+        assert!(correction < 1. && upset > 1., "{correction} {upset}");
+    }
+
+    #[test]
     fn t07_tunnel_frame_responds_to_gauge_at_same_dynamic_pressure() {
         let mut results = vec![];
         for gauge in [50, 200] {

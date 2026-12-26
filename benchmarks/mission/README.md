@@ -803,6 +803,10 @@ Models 397 and 398 check [landing gear on a moving assembly](../../tracker/13.md
 
 Models 399 and 400 add [deployable payload fairings](../../tracker/13.md#deployable-payload-fairings). KMR v13 records manual release. KSS v42 and ALC v6 retain the installed shell or its release pose. All six reference recordings retain the model 397 commands and tick counts. The lunar event ticks and contact log match.
 
+### Saturn V mounts
+
+Models 401 and 402 [reinforce the S-IC fins and both interstage rings](../../tracker/14.md#saturn-v-fin-roots-and-interstage-rings). The first stage still separates at tick 9,112. The discarded booster's fins first make contact at 404.52 s. The second and third cuts move to ticks 41,718 and 58,940, Moon entry to 61,177 and descent ignition to 83,405. The other five recordings keep their inputs and tick counts.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
@@ -810,7 +814,7 @@ lands on the Moon. The other four tapes exercise orbital encounters.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Saturn](lune.kmr) | 123,388 | Launch, release three stages, cross to the Moon, brake and land at 0.349139 m/s with 8.5177% fuel. Peak 4.6875 g |
+| [Saturn](lune.kmr) | 123,423 | Launch, release three stages, cross to the Moon, brake and land at 0.349346 m/s with 8.5147% fuel. Peak 4.6875 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 91 | Contact at 25.690330805 s, closing at 1.001 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.067908777 s, closing at 25.001 m/s |
@@ -828,11 +832,11 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. The [terrain](../../tracker/51.md#mapped-flight-and-ground-contact) and [heating](../../tracker/42.md#temperature-within-a-part) checks
-matched all 80 runs and 112 restores.
+it across the boundary. The [Saturn V mount check](../../tracker/14.md#saturn-v-fin-roots-and-interstage-rings)
+matched all 80 runs and 108 restores.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
-pair. Equal accepted times share one record. The Saturn flight has six
+pair. Equal accepted times share one record. The Saturn flight has seven
 fragment contacts in four groups. The closing and impact flights each have one group.
 A finite contact begins with zero impulse. Later compression can update
 its impulse without a new onset. This log observes the solver and never
