@@ -4,19 +4,36 @@ use super::{Proxy, Vec3, encounter};
 
 #[inline]
 pub(super) fn candidates(
+    sides: [&[Proxy]; 2],
+    delta: Vec3,
+    dt: f64,
+    deviation: f64,
+) -> [&[Proxy]; 2] {
+    with_envelope(sides, delta, dt, deviation, |_, _| None)
+}
+
+#[inline]
+pub(super) fn with_envelope(
     sides @ [a, b]: [&[Proxy]; 2],
     delta: Vec3,
     dt: f64,
     deviation: f64,
+    envelope: impl Fn(usize, &Proxy) -> Option<(Vec3, f64)>,
 ) -> [&[Proxy]; 2] {
     // A few direct box tests cost less than visiting both lists twice.
     if a.len().min(b.len()) < 4 || a.len() * b.len() < 512 {
         return sides;
     }
-    trim(sides, delta, dt, deviation)
+    trim(sides, delta, dt, deviation, envelope)
 }
 
-fn trim([a, b]: [&[Proxy]; 2], delta: Vec3, dt: f64, deviation: f64) -> [&[Proxy]; 2] {
+fn trim(
+    [a, b]: [&[Proxy]; 2],
+    delta: Vec3,
+    dt: f64,
+    deviation: f64,
+    envelope: impl Fn(usize, &Proxy) -> Option<(Vec3, f64)>,
+) -> [&[Proxy]; 2] {
     // On any one axis, a possible pair must reach across the gap between
     // body origins. Use the axis with the largest separation.
     let axis = if delta.x.abs() >= delta.y.abs().max(delta.z.abs()) {
@@ -34,28 +51,34 @@ fn trim([a, b]: [&[Proxy]; 2], delta: Vec3, dt: f64, deviation: f64) -> [&[Proxy
     // their absolute speeds bounds the relative speed in Proxy::overlaps
     // without inflating each shape by the full orbital velocity.
     let reference = component(a[0].path.velocity);
-    let reach = |p: &Proxy, sign: f64| {
+    let reach = |side: usize, p: &Proxy| {
         let center = component(p.center);
         let speed = (component(p.path.velocity) - reference).abs() + p.rotation_speed;
-        let span = component(p.half) + p.sag + speed * dt;
+        let mut span = component(p.half) + p.sag + speed * dt;
+        // A material excursion bounds the whole trial about the bulk
+        // chord. Either that envelope or the part's own path can overlap.
+        if let Some((velocity, margin)) = envelope(side, p) {
+            let drift = (component(velocity) - reference).abs();
+            span = span.max(component(p.half) + margin + drift * dt);
+        }
         // Round outward, including cancellation near an end of a long hull.
         let guard = 16. * f64::EPSILON * (center.abs() + span + distance.abs() + deviation);
-        sign * center + span + guard
+        [direction, -direction][side] * center + span + guard
     };
-    let limit = |pieces: &[Proxy], sign| {
+    let limit = |side, pieces: &[Proxy]| {
         pieces
             .iter()
-            .map(|p| reach(p, sign))
+            .map(|p| reach(side, p))
             .fold(f64::NEG_INFINITY, f64::max)
     };
-    let left = limit(a, direction);
-    let right = limit(b, -direction);
+    let left = limit(0, a);
+    let right = limit(1, b);
     if left + right < gap {
         return [&[], &[]];
     }
     [
-        retained(a, |x| reach(x, direction) + right >= gap),
-        retained(b, |y| reach(y, -direction) + left >= gap),
+        retained(a, |x| reach(0, x) + right >= gap),
+        retained(b, |y| reach(1, y) + left >= gap),
     ]
 }
 
@@ -124,6 +147,37 @@ mod tests {
                 }
                 let clear = candidates([left, right], direction * 10., 0.04, 0.12);
                 assert!(clear.iter().all(|s| s.is_empty()));
+
+                // Neither part's ordinary sweep reaches the other. A bulk
+                // chord plus flex on each side can still span the gap.
+                let d = direction * 10.;
+                let dt = 0.04;
+                let envelope = |side: usize, p: &Proxy| {
+                    if p.slot == [5, 27][side] {
+                        (boost + direction * [50., -50.][side], 2.)
+                    } else {
+                        (boost, 0.)
+                    }
+                };
+                let [xs, ys] = with_envelope([left, right], d, dt, 0.12, |side, p| {
+                    Some(envelope(side, p))
+                });
+                let mut matches = 0;
+                for x in left {
+                    for y in right {
+                        let delta = d + (y.center - x.center);
+                        let (u, h) = envelope(0, x);
+                        let (w, k) = envelope(1, y);
+                        let margin = h + k + 0.12 + encounter::SUPPORT_BAND;
+                        if x.bounds_overlap(y, delta, w - u, dt, margin) {
+                            matches += 1;
+                            assert!(xs.iter().any(|p| p.slot == x.slot));
+                            assert!(ys.iter().any(|p| p.slot == y.slot));
+                        }
+                    }
+                }
+                assert_eq!(matches, 1);
+                assert!(xs.len() < left.len() && ys.len() < right.len());
             }
         }
     }
