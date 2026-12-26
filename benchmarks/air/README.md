@@ -71,6 +71,18 @@ For a [comparison of the wing loop](../../tracker/42.md#flight-load-timing), cop
 python3 -B benchmarks/air/compare_kernel.py BEFORE AFTER 8 --flight --vary-layout --same-physics > target/flight-loads.csv
 ```
 
+### Compare flight observations at every tick
+
+The [observation writer](../../examples/aero_trace.rs) records the live values separately from the input recording and saved caches. Copy it to the reference revision too. In each checkout, run the following with its own stock catalogue. Choose distinct output names for the two builds and use `cmp` on the resulting binary streams. Repeat with `--cruise` and with each altitude without `--cycle`.
+
+```sh
+cargo build --frozen --release --no-default-features --example supersonic --example aero_trace
+target/release/examples/supersonic --high-cruise --cycle target/high-cycle.kmr
+target/release/examples/aero_trace target/high-cycle.kmr > target/high-cycle.bin
+```
+
+The stream includes position, velocity, orientation, angular velocity, air data, drag, mass, fuel, acceleration, frame utilization, gear state, individual propellants and heat cells. When airborne it also includes each measured center, lift, drag and couple in slot order. Compare on the same platform. The format is a test fixture and includes signed zeros. The flight example separately checks the final snapshot against replay within each build. [Results](../../tracker/42.md#flight-observations).
+
 ## Cost of Mach-dependent loads
 
 The [wake search](../../src/exposure.rs) stores the smallest possible transverse-to-axial speed ratio for each direction of travel. Let a potential blocker have signed axial displacement z and transverse distance r from a receiver. Write w for the sum of radii, h for the sum of half lengths, and q for upstream depth. Lateral overlap requires q² ≥ max(0, r² − w²). The wake ends at q = 3w. At positive slope s = |crossflow| / |axial speed|, axial overlap also requires q < s(h + z) going forward or q < s(h − z) going backward. Combining the bounds gives a lower limit on s² without a square root in the flight loop.
@@ -136,7 +148,19 @@ Run `cargo test --frozen --lib airfoil -- --nocapture`. On the rectangular cambe
 
 The [optimizer](../../src/editor/airfoil/optimize.rs) keeps the wing planform and evaluates mean L/D at one positive angle. It starts with the player's section and tries 30 combinations of nose, thickness and camber. Three coordinate passes move the ten handles up and down by 0.9%, 0.3% and 0.1% chord. The [editor rules](../../README.md#optimize-a-mach-range) constrain thickness and attached lift. Candidate surfaces rise in magnitude to a single crest at quarter or half chord and then taper. A score tie keeps the earlier design. The original draft stays editable if no candidate improves it.
 
-For **Panel L/D** each trial needs one polar bake. For **Aircraft L/D** a [worker](../../src/editor/airfoil/optimize/aircraft.rs) checks placement, applies the section to every linked panel and rebuilds the assembly in a private wind tunnel. This includes changes to the combined area distribution. It discards trials with nonpositive lift, nonpositive drag or any stalled panel in the target interval. The selected shape must improve on the installed aircraft. The editor polls for one result, including its complete comparison curve. Dropping the job cancels outstanding work and discards its reply. [Aircraft search checks and timings](../../tracker/42.md#aircraft-ld-search).
+For **Panel L/D** each trial needs one polar bake. For **Aircraft L/D** a [worker](../../src/editor/airfoil/optimize/aircraft.rs) checks placement, applies the section to every linked panel and rebuilds the assembly, including the combined area distribution. It discards trials with nonpositive lift, nonpositive drag or any stalled panel in the target interval. The selected shape must improve on the installed aircraft in the full tunnel. The editor polls for one result, including its complete comparison curve. Dropping the job cancels outstanding work and discards its reply. [Aircraft search checks and timings](../../tracker/42.md#aircraft-ld-search).
+
+#### Fixed-direction pressure
+
+The [ranking sweep](../../src/air_sweep.rs) uses a stationary, newly assembled craft with neutral controls, stowed wheels and a fixed incidence plane. Changing speed scales both the axial velocity and crossflow by the same factor. The projected wake footprints, their opacity and the exposed shoulder areas then stay fixed. With dynamic pressure `q`, body wave multiplier `W`, unit velocity direction `d` and member axes `aᵢ`, the body force reduces to
+
+```text
+F = q W [B + (W − 1) R]
+B = body force at unit speed, density 2 and W = 1
+R = −Σᵢ riseᵢ aᵢ (aᵢ · d) |aᵢ · d|
+```
+
+Each trial recomputes B and R once. Short bands and nearly tangential wakes use direct samples because cancellation can flip a blocker's upstream test. Wings and fins retain their own Mach laws. The worker reuses a wing curve only while its area, orientation and polar agree. Regrouping pressure products can change rounding, so the full tunnel scores the installed craft and confirms the winner at every target speed before the editor accepts it. Flight and wind charts use the ordinary load solver. [Accuracy checks](../../tracker/42.md#fixed-direction-pressure).
 
 The [tunnel](../../src/editor/wind/comparison.rs) samples both assemblies at identical settings, starting at Mach 0.05 and extending at least Mach 1 beyond the upper limit. The target includes its endpoints. The sums below and above it use the remaining samples on each side. Each reported change is the mean of the new L/D minus the previous L/D at those speeds. The tunnel holds angle fixed. It does not trim the vehicle for equal lift. The three load changes at the selected speed subtract the original lift, drag and pitch moment from their current values. Up to 120 triples of reference values occupy 2,880 bytes while comparing a design. They reuse the same wind samples as the L/D graph. Mach scrubbing reuses the sweep, other flow or stage changes refresh it, and hiding the graph defers that work. [Checks and timings](../../tracker/42.md#mach-range-optimization).
 

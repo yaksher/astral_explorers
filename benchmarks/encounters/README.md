@@ -1357,6 +1357,64 @@ For each roster, frames 119–135 had 16 trials apiece. The complete
 window had 489 trials and two part casts. The trial count dropped
 to two per frame at frame 138. Timings here are from a single run.
 
+### Passive ships during rebound
+
+After a clear short sweep the [encounter step](../../src/intercraft.rs)
+can continue sampling a quiet suffix of the fleet on its original
+orbits. The first sweep runs the usual systems update. The next ones
+still test every ship for encounters. A candidate at a higher roster
+index brings the entire prefix back into the trial. Retry, contact
+and topology changes discard the shortcut. No orbit proof crosses
+the end of the requested control tick.
+
+Run the [regular](#comparing-two-fleet-builds) and
+[recovery](#fleet-recovery-after-contact) commands with model 339.
+Use `2d044eb8` for the first executable and add this change for the
+second. For the regular reference pass the first executable's
+`fleet_workload` log. The model 333 recovery reference also matched
+the two recovery traces. To compare outside the clocks, set `BEFORE`
+and `AFTER` as above and run in the repository root.
+
+```sh
+cargo test --frozen --lib t02_short_sweeps
+cargo test --frozen --lib t04_quiet_ships
+cargo test --frozen --lib t04_a_remote_pair
+for test in fleet_saved_states fleet_recovery_saved_states close_pair_rebound; do
+  "$BEFORE" --ignored --nocapture --exact "flight::fleet::workload::$test" > before.log || exit 1
+  "$AFTER" --ignored --nocapture --exact "flight::fleet::workload::$test" > after.log || exit 1
+  grep -E '^(complete|[0-9]+),' before.log > before.csv || exit 1
+  grep -E '^(complete|[0-9]+),' after.log > after.csv || exit 1
+  cmp before.csv after.csv || exit 1
+done
+python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/passive-fleet-339.csv.gz
+python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/passive-recovery-339.csv.gz --recovery
+```
+
+All 2,400 complete state hashes and search counts matched, as did
+3,990 close-pair motion and energy rows. The [ordinary series](passive-fleet-339.csv.gz)
+and [recovery series](passive-recovery-339.csv.gz) each used 86
+balanced pairs and 10,234 warm frames per side per population.
+All 206,400 recorded frames agreed with their respective references
+outside timing. The M3 Max ran macOS 27.2.1 (26B131), Rust 1.95.0
+and concurrent builds and graphics jobs. These are headless physics
+frames. The clocks exclude rendering and publication.
+
+| Approach window | Ships | Clock | Pooled p95, ms | Paired p95 change [95% interval] | Paired p99 change [95% interval] |
+|---|---:|---|---:|---:|---:|
+| Regular | 11 | CPU | 5.461 → 5.412 | −1.62% [−2.98, +0.27] | −2.50% [−13.28, +4.18] |
+| Regular | 1,011 | CPU | 7.946 → 7.965 | −0.32% [−2.38, +4.58] | −29.75% [−34.56, −25.26] |
+| Regular | 1,011 | Wall | 19.184 → 16.712 | −4.39% [−20.15, +4.63] | −25.04% [−35.89, −21.64] |
+| Recovery | 11 | CPU | 6.851 → 6.597 | −2.03% [−8.76, −0.16] | −4.90% [−9.45, +3.41] |
+| Recovery | 11 | Wall | 11.822 → 10.101 | −4.93% [−14.26, +2.14] | −2.21% [−14.10, +11.23] |
+| Recovery | 1,011 | CPU | 24.599 → 14.403 | −42.34% [−44.07, −39.11] | −39.44% [−41.43, −37.44] |
+| Recovery | 1,011 | Wall | 84.696 → 56.630 | −34.88% [−38.37, −29.39] | −27.48% [−34.30, −20.02] |
+
+Only the first two 16-trial frames fall in the ordinary window.
+The recovery series measures the whole burst of short sweeps. The
+crowded case still exceeds the 5 ms p95 physics budget. No comparable
+gain is established for smaller rosters or the other flight scenes.
+The 11-ship recovery wall p99 interval is wide on this shared machine.
+
 ### Wake search in dense assemblies
 
 The live wake cuts off at the sum of the two half lengths plus 3.2

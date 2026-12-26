@@ -5,8 +5,8 @@
 The ten maps combine several kinds of evidence. Io, Enceladus and Titan
 use broad elevation surveys. Europa, Ganymede and Callisto have regional
 height models. Miranda, Titania and Triton include [digitized elevation
-maps](uranian.md). Iapetus uses a photographic estimate and an approximate
-shape. Where surveys fall short, the game uses photographs and leaves
+maps](uranian.md). Iapetus has [a partial Cassini reconstruction](iapetus.md).
+Where surveys fall short, the game uses photographs and leaves
 unmapped areas available for procedural terrain.
 
 ## Rebuild
@@ -23,8 +23,9 @@ for file in target/outer-check/*.dem; do cmp "$file" "content/terrain/$(basename
 
 The first command downloads missing inputs to `target/terrain-outer`. Omit
 `--fetch` for an offline rebuild. The script verifies the SHA-256 of all 24
-inputs, including the requested range of the Io archive, before decoding
-each file. Allow 1.35 GB for sources. The ten pyramids occupy about 16 MB.
+external inputs, including the requested range of the Io archive, before
+decoding each file. It also reads the checked-in [stereo grid](iapetus-stereo.npz).
+Allow 1.35 GB for sources. The ten pyramids occupy about 16 MB.
 The game needs only the pyramids. Retain the credits below with derivatives.
 The ASU and Cornell downloads supply numerical science data. Their archive
 pages do not specify a separate open license for those files. This project
@@ -142,14 +143,15 @@ After blending with the photos below, total support reaches 40.52%,
 31.78% and 65.89% by area, respectively. The remaining coverage mask
 calls for procedural relief.
 
-**Iapetus.** This is the only playable solid world without an imported
-numerical or digitized height map. Its Cassini and Voyager image
-constrains local contrast. The [PCK11 radii](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc)
-provide the oblate figure. A separate terrain approximation represents
+**Iapetus.** The [Cassini reconstruction](iapetus.md) supplies 55,118
+supported cells. The [PCK11 radii](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc)
+provide the oblate figure. Beyond the [interpolated edges](iapetus.md#game-terrain)
+the Cassini and Voyager mosaic constrains local contrast. An approximation represents
 the most prominent part of the equatorial ridge, roughly [85–175° W](https://smd-cms.nasa.gov/wp-content/uploads/2023/09/CHARM_20071030_Iapetus.pdf#page=27).
 We use a [13 km peak](https://science.nasa.gov/photojournal/iapetus-in-3-d/)
 in a [70 km wide strip](https://www.sciencedirect.com/science/article/pii/S0019103514002176).
-The simplified profile misses individual peaks and breaks in the ridge.
+This profile applies only to the fallback and misses individual peaks and
+breaks in the ridge.
 
 ## Photographic estimates
 
@@ -202,7 +204,7 @@ spacing. The two full elevation atlases also have width 1,024.
   contains [Weirich et al. products](https://doi.org/10.5194/epsc-dps2025-115)
   for Dione, Mimas, Phoebe, Rhea and Tethys. None of those is in this game.
   No corresponding Iapetus model was in that archive at review.
-* Other published work includes [Iapetus leading-side topography](https://doi.org/10.1016/j.icarus.2007.02.018)
+* Other published work includes [Iapetus leading-side topography](https://doi.org/10.1016/j.icarus.2007.06.005)
   and [Juno/Galileo Ganymede DEMs](https://www.sciencedirect.com/science/article/pii/S0032063324001454).
   No registered grid from those studies was included. For Callisto,
   the cited Parekh study reports no stereo for its sites. See also the
@@ -214,9 +216,9 @@ spacing. The two full elevation atlases also have width 1,024.
 
 ## Checks
 
-The four outer atlas tests check projection and relative-datum handling on
-synthetic strips, sample registered locations in nine atlases
-and verify coverage and relief bounds. The sample points include all
+The five outer atlas tests check projection and relative-datum handling on
+synthetic strips, sample registered locations in all ten atlases
+and verify gap interpolation, coverage and relief bounds. The sample points include all
 twelve White and Schenk crater centers. In this bake
 the highest Io cell is 15,518.5 m at 10.02° S, 88.77° E near Boösaule
 Montes. Titan at 79° N, 112° E measures −1,086.6 m in the source datum.

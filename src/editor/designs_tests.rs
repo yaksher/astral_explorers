@@ -115,7 +115,9 @@ fn save_as_and_load_restore_named_craft_and_their_history() {
 fn edits_are_ordered_and_duplicate_saves_require_confirmation() {
     in_library("confirm", |e| {
         click(e, "Save");
-        click(e, "Jets");
+        click(e, "Load");
+        click(e, "Examples");
+        enter(e, "Mercury RCS");
         let vernier = e.craft.clone();
         click(e, "Save As");
         enter(e, "Kestrel");
@@ -504,6 +506,36 @@ fn an_example_never_renames_or_silently_overwrites_a_personal_design() {
         assert_eq!(e.library.load("My Ion Probe").unwrap(), e.craft);
         assert_eq!(e.library.load(name).unwrap(), original);
     });
+}
+
+#[test]
+fn both_workshops_load_the_guided_stack_jet_and_rcs_examples_with_undo() {
+    for mut e in [Editor::default(), Editor::plane_bench()] {
+        let original = e.craft.clone();
+        let horizontal = e.is_hangar();
+        let toolbar = draw(&mut e, test_input());
+        assert!(
+            !toolbar
+                .texts
+                .iter()
+                .any(|t| matches!(t.text.as_str(), "Demo" | "Jets"))
+        );
+        for (title, expected) in [
+            ("Saturn V", Craft::lunar()),
+            ("Mercury RCS", Craft::rcs_trainer()),
+            ("Dove Jet", Editor::survey()),
+        ] {
+            click(&mut e, "Load");
+            click(&mut e, "Examples");
+            enter(&mut e, title);
+            assert_eq!(e.craft, expected);
+            assert_eq!(e.design_name(), title);
+            assert!(!e.title.saved);
+            assert_eq!(e.is_hangar(), horizontal);
+            hit(&mut e, b'Z' as usize);
+            assert_eq!(e.craft, original);
+        }
+    }
 }
 
 #[test]

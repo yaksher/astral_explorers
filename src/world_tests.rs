@@ -28,7 +28,7 @@ fn start(dir: &Path) -> Game {
     };
     g.world.files.dir = Some(dir.to_path_buf());
     g.home();
-    g.world.open();
+    g.world = g.world.select(HOME, !present(dir).unwrap()).unwrap();
     wait(&mut g);
     g
 }
@@ -131,7 +131,12 @@ fn persistent_world_cold_restart_reverts_resume_deletion_and_reset() {
     let mut g = start(&dir);
     assert_eq!(g.world.parked.as_ref().unwrap().run().sim.sample(), sample);
     click(&mut g, "VAB");
-    click(&mut g, "Jets");
+    click(&mut g, "Load");
+    click(&mut g, "Examples");
+    let mut select = test_input();
+    select.text_edits[..11].copy_from_slice(b"Mercury RCS");
+    select.hits[13] = 1;
+    g.render(&select, &mut Frame::default());
     g.start_flight(Departure::Orbit(Body::Titan));
     assert_eq!(g.mission().run.sim.ships().count(), 2);
     assert_eq!(g.mission().run.sim.body, Body::Titan);
@@ -453,4 +458,154 @@ fn profile_world_restore() {
         );
         fs::remove_dir_all(dir).unwrap();
     }
+}
+
+#[test]
+fn main_menu_creates_loads_and_resumes_independent_fleets() {
+    use crate::ui_scale::UiScale;
+    let root = std::env::temp_dir().join(format!("astral-menu-{}", std::process::id()));
+    let startup = || {
+        let mut game = Game::default();
+        game.world.files.dir = Some(root.clone());
+        game.main_menu();
+        game
+    };
+    let render = |game: &mut Game, hit: usize, name: &str| {
+        let mut frame = Frame::default();
+        let mut input = test_input();
+        input.hits[hit] = 1;
+        input.text_edits[..name.len()].copy_from_slice(name.as_bytes());
+        game.render(&input, &mut frame);
+        frame
+    };
+    let loaded = |g: &mut Game| {
+        until(|| {
+            // A held activation must not reach a building while loading.
+            render(g, b'V' as usize, "");
+            matches!(g.screen, Screen::Center)
+        })
+    };
+    let mut g = startup();
+    g.ui_scale = UiScale::MAX;
+    render(&mut g, 27, "");
+    assert!(matches!(g.screen, Screen::Menu));
+    click(&mut g, "Load World");
+    click(&mut g, "New World");
+    assert!(!root.exists());
+    render(&mut g, 13, &"A".repeat(49));
+    assert!(!root.exists());
+    render(&mut g, 0, "\x01Home");
+    click(&mut g, "Create World");
+    loaded(&mut g);
+    assert_eq!(g.world.name(), "Home");
+    assert!(g.world.parked.is_none());
+    g.editor.load_jets();
+    g.start_flight(Departure::Orbit(Body::Earth));
+    let first_slot = g.mission().files.dir.clone().unwrap();
+    g.mission().set_menu(true);
+    click(&mut g, "RETURN TO SPACE CENTER");
+
+    let f = render(&mut g, 27, "");
+    assert!(matches!(g.screen, Screen::Center));
+    assert!(
+        f.texts[..f.active_labels]
+            .iter()
+            .any(|t| t.text == "PAUSE MENU")
+    );
+    click(&mut g, "MAIN MENU");
+    assert!(matches!(g.screen, Screen::Menu));
+    click(&mut g, "Settings");
+    render(&mut g, 27, "");
+    render(&mut g, 27, "");
+    assert!(matches!(g.screen, Screen::Center));
+    click(&mut g, "Menu   Esc");
+    click(&mut g, "MAIN MENU");
+    click(&mut g, "New World");
+    render(&mut g, 13, "home");
+    let f = render(&mut g, 0, "");
+    assert!(
+        f.texts[..f.active_labels]
+            .iter()
+            .any(|t| t.text.contains("already exists"))
+    );
+    render(&mut g, 0, "\x01Second Program");
+    render(&mut g, 13, "");
+    loaded(&mut g);
+    assert_eq!(g.world.names().unwrap(), ["Home", "Second Program"]);
+    assert!(g.world.parked.is_none());
+    assert_eq!(g.editor.design_name(), "Mercury RCS");
+    g.launch();
+    let path = first_slot.join("world-Second Program");
+    assert_eq!(g.mission().files.dir.as_ref(), Some(&path));
+    g.mission().set_menu(true);
+    click(&mut g, "REVERT TO LAUNCH");
+    assert_eq!(g.mission().files.dir.as_ref(), Some(&path));
+    g.mission().set_menu(true);
+    click(&mut g, "RETURN TO SPACE CENTER");
+    assert_eq!(
+        g.world.pilot(0, false).unwrap().files.dir.as_ref(),
+        Some(&path)
+    );
+    assert_eq!(
+        g.world.parked.as_ref().unwrap().run().sim.status,
+        Status::Pad
+    );
+    drop(g);
+
+    let mut g = startup();
+    g.ui_scale = UiScale::MIN;
+    click(&mut g, "Load World");
+    click(&mut g, "Home");
+    loaded(&mut g);
+    let previous = g.world.parked.clone().unwrap();
+    assert_eq!(previous.run().sim.status, Status::Flying);
+    render(&mut g, 27, "");
+    click(&mut g, "MAIN MENU");
+    let bad = root.join("world-Damaged");
+    fs::create_dir(&bad).unwrap();
+    fs::write(bad.join("1.kms"), b"truncated").unwrap();
+    click(&mut g, "Load World");
+    click(&mut g, "Damaged");
+    until(|| {
+        let f = render(&mut g, 0, "");
+        f.texts[..f.active_labels]
+            .iter()
+            .any(|t| t.text == "Damaged or incompatible save")
+    });
+    click(&mut g, "Back   Esc");
+    click(&mut g, "Resume");
+    assert!(matches!(g.screen, Screen::Center));
+    assert_eq!(g.world.name(), "Home");
+    assert!(Arc::ptr_eq(g.world.parked.as_ref().unwrap(), &previous));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn main_menu_slot_creation_cannot_overwrite_or_escape_the_world_folder() {
+    let root = std::env::temp_dir().join(format!("astral-menu-lock-{}", std::process::id()));
+    let mut w = World::default();
+    w.files.dir = Some(root.clone());
+    for name in ["", "../escape", "a/b", "x\\y", ".", "a:", &"A".repeat(49)] {
+        assert!(w.select(name, true).is_err());
+    }
+    assert!(!root.exists());
+    let dir = root.join("world-Shared");
+    assert_eq!(restore(&dir).err().unwrap().kind(), io::ErrorKind::NotFound);
+    assert!(!dir.exists());
+    create(&dir).unwrap();
+    let first = fs::read(dir.join("1.kms")).unwrap();
+    assert_eq!(
+        create(&dir).err().unwrap().kind(),
+        io::ErrorKind::AlreadyExists
+    );
+    assert!(!dir.join("0.kms").exists());
+    assert_eq!(fs::read(dir.join("1.kms")).unwrap(), first);
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&dir, root.join("world-Alias")).unwrap();
+        assert!(w.select("Alias", false).is_err());
+        assert!(w.select("Alias", true).is_err());
+        assert_eq!(w.names().unwrap(), ["Shared"]);
+    }
+    fs::remove_dir_all(root).unwrap();
 }

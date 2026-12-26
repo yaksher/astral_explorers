@@ -12,7 +12,7 @@ See [grid spacing and stored elevations](resolution.md) for all 21 worlds. Rebui
 | [Io, Enceladus and Titan](outer.md) | Stereo, limb control and radar, with partial coverage or interpolation on Io and Titan |
 | [Europa, Ganymede and Callisto](outer.md) | Regional stereo and photoclinometry over image-derived relief |
 | [Miranda, Titania and Triton](uranian.md) | Partial elevation maps digitized from scientific figures, supplemented with imaging |
-| [Iapetus](outer.md) | Image-derived relief, reference ellipsoid and an estimated ridge profile |
+| [Iapetus](iapetus.md) | Cassini stereo over 12.27% of the surface, local interpolation, photographic fill and an estimated western ridge |
 
 [Estimating height from images](photos.md) describes stereo reconstruction, calibrated photometric stereo and the single-mosaic approximation.
 

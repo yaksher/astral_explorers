@@ -349,14 +349,15 @@ impl Replay {
             return Err(invalid());
         }
         if let Some(clock) = clock {
-            let (actual, bytes) = checkpoint::fingerprint(self.game.as_ref().unwrap());
+            let base = self.game.as_ref().unwrap();
+            let (actual, bytes) = checkpoint::fingerprint(base);
             if actual != clock.digest {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     "LAN flight diverged",
                 ));
             }
-            self.prediction.size_history(bytes);
+            self.prediction.verified(base, bytes);
             self.receipt = clock.receipt;
             self.verified = true;
         } else {
@@ -380,7 +381,15 @@ impl Replay {
                 let accepted = match kind {
                     RETURN if data.is_empty() => s.rejoin(id),
                     LEAVE if data.is_empty() => s.leave(id),
-                    ORDER => s.submit(id, wire::decode(data)?),
+                    ORDER => {
+                        let order = wire::decode(data)?;
+                        // The journal only contains accepted orders. Mirror
+                        // the host's cut at a fleet edit, keeping later inputs.
+                        if !relayed(&order) {
+                            self.prediction.rebase();
+                        }
+                        s.submit(id, order)
+                    }
                     WARP_REDUCTION if id == 0 && data.len() == 1 => {
                         s.reduce_physics_warp(usize::from(data[0]))
                     }

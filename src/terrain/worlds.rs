@@ -48,15 +48,6 @@ fn figure(body: Body, up: Vec3) -> f64 {
     r.len().recip() - body.radius()
 }
 
-// The equatorial ridge is too tall for the photographic proxy.
-// Approximate its prominent western arc with a tapered 70 km footprint.
-fn iapetus_ridge(up: Vec3, step: f64) -> f64 {
-    let along = -0.7660444431 * up.x - 0.6427876097 * up.y; // 130° W
-    let span = smooth(0.5, 0.7660444431, along); // taper from 40° to 60°
-    let width = 35000. / Body::Iapetus.radius();
-    13000. * span * ridge(up.z, width) * weight(width, step)
-}
-
 pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
     let radius = body.radius();
     let step = spacing / radius;
@@ -204,9 +195,6 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
         }
     };
     let mut height = bed + figure(body, up);
-    if body == Body::Iapetus {
-        height += iapetus_ridge(up, step);
-    }
     let mut color = pigment;
     if roughness > 0. {
         // Start below the finest grid spacing, even on kilometre-scale moons.

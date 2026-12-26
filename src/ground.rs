@@ -258,20 +258,17 @@ impl Ground {
                 first =
                     first + Vec3::new(x.into(), y.into(), z.into()) * (spec.dry + g.stage.loads[i]);
             }
-            (Hull::new(&g.instances), first * report.mass.recip())
+            (
+                Hull::linked(&g.instances, structure, report.groups.len()),
+                first * report.mass.recip(),
+            )
         });
         Self {
             hulls: report
                 .groups
                 .iter()
                 .enumerate()
-                .map(|(row, group)| {
-                    let mut hull = Hull::new(&group.instances);
-                    for (slot, parent, id) in structure.attachments(row) {
-                        hull.set_link(slot, parent, id);
-                    }
-                    hull
-                })
+                .map(|(row, group)| Hull::linked(&group.instances, structure, row))
                 .collect(),
             loss: vec![0.; report.instances().len()],
             crush: Default::default(),

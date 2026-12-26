@@ -326,6 +326,15 @@ int main(void){ @autoreleasepool {
          "        previous=dense;"
          "    }"
          "    out[(8*size.y+id.y)*size.x+id.x]=float4(hits,edges);"
+         // A ridge 750 m high shares a sun ray with a point at sea level.
+         // The sea directly beneath the ridge sees a different cloud column.
+         "    float3 sun=.5f*dir+sqrt(.75f)*east;"
+         "    float3 sea=valeRadius*dir,ridge=sea+1.5f*sun;"
+         "    out[(9*size.y+id.y)*size.x+id.x]=float4("
+         "        cloudShadow(sea,sun,.01f,noise,globe,float2(0)),"
+         "        cloudShadow(ridge,sun,.01f,noise,globe,float2(0)),"
+         "        cloudShadow(valeRadius*normalize(ridge),sun,.01f,noise,globe,float2(0)),"
+         "        cloudShadow((cloudTop+.5f)*dir,sun,.01f,noise,globe,float2(0)));"
          "}"];
     id<MTLLibrary> lib=[gpu newLibraryWithSource:source options:nil error:&err];
     if(!lib){NSLog(@"%@",err);return 1;}
@@ -336,7 +345,7 @@ int main(void){ @autoreleasepool {
     enum { directions=4096, iceViews=7 };
     id<MTLBuffer> iceSamples=[gpu newBufferWithLength:directions*iceViews*sizeof(simd_float4)
                                              options:MTLResourceStorageModeShared];
-    int ground=2*(total+ascent)+9*weatherCount;
+    int ground=2*(total+ascent)+10*weatherCount;
     id<MTLBuffer> output=[gpu newBufferWithLength:(ground+9*weatherCount)*sizeof(simd_float4) options:MTLResourceStorageModeShared];
     MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR16Float width:256 height:128 mipmapped:NO];
     desc.usage=MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite;
@@ -364,9 +373,12 @@ int main(void){ @autoreleasepool {
     const struct {float height,vertical,quality;} views[]={
         // Orbit, then ridges from below and above the low deck.
         {90000,-1,0},{1000,ridge,0},{1000,ridge,3},{6500,summit,0},{6500,summit,3},
-        // Zenith between, within and above the layers. The final ray
+        // Zenith between, within and above the layers. The grazing ray
         // crosses both sides of the ice and misses the low deck.
-        {10000,1,0},{10000,1,2},{16000,1,2},{18000,1,3},{18000,-.045f,1}
+        {10000,1,0},{10000,1,2},{16000,1,2},{18000,1,3},{18000,-.045f,1},
+        // Looking down below an opaque cloud at noon. The sky pass must
+        // leave the shadow to the terrain and report clear foreground.
+        {500,-1,2}
     };
     int viewCount=sizeof(views)/sizeof(views[0]);
     id<MTLBuffer> haze=[gpu newBufferWithLength:2*viewCount*sizeof(simd_float4) options:MTLResourceStorageModeShared];
@@ -694,6 +706,17 @@ int main(void){ @autoreleasepool {
            widths.x,widths.y,counts.x/(32*weatherCount),counts.y/(32*weatherCount));
     assert(widths.x>5.&&widths.y>3.5&&widths.y<widths.x);
     assert(counts.x>32*weatherCount*.15&&counts.x<32*weatherCount*.35);
+    simd_double2 shadow={0};
+    for(int i=0;i<weatherCount;i++){
+        simd_float4 s=weather[9*weatherCount+i];
+        assert(s.w==1.f);
+        simd_double2 diff=__builtin_convertvector(s.xz-s.y,simd_double2);
+        shadow+=diff*diff/weatherCount;
+    }
+    shadow=(simd_double2){sqrt(shadow.x),sqrt(shadow.y)};
+    printf("Ridge shadow RMS difference along sunlight %.5f, vertically %.5f, foreground transmission %.3f\n",
+           shadow.x,shadow.y,samples[21].w);
+    assert(shadow.x<.005&&shadow.y>.02&&samples[21].w==1.f);
     float below=result[2*count+1].w, limb=result[2*count+3].w, above=result[2*count+5].w;
     printf("Cloud transmission below / at / above the horizon %.3f / %.3f / %.3f\n",below,limb,above);
     assert(below==1.f&&fabsf(limb-.5f)<.03f&&above<.02f);

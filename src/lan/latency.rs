@@ -51,6 +51,7 @@ struct Client {
     guest: Guest,
     relay: Relay,
     path: Path,
+    uplink: Option<Path>,
     sequence: u64,
     views: VecDeque<(u64, f64, Vec<Vec3>)>,
     sent: VecDeque<(u64, u64)>,
@@ -68,6 +69,7 @@ impl Client {
             guest,
             relay,
             path,
+            uplink: None,
             sequence: 0,
             views: VecDeque::new(),
             sent: VecDeque::new(),
@@ -219,7 +221,8 @@ impl Lab {
             .map(|c| c.relay.socket())
             .collect::<Vec<_>>();
         for (lane, c) in self.clients.iter_mut().enumerate() {
-            c.relay.pump(c.path, self.wall, lane as u64);
+            c.relay
+                .pump(c.uplink.unwrap_or(c.path), c.path, self.wall, lane as u64);
             c.relay.datagrams(&ports, c.path, self.wall);
         }
         if running {
@@ -522,6 +525,89 @@ fn lan_discrete_deadlines() {
             // reached the pilot instead of silently losing an order.
             assert_eq!(missed, lab.stats.rejections);
             assert!(accepted > 0);
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
+fn t10_asymmetric_links_switch_direction_during_a_burn() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    for jitter in [false, true] {
+        let fast = Path { ms: 20, jitter };
+        let slow = Path { ms: 500, jitter };
+        // The same round trip, but different clock and input ages. Use
+        // only the server relay, including for the first control.
+        let mut lab = Lab::new(&craft, 3, fast, false);
+        lab.clients[0].uplink = Some(slow);
+        lab.clients[1].path = slow;
+        lab.clients[1].uplink = Some(fast);
+        lab.until(Lab::ready);
+        let now = lab.now();
+        for c in &mut lab.clients {
+            c.send(Command::Throttle(0.5), now, lab.wall);
+        }
+        while lab.wall < 240 {
+            lab.tick(true);
+        }
+        let throttle = |lab: &Lab, c: &Client| {
+            let id = c.guest.pilot.unwrap();
+            lab.host.session().world().ship(id).unwrap().throttle
+        };
+        assert!(lab.clients.iter().all(|c| throttle(&lab, c) == 0.5));
+        let cursor = lab.host.writer.cursor;
+        lab.begin_sample();
+        let mut cutoff = [0; 2];
+        for frame in 0..360 {
+            let now = lab.now();
+            for (i, c) in lab.clients.iter_mut().enumerate() {
+                if frame == 60 {
+                    std::mem::swap(&mut c.path, c.uplink.as_mut().unwrap());
+                    c.send(Command::Throttle(0.), now, lab.wall);
+                }
+                c.send(
+                    Command::Sticks(Sticks {
+                        analog: [((frame + i) % 95) as i8 - 47, 0],
+                        ..Sticks::default()
+                    }),
+                    now,
+                    lab.wall,
+                );
+            }
+            lab.tick(true);
+            for (i, c) in lab.clients.iter().enumerate() {
+                if cutoff[i] != 0 {
+                    assert_eq!(throttle(&lab, c), 0.);
+                } else if frame >= 60 && throttle(&lab, c) == 0. {
+                    cutoff[i] = frame - 60 + 1;
+                }
+            }
+        }
+        let now = lab.now();
+        for c in &mut lab.clients {
+            c.send(Command::Sticks(Sticks::default()), now, lab.wall);
+        }
+        for _ in 0..120 {
+            lab.tick(true);
+        }
+        lab.finish();
+        eprintln!(
+            "ASYMMETRIC,{jitter},{},{},{},{}",
+            cutoff[0], cutoff[1], lab.stats.max_view_age, lab.stats.max_verified_age
+        );
+        assert!(
+            cutoff
+                .into_iter()
+                .all(|n| (1..=MAX_LEAD as usize).contains(&n))
+        );
+        assert_eq!(lab.stats.repairs, 0);
+        assert_eq!(lab.stats.rejections, 0);
+        assert_eq!(lab.host.writer.cursor - cursor, 2 * (360 + 2));
+        for c in &lab.clients {
+            let seat = &lab.host.session().seats[c.guest.pilot.unwrap()];
+            assert_eq!(seat.sequence, c.sequence);
+            assert_eq!(seat.sticks, Sticks::default());
+            assert_eq!(throttle(&lab, c), 0.);
         }
     }
 }

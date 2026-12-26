@@ -374,7 +374,8 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
                                  texture3d<float> noise [[texture(2)]],texture3d<float> ground [[texture(3)]],
                                  texture2d<float> skyCloud [[texture(4)]],
                                  texture2d<float> casters [[texture(6)]],
-                                 texture2d<float> albedo [[texture(5)]]){
+                                 texture2d<float> albedo [[texture(5)]],
+                                 texturecube<float> weather [[texture(7)]]){
     int body=in.key&127;
     bool home=body==WorldEarth;
     bool ocean=home||body==WorldTitan;
@@ -532,6 +533,9 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         if(flight)soil*=1.f-hullShadow(delta,aa,s,casters)*(ocean&&value<0.f?.55f:1.f);
     }
     float3 reflectance=soil;
+    float3 center=airCenter(s);
+    bool localAir=in.key==airKey(s);
+    float3 hit=(map?in.view:delta)-center;
     if(body!=WorldSun){
         // Soft fill keeps relief legible on the dark side during approach.
         float ambient=.22f;
@@ -545,24 +549,26 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         }else{
             light=.22f+.95f*sqrt(saturate(lit));
         }
-        if(map&&s[59]>0.f&&in.key==int(s[46])&&lit>0.f){
-            float visible=in.daylight;
-            if(visible<0.f)visible=chartDaylight((delta-readAxis(s,43))/s[49],s);
+        if(lit>0.f){
+            float visible=1.f;
+            if(map&&s[59]>0.f&&in.key==int(s[46])){
+                visible=in.daylight;
+                if(visible<0.f)visible=chartDaylight((delta-readAxis(s,43))/s[49],s);
+            }
+            if(home&&localAir)visible*=surfaceCloudShadow(hit,aa,s,noise,weather);
             // Surface paint is display-valued. Scale only the direct
             // contribution in linear light, keeping the existing fill.
-            light=sqrt(mix(ambient*ambient,light*light,visible));
+            if(visible<1.f)light=sqrt(mix(ambient*ambient,light*light,visible));
         }
         soil*=light;
     }
     if(s[87]<0.f&&body==int(-s[87]))soil*=ringShadow(ray,distance,aa,s);
     if(primary && flight && distance>=lights[0].z && distance<=lights[0].w)
         soil=lightSurface(soil,reflectance,localIrradiance(delta,normal,lights));
-    float3 center=airCenter(s);
-    bool localAir=in.key==airKey(s);
     if(localAir||length(center)<distance){
         float2 uv=in.uv/in.view.z;
         float eyeHeight=primary?s[12]*.001f:max(0.f,length(center)-airRadius(s))*.001f;
-        float hitHeight=max(0.f,length((map?in.view:delta)-center)-airRadius(s))*.001f;
+        float hitHeight=max(0.f,length(hit)-airRadius(s))*.001f;
         SkyLight air=!localAir ? sampleSky(uv,sky,skyCloud)
                     : home ? sampleSurface(uv,sky,surface,distance,eyeHeight,hitHeight)
                     : sampleHaze(uv,surface,distance,eyeHeight,airDepth(s));

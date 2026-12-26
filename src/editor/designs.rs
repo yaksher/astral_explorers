@@ -30,24 +30,24 @@ impl Title {
 }
 
 pub(super) enum Dialog {
-    Edit(Field),
+    Edit(Field<Purpose>),
     Browse(Box<Browser>),
     Replace(String),
 }
 
-enum Purpose {
+pub(super) enum Purpose {
     FindParts,
     Title,
     SaveAs,
     Rename(Box<Browser>),
 }
 
-pub(super) struct Field {
-    purpose: Purpose,
-    text: String,
+pub(crate) struct Field<P> {
+    purpose: P,
+    pub(crate) text: String,
     cursor: usize,
     selected: bool,
-    error: Option<&'static str>,
+    pub(crate) error: Option<&'static str>,
 }
 
 // The two views can contain the same name. Keep independent selection,
@@ -156,7 +156,7 @@ impl Editor {
         Ok(())
     }
 
-    fn cancel_field(&mut self, f: Field) {
+    fn cancel_field(&mut self, f: Field<Purpose>) {
         if let Purpose::Rename(list) = f.purpose {
             self.dialog = Some(Dialog::Browse(list));
         }
@@ -432,8 +432,8 @@ impl FieldLayout {
     }
 }
 
-impl Field {
-    fn new(purpose: Purpose, name: &str) -> Self {
+impl<P> Field<P> {
+    pub(crate) fn new(purpose: P, name: &str) -> Self {
         Self {
             purpose,
             text: name.into(),
@@ -497,7 +497,7 @@ impl Field {
         self.selected = false;
     }
 
-    fn input(&mut self, g: &mut Canvas, r: Rect) {
+    pub(crate) fn input(&mut self, g: &mut Canvas, r: Rect) {
         let x = r.x + 12.;
         let available = r.w - 24.;
         let width = |s: &str, size| measure(s, size, MONO);
@@ -684,7 +684,7 @@ impl List {
                 bevel(g, slot, 3., c, c);
             }
             let color = if selected { MINT } else { WHITE };
-            toolbar_icon(g, 0, slot.x + 19., slot.cy(), color);
+            toolbar_icon(g, FileAction::New, slot.x + 19., slot.cy(), color);
             let right = if examples {
                 g.right(
                     slot.right() - 12.,

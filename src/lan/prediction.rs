@@ -6,6 +6,9 @@ use std::collections::VecDeque;
 pub(super) const MAX_LEAD: u64 = 2 * timing::MAX_DELAY as u64 + 8;
 pub(super) const MAX_PENDING: usize = 2048;
 const HISTORY_BYTES: usize = 32 * 1024 * 1024;
+// At most 200 ms of committed stick changes may be absent from a
+// display-only pass. Give up sooner if the host reaches its tip.
+const FINISH_WINDOW: u64 = 12;
 
 #[derive(Clone)]
 pub(super) struct Scheduled {
@@ -67,6 +70,11 @@ fn clock_input(order: &Order) -> bool {
     )
 }
 
+struct Finishing {
+    frame: Session,
+    until: u64,
+}
+
 #[derive(Default)]
 pub(super) struct Prediction {
     // Older, evicted images have only a digest. Retained images are hashed
@@ -78,6 +86,9 @@ pub(super) struct Prediction {
     // Display only. A repair may take multiple polls. Never feed this
     // invalidated tip to the solver or promote it on a host clock.
     held: Option<Session>,
+    // A host clock passed a queued continuous sample. This partial
+    // image can finish once for display, never for confirmation.
+    finishing: Option<Finishing>,
     // When a forecast spans polls, continuous samples must not force it
     // to repeat the first part forever.
     interrupted: bool,
@@ -115,6 +126,7 @@ impl Prediction {
         self.frames.clear();
         self.spare.clear();
         self.held = None;
+        self.finishing = None;
         self.interrupted = false;
         self.deferred = None;
         self.capacity = 0;
@@ -126,39 +138,78 @@ impl Prediction {
 
     pub fn displayed<'a>(&'a self, base: &'a Session) -> &'a Session {
         let tip = self.view(base);
-        // A peer can drop out or return while another cockpit is rebuilding.
-        // Keep that cockpit's whole previous frame and its old input stamp
-        // across the gap. A new ship, ballot or change of pilot authority on
-        // an occupied station still supersedes the previous frame.
         self.held
             .as_ref()
-            .filter(|s| {
-                let changed = s.active ^ base.active;
-                s.tick() > tip.tick()
-                    && (s.round == base.round
-                        || (changed != 0
-                            && s.vote == base.vote
-                            && s.run.warp() == base.run.warp()
-                            && s.next_id == base.next_id
-                            && s.vehicles.len() == base.vehicles.len()))
-                    && s.seats.len() == base.seats.len()
-                    && s.seats
-                        .iter()
-                        .zip(&base.seats)
-                        .enumerate()
-                        .all(|(id, (a, b))| a.term == b.term || changed & (1 << id) != 0)
-            })
+            .filter(|s| s.tick() > tip.tick() && Self::can_hold(s, base))
             .unwrap_or(tip)
     }
 
-    fn slots(&self) -> usize {
-        self.capacity - usize::from(self.held.is_some())
+    fn can_hold(s: &Session, base: &Session) -> bool {
+        // A peer can leave or return during a correction. A forecast can
+        // also cross an impact before the confirmed fleet does. Both
+        // change the round without necessarily changing pilot authority.
+        // Compare actual votes and rates even when round numbers coincide.
+        let changed = s.active ^ base.active;
+        (s.round == base.round
+            || changed != 0
+            || (s.round > base.round && s.world().collision_count > base.world().collision_count))
+            && s.vote == base.vote
+            && s.run.warp() == base.run.warp()
+            && s.next_id == base.next_id
+            && s.vehicles.len() == base.vehicles.len()
+            // A confirmed stage can change just the assembly revision.
+            // A forecast may already have crossed the same boundary.
+            && s.world().ships().zip(base.world().ships()).all(|(a, b)| {
+                a.topology_revision() >= b.topology_revision()
+            })
+            && s.seats.len() == base.seats.len()
+            && s.seats
+                .iter()
+                .zip(&base.seats)
+                .enumerate()
+                .all(|(id, (a, b))| a.term == b.term || changed & (1 << id) != 0)
     }
 
-    pub fn size_history(&mut self, bytes: usize) {
+    fn slots(&self) -> usize {
+        self.capacity - usize::from(self.held.is_some()) - usize::from(self.finishing.is_some())
+    }
+
+    /// A proposal or another yes at 1x changes no trajectory. Show the
+    /// verified ballot immediately even when rebuilding the view takes
+    /// several polls. Only the display copy can carry this annotation.
+    pub fn verified(&mut self, base: &Session, bytes: usize) {
+        self.size_history(bytes);
+        let (Some(s), Some(vote)) = (&mut self.held, base.vote) else {
+            return;
+        };
+        if s.tick() <= base.tick()
+            || s.active != base.active
+            || s.run.warp() != Warp::REALTIME
+            || base.run.warp() != Warp::REALTIME
+            || s.world().collision_count != base.world().collision_count
+            || matches!(vote.request, Request::Node(t) if t <= s.world().time)
+        {
+            return;
+        }
+        let current = match s.vote {
+            None => s.round.checked_add(1) == Some(base.round),
+            Some(old) => {
+                s.round == base.round
+                    && old.proposer == vote.proposer
+                    && old.request == vote.request
+            }
+        };
+        if current {
+            s.round = base.round;
+            s.vote = Some(vote);
+        }
+    }
+
+    fn size_history(&mut self, bytes: usize) {
         self.capacity = (HISTORY_BYTES / bytes).clamp(1, MAX_LEAD as usize);
         if self.capacity == 1 {
             self.held = None;
+            self.finishing = None;
         }
         while self.frames.len() > self.slots() {
             self.evict();
@@ -211,11 +262,11 @@ impl Prediction {
             return;
         }
         let index = self.inputs.partition_point(|s| s.key() < input.key());
-        if self.interrupted
-            && matches!(
-                input.order.input,
-                Input::Flight(Command::Sticks(_) | Command::Throttle(_))
-            )
+        let continuous = matches!(
+            input.order.input,
+            Input::Flight(Command::Sticks(_) | Command::Throttle(_))
+        );
+        if self.interrupted && continuous
             // A one-step correction costs no more than the minimum
             // advance and can correct the very last sample immediately.
             && self.frames.back().is_some_and(|s| s.tick().saturating_sub(input.tick) > 1)
@@ -223,7 +274,7 @@ impl Prediction {
             // Finish the current pass, then replay every queued sample
             // from the earliest changed tick. Confirmation takes priority.
             self.deferred = Some(self.deferred.map_or(input.tick, |t| t.min(input.tick)));
-        } else {
+        } else if !continuous || self.finishing.is_none() {
             self.invalidate_after(input.tick);
         }
         self.inputs.insert(index, input);
@@ -241,7 +292,20 @@ impl Prediction {
         }
     }
 
+    fn discard_pass(&mut self) {
+        if let Some(p) = self.finishing.take() {
+            self.spare.push(p.frame);
+        }
+    }
+
     fn invalidate_after(&mut self, tick: u64) {
+        if self
+            .finishing
+            .as_ref()
+            .is_some_and(|p| p.frame.tick() > tick)
+        {
+            self.discard_pass();
+        }
         if self.deferred.is_some_and(|t| tick <= t) {
             self.deferred = None;
         }
@@ -269,11 +333,35 @@ impl Prediction {
         }
         self.anchor = Some((tick, digest));
         self.seal_inputs(tick);
+        if let Some(p) = &self.finishing {
+            if tick <= p.until && tick < p.frame.tick() {
+                return None;
+            }
+            self.discard_pass();
+        }
         // A queued sample may be absent from this speculative suffix.
         // Never use the suffix to verify or skip a host decision.
         if let Some(from) = self.deferred
             && from < tick
         {
+            // With a long lead, starting over on every such clock can
+            // starve the local controls forever. Detach just the tip and
+            // let the ordered replay verify every intervening boundary.
+            if self.interrupted
+                && self.held.is_some()
+                && tick - from <= FINISH_WINDOW
+                && self.frames.back().is_some_and(|s| s.tick() > tick)
+            {
+                self.finishing = Some(Finishing {
+                    frame: self.frames.pop_back().unwrap(),
+                    until: from.saturating_add(FINISH_WINDOW),
+                });
+                self.spare.extend(self.frames.drain(..));
+                self.hashes.clear();
+                self.deferred = None;
+                self.interrupted = false;
+                return None;
+            }
             self.invalidate_after(from);
         }
         while self.hashes.front().is_some_and(|&(t, _)| t < tick) {
@@ -291,7 +379,7 @@ impl Prediction {
             let candidate = self.frames.pop_front().unwrap();
             let (actual, bytes) = checkpoint::fingerprint(&candidate);
             if actual == digest {
-                self.size_history(bytes);
+                self.verified(&candidate, bytes);
                 return Some(candidate);
             }
             self.spare.push(candidate);
@@ -307,6 +395,13 @@ impl Prediction {
     }
 
     fn advance_while(&mut self, base: &Session, target: u64, budget: impl Fn(u64) -> bool) {
+        if let Some(p) = &self.finishing
+            && (p.frame.active != base.active
+                || base.run.warp() != Warp::REALTIME
+                || !Self::can_hold(&p.frame, base))
+        {
+            self.discard_pass();
+        }
         if !self.interrupted
             && let Some(tick) = self.deferred.take()
         {
@@ -320,9 +415,19 @@ impl Prediction {
         // One relayed input can invalidate two full legs of the trip.
         // Allow that correction to finish if it fits the time budget.
         for step in 0..MAX_LEAD {
-            let tip = self.view(base);
+            let tip = self
+                .finishing
+                .as_ref()
+                .map_or_else(|| self.view(base), |p| &p.frame);
             let tick = tip.tick();
             if tick >= target {
+                if let Some(p) = self.finishing.take() {
+                    if self.held.as_ref().is_some_and(|s| s.tick() > tick) {
+                        self.spare.push(p.frame);
+                    } else if let Some(old) = self.held.replace(p.frame) {
+                        self.spare.push(old);
+                    }
+                }
                 break;
             }
             // A pending rate decision can change the meaning of every
@@ -347,6 +452,10 @@ impl Prediction {
                 self.interrupted = true;
                 break;
             }
+            if let Some(p) = &mut self.finishing {
+                Self::step(&mut p.frame, &self.inputs[first..last]);
+                continue;
+            }
             if self.held.as_ref().is_some_and(|s| s.tick() <= tick + 1) {
                 self.spare.push(self.held.take().unwrap());
             }
@@ -363,12 +472,16 @@ impl Prediction {
             } else {
                 self.view(base).clone()
             };
-            for input in &self.inputs[first..last] {
-                game.submit(input.pilot, input.order.clone());
-            }
-            advance_timed(&mut game);
+            Self::step(&mut game, &self.inputs[first..last]);
             self.frames.push_back(game);
         }
+    }
+
+    fn step(game: &mut Session, inputs: &[Scheduled]) {
+        for input in inputs {
+            game.submit(input.pilot, input.order.clone());
+        }
+        advance_timed(game);
     }
 }
 
@@ -433,7 +546,7 @@ mod tests {
 
     #[test]
     fn t10_back_to_back_late_stick_samples_cannot_starve_local_controls() {
-        for (budget, max_lag) in [(36, 1), (24, 2)] {
+        for (budget, max_lag) in [(36, 1), (24, 2), (12, 5), (8, 8)] {
             let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
             let mut game = Session::new(&craft, Site::Orbit).unwrap();
             game.join(&craft, Site::Orbit).unwrap();
@@ -575,6 +688,136 @@ mod tests {
         assert!(branch.inputs.is_empty());
     }
 
+    // The first correction is seven ticks into a 24-tick forecast. A
+    // second sample for tick two was missing when it crossed that tick.
+    fn unfinished_pass() -> (Session, Prediction) {
+        let craft = Craft::lunar();
+        let mut game = Session::new(&craft, Site::Orbit).unwrap();
+        game.join(&craft, Site::Orbit).unwrap();
+        let mut branch = Prediction::default();
+        branch.confirm(0, checkpoint::digest(&game));
+        reach(&mut branch, &game, 24);
+        let first = hint(&game, 1, 1, Command::Throttle(0.3));
+        let second = hint(&game, 2, 2, Command::Throttle(0.6));
+        branch.relay(first.clone());
+        branch.advance_while(&game, 24, |step| step < 6);
+        assert_eq!(branch.view(&game).tick(), 7);
+        branch.relay(second.clone());
+        game.advance();
+        assert!(game.submit(1, first.order));
+        game.advance();
+        assert!(game.submit(1, second.order));
+        game.advance();
+        assert!(branch.confirm(3, checkpoint::digest(&game)).is_none());
+        assert!(branch.finishing.is_some());
+        (game, branch)
+    }
+
+    #[test]
+    fn t10_a_display_pass_never_verifies_a_clock_or_seeds_the_next_prediction() {
+        let (mut game, mut branch) = unfinished_pass();
+        let local = Scheduled {
+            pilot: 0,
+            tick: 24,
+            order: Order {
+                seen: branch.displayed(&game).brief(0).unwrap().seen,
+                sequence: 1,
+                input: Input::Flight(Command::Sas),
+            },
+        };
+        branch.hint(local.clone());
+        branch.size_history(HISTORY_BYTES / 2);
+        assert_eq!(branch.slots(), 0);
+        for _ in 0..3 {
+            game.advance();
+            assert!(
+                branch
+                    .confirm(game.tick(), checkpoint::digest(&game))
+                    .is_none()
+            );
+            branch.advance_while(&game, 25, |step| step < 6);
+            assert!(branch.frames.is_empty() && branch.hashes.is_empty());
+            assert_eq!(branch.view(&game).tick(), game.tick());
+        }
+        assert!(branch.finishing.is_none());
+        let picture = branch.displayed(&game);
+        assert_eq!(picture.tick(), 25);
+        assert_eq!(picture.seats[0].sequence, 1);
+        assert_eq!(picture.seats[1].sequence, 1);
+        assert_eq!(game.seats[1].sequence, 2);
+        // Even its exact digest cannot promote this image.
+        let digest = checkpoint::digest(picture);
+        assert!(branch.confirm(25, digest).is_none());
+
+        let (mut game, mut branch) = unfinished_pass();
+        branch.hint(local.clone());
+        branch.advance_while(&game, 25, |_| true);
+        assert!(branch.finishing.is_none());
+        reach(&mut branch, &game, 25);
+        while game.tick() < 24 {
+            game.advance();
+        }
+        assert!(game.submit(0, local.order));
+        game.advance();
+        let promoted = branch.confirm(25, checkpoint::digest(&game)).unwrap();
+        assert!(checkpoint::encode(&promoted).unwrap() == checkpoint::encode(&game).unwrap());
+    }
+
+    #[test]
+    fn t10_a_display_pass_expires_and_yields_to_host_and_pilot_changes() {
+        let (mut game, mut branch) = unfinished_pass();
+        while game.tick() < 3 + FINISH_WINDOW {
+            game.advance();
+            assert!(
+                branch
+                    .confirm(game.tick(), checkpoint::digest(&game))
+                    .is_none()
+            );
+            branch.advance_while(&game, 25, |step| step < 1);
+        }
+        assert!(branch.finishing.is_none());
+        assert_eq!(branch.view(&game).tick(), game.tick() + 1);
+
+        let (game, mut branch) = unfinished_pass();
+        branch.relay(hint(&game, 4, 3, Command::Sas));
+        assert!(branch.finishing.is_none());
+        let (game, mut branch) = unfinished_pass();
+        let sample = hint(&game, 4, 3, Command::Throttle(0.4));
+        branch.hint(sample.clone());
+        assert!(branch.finishing.is_some());
+        branch.reject(1, sample.order.seen.lease, 3);
+        assert!(branch.finishing.is_none());
+        for action in [
+            Input::Return,
+            Input::Flight(Command::Stage),
+            Input::Flight(Command::Select(WarpMode::Time, 3)),
+        ] {
+            let (mut game, mut branch) = unfinished_pass();
+            let seen = game.brief(1).unwrap().seen;
+            assert!(game.submit(
+                1,
+                Order {
+                    seen,
+                    sequence: 3,
+                    input: action
+                }
+            ));
+            branch.advance_while(&game, 25, |step| step < 1);
+            assert!(branch.finishing.is_none());
+            assert_eq!(branch.view(&game).tick(), game.tick() + 1);
+            assert_eq!(branch.displayed(&game).tick(), game.tick() + 1);
+        }
+        let (mut game, mut branch) = unfinished_pass();
+        assert!(game.leave(1));
+        branch.advance_while(&game, 25, |step| step < 1);
+        assert!(branch.finishing.is_none());
+        assert_eq!(branch.view(&game).active, game.active);
+        let (_, mut branch) = unfinished_pass();
+        branch.size_history(HISTORY_BYTES);
+        assert!(branch.finishing.is_none() && branch.held.is_none());
+        assert_eq!(branch.slots(), 1);
+    }
+
     #[test]
     fn t10_relay_retimes_a_late_setpoint_even_if_udp_arrived_first() {
         let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
@@ -634,6 +877,85 @@ mod tests {
             branch.reject(1, 1, i as u64);
         }
         assert_eq!(branch.rejected.len(), MAX_PENDING);
+    }
+
+    #[test]
+    fn t10_a_confirmed_ballot_does_not_rewind_a_slow_cockpit() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut writer = Writer::new(&craft, Site::Orbit).unwrap();
+        writer.game.join(&craft, Site::Orbit).unwrap();
+        writer.game.join(&craft, Site::Orbit).unwrap();
+        let mut replay = Replay {
+            game: Some(writer.game.clone()),
+            cursor: writer.cursor,
+            ..Replay::default()
+        };
+        let base = replay.game.as_ref().unwrap();
+        reach(&mut replay.prediction, base, 32);
+        let before = replay.prediction.displayed(base).world().time;
+        for pilot in 0..3 {
+            let order = Order {
+                seen: writer.game.brief(pilot).unwrap().seen,
+                sequence: 1,
+                input: Input::Flight(Command::Select(WarpMode::Time, 3)),
+            };
+            replay.prediction.relay(Scheduled {
+                tick: writer.game.tick(),
+                pilot,
+                order: order.clone(),
+            });
+            assert!(writer.submit(pilot, order).unwrap());
+            assert!(replay.queue(&writer.event));
+            writer.game.advance();
+            let clock = wire::Clock {
+                tick: writer.game.tick(),
+                cursor: writer.cursor,
+                digest: checkpoint::digest(&writer.game),
+                ..Default::default()
+            };
+            assert!(replay.queue(&clock.encode()));
+            replay.catch_up(|_| Duration::ZERO).unwrap();
+            assert!(replay.verified);
+            let base = replay.game.as_ref().unwrap();
+            assert!(checkpoint::encode(base).unwrap() == checkpoint::encode(&writer.game).unwrap());
+            replay.prediction.advance_while(base, 32, |step| step < 2);
+            let shown = replay.prediction.displayed(base);
+            assert_eq!(shown.round, base.round);
+            assert_eq!(shown.vote, base.vote);
+            assert_eq!(shown.run.warp(), base.run.warp());
+            if pilot < 2 {
+                assert!(shown.vote.is_some());
+                assert_eq!(shown.tick(), 32);
+                assert_eq!(shown.world().time, before);
+                assert_eq!(shown.seats[0].sequence, 0);
+                assert!(replay.prediction.view(base).tick() < shown.tick());
+            } else {
+                assert!(shown.vote.is_none());
+                assert_eq!(shown.run.warp_rate(), 50.);
+                assert_eq!(shown.tick(), base.tick() + 1);
+            }
+        }
+    }
+
+    #[test]
+    fn t10_a_held_forecast_cannot_show_a_vote_past_its_node() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut base = Session::new(&craft, Site::Orbit).unwrap();
+        base.join(&craft, Site::Orbit).unwrap();
+        let mut branch = Prediction::default();
+        reach(&mut branch, &base, 32);
+        let target = base.world().time + 0.25;
+        let proposal = hint(&base, 0, 1, Command::Map(MapAction::Warp(target)));
+        branch.relay(proposal.clone());
+        assert!(base.submit(1, proposal.order));
+        base.advance();
+        let (digest, bytes) = checkpoint::fingerprint(&base);
+        assert!(branch.confirm(base.tick(), digest).is_none());
+        branch.verified(&base, bytes);
+        assert!(branch.held.as_ref().unwrap().world().time > target);
+        let shown = branch.displayed(&base);
+        assert!(shown.vote.is_some() && shown.world().time < target);
+        assert_eq!(shown.tick(), base.tick());
     }
 
     #[test]
@@ -769,6 +1091,60 @@ mod tests {
         assert_eq!(
             checkpoint::encode(branch.view(&game)).unwrap(),
             checkpoint::encode(&game).unwrap()
+        );
+    }
+
+    #[test]
+    fn t10_an_anticipated_collision_holds_the_complete_view_but_not_over_a_vote() {
+        let craft = Craft::docking_trainer();
+        let mut base = Session::new(&craft, Site::Orbit).unwrap();
+        base.join(&craft, Site::Orbit).unwrap();
+        // Leave the ports disarmed so the approach ends in a real impact.
+        base.run.sim.docking_fixture();
+        let mut contact = base.clone();
+        while contact.world().collision_count == 0 {
+            assert!(contact.tick() < 750);
+            contact.advance();
+        }
+        while base.tick() + 12 < contact.tick() {
+            base.advance();
+        }
+        let target = contact.tick();
+        let mut branch = Prediction::default();
+        branch.confirm(base.tick(), checkpoint::digest(&base));
+        reach(&mut branch, &base, target);
+        let old = checkpoint::encode(branch.displayed(&base)).unwrap();
+        assert!(old == checkpoint::encode(&contact).unwrap());
+        assert!(contact.round > base.round);
+        let late = hint(&base, base.tick() + 1, 1, Command::Sas);
+        branch.relay(late.clone());
+        branch.advance_while(&base, target, |step| step < 1);
+        assert!(branch.view(&base).tick() < target);
+        assert_eq!(branch.view(&base).world().collision_count, 0);
+        assert_eq!(branch.displayed(&base).tick(), target);
+        assert!(checkpoint::encode(branch.displayed(&base)).unwrap() == old);
+
+        // A real proposal and the forecast impact can independently
+        // advance to the same round. The ballot still takes priority.
+        let mut voted = base.clone();
+        let proposal = hint(&base, base.tick(), 1, Command::Select(WarpMode::Time, 3));
+        assert!(voted.submit(1, proposal.order));
+        assert!(voted.vote.is_some());
+        assert_eq!(voted.round, contact.round);
+        branch.verified(&voted, checkpoint::fingerprint(&voted).1);
+        assert!(branch.displayed(&voted).tick() < target);
+
+        reach(&mut branch, &base, target);
+        while base.tick() < target {
+            if base.tick() == late.tick {
+                assert!(base.submit(1, late.order.clone()));
+            }
+            base.advance();
+        }
+        assert!(branch.held.is_none());
+        assert!(
+            checkpoint::encode(branch.displayed(&base)).unwrap()
+                == checkpoint::encode(&base).unwrap()
         );
     }
 

@@ -28,6 +28,24 @@ pub(super) struct Overlays {
 }
 
 impl Mission {
+    pub(crate) fn overlays(&self) -> crate::pause::Overlays {
+        let forces = &self.hud.forces;
+        crate::pause::Overlays {
+            loads: forces.loads,
+            aero: forces.aero,
+        }
+    }
+
+    pub(crate) fn set_overlays(&mut self, settings: crate::pause::Overlays) {
+        let forces = &mut self.hud.forces;
+        if forces.loads != settings.loads {
+            forces.loads = settings.loads;
+            forces.history = History::default();
+            forces.inspected = None;
+        }
+        forces.aero = settings.aero;
+    }
+
     pub(crate) fn show_aero(&mut self) {
         self.hud.forces.aero = true;
     }
@@ -52,7 +70,7 @@ fn switches(h: f32, f: &Flight) -> Rect {
 }
 
 fn fine_button(bar: Rect) -> Rect {
-    rect(159., bar.y + 4., 70., 30.)
+    rect(bar.x + 6., bar.y + 4., bar.w - 12., 30.)
 }
 
 impl Instruments {
@@ -83,16 +101,6 @@ impl Instruments {
             return;
         }
         let r = switches(g.h, f);
-        let loads = rect(6., r.y + 4., 76., 30.);
-        let air = rect(85., r.y + 4., 70., 30.);
-        if g.clicked(air) || g.hit(b'4') {
-            self.forces.aero = !self.forces.aero;
-        }
-        if g.clicked(loads) || g.hit(b'3') {
-            self.forces.loads = !self.forces.loads;
-            self.forces.history = History::default();
-            self.forces.inspected = None;
-        }
         // At planet scale, leave the camera's craft locator legible.
         let pixels = f64::from(group.size.height()) * cam.view_scale(cam.view_point(Vec3::ZERO).z);
         let view = (pixels >= 16.).then_some(cam);
@@ -119,9 +127,7 @@ impl Instruments {
             self.forces.crush(g, view, group, f, crush::panel(top));
         }
         g.rounded(r, 4., BACK);
-        key(g, loads, "LOADS   3", self.forces.loads);
-        key(g, air, "AERO   4", self.forces.aero);
-        key(g, fine_button(r), "FINE   6", self.fine);
+        key(g, fine_button(r), "FINE STEERING   6", self.fine);
     }
 }
 
@@ -554,22 +560,63 @@ mod tests {
         assert_eq!(color(1.), RED);
     }
 
+    fn debug_toggle(m: &mut Mission, label: &str) {
+        let click = |frame: &Frame, text: &str| {
+            let t = frame.texts[..frame.active_labels]
+                .iter()
+                .find(|t| t.text == text)
+                .unwrap();
+            Input {
+                pressed: true,
+                mx: t.x + 5.,
+                my: t.y + 5.,
+                ..test_input()
+            }
+        };
+        let mut escape = test_input();
+        escape.hits[27] = 1;
+        let menu = render(m, escape.clone());
+        assert!(!has(&menu, "GROUND TEST") && !has(&menu, label));
+        let debug = render(m, click(&menu, "DEBUG"));
+        assert!(!has(&debug, "CLOUDS") && !has(&debug, "SAVE FLIGHT"));
+        render(m, click(&debug, label));
+        assert!(m.menu);
+        render(m, escape);
+        assert!(!m.menu);
+    }
+
+    #[test]
+    fn force_shortcuts_are_local_to_debug_and_share_the_paused_view() {
+        let mut m = Mission::new(&Editor::default()).unwrap();
+        m.run.paused = true;
+        let mut both = test_input();
+        both.hits[b'3' as usize] = 1;
+        both.hits[b'4' as usize] = 1;
+        let normal = render(&mut m, both.clone());
+        for hidden in ["LOADS   3", "AERO   4", "JOINT LOADS", "NO AIR LOAD"] {
+            assert!(!has(&normal, hidden));
+        }
+        m.set_menu(true);
+        render(&mut m, both.clone());
+        assert!(!m.hud.forces.loads && !m.hud.forces.aero);
+        m.capture_debug();
+        render(&mut m, both);
+        assert!(m.hud.forces.loads && m.hud.forces.aero);
+        m.set_menu(false);
+        let inspected = render(&mut m, test_input());
+        assert!(has(&inspected, "JOINT LOADS") && has(&inspected, "NO AIR LOAD"));
+        debug_toggle(&mut m, "AERO FORCES   4");
+        assert!(m.hud.forces.loads && !m.hud.forces.aero && m.paused());
+        assert_eq!(m.run.sim.time, 0.);
+    }
+
     #[test]
     fn live_graph_tracks_the_retained_craft_and_toggles_while_paused() {
         let editor = Editor::default();
         let mut m = Mission::new(&editor).unwrap();
-        let mut input = test_input();
-        let initial = render(&mut m, input.clone());
-        assert!(!has(&initial, "JOINT LOADS"));
-        let button = initial
-            .texts
-            .iter()
-            .find(|t| t.text == "LOADS   3")
-            .unwrap();
-        input.pressed = true;
-        input.mx = button.x + 5.;
-        input.my = button.y + 4.;
-        assert!(has(&render(&mut m, input), "JOINT LOADS"));
+        assert!(!has(&render(&mut m, test_input()), "JOINT LOADS"));
+        debug_toggle(&mut m, "STRUCTURAL LOADS   3");
+        assert!(has(&render(&mut m, test_input()), "JOINT LOADS"));
         m.run.sim.launch();
         m.advance(15.);
         for step in 0..2 {
@@ -600,9 +647,9 @@ mod tests {
         assert!(!has(&render(&mut m, test_input()), "JOINT LOADS"));
         m.view = View::Pilot;
         m.run.paused = true;
-        let mut input = test_input();
-        input.hits[b'3' as usize] = 1;
-        assert!(!has(&render(&mut m, input), "JOINT LOADS"));
+        debug_toggle(&mut m, "STRUCTURAL LOADS   3");
+        assert!(!has(&render(&mut m, test_input()), "JOINT LOADS"));
+        assert!(m.hud.forces.history.samples.is_empty());
     }
 
     #[test]
@@ -654,7 +701,7 @@ mod tests {
         let frame = render(&mut m, test_input());
         let button = frame.texts[..frame.active_labels]
             .iter()
-            .find(|t| t.text == "FINE   6")
+            .find(|t| t.text == "FINE STEERING   6")
             .unwrap();
         let click = Input {
             mx: button.x + 2.,
@@ -719,9 +766,8 @@ mod tests {
     fn air_vectors_only_appear_with_airflow_and_can_share_the_view() {
         let editor = Editor::default();
         let mut m = Mission::new(&editor).unwrap();
-        let mut input = test_input();
-        input.hits[b'4' as usize] = 1;
-        let pad = render(&mut m, input);
+        debug_toggle(&mut m, "AERO FORCES   4");
+        let pad = render(&mut m, test_input());
         assert!(has(&pad, "NO AIR LOAD"));
         m.run.sim.launch();
         m.advance(32.);
@@ -747,16 +793,8 @@ mod tests {
         }
         let mut orbit = Mission::new(&editor).unwrap();
         orbit.run.sim.orbit_test();
-        let button = frame.texts.iter().find(|t| t.text == "AERO   4").unwrap();
-        let vacuum = render(
-            &mut orbit,
-            Input {
-                mx: button.x + 5.,
-                my: button.y + 4.,
-                pressed: true,
-                ..test_input()
-            },
-        );
+        debug_toggle(&mut orbit, "AERO FORCES   4");
+        let vacuum = render(&mut orbit, test_input());
         assert!(has(&vacuum, "VACUUM") && !has(&vacuum, "JOINT LOADS"));
         for hue in [aero::DRAG, aero::LIFT] {
             assert!(!arrows(&vacuum, hue));

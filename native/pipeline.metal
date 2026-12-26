@@ -32,7 +32,7 @@ inline SkyLight surfaceAir(float mass,float4 light,float distance,float eye,floa
         float clipped=mix(mass,min(mass,surfaceMass(.001f*distance,eye,hit)),near);
         float3 front=exp(-rayleigh*clipped);
         // Shorten the clear-air contribution, preserving the light from
-        // foreground clouds. Below cloud base the alpha is shadow alone.
+        // foreground clouds. Below cloud base the near crossing is clear.
         float clear=mix(1.f,light.a,smoothstep(cloudBase-valeRadius,cloudTop-valeRadius,eye));
         float3 share=(1.f-front)/max(1.e-6f,1.f-transmission)*(surfaceExposure(clipped)/surfaceExposure(mass));
         haze*=mix(float3(1),share,clear);
@@ -117,10 +117,14 @@ inline float3 shadowPoint(float3 p,float3 sun,float radius) {
     return float3(plane,z)/radius;
 }
 
-vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id]],
+vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint instance [[instance_id]],
                                 device const HullVertex *vertices [[buffer(0)]],
                                 constant float *s [[buffer(2)]],
                                 device const MemberPose *members [[buffer(3)]]) {
+    // drawSubmeshes appends packed poses after the ordinary scene.
+    // Only the editor overlay uses the thirteen nonzero hover layers.
+    uint layer=instance<14u ? instance : 0u;
+    uint pose=instance<14u ? 56u : 92u+12u*(instance-14u);
     HullVertex v=vertices[vid];
     if(layer && v.logical+1u!=uint(s[74]))
         return {float4(0,0,-1,1),float3(0),float3(0),float4(0),float4(0),float4(0),0u,float4(0),float4(0),float4(0)};
@@ -198,8 +202,8 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         // Flow in posed hull axes, before the draw's rotation and scale.
         exposed=dot(n,members[0].shift.xyz);
     }
-    float3x3 axes=float3x3(readAxis(s,59),readAxis(s,62),readAxis(s,65));
-    float3 delta=deck ? readAxis(s,71)+p : readAxis(s,56)+axes*p;
+    float3x3 axes=float3x3(readAxis(s,pose+3),readAxis(s,pose+6),readAxis(s,pose+9));
+    float3 delta=deck ? readAxis(s,71)+p : readAxis(s,pose)+axes*p;
     if(casting){
         float3 q=shadowPoint(delta+readAxis(s,20),readAxis(s,39),s[42]);
         float4 clip=float4(q.x,-q.y,.5f+.5f*q.z,1.f);

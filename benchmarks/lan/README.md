@@ -72,6 +72,21 @@ committed host tick during the sample. The view can predict ahead, in
 which case its age is zero. A partial replay or download keeps aging
 the last displayed and verified ticks until replacements are ready.
 
+## Asymmetric routes
+
+`cargo test --frozen --no-default-features --lib t10_asymmetric_links -- --ignored --nocapture --test-threads=1`
+starts two guest ships at half throttle. The first guest has 500 ms
+upstream and 20 ms downstream. The second has the opposite delays. Both
+use the TCP relay. After a second of continuous steering, the routes
+reverse and both pilots cut thrust. The relay preserves the delivery
+times and order of bytes already in flight.
+
+The `ASYMMETRIC` row gives the jitter flag, polls from sending cutoff
+to zero throttle on the host for each guest in the order above, then
+the worst displayed and verified ages in ticks. The test checks that
+thrust stays off, all 724 measured commands commit, neither guest asks
+for repair and both finish with the host's event cursor and bytes.
+
 ## Discrete control deadlines
 
 ```sh
@@ -224,8 +239,16 @@ python3 benchmarks/lan/compare.py /tmp/stress.csv
 ```
 
 Each guest changes the stick every poll. The stress CSV prefixes each
-socket row with the pair number, first build and measured build. The
-summary compares local input lag in polls, guest simulation advances,
+socket row with the pair number, first build and measured build. Both
+executables must emit exactly one `HEALTH` row per route. The collector
+checks that each guest sent one stick per poll and one throttle sample
+per started second, with a decision for every order. It appends the
+five counts and ages to the matching socket row. The summary reports
+any rejections or repairs on standard error, including rare events
+that disappear from the medians. It also accepts the archived files
+without the extra columns.
+
+The summary compares local input lag in polls, guest simulation advances,
 mean guest thread CPU time and guest elapsed p95 and p99 in ns. It
 uses the same pairing and bootstrap procedure as the replay benchmark.
 The real sockets and time budgets can change which tick receives an

@@ -8,7 +8,8 @@ import numpy as np
 from PIL import Image
 
 from atlas import HEADER
-from outer import CRATER_CUBES, ISIS_NULL, PHOTOS, ROOT, patch_europa, patch_projected
+from outer import (CRATER_CUBES, ISIS_NULL, PHOTOS, ROOT, iapetus_fill,
+                   patch_europa, patch_projected)
 
 
 def read_atlas(world):
@@ -26,6 +27,23 @@ def read_atlas(world):
 
 
 class OuterTerrain(unittest.TestCase):
+    def test_iapetus_fill_respects_observations_and_distant_terrain(self):
+        rows, cols = np.indices((64, 128))
+        mask = (abs(rows - 32) < 10) & (abs(cols - 64) < 10)
+        hole = (abs(rows - 32) <= 1) & (abs(cols - 64) <= 1)
+        known = mask & ~hole
+        stereo = np.where(known, (cols - 64) * 50. - 3000, 0.)
+        background = np.full_like(stereo, 1200)
+        z, patch = iapetus_fill(stereo, known, background)
+        np.testing.assert_equal(z[known], stereo[known])
+        np.testing.assert_allclose(z[hole], (cols[hole] - 64) * 50. - 3000, atol=.01)
+        self.assertFalse(known[hole].any())
+        self.assertTrue(patch[hole].all())
+        self.assertFalse(patch[32, 84])
+        self.assertTrue(patch[32, 83])
+        np.testing.assert_equal(z[~patch], background[~patch])
+        self.assertTrue(np.all(np.diff(z[32, 73:85]) > 0))
+
     def test_relative_stereo_registration(self):
         # A two-cell strip with an arbitrary vertical datum, straddling
         # three atlas cells. The third post is missing. North is up.
@@ -77,6 +95,11 @@ class OuterTerrain(unittest.TestCase):
                 (-38, -166.3, 290, 305), (-12.4, -44.1, 305, 320),
             ],
             "callisto": [(30.6, -141.4, -65, -50), (-3.5, 2, 120, 135)],
+            "iapetus": [
+                (29, -90, -8400, -8100),    # Falsaron
+                (1.2, -95, 7200, 7700),    # stereo ridge
+                (0, -130, 12500, 14000),   # modeled western arc
+            ],
             "miranda": [(-45, -80, 2540, 2580)],
             "titania": [(-30, -40, 6360, 6400)],
             "triton": [(30, -20, 135, 160)],
@@ -94,7 +117,7 @@ class OuterTerrain(unittest.TestCase):
     def test_photo_coverage_and_amplitude(self):
         # Area on the sphere after tapering survey boundaries.
         fractions = {"miranda": 0.4052, "titania": 0.3178, "triton": 0.6589}
-        limits = {"miranda": 4000, "titania": 7000, "triton": 850}
+        limits = {"miranda": 4000, "titania": 7000, "triton": 850, "iapetus": 15400}
         for world, spec in PHOTOS.items():
             with self.subTest(world=world):
                 heights, area = read_atlas(world)

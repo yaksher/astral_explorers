@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{
     airframe::{Loads, Properties},
-    craft::{Instance, Part, Profile, Spec, Undercarriage},
+    craft::{Instance, Part, Profile, Spec, Undercarriage, structure::Structure},
     encounter::{Piece, displacement::Cell},
 };
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
@@ -327,6 +327,12 @@ pub(super) struct Solid {
     gear: Option<Link>,
     end: End,
     pub fin: Option<Fin>,
+}
+
+pub(super) struct WheelBay {
+    pub host: Option<usize>,
+    pub mouth: Vec3,
+    pub out: Vec3,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -1126,6 +1132,14 @@ impl Hull {
         }
     }
 
+    pub fn linked(instances: &[Instance], structure: &Structure, row: usize) -> Self {
+        let mut hull = Self::new(instances);
+        for (slot, parent, id) in structure.attachments(row) {
+            hull.set_link(slot, parent, id);
+        }
+        hull
+    }
+
     pub fn set_link(&mut self, slot: usize, parent: usize, id: usize) {
         let shape = std::sync::Arc::get_mut(&mut self.shape).unwrap();
         if shape.frames[slot].column != shape.frames[parent].column
@@ -1138,6 +1152,22 @@ impl Hull {
 
     pub fn id(&self, slot: usize) -> usize {
         self.shape.frames[slot].id
+    }
+
+    /// A recessed strut and its tyre share one physical bay. Only the
+    /// actual host of this copy may contain the retracted cartridge.
+    pub fn wheel_bay(&self, solid: &Solid) -> Option<WheelBay> {
+        let Link::Wheel = solid.gear? else {
+            return None;
+        };
+        let frame = self.shape.frames[solid.slot];
+        let out = frame.right.cross(frame.axis).normalized();
+        let mouth = frame.center - out * (0.5 * f64::from(frame.kind.spec().mount_depth));
+        Some(WheelBay {
+            host: frame.host,
+            mouth,
+            out,
+        })
     }
 
     pub(super) fn linkage(&self, slot: usize) -> Linkage {
@@ -1888,7 +1918,16 @@ impl Hull {
         let mut nearest = f64::INFINITY;
         let leg_pose = gear.pose();
         let mut ring = (usize::MAX, Vec3::ZERO);
-        for feature in &self.shape.features {
+        // For a local point p, dropping |p|² from |origin + p|² gives a
+        // lower bound. Allow for roundoff and the same flex displacement
+        // as the hull enclosure before projecting any individual feature.
+        let r2 = origin.dot(origin);
+        let twice_radius = 2. * r2.sqrt();
+        let lower = r2 * (1. - 64. * f64::EPSILON) - twice_radius * (self.growth + 1e-9);
+        let twice_origin = origin * 2.;
+        // Try the aft end first on an upright stack. Only the minimum
+        // distance is used here, never the order of contact witnesses.
+        for feature in self.shape.features.iter().rev() {
             let i = feature.part;
             let mut at = feature.at;
             if let Some(leg) = feature.gear {
@@ -1899,6 +1938,11 @@ impl Hull {
             }
             let pose = self.poses.get(i);
             if let Some(m) = pose {
+                // The nearest point on any tilted rim is at most one
+                // radius closer to the planet than its displaced centre.
+                if lower + twice_origin.dot(at) - twice_radius * feature.radius.abs() > nearest {
+                    continue;
+                }
                 at = m.point(at);
             }
             // A point needs no orientation. Only rotate the common axis once
@@ -3392,7 +3436,7 @@ mod tests {
             let hull = Hull::new(&group.instances);
             let dims = hull.linkage(1);
             let frame = hull.shape.frames[1];
-            let stroke = Clearance::check(group).unwrap();
+            let stroke = Clearance::check(&craft, &report, 0).unwrap();
             assert!(
                 matches!(stroke.travel, Travel::Clear),
                 "{part:?} {stroke:?}"
@@ -3462,6 +3506,61 @@ mod tests {
                     for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
                         for n in [axis, axis * -1.] {
                             assert!((piece.support(n) - offset).dot(n) <= half.dot(axis));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn t05_flexed_clearance_matches_full_scan() {
+        fn scan(hull: &Hull, origin: Vec3, gear: Gear) -> f64 {
+            let mut nearest = f64::INFINITY;
+            for f in &hull.shape.features {
+                if f.gear.is_some() && gear == Gear::Missing {
+                    continue;
+                }
+                let (site, frame) = hull.shape.posed(f, &hull.poses, gear.pose());
+                let p = origin + site.nearest(origin, &frame);
+                nearest = nearest.min(p.dot(p));
+            }
+            nearest.sqrt()
+        }
+
+        let (lander, attitude, ..) = lander();
+        let report = Craft::default().check();
+        let launcher = Hull::new(&report.groups[0].instances);
+        let bend = Deflection {
+            translation: Vec3::new(0.012, -0.04, 0.021),
+            rotation: Vec3::new(-0.019, 0.01, 0.02),
+        };
+        for mut hull in [lander, launcher] {
+            let center = hull.midpoint + Vec3::new(0.05, 0.01, -0.02);
+            let mut poses = vec![Deflection::default(); hull.shape.frames.len()];
+            for scale in [0., 1e-5, 1.] {
+                for (i, pose) in poses.iter_mut().enumerate() {
+                    *pose = bend * if i % 2 == 0 { scale } else { -scale };
+                }
+                hull.deform(&poses);
+                for body in [Body::Earth, Body::Moon] {
+                    let patch = GroundPatch {
+                        body,
+                        offset: Vec3::new(14., -9., 0.01),
+                    };
+                    for step in 0..=64 {
+                        let t = f64::from(step) / 64.;
+                        let basis = attitude.basis.turn(Vec3::new(1., 2., -5.) * t);
+                        let pos = patch.offset + Vec3::Y * (body.radius() + 5.);
+                        let origin = basis.local(pos - patch.offset) - center;
+                        let moving = Gear::Stowed
+                            .reverse()
+                            .after(super::super::gear::SECONDS * t);
+                        for gear in [Gear::Missing, moving, Gear::Deployed] {
+                            assert_eq!(
+                                hull.clearance(patch, pos, basis, center, gear),
+                                scan(&hull, origin, gear) - body.radius()
+                            );
                         }
                     }
                 }

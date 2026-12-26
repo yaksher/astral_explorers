@@ -1,9 +1,9 @@
 //! Compact flight deck. The ball and all steering cues share one attitude basis.
 use super::pilot::WarpStop;
 use super::{Action, CloudQuality, Command, FrameStats, MenuTab, Mission, View, Warp, WarpMode};
-use crate::draw::*;
 #[cfg(test)]
 use crate::editor::Editor;
+use crate::{draw::*, pause};
 use astral_explorers::flight::{self, Gear, Hold, Reference, Status};
 use direction::radial;
 use std::borrow::Cow;
@@ -30,7 +30,6 @@ use skin::{key, lamp, panel, screw, well};
 
 const MINT: Color = 0xa8ffd0ff;
 const TELEMETRY_NAME_SIZE: f32 = 11.;
-const GRAPHICS_MENU_BODY_HEIGHT: f32 = 324.;
 
 fn fitted_telemetry_name<'a>(title: &'a str, label: &'a str, width: f32) -> Cow<'a, str> {
     use crate::platform::measure;
@@ -264,7 +263,7 @@ const METAL: Color = 0x54697bff;
 const NIGHT: Color = 0x0c141bff;
 const SILVER: Color = 0xd1dee7ff;
 const SLATE: Color = 0x233441ff;
-pub(super) const SWITCH_WIDTH: f32 = 236.;
+pub(super) const SWITCH_WIDTH: f32 = 162.;
 pub(super) const HELP: Rect = rect(14., 118., 302., 532.);
 
 #[derive(Default)]
@@ -885,9 +884,6 @@ impl Mission {
         frame_stats: &mut Option<FrameStats>,
         clouds: &mut CloudQuality,
     ) -> Action {
-        if self.tools.open {
-            return self.ground_menu(g);
-        }
         if self.confirm_reset {
             g.fill(rect(0., 0., g.w, g.h), 0x040c15bb);
             let r = rect(g.w * 0.5 - 230., g.h * 0.5 - 110., 460., 220.);
@@ -937,65 +933,36 @@ impl Mission {
             return Action::Stay;
         }
         let network = self.brief();
-        let network_height = if network.is_some() { 80. } else { 0. };
-        let height = 114. + GRAPHICS_MENU_BODY_HEIGHT + network_height;
-        let r = rect(g.w * 0.5 - 204., g.h * 0.5 - height * 0.5, 408., height);
-        let x = r.x + 19.;
-        let w = r.w - 38.;
-        let tab_width = (w - 6.) * 0.5;
-        let tabs = [
-            (
-                MenuTab::Flight,
-                "FLIGHT",
-                rect(x, r.y + 53., tab_width, 33.),
-            ),
-            (
-                MenuTab::Graphics,
-                "GRAPHICS",
-                rect(r.right() - 19. - tab_width, r.y + 53., tab_width, 33.),
-            ),
-        ];
-        for (tab, _, button) in tabs {
-            if g.clicked(button) {
-                self.menu_tab = tab;
-            }
-        }
-        g.fill(rect(0., 0., g.w, g.h), 0x040c1588);
-        // Keep the tabs under the pointer as the selected page changes height.
-        let panel_height = if self.menu_tab == MenuTab::Graphics {
-            height
+        let location = if network.is_some() {
+            pause::Location::NetworkFlight
         } else {
-            114. + 220. + network_height
+            pause::Location::Flight
         };
-        panel(g, rect(r.x, r.y, r.w, panel_height));
-        g.txt(x, r.y + 21., 15., WHITE, BOLD, "FLIGHT MENU");
-        if key(
+        let mut overlays = self.overlays();
+        let Some(area) = pause::draw(
             g,
-            rect(r.right() - 159., r.y + 14., 140., 30.),
-            "CLOSE MENU    ESC",
-            false,
-        ) {
+            &mut self.menu_tab,
+            location,
+            clouds,
+            &mut overlays,
+            frame_stats,
+        ) else {
             self.set_menu(false);
             return Action::Stay;
+        };
+        self.set_overlays(overlays);
+        let (x, body, w) = (area.x, area.y, area.w);
+        if network.is_some() {
+            self.network_menu(g, rect(x, body - 80., w, 72.));
         }
-        for (tab, label, button) in tabs {
-            key(g, button, label, self.menu_tab == tab);
+        if self.menu_tab != MenuTab::Session {
+            return Action::Stay;
         }
-        if g.hit(b'F') {
-            *frame_stats = frame_stats.is_none().then(FrameStats::new);
-        }
-        let body = r.y + 96. + network_height;
         let row = |y| rect(x, body + y, w, 44.);
         if network.is_some() {
-            self.network_menu(g, rect(x, r.y + 96., w, 72.));
-        }
-        if self.menu_tab == MenuTab::Graphics {
-            let body = rect(x, body, w, GRAPHICS_MENU_BODY_HEIGHT);
-            Self::graphics_menu(g, body, frame_stats, clouds);
-        } else if network.is_some() {
             let host = self.hosting_lan();
             g.center(
-                r.cx(),
+                area.cx(),
                 body,
                 13.,
                 SILVER,
@@ -1006,7 +973,7 @@ impl Mission {
                 return Action::Return;
             }
             g.center(
-                r.cx(),
+                area.cx(),
                 body + 114.,
                 13.,
                 AMBER,
@@ -1031,23 +998,18 @@ impl Mission {
             }
         } else {
             self.save_menu(g, row(0.));
-            if key(g, row(73.), "GROUND TEST", false) {
-                self.files.cancel_load();
-                self.tools.open = true;
-                return Action::Stay;
-            }
             let half = (w - 8.) * 0.5;
             let retry = if self.resumed {
                 "REVERT TO START"
             } else {
                 "REVERT TO LAUNCH"
             };
-            if key(g, rect(x, body + 125., half, 44.), retry, false) {
+            if key(g, rect(x, body + 73., half, 44.), retry, false) {
                 return Action::Retry;
             }
             if key(
                 g,
-                rect(x + w - half, body + 125., half, 44.),
+                rect(x + w - half, body + 73., half, 44.),
                 if self.return_to_hangar {
                     "REVERT TO HANGAR"
                 } else {
@@ -1063,15 +1025,15 @@ impl Mission {
                 .is_none_or(|s| s.practice_craft().is_some())
             {
                 g.center(
-                    r.cx(),
-                    body + 190.,
+                    area.cx(),
+                    body + 138.,
                     13.,
                     SILVER,
                     NORMAL,
                     "Practice flight   /   Solo world unchanged",
                 );
             } else if self.run.sim.can_edit_fleet() {
-                if key(g, row(177.), "RETURN TO SPACE CENTER", true) && !self.files.notice.busy() {
+                if key(g, row(125.), "RETURN TO SPACE CENTER", true) && !self.files.notice.busy() {
                     return Action::Return;
                 }
             } else {
@@ -1080,56 +1042,10 @@ impl Mission {
                 } else {
                     "Finish contact before returning to the center"
                 };
-                g.center(r.cx(), body + 190., 13., AMBER, NORMAL, hint);
+                g.center(area.cx(), body + 138., 13., AMBER, NORMAL, hint);
             }
         }
         Action::Stay
-    }
-
-    fn graphics_menu(
-        g: &mut Canvas,
-        body: Rect,
-        frame_stats: &mut Option<FrameStats>,
-        clouds: &mut CloudQuality,
-    ) {
-        let row = |y, height| rect(body.x, body.y + y, body.w, height);
-        clouds.selector(g, row(0., 44.));
-        crate::terrain_quality::selector(g, row(52., 64.));
-        g.f.graphics.lighting = Self::graphics_toggle(
-            g,
-            row(124., 44.),
-            "EXHAUST & HEAT LIGHTING",
-            g.f.graphics.lighting,
-        );
-        g.f.graphics.distortion = Self::graphics_toggle(
-            g,
-            row(176., 44.),
-            "HEAT DISTORTION",
-            g.f.graphics.distortion,
-        );
-        crate::ui_scale::selector(g, row(228., 44.), false);
-        let on = frame_stats.is_some();
-        if Self::graphics_toggle(g, row(280., 44.), "DEBUG FRAME STATS   F", on) != on
-            && !g.hit(b'F')
-        {
-            *frame_stats = (!on).then(FrameStats::new);
-        }
-    }
-
-    fn graphics_toggle(g: &mut Canvas, row: Rect, label: &str, mut on: bool) -> bool {
-        if g.clicked(row) {
-            on = !on;
-        }
-        well(g, row);
-        lamp(g, row.x + 18., row.cy(), if on { LAMP } else { METAL });
-        g.txt(row.x + 33., row.y + 14., 12., WHITE, BOLD, label);
-        key(
-            g,
-            rect(row.right() - 73., row.y + 5., 68., 34.),
-            if on { "ON" } else { "OFF" },
-            on,
-        );
-        on
     }
 
     fn save_menu(&mut self, g: &mut Canvas, slot: Rect) {
@@ -2423,7 +2339,7 @@ impl Mission {
                             "Cabin view / EVA"
                         },
                     ),
-                    ("3 / 4 / 6", "Loads / Aero / Fine pitch, yaw"),
+                    ("6", "Fine pitch and yaw"),
                     if lan {
                         ("Speed display", "Change reference")
                     } else {

@@ -140,7 +140,7 @@ impl Craft {
         let Some(group) = report.groups.last() else {
             return IgnitionLoads::default();
         };
-        let mut frame = Structure::from_groups(self, &report, std::iter::once(group));
+        let mut frame = Structure::for_group(self, &report, group);
         let mut loads = vec![Loads::default(); group.instances.len()];
         for (i, v) in group.instances.iter().enumerate() {
             let output = group.stage.engine_output(i, 1.);
@@ -1099,6 +1099,12 @@ impl Structure {
     pub fn new(craft: &Craft, report: &Report) -> Self {
         // Custom ignition can release hardware before the first flight row.
         Self::from_groups(craft, report, report.groups.iter().chain(report.pad.iter()))
+    }
+
+    /// Bake only the inspected layout. Its local slots and surviving
+    /// attachment IDs agree with the corresponding row in flight.
+    pub(crate) fn for_group(craft: &Craft, report: &Report, group: &super::Group) -> Self {
+        Self::from_groups(craft, report, std::iter::once(group))
     }
 
     fn from_groups<'a>(
