@@ -240,6 +240,9 @@ pub(super) struct Panel {
     aileron_gain: f64,
     pub locked: bool,
     pub(super) deflection: f64,
+    // Last accepted hinge demand, independent of subsequent flex.
+    #[serde(skip)]
+    pub(super) target: Option<f64>,
     area: f64,
     polar: Polar,
     mass: crate::inertia::PanelMass,
@@ -300,6 +303,7 @@ impl Panel {
             aileron_gain,
             locked: false,
             deflection: 0.,
+            target: None,
             polar: Polar::new(wing),
             mass,
             hinge: 0.25 * root,
@@ -403,6 +407,24 @@ impl Panel {
 
     /// Signed rotation around the outboard span (+Z). Positive incidence
     /// turns the chord (+Y) toward the normal (+X), a negative rotation.
+    fn target_for(&self, middle: Vec3, command: Vec3) -> f64 {
+        if self.aileron_gain > 0. {
+            // Roll about the nose only. Mirrored panels have opposite
+            // local normals, so the same signed hinge rotation banks the pair.
+            let lever = (middle + self.line * self.strips[1].offset)
+                .cross(self.normal)
+                .y;
+            let request = (command.y * lever / lever.abs().max(0.25)).clamp(-1., 1.);
+            return -request * super::MAX_THROW;
+        }
+        // Mix by the actual moment in the assembly frame. Opposite sides
+        // pitch together and roll against each other. An ineffective axis
+        // fades out near the center of mass.
+        let axis = middle.cross(self.normal);
+        let request = (command.dot(axis) / axis.len().max(0.25)).clamp(-1., 1.);
+        -request * super::MAX_THROW
+    }
+
     fn angle(&self, middle: Vec3, hinges: Hinges) -> f64 {
         if !self.movable || self.locked {
             return 0.;
@@ -412,25 +434,18 @@ impl Panel {
         if hinges.travel == 0. {
             return self.deflection;
         }
-        if self.aileron_gain > 0. {
-            // Roll about the nose only. Mirrored panels have opposite
-            // local normals, so the same signed hinge rotation banks the pair.
-            let lever = (middle + self.line * self.strips[1].offset)
-                .cross(self.normal)
-                .y;
-            let request = (hinges.command.y * lever / lever.abs().max(0.25)).clamp(-1., 1.);
-            return hinges.approach(self.deflection, -request * super::MAX_THROW);
-        }
-        // Mix by the actual moment in the assembly frame. Opposite sides
-        // pitch together and roll against each other. An ineffective axis
-        // fades out near the center of mass.
-        let axis = middle.cross(self.normal);
-        let request = (hinges.command.dot(axis) / axis.len().max(0.25)).clamp(-1., 1.);
-        hinges.approach(self.deflection, -request * super::MAX_THROW)
+        hinges.approach(self.deflection, self.target_for(middle, hinges.command))
     }
 
     pub(super) fn advance(&mut self, member: Vec3, hinges: Hinges) {
-        self.deflection = self.angle(member + self.pressure, hinges);
+        if self.locked {
+            self.deflection = 0.;
+            self.target = None;
+        } else if hinges.travel > 0. {
+            let target = self.target_for(member + self.pressure, hinges.command);
+            self.deflection = hinges.approach(self.deflection, target);
+            self.target = Some(target);
+        }
     }
 
     pub fn control(&self, site: Vec3, center: Vec3, command: Hinges) -> ControlSurface {
@@ -731,7 +746,13 @@ mod tests {
             let edge = pivot - Vec3::Y * (0.25 * chord);
             assert!((pose.point(edge) - edge).len() > 0.001);
         }
+        assert!(panel.target.is_none());
+        panel.advance(site, Hinges::after(Vec3::Y, 1. / 60.));
+        assert_eq!(panel.target, Some(control.angle));
+        assert!((panel.deflection.abs().to_degrees() - 6.).abs() < 1e-9);
         panel.locked = true;
+        panel.advance(site, flow.fins);
+        assert!(panel.target.is_none());
         assert_eq!(panel.control(site, Vec3::ZERO, flow.fins).angle, 0.);
     }
 
@@ -1383,8 +1404,16 @@ mod tests {
         )
         .0;
         assert_eq!((coast.force, coast.torque), (Vec3::ZERO, Vec3::ZERO));
+        frame.advance_surfaces(props, Hinges::after(Vec3::X, 1. / 60.));
+        assert!(
+            tails
+                .iter()
+                .all(|&i| frame.panel_target(props.stack, i).is_some())
+        );
         // Disable only one servo; its passive panel still takes drag.
         frame.lock_fins(props.stack, |slot| slot == tails[0]);
+        assert_eq!(frame.panel_target(props.stack, tails[0]), None);
+        assert!(frame.panel_target(props.stack, tails[1]).is_some());
         let (_, failed, _) = read(
             &frame,
             Flow {

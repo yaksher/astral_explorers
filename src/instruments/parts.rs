@@ -457,7 +457,96 @@ mod tests {
             .unwrap();
         data.refresh(&f, fixed);
         assert!(data.rows.iter().any(|r| r.label == "Panel area"));
-        assert!(!data.rows.iter().any(|r| r.label == "Deflection"));
+        assert!(
+            data.rows
+                .iter()
+                .all(|r| !matches!(r.label, "Deflection" | "Target" | "Hinge"))
+        );
+    }
+
+    fn check_instrument_rows(window: &mut Window, expected: [(&str, &str); 2]) {
+        use crate::{platform::measure, ui_scale::UiScale};
+        let input = test_input();
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            let mut frame = Frame::default();
+            let mut g = Canvas::scaled(&mut frame, &input, scale);
+            window.draw(&mut g, true);
+            let texts = &g.f.texts[..g.text_count];
+            for (label, value) in expected {
+                let key = texts.iter().find(|t| t.text == label).unwrap();
+                let text = texts
+                    .iter()
+                    .find(|t| t.text == value && (t.y - key.y).abs() <= 2. * g.scale)
+                    .unwrap();
+                assert!(key.x + measure(&key.text, key.size, key.font) < text.x);
+                assert!(
+                    text.x + measure(&text.text, text.size, text.font)
+                        <= window.bounds.right() * g.scale
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn part_readout_shows_travel_to_the_last_panel_target() {
+        let mut f = Flight::try_new(&astral_explorers::craft::Craft::default()).unwrap();
+        f.orbit_test();
+        f.set_sas(false);
+        // At a quarter tick the hinge can travel only 1.5 degrees.
+        f.steer(-1., -1., -1.);
+        f.step(1. / 240.);
+        let slot = f
+            .control_surfaces()
+            .find(|c| {
+                f.panel_target(c.slot)
+                    .is_some_and(|t| (t - c.angle).abs() > 0.01)
+            })
+            .expect("one of the moving panels should still be turning")
+            .slot;
+        let mut window = Window {
+            id: slot,
+            pinned: false,
+            bounds: rect(450., 120., WIDTH, 500.),
+            data: Readings::default(),
+        };
+        let check = |window: &mut Window, f: &Flight, settled| {
+            let panel = f.control_surfaces().find(|c| c.slot == slot).unwrap();
+            let target = f.panel_target(slot).unwrap();
+            let remaining = (target - panel.angle).abs().to_degrees();
+            assert_eq!(remaining < 1e-6, settled);
+            let target_text = format!("{:+.1} deg", target.to_degrees());
+            let hinge_text = if settled {
+                "At target".to_owned()
+            } else {
+                assert!(remaining >= 0.1);
+                format!("{remaining:.1} deg left")
+            };
+            window.data.refresh(f, slot);
+            let row = window
+                .data
+                .rows
+                .iter()
+                .find(|r| r.label == "Hinge")
+                .unwrap();
+            assert_eq!(row.value, hinge_text);
+            assert_eq!(row.color, if settled { MINT } else { AMBER });
+            assert_eq!(
+                window
+                    .data
+                    .rows
+                    .iter()
+                    .find(|r| r.label == "Target")
+                    .unwrap()
+                    .value,
+                target_text
+            );
+            check_instrument_rows(window, [("Target", &target_text), ("Hinge", &hinge_text)]);
+        };
+        check(&mut window, &f, false);
+        for _ in 0..12 {
+            f.step(1. / 60.);
+        }
+        check(&mut window, &f, true);
     }
 
     #[test]
@@ -486,29 +575,12 @@ mod tests {
             data: Readings::default(),
         };
         let check = |window: &mut Window, f: &Flight, left: &str, tilt: &str, ink| {
-            use crate::{platform::measure, ui_scale::UiScale};
             window.data.refresh(f, slot);
             let rows = &window.data.rows;
             let state = rows.iter().find(|row| row.label == "Gimbal").unwrap();
             assert_eq!(state.color, ink);
             assert_eq!(state.value, left);
-            let input = test_input();
-            for scale in [UiScale::MIN, UiScale::MAX] {
-                let mut frame = Frame::default();
-                let mut g = Canvas::scaled(&mut frame, &input, scale);
-                window.draw(&mut g, true);
-                let texts = &g.f.texts[..g.text_count];
-                for (label, value) in [("Gimbal", left), ("Tilt / target", tilt)] {
-                    let key = texts.iter().find(|t| t.text == label).unwrap();
-                    let text = texts.iter().find(|t| t.text == value).unwrap();
-                    assert!((key.y - text.y).abs() <= 2. * g.scale);
-                    assert!(key.x + measure(&key.text, key.size, key.font) < text.x);
-                    assert!(
-                        text.x + measure(&text.text, text.size, text.font)
-                            <= window.bounds.right() * g.scale
-                    );
-                }
-            }
+            check_instrument_rows(window, [("Gimbal", left), ("Tilt / target", tilt)]);
         };
         check(&mut window, &f, "At target", "5.0 / 5.0 deg", MINT);
         f.steer(-1., 0., 0.);

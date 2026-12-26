@@ -538,7 +538,7 @@ In flight, engine gimbals turn at up to 120°/s and control surfaces at up to 36
 
 Right-click a steering engine in flight. **Tilt / target** shows the nozzle angle and its commanded angle, both measured from the mount. **Gimbal** shows the turn left in amber, including changes of direction. For example, one tick into a reversal from +5° to −5°, the tilt is 3° and the nozzle still has 8° to turn. Staging or loading a flight clears the command until the next steering step.
 
-Right-click a control surface in flight to see its signed deflection. **DATA** shows the first four control angles and the largest deflection across all working controls. **STALL** appears automatically when a wing or fin stalls.
+Right-click a control surface in flight to see its signed deflection. **Target** shows the angle requested on the last steering step. **Hinge** shows the travel left in amber and turns green at the target. Both readings clear after staging or loading until the next step. **DATA** shows the first four control angles and the largest deflection across all working controls. **STALL** appears automatically when a wing or fin stalls.
 
 Select a measurement in **Air Loads** to plot it for angles from −30° to +30°. Drag the graph to sample an angle. Red shading marks predicted fin stall. **Part forces** draws a vector at each physical part. **Heating** scales the markers by heat input. Click a copy to pin it, use the arrows to cycle through all parts, and click **x** to clear the pin. Right-drag to orbit. **N** or **Esc** returns to assembly without changing the craft.
 

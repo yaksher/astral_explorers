@@ -981,10 +981,18 @@ mod tests {
             })
         };
         let angles = |f: &Flight| f.control_surfaces().map(|p| p.angle).collect::<Vec<_>>();
+        let goals = |f: &Flight| {
+            f.control_surfaces()
+                .map(|p| f.panel_target(p.slot))
+                .collect::<Vec<_>>()
+        };
+        assert!(goals(&f).iter().all(Option::is_none));
         for sign in [1., -1., 0.] {
             let start = (direction(&f), angles(&f));
+            let previous = goals(&f);
             f.steer(sign, sign, sign);
             assert_eq!(start, (direction(&f), angles(&f)));
+            assert_eq!(previous, goals(&f));
             for _ in 0..24 {
                 let prev = direction(&f);
                 let surfaces = angles(&f);
@@ -994,8 +1002,14 @@ mod tests {
                 let turn = prev.cross(next).len().atan2(prev.dot(next));
                 assert!(turn.to_degrees() <= 0.5 + 1e-8, "{turn}");
                 assert!((next.len() - 1.).abs() < 1e-10);
-                for (now, before) in angles(&f).into_iter().zip(surfaces) {
+                for ((now, before), goal) in angles(&f).into_iter().zip(surfaces).zip(goals(&f)) {
                     assert!((now - before).abs().to_degrees() <= 1.5 + 1e-8);
+                    let demand = goal.unwrap() - before;
+                    assert!(
+                        (now - before - demand.clamp(-1.5_f64.to_radians(), 1.5_f64.to_radians()))
+                            .abs()
+                            < 1e-10
+                    );
                 }
             }
             if sign != 0. {
@@ -1004,6 +1018,7 @@ mod tests {
             } else {
                 assert!(f.gimbal_axes().is_empty());
                 assert!(angles(&f).into_iter().all(|a| a == 0.));
+                assert!(goals(&f).into_iter().all(|a| a == Some(0.)));
             }
         }
     }
@@ -1074,9 +1089,35 @@ mod tests {
         };
         let start = (angles(&f), axis(&f));
         assert_eq!(start.0.len(), 4);
+        assert!(
+            f.control_surfaces()
+                .all(|p| f.panel_target(p.slot).is_some())
+        );
+        let saved = bincode::serialize(&f).unwrap();
+        let mut loaded: Flight = bincode::deserialize(&saved).unwrap();
+        assert_eq!(angles(&loaded), start.0);
+        assert!(
+            loaded
+                .control_surfaces()
+                .all(|p| loaded.panel_target(p.slot).is_none())
+        );
+        let mut warm = f.clone();
+        for ship in [&mut warm, &mut loaded] {
+            ship.steer(-1., 0., 0.);
+            ship.step(CONTROL_DT);
+            assert!(
+                ship.control_surfaces()
+                    .all(|p| ship.panel_target(p.slot).is_some())
+            );
+        }
+        assert!(bincode::serialize(&warm).unwrap() == bincode::serialize(&loaded).unwrap());
         assert!(f.gimbal_reading(f.gimbal_axes()[0].0).is_some());
         assert!(f.stage());
         assert_eq!(angles(&f), start.0);
+        assert!(
+            f.control_surfaces()
+                .all(|p| f.panel_target(p.slot).is_none())
+        );
         assert!(f.gimbal_reading(f.gimbal_axes()[0].0).is_none());
         assert!((axis(&f) - start.1).len() < 1e-12);
         assert!(f.stage());
@@ -1095,6 +1136,7 @@ mod tests {
         f.set_throttle(1.);
         f.steer(1., 0., 1.);
         assert_eq!(f.fin_angles(), [0.; 4]);
+        assert!(f.fin_travel().is_none());
         f.step(CONTROL_DT);
         let max = |f: &Flight| {
             f.fin_angles()
@@ -1103,15 +1145,24 @@ mod tests {
                 .fold(0_f32, f32::max)
         };
         assert!((max(&f) - 6.).abs() < 1e-4);
+        assert!((f.fin_travel().unwrap().to_degrees() - 9.).abs() < 1e-6);
+        let loaded: Flight = bincode::deserialize(&bincode::serialize(&f).unwrap()).unwrap();
+        assert_eq!(loaded.fin_angles(), f.fin_angles());
+        assert!(loaded.fin_travel().is_none());
         f.step(2. * CONTROL_DT);
         assert!((max(&f) - 15.).abs() < 1e-4);
+        assert_eq!(f.fin_travel(), Some(0.));
         f.set_throttle(0.);
         f.steer(0., 0., 0.);
         f.step(CONTROL_DT);
         assert!((max(&f) - 9.).abs() < 1e-4);
+        assert!((f.fin_travel().unwrap().to_degrees() - 9.).abs() < 1e-6);
         f.step(2. * CONTROL_DT);
         assert!(f.gimbal_axes().is_empty());
         assert_eq!(f.fin_angles(), [0.; 4]);
+        assert_eq!(f.fin_travel(), Some(0.));
+        f.airframe.lock_fins(f.stages.len() - 1, |_| true);
+        assert!(f.fin_travel().is_none());
     }
 
     #[test]

@@ -398,6 +398,14 @@ impl Readings {
                     format_args!("{:+.1} deg", panel.angle.to_degrees()),
                     MINT,
                 );
+                if let Some(target) = f.panel_target(i) {
+                    self.line(
+                        "Target",
+                        format_args!("{:+.1} deg", target.to_degrees()),
+                        WHITE,
+                    );
+                    self.travel("Hinge", (target - panel.angle).abs());
+                }
             }
         }
         if s.fins
@@ -415,6 +423,9 @@ impl Readings {
                 ("Free", MINT)
             };
             self.line("Steering fins", label, color);
+            if let Some(left) = f.fin_travel() {
+                self.travel("Fin travel", left);
+            }
         }
         if let Some(&crush) = f.part_crush().get(i) {
             self.deformation(crush, v.height());
