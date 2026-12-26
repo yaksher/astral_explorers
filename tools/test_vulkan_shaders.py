@@ -1,9 +1,10 @@
-"""Check ground storage specialization independently of the graphics driver."""
+"""Check ground storage and sampling independently of the graphics driver."""
 
 import struct
 import unittest
+from unittest.mock import patch
 
-from vulkan_shaders import ground_storage
+from vulkan_shaders import ground_storage, translate
 
 
 HEADER = [0x07230203, 0x10000, 0, 20, 0]
@@ -18,6 +19,15 @@ def binary(words):
 
 
 class GroundFormats(unittest.TestCase):
+    def test_only_array_grain_uses_the_short_mip_path(self):
+        calls = "ground.sample(ss,uv,level(lod)); noise.sample(ss,uv,level(lod));"
+        with patch("vulkan_shaders.ARRAY_VOLUMES", True):
+            self.assertEqual(translate(calls),
+                             "sampleGround(ground,sampler_ss,uv,lod); sampleVolume(noise,sampler_ss,uv,lod);")
+        with patch("vulkan_shaders.ARRAY_VOLUMES", False):
+            self.assertEqual(translate(calls),
+                             "ground.SampleLevel(sampler_ss,uv,lod); noise.SampleLevel(sampler_ss,uv,lod);")
+
     def test_only_storage_format_changes(self):
         for dimension in (1, 2):  # single array slice on macOS, native 3D elsewhere
             image = OUTPUT.copy()

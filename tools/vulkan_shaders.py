@@ -81,7 +81,8 @@ def translate(text):
         sampler,uv=args[:2];sampler="sampler_"+sampler
         if ARRAY_VOLUMES and m[1] in ("noise", "ground"):
             lod = "," + args[2][6:-1] if len(args)==3 else ""
-            expr=f"sampleVolume({m[1]},{sampler},{uv}{lod})"
+            sample = "sampleGround" if m[1] == "ground" else "sampleVolume"
+            expr=f"{sample}({m[1]},{sampler},{uv}{lod})"
         elif len(args)==3 and args[2].startswith("level("):
             expr=f"{m[1]}.SampleLevel({sampler},{uv},{args[2][6:-1]})"
         elif MOLTENVK and m[1]=="albedo" and uv=="in.color.xy" and len(args)==3:

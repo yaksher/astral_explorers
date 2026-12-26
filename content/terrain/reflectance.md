@@ -16,7 +16,7 @@ Where the mesh spacing exceeds the pixel footprint, the shader subtracts the slo
 
 ### Local texture
 
-The [ground shader](../../native/terrain.metal) bakes two repeatable noise channels on a 96³ grid. Both renderers clamp and round them to 8-bit levels before filtering. One sample can shift the coordinates of the next layer. Matching the source values keeps small rounding errors from growing into differences in the final grain. See the [ground texture checks](../../tracker/51.md#ground-texture-agreement).
+The [ground shader](../../native/terrain.metal) bakes two repeatable noise channels on a 96³ grid. Both renderers clamp and round them to 8-bit levels before filtering. The first three layers establish large-scale variation. The four finer layers follow two independent paths so each sample depends on at most four previous ones. Folding the position into a 32 m interval before the fine rotations retains precision. The integer rotations move by whole texture periods at that boundary. The fine displacements are bounded to limit amplification of small interpolation errors. All seven layers still fade out as the pixel footprint grows. These are color variations only. See the [close-up checks](../../tracker/51.md#close-up-ground-grain).
 
 ### Image checks
 
@@ -24,7 +24,10 @@ Run the [image check](../../benchmarks/frame/terrain_images.py) with Python, Num
 
 ```sh
 python3 -B benchmarks/frame/terrain_images.py target/metal/release/astral-explorers --compare target/vulkan/release/astral-explorers
+python3 -B benchmarks/frame/terrain_images.py target/metal/release/astral-explorers --compare target/vulkan/release/astral-explorers --panel --case ascent --case regional --case landed
 ```
+
+`--panel` switches to 3456 × 2234. It checks a 340-pixel-radius sample on a globe and a 904 × 590 area starting at (2176, 1060) to the right of the cabin in flight. This catches differences in fine grain that can disappear at lower resolution.
 
 ## Rebuild
 

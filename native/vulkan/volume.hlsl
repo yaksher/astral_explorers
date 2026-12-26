@@ -21,6 +21,17 @@ float4 sampleVolume(Texture2DArray<float4> tex, SamplerState filterXY,
                 volumeLevel(tex, filterXY, uv, min(lower + 1u, 6u)), frac(lod));
 }
 
+// grainLayer fades out before level 3.4, so the next mip always exists.
+// Magnified grain needs just two adjacent slices of the base level.
+float4 sampleGround(Texture2DArray<float4> tex, SamplerState filterXY,
+                    float3 uv, float lod) {
+    lod = max(0.f, lod);
+    uint lower = uint(lod);
+    float4 lo = volumeLevel(tex, filterXY, uv, lower);
+    if (lod == 0.f) return lo;
+    return lerp(lo, volumeLevel(tex, filterXY, uv, lower + 1u), frac(lod));
+}
+
 float4 sampleVolume(Texture2DArray<float4> tex, SamplerState filterXY, float3 uv) {
     uint width, height, layers;
     tex.GetDimensions(width, height, layers);
