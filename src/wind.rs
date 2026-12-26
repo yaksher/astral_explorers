@@ -2,7 +2,7 @@
 //! sample uses the flight pressure, strip, exposure and cold skin laws.
 use super::{ATMOSPHERE, Gear, Group, Report, Vec3, atmosphere::Layer};
 pub use crate::airframe::WingPolar;
-use crate::airframe::{Airframe, ControlSurface, Entry, Flow, Loads, Readings};
+use crate::airframe::{Airframe, ControlSurface, Entry, Flow, Loads, Properties, Readings};
 use std::sync::Arc;
 
 /// Angles in radians. Positive incidence pitches the nose from +Y
@@ -81,12 +81,23 @@ pub struct Site {
     pub watts: f64,
 }
 
+// Geometry and tank loads are immutable for the lifetime of a tunnel.
+// An incidence or Mach sweep only changes kinematics, not mass or air.
+struct SampleState {
+    row: usize,
+    fuel: f64,
+    props: Properties,
+    altitude: f64,
+    layer: Layer,
+    command: Vec3,
+}
+
 pub struct Tunnel {
     frame: Airframe,
     groups: Arc<Vec<Group>>,
     loads: Vec<Loads>,
     watts: Vec<f64>,
-    sampled: Option<(usize, Vec3, Vec3)>,
+    sampled: Option<SampleState>,
 }
 
 impl Tunnel {
@@ -116,8 +127,9 @@ impl Tunnel {
 
     /// Evaluate hinge poses only when displaying a sample, outside sweeps.
     pub fn control_surfaces(&self) -> impl Iterator<Item = ControlSurface> + '_ {
-        self.sampled.into_iter().flat_map(|(row, center, command)| {
-            self.frame.control_surfaces(row, center, command.into())
+        self.sampled.iter().flat_map(|s| {
+            self.frame
+                .control_surfaces(s.row, s.props.center, s.command.into())
         })
     }
 
@@ -135,13 +147,19 @@ impl Tunnel {
         {
             return Err("Invalid wind test");
         }
-        let layer = Layer::at(super::Body::Earth, w.altitude).ok_or("Outside the atmosphere")?;
+        let layer = match &self.sampled {
+            Some(s) if s.altitude == w.altitude => s.layer,
+            _ => Layer::at(super::Body::Earth, w.altitude).ok_or("Outside the atmosphere")?,
+        };
         let speed = w.mach / layer.inverse_sound();
         let [along, normal, axis] = w.axes();
         let command = axis * w.control + Vec3::Y * w.roll_control;
-        let props = self
-            .frame
-            .moments(row, group.stage.loads.iter().map(|kg| kg * w.fuel));
+        let props = match &self.sampled {
+            Some(s) if s.row == row && s.fuel == w.fuel => s.props,
+            _ => self
+                .frame
+                .moments(row, group.stage.loads.iter().map(|kg| kg * w.fuel)),
+        };
         let gear = if w.gear_down {
             Gear::Deployed
         } else {
@@ -154,8 +172,12 @@ impl Tunnel {
             omega: Vec3::ZERO,
             fins: command.into(),
         };
-        self.loads.clear();
-        self.watts.clear();
+        // Every moving body site overwrites its force and heat before
+        // panels and shoulders accumulate. Still air skips that write.
+        if flow.velocity.dot(flow.velocity) == 0. {
+            self.loads.clear();
+            self.watts.clear();
+        }
         self.loads.resize(group.instances.len(), Loads::default());
         self.watts.resize(group.instances.len(), 0.);
         let mut stalled = 0;
@@ -170,7 +192,14 @@ impl Tunnel {
                 stalled: &mut stalled,
             }),
         );
-        self.sampled = Some((row, props.center, command));
+        self.sampled = Some(SampleState {
+            row,
+            fuel: w.fuel,
+            props,
+            altitude: w.altitude,
+            layer,
+            command,
+        });
         Ok(Reading {
             center: props.center,
             mass: props.mass,
@@ -188,6 +217,47 @@ impl Tunnel {
             has_fins: self.frame.fin_condition(row).is_some_and(|f| f.can_steer()),
             fins: self.frame.fin_angles(row, command.into()),
         })
+    }
+}
+
+#[test]
+fn t07_reused_tunnel_matches_cold_samples_after_changes_and_still_air() {
+    use super::Craft;
+    let report = Craft::default().check();
+    let mut tunnel = Tunnel::new(&report).unwrap();
+    let launch = report.groups.len() - 1;
+    let mut w = Wind {
+        incidence: 0.12,
+        control: -0.8,
+        roll_control: 0.6,
+        ..Wind::default()
+    };
+    for (row, altitude, mach, fuel) in [
+        (launch, 0., 2., 1.),
+        (launch, 0., 0., 1.),
+        (launch, 0., 1.2, 0.3),
+        (0, 0., 1.2, 0.3),
+        (0, 12000., 1.2, 0.3),
+        (0, 12000., 0.3, 0.3),
+        (launch, 12000., 2., 0.3),
+        (launch, 12000., 0., 0.3),
+    ] {
+        (w.altitude, w.mach, w.fuel) = (altitude, mach, fuel);
+        let mut cold = Tunnel::new(&report).unwrap();
+        let a = tunnel.sample(row, w).unwrap();
+        let b = cold.sample(row, w).unwrap();
+        assert_eq!(
+            (a.mass, a.center, a.force, a.moment, a.watts, a.stalled),
+            (b.mass, b.center, b.force, b.moment, b.watts, b.stalled)
+        );
+        assert_eq!(tunnel.sites().len(), cold.sites().len());
+        for (left, right) in tunnel.sites().zip(cold.sites()) {
+            assert_eq!(
+                (left.force, left.couple, left.watts),
+                (right.force, right.couple, right.watts)
+            );
+        }
+        assert!(tunnel.control_surfaces().eq(cold.control_surfaces()));
     }
 }
 

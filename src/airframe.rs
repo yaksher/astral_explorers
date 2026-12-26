@@ -1114,18 +1114,25 @@ impl Airframe {
         }
         let stack = &self.stacks[props.stack];
         let half_rho = 0.5 * density;
+        // A frozen sweep or a nonrotating flight state has one local
+        // velocity for all body faces, including wake centroids.
+        let uniform = omega == Vec3::ZERO;
+        let kinematics = |v: Vec3| {
+            let speed_sq = v.dot(v);
+            let speed = speed_sq.sqrt();
+            (v, speed_sq, speed, wave_drag(speed * inverse_sound))
+        };
+        let shared = uniform.then(|| kinematics(velocity));
         for (i, site) in stack.sites.iter().enumerate() {
             let arm = site.center - props.center;
-            let v = velocity + omega.cross(arm);
-            let speed_sq = v.dot(v);
+            let (v, speed_sq, speed, wave) =
+                shared.unwrap_or_else(|| kinematics(velocity + omega.cross(arm)));
             if speed_sq == 0. {
                 continue;
             }
             let along = v.dot(site.axis);
             let axial = if along >= 0. { site.fore } else { site.aft };
             let cross = v - site.axis * along;
-            let speed = speed_sq.sqrt();
-            let wave = wave_drag(speed * inverse_sound);
             let cross_speed = cross.len();
             let mut pressure = site.axis * (axial * along * along.abs());
             if site.gear_area > 0. && gear != Gear::Missing {
@@ -1142,14 +1149,14 @@ impl Airframe {
                     // The open rectangle has the opposite first moment
                     // to the shielded portion. Sample spin at its center.
                     let offset = shade.centroid * (-shade.fraction / area);
-                    let local = v + omega.cross(offset);
-                    let side = local - site.axis * local.dot(site.axis);
-                    let load = side
-                        * (-half_rho
-                            * site.side
-                            * area
-                            * side.len()
-                            * wave_drag(local.len() * inverse_sound));
+                    let (side, magnitude, factor) = if uniform {
+                        (cross, cross_speed, wave)
+                    } else {
+                        let local = v + omega.cross(offset);
+                        let side = local - site.axis * local.dot(site.axis);
+                        (side, side.len(), wave_drag(local.len() * inverse_sound))
+                    };
+                    let load = side * (-half_rho * site.side * area * magnitude * factor);
                     (fore + load, offset.cross(load))
                 }
             } else {
@@ -1537,3 +1544,7 @@ mod tests {
         assert_eq!(torque(separated, 1., Vec3::X), Vec3::ZERO);
     }
 }
+
+#[cfg(test)]
+#[path = "air_performance.rs"]
+mod performance;
