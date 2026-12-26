@@ -1454,6 +1454,46 @@ at each sample. Impulse and dissipated energy are pair totals repeated
 on both sides. Use the last row per case to compare their final values.
 Each of the 15 cases must keep both ships intact and register one contact.
 
+### Paced FLEET worker
+
+Check the live [60 Hz worker](../../src/physics_worker.rs) in a disposable
+worktree at each revision. Copy [fleet_live.rs](fleet_live.rs) and
+[fleet-live.patch](fleet-live.patch) into `benchmarks/encounters` if absent.
+The probe patch
+compiles the desktop worker into the headless test crate, leaves out its
+desktop-only tests and timestamps each publication just after the atomic
+exchange and clock update. Keep this instrumentation out of normal builds.
+
+```sh
+git apply benchmarks/encounters/fleet-live.patch
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib --no-run
+```
+
+Save each reported executable as `$BEFORE` or `$AFTER`. Use the
+[paired runner](worker_pairs.py) from this revision for both.
+
+```sh
+python3 -B benchmarks/encounters/worker_pairs.py worker.csv.gz \
+  --compare "$BEFORE" "$AFTER" --pairs 86 --seed 235002
+python3 -B benchmarks/encounters/worker_pairs.py worker.csv.gz
+```
+
+Each fresh process runs 593 updates with 1,011 ships. Transfer, Launch
+and Low last 120 frames each. Launch stages on frame 110 and registers
+one new contact per frame through 120. Approach runs through 233 with
+one impact at 114. Recovery reports the same Approach samples from 114
+onward. Exclude only the first frame in each window for the percentiles
+and counts. The archive retains every frame.
+
+CPU and wall work run from tick entry through publication. The receiver
+checks the latest complete state, with no drawing. Start and finish lags
+use the original worker epoch plus the control tick offset. A deadline
+miss means publication finished after the next tick was due. Keeping
+the initial epoch in the measurement makes accumulated delay visible
+even when a stop or overload resets the worker clock. All times are in
+microseconds. The session can step 1/60 s at once. Use the separate
+two-step publication test for the 120 Hz physics budget.
+
 ### FLEET recovery after contact
 
 The ordinary Approach window includes the impact and six more frames.
