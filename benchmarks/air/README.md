@@ -61,6 +61,16 @@ cargo run --frozen --release --no-default-features --example supersonic -- --hig
 
 The test measures D/q once per tick with the [flight instruments](../../src/atmosphere.rs). This isolates the drag change from the speed and density terms in dynamic pressure. The peak is specific to this aircraft and its moving controls. The Mach sweep in Wind holds incidence fixed. [Regression limits and replay checks](../../tracker/42.md#power-off-and-reacceleration).
 
+## Flight loads
+
+The `--flight` benchmark separates force-only trajectory work from a live sample with torque, member loads, stall flags and heat resolved across eight cells per part. It uses a fixed thermal state and thread CPU time. Each mode sweeps 256 combinations of speed, incidence and controls, with and without rotation. A process reports the median of seven batches of eight sweeps. `--same-physics` checks each accumulated force or force-plus-torque sum. Use the tests under `t07_` to check individual loads and temperatures.
+
+For a [comparison of the wing loop](../../tracker/42.md#flight-load-timing), copy [the timing test](../../src/air_performance.rs) into a checkout of `4a99c40c` and build each revision with `cargo test --release --frozen --no-default-features --lib --no-run`. Run the two emitted binaries from the same directory with stock content and equal-length executable paths. Each pair uses the same padding, with process order alternating at each launch size.
+
+```sh
+python3 -B benchmarks/air/compare_kernel.py BEFORE AFTER 8 --flight --vary-layout --same-physics > target/flight-loads.csv
+```
+
 ## Cost of Mach-dependent loads
 
 For up to 64 physical parts, bake two 64-bit masks per receiving side. Each records which other columns could cover the receiver for a transverse-to-axial speed ratio up to 0.14 or 0.40. Use the wider candidate search for large assemblies, greater flow angles and parts that have moved beyond the bake tolerance. The masks change only rejection tests. The [wake integral](../../src/wake.rs) still uses current positions in slot order. The pressure and wing paths also skip zero angular offsets and exact axial projections where possible.
@@ -69,7 +79,7 @@ Run `cargo test --frozen --lib t07_wake_masks` and `cargo test --frozen --lib t0
 
 In unshifted small stacks, the shallow-flow masks already exclude the receiver's column. Walk set bits in slot order and only enter the projection and union routine for a nonempty mask. A held hinge uses its stored angle directly. Run `cargo test --frozen --lib t07_aircraft_tunnel -- --nocapture` to check the held poses. Across 800 samples from Mach 0.05 to 5, the largest difference between the flight and tunnel forces or moments was under 4 × 10⁻⁹ N or N m. The comparison includes individual loads and their sums about the mass center.
 
-To reproduce the [cold-skin timings](mach-kernel.csv), copy [the timing test](../../src/air_performance.rs) and its module declaration in `src/airframe.rs` into the starting revision `13ede4f8`. In each checkout use `cargo test --release --frozen --no-default-features --lib --no-run`. Pass the printed executable paths to [compare_kernel.py](compare_kernel.py). Each binary uses its own checkout's catalogue with stock overrides unset.
+To reproduce the [cold-skin timings](mach-kernel.csv), copy `src/air_performance.rs` and its module declaration in `src/airframe.rs` from `4a99c40c` into the starting revision `13ede4f8`. In each checkout use `cargo test --release --frozen --no-default-features --lib --no-run`. Pass the printed executable paths to [compare_kernel.py](compare_kernel.py). Each binary uses its own checkout's catalogue with stock overrides unset.
 
 ```sh
 python3 -B benchmarks/air/compare_kernel.py BEFORE AFTER 12 > target/kernel.csv
