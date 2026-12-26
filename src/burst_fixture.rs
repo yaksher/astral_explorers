@@ -193,10 +193,19 @@ fn burst_restores_launch_separation_and_contact() {
     let mut replay = original.clone();
     let mut first = None;
     for frame in 1..=FRAMES {
+        // Count physical pushes independently of the 0.25 m/s logging
+        // threshold. Only the original needs the test-only balance probe.
+        if frame == DROP {
+            original.sim.contacts.stage_balance = Some(Box::default());
+        }
         let event = advance(&mut original.sim, frame);
         let resumed = advance(&mut replay.sim, frame);
         assert_eq!(measure(&original.sim, frame), measure(&replay.sim, frame));
         assert_eq!(event, resumed);
+        if frame >= DROP {
+            let a = original.sim.contacts.stage_balance.as_ref().unwrap();
+            assert_eq!(a.pushes, 2 * (frame - DROP + 1));
+        }
         if frame == DROP {
             eprintln!(
                 "Loaded separation released {:.6} J",
@@ -217,4 +226,10 @@ fn burst_restores_launch_separation_and_contact() {
         }
     }
     assert!(first.is_some_and(|frame| frame > DROP && frame < FRAMES));
+    let a = original.sim.contacts.stage_balance.as_ref().unwrap();
+    assert!((38_000.0..39_000.0).contains(&a.impulse) && a.peak_spin > 1.);
+    eprintln!(
+        "{} pushes, {} impacts, {:.6} N s total, peak residuals {:e} N s and {:e} N m s",
+        a.pushes, original.sim.collision_count, a.impulse, a.linear, a.angular
+    );
 }

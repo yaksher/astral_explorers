@@ -9,10 +9,17 @@ type Row = [f64; 6];
 // Even one material step can exhaust the CG budget on a branching
 // frame. Axial chains have their own smaller solve. Extra bonds create
 // loops, so they must stay on the full operator.
+pub(super) fn branching(masses: &[Mass], springs: &[Spring]) -> bool {
+    masses.len() >= 3 && springs.len() + 1 == masses.len() && !super::axial(springs, masses)
+}
+
 pub(super) fn storage(masses: &[Mass], springs: &[Spring]) -> Scratch<MaybeUninit<Block>> {
-    let n = masses.len();
-    let tree = n >= 3 && springs.len() + 1 == n && !super::axial(springs, masses);
-    Scratch::new(if tree { n } else { 0 }, MaybeUninit::uninit())
+    let n = if branching(masses, springs) {
+        masses.len()
+    } else {
+        0
+    };
+    Scratch::new(n, MaybeUninit::uninit())
 }
 
 #[derive(Clone, Copy, Debug)]

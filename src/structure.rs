@@ -920,6 +920,8 @@ pub(crate) struct Structure {
     stacks: std::sync::Arc<Vec<Stack>>,
     #[serde(skip)]
     response_factor: PressureFactor,
+    #[serde(skip)]
+    pulse_factor: PressureFactor,
     damage: Vec<f64>,
     scratch: Vec<f64>,
     pose: Vec<Deflection>,
@@ -937,6 +939,7 @@ pub(crate) struct Structure {
 reuse_clone!(Structure {
     stacks,
     response_factor,
+    pulse_factor,
     damage,
     scratch,
     pose,
@@ -1100,6 +1103,7 @@ impl Structure {
     /// shape remains, while residual vibration and contact tails settle.
     pub fn settle(&mut self, stress: &mut Stress, pending: &mut [Impact]) {
         self.rates.clear();
+        self.pulse_factor = PressureFactor::default();
         self.quiet = 0.;
         stress.damping_loss += stress.vibration_energy;
         stress.vibration_energy = 0.;
@@ -1244,6 +1248,7 @@ impl Structure {
         Self {
             stacks: std::sync::Arc::new(stacks),
             response_factor: PressureFactor::default(),
+            pulse_factor: PressureFactor::default(),
             damage: vec![0.; links],
             scratch: vec![0.; space],
             pose: vec![Deflection::default(); members],
