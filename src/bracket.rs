@@ -2,7 +2,8 @@
 //! carry their full masses. Recover strains in the intervening bracket
 //! from the accepted reaction, without applying it to either body twice.
 use super::{
-    Compliance, Deflection, Limits, Loads, PULSE_TIME, Section, Set, Vec3, fitting_ratio_squared,
+    Compliance, Deflection, Limits, Loads, Section, Set, Vec3, fitting_ratio_squared,
+    pulse_fraction,
 };
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -110,7 +111,7 @@ impl Bracket {
         }
         self.tail.force = self.tail.force + impact.force;
         self.tail.torque = self.tail.torque + impact.torque;
-        let f = -(-dt / PULSE_TIME).exp_m1();
+        let f = pulse_fraction(dt);
         let force = (steady.force + self.tail.force * f) * dt.recip();
         let torque = (steady.torque + self.tail.torque * f) * dt.recip();
         self.tail.force = self.tail.force * (1. - f);

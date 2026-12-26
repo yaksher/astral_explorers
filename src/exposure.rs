@@ -102,7 +102,9 @@ fn segments(a: Face, b: Face, d: f64) -> (f64, f64) {
     }
     let x = (d * d + (a.radius - b.radius) * (a.radius + b.radius)) / (2. * d);
     let half = (a.radius * a.radius - x * x).max(0.).sqrt();
-    let area = |r: f64, s: f64| r * r * (s / r).clamp(-1., 1.).acos() - s * half;
+    // Both segments share this half-chord. Recover the angle from it
+    // directly, even near a tangent where s / r rounds to one.
+    let area = |r: f64, s: f64| r * r * half.atan2(s) - s * half;
     (area(a.radius, x), area(b.radius, d - x))
 }
 
@@ -1243,6 +1245,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn t07_near_tangent_shoulder_areas_share_the_same_chord() {
+        let a = Face::new(0, 1., BASE_DRAG);
+        let b = Face::new(1, 1., BASE_DRAG);
+        // For a tiny half-chord h on a unit disk the segment area is
+        // 2h³/3 + O(h⁵). Here h = 2⁻¹⁶ to within one part in 10¹⁰.
+        let h = 1. / 65536.;
+        let (left, right) = segments(a, b, 2. - h * h);
+        let expected = (2. / 3.) * h * h * h;
+        for area in [left, right] {
+            assert!((area - expected).abs() < 5e-6 * expected);
+        }
+        assert_eq!(segments(a, b, 2.), (0., 0.));
     }
 
     #[test]

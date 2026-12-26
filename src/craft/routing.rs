@@ -743,6 +743,21 @@ impl ReleasedFeed {
     }
 }
 
+/// Rocket equation mass term, ln(mass / (mass - used)). Short pulses
+/// dominate active flight. Evaluate their series directly so they neither
+/// lose precision in subtraction nor depend on the system log1p rounding.
+#[inline]
+pub(crate) fn log_mass_ratio(mass: f64, used: f64) -> f64 {
+    if used > mass / 256. {
+        return (used / (mass - used)).ln_1p();
+    }
+    let x = used / mass;
+    // At 1/256 the remainder is at most x^8 / (8 * (1 - x)) < 7e-21.
+    let p = 0.2 + x * (1. / 6. + x * (1. / 7.));
+    let p = 0.5 + x * (1. / 3. + x * (0.25 + x * p));
+    x + x * (x * p)
+}
+
 // One constant-flow interval, ending at the first source change or cutoff.
 // The effective exhaust velocity includes nozzle direction and mixed Isp.
 struct Interval {
@@ -754,7 +769,7 @@ struct Interval {
 impl Interval {
     fn delta_v(&self) -> f64 {
         let used = self.duration * self.flow;
-        self.exhaust * (used / (self.mass - used)).ln_1p()
+        self.exhaust * log_mass_ratio(self.mass, used)
     }
 }
 
@@ -2676,6 +2691,24 @@ mod tests {
         }
         let blocked = report.at_pressure(300.);
         assert_eq!(blocked.routing.pulse(0, 1.).flow, 0.);
+    }
+
+    #[test]
+    fn short_engine_pulses_use_the_same_log_mass_ratio_on_replay() {
+        // A four-pilot burn whose cumulative delta-v used to disagree
+        // between Arm and Intel. Reference rounded from the exact ratio.
+        let term = log_mass_ratio(38508.28387661209, 6.818972815579686);
+        assert_eq!(term.to_bits(), 0x3f27_3647_c80c_1d86);
+        for fraction in [0., 1e-17, 1e-12, 0.1, 0.95]
+            .into_iter()
+            .chain((1..=4097).map(|i| i as f64 / 1_048_576.))
+        {
+            let mass = 52_031.;
+            let used = mass * fraction;
+            let reference = (used / (mass - used)).ln_1p();
+            let actual = log_mass_ratio(mass, used);
+            assert!((actual - reference).abs() <= 4. * f64::EPSILON * reference);
+        }
     }
 
     #[test]

@@ -808,6 +808,8 @@ impl Structure {
         } else {
             None
         };
+        let full_decay = super::pulse_fraction(prepared_h);
+        let mut unspent = 1.;
         'substeps: while elapsed < dt {
             let h = step_size.min(dt - elapsed);
             // Rounding can shorten the final substep by a few ulps.
@@ -816,8 +818,12 @@ impl Structure {
                 h,
                 tree: if step_size == prepared_h { tree } else { None },
             };
-            let decay = -(-h / PULSE_TIME).exp_m1();
-            let fraction = (-elapsed / PULSE_TIME).exp() * decay;
+            let decay = if h == prepared_h {
+                full_decay
+            } else {
+                super::pulse_fraction(h)
+            };
+            let fraction = unspent * decay;
             let rate = fraction / h;
             let drive = |force: &mut [Loads], scale: f64| {
                 let rate = scale * rate;
@@ -925,6 +931,8 @@ impl Structure {
             // the associated impulse. Never store returned work for a
             // later, unrelated impact.
             remaining = (remaining - work.max(0.)) * (1. - decay);
+            // Retried substeps above must leave the pulse intact.
+            unspent -= fraction;
             // Each midpoint segment is a quadratic Bezier curve.
             // Its endpoints and its initial tangent control point
             // bound the entire motion, including interior reversals.

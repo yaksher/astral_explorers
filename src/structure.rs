@@ -43,6 +43,35 @@ pub(crate) const LARGE_FRAME: usize = 32;
 /// or a swept, unloaded rebound on large frames.
 pub(crate) const LARGE_FRAME_STEP: f64 = 1. / 360.;
 
+/// Fraction of an impact delivered over a nonnegative interval, 1 − exp(−x).
+/// System expm1 can differ by an ulp across CPUs, even at contact substeps.
+/// Use the same arithmetic for pressure, the carried tail and bracket loads.
+#[inline]
+pub(crate) fn pulse_fraction(dt: f64) -> f64 {
+    let mut x = dt / PULSE_TIME;
+    if x >= 38. {
+        return 1.;
+    }
+    // Both ordinary material steps already fit. Halve longer intervals,
+    // then apply the same loss to the part left after each half.
+    let mut halves = 0;
+    while x > 0.125 {
+        x *= 0.5;
+        halves += 1;
+    }
+    // The first omitted term is at most (1/8)^12 / 12! < 3.1e-20.
+    let p = 1. / 3_628_800. - x * (1. / 39_916_800.);
+    let p = 1. / 40_320. - x * (1. / 362_880. - x * p);
+    let p = 1. / 720. - x * (1. / 5040. - x * p);
+    let p = 1. / 24. - x * (1. / 120. - x * p);
+    let p = 0.5 - x * (1. / 6. - x * p);
+    let mut fraction = x - x * (x * p);
+    for _ in 0..halves {
+        fraction += (1. - fraction) * fraction;
+    }
+    fraction
+}
+
 /// A free-flight sweep can need the interior of a multi-step pulse.
 /// The two bounds accumulate displacement in metres and turn in radians.
 pub(crate) struct ResponseInterval<'a> {
@@ -1885,6 +1914,33 @@ mod tests {
     use super::*;
     use crate::craft::RAIL_DEPTH;
     use crate::craft::{Placement, Source};
+
+    #[test]
+    fn t04_contact_pulses_match_at_replay_boundaries() {
+        // Both of these intervals actually occurred during four-ship
+        // replay. Native expm1 differed by one bit on Arm and Intel.
+        for (dt, expected) in [
+            (0.000520833333334636, 0x3f95_1cd6_6396_f045),
+            (0.0003093876531039541, 0x3f89_3058_a5ed_b4f9),
+        ] {
+            assert_eq!(pulse_fraction(dt).to_bits(), expected);
+        }
+
+        for dt in [0., 1e-15, RESPONSE_STEP, LARGE_FRAME_STEP, 1. / 60., 1.]
+            .into_iter()
+            .chain((1..=4096).map(|i| i as f64 / 4096.))
+        {
+            let q = pulse_fraction(dt);
+            let reference = -(-dt / PULSE_TIME).exp_m1();
+            assert!((0.0..=1.0).contains(&q));
+            assert!((q - reference).abs() <= 5. * f64::EPSILON * q, "{dt}: {q}");
+            // Splitting a strike must spend the same impulse in total.
+            let early = pulse_fraction(dt * 0.25);
+            let late = pulse_fraction(dt * 0.75);
+            let split = early + (1. - early) * late;
+            assert!((split - q).abs() <= 6. * f64::EPSILON * q);
+        }
+    }
 
     #[test]
     fn t04_tapered_tear_uses_the_half_volume_plane_for_side_fittings() {
