@@ -1968,22 +1968,28 @@ mod tests {
         assert_eq!(e.grip.as_ref().map(|g| g.source), Some(Source::New(part)));
     }
 
-    fn click_stock_tile(e: &mut Editor, part: Part) -> Frame {
+    pub(super) fn preview_frame(e: &mut Editor, f: &mut Frame, input: &Input, time: f32) {
+        f.vertices.clear();
+        f.texts.clear();
+        f.thumbnails.begin();
+        assert!(e.draw(&mut Canvas::new(f, input), time).is_none());
+        f.thumbnails.finish();
+    }
+
+    fn click_stock_tile(e: &mut Editor, part: Part, frame: &mut Frame) {
         let index = craft::parts().iter().position(|&p| p == part).unwrap();
         let tile = e.catalogue_scroll.reveal(test_input().height, index);
-        let frame = draw(
-            e,
-            Input {
-                pressed: true,
-                released: true,
-                mx: tile.cx(),
-                my: tile.cy(),
-                ..test_input()
-            },
-        );
+        let input = Input {
+            pressed: true,
+            released: true,
+            mx: tile.cx(),
+            my: tile.cy(),
+            ..test_input()
+        };
+        preview_frame(e, frame, &input, 0.);
         assert!(matches!(e.grip.as_ref().unwrap().source,Source::New(p) if p==part));
-        frame
     }
+
     fn place(e: &mut Editor, (mx, my): (f32, f32), ctrl: bool, click: bool) -> Frame {
         let mut input = Input {
             mx,
@@ -2602,8 +2608,16 @@ mod tests {
     #[test]
     fn every_catalogue_tile_renders_a_loose_part_on_the_pickup_frame() {
         let mut e = Editor::default();
+        let mut escape = test_input();
+        escape.hits[27] = 1;
+        let mut thumbnails = Default::default();
         for &part in craft::parts() {
-            let frame = click_stock_tile(&mut e, part);
+            // Retain the catalogue previews, but require a fresh pickup mesh for each part.
+            let mut frame = Frame {
+                thumbnails,
+                ..Frame::default()
+            };
+            click_stock_tile(&mut e, part, &mut frame);
             let draft = e.lifted().unwrap();
             let expected = if part.spec().wing_area > 0. {
                 Part::Wing
@@ -2633,7 +2647,8 @@ mod tests {
             );
             assert_eq!(e.craft, Craft::default());
             assert!(e.undo.is_empty());
-            keypress(&mut e, 27, false);
+            preview_frame(&mut e, &mut frame, &escape, 0.);
+            thumbnails = frame.thumbnails;
             assert!(e.grip.is_none());
         }
     }
@@ -3067,7 +3082,7 @@ mod tests {
             keypress(&mut e, b'C', false);
             let host = e.report.instances()[index];
             let at = camera(&e).socket(if top { host.depth } else { host.bottom() });
-            click_stock_tile(&mut e, part);
+            click_stock_tile(&mut e, part, &mut Frame::default());
             place(&mut e, at, part == adapter, true);
             assert!(e.grip.is_none(), "{part:?} at {at:?}");
         }
@@ -3096,7 +3111,7 @@ mod tests {
                 let mut e = Editor::with_design(original.clone(), "Fit", hangar);
                 let depth = e.report.instances()[0].bottom();
                 let joint = camera(&e).socket(depth);
-                click_stock_tile(&mut e, part);
+                click_stock_tile(&mut e, part, &mut Frame::default());
                 let preview = place(&mut e, joint, insert, false);
                 assert_eq!(preview.scene[11], 1.);
                 assert_eq!(e.craft, original);

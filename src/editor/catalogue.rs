@@ -1212,6 +1212,7 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::editor::tests::preview_frame;
     use crate::platform::{Frame, Input, test_input};
     use astral_explorers::craft::stock::{Core, Tank};
 
@@ -1697,13 +1698,6 @@ mod tests {
             );
         }
     }
-    fn preview_frame(e: &mut Editor, f: &mut Frame, input: &Input, time: f32) {
-        f.vertices.clear();
-        f.texts.clear();
-        f.thumbnails.begin();
-        assert!(e.draw(&mut Canvas::new(f, input), time).is_none());
-        f.thumbnails.finish();
-    }
 
     #[test]
     fn only_the_hovered_catalogue_tile_rotates_and_resets_on_exit() {
@@ -1786,7 +1780,7 @@ mod filter_cache_tests {
     use super::*;
     use astral_explorers::craft::stock::{Core, Tank};
 
-    fn reference(parts: &[Part], category: Category, query: &str) -> Vec<Part> {
+    pub(super) fn reference(parts: &[Part], category: Category, query: &str) -> Vec<Part> {
         let query = NameQuery::new(query);
         parts
             .iter()
@@ -1850,10 +1844,11 @@ mod filter_cache_tests {
 
 #[cfg(test)]
 mod filter_performance {
+    use super::chrome_tests::draw as render;
     use super::*;
     use crate::{
         Game, Screen,
-        platform::{Frame, Input, test_input},
+        platform::{Frame, test_input},
         thread_clock::thread_ns,
         ui_scale::UiScale,
     };
@@ -1862,13 +1857,6 @@ mod filter_performance {
         hint::black_box,
         time::Instant,
     };
-
-    fn render(game: &mut Game, frame: &mut Frame, input: &Input) {
-        frame.vertices.clear();
-        frame.thumbnails.begin();
-        game.render(input, frame);
-        frame.thumbnails.finish();
-    }
 
     fn run(case: &str, profile: bool) {
         let mut game = Game {
@@ -2161,22 +2149,15 @@ mod chrome_tests {
 
 #[cfg(test)]
 mod search_index_tests {
+    use super::chrome_tests::{draw as render, exact};
+    use super::filter_cache_tests::reference;
     use super::*;
     use crate::{
         Game, Screen,
-        platform::{Frame, Input, test_input},
+        platform::{Frame, test_input},
         thread_clock::thread_ns,
         ui_scale::UiScale,
     };
-
-    fn reference(parts: &[Part], category: Category, query: &str) -> Vec<Part> {
-        let query = NameQuery::new(query);
-        parts
-            .iter()
-            .copied()
-            .filter(|&p| category.includes(p) && matches_name(p, &query))
-            .collect()
-    }
 
     #[test]
     fn packed_index_matches_original_field_boundaries_and_order() {
@@ -2258,69 +2239,6 @@ mod search_index_tests {
             subset[i] = craft::Part::Battery;
         }
         assert_eq!(cache.indexed_rebuilds, 0);
-    }
-
-    fn render(g: &mut Game, f: &mut Frame, i: &Input) {
-        f.vertices.clear();
-        f.thumbnails.begin();
-        g.render(i, f);
-        f.thumbnails.finish();
-    }
-
-    fn exact(a: &Frame, b: &Frame) {
-        assert_eq!(a.scene.map(f32::to_bits), b.scene.map(f32::to_bits));
-        assert_eq!(a.vertices.len(), b.vertices.len());
-        for (x, y) in a.vertices.iter().zip(&b.vertices) {
-            assert_eq!(
-                [x.x.to_bits(), x.y.to_bits(), x.color],
-                [y.x.to_bits(), y.y.to_bits(), y.color]
-            );
-        }
-        assert_eq!(a.active_labels, b.active_labels);
-        for (x, y) in a.texts[..a.active_labels]
-            .iter()
-            .zip(&b.texts[..b.active_labels])
-        {
-            assert_eq!(
-                [
-                    x.x.to_bits(),
-                    x.y.to_bits(),
-                    x.size.to_bits(),
-                    x.color,
-                    x.font
-                ],
-                [
-                    y.x.to_bits(),
-                    y.y.to_bits(),
-                    y.size.to_bits(),
-                    y.color,
-                    y.font
-                ]
-            );
-            assert_eq!(x.text, y.text);
-        }
-        assert_eq!(a.thumbnails.draws.len(), b.thumbnails.draws.len());
-        for (x, y) in a.thumbnails.draws.iter().zip(&b.thumbnails.draws) {
-            assert_eq!(
-                [
-                    x.x.to_bits(),
-                    x.y.to_bits(),
-                    x.size.to_bits(),
-                    x.before,
-                    x.page
-                ],
-                [
-                    y.x.to_bits(),
-                    y.y.to_bits(),
-                    y.size.to_bits(),
-                    y.before,
-                    y.page
-                ]
-            );
-        }
-        assert_eq!(a.thumbnails.pixels, b.thumbnails.pixels);
-        assert_eq!(a.thumbnails.revision, b.thumbnails.revision);
-        assert_eq!(a.model.revision, b.model.revision);
     }
 
     fn game(hangar: bool, fresh: bool) -> Game {
@@ -2445,8 +2363,15 @@ mod search_index_tests {
     #[test]
     fn accepted_query_changes_match_exact_real_callbacks() {
         for hangar in [false, true] {
-            for name in ["switch", "changed", "miss", "repeat", "category"] {
-                run(name, hangar, 1, 32, false);
+            // Exercise each query sequence twice, including the wrap to its first input.
+            for (name, period) in [
+                ("switch", 8),
+                ("changed", 4),
+                ("miss", 4),
+                ("repeat", 1),
+                ("category", 2),
+            ] {
+                run(name, hangar, 1, 2 * period, false);
             }
         }
     }
@@ -2482,6 +2407,7 @@ mod search_index_tests {
 
 #[cfg(test)]
 mod catalogue_keyboard_tests {
+    use super::chrome_tests::{draw as render, exact};
     use super::*;
     use crate::{
         Game, Screen,
@@ -2611,69 +2537,6 @@ mod catalogue_keyboard_tests {
             assert_eq!(e.undo.len(), undo);
             assert!(e.grip.is_none() && e.selected.is_none());
         }
-    }
-
-    fn render(g: &mut Game, f: &mut Frame, i: &Input) {
-        f.vertices.clear();
-        f.thumbnails.begin();
-        g.render(i, f);
-        f.thumbnails.finish();
-    }
-
-    fn exact(a: &Frame, b: &Frame) {
-        assert_eq!(a.scene.map(f32::to_bits), b.scene.map(f32::to_bits));
-        assert_eq!(a.vertices.len(), b.vertices.len());
-        for (x, y) in a.vertices.iter().zip(&b.vertices) {
-            assert_eq!(
-                [x.x.to_bits(), x.y.to_bits(), x.color],
-                [y.x.to_bits(), y.y.to_bits(), y.color]
-            );
-        }
-        assert_eq!(a.active_labels, b.active_labels);
-        for (x, y) in a.texts[..a.active_labels]
-            .iter()
-            .zip(&b.texts[..b.active_labels])
-        {
-            assert_eq!(
-                [
-                    x.x.to_bits(),
-                    x.y.to_bits(),
-                    x.size.to_bits(),
-                    x.color,
-                    x.font
-                ],
-                [
-                    y.x.to_bits(),
-                    y.y.to_bits(),
-                    y.size.to_bits(),
-                    y.color,
-                    y.font
-                ]
-            );
-            assert_eq!(x.text, y.text);
-        }
-        assert_eq!(a.thumbnails.draws.len(), b.thumbnails.draws.len());
-        for (x, y) in a.thumbnails.draws.iter().zip(&b.thumbnails.draws) {
-            assert_eq!(
-                [
-                    x.x.to_bits(),
-                    x.y.to_bits(),
-                    x.size.to_bits(),
-                    x.before,
-                    x.page
-                ],
-                [
-                    y.x.to_bits(),
-                    y.y.to_bits(),
-                    y.size.to_bits(),
-                    y.before,
-                    y.page
-                ]
-            );
-        }
-        assert_eq!(a.thumbnails.pixels, b.thumbnails.pixels);
-        assert_eq!(a.thumbnails.revision, b.thumbnails.revision);
-        assert_eq!(a.model.revision, b.model.revision);
     }
 
     #[test]
