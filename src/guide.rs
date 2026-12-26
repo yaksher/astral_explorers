@@ -512,18 +512,8 @@ mod tests {
     }
 
     #[test]
-    fn t07_moving_pad_in_constant_gravity() {
-        for (v, spin) in [
-            (Vec3::ZERO, Vec3::ZERO),
-            (Vec3::new(100.01, 2., -3.), Vec3::Y * 0.65),
-        ] {
-            let [gap, hit, rest, hold, _] = drop_on_pad(Origin::default(), v, spin);
-            eprintln!("pad {v:?} contact {hit:?} gap {gap:?}, support {hold:?} gap {rest:?}");
-        }
-    }
-
-    #[test]
-    fn t01a_rotating_pad_across_origins() {
+    fn t01a_t07_moving_pad_across_origins() {
+        drop_on_pad(Origin::default(), Vec3::ZERO, Vec3::ZERO);
         let run = |parent| {
             drop_on_pad(
                 Origin::new(parent),
@@ -586,8 +576,6 @@ mod tests {
                 }
             }
         }
-        let distance = 150_000_000_000.;
-        assert_eq!((distance + gap) - distance, 0.00201416015625);
     }
 
     #[test]

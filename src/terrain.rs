@@ -675,28 +675,6 @@ mod tests {
     }
 
     #[test]
-    fn vale_has_all_six_land_biomes_and_two_ice_caps() {
-        for sign in [-1., 1.] {
-            assert_eq!(biome(Vec3::Z * sign), 1.);
-            let mut land = [0; 6];
-            for i in 0..4096 {
-                let z = sign * (i as f64 + 0.5) / 4096.;
-                let (x, y) = (i as f64 * 2.39996323).sin_cos();
-                let r = (1. - z * z).sqrt();
-                let up = Vec3::new(x * r, y * r, z);
-                let surface = sample(Body::Earth, up, 0.);
-                let b = biome(up);
-                assert!((0. ..=1.).contains(&b));
-                assert_eq!(b, surface.biome);
-                if surface.material >= 0. {
-                    land[(b * 5.).round() as usize] += 1;
-                }
-            }
-            assert!(land.iter().all(|&n| n > 20), "{land:?}");
-        }
-    }
-
-    #[test]
     fn launch_plain_has_clearings_and_groves_at_all_mesh_levels() {
         let ground = Vec3::Y * Body::Earth.radius();
         let mut clear = 0;
@@ -714,8 +692,10 @@ mod tests {
     }
 
     #[test]
-    fn oceans_highlands_and_craters_span_both_hemispheres() {
+    fn land_biomes_oceans_highlands_and_craters_span_both_hemispheres() {
         for sign in [-1., 1.] {
+            assert_eq!(biome(Vec3::Z * sign), 1.);
+            let mut land = [0; 6];
             let mut sea = 0;
             let mut hills = 0;
             let mut pits = 0;
@@ -727,12 +707,19 @@ mod tests {
                 let up = Vec3::new(x * r, y * r, z);
                 let vale = sample(Body::Earth, up, 0.);
                 assert!((0. ..=Body::Earth.terrain_bounds().1).contains(&vale.height));
+                let b = biome(up);
+                assert!((0. ..=1.).contains(&b));
+                assert_eq!(b, vale.biome);
+                if vale.material >= 0. {
+                    land[(b * 5.).round() as usize] += 1;
+                }
                 sea += usize::from(vale.material < 0.);
                 hills += usize::from(vale.height > 600.);
                 let (h, _) = craters(up * Body::Moon.radius(), up, 59000., 139);
                 pits += usize::from(h < -100.);
                 rims += usize::from(h > 50.);
             }
+            assert!(land.iter().all(|&n| n > 20), "{land:?}");
             assert!(sea > 800 && hills > 60, "{sea} sea, {hills} hills");
             assert!(pits > 40 && rims > 20, "{pits} pits, {rims} rims");
         }
