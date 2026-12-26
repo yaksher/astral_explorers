@@ -721,9 +721,9 @@ impl Editor {
                 MUTED,
                 NORMAL,
                 if g.pointer.touch() {
-                    "Drag a stack part here to begin"
+                    "Tap a stack part or drag it here"
                 } else {
-                    "Pick up a stack part to begin"
+                    "Click a stack part to place it here"
                 },
             );
         } else if self.balance.loads
@@ -1957,7 +1957,7 @@ mod tests {
 
     // The placement fixtures include bench-only geometry. Click that
     // fixture in an isolated list, then use the live bay for placement.
-    fn grab(e: &mut Editor, part: Part) {
+    fn click_tile(e: &mut Editor, part: Part) {
         let mut frame = Frame::default();
         let b = catalogue::tile(test_input().height, 0);
         let press = Input {
@@ -1968,6 +1968,10 @@ mod tests {
             ..test_input()
         };
         e.catalogue(&mut Canvas::new(&mut frame, &press), &[part], 0.);
+    }
+
+    fn grab(e: &mut Editor, part: Part) {
+        click_tile(e, part);
         assert_eq!(e.grip.as_ref().map(|g| g.source), Some(Source::New(part)));
     }
 
@@ -2003,9 +2007,8 @@ mod tests {
 
     fn start_with(e: &mut Editor, part: Part) {
         e.replace(Craft::empty());
-        let at = camera(e).socket(0.);
-        grab(e, part);
-        place(e, at, false, true);
+        click_tile(e, part);
+        assert!(e.grip.is_none());
         assert_eq!(e.craft.part(0), Some(part));
     }
 
@@ -2634,37 +2637,57 @@ mod tests {
     }
 
     #[test]
-    fn catalogue_ghost_tracks_the_pointer_and_can_be_parked_or_cancelled() {
-        let mut e = Editor::default();
-        e.replace(Craft::empty());
-        let history = e.undo.len();
-        grab(&mut e, Tank);
-        let at = (935., 370.);
-        for cursor in [(360., 440.), at] {
-            let frame = place(&mut e, cursor, false, false);
-            assert_eq!(frame.scene[11], 0.);
-            assert!(
-                !frame
-                    .texts
-                    .iter()
-                    .any(|t| t.text.contains("park in the bay"))
+    fn first_tile_click_centers_a_live_part_in_one_edit_in_both_buildings() {
+        for horizontal in [false, true] {
+            let mut e = Editor::with_design(Craft::empty(), "First", horizontal);
+            let part = craft::parts()[0];
+            let b = catalogue::tile(test_input().height, 0);
+            let origin = camera(&e).socket(0.);
+            let mut frame = draw(
+                &mut e,
+                Input {
+                    mx: b.cx(),
+                    my: b.cy(),
+                    pressed: true,
+                    down: true,
+                    ..test_input()
+                },
             );
-            assert!(e.craft.is_empty() && e.craft.floating_count() == 0);
-            assert_eq!(e.undo.len(), history);
+            assert_eq!(e.craft.part(0), Some(part));
+            assert_eq!(e.selected, Some(0));
+            assert!(e.grip.is_none() && e.craft.floating_count() == 0);
+            let center = camera(&e).socket(part.spec().height * 0.5);
+            assert!((center.0 - origin.0).hypot(center.1 - origin.1) < 0.01);
+            let input = Input {
+                mx: center.0,
+                my: center.1,
+                ..test_input()
+            };
+            assert_eq!(
+                camera(&e).pick(&mut Canvas::new(&mut frame, &input)),
+                Some(0)
+            );
+            draw(
+                &mut e,
+                Input {
+                    released: true,
+                    ..input
+                },
+            );
+            assert_eq!(e.undo.len(), 1);
+            e.history(true);
+            assert!(e.craft.is_empty() && e.grip.is_none());
+            e.history(false);
+            assert_eq!(e.craft.part(0), Some(part));
+            assert_eq!(camera(&e).socket(part.spec().height * 0.5), center);
         }
-        place(&mut e, at, false, true);
-        assert_eq!(e.craft.part(0), Some(Tank));
-        assert_eq!(e.craft.floating_count(), 0);
-        let mut frame = draw(&mut e, test_input());
-        let input = Input {
-            mx: at.0,
-            my: at.1,
-            ..test_input()
-        };
-        assert_eq!(
-            camera(&e).pick(&mut Canvas::new(&mut frame, &input)),
-            Some(0)
-        );
+    }
+
+    #[test]
+    fn catalogue_ghost_can_be_parked_or_cancelled_after_starting() {
+        let mut e = Editor::default();
+        start_with(&mut e, Tank);
+        let history = e.undo.len();
         let original = e.craft.clone();
         grab(&mut e, Radial);
         place(&mut e, (65., TOP + 90.), false, true);
@@ -2677,7 +2700,7 @@ mod tests {
         assert_eq!(Craft::decode(&e.craft.encode()).unwrap(), e.craft);
         e.history(true);
         assert_eq!(e.craft, original);
-        assert_eq!(e.undo.len(), history + 1);
+        assert_eq!(e.undo.len(), history);
     }
 
     #[test]
@@ -2686,17 +2709,14 @@ mod tests {
         e.replace(Craft::empty());
         e.orbit.yaw = 0.69;
         e.orbit.elevation = 0.29;
-        let at = (530., 364.);
-        grab(&mut e, Tank);
-        let preview = place(&mut e, at, false, false);
-        place(&mut e, at, false, true);
+        let at = camera(&e).socket(0.);
+        click_tile(&mut e, Tank);
         let placed = draw(&mut e, test_input());
         assert_eq!(e.report.mass, Tank.spec().dry + Tank.spec().fuel);
         let origin = e.view.tip;
         let root_height = Tank.spec().height;
         let above_deck = |f: &Frame| f.scene[57] - f.scene[72];
         assert!(above_deck(&placed) > root_height + 5.);
-        assert_eq!(preview.scene[56..59], placed.scene[56..59]);
         let center = camera(&e).socket(root_height * 0.5);
         assert!((center.0 - at.0).hypot(center.1 - at.1) < 0.01);
 
@@ -2828,8 +2848,7 @@ mod tests {
     fn parked_hardware_stays_at_its_bay_position_when_the_nose_changes() {
         let mut e = Editor::default();
         e.replace(Craft::empty());
-        grab(&mut e, Tank);
-        place(&mut e, (520., 440.), false, true);
+        click_tile(&mut e, Tank);
         grab(&mut e, Booster);
         place(&mut e, (936., 370.), false, true);
         let index = e.selected.unwrap();
@@ -3433,9 +3452,9 @@ mod tests {
     #[test]
     fn placement_keys_rotate_all_axes_without_consuming_save() {
         let mut e = Editor::default();
-        e.replace(Craft::empty());
+        start_with(&mut e, Tank);
         grab(&mut e, Tank);
-        let point = (670., 440.);
+        let point = camera(&e).socket(Tank.spec().height);
         for key in b"WQASEDSEAW" {
             let mut held = Input {
                 mx: point.0,
@@ -3448,13 +3467,12 @@ mod tests {
             assert!(e.notice.is_none());
         }
         place(&mut e, point, false, true);
-        assert_eq!(e.craft.degrees(0), 15);
-        assert_eq!(e.craft.pose(0).unwrap().rotation, [0, 0, 90]);
+        assert_eq!(e.craft.pose(1).unwrap().rotation, [0, 15, 90]);
         keypress(&mut e, b'G', false);
         keypress(&mut e, b'S', false);
-        assert_eq!(e.craft.pose(0).unwrap().rotation, [-15, 0, 90]);
+        assert_eq!(e.craft.pose(1).unwrap().rotation, [-15, 15, 90]);
         keypress(&mut e, b'Z', false);
-        assert_eq!(e.craft.pose(0).unwrap().rotation, [0, 0, 90]);
+        assert_eq!(e.craft.pose(1).unwrap().rotation, [0, 15, 90]);
     }
     #[test]
     fn rotate_and_translate_share_the_frame_in_both_buildings() {

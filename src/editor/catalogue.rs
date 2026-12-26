@@ -1064,7 +1064,31 @@ impl Editor {
         if discard && g.pointer.place(g.i) {
             self.discard_held();
         }
-        if let Some(p) = picked {
+        // A touch drag still owns the loose part until release. A tap
+        // can arrive in one frame or finish a draft from an earlier frame.
+        let tap = g.pointer.quick_tap();
+        let first = match self.grip.as_ref().map(|grip| grip.source) {
+            Some(Source::New(p)) if tap => Some(p),
+            _ if !g.pointer.touch() || tap => picked,
+            _ => None,
+        };
+        if self.craft.is_empty()
+            && let Some(p) = first.filter(|p| p.axial())
+        {
+            self.tools.tool = Tool::Place;
+            match self
+                .craft
+                .placed(Source::New(p), craft::Placement::First, false)
+            {
+                Ok((craft, index)) => {
+                    let report = craft.check();
+                    let mut view = self.view;
+                    view.tip = view.focus - floating::vec3(report.instances()[index].center());
+                    self.commit_at(craft, report, Some(index), view);
+                }
+                Err(reason) => self.notify(reason),
+            }
+        } else if let Some(p) = picked {
             self.tools.tool = Tool::Place;
             match self.craft.loose_part(p) {
                 Ok((craft, id)) => {
@@ -1098,6 +1122,8 @@ impl Editor {
                 Some(Source::Existing(_)) => "Click here to delete",
                 Some(Source::New(_)) => "Click here to cancel",
                 None if !filter.is_empty() => filter,
+                None if self.craft.is_empty() && g.pointer.touch() => "Tap or drag a stack part",
+                None if self.craft.is_empty() => "Click a stack part to start",
                 None if g.pointer.touch() => "Drag a part into the bay",
                 None => "Click to pick up",
             });
@@ -1354,7 +1380,8 @@ mod tests {
         input.scroll = 0.;
         input.pressed = true;
         draw_list(&mut e, &parts, &input);
-        assert!(matches!(e.grip.unwrap().source, Source::New(p) if p == Core));
+        assert_eq!(e.craft.part(0), Some(Core));
+        assert!(e.grip.is_none());
     }
 
     #[test]
@@ -1412,7 +1439,7 @@ mod tests {
     #[test]
     fn filters_change_the_pickable_tiles_and_keep_the_held_part() {
         let mut e = Editor::default();
-        e.replace(Craft::empty());
+        let original = e.craft.clone();
         e.catalogue_scroll.row = 1.;
         press(&mut e, tab(2));
         assert_eq!(e.catalogue_scroll.row, 0.);
@@ -1421,7 +1448,7 @@ mod tests {
         press(&mut e, tab(0));
         assert!(e.category == Category::All);
         assert_eq!(e.grip.unwrap().source, Source::New(Part::SII));
-        assert!(e.craft.is_empty());
+        assert_eq!(e.craft, original);
     }
 
     #[test]

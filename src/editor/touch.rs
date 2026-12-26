@@ -140,6 +140,35 @@ mod tests {
     }
 
     #[test]
+    fn first_tile_tap_starts_at_the_default_position() {
+        for horizontal in [false, true] {
+            for batched in [false, true] {
+                let (mut game, i) = phone(horizontal);
+                game.editor.replace(Craft::empty());
+                let (from, part) = tile(&mut game.editor);
+                let focus = game.editor.view.focus;
+                let history = game.editor.undo.len();
+                let tap = [event(TOUCH_DOWN, from), event(TOUCH_UP, from)];
+                if batched {
+                    draw(&mut game, &i, &tap);
+                } else {
+                    draw(&mut game, &i, &tap[..1]);
+                    assert!(game.editor.craft.is_empty());
+                    draw(&mut game, &i, &tap[1..]);
+                }
+                let e = &game.editor;
+                assert_eq!(e.craft.part(0), Some(part));
+                assert!(e.grip.is_none());
+                assert_eq!(e.undo.len(), history + 1);
+                assert_eq!(
+                    e.view.tip + floating::vec3(e.report.instances()[0].center()),
+                    focus
+                );
+            }
+        }
+    }
+
+    #[test]
     fn touch_catalogue_drops_only_on_release_and_accepts_batched_drags() {
         for horizontal in [false, true] {
             for batched in [false, true] {
@@ -208,10 +237,12 @@ mod tests {
         assert!(game.editor.craft.is_empty() && game.editor.grip.is_none());
         mouse(&mut game, from, true);
         mouse(&mut game, (335., 215.), false);
-        assert!(game.editor.craft.is_empty() && game.editor.grip.is_some());
+        assert!(!game.editor.craft.is_empty() && game.editor.grip.is_none());
+        mouse(&mut game, from, true);
+        assert!(game.editor.grip.is_some());
         draw(&mut game, &i, &[event(TOUCH_DOWN, (335., 215.))]);
         assert!(game.editor.grip.is_none());
-        assert_eq!(game.editor.undo.len(), undo);
+        assert_eq!(game.editor.undo.len(), undo + 1);
     }
 
     #[test]
