@@ -9,9 +9,37 @@ import numpy as np
 
 import facets
 import materials as m
+import new_horizons
 
 
 class MaterialTests(unittest.TestCase):
+    def test_mvic_masks_the_same_ground_in_all_three_filters(self):
+        cube = np.full((3, 16, 32), .25, dtype=np.float32)
+        cube[:, 6, 2] = [.8, .9, 9]  # Hot blue pixel in the Charon product.
+        cube[1, 6, 3] = new_horizons.ISIS_NULL
+        cube[2, 7, 2] = -.05
+        rgb, area = new_horizons.color(cube, 180, 16)
+        self.assertGreater(area[3, 9], .20)
+        self.assertLess(area[3, 9], .30)
+        np.testing.assert_allclose(rgb[3, 9], (1.68 * .25)**.8)
+        self.assertEqual(area[3, 1], 1.)
+
+    def test_panchromatic_fallback_matches_overlap_and_preserves_missing_area(self):
+        gray = np.broadcast_to(np.linspace(.1, .9, 64), (32, 64))
+        rgb = np.stack([gray * k for k in (1, .75, .5)], axis=-1)
+        color = np.ones_like(gray)
+        color[:, :24] = 0
+        visible = np.ones_like(gray)
+        visible[:8, :24] = 0
+        image = new_horizons.merge(rgb, color, gray, visible)
+        np.testing.assert_allclose(image[15, 40, :3], rgb[15, 40])
+        np.testing.assert_allclose(image[15, 10, :3], .75 * gray[15, 10])
+        np.testing.assert_array_equal(image[3, 10], np.zeros(4))
+        with self.assertRaisesRegex(ValueError, "No overlap"):
+            new_horizons.merge(rgb, color, gray, 1 - color)
+        with self.assertRaisesRegex(ValueError, "disagree"):
+            new_horizons.merge(rgb, color, 1 - gray, visible)
+
     def test_read_albedo_separately_from_slope_and_ignore_unavailable_fits(self):
         header = b"X,Y,Z,Latitude,Longitude,Radius,Slope,Albedo\nkm,km,km,deg,deg,km,degrees,\n"
         rows = b"1,0,0,0,0,1,25,.065\n0,2,0,0,90,2,0,NaN\n"
@@ -75,7 +103,7 @@ class MaterialTests(unittest.TestCase):
     def test_packed_levels_have_constant_poles_and_premultiplied_coasts(self):
         for world, width in m.WIDTH.items():
             data = (m.TERRAIN / f"{world}.alb").read_bytes()
-            channels = 4 if world == "earth" or world in m.COLOR_MOSAICS else 1
+            channels = 4 if world == "earth" or world in m.COLOR_MOSAICS or world in new_horizons.SOURCES else 1
             if world == "deimos":
                 channels = 2
             self.assertEqual(m.HEADER.unpack_from(data), (b"ALB\x01", width, channels))
@@ -108,6 +136,8 @@ class MaterialTests(unittest.TestCase):
             ("vesta", (-33.62, 84.52), (13.38, -48.45), 45),
             ("phobos", (0, 30), (0, 60), 75),
             ("deimos", (0, -30), (0, -90), 95),
+            ("pluto", (20, 177), (-5, 139), 130),     # Sputnik Planitia and dark equatorial terrain
+            ("charon", (0, 0), (80, 0), 80),         # Equatorial plains and polar cap
             ("iapetus", (80, 0), (10, -90), 45),
             ("io", (-18.71, 94), (-18.71, 104.72), 65),  # Pele
             ("europa", (-25.20, 85), (-25.20, 88.60), 22),  # Pwyll

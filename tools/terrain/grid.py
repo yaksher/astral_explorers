@@ -44,9 +44,11 @@ def source_path(cache, url, sha256, fetch, *, byte_range=None):
     return path
 
 
-def reduce_grid(data, center_east, missing, width, *, nodes=False):
+def reduce_grid(data, center_east, missing, width, *, nodes=False, mask=None):
     """Area-weighted averages and valid fractions on a global cylindrical grid."""
     rows, cols = data.shape
+    if mask is not None and (mask.shape != data.shape or mask.dtype != np.bool_):
+        raise ValueError("Expected a boolean mask on the input grid")
     # A node grid includes both poles and one copy of its first meridian.
     y = np.linspace(0, rows - int(nodes), width // 2 + 1) + 0.5 * nodes
     x = np.linspace(0, cols, width + 1) - cols * center_east / 360 + 0.5 * nodes
@@ -71,6 +73,8 @@ def reduce_grid(data, center_east, missing, width, *, nodes=False):
         weights /= weights.sum()
         band = data[first:last]
         valid = band != missing
+        if mask is not None:
+            valid &= mask[first:last]
         coverage[row] = integrate_strip(valid, weights).clip(0, 1)
         total = integrate_strip(np.where(valid, band, 0), weights)
         np.divide(total, coverage[row], where=coverage[row] > 1e-9, out=levels[row])
