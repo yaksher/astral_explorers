@@ -37,8 +37,8 @@ use std::{env,path::{Path,PathBuf}};
 fn main(){
     assert_eq!(std::mem::size_of::<TouchEvent>(),24);
     assert_eq!(std::mem::offset_of!(TouchEvent,phase),16);
-    assert_eq!(std::mem::size_of::<Input>(),2624);
-    assert_eq!(std::mem::offset_of!(Input,touch),1840);
+    assert_eq!(std::mem::size_of::<Input>(),2640);
+    assert_eq!(std::mem::offset_of!(Input,touch),1856);
     assert_eq!(std::mem::size_of::<TouchBatch>(),784);
     // SAFETY: all fields are scalar, integer arrays, or repr(C) records.
     // The zero bit pattern is a valid value for every field, including bool.

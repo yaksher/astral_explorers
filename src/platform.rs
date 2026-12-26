@@ -82,6 +82,11 @@ pub struct Input {
     /// select all (1), left/right (2/6), backspace (8), return (13),
     /// escape (27) and forward delete (127).
     pub text_edits: [u8; 256],
+    /// Relative pointer motion since the last frame. Positive values point
+    /// right and down, as for the UI pointer.
+    pub mouse_dx: f32,
+    pub mouse_dy: f32,
+    pub mouse_captured: bool,
     #[cfg(target_os = "ios")]
     pub(crate) touch: TouchBatch,
 }
@@ -171,6 +176,7 @@ impl Input {
 }
 
 pub struct Frame {
+    pub capture_mouse: bool,
     pub vertices: Vec<Vertex>,
     pub thumbnails: crate::thumbnails::Thumbnails,
     pub portrait: Option<Portrait>,
@@ -187,6 +193,7 @@ pub struct Frame {
 impl Default for Frame {
     fn default() -> Self {
         Self {
+            capture_mouse: false,
             vertices: Vec::new(),
             thumbnails: Default::default(),
             portrait: None,
@@ -240,6 +247,8 @@ struct Packet {
     portrait_draws: *const Draw,
     portrait_count: usize,
     lights: local_lights::Lighting,
+    // Window request only. Recorded frames never take control of a cursor.
+    capture_mouse: bool,
 }
 // Keep the packet, vertex strides and event layout checked at build time.
 const _: () = {
@@ -247,17 +256,20 @@ const _: () = {
     assert!(std::mem::offset_of!(Surface, viewport) == 8);
     assert!(size_of::<TouchEvent>() == 24);
     #[cfg(not(target_os = "ios"))]
-    assert!(size_of::<Input>() == 1840);
+    assert!(size_of::<Input>() == 1852);
     #[cfg(target_os = "ios")]
     {
-        assert!(size_of::<Input>() == 2624);
-        assert!(std::mem::offset_of!(Input, touch) == 1840);
+        assert!(size_of::<Input>() == 2640);
+        assert!(std::mem::offset_of!(Input, touch) == 1856);
         assert!(size_of::<TouchBatch>() == 784);
     }
     assert!(std::mem::offset_of!(Input, text_edits) == 1584);
+    assert!(std::mem::offset_of!(Input, mouse_dx) == 1840);
+    assert!(std::mem::offset_of!(Input, mouse_captured) == 1848);
     assert!(std::mem::offset_of!(Input, address_edits) == 1568);
     assert!(std::mem::offset_of!(Input, pilot_path) == 544);
-    assert!(size_of::<Packet>() == 1040);
+    assert!(size_of::<Packet>() == 1048);
+    assert!(std::mem::offset_of!(Packet, capture_mouse) == 1040);
     assert!(std::mem::offset_of!(Packet, lights) == 640);
     assert!(std::mem::offset_of!(Packet, portrait) == 616);
     assert!(std::mem::offset_of!(Packet, scenery_revision) == 608);
@@ -380,6 +392,7 @@ impl<F: FnMut(&Input, &mut Frame)> Host<F> {
         self.frame.vertices.clear();
         self.frame.thumbnails.begin();
         self.frame.effects.clear();
+        self.frame.capture_mouse = false;
         draw(input, &mut self.frame);
         self.frame.thumbnails.finish();
         // The native atlas advances are initialized once for this process.
@@ -437,6 +450,7 @@ impl<F: FnMut(&Input, &mut Frame)> Host<F> {
             portrait_draws: self.frame.portrait_draws.as_ptr(),
             portrait_count: self.frame.portrait_draws.len(),
             lights: local_lights::collect(&self.frame.scene, &self.frame.effects),
+            capture_mouse: self.frame.capture_mouse,
         }
     }
 
@@ -786,9 +800,28 @@ pub(crate) fn test_input() -> Input {
         pilot_path: [0; 1024],
         address_edits: [0; 16],
         text_edits: [0; 256],
+        mouse_dx: 0.,
+        mouse_dy: 0.,
+        mouse_captured: false,
         #[cfg(target_os = "ios")]
         touch: TouchBatch::default(),
     }
+}
+
+#[test]
+fn mouse_capture_requires_a_live_request_each_frame() {
+    let mut host = Host::new(Some(|i: &Input, f: &mut Frame| {
+        if i.pressed {
+            f.capture_mouse = true;
+        }
+    }));
+    let mut i = test_input();
+    i.pressed = true;
+    assert!(host.draw(&i).capture_mouse);
+    assert!(!host.draw(&test_input()).capture_mouse);
+    assert!(host.draw(&i).capture_mouse);
+    let mut replay = Host::from_record(host.into_record(Surface::new(1280, 720)));
+    assert!(!replay.draw(&i).capture_mouse);
 }
 
 #[test]

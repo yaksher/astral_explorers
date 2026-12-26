@@ -1258,11 +1258,28 @@ static void edit(Input *in,unsigned k){uint8_t c=(uint8_t)k;append(in->textEdits
 static void reset_edges(Input *in){
     memset(in->hits,0,sizeof(in->hits));memset(in->textEdits,0,sizeof(in->textEdits));memset(in->addressEdits,0,sizeof(in->addressEdits));
     in->pilotChanged=false;in->pressed=false;in->released=false;in->rightPressed=false;in->scroll=0;
+    in->mouseDx=in->mouseDy=0;
+}
+// SDL owns cursor hiding and continuous motion at window edges. If the
+// backend declines capture, keep ordinary pointer input until a new request.
+static void relative_mouse(SDL_Window *window,bool want,bool *failed){
+    if(!want)*failed=false;
+    if(*failed||SDL_GetWindowRelativeMouseMode(window)==want)return;
+    if(!SDL_SetWindowRelativeMouseMode(window,want)){
+        fprintf(stderr,"SDL relative mouse mode: %s\n",SDL_GetError());
+        if(want){
+            *failed=true;
+            SDL_SetWindowRelativeMouseMode(window,false);
+        }
+    }
+    // Discard motion from the previous mode, including the initiating click.
+    SDL_GetRelativeMouseState(NULL,NULL);
 }
 #include "lifecycle.h"
 
 static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
     Input in={0};bool running=true,ok=true;uint64_t last=SDL_GetTicksNS();
+    bool capture_failed=false;
     const bool force_blit=getenv("ASTRAL_EXPLORERS_FORCE_PRESENT_BLIT")!=NULL;
     unsigned long frames=0,limit=0;const char *smoke=getenv("ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES");
     if(smoke){char *end;limit=strtoul(smoke,&end,10);if(*end||!limit)return false;}
@@ -1295,6 +1312,7 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
             switch(e.type){
                 case SDL_EVENT_QUIT:case SDL_EVENT_WINDOW_CLOSE_REQUESTED:running=false;break;
                 case SDL_EVENT_WINDOW_FOCUS_LOST:{
+                    relative_mouse(r->window,false,&capture_failed);
                     memset(in.keys,0,sizeof(in.keys));reset_edges(&in);in.down=false;in.rightDown=false;in.pressControl=false;
                     Input release={.focusLost=true};Packet unused={0};ok=cb(ctx,&release,&unused,r->adv);break;}
                 case SDL_EVENT_KEY_DOWN:case SDL_EVENT_KEY_UP:{
@@ -1340,10 +1358,12 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
         if(!SDL_GetWindowSize(r->window,&w,&h)){ok=fail("window size");break;}
         bool ready=true;
         if(exercise&&!check_ready(&check,r->window,frames,w,h,&ready)){ok=false;break;}
-        if(w<=0||h<=0||(SDL_GetWindowFlags(r->window)&SDL_WINDOW_MINIMIZED)||!ready){SDL_Delay(30);continue;}
+        SDL_WindowFlags flags=SDL_GetWindowFlags(r->window);
+        bool active=(flags&SDL_WINDOW_INPUT_FOCUS)&&!(flags&SDL_WINDOW_MINIMIZED);
+        if(!active)relative_mouse(r->window,false,&capture_failed);
+        if(w<=0||h<=0||(flags&SDL_WINDOW_MINIMIZED)||!ready){SDL_Delay(30);continue;}
         in.w=(float)w;in.h=(float)h;
         uint64_t now=SDL_GetTicksNS();in.dt=fminf((float)(now-last)*1e-9f,.1f);last=now;
-        if(!in.pressed&&!in.rightPressed&&!in.hits[139])SDL_GetMouseState(&in.x,&in.y);
         uint64_t acquire_start=times?SDL_GetTicksNS():0;
         SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(r->gpu);
         if(!cmd){ok=false;break;}
@@ -1354,9 +1374,16 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
         uint64_t acquired=times?SDL_GetTicksNS():0;
         bool direct=direct_present(SDL_GetGPUSwapchainTextureFormat(r->gpu,r->window),force_blit);
         ok=targets_for(r,pw,ph,!direct);
+        // Only consume accumulated motion when Rust will get a frame.
+        in.mouseCaptured=active&&SDL_GetWindowRelativeMouseMode(r->window);
+        if(in.mouseCaptured){
+            in.x=in.y=-1;
+            SDL_GetRelativeMouseState(&in.mouseDx,&in.mouseDy);
+        }else if(!in.pressed&&!in.rightPressed&&!in.hits[139])SDL_GetMouseState(&in.x,&in.y);
         uint64_t cb_start=times?SDL_GetTicksNS():0;
         ok=ok&&cb(ctx,&in,&p,r->adv);
         uint64_t cb_done=times?SDL_GetTicksNS():0;
+        relative_mouse(r->window,ok&&active&&p.captureMouse,&capture_failed);
         ok=ok&&render_to(r,cmd,&p,&in,direct?swap:NULL);
         reset_edges(&in);
         if(ok&&!direct)blit_present(r,cmd,swap,pw,ph);
@@ -1372,6 +1399,7 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
         if(exercise&&ok)ok=check_submit(&check,r->window,frames,w,h,pw,ph);
         if(ok&&limit&&++frames>=limit){fprintf(stderr,"Presented %lu Vulkan smoke frames\n",frames);running=false;}
     }
+    relative_mouse(r->window,false,&capture_failed);
     if(exercise&&frames!=limit)ok=false;
     if(times&&ok)for(unsigned long i=0;i<frames;i++){
         struct WindowTime t=times[i];

@@ -78,6 +78,8 @@ typedef struct {
     char pilotPath[1024];
     uint8_t addressEdits[16];
     uint8_t textEdits[256];
+    float mouseDx,mouseDy;
+    bool mouseCaptured;
 #if TARGET_OS_IOS
     TouchBatch touch;
 #endif
@@ -131,12 +133,14 @@ typedef struct {
     const DebrisDraw *portraitDraws;
     size_t portraitCount;
     float lights[100];
+    bool captureMouse;
 } Packet;
-_Static_assert(sizeof(Packet)==1040 && offsetof(Packet,lights)==640 && offsetof(Packet,thumbnails)==568 && offsetof(Packet,sceneryRevision)==608 && offsetof(Packet,portrait)==616,"HUD packet mismatch");
+_Static_assert(sizeof(Packet)==1048 && offsetof(Packet,captureMouse)==1040 && offsetof(Packet,lights)==640 && offsetof(Packet,thumbnails)==568 && offsetof(Packet,sceneryRevision)==608 && offsetof(Packet,portrait)==616,"HUD packet mismatch");
+_Static_assert(offsetof(Input,mouseDx)==1840 && offsetof(Input,mouseDy)==1844 && offsetof(Input,mouseCaptured)==1848,"Mouse capture ABI");
 #if TARGET_OS_IOS
-_Static_assert(sizeof(Input)==2624 && offsetof(Input,touch)==1840,"iOS touch ABI");
+_Static_assert(sizeof(Input)==2640 && offsetof(Input,touch)==1856,"iOS touch ABI");
 #else
-_Static_assert(sizeof(Input)==1840,"Desktop input ABI");
+_Static_assert(sizeof(Input)==1852,"Desktop input ABI");
 #endif
 _Static_assert( offsetof(Input,textEdits)==1584 && offsetof(Input,addressEdits)==1568 && offsetof(Input,keys)==30 && offsetof(Input,focusLost)==542 && offsetof(Input,pilotPath)==544 && offsetof(Packet,albedo)==544 && offsetof(Packet,effects)==528 && offsetof(Packet,trees)==496 && offsetof(Packet,flex)==480 && offsetof(Packet,terrain)==464 && offsetof(Packet,model)==400, "Rust bridge layout mismatch");
 _Static_assert(offsetof(Packet,debris)==448 && sizeof(DebrisDraw)==64 && offsetof(DebrisDraw,pose)==8 && offsetof(DebrisDraw,flexStart)==56, "Debris layout mismatch");
@@ -240,11 +244,13 @@ typedef struct {
 #else
 @interface GameView: MTKView {
     BOOL _scheduled;
+    BOOL _acceptedMouseMoves;
     unsigned _inFlight;
 }
 @property(nonatomic,assign) Input *controls;
 @property(nonatomic,assign) BOOL continuous;
 -(void)requestFrame;
+-(void)captureMouse:(BOOL)requested;
 -(void)trackSubmission:(id<MTLCommandBuffer>)command;
 @end
 // Input.hits indices shared with platform.rs.
@@ -339,6 +345,42 @@ static void textEdit(Input *input,NSEvent *e,unsigned k){
     }];
 }
 -(BOOL)acceptsFirstResponder{return YES;}
+// Leave the cursor at its original position. While disconnected, AppKit
+// keeps delivering relative movement without any recentering events.
+-(void)captureMouse:(BOOL)requested {
+    if(!_controls)return;
+    NSWindow *window=self.window;
+    BOOL capture=requested && NSApp.active && window.keyWindow;
+    if(capture==_controls->mouseCaptured)return;
+    _controls->mouseDx=_controls->mouseDy=0;
+    if(capture){
+        // After switching applications the pointer may be outside our view.
+        // Wait until this window can receive the disconnected motion events.
+        NSPoint p=[self convertPoint:window.mouseLocationOutsideOfEventStream fromView:nil];
+        if(!NSPointInRect(p,self.bounds))return;
+        if(CGAssociateMouseAndMouseCursorPosition(false)!=kCGErrorSuccess)return;
+        if(CGDisplayHideCursor(CGMainDisplayID())!=kCGErrorSuccess){
+            CGAssociateMouseAndMouseCursorPosition(true);
+            return;
+        }
+        _acceptedMouseMoves=window.acceptsMouseMovedEvents;
+        window.acceptsMouseMovedEvents=YES;
+    }else{
+        CGAssociateMouseAndMouseCursorPosition(true);
+        CGDisplayShowCursor(CGMainDisplayID());
+        window.acceptsMouseMovedEvents=_acceptedMouseMoves;
+    }
+    _controls->mouseCaptured=capture;
+}
+-(void)mouseMoved:(NSEvent*)e {
+    if(!_controls || !_controls->mouseCaptured)return;
+    // Movement deltas already use positive Y down, unlike locationInWindow.
+    _controls->mouseDx+=e.deltaX;
+    _controls->mouseDy+=e.deltaY;
+}
+-(void)mouseDragged:(NSEvent*)e{[self mouseMoved:e];}
+-(void)rightMouseDragged:(NSEvent*)e{[self mouseMoved:e];}
+-(void)otherMouseDragged:(NSEvent*)e{[self mouseMoved:e];}
 // Selecting a file never executes it. Retain the path in the host-owned
 // input record so an atomic editor save can be picked up by the next run.
 -(NSURL*)pilotURL:(id<NSDraggingInfo>)sender {
@@ -818,6 +860,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     if(!_callback(_context,&input,&p,_adv))return NO;
 #if TARGET_OS_IOS
     [_continuousView consumeContacts];
+#else
+    input.mouseDx=input.mouseDy=0;
+    [_continuousView captureMouse:p.captureMouse];
 #endif
     if(sample){
         if(profile->threadCPU)sample->encodedCPU=clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
@@ -1229,7 +1274,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
 #if !TARGET_OS_IOS
             // A press belongs to its event location, even if the cursor
             // moves before the next frame. Keep polling for hover and drag.
-            if(!input.pressed && !input.rightPressed && !input.hits[Middle]){
+            if(input.mouseCaptured){
+                input.x=input.y=-1;
+            }else if(!input.pressed && !input.rightPressed && !input.hits[Middle]){
                 NSPoint mouse=[view convertPoint:view.window.mouseLocationOutsideOfEventStream fromView:nil];
                 input.x=mouse.x;input.y=input.h-mouse.y;
             }
@@ -1240,6 +1287,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
                 view.paused=YES;
                 NSLog(@"Metal frame failed; rendering paused");
 #else
+                [_continuousView captureMouse:NO];
                 [NSApp stop:nil];
 #endif
             }
@@ -1279,7 +1327,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
 #else
 -(void)windowDidChangeOcclusionState:(NSNotification*)n {[_continuousView requestFrame];}
 -(void)windowDidResize:(NSNotification*)n {[_continuousView requestFrame];}
+-(void)applicationWillResignActive:(NSNotification*)n {[_continuousView captureMouse:NO];}
 -(void)windowDidResignKey:(NSNotification*)n {
+    [_continuousView captureMouse:NO];
     memset(input.textEdits,0,sizeof(input.textEdits));
     memset(input.keys,0,sizeof(input.keys));input.down=false;input.rightDown=false;input.released=true;input.pressControl=false;
     // A minimized window may not draw again for minutes. Release held
@@ -1292,8 +1342,12 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         _drawing=NO;
     }
 }
--(void)windowWillClose:(NSNotification*)n{[NSApp stop:nil];}
--(NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)sender{[sender stop:nil];return NSTerminateCancel;}
+-(void)windowWillClose:(NSNotification*)n{[_continuousView captureMouse:NO];[NSApp stop:nil];}
+-(NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)sender{
+    [_continuousView captureMouse:NO];
+    [sender stop:nil];
+    return NSTerminateCancel;
+}
 #endif
 // Offscreen replay only. Check each resolved image against the first
 // before PNG encoding. Reuse the pass and cycle the normal upload slots.
@@ -1543,7 +1597,8 @@ bool kl_run_with_assets(void *ctx,Callback callback,const char *title,Surface *s
             view.continuous=YES;
             [view requestFrame];
         }
-        [app run];
+        @try {[app run];}
+        @finally {[view captureMouse:NO];}
         [watchdog invalidate];
         view.continuous=NO;
         renderer->_continuousView=nil;

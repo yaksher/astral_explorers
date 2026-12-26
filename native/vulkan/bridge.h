@@ -17,6 +17,8 @@ typedef struct {
     char pilotPath[1024];
     uint8_t addressEdits[16];
     uint8_t textEdits[256];
+    float mouseDx,mouseDy;
+    bool mouseCaptured;
 } Input;
 typedef struct {
     uint32_t first,count;
@@ -67,8 +69,10 @@ typedef struct {
     const DebrisDraw *portraitDraws;
     size_t portraitCount;
     float lights[100];
+    bool captureMouse;
 } Packet;
-_Static_assert(sizeof(Packet)==1040 && offsetof(Packet,lights)==640 && offsetof(Packet,thumbnails)==568 && offsetof(Packet,sceneryRevision)==608 && offsetof(Packet,portrait)==616,"HUD packet mismatch");
-_Static_assert(sizeof(Input)==1840 && offsetof(Input,textEdits)==1584 && offsetof(Input,addressEdits)==1568 && offsetof(Input,keys)==30 && offsetof(Input,focusLost)==542 && offsetof(Input,pilotPath)==544 && offsetof(Packet,albedo)==544 && offsetof(Packet,effects)==528 && offsetof(Packet,trees)==496 && offsetof(Packet,flex)==480 && offsetof(Packet,terrain)==464 && offsetof(Packet,model)==400, "Rust bridge layout mismatch");
+_Static_assert(sizeof(Packet)==1048 && offsetof(Packet,captureMouse)==1040 && offsetof(Packet,lights)==640 && offsetof(Packet,thumbnails)==568 && offsetof(Packet,sceneryRevision)==608 && offsetof(Packet,portrait)==616,"HUD packet mismatch");
+_Static_assert(sizeof(Input)==1852 && offsetof(Input,mouseDx)==1840 && offsetof(Input,mouseDy)==1844 && offsetof(Input,mouseCaptured)==1848,"Relative mouse layout mismatch");
+_Static_assert(offsetof(Input,textEdits)==1584 && offsetof(Input,addressEdits)==1568 && offsetof(Input,keys)==30 && offsetof(Input,focusLost)==542 && offsetof(Input,pilotPath)==544 && offsetof(Packet,albedo)==544 && offsetof(Packet,effects)==528 && offsetof(Packet,trees)==496 && offsetof(Packet,flex)==480 && offsetof(Packet,terrain)==464 && offsetof(Packet,model)==400, "Rust bridge layout mismatch");
 _Static_assert(offsetof(Packet,debris)==448 && sizeof(DebrisDraw)==64 && offsetof(DebrisDraw,pose)==8 && offsetof(DebrisDraw,flexStart)==56, "Debris layout mismatch");
 typedef bool (*Callback)(void*,Input const*,Packet*,const float*);
