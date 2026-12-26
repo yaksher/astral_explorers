@@ -562,3 +562,8 @@ pub fn build(out: &mut Mesh, inset: f32) -> Rig {
         }),
     }
 }
+
+// Keep the design study off the live pilot path during art review.
+#[cfg(test)]
+#[path = "yaktoron/study.rs"]
+mod study;
