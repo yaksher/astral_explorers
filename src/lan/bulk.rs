@@ -1,15 +1,22 @@
 //! Control messages identify the checkpoint boundary. The second TCP stream
-//! carries exactly the advertised payload while the journal continues.
+//! carries independently compressed chunks while the journal continues.
 use super::*;
 use std::{
     hash::{DefaultHasher, Hasher},
     io::{Read, Write},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
+
+#[path = "bulk_chunks.rs"]
+mod chunks;
+use chunks::CHUNK;
 
 const BLOCK: usize = 4096;
 const MAX_MANIFEST: usize = checkpoint::MAX_BYTES.div_ceil(BLOCK) * 4;
 const IO_BUDGET: usize = 1024 * 1024;
+// Retain one length per marker when the control socket outpaces bulk.
+// Even 256 undrained replacements take only 2 KiB on a 64-bit host.
+const MAX_MARKERS: usize = 256;
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 fn block_hash(block: &[u8]) -> [u8; 4] {
@@ -52,7 +59,7 @@ fn valid_manifest(hashes: &[u8]) -> bool {
     hashes.len() <= MAX_MANIFEST && hashes.len().is_multiple_of(4)
 }
 
-/// A shorter payload starts with one bit per destination block, low bit
+/// A shorter decoded payload starts with one bit per destination block, low bit
 /// first. Set bits carry replacement bytes in ascending block order.
 fn patch(bytes: &[u8], hashes: &[u8]) -> io::Result<Option<Vec<u8>>> {
     if !valid_manifest(hashes) {
@@ -120,10 +127,37 @@ fn complete(done: bool, last: Instant, now: Instant) -> io::Result<bool> {
     Ok(done)
 }
 
+// Clone only the references when several peers need the same checkpoint.
+// Each upload drops its reference as soon as it writes a chunk. A slow
+// peer can keep earlier chunks alive, but never needs a second encoding.
+#[derive(Clone)]
+struct Payload {
+    raw: Arc<Vec<u8>>,
+    packets: VecDeque<Arc<OnceLock<Vec<u8>>>>,
+}
+
+impl Payload {
+    fn new(raw: Vec<u8>) -> Self {
+        Self {
+            packets: raw.chunks(CHUNK).map(|_| Arc::default()).collect(),
+            raw: Arc::new(raw),
+        }
+    }
+
+    fn packet(&self) -> Option<&[u8]> {
+        let front = self.packets.front()?;
+        Some(front.get_or_init(|| {
+            let index = self.raw.len().div_ceil(CHUNK) - self.packets.len();
+            let start = index * CHUNK;
+            chunks::pack(&self.raw[start..self.raw.len().min(start + CHUNK)])
+        }))
+    }
+}
+
 /// One publication can serve several new or recovering guests. Keep
 /// the boundary and the bytes together, even while the host advances.
 pub(super) struct Snapshot {
-    bytes: Arc<Vec<u8>>,
+    image: Payload,
     digest: u32,
     tick: u64,
     cursor: u64,
@@ -133,7 +167,7 @@ impl Snapshot {
     pub fn capture(game: &Session, cursor: u64) -> io::Result<Self> {
         let (bytes, digest) = checkpoint::encode_with_digest(game)?;
         Ok(Self {
-            bytes: Arc::new(bytes),
+            image: Payload::new(bytes),
             digest,
             tick: game.tick(),
             cursor,
@@ -141,23 +175,23 @@ impl Snapshot {
     }
 
     pub fn fingerprint(&self) -> (u32, usize) {
-        (self.digest, self.bytes.len())
+        (self.digest, self.image.raw.len())
     }
 
-    fn payload(&self, hashes: &[u8]) -> io::Result<Arc<Vec<u8>>> {
-        Ok(patch(&self.bytes, hashes)?.map_or_else(|| Arc::clone(&self.bytes), Arc::new))
+    fn payload(&self, hashes: &[u8]) -> io::Result<Payload> {
+        Ok(patch(&self.image.raw, hashes)?.map_or_else(|| self.image.clone(), Payload::new))
     }
 
     pub fn upload(&self, link: &mut Link, hashes: &[u8], now: Instant) -> io::Result<Upload> {
-        let bytes = self.payload(hashes)?;
+        let payload = self.payload(hashes)?;
         let mut marker = vec![SNAPSHOT];
         marker.extend(self.tick.to_le_bytes());
         marker.extend(self.cursor.to_le_bytes());
-        marker.extend((self.bytes.len() as u32).to_le_bytes());
-        marker.extend((bytes.len() as u32).to_le_bytes());
+        marker.extend((self.image.raw.len() as u32).to_le_bytes());
+        marker.extend((payload.raw.len() as u32).to_le_bytes());
         link.queue(&marker)?;
         Ok(Upload {
-            bytes,
+            payload,
             sent: 0,
             last: now,
         })
@@ -165,7 +199,7 @@ impl Snapshot {
 }
 
 pub(super) struct Upload {
-    bytes: Arc<Vec<u8>>,
+    payload: Payload,
     sent: usize,
     last: Instant,
 }
@@ -173,13 +207,21 @@ pub(super) struct Upload {
 impl Upload {
     #[cfg(test)]
     pub fn shares_image(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.bytes, &other.bytes)
+        Arc::ptr_eq(&self.payload.raw, &other.payload.raw)
+            && self
+                .payload
+                .packets
+                .back()
+                .zip(other.payload.packets.back())
+                .is_some_and(|(a, b)| Arc::ptr_eq(a, b))
     }
 
     pub fn poll(&mut self, socket: &mut TcpStream, now: Instant) -> io::Result<bool> {
-        let end = self.bytes.len().min(self.sent + IO_BUDGET);
-        while self.sent < end {
-            match wire::poll_io(socket.write(&self.bytes[self.sent..end]))? {
+        let Some(packet) = self.payload.packet() else {
+            return Ok(true);
+        };
+        while self.sent < packet.len() {
+            match wire::poll_io(socket.write(&packet[self.sent..]))? {
                 Some(0) => return Err(io::ErrorKind::WriteZero.into()),
                 Some(n) => {
                     self.sent += n;
@@ -188,7 +230,11 @@ impl Upload {
                 None => break,
             }
         }
-        complete(self.sent == self.bytes.len(), self.last, now)
+        if self.sent == packet.len() {
+            self.payload.packets.pop_front();
+            self.sent = 0;
+        }
+        complete(self.payload.packets.is_empty(), self.last, now)
     }
 }
 
@@ -197,9 +243,11 @@ pub(super) struct Download {
     pub cursor: u64,
     size: usize,
     payload: usize,
-    // Older payload bytes still in flight on the ordered bulk stream.
-    discard: usize,
-    bytes: Vec<u8>,
+    // Remaining decoded lengths, oldest first. Only the final payload
+    // is wanted. Earlier tails still have to respect their own bounds.
+    pending: VecDeque<usize>,
+    packet: Vec<u8>,
+    bytes: io::Result<Vec<u8>>,
     last: Instant,
 }
 
@@ -224,23 +272,26 @@ impl Download {
             cursor,
             size,
             payload,
-            discard: 0,
-            bytes: Vec::new(),
+            pending: VecDeque::from([payload]),
+            packet: Vec::new(),
+            bytes: Ok(Vec::new()),
             last: now,
         })
     }
 
     /// A new marker can overtake the previous payload on the other
-    /// connection. Drop its storage now, but consume exactly its unread
-    /// suffix before decoding the new image. Markers alone are no progress.
+    /// connection. Retain just the partial packet and the length of each
+    /// unread payload. Markers alone are no progress.
     pub fn supersede(&mut self, previous: Self) -> io::Result<()> {
-        if self.tick < previous.tick || self.cursor < previous.cursor {
+        if self.tick < previous.tick
+            || self.cursor < previous.cursor
+            || previous.pending.len() >= MAX_MARKERS
+        {
             return Err(invalid());
         }
-        self.discard = previous
-            .discard
-            .checked_add(previous.payload - previous.bytes.len())
-            .ok_or_else(invalid)?;
+        self.pending = previous.pending;
+        self.pending.push_back(self.payload);
+        self.packet = previous.packet;
         self.last = previous.last;
         Ok(())
     }
@@ -251,40 +302,55 @@ impl Download {
         scratch: &mut wire::ReceiveBuffer,
         now: Instant,
     ) -> io::Result<bool> {
-        let mut budget = IO_BUDGET;
-        while self.bytes.len() < self.payload && budget > 0 {
-            let remaining = if self.discard != 0 {
-                self.discard
-            } else {
-                self.payload - self.bytes.len()
-            };
-            let limit = scratch.len().min(budget).min(remaining);
+        // Handle at most one chunk per poll, even when it compresses
+        // to a few bytes. A discard consumes the same opportunity.
+        while let Some(&unread) = self.pending.front() {
+            let limit = CHUNK.min(unread);
+            let remaining = chunks::remaining(&self.packet, limit)?;
+            if remaining == 0 {
+                if self.pending.len() == 1
+                    && let Ok(bytes) = &mut self.bytes
+                    && let Err(error) = chunks::append(bytes, &self.packet[4..], limit)
+                {
+                    if !self.is_patch() || error.kind() != io::ErrorKind::InvalidData {
+                        return Err(error);
+                    }
+                    // The packet was framed correctly. Drain the rest of
+                    // this bad patch so finish can trigger a full retry.
+                    self.bytes = Err(error);
+                }
+                if unread == limit {
+                    self.pending.pop_front();
+                } else {
+                    self.pending[0] -= limit;
+                }
+                self.packet.clear();
+                break;
+            }
+            let limit = scratch.len().min(remaining);
             match wire::poll_io(socket.read(&mut scratch[..limit]))? {
                 Some(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
                 Some(n) => {
-                    if self.discard != 0 {
-                        self.discard -= n;
-                    } else {
-                        self.bytes.extend_from_slice(&scratch[..n]);
-                    }
-                    budget -= n;
+                    self.packet.extend_from_slice(&scratch[..n]);
                     scratch[..n].fill(0);
                     self.last = now;
                 }
                 None => break,
             }
         }
-        complete(self.bytes.len() == self.payload, self.last, now)
+        complete(self.pending.is_empty(), self.last, now)
     }
 
     pub fn finish(self, base: Vec<u8>) -> io::Result<Session> {
-        if self.bytes.len() != self.payload {
+        let patch = self.is_patch();
+        let payload = self.bytes?;
+        if payload.len() != self.payload {
             return Err(invalid());
         }
-        let bytes = if self.is_patch() {
-            unpack(base, self.size, &self.bytes)?
+        let bytes = if patch {
+            unpack(base, self.size, &payload)?
         } else {
-            self.bytes
+            payload
         };
         let session = checkpoint::decode(&bytes)?;
         if session.tick() != self.tick {
@@ -368,13 +434,13 @@ mod tests {
     fn t10_bulk_uses_each_pilots_own_manifest_on_a_shared_boundary() {
         let session = Session::new(&Craft::docking_trainer(), Site::Orbit).unwrap();
         let image = Snapshot::capture(&session, 1).unwrap();
-        let full = image.payload(&[]).unwrap();
+        let full = image.payload(&[]).unwrap().raw;
         let mut first = full.as_ref().clone();
         let mut second = first.clone();
         first[0] ^= 1;
         second[BLOCK] ^= 1;
-        let a = image.payload(&manifest(&first)).unwrap();
-        let b = image.payload(&manifest(&second)).unwrap();
+        let a = image.payload(&manifest(&first)).unwrap().raw;
+        let b = image.payload(&manifest(&second)).unwrap().raw;
         assert_ne!(a[0], b[0]);
         assert!(unpack(first, full.len(), &a).unwrap() == *full);
         assert!(unpack(second, full.len(), &b).unwrap() == *full);
@@ -382,7 +448,7 @@ mod tests {
         for block in different.chunks_mut(BLOCK) {
             block[0] ^= 1;
         }
-        let replaced = image.payload(&manifest(&different)).unwrap();
+        let replaced = image.payload(&manifest(&different)).unwrap().raw;
         assert!(Arc::ptr_eq(&full, &replaced));
         assert!(checkpoint::encode(&session).unwrap() == *full);
     }
@@ -420,27 +486,27 @@ mod tests {
         assert!(Download::start(&marker(0, 9 * BLOCK, 1), now).is_err());
         let mut transfer = Download::start(&header, now).unwrap();
         assert_eq!(transfer.cursor, 42);
-        transfer.bytes = patch;
+        transfer.bytes = Ok(patch);
         let restored = transfer.finish(bytes.clone()).unwrap();
         assert_eq!(checkpoint::digest(&original), checkpoint::digest(&restored));
 
         let mut full =
             Download::start(&marker(original.tick() + 1, bytes.len(), bytes.len()), now).unwrap();
-        full.bytes = bytes.clone();
+        full.bytes = Ok(bytes.clone());
         assert!(full.finish(Vec::new()).is_err());
         let mut stale = Download::start(&header, now).unwrap();
-        stale.bytes = vec![0; stale.payload];
+        stale.bytes = Ok(vec![0; stale.payload]);
         let mut damaged = bytes;
         damaged[0] ^= 1;
         assert!(stale.finish(damaged).is_err());
     }
 
     #[test]
-    fn t10_bulk_replacements_keep_only_unread_bytes_and_never_regress() {
+    fn t10_bulk_replacements_keep_only_unread_chunks_and_never_regress() {
         let now = Instant::now();
         let previous = || {
             let mut partial = Download::start(&marker(5, 8192, 4097), now).unwrap();
-            partial.bytes.resize(4000, 9);
+            partial.packet = chunks::pack(&[9; 4097])[..5].to_vec();
             partial
         };
         for mut bad in [
@@ -454,12 +520,151 @@ mod tests {
         }
         let mut next = Download::start(&marker(6, 512, 512), now).unwrap();
         next.supersede(previous()).unwrap();
-        assert_eq!(next.discard, 97);
+        assert_eq!(next.pending, [4097, 512]);
+        assert_eq!(next.packet, previous().packet);
         let mut last = Download::start(&marker(7, 8192, 4097), now + TIMEOUT).unwrap();
         last.supersede(next).unwrap();
-        assert_eq!(last.discard, 97 + 512);
-        assert!(last.bytes.is_empty());
+        assert_eq!(last.pending, [4097, 512, 4097]);
+        assert_eq!(last.packet, previous().packet);
+        assert!(last.bytes.unwrap().is_empty());
         assert_eq!(last.last, now);
+    }
+
+    #[test]
+    fn t10_bulk_markers_cannot_grow_the_queue_without_bound() {
+        let now = Instant::now();
+        let fresh = || Download::start(&marker(0, 512, 512), now).unwrap();
+        let mut down = fresh();
+        for _ in 1..MAX_MARKERS {
+            let mut next = fresh();
+            next.supersede(down).unwrap();
+            down = next;
+        }
+        assert_eq!(down.pending.len(), MAX_MARKERS);
+        assert!(fresh().supersede(down).is_err());
+    }
+
+    #[test]
+    fn t10_bulk_shares_encoded_chunks_until_the_slowest_peer_writes_them() {
+        let mut fast = Payload::new(vec![0x5a; CHUNK + 31]);
+        let mut slow = fast.clone();
+        assert!(fast.packets.iter().all(|p| p.get().is_none()));
+        let sent = Arc::downgrade(&fast.packets[0]);
+        assert!(std::ptr::eq(fast.packet().unwrap(), slow.packet().unwrap()));
+        assert!(fast.packets[1].get().is_none());
+        fast.packets.pop_front();
+        assert_eq!(fast.packet().unwrap(), chunks::pack(&[0x5a; 31]));
+        assert!(sent.upgrade().is_some());
+        slow.packets.pop_front();
+        assert!(sent.upgrade().is_none());
+        assert!(std::ptr::eq(fast.packet().unwrap(), slow.packet().unwrap()));
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_bulk_repeated_replacements_preserve_a_partial_tail_and_its_deadline() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut server = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let mut client = listener.accept().unwrap().0;
+        server.set_nodelay(true).unwrap();
+        client.set_nonblocking(true).unwrap();
+        let mut scratch = wire::receive_buffer();
+        let start = Instant::now();
+        let mut old = Download::start(&marker(1, CHUNK + 1, CHUNK + 1), start).unwrap();
+        server.write_all(&chunks::pack(&vec![9; CHUNK])).unwrap();
+        let tail = chunks::pack(b"x");
+        server.write_all(&tail[..2]).unwrap();
+        while old.pending != [1] || old.packet.len() != 2 {
+            assert!(start.elapsed() < Duration::from_secs(3));
+            assert!(!old.poll(&mut client, &mut scratch, start).unwrap());
+            std::thread::yield_now();
+        }
+        let mut next = Download::start(&marker(2, 12, 12), start + TIMEOUT / 2).unwrap();
+        next.supersede(old).unwrap();
+        let just_before = start + TIMEOUT - Duration::from_nanos(1);
+        let mut last = Download::start(&marker(3, 2, 2), just_before).unwrap();
+        last.supersede(next).unwrap();
+        assert_eq!(last.pending, [1, 12, 2]);
+        assert!(!last.poll(&mut client, &mut scratch, just_before).unwrap());
+        assert_eq!(last.last, start);
+        server.write_all(&tail[2..]).unwrap();
+        server.write_all(&chunks::pack(&[0; 12])).unwrap();
+        server.write_all(&chunks::pack(b"ok")).unwrap();
+        server.write_all(&[71]).unwrap();
+        for left in [2, 1, 0] {
+            while last.pending.len() > left {
+                assert!(start.elapsed() < Duration::from_secs(3));
+                let done = last.poll(&mut client, &mut scratch, just_before).unwrap();
+                assert_eq!(done, last.pending.is_empty());
+                std::thread::yield_now();
+            }
+            assert_eq!(last.pending.len(), left);
+            if left != 0 {
+                assert!(last.bytes.as_ref().unwrap().is_empty());
+            }
+        }
+        assert_eq!(last.bytes.unwrap(), b"ok");
+        client.set_nonblocking(false).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .unwrap();
+        let mut byte = [0];
+        client.read_exact(&mut byte).unwrap();
+        assert_eq!(byte, [71]);
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_superseding_a_partial_checkpoint_header_skips_just_its_body() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut server = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let mut client = listener.accept().unwrap().0;
+        client.set_nonblocking(true).unwrap();
+        server.set_nodelay(true).unwrap();
+        let mut scratch = wire::receive_buffer();
+        let start = Instant::now();
+        let old = chunks::pack(&[0; 8192]);
+        let replacement = chunks::pack(b"next");
+        let poll =
+            |down: &mut Download, client: &mut TcpStream, scratch: &mut wire::ReceiveBuffer| {
+                assert!(start.elapsed() < Duration::from_secs(3));
+                down.poll(client, scratch, Instant::now()).unwrap()
+            };
+        for split in [1, 2, 3, 4, 5, old.len() - 1] {
+            let mut previous = Download::start(&marker(4, 8192, 8192), start).unwrap();
+            server.write_all(&old[..split]).unwrap();
+            while previous.packet.len() < split {
+                assert!(!poll(&mut previous, &mut client, &mut scratch));
+                std::thread::yield_now();
+            }
+            let mut next = Download::start(&marker(5, 4, 4), start).unwrap();
+            next.supersede(previous).unwrap();
+            server.write_all(&old[split..]).unwrap();
+            server.write_all(&replacement).unwrap();
+            while !poll(&mut next, &mut client, &mut scratch) {
+                std::thread::yield_now();
+            }
+            assert_eq!(next.bytes.unwrap(), b"next");
+        }
+
+        // The remaining payload is only four bytes. Reject this length
+        // before waiting for any body or reserving the advertised size.
+        let mut bad = Download::start(&marker(7, 1024, 1024), start).unwrap();
+        bad.supersede(Download::start(&marker(6, 4, 4), start).unwrap())
+            .unwrap();
+        server.write_all(&5u32.to_le_bytes()).unwrap();
+        loop {
+            assert!(start.elapsed() < Duration::from_secs(3));
+            match bad.poll(&mut client, &mut scratch, Instant::now()) {
+                Ok(false) => std::thread::yield_now(),
+                Err(e) => {
+                    assert_eq!(e.kind(), io::ErrorKind::InvalidData);
+                    assert!(bad.bytes.unwrap().is_empty());
+                    break;
+                }
+                Ok(true) => panic!("accepted an oversized last packet"),
+            }
+        }
     }
 
     #[test]
@@ -474,43 +679,57 @@ mod tests {
         let mut scratch = wire::receive_buffer();
         let start = Instant::now();
         let header = marker(0, size, size);
-        let mut stalled = Download::start(&header, start + TIMEOUT).unwrap();
-        stalled
-            .supersede(Download::start(&header, start).unwrap())
-            .unwrap();
+        let mut stalled = Download::start(&header, start).unwrap();
+        for offset in [TIMEOUT / 2, TIMEOUT] {
+            let mut next = Download::start(&header, start + offset).unwrap();
+            next.supersede(stalled).unwrap();
+            stalled = next;
+        }
         let error = stalled
             .poll(&mut client, &mut scratch, start + TIMEOUT)
             .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         let mut down = Download::start(&header, start).unwrap();
         let mut previous = Download::start(&header, start).unwrap();
-        previous.bytes.resize(17, 17);
+        let mut stale = Upload {
+            payload: Payload::new(vec![17; size]),
+            sent: 17,
+            last: start,
+        };
+        previous
+            .packet
+            .extend_from_slice(&stale.payload.packet().unwrap()[..stale.sent]);
         down.supersede(previous).unwrap();
-        let prefix = size - 17;
-        let mut bytes = vec![95; prefix + size + 1];
-        bytes[..prefix].fill(17);
-        bytes[prefix + size] = 13;
+        assert_eq!(down.pending, [size, size]);
         let mut up = Upload {
-            bytes: Arc::new(bytes),
+            payload: Payload::new(vec![95; size]),
             sent: 0,
             last: start,
         };
+        let mut extra = false;
         loop {
             let now = Instant::now();
-            let sent = up.sent;
-            let received = down.bytes.len();
-            let discard = down.discard;
-            let uploaded = up.poll(&mut server, now).unwrap();
+            let remaining = down.pending.iter().sum::<usize>();
+            if !stale.payload.packets.is_empty() {
+                stale.poll(&mut server, now).unwrap();
+            } else if !up.payload.packets.is_empty() {
+                let count = up.payload.packets.len();
+                if up.poll(&mut server, now).unwrap() {
+                    server.write_all(&[13]).unwrap();
+                    extra = true;
+                }
+                assert!(count - up.payload.packets.len() <= 1);
+            }
             let downloaded = down.poll(&mut client, &mut scratch, now).unwrap();
-            assert!(up.sent - sent <= IO_BUDGET);
-            assert!(down.bytes.len() - received + (discard - down.discard) <= IO_BUDGET);
-            if uploaded && downloaded {
+            assert!(remaining - down.pending.iter().sum::<usize>() <= CHUNK);
+            if downloaded {
+                assert!(extra);
                 break;
             }
             assert!(start.elapsed() < Duration::from_secs(3));
             std::thread::yield_now();
         }
-        assert_eq!(down.bytes, &up.bytes[prefix..prefix + size]);
+        assert_eq!(down.bytes.unwrap(), *up.payload.raw);
         client.set_nonblocking(false).unwrap();
         client
             .set_read_timeout(Some(Duration::from_secs(1)))

@@ -477,6 +477,39 @@ The comparison requires 180 committed controls and only the two explicit
 repairs. The Rust test also checks the marker count, the final event
 cursor and the serialized session of every guest.
 
+### Compressing the checkpoint stream
+
+The [transfer comparison](pack-bandwidth.csv) keeps the ea791f13
+simulation (stock model 389) and the c4de14c5 capacity test on both
+sides. It compares AEL v11 with v12 using the same checkpoint writer.
+Each guest processes the same 180 host inputs per flight. All 180
+flights reached the host's bytes and cursor after exactly two requested
+repairs each. The v12 guest later gained stricter tail bounds and a
+retry for a damaged compressed patch.
+
+Each cell shows medians from 30 process pairs. Only the last pilot's
+checkpoint socket has the bandwidth cap. Polls run at a simulated 60 Hz.
+
+| Fleet | Operation | Bytes before → after | Polls before → after | Paired decrease in polls (95% interval) |
+| --- | --- | ---: | ---: | ---: |
+| 2 small ships | Join | 14,512 → 3,197 | 18 → 12 | 33.3% (33.3–33.3) |
+| | Manifest repair | 10,631 → 3,016 | 16 → 12 | 25.0% (25.0–26.7) |
+| | Full repair | 14,726 → 3,247 | 17.5 → 11 | 35.3% (33.3–35.3) |
+| 4 docking trainers | Join | 192,104 → 29,107 | 107 → 24 | 77.6% (77.4–77.6) |
+| | Manifest repair | 38,390 → 10,786 | 28 → 15 | 46.4% (46.4–46.4) |
+| | Full repair | 194,032 → 21,908 | 107 → 20 | 81.3% (81.3–81.3) |
+| 4 lunar ships | Join | 369,580 → 63,917 | 204 → 43 | 78.8% (78.8–78.9) |
+| | Manifest repair | 47,438 → 10,180 | 34 → 14 | 58.8% (58.8–58.8) |
+| | Full repair | 371,010 → 67,477.5 | 204 → 44 | 78.4% (78.4–78.4) |
+
+In a separate [host timing comparison](pack-cost.csv), compression by
+itself raised the median of each run's mean host CPU for one transfer from 122 to
+147 µs. Three simultaneous transfers share the compressed data and
+cost 158 and 156 µs respectively. Clock-only ticks bypass compression.
+The timer excludes further socket drains and guest work.
+Run `python3 benchmarks/lan/compare.py` with
+either CSV to recalculate the corresponding summary.
+
 ## Simultaneous checkpoint transfers
 
 ```sh
@@ -551,10 +584,41 @@ bytes and CRC 1420121904. The short runs shared the machine with other
 tests. The longer run had no concurrent netcode jobs. Even after
 36,000 measured publications per case and build, the three-recipient
 intervals still allow a p99 regression greater than 5%. The
-[performance criteria](../../design/validation.md) favor keeping the
-current encoder. To recalculate any row, run
+[performance criteria](../../design/validation.md) favored keeping the
+original encoder in that comparison. To recalculate any row, run
 `python3 benchmarks/lan/compare.py benchmarks/lan/bounded-long.csv`
 with the corresponding file.
+
+### Writing compressed checkpoints in one pass
+
+The [bounded writer](../../src/lan/checkpoint.rs) reserves room for the
+checksum and refuses a write that would cross the 256 MiB limit.
+It removes bincode's size pass on transfer. Clock-only ticks still
+use the streaming digest.
+
+Two new `--checkpoint` comparisons use stock model 389, the same
+21-part trainers, 360 measured ticks and 30 process pairs each.
+[Writer alone](pack-once.csv) compares the two encoders with AEL v12
+compression enabled. [Both changes](pack-total.csv) compares AEL v11
+and the original writer with AEL v12 and the bounded writer. All 360
+rows matched on 69,287,340 bytes and running CRC 3906308785 per case.
+Use `python3 benchmarks/lan/compare.py` with either CSV to recalculate
+the median paired decreases and 95% intervals.
+
+| Comparison | Recipients | Host mean CPU | Elapsed p95 | Elapsed p99 |
+| --- | ---: | ---: | ---: | ---: |
+| Writer alone | 1 | 19.8% (19.3–20.5) | 18.9% (16.7–19.8) | 16.4% (13.7–19.3) |
+| Writer alone | 3 | 18.8% (18.4–19.2) | 17.0% (15.9–18.4) | 15.9% (13.8–19.0) |
+| Both changes | 0 | 1.1% (0.2–2.2) | 2.0% (−0.1–3.2) | 0.8% (−3.7–5.8) |
+| Both changes | 1 | 3.1% (2.3–3.6) | 0.2% (−1.5–2.9) | −4.7% (−7.9–0.6) |
+| Both changes | 3 | 19.6% (19.0–19.9) | 17.5% (15.9–20.6) | 16.9% (15.1–18.3) |
+
+The one-pass writer recovers the mean host cost of compression.
+With both changes, host p99 for one recipient went from 166 to
+173 µs. That interval still allows a regression larger than 5%.
+The [constrained link](#compressing-the-checkpoint-stream) measures
+time to a verified view. These host timings cover the publication
+and first writes only.
 
 ## Matched replay comparison
 

@@ -1239,6 +1239,40 @@ fn t10_a_stalled_uplink_still_delivers_engine_cutoff() {
 
 #[test]
 #[ignore = "requires loopback sockets"]
+fn t10_damaged_compressed_patch_falls_back_to_one_full_transfer() {
+    let path = Path {
+        ms: 80,
+        jitter: false,
+    };
+    let mut lab = Lab::new(&Craft::docking_trainer(), 2, path, false);
+    lab.until(Lab::ready);
+    for _ in 0..120 {
+        lab.tick(true);
+    }
+    let release = lab.wall + 90;
+    let c = &mut lab.clients[0];
+    c.relay.hold_checkpoint_until(release);
+    let start = c.relay.checkpoint_bytes();
+    c.guest.replay.game.as_mut().unwrap().run.sim.throttle = 0.9;
+    c.guest.repair(true).unwrap();
+    lab.until(|l| {
+        let c = &l.clients[0];
+        c.guest.download.is_some() && c.relay.checkpoint_bytes() >= start + 7
+    });
+    assert!(lab.wall < release);
+    let c = &mut lab.clients[0];
+    assert!(c.guest.download.as_ref().unwrap().is_patch());
+    c.relay.damage_held_block();
+    lab.until(|l| l.clients[0].guest.waiting);
+    assert!(lab.clients[0].guest.baseline.is_empty());
+    lab.until(Lab::ready);
+    lab.finish();
+    assert_eq!(lab.stats.repairs, 2);
+    assert_eq!(lab.clients[0].guest.checkpoints_started(), 3);
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
 fn t10_full_replay_queue_during_download_resumes_from_a_fresh_checkpoint() {
     let mut lab = Lab::new(
         &Craft::decode("KSP7 0 AaBaDa").unwrap(),
