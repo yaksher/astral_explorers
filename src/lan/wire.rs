@@ -1,11 +1,11 @@
-//! AEL v9. Each frame starts with a checked little-endian u32 payload
+//! AEL v10. Each frame starts with a checked little-endian u32 payload
 //! length. Hot path counters use unsigned LEB128. Other integers and KMR
 //! scalars stay little endian. Never allocate a claimed size.
 use super::*;
 use crate::recording::{self, Start};
 use std::io::{Read, Write};
 
-pub(super) const TAG: &[u8; 4] = b"AEL\x09";
+pub(super) const TAG: &[u8; 4] = b"AEL\x0a";
 pub(super) const MAX_FRAME: usize = Craft::MAX_SAVE_BYTES + 96;
 const CHUNK: usize = 64 * 1024;
 // A maximum framed order plus a chunk of pending control traffic.
@@ -268,6 +268,79 @@ pub(super) fn design(mut bytes: &[u8]) -> io::Result<(Craft, Site)> {
     Ok((c, site))
 }
 
+// The seven digital axes each have three states. The remaining two
+// bits tell which signed analog bytes follow. Zero is always implicit,
+// so each received sample fully replaces the previous demand.
+fn write_sticks(out: &mut Vec<u8>, sticks: Sticks) -> io::Result<()> {
+    let [x, y, z] = sticks.translation;
+    let keys = [
+        sticks.pitch,
+        sticks.yaw,
+        sticks.roll,
+        sticks.throttle,
+        x,
+        y,
+        z,
+    ];
+    let mut word = 0u16;
+    for (i, key) in keys.into_iter().enumerate() {
+        let code = match key {
+            0 => 0u16,
+            1 => 1,
+            -1 => 2,
+            _ => return Err(invalid()),
+        };
+        word |= code << (2 * i);
+    }
+    if sticks.analog.contains(&i8::MIN) {
+        return Err(invalid());
+    }
+    let [yaw, pitch] = sticks.analog;
+    word |= (u16::from(yaw != 0) << 14) | (u16::from(pitch != 0) << 15);
+    out.push(248);
+    out.extend(word.to_le_bytes());
+    for axis in sticks.analog {
+        if axis != 0 {
+            out.push(axis as u8);
+        }
+    }
+    Ok(())
+}
+
+fn read_sticks(mut bytes: &[u8]) -> io::Result<Sticks> {
+    let word = u16::from_le_bytes(take(&mut bytes)?);
+    let mut keys = [0; 7];
+    for (i, key) in keys.iter_mut().enumerate() {
+        *key = match (word >> (2 * i)) & 3 {
+            0 => 0,
+            1 => 1,
+            2 => -1,
+            _ => return Err(invalid()),
+        };
+    }
+    let mut analog = [0; 2];
+    for (i, axis) in analog.iter_mut().enumerate() {
+        if word & (1 << (14 + i)) != 0 {
+            *axis = take::<1>(&mut bytes)?[0] as i8;
+            if matches!(*axis, 0 | i8::MIN) {
+                return Err(invalid());
+            }
+        }
+    }
+    if !bytes.is_empty() {
+        return Err(invalid());
+    }
+    let [pitch, yaw, roll, throttle, x, y, z] = keys;
+    Ok(Sticks {
+        pitch,
+        yaw,
+        roll,
+        throttle,
+        translation: [x, y, z],
+        analog,
+    })
+}
+
 pub(super) fn encode(out: &mut Vec<u8>, order: &Order) -> io::Result<()> {
     let Stamp {
         tick,
@@ -297,6 +370,7 @@ pub(super) fn encode(out: &mut Vec<u8>, order: &Order) -> io::Result<()> {
         }
         Input::Return => out.push(254),
         Input::NextTarget => out.push(255),
+        Input::Flight(Command::Sticks(sticks)) => write_sticks(out, *sticks)?,
         Input::Flight(cmd) => recording::write_input(out, cmd).map_err(io::Error::other)?,
     }
     Ok(())
@@ -332,6 +406,8 @@ fn decode_action(seen: Stamp, sequence: u64, bytes: &[u8]) -> io::Result<Order> 
         n.try_into().map_err(|_| invalid())
     };
     let input = match bytes {
+        [248, data @ ..] => Input::Flight(Command::Sticks(read_sticks(data)?)),
+        [20, ..] => return Err(invalid()), // Unpacked KMR sticks.
         [249, data @ ..] => {
             let (c, site) = design(data)?;
             Input::Launch(Box::new(c), site)
@@ -439,6 +515,124 @@ fn t10_interrupted_tcp_defers_progress_without_masking_closed_links() {
     }
     assert_eq!(poll_io(Ok(0)).unwrap(), Some(0));
     assert_eq!(poll_io(Ok(7)).unwrap(), Some(7));
+}
+
+#[test]
+fn t10_packed_sticks_round_trip_every_digital_combination() {
+    let seen = Stamp {
+        tick: 128,
+        lease: 16_384,
+        topology: 1 << 45,
+        round: u64::MAX - 1,
+    };
+    let sequence = u64::MAX;
+    let mut bytes = Vec::new();
+    for mut combination in 0..3_u16.pow(7) {
+        let codes: [u16; 7] = std::array::from_fn(|_| {
+            let code = combination % 3;
+            combination /= 3;
+            code
+        });
+        let [pitch, yaw, roll, throttle, x, y, z] = codes.map(|code| [0, 1, -1][code as usize]);
+        let digital = codes
+            .into_iter()
+            .enumerate()
+            .fold(0, |word, (axis, code)| word | (code << (2 * axis)));
+        for analog in [[0, 0], [127, 0], [0, -127], [-1, 1]] {
+            let sticks = Sticks {
+                pitch,
+                yaw,
+                roll,
+                throttle,
+                translation: [x, y, z],
+                analog,
+            };
+            bytes.clear();
+            encode(
+                &mut bytes,
+                &Order {
+                    seen,
+                    sequence,
+                    input: Input::Flight(Command::Sticks(sticks)),
+                },
+            )
+            .unwrap();
+            let mut action = bytes.as_slice();
+            assert_eq!(header(&mut action).unwrap(), (seen, sequence));
+            let flags = (((analog[0] != 0) as u16) << 14) | (((analog[1] != 0) as u16) << 15);
+            let [lo, hi] = (digital | flags).to_le_bytes();
+            assert_eq!(action[..3], [248, lo, hi]);
+            assert!(
+                action[3..].iter().copied().eq(analog
+                    .into_iter()
+                    .filter(|&value| value != 0)
+                    .map(|value| value as u8))
+            );
+            for order in [decode(&bytes).unwrap(), decode_direct(&bytes).unwrap()] {
+                assert_eq!((order.seen, order.sequence), (seen, sequence));
+                assert!(matches!(order.input, Input::Flight(Command::Sticks(s)) if s == sticks));
+            }
+        }
+    }
+}
+
+#[test]
+fn t10_packed_sticks_reject_noncanonical_or_invalid_values() {
+    let rejects = |action: &[u8]| {
+        let mut bytes = vec![1, 2, 3, 4, 5]; // Five single-byte header counters.
+        bytes.extend_from_slice(action);
+        assert!(decode(&bytes).is_err(), "TCP accepted {action:?}");
+        assert!(decode_direct(&bytes).is_err(), "UDP accepted {action:?}");
+    };
+    for axis in 0..7 {
+        let [lo, hi] = (3_u16 << (2 * axis)).to_le_bytes();
+        rejects(&[248, lo, hi]);
+    }
+    let valid = [248, 0, 0xc0, 1, 255];
+    for n in 0..valid.len() {
+        rejects(&valid[..n]);
+    }
+    for action in [
+        &[248, 0, 0x40][..],
+        &[248, 0, 0x80],
+        &[248, 0, 0x40, 0],
+        &[248, 0, 0x80, 0],
+        &[248, 0, 0x40, 0x80],
+        &[248, 0, 0x80, 0x80],
+        &[248, 0, 0, 1],
+        &[248, 0, 0xc0, 1, 255, 1],
+        &[20, 0, 0, 0, 0, 0, 0, 0, 0, 0], // Valid legacy KMR sticks.
+    ] {
+        rejects(action);
+    }
+    for sticks in [
+        Sticks {
+            pitch: 2,
+            ..Sticks::default()
+        },
+        Sticks {
+            translation: [0, -2, 0],
+            ..Sticks::default()
+        },
+        Sticks {
+            analog: [i8::MIN, 0],
+            ..Sticks::default()
+        },
+        Sticks {
+            analog: [0, i8::MIN],
+            ..Sticks::default()
+        },
+    ] {
+        let order = Order {
+            seen: Stamp::default(),
+            sequence: 1,
+            input: Input::Flight(Command::Sticks(sticks)),
+        };
+        assert!(
+            encode(&mut Vec::new(), &order).is_err(),
+            "encoded {sticks:?}"
+        );
+    }
 }
 
 #[test]
