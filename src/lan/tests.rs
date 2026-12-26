@@ -154,6 +154,59 @@ fn t10_a_split_after_each_order_still_publishes_every_verified_clock() {
 }
 
 #[test]
+fn t10_replay_publishes_a_clock_even_when_each_budget_ends_after_an_order() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    for chunks in [1, 2] {
+        let mut host = Writer::new(&craft, Site::Orbit).unwrap();
+        let mut replay = Replay {
+            game: Some(host.game.clone()),
+            cursor: host.cursor,
+            ..Default::default()
+        };
+        let clock = |host: &Writer| wire::Clock {
+            tick: host.game.tick(),
+            cursor: host.cursor,
+            digest: checkpoint::digest(&host.game),
+            ..Default::default()
+        };
+        assert!(replay.queue(&clock(&host).encode()));
+        let mut seals = Vec::new();
+        for _ in 0..4 {
+            // One clock followed by enough controls to consume exactly
+            // one or two frame allowances, with another clock waiting.
+            for _ in 1..chunks * JOURNAL_FRAMES_PER_POLL {
+                let order = edge(&host.game, 0, Command::Sas);
+                assert!(host.submit(0, order).unwrap());
+                assert!(replay.queue(&host.event));
+            }
+            host.game.advance();
+            let seal = clock(&host);
+            assert!(replay.queue(&seal.encode()));
+            seals.push(seal);
+        }
+        for _ in 0..chunks {
+            assert_eq!(replay.catch_up(|_| Duration::ZERO).unwrap(), 0);
+            assert!(!replay.verified);
+        }
+        for seal in seals {
+            for _ in 0..chunks {
+                replay.catch_up(|_| Duration::ZERO).unwrap();
+                if replay.verified {
+                    break;
+                }
+            }
+            assert!(replay.verified, "hidden clock at tick {}", seal.tick);
+            assert_eq!(replay.cursor, seal.cursor);
+            assert_eq!(
+                checkpoint::digest(replay.game.as_ref().unwrap()),
+                seal.digest
+            );
+        }
+        assert!(replay.pending.is_empty());
+    }
+}
+
+#[test]
 fn t10_slow_replay_closes_a_gap_while_the_host_keeps_advancing() {
     // A 24-tick stall, followed by one new clock per poll. Charge
     // exactly 3 ms per real solver step regardless of machine load.

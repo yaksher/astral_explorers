@@ -83,7 +83,7 @@ A join or rejoin receives a current checkpoint with its tick and cursor. The [gu
 
 If several pilots need a checkpoint during one publication, the host serializes the fleet once and uses its checksum for that clock. Full transfers share the immutable bytes. Each connection has its own patch, progress and timeout. A new publication can change the roster at the same tick, so it captures a fresh image when needed. A clock alone uses the streaming checksum.
 
-On the guest a single 16 MiB byte ring holds ordered events and clocks, including their length words. A partially replayed frame stays at the head until the guest reaches its boundary. If a frame would overflow the ring, the guest releases the entire suffix, finishes draining any checkpoint already in flight and requests a fresh image. Immediate previews and clock probes keep flowing.
+On the guest a single 16 MiB byte ring holds ordered events and clocks, including their length words. A partially replayed frame stays at the head until the guest reaches its boundary. If a poll verifies a clock but runs out of time or frames partway through the next publication, replay yields at the next verified clock so the cockpit gets a complete view. If a frame would overflow the ring, the guest releases the entire suffix, finishes draining any checkpoint already in flight and requests a fresh image. Immediate previews and clock probes keep flowing.
 
 Each received host clock moves the window for admitting hints, even during a download. The corresponding ordered events are already on the control stream or covered by the incoming checkpoint. Only replay and a matching host checksum advance the verified world. A slow download therefore keeps the newest inputs without filling the predictor with obsolete hints.
 
