@@ -127,6 +127,15 @@ impl Relay {
         self.control.down.bytes_per_poll = Some(bytes_per_poll);
     }
 
+    pub fn limit_checkpoint_download(&mut self, bytes_per_poll: usize) {
+        assert!(bytes_per_poll > 0);
+        self.bulk.down.bytes_per_poll = Some(bytes_per_poll);
+    }
+
+    pub fn checkpoint_bytes(&self) -> u64 {
+        self.bulk.down.bytes
+    }
+
     pub fn hold_uplink_until(&mut self, tick: u64) {
         self.control.up.hold_until = tick;
     }

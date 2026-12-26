@@ -416,6 +416,31 @@ changes for two guests unresolved. These measurements cover delivery
 within a poll. They exclude travel over a physical network and the
 server's deliberate wait to commit.
 
+## Checkpoint stream capacity
+
+```sh
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib lan_checkpoint_capacity -- --ignored --nocapture --test-threads=1
+python3 benchmarks/lan/compare.py /tmp/bulk.csv --bulk --before /path/to/baseline --after /path/to/candidate
+```
+
+The last pilot joins a formation in orbit, requests a repair using a
+block manifest after a simulated throttle mismatch, then requests an
+independent image. The link takes 80 ms each way (five polls) with
+direct datagrams disabled. Only that guest's downstream checkpoint
+socket is limited to 2,048 bytes per poll (120 KiB/s). Every operation
+runs for 260 polls. The host changes its stick at 60 Hz for the first
+second each time and keeps advancing the simulation throughout.
+
+Each `BULK` row lists pilot count, parts per craft, limit, accepted
+controls, repair requests and three pairs of byte and poll counts in
+the order above. Bytes count downstream checkpoint traffic seen at the
+relay. Polls run from the connection or repair request until the pilot
+first has a verified view within eight ticks of the moving host.
+The manifest can lead to a full image if the delta would cost more.
+The comparison requires 180 committed controls and only the two explicit
+repairs. The Rust test also checks the marker count, the final event
+cursor and the serialized session of every guest.
+
 ## Simultaneous checkpoint transfers
 
 ```sh
@@ -953,6 +978,45 @@ Across all routes the builds compared 1,208,689 and 1,191,416 forecasts.
 Their time budgets exposed different ticks. Concurrent work on this Mac
 varied, and the p99 intervals admit substantial regressions. These
 results verify convergence under load. They establish no timing gain.
+
+### Live trainer flights during longer corrections
+
+The [first display change](display-live.csv) and the
+[version with the budget estimate](display-budget-live.csv) each use
+75a04966 as the control. The first applies cb764335. The second also
+applies the display budget check from 44bb4c99. Both isolate prediction
+on the original solver and predate the fixes for retiring controls and
+confirmed impacts. Use the stress comparison with `--ticks 1800` and
+30 balanced pairs. To reproduce each summary, run
+`python3 benchmarks/lan/compare.py benchmarks/lan/display-live.csv`
+and substitute `display-budget-live.csv` for the other series.
+
+Each side of each comparison accepted 1,537,200 commands and measured
+1,512,000 guest polls. All guests converged without repairs. In the
+first comparison, the changed version had one backward display tick
+transition in the four-player steady 500 ms case. Its largest view
+deficit was 30 ticks. The counters alone cannot associate those events.
+The [impact check](../../tracker/50.md#trace-backward-cockpit-transitions-during-slow-live-corrections)
+reproduces one cause. The second comparison recorded no backward
+transitions on either side.
+
+| Four pilots, 500 ms each way | First change vs control | With estimate vs control |
+| --- | ---: | ---: |
+| Relay p95 local lag in polls, medians | 3 → 2 | 3 → 3 |
+| Relay total tick deficit, medians | 3,286.5 → 552 | 4,240 → 1,494 |
+| Relay matched views per flight, medians | 2,740.5 → 4,970 | 2,517.5 → 4,335 |
+| Relay worst error in metres | 2.652 → 3.469 | 2.806 → 2.409 |
+| Jitter and direct hints p95 local lag, medians | 4.5 → 4 | 5 → 6 |
+| Jitter and direct hints total tick deficit, medians | 5,361.5 → 3,668.5 | 7,044 → 6,442 |
+
+The estimate reduced the steady route's paired tick deficit by 62.3%
+(95% interval 40.3–77.7%). It also exposed many more forecasts for
+position comparison. On the jittery route, elapsed p95 increased 4.1%
+(0.2–29.8%). Both 500 ms p99 intervals include zero and large slowdowns.
+On the 20 ms relay p99 increased 27.7% (3.9–79.5%) and on the 80 ms
+relay mean CPU rose 11.8% (2.3–23.5%). The machine was busy and wall
+time limits changed which forecasts finished. These live timings warrant
+a [matched replay comparison](#matched-replay-comparison).
 
 ## Four remote pilots
 

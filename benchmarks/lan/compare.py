@@ -25,6 +25,10 @@ CHECKPOINT = ("pair,first,build,players,parts,recipients,checkpoint_crc,bytes,n,
 RELAY = ("pair,first,build,players,parts,samples,accepted,previews,writes,end_crc,n,steps,"
          "cpu_ns,p50_ns,p95_ns,p99_ns,cpu95_ns,cpu99_ns")
 RELAY_CASES = {("2", "3", "1"), ("3", "3", "1"), ("4", "3", "1"), ("4", "3", "3")}
+BULK = ("pair,first,build,players,parts,bytes_per_poll,accepted,repairs,"
+        "join_bytes,join_polls,patch_bytes,patch_polls,full_bytes,full_polls")
+BULK_CASES = {("2", "3", "2048"), ("4", "21", "2048"), ("4", "19", "2048")}
+BULK_METRICS = ("join_bytes", "join_polls", "patch_bytes", "patch_polls", "full_bytes", "full_polls")
 CHECKPOINT_CASES = {("4", "21", str(n)) for n in (0, 1, 3)}
 CASES = {(str(p), str(t), d) for p, d in [(2, "false"), (4, "false"), (4, "true")]
          for t in (20, 80, 180, 500)}
@@ -67,6 +71,8 @@ def run(binary, ticks, header):
         case, tag = "lan_checkpoint_batch", "CHECKPOINT,"
     elif header == RELAY:
         case, tag = "lan_relay_batch", "RELAY,"
+    elif header == BULK:
+        case, tag = "lan_checkpoint_capacity", "BULK,"
     result = subprocess.run(
         [str(binary.resolve()), case, "--ignored", "--nocapture", "--test-threads=1"],
         env=env, capture_output=True, text=True,
@@ -99,6 +105,8 @@ def run(binary, ticks, header):
         cases, size = CHECKPOINT_CASES, "n"
     elif header == RELAY:
         cases, size = RELAY_CASES, "n"
+    elif header == BULK:
+        cases, size = BULK_CASES, "accepted"
     fields = header.split(",")[3:]
     if header == STRESS:
         fields = fields[:-len(HEALTH_FIELDS)]
@@ -112,7 +120,16 @@ def run(binary, ticks, header):
         check_checkpoint([dict(zip(fields, row)) for row in rows], ticks)
     if header == RELAY:
         check_relay([dict(zip(fields, row)) for row in rows], ticks)
+    if header == BULK:
+        check_bulk([dict(zip(fields, row)) for row in rows])
     return rows
+
+
+def check_bulk(rows):
+    for row in rows:
+        if (int(row["accepted"]) != 180 or int(row["repairs"]) != 2
+                or any(int(row[field]) <= 0 for field in BULK_METRICS)):
+            raise ValueError("Invalid bulk workload or counters")
 
 
 def check_relay(rows, ticks):
@@ -176,7 +193,9 @@ def summarize(path):
     with path.open(newline="") as source:
         rows = list(csv.DictReader(source))
     fields = rows[0] if rows else {}
-    if "samples" in fields:
+    if "join_bytes" in fields:
+        cases = BULK_CASES
+    elif "samples" in fields:
         cases = RELAY_CASES
     elif "recipients" in fields:
         cases = CHECKPOINT_CASES
@@ -190,7 +209,11 @@ def summarize(path):
     expected_builds = {(i, b) for i in range(1, n + 1) for b in ("before", "after")}
     rng = random.Random(SEED)
     draws = [rng.choices(range(n), k=n) for _ in range(10_000)]
-    if "samples" in fields:
+    if "join_bytes" in fields:
+        mode, identity = "bytes_per_poll", ("accepted", "repairs")
+        check_bulk(rows)
+        metrics = BULK_METRICS
+    elif "samples" in fields:
         mode, identity = "samples", ("accepted", "previews", "end_crc", "n", "steps")
         check_relay(rows, int(rows[0]["n"]))
         metrics = ("writes", "cpu_ns", "p50_ns", "p95_ns", "p99_ns", "cpu95_ns", "cpu99_ns")
@@ -236,7 +259,7 @@ def summarize(path):
     else:
         mode, identity = "direct", ("forecast_crc", "n")
         metrics = ("cpu_ns", "cpu95_ns", "cpu99_ns", "p50_ns", "p95_ns", "p99_ns", "steps")
-    middle = "parts" if mode in ("recipients", "samples") else "ms"
+    middle = "parts" if mode in ("recipients", "samples", "bytes_per_poll") else "ms"
     print(f"players,{middle},{mode},metric,before,after,gain_pct,low95,high95")
     for key in sorted(cases, key=lambda k: (k[0], k[2], int(k[1]))):
         group = [r for r in rows if (r["players"], r[middle], r[mode]) == key]
@@ -282,17 +305,19 @@ if __name__ == "__main__":
                       help="measure discrete input deadlines on steady and jittery paths")
     mode.add_argument("--relay", action="store_const", dest="header", const=RELAY,
                       help="measure simultaneous control relays")
+    mode.add_argument("--bulk", action="store_const", dest="header", const=BULK,
+                      help="measure checkpoint transfer capacity")
     mode.add_argument("--checkpoint", action="store_const", dest="header", const=CHECKPOINT,
                       help="measure simultaneous checkpoint publication")
     parser.add_argument("--ticks", type=int)
     parser.add_argument("--pairs", type=int, default=30)
     args = parser.parse_args()
     if args.before or args.after:
-        fixed = {DEADLINES: 808, CAPACITY: 360}.get(args.header)
+        fixed = {DEADLINES: 808, CAPACITY: 360, BULK: 180}.get(args.header)
         if args.ticks is None:
             args.ticks = fixed or 360
         if fixed and args.ticks != fixed:
-            parser.error("Deadline runs use 808 ticks and capacity runs use 360")
+            parser.error(f"This workload requires --ticks {fixed}")
         if not (args.before and args.after and args.ticks > 0 and args.pairs >= 2):
             parser.error("Supply both builds, at least one tick and at least two pairs")
         collect(args)
