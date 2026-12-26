@@ -458,6 +458,31 @@ miss a contact because a remote control has yet to arrive. The 64-step
 case must reach the target and match fresh positions exactly. Each
 promoted image and the final drained world must match the host bytes.
 
+### Updating steering during a correction
+
+The [paired measurements](steering.csv) compare d1c3f4d1 with a
+temporary forecast that uses newly arrived stick positions on resuming
+an interrupted correction. Both builds use the ordinary Cargo test
+profile, 1,800 polls of stress input and 600 polls of turns. These
+are deterministic traces. The table gives remote errors in metres
+over the relay on the stress trace.
+
+| Steps per poll | p95 before | p95 after | Peak before | Peak after |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 0.363 | 0.339 | 1.654 | 0.413 |
+| 12 | 0.429 | 0.417 | 0.907 | 0.427 |
+| 24 | 0.413 | 0.414 | 1.285 | 0.718 |
+| 36 | 0.400 | 0.398 | 1.159 | 1.159 |
+| 64 | 0.390 | 0.390 | 1.159 | 1.159 |
+
+The largest differences occur around predicted contacts. At eight
+steps the maximum outside those contacts was 0.413 m on both builds.
+With direct hints the peak fell from 0.1105 to 0.1080 m. On the turns
+trace the peak changed by less than 3 mm in every case. All 20 cases
+per build matched on holds, maximum tick deficit and stale throttle
+counts. No displayed tick moved backward. A better estimate in a single
+encounter does not guarantee a smaller error on a different approach.
+
 ## Continuous control stress
 
 Run this separately from the matched replay. Both builds need the

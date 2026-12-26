@@ -580,6 +580,9 @@ impl Prediction {
                 break;
             }
             if let Some(p) = &mut self.finishing {
+                if step == 0 {
+                    Self::refresh_sticks(&mut p.frame, &self.inputs[..first]);
+                }
                 Self::step(&mut p.frame, &self.inputs[first..last]);
                 continue;
             }
@@ -587,12 +590,16 @@ impl Prediction {
                 self.spare.push(self.held.take().unwrap());
             }
             // A suffix past a deferred sample cannot verify a clock.
-            // Run that part in place too. Every step still uses the
-            // ordinary solver and the exact inputs for its tick.
-            if (self.deferred.is_some_and(|from| tick > from)
+            // Run that part in place. Sparse history alone still keeps
+            // exact input times and may be used for confirmation.
+            let deferred = self.deferred.is_some_and(|from| tick > from);
+            if (deferred
                 || (self.sparse.contains(&tick) && !tick.is_multiple_of(CHECKPOINT_STRIDE)))
                 && let Some(game) = self.frames.back_mut()
             {
+                if deferred && step == 0 {
+                    Self::refresh_sticks(game, &self.inputs[..first]);
+                }
                 Self::step(game, &self.inputs[first..last]);
                 continue;
             }
@@ -611,6 +618,22 @@ impl Prediction {
             };
             Self::step(&mut game, &self.inputs[first..last]);
             self.frames.push_back(game);
+        }
+    }
+
+    // Only for an already invalidated, display-only suffix. Hold the
+    // newest steering received since this pass was interrupted. The
+    // next correction still applies each sample at its original tick.
+    fn refresh_sticks(game: &mut Session, past: &[Scheduled]) {
+        for input in past.iter().rev() {
+            if matches!(input.order.input, Input::Flight(Command::Sticks(_)))
+                && game
+                    .seats
+                    .get(input.pilot)
+                    .is_some_and(|s| s.sequence < input.order.sequence)
+            {
+                game.submit(input.pilot, input.order.clone());
+            }
         }
     }
 
@@ -803,6 +826,58 @@ mod tests {
     }
 
     #[test]
+    fn t10_a_delayed_stick_release_updates_only_the_picture_until_replayed() {
+        let craft = Craft::docking_trainer();
+        let mut game = Session::new(&craft, Site::Orbit).unwrap();
+        game.join(&craft, Site::Orbit).unwrap();
+        let turn = |yaw| {
+            Command::Sticks(Sticks {
+                yaw,
+                ..Sticks::default()
+            })
+        };
+        let inputs = [
+            hint(&game, 1, 1, turn(1)),
+            hint(&game, 2, 2, turn(-1)),
+            hint(&game, 3, 3, turn(0)),
+        ];
+        let mut exact = game.clone();
+        for tick in 0..24 {
+            for input in inputs.iter().filter(|s| s.tick == tick) {
+                assert!(exact.submit(1, input.order.clone()));
+            }
+            exact.advance();
+        }
+        for seal in [false, true] {
+            let mut branch = Prediction::default();
+            branch.confirm(0, checkpoint::digest(&game));
+            reach(&mut branch, &game, 24);
+            branch.relay(inputs[0].clone());
+            branch.advance_while(&game, 24, |step| step < 6);
+            assert_eq!(branch.view(&game).seats[1].sticks.yaw, 1);
+            // UDP can deliver the release before the preceding turn.
+            branch.hint(inputs[2].clone());
+            branch.hint(inputs[1].clone());
+            branch.advance_while(&game, 24, |_| true);
+            let displayed = branch.displayed(&game);
+            assert_eq!(displayed.seats[1].sticks, Sticks::default());
+            assert_eq!(displayed.seats[1].sequence, 3);
+            let provisional = checkpoint::digest(displayed);
+            assert_ne!(provisional, checkpoint::digest(&exact));
+            if seal {
+                // Even a matching clock cannot promote the provisional pass.
+                assert!(branch.confirm(24, provisional).is_none());
+            } else {
+                branch.advance_while(&game, 24, |_| true);
+                let corrected = branch.confirm(24, checkpoint::digest(&exact)).unwrap();
+                assert!(
+                    checkpoint::encode(&corrected).unwrap() == checkpoint::encode(&exact).unwrap()
+                );
+            }
+        }
+    }
+
+    #[test]
     fn t10_discrete_edges_interrupt_a_partial_forecast_immediately() {
         let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
         let mut game = Session::new(&craft, Site::Orbit).unwrap();
@@ -862,6 +937,61 @@ mod tests {
         assert!(branch.confirm(3, checkpoint::digest(&game)).is_none());
         assert!(branch.finishing.is_some());
         (game, branch)
+    }
+
+    #[test]
+    fn t10_steering_in_a_display_pass_checks_the_pilot_lease() {
+        let (game, mut branch) = unfinished_pass();
+        let steer = |yaw| {
+            Command::Sticks(Sticks {
+                yaw,
+                ..Sticks::default()
+            })
+        };
+        branch.hint(hint(&game, 4, 3, steer(1)));
+        let mut expired = hint(&game, 5, 4, steer(-1));
+        expired.order.seen.lease -= 1;
+        branch.hint(expired);
+        branch.advance_while(&game, 25, |_| true);
+        let picture = branch.displayed(&game);
+        assert_eq!(picture.tick(), 25);
+        assert_eq!(picture.seats[1].sticks.yaw, 1);
+        assert_eq!(picture.seats[1].sequence, 3);
+        assert_eq!(game.seats[1].sequence, 2);
+        let digest = checkpoint::digest(picture);
+        assert!(branch.confirm(25, digest).is_none());
+    }
+
+    #[test]
+    fn t10_refusing_displayed_steering_rebuilds_without_the_late_udp_copy() {
+        let (mut game, mut branch) = unfinished_pass();
+        let input = hint(
+            &game,
+            4,
+            3,
+            Command::Sticks(Sticks {
+                yaw: 1,
+                ..Sticks::default()
+            }),
+        );
+        branch.relay(input.clone());
+        branch.advance_while(&game, 25, |_| true);
+        assert_eq!(branch.displayed(&game).seats[1].sticks.yaw, 1);
+        branch.reject(1, input.order.seen.lease, 3);
+        branch.hint(input);
+        branch.advance_while(&game, 26, |step| step < 2);
+        // Keep the last whole picture on screen, but the partial replay
+        // has already crossed the refused tick without that turn.
+        assert_eq!(branch.displayed(&game).tick(), 25);
+        assert_eq!(branch.view(&game).tick(), 5);
+        assert_eq!(branch.view(&game).seats[1].sticks, Sticks::default());
+        branch.advance_while(&game, 26, |_| true);
+        while game.tick() < 26 {
+            game.advance();
+        }
+        let visible = branch.displayed(&game);
+        assert_eq!(visible.seats[1].sequence, 2);
+        assert!(checkpoint::encode(visible).unwrap() == checkpoint::encode(&game).unwrap());
     }
 
     #[test]
