@@ -23,6 +23,8 @@ mod manifold;
 pub(super) use manifold::History;
 #[path = "gear_load.rs"]
 mod gear_load;
+#[path = "sweep_bounds.rs"]
+mod sweep_bounds;
 #[path = "swing.rs"]
 mod swing;
 
@@ -2053,12 +2055,16 @@ impl Workspace {
             let [a, b] = ids;
             self.proxy(a, start, end, dt);
             self.proxy(b, start, end, dt);
-            if self.sweeps[a].outside(&self.sweeps[b]) {
+            let [one, two] = [&self.sweeps[a], &self.sweeps[b]];
+            if one.outside(two) {
                 continue;
             }
-            for x in &self.solids[self.sweeps[a].solids.clone()] {
-                for y in &self.solids[self.sweeps[b].solids.clone()] {
-                    let d = y.path.center - x.path.center + (y.center - x.center);
+            let delta = two.origin - one.origin;
+            let sides = [one, two].map(|s| &self.solids[s.solids.clone()]);
+            let [left, right] = sweep_bounds::candidates(sides, delta, 0., 0.);
+            for x in left {
+                for y in right {
+                    let d = delta + (y.center - x.center);
                     if d.dot(d) > (x.radius + y.radius).powi(2)
                         || !x.overlaps(y, d, Vec3::ZERO, 0., 0.)
                         || x.path.piece.bounds_separate(y.path.piece, d, 0.)
@@ -2211,8 +2217,19 @@ impl Workspace {
             let first = self.loaded.partition_point(|p| p.ids < ids);
             let rest = &self.loaded[first..];
             let previous = &rest[..rest.partition_point(|p| p.ids == ids)];
-            for x in &self.solids[self.sweeps[a].solids.clone()] {
-                for y in &self.solids[self.sweeps[b].solids.clone()] {
+            const STEP: f64 = crate::craft::structure::RESPONSE_STEP;
+            // A grid-aligned end and start + STEP can round to
+            // adjacent clock values for the same material step.
+            let wide = excursion > 0. && (start.time + STEP).next_up() < end.time;
+            let sides = turns.map(|s| &self.solids[s.solids.clone()]);
+            let [left, right] = if wide {
+                // The material envelope below can exceed the chord bound.
+                sides
+            } else {
+                sweep_bounds::candidates(sides, d, earliest, sag.max(jump))
+            };
+            for x in left {
+                for y in right {
                     let v = y.path.velocity - x.path.velocity;
                     let delta = d + (y.center - x.center);
                     // Work back from the deflected poses. Only skip the
@@ -2232,10 +2249,7 @@ impl Workspace {
                     // either chord can peak before that hit, so keep
                     // its full bound even on a prefix of the trial.
                     let turn = x.sag + y.sag;
-                    const STEP: f64 = crate::craft::structure::RESPONSE_STEP;
-                    // A grid-aligned end and start + STEP can round to
-                    // adjacent clock values for the same material step.
-                    if excursion > 0. && (start.time + STEP).next_up() < end.time {
+                    if wide {
                         let (u, h) = x.envelope(&av, turns[0], dt);
                         let (w, k) = y.envelope(&bv, turns[1], dt);
                         let margin = h + k + sag + encounter::SUPPORT_BAND;
