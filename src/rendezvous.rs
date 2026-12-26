@@ -506,18 +506,24 @@ mod tests {
 
     #[test]
     fn t04_sliding_cap_transfers_spin_without_an_extra_couple() {
+        // Keep the 2,640 kg reference and the full T-22. The lighter
+        // target tilts further as the sliding faces unload.
+        sliding_cap(&Craft::decode("KSP7 0 ~FF03a").unwrap(), 0.8);
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        sliding_cap(&tank, 0.8);
+        sliding_cap(&tank, -0.8);
+    }
+
+    fn sliding_cap(tank: &Craft, slip: f64) {
         let ship = Craft::decode("KSP7 0 AaBaDa").unwrap();
-        // Keep the 2,640 kg reference target so the sliding cap stays
-        // in the finite compression solver until unloading.
-        let tank = Craft::decode("KSP7 0 ~FF03a").unwrap();
         let mut f = Flight::try_new(&ship).unwrap();
-        f.rendezvous_test(&tank, Approach::Closing).unwrap();
+        f.rendezvous_test(tank, Approach::Closing).unwrap();
         f.set_sas(false);
         let span = f.collider(0).reach(Vec3::X) + f.collider(1).reach(Vec3::X * -1.);
         f.debris[0].pos = f.pos + Vec3::X * (span + 0.001) + Vec3::Y * 0.02;
-        f.debris[0].vel = f.vel - Vec3::X * 1.9 + Vec3::Z * 0.8;
+        f.debris[0].vel = f.vel - Vec3::X * 1.9 + Vec3::Z * slip;
         let mut glancing = f.clone();
-        glancing.debris[0].vel = glancing.debris[0].vel + Vec3::Z * 0.4;
+        glancing.debris[0].vel = glancing.debris[0].vel + Vec3::Z * 0.4_f64.copysign(slip);
         glancing.time_warp_to(1., 1.);
         assert!(glancing.compression.is_none() && glancing.last_collision.unwrap().impulse.x > 0.);
         f.time_warp_to(1., 1.);
@@ -538,7 +544,7 @@ mod tests {
             assert_eq!(w.collision_count, 1);
             assert!(w.compression.is_none() && w.relative_motion().unwrap().closing < 0.);
         }
-        assert!(a.impulse.z < 0. && -a.impulse.z < 0.45 * a.impulse.x);
+        assert!(a.impulse.z * slip < 0. && a.impulse.z.abs() < 0.45 * a.impulse.x);
         assert!((a.impulse - b.impulse).len() < 0.001 * b.impulse.len());
         assert!((a.dissipated - b.dissipated).abs() < 0.001 * b.dissipated);
         assert!(free.unopposed(f.time, None).is_none());
@@ -558,9 +564,19 @@ mod tests {
             (angular, energy)
         };
         let (initial, energy) = balance(&free);
-        let (final_turn, remaining) = balance(&f);
-        assert!((initial - final_turn).len() < 1e-4);
-        assert!((energy - remaining - a.dissipated).abs() < energy * 0.001);
+        for (hz, run, hit) in [(60, &f, a), (15_360, &fine, b)] {
+            let (final_turn, remaining) = balance(run);
+            let drift = (initial - final_turn).len();
+            let error = (energy - remaining - hit.dissipated).abs() / energy;
+            eprintln!(
+                "{hz} Hz, {} kg, {slip} m/s, impulse {:?}, loss {:.6} J, angular error {drift:.8}, energy error {error:.7}",
+                run.debris[0].mass(),
+                hit.impulse,
+                hit.dissipated
+            );
+            assert!(drift < 1e-4, "{drift}");
+            assert!(error < 0.001, "{error}");
+        }
     }
 
     #[test]
