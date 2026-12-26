@@ -20,7 +20,7 @@ cargo test --frozen --no-default-features --example supersonic -- --ignored --no
 cargo run --frozen -- --capture target/spear.png recording target/spear.kmr --tick 6600 --aero
 ```
 
-[The flight](../../examples/supersonic.rs) starts on the runway. It engages Stability, opens the throttle, pitches up at 95 m/s and releases the stick at 11°. The reference run held S from tick 185 to 246, crossed Mach 1 at 15.60 s and Mach 2 at 105.18 s. After five seconds above Mach 2 it was climbing through 8,488 m above sea level with 45.7% fuel. Peak values were 4.90 g, 101.0 kPa dynamic pressure, 342.6 K at the nose and 69.4% of structural yield. The replay reproduced the suspended snapshot byte for byte.
+[The flight](../../examples/supersonic.rs) starts on the runway. It engages Stability, opens the throttle, pitches up at 95 m/s and releases the stick at 11°. The reference run held S from tick 185 to 246, crossed Mach 1 at 15.60 s and Mach 2 at 105.17 s. After five seconds above Mach 2 it was climbing through 8,487 m above sea level with 45.7% fuel. Peak values were 4.90 g, 101.0 kPa dynamic pressure, 342.6 K at the nose and 69.4% of structural yield. The replay reproduced the suspended snapshot byte for byte.
 
 The longer test repeats the climb at 75, 85, 95 and 105 m/s with release angles of 10°, 11° and 12°. All twelve runs sustained Mach 2 for five seconds without strain, impact, heat or structural damage. Peak yield usage ranged from 55.0% to 81.3%. In a separate bank recovery test, the unpowered aircraft at 5 km and 160 or 560 m/s corrects a 0.12 rad disturbance to within 0.01 rad in three seconds. Stability uses the current wing control authority to estimate available braking torque and scale the hinges.
 
@@ -61,7 +61,7 @@ The [tunnel](../../src/editor/wind/comparison.rs) samples both assemblies at ide
 
 ## Supersonic fuselages
 
-[Whitcomb’s transonic area rule](https://ntrs.nasa.gov/citations/20050019402) motivates checking the combined longitudinal area of the wings and body. The [game model](../../src/body_wave.rs) samples 64 equally spaced stations through the nominal axial assembly. It adds 16 span strips per wing using the installed taper, sweep and user-drawn upper and lower surfaces. Presets use a parabolic thickness envelope. A three-point weighted average suppresses sensitivity to station placement.
+[Whitcomb’s transonic area rule](https://ntrs.nasa.gov/citations/20050019402) motivates checking the combined longitudinal area of the wings and body. The [game model](../../src/body_wave.rs) divides the nominal assembly into 64 equal intervals, including wing overhangs. It integrates the section volume in each interval using 16 to 128 strips per wing, based on projected sweep and taper. For a drawn section, build one cumulative thickness table with 64 chordwise samples. For a stock section, integrate the parabolic thickness envelope directly. The volume of each strip scales with the mean squared chord. In the gradient estimate only, extend the hull's end areas across overhangs to avoid charging for open end faces twice. A three-point weighted average suppresses sensitivity to station placement.
 
 The excess drag area at Mach 1.05 is `0.055 Σ(ΔA)² / (Δx D)`, limited to 35% of the largest body area. Here `D` is the diameter of a circle with that area. End jumps are excluded. Each LF or smooth shell receives a share proportional to width times length. At the local Mach number, scale that share by `W(W−1)/(1.36 × 0.36)` using the existing bounded [wave multiplier](../../src/airframe.rs). The extra force acts against axial velocity and participates in moment, structural reaction and heat calculations.
 
@@ -74,10 +74,10 @@ Run `cargo test --frozen --lib body_wave -- --nocapture --test-threads=1`. Drag 
 | Blunt Spar | 2.3715 | 3.2252 | 2.7035 |
 | Spar with 1 m cone | 1.1544 | 1.8477 | 1.4066 |
 | Spar with 5 m cone | 0.1985 | 0.3286 | 0.2454 |
-| Straight wing, 1.9 m barrel | 0.8251 | 4.2476 | 2.1544 |
-| Same wing, 1.45 m waist | 0.9322 | 4.2339 | 2.2245 |
+| Straight wing, 1.9 m barrel | 0.8251 | 4.2443 | 2.1533 |
+| Same wing, 1.45 m waist | 0.9322 | 4.2314 | 2.2237 |
 
-The area contribution fell from 0.3241 to 0.1649 m², but the extra taper consumed much of that gain. Sweeping the original wing 42° gave 0.0973 m² for this contribution alone. These are approximate game coefficients. The axial estimate omits oblique Mach cuts, shock reflections, viscous separation history and wing-root cutouts. The sum assumes small angles between airframe sections and the assembly axis.
+The area contribution fell from 0.3208 to 0.1623 m², but the extra taper consumed much of that gain. Sweeping the original wing 42° gave 0.0970 m² for this contribution alone. These are approximate game coefficients. The axial estimate omits oblique Mach cuts, shock reflections, viscous separation history and wing-root cutouts. The sum assumes small angles between airframe sections and the assembly axis.
 
 ## Short fins
 
@@ -182,12 +182,12 @@ Whole-aircraft drag in newtons, rounded to the nearest newton.
 | Mach | Rectangle | Triangle | Triangle 23° | Triangle 45° |
 |---:|---:|---:|---:|---:|
 | 0.30 | 1,929 | 1,955 | 1,979 | 2,148 |
-| 0.80 | 20,880 | 19,235 | 17,020 | 17,224 |
-| 1.05 | 67,172 | 62,530 | 51,791 | 44,944 |
-| 1.20 | 85,827 | 80,624 | 72,672 | 58,662 |
-| 2.00 | 155,715 | 149,791 | 140,110 | 129,468 |
+| 0.80 | 20,847 | 19,226 | 17,012 | 17,217 |
+| 1.05 | 66,955 | 62,471 | 51,737 | 44,894 |
+| 1.20 | 85,558 | 80,551 | 72,605 | 58,600 |
+| 2.00 | 155,458 | 149,721 | 140,046 | 129,409 |
 
-At Mach 0.8 the 23° triangle saves 18.5% relative to the rectangle. At Mach 2 the 45° triangle saves 16.9%. Changing speed also changes dynamic pressure, so compare shapes within each row. These runs use the current Survey fuel fractions, wing incidence and transonic hull model.
+At Mach 0.8 the 23° triangle saves 18.4% relative to the rectangle. At Mach 2 the 45° triangle saves 16.8%. Changing speed also changes dynamic pressure, so compare shapes within each row. These runs use the current Survey fuel fractions, wing incidence and transonic hull model.
 
 For a separate high-angle check, `cargo test --locked --lib t07_delta_vortices -- --nocapture` compares one 6 m panel with a 4 m root, pointed tip and 60° mid-chord sweep at Mach 0.3 and 24°. Its lift coefficient is 1.043 with the vortex term and delayed stall, compared to 0.425 with both disabled.
 

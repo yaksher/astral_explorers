@@ -18,13 +18,105 @@ pub struct AreaRule {
 }
 
 const STATIONS: usize = 64;
-const SPAN_CUTS: usize = 16;
 
 // A manufactured airframe has explicit wall friction. LF fuselages with
 // a calibrated stock polar retain their original cylindrical skin loss.
 fn shaped(v: &Instance) -> bool {
     let s = v.part.spec();
     s.skin_cd > 0. || s.liquid_only
+}
+
+/// Project the root and tip mid-chords onto the stack at the installed
+/// incidence and sweep. Positive depth points aft.
+struct Planform {
+    wing: Wing,
+    root_m: f64,
+    tip_m: f64,
+    cosine: f64,
+}
+
+impl Planform {
+    fn new(v: &Instance) -> Option<Self> {
+        let wing = v.wing?;
+        let pose = v.transform();
+        let center = -f64::from(pose.center()[1]);
+        let cosine = f64::from(pose.direction([0., 1., 0.])[1]);
+        let half = 0.5 * f64::from(pose.direction([0., 0., 1.])[1]) * wing.span();
+        Some(Self {
+            wing,
+            root_m: center + half,
+            tip_m: center + cosine * wing.sweep_offset() - half,
+            cosine,
+        })
+    }
+
+    fn bounds(&self) -> (f64, f64) {
+        let root = 0.5 * self.cosine.abs() * self.wing.root();
+        let tip = 0.5 * self.cosine.abs() * self.wing.tip();
+        (
+            (self.root_m - root).min(self.tip_m - tip),
+            (self.root_m + root).max(self.tip_m + tip),
+        )
+    }
+
+    fn distribute(&self, rule: &mut AreaRule) {
+        let wing = self.wing;
+        let root = wing.root();
+        let taper = wing.tip() - root;
+        let sweep = self.tip_m - self.root_m;
+        // Limit travel of either edge between strips to half a bin. This
+        // avoids a comb of isolated peaks on long, highly swept tips.
+        let travel = sweep.abs() + 0.5 * (self.cosine * taper).abs();
+        let strips = ((2. * travel / rule.step_m).ceil() as usize).clamp(16, 2 * STATIONS);
+
+        // Integrate each strip into the bins it actually crosses. Sampling
+        // only at bin centres loses narrow chords on long aircraft. Share
+        // one cumulative section per wing across all its scaled chords.
+        let mut prefix = [0.; STATIONS + 1];
+        if let Some(foil) = wing.airfoil {
+            for i in 0..STATIONS {
+                let [top, bottom] = foil.surfaces((i as f64 + 0.5) / STATIONS as f64);
+                prefix[i + 1] = prefix[i] + (top - bottom) / STATIONS as f64;
+            }
+        }
+        let ratio = (wing.width() / root.max(wing.tip())).min(0.2);
+        let integral = |x: f64| {
+            if wing.airfoil.is_some() {
+                let u = x * STATIONS as f64;
+                let i = (u as usize).min(STATIONS - 1);
+                prefix[i] + (u - i as f64) * (prefix[i + 1] - prefix[i])
+            } else {
+                // Primitive of the preset parabolic thickness 4r x(1-x).
+                ratio * x * x * (2. - 4. / 3. * x)
+            }
+        };
+        let area = integral(1.);
+        let scale = wing.span() / (strips as f64 * rule.step_m);
+        // Integrate chord squared exactly over each linearly tapered strip.
+        let variance = (taper / strips as f64).powi(2) / 12.;
+        for k in 0..strips {
+            let t = (k as f64 + 0.5) / strips as f64;
+            let chord = root + t * taper;
+            let mid = (self.root_m - rule.start_m + t * sweep) / rule.step_m;
+            let length = chord * self.cosine.abs() / rule.step_m;
+            let front = mid - 0.5 * length;
+            let first = (front as usize).min(STATIONS - 1);
+            let last = ((mid + 0.5 * length) as usize).min(STATIONS - 1);
+            let weight = (chord * chord + variance) * scale;
+            let mut previous = 0.;
+            for i in first..last {
+                let x = ((i as f64 + 1. - front) / length).clamp(0., 1.);
+                let next = if self.cosine < 0. {
+                    area - integral(1. - x)
+                } else {
+                    integral(x)
+                };
+                rule.total[i] += weight * (next - previous);
+                previous = next;
+            }
+            rule.total[last] += weight * (area - previous);
+        }
+    }
 }
 
 impl AreaRule {
@@ -50,6 +142,12 @@ impl AreaRule {
         }
         if tail - nose < 1e-4 || weight == 0. {
             return None;
+        }
+        let panels = || parts.iter().filter_map(Planform::new);
+        for panel in panels() {
+            let (front, back) = panel.bounds();
+            nose = nose.min(front);
+            tail = tail.max(back);
         }
         let step = (tail - nose) / STATIONS as f64;
         let mut hull = [0.; STATIONS];
@@ -94,18 +192,26 @@ impl AreaRule {
             peak_m2: 0.,
             weight,
         };
-        for v in parts {
-            if let Some(wing) = v.wing {
-                data.add_panel(v, wing);
-            }
+        for panel in panels() {
+            panel.distribute(&mut data);
         }
-        // A short spatial low-pass avoids penalising the phase of a fitting
-        // relative to the station grid. Only interior changes count. Open
-        // front and rear discs already receive the full blunt-face pressure.
+        // Extend the end areas only in the gradient estimate. A wing
+        // overhanging the fuselage must not turn the existing nose or
+        // base pressure into a second drag penalty at an open end.
+        let first = hull.iter().position(|&a| a > 0.)?;
+        let last = hull.iter().rposition(|&a| a > 0.)?;
+        let section = |i: usize| {
+            data.total[i]
+                + if i < first {
+                    hull[first]
+                } else if i > last {
+                    hull[last]
+                } else {
+                    0.
+                }
+        };
         let smooth = |i: usize| {
-            (data.total[i.saturating_sub(1)]
-                + 2. * data.total[i]
-                + data.total[(i + 1).min(STATIONS - 1)])
+            (section(i.saturating_sub(1)) + 2. * section(i) + section((i + 1).min(STATIONS - 1)))
                 * 0.25
         };
         let mut previous = smooth(0);
@@ -123,42 +229,6 @@ impl AreaRule {
             data.peak_m2 = (0.055 * sum / (step * diameter)).min(0.35 * largest);
         }
         Some(data)
-    }
-
-    fn add_panel(&mut self, v: &Instance, wing: Wing) {
-        let pose = v.transform();
-        let root = wing.root();
-        let span = wing.span();
-        let cos = f64::from(pose.direction([0., 1., 0.])[1]);
-        if cos.abs() < 0.5 {
-            return;
-        }
-        let center = -f64::from(pose.center()[1]);
-        let sweep = wing.sweep_offset();
-        let span_y = f64::from(pose.direction([0., 0., 1.])[1]);
-        let ratio = (wing.width() / root.max(wing.tip())).min(0.2);
-        // The station cuts run along +Y. Integrate actual section thickness
-        // over the part of each span strip intersected by that station.
-        for k in 0..SPAN_CUTS {
-            let t = (k as f64 + 0.5) / SPAN_CUTS as f64;
-            let chord = root + t * (wing.tip() - root);
-            let mid = center + cos * sweep * t - span_y * span * (t - 0.5);
-            let scale = chord * span / (SPAN_CUTS as f64 * cos.abs());
-            for (i, area) in self.total.iter_mut().enumerate() {
-                let d = self.start_m + (i as f64 + 0.5) * self.step_m;
-                let x = (d - mid) / (cos * chord) + 0.5;
-                if !(0. ..1.).contains(&x) {
-                    continue;
-                }
-                let thickness = if let Some(foil) = wing.airfoil {
-                    let [upper, lower] = foil.surfaces(x);
-                    upper - lower
-                } else {
-                    ratio * 4. * x * (1. - x)
-                };
-                *area += scale * thickness;
-            }
-        }
     }
 
     fn share(&self, spec: &Hardware) -> f32 {
@@ -286,13 +356,54 @@ mod tests {
     }
 
     #[test]
+    fn t07_area_rule_keeps_narrow_and_overhanging_wings() {
+        // Two 12 m wings. Parabolic section area = 2/3 thickness × chord.
+        // On the long body the 20 cm chord falls between station centres.
+        // On the short one almost the entire swept panel is past an end.
+        for sweep in [-60, 0, 60] {
+            let body = if sweep == 0 {
+                "~0301a".repeat(12)
+            } else {
+                "~0301a".into()
+            };
+            let design =
+                format!("KSP19 0 0 {body} 0,90,0,m2,0,0,wa[~02D3:1200:20:20:{sweep}:false]");
+            let rule = tunnel(&design).area_rule(0).unwrap();
+            let mut volume = 0.;
+            let mut outside = 0.;
+            for (hull, total) in rule.hull.into_iter().zip(rule.total) {
+                assert!(total >= hull);
+                volume += (total - hull) * rule.step_m;
+                if hull == 0. {
+                    outside += total * rule.step_m;
+                }
+            }
+            let expected = 2. * 12. * (2. / 3.) * 0.2 * 0.2 * 0.2;
+            eprintln!(
+                "Sweep {sweep} deg volume {volume:.6} outside {outside:.6} penalty {:.6}",
+                rule.peak_m2
+            );
+            assert!((volume - expected).abs() < 1e-8);
+            if sweep != 0 {
+                assert!(outside > 0.85 * expected);
+                // A small volume crossing the blunt body end must not
+                // create a second full-disk drag jump there.
+                assert!(rule.peak_m2 > 0. && rule.peak_m2 < 0.0001);
+            }
+        }
+    }
+
+    #[test]
     fn t07_area_rule_uses_the_combined_wing_and_fuselage_distribution() {
         let mut plain = tunnel(&waisted(1.9, 0));
         let mut waist = tunnel(&waisted(1.45, 0));
         let base = plain.area_rule(0).unwrap();
         let fit = waist.area_rule(0).unwrap();
         let swept = tunnel(&waisted(1.9, 42)).area_rule(0).unwrap();
-        assert_eq!(base.hull, swept.hull);
+        assert_eq!(
+            base.hull,
+            tunnel(&waisted(1.9, 30)).area_rule(0).unwrap().hull
+        );
         assert_ne!(base.total, swept.total);
         assert!(
             fit.total
