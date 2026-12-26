@@ -1,5 +1,8 @@
 # Restarting a rigid scene
 
+For a development comparison of a checkpoint restart and a live physics edit,
+see the [thermal batch experiment](thermal/README.md).
+
 Run `make headless` and read `target/headless/restart.txt`. To repeat just this
 check with the locked dependencies already cached, use Rust and Cargo 1.95.0.
 
