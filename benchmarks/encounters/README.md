@@ -1450,6 +1450,28 @@ population. Approach peaked at frame 116 with 34 trials, two frames
 after first touch. These measurements exclude presentation, worker
 handoff and publication. They cannot qualify the full frame budget.
 
+### Atmospheric fleet motion
+
+Use the [two release executables](#comparing-two-fleet-builds) to
+compare changes in drag or staging. Both need the `fleet_air_motion`
+test in [the fixture](../../src/fleet_fixture.rs).
+
+```sh
+"$BEFORE" --ignored --nocapture --exact flight::fleet::workload::fleet_air_motion > before-air.log
+"$AFTER" --ignored --nocapture --exact flight::fleet::workload::fleet_air_motion > after-air.log
+python3 -B benchmarks/encounters/fleet_air.py before-air.log after-air.log
+```
+
+The trace covers the 500-part ship and its ten nearby companions for
+120 frames of Launch and Low. One step per frame uses the 60 Hz
+recording session. Two and four steps use fixed 120 and 240 Hz schedules.
+The report checks all 7,920 ship states and requires equal contact and
+debris counts on every frame. It gives the largest absolute difference
+for each scalar and the largest length of the vector difference for each
+vector. The contact time, impulse and loss describe the latest impact
+in the fleet. Multiple impacts between two samples can hide earlier
+changes. Use the full roster and publication for timing.
+
 ### Comparing two FLEET builds
 
 Build each revision with `cargo test --frozen --release --no-default-features --lib --no-run`.
