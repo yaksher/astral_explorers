@@ -266,6 +266,48 @@ The assembly and its detached hardware share maps. The renderer uploads a
 new array only when the set of installed models changes. It keeps the native
 texture alive until queued draws finish.
 
+## First stage over Earth
+
+The [first-stage sample](lune-stage1.kfr.gz) records the full panel at the
+first cut in the Saturn mission. Earth fills the lower part of the chase
+view. The force markers, instruments, separated stage and crew portrait
+are part of the draw.
+
+Inspect the sample from the repository root. The headless build needs
+neither the desktop feature nor a GPU.
+
+```sh
+mkdir -p target
+gzip -dc benchmarks/frame/lune-stage1.kfr.gz > target/lune-stage1.kfr
+cargo run --release --frozen --no-default-features --example frame_info -- target/lune-stage1.kfr
+```
+
+Expect KFR25, 3456 × 2234 pixels, 1728 × 1117 points, 123,246 hull
+vertices, 23 subdraws, 719 terrain patches, 2,579 effects and 612
+glyphs. The uncompressed record is 16,911,108 bytes with CRC-32
+`403357c8`. Decode and encode times vary by machine.
+
+To draw it, build the desktop executable as in
+[desktop capture and replay](#desktop-capture-and-replay) and run
+
+```sh
+target/release/astral-explorers --replay-frame target/lune-stage1.kfr target/replay.png
+```
+
+To regenerate the original bytes use revision `a4bcf689` with its
+[stock recording](../mission/lune.kmr), default scale and the Metal
+release build on macOS. Use that revision's shaders and fonts for a
+pixel comparison. Changes to the producer can alter a new capture even
+if the file format stays the same.
+
+```sh
+ASTRAL_EXPLORERS_PANEL=1 ASTRAL_EXPLORERS_RECORD_FRAME=target/recaptured.kfr \
+    target/release/astral-explorers --capture target/recaptured.png \
+    recording benchmarks/mission/lune.kmr --tick 9112 --camera chase 1.4 --aero
+cmp target/lune-stage1.kfr target/recaptured.kfr
+cmp target/replay.png target/recaptured.png
+```
+
 ## Desktop capture and replay
 
 ```sh
