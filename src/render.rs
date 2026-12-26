@@ -1,4 +1,4 @@
-//! API-independent draw data and single-frame capture (KFR v22).
+//! API-independent draw data and single-frame capture (KFR v23).
 //! Coordinates and shader bindings are described in benchmarks/frame/FORMAT.md.
 //! No native handles, persistent buffer addresses, clocks or simulation state.
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const TAG: &[u8; 4] = b"KFR\x16";
+const TAG: &[u8; 4] = b"KFR\x17";
 const LIMIT: usize = 128 << 20;
 pub const ALBEDO_BYTES: usize = 512 * 512 * 4;
 pub const THUMBNAIL_BYTES: usize = 128 * 128 * 4;
@@ -490,14 +490,18 @@ impl RecordedFrame {
         if !count.is_multiple_of(3) {
             return Err(invalid("invalid draw size"));
         }
-        // A nonempty pose block starts with the shared gear stroke and
-        // number of physical members. Every other word is a member pose.
+        // The header holds the shared gear stroke, ablation vector and
+        // member count. Every other record is a member pose.
         let members = if let Some((header, members)) = poses.split_first() {
             if header[7] != members.len() as f32
                 || members.is_empty()
                 || members.iter().any(|p| !(0.0..2.).contains(&p[7]))
             {
                 return Err(invalid("invalid member count or pose tag"));
+            }
+            let ablation = header[4].hypot(header[5]).hypot(header[6]);
+            if !ablation.is_finite() || ablation > 1.0 + 4.0 * f32::EPSILON {
+                return Err(invalid("invalid optical ablation direction"));
             }
             members
         } else {

@@ -214,28 +214,35 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float height=e.scale;
         float focal=max(1.f,s[34]);
         if(i<2u){
-            float z=dot(start,forward)-height*(i==1u?1.06f:0.f);
+            // Keep the glow at hull depth so the incandescent facets
+            // occlude it. Offset the luminous gas in the image plane.
+            float z=dot(start,forward);
             float radius=max(height,1.9f*z/focal)*(i==0u?7.5f:1.95f);
             // Project the incoming flow so the bright shock leads the body
             // even at the edge of the field of view.
             float2 motion=effectMotion(travel,start,max(.1f,z),right,up,forward);
             float speed=length(motion);
             float2 axis=speed>.0001f?motion/speed:float2(1,0);
-            start+=travel*height*.47f;
-            float2 xy=float2(dot(start,right),dot(start,up))+radius*corner;
+            float2 xy=float2(dot(start,right),dot(start,up))+radius*corner+motion*height*.47f;
             float4 clip=float4(pivot*z+xy*(2.f*s[34])/size,.1f,z);
             if(z<=.1f)clip=float4(0,0,-1,1);
             return {clip,corner,float4(e.air,float(i),vapor,saturate(speed)),float2(e.age,a.y),Incandescent,axis,float4(0)};
         }
         bool plume=i==2u;
-        float phase=fract(a.x+e.age*(1.25f+floor(a.z*6.f)*.25f));
-        float3 tangent=normalize(cross(travel,abs(travel.y)<.8f?float3(0,1,0):float3(1,0,0)));
-        float3 across=tangent*cos(6.283185f*a.z)+cross(travel,tangent)*sin(6.283185f*a.z);
+        float phase=0.f;
         if(!plume){
-            float drift=height*(.45f+phase*(2.5f+6.7f*a.y));
-            float lag=height*phase*(6.f+49.f*a.z);
+            // Shed material at the shoulder of the hot cap, then peel
+            // it outward and downstream as it cools. Change the release
+            // point each cycle, independently of the particle speed.
+            float cycle=a.x+e.age*(1.25f+floor(a.z*6.f)*.25f);
+            phase=fract(cycle);
+            float angle=6.283185f*particleRandom(e.seed^uint(floor(cycle)),i+32u).x;
+            float3 tangent=normalize(cross(travel,abs(travel.y)<.8f?float3(0,1,0):float3(1,0,0)));
+            float3 across=tangent*cos(angle)+cross(travel,tangent)*sin(angle);
+            float drift=height*(.88f+phase*(2.5f+6.7f*a.y));
+            float lag=height*(phase*(6.f+49.f*a.z)-.48f);
             start+=across*drift-travel*lag;
-            delta=(across*.13f-travel)*height*(1.2f+7.f*a.y);
+            delta=(across*.13f-travel)*height*(1.2f+7.f*a.y)*smoothstep(0.f,.09f,phase);
         }
         float z=dot(start,forward), dz=dot(delta,forward);
         float2 xy=float2(dot(start,right),dot(start,up));
@@ -245,12 +252,13 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float2 side=len>1e-7f?float2(-projected.y,projected.x)/len:float2(1,0);
         float u=corner.x*.5f+.5f;
         float depth=z+dz*u;
-        float width=plume?max(height*(3.1f+3.f*vapor+u*(6.f+38.f*vapor)),3.6f*depth/focal):max(height*.096f,1.32f*depth/focal);
+        float width=plume?max(height*(3.1f+3.f*vapor+u*(6.f+38.f*vapor)),3.6f*depth/focal):max(height*.058f,1.08f*depth/focal);
         xy+=span*u+side*(corner.y*width);
         float4 clip=float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth);
         if(!plume){
             float fade=saturate(29.f*vapor-float(i-3u))*(1.f-smoothstep(.02f,.97f,phase))*(.33f+.81f*a.x);
-            return {clip,float2(-corner.x,corner.y),float4(2.f,1.25f-.9f*phase,.24f,0.f)*fade,
+            float3 ember=mix(float3(1.95f,1.19f,.54f),float3(1.4f,.24f,.025f),sqrt(phase));
+            return {clip,float2(-corner.x,corner.y),float4(ember,0.f)*fade,
                     float2(0),Streak,float2(0),float4(0)};
         }
         return {clip,float2(u,corner.y),float4(e.air,height,length(delta),vapor),
@@ -866,7 +874,16 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
             float3 shock=float3(.45f,.85f,1.4f)*ridge*in.tint.x;
             return float4((shock+.20f*a*a*(gas+molten))*a*a*flare,0.f);
         }
-        return float4(gas+molten,.15f*in.tint.z)*a*a*flare;
+        // Newly shed vapor is dense and amber next to the leading face.
+        // Advect its wisps around the shoulders into the longer trail.
+        float2 q=p+in.cells*(.24f*in.tint.w);
+        float2 flow=q+in.cells*(1.6f*in.variation.x);
+        float roll=noise.sample(cloudSampler,float3(1.35f*flow,in.variation.y)).g-.5f;
+        float shell=length(q)-.52f+.19f*roll;
+        float front=smoothstep(-.36f,.31f,dot(q,in.cells)*in.tint.w+.22f*(1.f-in.tint.w));
+        float veil=in.tint.z*front*exp2(-44.f*shell*shell)*a;
+        float3 haze=(.20f*gas+.45f*molten)*a*a*flare;
+        return float4(haze+float3(.93f,.39f,.065f)*veil,.61f*veil);
     }
     if(in.shape==IonTrail){
         float age=in.variation.x;

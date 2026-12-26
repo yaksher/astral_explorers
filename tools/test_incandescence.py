@@ -13,7 +13,7 @@ SAMPLES = [(800, False), (1000, False), (1400, False), (1800, False),
 WIDTH, HEIGHT = 16 * len(SAMPLES), 128
 
 
-def fixture():
+def fixture(ablation):
     # Downward view, with ten pixels per metre and the sun on the horizon.
     axes = [1, 0, 0, 0, 1, 0, 0, 0, 1]
     scene = [0.] * 92
@@ -26,7 +26,7 @@ def fixture():
     scene[57] = scene[72] = -10
 
     vertices, indices = [], []
-    poses = [struct.pack("<8f", *([0] * 7), len(SAMPLES))]
+    poses = [struct.pack("<8f", 0, 0, 0, 0, *ablation, len(SAMPLES))]
     for slot, (kelvin, burned) in enumerate(SAMPLES):
         x = (16 * slot + 8 - WIDTH / 2) / 10
         first = len(vertices)
@@ -40,7 +40,7 @@ def fixture():
     def batch(count, data=b""):
         return struct.pack("<I", count) + data
 
-    header = b"KFR\x16" + struct.pack("<IIffQII92f", WIDTH, HEIGHT, WIDTH, HEIGHT,
+    header = b"KFR\x17" + struct.pack("<IIffQII92f", WIDTH, HEIGHT, WIDTH, HEIGHT,
                                       1, len(indices), len(poses), *scene)
     record = (header + batch(0) * 2 + batch(len(vertices), b"".join(vertices))
               + batch(len(indices), struct.pack(f"<{len(indices)}I", *indices))
@@ -48,9 +48,9 @@ def fixture():
     return record + struct.pack("<I", zlib.crc32(record))
 
 
-def check(binary, directory):
+def replay(binary, directory, ablation):
     path = directory / "incandescence.kfr"
-    path.write_bytes(fixture())
+    path.write_bytes(fixture(ablation))
     env = dict(os.environ, ASTRAL_EXPLORERS_FIRST_FRAME="bgra", ASTRAL_EXPLORERS_VERIFY_REPLAY="2")
     raw = subprocess.check_output([binary, "--replay-frame", path, path.with_suffix(".png")], env=env)
     if len(raw) != WIDTH * HEIGHT * 4:
@@ -61,8 +61,24 @@ def check(binary, directory):
         offset = 4 * ((HEIGHT // 2) * WIDTH + 16 * slot + 8)
         b, g, r = raw[offset:offset + 3]
         pixels.append((r, g, b))
+    return pixels
+
+
+def check(binary, directory):
+    pixels = replay(binary, directory, (0, 0, 0))
+    # Every plate faces +Y. Only the part of the flow normal to the
+    # surface should raise its emission above the stored temperature.
+    lee = replay(binary, directory, (0, -1, 0))
+    side = replay(binary, directory, (1, 0, 0))
+    grazing = replay(binary, directory, (.96, .28, 0))
+    nose = replay(binary, directory, (0, 1, 0))
     cold, onset, orange, hot, yellow, white, blue, ash, hot_ash = pixels
     checks = [
+        ("shielded plates retain bulk heat", lee == side == pixels),
+        ("amber shoulder", grazing[0][0] > 215 and orange[1] < grazing[0][1] < nose[0][1] - 25),
+        ("bright leading face", nose[0][0] > 230 and nose[0][1] > yellow[1]
+         and nose[0][2] > yellow[2]),
+        ("ablation never dims hotter members", nose[5:7] == pixels[5:7]),
         ("dim 800 K paint", 15 < min(cold) and max(cold) < 80),
         ("dull red onset", cold[0] + 25 < onset[0] < 150 and onset[0] > max(onset[1:]) + 25),
         ("orange at 1400 K", orange[0] > 190 and orange[0] > orange[1] + 50
@@ -80,6 +96,7 @@ def check(binary, directory):
     ]
     readings = ", ".join(f"{kelvin} K{' scorched' if burned else ''} {rgb}"
                          for (kelvin, burned), rgb in zip(SAMPLES, pixels))
+    readings += f", grazing {grazing[0]}, leading {nose[0]}"
     failures = [label for label, passed in checks if not passed]
     if failures:
         raise AssertionError(f"{', '.join(failures)}\nRGB samples: {readings}")

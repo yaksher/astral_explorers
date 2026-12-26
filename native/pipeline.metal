@@ -95,6 +95,7 @@ struct HullRaster {
     float3 eye;
     float4 color;
     float4 light; // material, selection amount, incandescence, burn flag
+    float4 skin; // rest position and incident flow normal to the posed face
     uint page [[flat]]; // one-based diffuse texture layer, or zero for vertex paint
 };
 float3 readAxis(constant float* s, uint i) {return float3(s[i],s[i+1],s[i+2]);}
@@ -119,14 +120,14 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
                                 device const MemberPose *members [[buffer(3)]]) {
     HullVertex v=vertices[vid];
     if(layer && v.logical+1u!=uint(s[74]))
-        return {float4(0,0,-1,1),float3(0),float3(0),float4(0),float4(0),0u};
+        return {float4(0,0,-1,1),float3(0),float3(0),float4(0),float4(0),float4(0),0u};
     float3 p=v.pos, n=v.normal;
     bool track=v.part==0x40000001u;
     bool deck=v.part==0x40000000u || track;
     bool facility=v.part==0x40000003u;
     bool casting=s[2]<0.f;
     if(casting && (deck || facility))
-        return {float4(0,0,-1,1),float3(0),float3(0),float4(0),float4(0),0u};
+        return {float4(0,0,-1,1),float3(0),float3(0),float4(0),float4(0),float4(0),0u};
     bool floating=(v.part & 0x10000000u)!=0u;
     // A mesh with moving fins starts with four unindexed hinge records,
     // already transformed with the engine's full editor pose.
@@ -163,6 +164,7 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         }
     }
     float2 heat=float2(0.f);
+    float exposed=0.f;
     if(hasPose) {
         MemberPose m=members[poseSlot+1u];
         p=memberRotate(p,m.rotation)+m.shift.xyz;
@@ -170,13 +172,15 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         float code=fract(m.shift.w);
         heat.y=step(.5f,code);
         heat.x=32768.f*(code-.5f*heat.y);
+        // Flow in posed hull axes, before the draw's rotation and scale.
+        exposed=dot(n,members[0].shift.xyz);
     }
     float3x3 axes=float3x3(readAxis(s,59),readAxis(s,62),readAxis(s,65));
     float3 delta=deck ? readAxis(s,71)+p : readAxis(s,56)+axes*p;
     if(casting){
         float3 q=shadowPoint(delta+readAxis(s,20),readAxis(s,39),s[42]);
         float4 clip=float4(q.x,-q.y,.5f+.5f*q.z,1.f);
-        return {clip,float3(0),float3(0),float4(clip.z,1,0,1),float4(0),0u};
+        return {clip,float3(0),float3(0),float4(clip.z,1,0,1),float4(0),float4(0),0u};
     }
     float3 normal=deck ? n : axes*n;
     float depth=dot(delta,readAxis(s,23));
@@ -197,7 +201,7 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         // pass the strict depth test again, darkening patches of the fill.
         if(depth>.1f)clip=float4(clip.xy/depth,fill ? 1.f : .5f,1.f);
         float4 color=fill ? float4(.015f,.38f,1.f,.52f) : float4(.32f,.88f,1.f,1.f);
-        return {clip,normal,-delta,color,float4(1,0,0,0),0u};
+        return {clip,normal,-delta,color,float4(1,0,0,0),float4(0),0u};
     }
     uint part=v.logical;
     float selectAmount=s[2]!=0.f ? 0.f : (float(part)==s[11]) ? .56f :
@@ -220,7 +224,7 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         float soot=1.f-.21f*float((v.part>>25)&3u);
         color=float4(uv,soot,1.f);
     }
-    return {clip,normal,-delta,color,float4(material,selectAmount,heat),page};
+    return {clip,normal,-delta,color,float4(material,selectAmount,heat),float4(v.pos,exposed),page};
 }
 
 // MAX blending retains the most sunward depth and a coverage channel.
@@ -387,12 +391,26 @@ inline float4 shadeHull(HullRaster in,constant float* s,bool course) {
         float ash=dot(c,float3(.21f,.72f,.07f));
         c=ash*float3(.25f,.20f,.16f)+.09f*edge;
     }
-    if(in.light.z>0.f){
+    float heat=in.light.z;
+    // Take derivatives before neighboring pixels diverge at the terminator.
+    float footprint=length(fwidth(in.skin.xyz));
+    if(in.skin.w>0.f){
+        // A patchy melt front anchored in the material, including as
+        // the hull tumbles or shrinks. Average away subpixel grain.
+        float3 p=in.skin.xyz;
+        float2 uv=p.xy+p.z*float2(.63f,-.74f);
+        float mottling=(noise2(uv*3.4f)-.5f)*(1.f-smoothstep(.07f,.24f,footprint));
+        float veins=(noise2((p.yz+p.x*.7f)*13.f)-.5f)*(1.f-smoothstep(.02f,.09f,footprint));
+        float flux=saturate(in.skin.w)*(1.f+.87f*mottling+.58f*veins);
+        // Optical temperature above 800 K, with retained heat as a floor.
+        heat=max(heat,(2530.f+1530.f*in.color.g)*pow(flux,.8f));
+    }
+    if(heat>0.f){
         // Brighter paint reflects more light. Keep fittings and seams
         // legible even on a sunless face, without shifting the spectrum.
         float reflectance=dot(in.color.rgb,float3(.21f,.72f,.07f));
         float emissivity=1.f-.26f*smoothstep(.3f,1.f,reflectance)+.12f*edge;
-        c=incandescentSurface(c,in.light.z,emissivity);
+        c=incandescentSurface(c,heat,emissivity);
     }
     float3 tint=s[11]>=0.f ? float3(.44f,1.f,.66f) : float3(1.f,.66f,.13f);
     float highlightMask=in.light.x<-.5f ? .12f+1.8f*edge : 1.f+.95f*edge;

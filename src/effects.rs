@@ -2,7 +2,7 @@
 //! rendering in the same camera frame. No mutable simulation access.
 use super::*;
 #[path = "entry_fx.rs"]
-mod entry_fx;
+pub(super) mod entry_fx;
 #[path = "exhaust_fx.rs"]
 pub(super) mod exhaust_fx;
 use crate::sound::{Channel, Mix};
@@ -594,6 +594,59 @@ mod tests {
     }
 
     #[test]
+    fn ablation_tracks_the_windward_face_as_the_hull_turns_and_shrinks() {
+        use astral_explorers::recording::Start;
+        let c = Craft::decode("KSP7 0 AaBa").unwrap();
+        let mut f = Start::Meteors.run(&c).unwrap().sim;
+        let mut model = Model::default();
+        let mut strengths = Vec::new();
+        for t in [0., 2., 6., 8.] {
+            f.step_to(t);
+            let d = &f.debris()[0];
+            let local = |p: Vec3| {
+                Vec3::new(
+                    p.dot(f.east()),
+                    p.dot(f.up()),
+                    p.dot(f.east().cross(f.up())),
+                )
+            };
+            let mut cam = camera(110.);
+            cam.eye = cam.eye + local(d.pos - f.pos);
+            model.flight(&f.display_group().instances, false, &f);
+            model.draw_hulls(f.debris(), f.body, f.pos, local, &cam, (1440., 900.));
+            let wake = &model.entry_wakes[0];
+            let draw = &model.draws[0];
+            if t == 0. {
+                // A blue shock already exists before any material is lost.
+                assert!(wake.air > 0.);
+                assert_eq!(wake.normal[0], 0.);
+                assert_eq!(draw.flex_count, 0);
+                continue;
+            }
+            assert!(draw.flex_count >= 2);
+            let header = model.flex[draw.flex_start as usize];
+            let flow = vector([header[4], header[5], header[6]]);
+            strengths.push(flow.len());
+            assert!((flow.dot(flow) - f64::from(wake.normal[0])).abs() < 1e-6);
+            // Reconstruct the displayed direction from the actual draw
+            // axes, including the fragment's live change of scale.
+            let axis = |i| vector([draw.pose[i], draw.pose[i + 1], draw.pose[i + 2]]);
+            let front = axis(3) * flow.x + axis(6) * flow.y + axis(9) * flow.z;
+            assert!(front.normalized().dot(vector(wake.direction).normalized()) < -0.999999);
+            // A full particle budget must not switch off the skin.
+            let mut full = vec![*wake; MAX_EFFECTS];
+            let delta = local(d.pos - f.pos) - cam.eye;
+            let skin = entry_fx::debris(&mut full, d, 0, delta, local, &cam, (1440., 900.));
+            assert_eq!(full.len(), MAX_EFFECTS);
+            assert_eq!(vector(skin), flow);
+        }
+        assert!(strengths[0] > 0. && strengths[0] < strengths[1]);
+        let vacuum = Start::Asteroids.run(&c).unwrap().sim;
+        model.flight(&vacuum.display_group().instances, false, &vacuum);
+        assert!(model.entry_wakes.is_empty());
+    }
+
+    #[test]
     fn meteor_wake_trails_the_rotating_air_and_stops_in_vacuum() {
         use astral_explorers::recording::Start;
         let c = Craft::decode("KSP7 0 AaBa").unwrap();
@@ -610,7 +663,10 @@ mod tests {
         cam.eye = cam.eye + local(delta);
         let draw = |f: &Flight| {
             let mut out = vec![];
-            entry_fx::Entry::default().draw(&mut out, &Model::default(), &cam, f, (1440., 900.));
+            let mut model = Model::default();
+            model.flight(&f.display_group().instances, false, f);
+            model.draw_hulls(f.debris(), f.body, f.pos, local, &cam, (1440., 900.));
+            entry_fx::Entry::default().draw(&mut out, &model, &cam, f, (1440., 900.));
             out
         };
         let out = draw(&flight);

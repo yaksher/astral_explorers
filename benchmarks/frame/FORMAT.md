@@ -1,4 +1,4 @@
-# KFR v22
+# KFR v23
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (22). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (23). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -56,8 +56,11 @@ uses camera-relative offsets, +Z forward and reversed depth with a clear
 value of zero. Hull draws use indexed triangle lists. Each 9 × 9 terrain
 grid uses the same 384 indices. Shapes use triples and glyph quads use six
 vertices. Each nonempty pose block starts with eight floats. The first
-four encode the landing gear stroke, the next three are reserved and the
-last counts the pose records that follow. The integer part of each
+four encode the landing gear stroke. Lanes 4–6 hold the unit direction
+of travel relative to the air, in posed hull space, multiplied by the
+square root of the vapor contribution from entry wake 10. This vector
+is zero without ablation and remains independent of wake visibility.
+The last lane counts the pose records that follow. The integer part of each
 member tag encodes the gear motion flag. Its fraction
 contains a 0.5 scorch flag plus (temperature in K − 800) / 32768,
 clamped to the visible range of 800–12600 K. Symmetry copies share a

@@ -6,7 +6,7 @@ STRIDES=(12,20,40,4,64,32,32,32,32,56,1,20,1,20,64)
 GEOMETRY=tuple(range(2,11))+(13,14)
 def parse(path):
     data=path.read_bytes()
-    if data[:4]!=b"KFR\x16" or len(data)<404+4*16:
+    if data[:4]!=b"KFR\x17" or len(data)<404+4*16:
         raise ValueError("unexpected KFR version/size")
     if zlib.crc32(data[:-4])!=struct.unpack_from("<I",data,len(data)-4)[0]:
         raise ValueError("bad KFR CRC")

@@ -103,7 +103,7 @@ fn t08_record_matches_fixed_byte_offsets_and_retains_float_bits() {
     let original = frame();
     let bytes = original.encode().unwrap();
     assert_eq!(bytes.len(), 3648);
-    assert_eq!(&bytes[..4], b"KFR\x16");
+    assert_eq!(&bytes[..4], b"KFR\x17");
     assert_eq!(&bytes[4..8], &2880_u32.to_le_bytes());
     assert_eq!(&bytes[20..28], &[16, 50, 84, 118, 152, 186, 220, 254]);
     assert_eq!(&bytes[404..408], &[3, 0, 0, 0]);
@@ -519,4 +519,13 @@ fn fixed_record_batches_match_scalar_reads_and_leave_the_next_batch() {
     exact::<Tree>();
     exact::<Thumbnail>();
     exact::<Draw>();
+}
+
+#[test]
+fn pose_header_rejects_excessive_optical_ablation() {
+    let mut f = frame();
+    f.poses[0][4..7].copy_from_slice(&[0.6, 0.8, 0.]);
+    assert!(f.encode().is_ok());
+    f.poses[0][6] = 0.1;
+    assert!(f.encode().is_err());
 }

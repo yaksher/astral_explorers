@@ -138,7 +138,7 @@ impl SpaceportCamera {
             &peers,
         );
         model.peers = peers;
-        let reach = model.draw_hulls(&[], origin, local, &cam, (g.w, g.h));
+        let reach = model.draw_hulls(&[], Body::Earth, origin, local, &cam, (g.w, g.h));
         shadow_radius(s, reach);
         cam
     }

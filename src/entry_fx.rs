@@ -22,12 +22,22 @@ fn shock_light(heat: EntryHeating) -> f64 {
     smooth(1150., 3500., heat.recovery_kelvin) * -(-heat.shock_flux / 900_000.).exp_m1()
 }
 
-fn wake(heat: EntryHeating, point: Vec3, axis: Vec3, time: f64, seed: u32) -> Option<Effect> {
-    let shock = shock_light(heat);
+fn vapor_column(heat: EntryHeating) -> f64 {
     let area = std::f64::consts::PI * heat.radius.powi(2);
     // Vapor column density scales with the mass shed per unit area.
     // Pure shock heating leaves a short, translucent wake without grit.
-    let vapor = -(-heat.ablation_rate / (2. * area)).exp_m1();
+    -(-heat.ablation_rate / (2. * area)).exp_m1()
+}
+
+fn wake(
+    heat: EntryHeating,
+    vapor: f64,
+    point: Vec3,
+    axis: Vec3,
+    time: f64,
+    seed: u32,
+) -> Option<Effect> {
+    let shock = shock_light(heat);
     if shock.max(vapor) < 0.008 {
         return None;
     }
@@ -42,6 +52,38 @@ fn wake(heat: EntryHeating, point: Vec3, axis: Vec3, time: f64, seed: u32) -> Op
         kind: Effect::ENTRY_WAKE,
         seed,
     })
+}
+
+/// Return the leading direction in the posed hull's frame, before the
+/// draw transform scales the mesh. Magnitude controls skin incandescence.
+pub(in crate::spatial) fn debris(
+    wakes: &mut Vec<Effect>,
+    d: &Debris,
+    i: usize,
+    point: Vec3,
+    local: impl Fn(Vec3) -> Vec3,
+    cam: &Camera,
+    (w, h): (f32, f32),
+) -> [f32; 3] {
+    let Some(heat) = d.entry_heating() else {
+        return [0.; 3];
+    };
+    let windward = heat.velocity.normalized();
+    let seed = (i as u32 + 1).wrapping_mul(0x85eb_ca6b);
+    let vapor = vapor_column(heat);
+    if wakes.len() < MAX_EFFECTS
+        && let Some(effect) = wake(heat, vapor, point, local(windward), d.time, seed)
+    {
+        let half = vector(effect.direction) * 0.5;
+        // Streaks can reach 64 radii even with a short trail.
+        if cam.visible(point + half, half.len() + 66. * heat.radius, w, h) {
+            wakes.push(effect);
+        }
+    }
+    // Lift the first traces of ablation out of the dark. Gas heating
+    // alone can light the shock without turning on surface emission.
+    let strength = vapor.sqrt();
+    d.basis().map(|axis| (windward.dot(axis) * strength) as f32)
 }
 
 fn condensation(air: AirData, body: Body) -> Option<(Flow, f32)> {
@@ -75,28 +117,8 @@ impl Entry {
         let east = f.east();
         let south = east.cross(up);
         let local = |v: Vec3| Vec3::new(v.dot(east), v.dot(up), v.dot(south));
-        for (i, d) in f.debris().iter().enumerate() {
-            if out.len() == MAX_EFFECTS {
-                break;
-            }
-            if d.body != f.body {
-                continue;
-            }
-            let Some(heat) = d.entry_heating() else {
-                continue;
-            };
-            let point = local(d.pos - f.pos) - cam.eye;
-            let axis = local(heat.velocity.normalized());
-            let seed = (i as u32 + 1).wrapping_mul(0x85eb_ca6b);
-            if let Some(effect) = wake(heat, point, axis, d.time, seed) {
-                let half = vector(effect.direction) * 0.5;
-                // The plume flares to 51 radii. Individual streaks can
-                // reach 64 radii behind the source even with a short trail.
-                if cam.visible(point + half, half.len() + 66. * heat.radius, w, h) {
-                    out.push(effect);
-                }
-            }
-        }
+        let remaining = MAX_EFFECTS.saturating_sub(out.len());
+        out.extend(model.entry_wakes.iter().take(remaining).copied());
         // Match the order of the visible hulls retained by Model::flight.
         let peers = f
             .ships()
@@ -378,7 +400,7 @@ mod tests {
             recovery_kelvin: 9000.,
             ablation_rate: 0.,
         };
-        let packet = |h| wake(h, Vec3::ZERO, Vec3::X, 1., 2);
+        let packet = |h| wake(h, vapor_column(h), Vec3::ZERO, Vec3::X, 1., 2);
         assert!(packet(heat).is_none());
         heat.shock_flux = 5e6;
         let gas = packet(heat).unwrap();

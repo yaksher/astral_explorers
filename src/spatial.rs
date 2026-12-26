@@ -103,6 +103,7 @@ pub struct Model {
     debris: Vec<DebrisMesh>,
     peers: Vec<Debris>,
     pub draws: Vec<DebrisDraw>,
+    entry_wakes: Vec<astral_explorers::render::Effect>,
     // Pose blocks for the pilot followed by visible fragments. Keep
     // offsets rather than raw pointers as this buffer can grow on release.
     pub flex: Vec<[f32; 8]>,
@@ -219,7 +220,8 @@ fn wheel_pose(base: flight::PartPose, instance: &Instance, gear: Gear) -> flight
     }
 }
 
-/// A pose block starts with the shared leg stroke and member count.
+/// A pose block starts with the shared leg stroke, the windward
+/// ablation vector in hull space and the member count.
 /// The remaining records store a quaternion, translation and effects tag.
 /// The integer tag enables moving gear. The fraction holds incandescence
 /// and a .5 burn flag.
@@ -228,6 +230,7 @@ fn append_poses(
     poses: &[flight::PartPose],
     instances: &[Instance],
     gear: Gear,
+    ablation: [f32; 3],
     read: impl Fn(usize) -> Option<flight::PartHeat>,
     shaft: impl Fn(usize) -> Option<f64>,
 ) -> (u32, u32) {
@@ -244,6 +247,7 @@ fn append_poses(
         gear + glow + if cell.damage >= 1. { 0.5 } else { 0. }
     };
     if poses.is_empty()
+        && ablation == [0.; 3]
         && (0..count).all(|i| {
             encoded(i) == 0.
                 && gear.wheel_shift(instances[i].part) == 0.
@@ -263,6 +267,7 @@ fn append_poses(
             (FOLDED_DEPTH - leg.depth) as f32,
         ]);
     }
+    header[4..7].copy_from_slice(&ablation);
     buffer.push(header);
     buffer.extend((0..count).map(|i| {
         let base = poses.get(i).copied().unwrap_or(flight::PartPose::IDENTITY);
@@ -432,6 +437,7 @@ impl Model {
         let debris = debris.into_iter();
         let count = debris.clone().count();
         self.draws.clear();
+        self.entry_wakes.clear();
         self.flex.clear();
         self.active_flex = 0;
         if self.track.take().is_none()
@@ -644,6 +650,7 @@ impl Model {
             poses,
             instances,
             f.gear(),
+            [0.; 3],
             |i| f.part_heat(i),
             |i| f.propeller_angle(i),
         );
@@ -743,6 +750,7 @@ impl Model {
     fn draw_hulls(
         &mut self,
         pieces: &[Debris],
+        body: Body,
         origin: Vec3,
         local: impl Fn(Vec3) -> Vec3 + Copy,
         cam: &Camera,
@@ -753,9 +761,17 @@ impl Model {
         let range = 2. * cam.eye.len();
         let mut reach = 0_f64;
         let hulls = pieces.iter().chain(&self.peers);
-        for (cached, d) in self.debris.iter().zip(hulls) {
+        for (i, (cached, d)) in self.debris.iter().zip(hulls).enumerate() {
             let center = local(d.pos - origin);
             let delta = center - cam.eye;
+            // One air sample drives both the hull and the wake. The plume
+            // may remain on screen when its source leaves the frustum.
+            // Peers get their resolved envelopes in Entry::draw.
+            let ablation = if i < pieces.len() && d.body == body {
+                effects::entry_fx::debris(&mut self.entry_wakes, d, i, delta, local, cam, size)
+            } else {
+                [0.; 3]
+            };
             let radius = d.radius();
             if !cam.visible(delta, radius, size.0, size.1) {
                 continue;
@@ -777,6 +793,7 @@ impl Model {
                 d.part_poses(),
                 d.instances(),
                 d.gear(),
+                ablation,
                 |i| d.part_heat(i),
                 |i| d.propeller_angle(i),
             );
@@ -1347,6 +1364,7 @@ pub fn bay_gear(
         &[],
         instances,
         gear,
+        [0.; 3],
         |_| Some(flight::PartHeat::default()),
         |_| None,
     );
@@ -1452,7 +1470,7 @@ pub fn pilot_scene(
     // Above the limb the eye can be many radii from the craft's vertical.
     let radial = cam.eye + Vec3::Y * (f.body.radius() + altitude);
     let model = &mut g.f.model;
-    let mut reach = model.draw_hulls(f.debris(), f.pos, local, &cam, (g.w, g.h));
+    let mut reach = model.draw_hulls(f.debris(), f.body, f.pos, local, &cam, (g.w, g.h));
     if !f.pressure_loss() && s[13] < 124. {
         reach = reach.max(f.model_frame().1.len()).max(canopy);
     }
@@ -2819,6 +2837,7 @@ mod tests {
             &mounts,
             &parts,
             Gear::Missing,
+            [0.; 3],
             |_| Some(flight::PartHeat::default()),
             |_| Some(0.2),
         );
@@ -2861,6 +2880,7 @@ mod tests {
                 &mounts,
                 &parts,
                 Gear::Missing,
+                [0.; 3],
                 |_| Some(flight::PartHeat::default()),
                 |i| Some(0.2 + i as f64),
             )
@@ -3001,6 +3021,7 @@ mod tests {
             &[],
             &parts,
             Gear::Missing,
+            [0.; 3],
             |i| {
                 Some(flight::PartHeat {
                     kelvin: if i == 257 { 1824. } else { 288. },
