@@ -9,7 +9,11 @@ import os
 from pathlib import Path
 import struct
 import subprocess
+from tempfile import TemporaryDirectory
 import zlib
+
+from check_gallery_png import validate_png
+
 
 def fixture(path):
     s=[0.0]*92
@@ -71,73 +75,144 @@ def check_depth_hud(raw, samples):
         raise AssertionError(f"MSAA {samples}: HUD center {pixel(32,32)}")
 
 
-def main():
-    parser=argparse.ArgumentParser()
-    parser.add_argument("binary",type=Path)
-    parser.add_argument("--out",type=Path,default=Path("target/vulkan-check"))
-    parser.add_argument("--window",action="store_true",help="also acquire and submit three swapchain images")
-    parser.add_argument("--fixture-only",action="store_true",help="only the independent 1x/4x depth, HUD and orientation fixture")
-    args=parser.parse_args()
-    if args.fixture_only and args.window:
-        parser.error("--fixture-only excludes --window")
-    out=args.out.resolve();out.mkdir(parents=True,exist_ok=True)
-    env={**os.environ}
-    env.pop("ASTRAL_EXPLORERS_RECORD_FRAME",None)
-    env.pop("ASTRAL_EXPLORERS_VERIFY_REPLAY",None)
-    env.pop("ASTRAL_EXPLORERS_FIRST_FRAME",None)
-    env.pop("ASTRAL_EXPLORERS_PANEL",None)
-    env.pop("ASTRAL_EXPLORERS_PROFILE",None)
-    env["ASTRAL_EXPLORERS_VULKAN_DEBUG"]="1"
-    def run(*argv,extra=None,success=True):
-        result=subprocess.run([str(args.binary.resolve()),*map(str,argv)],env={**env,**(extra or {})},capture_output=True,timeout=180)
-        err=result.stderr.decode(errors="replace")
-        # The SDK may send validation messages to stdout, even when it
-        # also carries the raw BGRA readback. Check both streams.
-        if b"Validation Error" in result.stdout:
-            raise AssertionError(result.stdout[:4096].decode(errors="replace"))
-        if "Validation Error" in err or "Assertion failure" in err or "[mvk-error]" in err:
-            raise AssertionError(err)
-        if (result.returncode==0)!=success:
-            raise AssertionError((argv,result.returncode,err))
-        if success and "SDL GPU driver: vulkan" not in err:
-            raise AssertionError("Expected a Vulkan build. On macOS build with --features vulkan.")
-        if success and extra and "ASTRAL_EXPLORERS_VULKAN_MSAA" in extra:
+def check_window_timings(err, frames):
+    rows = [line for line in err.splitlines() if line.startswith("window_ns")]
+    if len(rows) != frames:
+        raise ValueError(f"expected {frames} window timings, got {len(rows)}")
+    for i, line in enumerate(rows):
+        fields = line.split(",")
+        if len(fields) != 10 or fields[0] != "window_ns" or any(
+                not field.isascii() or not field.isdecimal() for field in fields[1:]):
+            raise ValueError(f"invalid window timing: {line}")
+        frame, w, h, scene, total, acquire, cb, enc, sub = map(int, fields[1:])
+        if frame != i or min(w, h) == 0 or scene > 3:
+            raise ValueError(f"invalid window frame or dimensions: {line}")
+        if total <= 0 or total < acquire + cb + enc + sub:
+            raise ValueError(f"invalid window timing totals: {line}")
+
+
+def check_record(path, dimensions):
+    data = path.read_bytes()
+    if len(data) < 4 + struct.calcsize("<IIffQII92f") + 4 or data[:4] != b"KFR\x16" or (
+            zlib.crc32(memoryview(data)[:-4]) != struct.unpack("<I", data[-4:])[0]):
+        raise ValueError(f"invalid KFR record: {path}")
+    if struct.unpack_from("<II", data, 4) != dimensions:
+        raise ValueError(f"unexpected KFR dimensions: {path}")
+    return data
+
+
+def check_png(path, dimensions):
+    with path.open("rb") as stream:
+        validate_png(stream, dimensions=dimensions)
+
+
+def qualify(binary, out, window=False, fixture_only=False):
+    if fixture_only and window:
+        raise ValueError("--fixture-only excludes --window")
+    env = dict(os.environ)
+    for key in ("ASTRAL_EXPLORERS_RECORD_FRAME", "ASTRAL_EXPLORERS_VERIFY_REPLAY",
+                "ASTRAL_EXPLORERS_FIRST_FRAME", "ASTRAL_EXPLORERS_PANEL",
+                "ASTRAL_EXPLORERS_VERIFY_CAPTURE", "ASTRAL_EXPLORERS_REPLAY_TIMINGS",
+                "ASTRAL_EXPLORERS_PROFILE", "ASTRAL_EXPLORERS_VULKAN_WINDOW_TIMINGS",
+                "ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES"):
+        env.pop(key, None)
+    env["ASTRAL_EXPLORERS_VULKAN_DEBUG"] = "1"
+
+    def run(*argv, extra=None, rejection=None):
+        result = subprocess.run([str(binary.resolve()), *map(str, argv)],
+                                env={**env, **(extra or {})}, capture_output=True, timeout=180)
+        err = result.stderr.decode(errors="replace")
+        if b"Validation Error" in result.stdout or any(
+                s in err for s in ("Validation Error", "Assertion failure", "[mvk-error]")):
+            raise ValueError(f"Vulkan validation failed: {err} {result.stdout[:4096]!r}")
+        if rejection is not None:
+            if result.returncode != 1 or rejection not in err:
+                raise ValueError(f"{argv}: expected rejection {rejection!r}, got {result.returncode}: {err}")
+            print(err.strip())
+            return
+        if result.returncode:
+            raise ValueError(f"{argv}: unexpected exit {result.returncode}: {err}")
+        if "SDL GPU driver: vulkan" not in err:
+            raise ValueError("Expected a Vulkan build. On macOS build with --features vulkan.")
+        if extra and "ASTRAL_EXPLORERS_VULKAN_MSAA" in extra:
             requested = extra["ASTRAL_EXPLORERS_VULKAN_MSAA"]
-            if f"Vulkan MSAA: {requested}" not in err:
-                raise AssertionError(f"Expected MSAA {requested}: {err}")
-        if success and not argv and "Presented 3 Vulkan smoke frames" not in err:
-            raise AssertionError("Vulkan window closed before presenting three frames")
-        if success and extra and extra.get("ASTRAL_EXPLORERS_VULKAN_WINDOW_TIMINGS"):
-            rows=[line.split(",")[1:] for line in err.splitlines() if line.startswith("window_ns,")]
-            assert len(rows)==int(extra["ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES"]),err
-            for i,row in enumerate(rows):
-                frame,w,h,scene,total,acquire,cb,enc,sub=map(int,row)
-                assert frame==i and min(w,h)>0 and total>=acquire+cb+enc+sub,row
+            if f"Vulkan MSAA: {requested}" not in err.splitlines():
+                raise ValueError(f"expected MSAA {requested}: {err}")
+        if extra and "ASTRAL_EXPLORERS_VERIFY_REPLAY" in extra:
+            repeats = extra["ASTRAL_EXPLORERS_VERIFY_REPLAY"]
+            if f"{repeats} identical Vulkan replay frames" not in err.splitlines():
+                raise ValueError(f"missing {repeats}-frame replay confirmation: {err}")
+        if not argv and "Presented 3 Vulkan smoke frames" not in err:
+            raise ValueError("window closed before presenting three frames")
+        if extra and extra.get("ASTRAL_EXPLORERS_VULKAN_WINDOW_TIMINGS"):
+            check_window_timings(err, int(extra["ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES"]))
         print(err.strip())
         return result.stdout
-    record=out/"depth.kfr";fixture(record)
-    for samples in ("1","4"):
-        png=out/f"depth-{samples}.png"
-        raw=run("--replay-frame",record,png,extra={"ASTRAL_EXPLORERS_FIRST_FRAME":"bgra","ASTRAL_EXPLORERS_VERIFY_REPLAY":"2","ASTRAL_EXPLORERS_VULKAN_MSAA":samples})
+
+    record = out / "depth.kfr"
+    fixture(record)
+    original = check_record(record, (SIZE, SIZE))
+    for samples in ("1", "4"):
+        png = out / f"depth-{samples}.png"
+        raw = run("--replay-frame", record, png, extra={
+            "ASTRAL_EXPLORERS_FIRST_FRAME": "bgra", "ASTRAL_EXPLORERS_VERIFY_REPLAY": "2",
+            "ASTRAL_EXPLORERS_VULKAN_MSAA": samples})
         check_depth_hud(raw, samples)
-    if args.fixture_only:
-        print("Vulkan depth/HUD and orientation fixture passed at 1x and 4x.")
+        check_png(png, (SIZE, SIZE))
+    if fixture_only:
         return
-    alias=out/"alias.kfr"
-    alias.unlink(missing_ok=True);os.link(record,alias)
-    original=record.read_bytes()
-    run("--replay-frame",record,alias,success=False)
-    assert record.read_bytes()==original
-    invalid=out/"truncated.kfr";invalid.write_bytes(original[:-1])
-    absent=out/"invalid.png";absent.unlink(missing_ok=True)
-    run("--replay-frame",invalid,absent,success=False);assert not absent.exists()
-    for name,scene in [("bay",["bay"]),("flight",["flight","1"]),("map",["map","1500"]),("track",["track","8.6","pair"])]:
-        png=out/f"{name}.png";kfr=out/f"{name}.kfr";replay=out/f"{name}-replay.png"
-        run("--capture",png,*scene,extra={"ASTRAL_EXPLORERS_RECORD_FRAME":str(kfr)})
-        run("--replay-frame",kfr,replay,extra={"ASTRAL_EXPLORERS_VERIFY_REPLAY":"2"})
-        assert png.read_bytes()==replay.read_bytes(),name
-    if args.window:
-        run(extra={"ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES":"3",
-                   "ASTRAL_EXPLORERS_VULKAN_WINDOW_TIMINGS":"1"})
-    print("Vulkan depth/HUD, same-file/invalid record guards, stock bay/flight/map/track capture and repeat replay checks passed.")
-if __name__=="__main__":main()
+    alias = out / "alias.kfr"
+    os.link(record, alias)
+    run("--replay-frame", record, alias, rejection="Choose separate paths for the frame record and PNG")
+    if not record.samefile(alias) or record.read_bytes() != original:
+        raise ValueError("hard-link input was altered")
+    invalid = out / "truncated.kfr"
+    invalid.write_bytes(original[:-1])
+    absent = out / "invalid.png"
+    run("--replay-frame", invalid, absent, rejection="Could not read frame")
+    if os.path.lexists(absent):
+        raise ValueError("invalid record created a PNG")
+    for name, scene in (("bay", ["bay"]), ("flight", ["flight", "1"]),
+                        ("map", ["map", "1500"]), ("track", ["track", "8.6", "pair"])):
+        png, kfr, replay = (out / f"{name}{suffix}" for suffix in (".png", ".kfr", "-replay.png"))
+        run("--capture", png, *scene, extra={"ASTRAL_EXPLORERS_RECORD_FRAME": str(kfr)})
+        check_png(png, (1440, 900))
+        check_record(kfr, (1440, 900))
+        run("--replay-frame", kfr, replay, extra={"ASTRAL_EXPLORERS_VERIFY_REPLAY": "2"})
+        if replay.read_bytes() != png.read_bytes():
+            raise ValueError(f"{name}: capture and replay PNGs differ")
+    if window:
+        run(extra={"ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES": "3",
+                   "ASTRAL_EXPLORERS_VULKAN_WINDOW_TIMINGS": "1"})
+
+
+def publish(binary, out, window=False, fixture_only=False):
+    """Check fresh evidence on each run, leaving earlier results alone on failure."""
+    out = out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".vulkan-check-", dir=out) as tmp:
+        scratch = Path(tmp)
+        qualify(binary, scratch, window, fixture_only)
+        for path in scratch.iterdir():
+            path.replace(out / path.name)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--out", type=Path, default=Path("target/vulkan-check"))
+    parser.add_argument("--window", action="store_true", help="also acquire and submit three swapchain images")
+    parser.add_argument("--fixture-only", action="store_true", help="only the independent depth/HUD fixture")
+    args = parser.parse_args()
+    if args.fixture_only and args.window:
+        parser.error("--fixture-only excludes --window")
+    try:
+        publish(args.binary, args.out, args.window, args.fixture_only)
+    except (OSError, ValueError, AssertionError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"{error}\n")
+    print("Vulkan depth/HUD and orientation fixture passed at 1x and 4x." if args.fixture_only else
+          "Vulkan depth/HUD, record guards, stock capture and repeat replay checks passed.")
+
+
+if __name__ == "__main__":
+    main()

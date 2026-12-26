@@ -28,7 +28,7 @@ class PngError(ValueError):
     """Malformed or unsupported gallery PNG envelope."""
 
 
-def validate_png(stream, *, max_bytes=MAX_FILE_BYTES):
+def validate_png(stream, *, max_bytes=MAX_FILE_BYTES, dimensions=DIMENSIONS):
     """Return (width, height, file bytes, IDAT bytes) for a structural PNG.
 
     The cap is enforced before reading each declared chunk payload. Pixel
@@ -89,8 +89,8 @@ def validate_png(stream, *, max_bytes=MAX_FILE_BYTES):
             width, height, depth, color, compression, filtering, interlace = struct.unpack(
                 ">IIBBBBB", data
             )
-            if (width, height) != DIMENSIONS:
-                raise PngError(f"expected 1440x900, got {width}x{height}")
+            if (width, height) != dimensions:
+                raise PngError(f"expected {dimensions[0]}x{dimensions[1]}, got {width}x{height}")
             if depth not in DEPTHS.get(color, ()) or compression or filtering or interlace not in (0, 1):
                 raise PngError("invalid IHDR format")
             header = (width, height, depth, color)
