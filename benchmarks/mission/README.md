@@ -617,6 +617,8 @@ Models 341 and 342 check [Swift wheel clearance](../../tracker/31.md#swift-wheel
 
 Models 343 and 344 use [Cassini stereo on Iapetus](../../content/terrain/iapetus.md#game-terrain). All six recordings change only in the model ID and checksum. The six lunar event ticks and all six contact groups match model 341.
 
+Models 345 and 346 refine [powered foot contact](../../tracker/40.md#powered-foot-convergence-40-s1) on a vibrating frame. Only the model ID and checksum change in the five mission tapes and the short hop. The six contact groups and all six lunar event ticks match model 343.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
