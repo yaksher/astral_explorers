@@ -81,3 +81,29 @@ The summary reports the two column medians, median paired percentage gain
 and a percentile 95% interval from 10,000 resamples of whole pairs.
 Positive gain means less time. CPU tails help identify scheduling noise.
 The socket matrix separately tests live poll budgets and lost packets.
+
+### Reusing predictions
+
+[Raw blocks](reuse.csv) from an Apple M3 Max, macOS 27.2.1, arm64,
+rustc 1.95.0, Cargo release profile without default features. Both isolated
+trees started from 0b4d6094 with the multiplayer and benchmark files from
+df630a51. The candidate adds deferred hashing, recycling and a longer
+history for small fleets. Run `python3 benchmarks/lan/compare.py benchmarks/lan/reuse.csv`
+for all workloads and intervals. Each workload covers 10,800 measured
+ticks per build. All confirmed images matched the writer and all 30 pairs
+agreed on the forecast checksum sequences. The table reports elapsed p95
+in ms and the median paired gain with its 95% bootstrap interval.
+
+| Pilots | One way | Direct hints | Before | After | Gain |
+|---:|---:|:---:|---:|---:|---:|
+| 2 | 20 ms | off | 0.022 | 0.013 | 37.4% [34.7, 38.3] |
+| 4 | 80 ms | off | 0.341 | 0.154 | 54.3% [53.6, 56.4] |
+| 4 | 180 ms | off | 0.724 | 0.328 | 55.1% [53.1, 56.3] |
+| 4 | 500 ms | off | 3.692 | 2.708 | 26.3% [25.4, 27.0] |
+| 4 | 500 ms | on | 3.732 | 1.158 | 68.8% [68.3, 69.7] |
+
+Across all 12 cases, paired p99 gains ranged from 9.8% to 46.6%. At
+500 ms with four pilots and direct hints, the guest used 5,940 advances
+per 360 forecasts, down from 11,880. With relay alone it still used 11,520.
+The benchmark completes every forecast even if it takes several poll
+budgets. It does not measure presentation smoothness or Internet play.

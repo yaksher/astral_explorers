@@ -331,9 +331,12 @@ impl Host {
 
     fn publish(&mut self, now: Instant) {
         let game = &self.writer.game;
-        let digest = checkpoint::digest(game);
+        let (digest, bytes) = checkpoint::fingerprint(game);
         if let Some(prediction) = &mut self.prediction {
-            prediction.confirm(game.tick(), digest);
+            prediction.size_history(bytes);
+            if let Some(frame) = prediction.confirm(game.tick(), digest) {
+                prediction.recycle(frame);
+            }
         }
         let clock = wire::Clock {
             tick: game.tick(),

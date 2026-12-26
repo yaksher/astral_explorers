@@ -241,7 +241,14 @@ impl Replay {
                 return Err(invalid());
             }
             if let Some(predicted) = self.prediction.confirm(tick, clock.digest) {
-                self.game = Some(predicted);
+                // confirm checked this exact image against the host's full
+                // checksum. The ordered events and cursor were checked above.
+                let old = self.game.replace(predicted).unwrap();
+                self.prediction.recycle(old);
+                self.receipt = clock.receipt;
+                self.verified = true;
+                self.pending.clear();
+                return Ok(true);
             }
             Some(clock)
         } else {
@@ -262,12 +269,14 @@ impl Replay {
             return Err(invalid());
         }
         if let Some(clock) = clock {
-            if wire::digest(self.game.as_ref().unwrap()) != clock.digest {
+            let (actual, bytes) = checkpoint::fingerprint(self.game.as_ref().unwrap());
+            if actual != clock.digest {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     "LAN flight diverged",
                 ));
             }
+            self.prediction.size_history(bytes);
             self.receipt = clock.receipt;
             self.verified = true;
         } else {

@@ -123,7 +123,7 @@ struct Station {
     target: Option<usize>,
 }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Session {
     run: Run,
     seats: Vec<Station>,
@@ -134,6 +134,17 @@ pub struct Session {
     round: u64,
     vote: Option<Vote>,
 }
+
+reuse_clone!(Session {
+    run,
+    seats,
+    vehicles,
+    next_id,
+    active,
+    tick,
+    round,
+    vote,
+});
 
 impl Session {
     pub fn new(craft: &Craft, site: Site) -> Result<Self, &'static str> {

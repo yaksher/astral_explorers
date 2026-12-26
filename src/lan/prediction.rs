@@ -5,7 +5,6 @@ use std::collections::VecDeque;
 
 pub(super) const MAX_LEAD: u64 = 2 * timing::MAX_DELAY as u64 + 8;
 pub(super) const MAX_PENDING: usize = 2048;
-const MAX_FRAMES: usize = 16;
 const HISTORY_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Clone)]
@@ -54,10 +53,12 @@ pub(super) fn speculative(order: &Order) -> bool {
 
 #[derive(Default)]
 pub(super) struct Prediction {
-    // Digests outlive the expensive copies. Even a high-latency player can
-    // validate the prefix while retaining only a few recent fleet images.
+    // Older, evicted images have only a digest. Retained images are hashed
+    // on confirmation, so a speculative suffix can be discarded cheaply.
     hashes: VecDeque<(u64, u32)>,
     frames: VecDeque<Session>,
+    spare: Vec<Session>,
+    capacity: usize,
     inputs: Vec<Scheduled>,
     anchor: Option<(u64, u32)>,
 }
@@ -69,10 +70,33 @@ impl Prediction {
         self.anchor = None;
         self.hashes.clear();
         self.frames.clear();
+        self.spare.clear();
+        self.capacity = 0;
     }
 
     pub fn view<'a>(&'a self, base: &'a Session) -> &'a Session {
         self.frames.back().unwrap_or(base)
+    }
+
+    pub fn size_history(&mut self, bytes: usize) {
+        self.capacity = (HISTORY_BYTES / bytes).clamp(1, MAX_LEAD as usize);
+        while self.frames.len() > self.capacity {
+            self.evict();
+        }
+        self.spare.truncate(self.capacity - self.frames.len());
+    }
+
+    fn evict(&mut self) -> Session {
+        let oldest = self.frames.pop_front().unwrap();
+        self.hashes
+            .push_back((oldest.tick(), checkpoint::digest(&oldest)));
+        oldest
+    }
+
+    pub fn recycle(&mut self, frame: Session) {
+        if self.frames.len() + self.spare.len() < self.capacity {
+            self.spare.push(frame);
+        }
     }
 
     pub fn hint(&mut self, input: Scheduled) {
@@ -102,8 +126,9 @@ impl Prediction {
     }
 
     fn invalidate_after(&mut self, tick: u64) {
-        self.frames.retain(|s| s.tick() <= tick);
-        self.hashes.retain(|&(t, _)| t <= tick);
+        while self.frames.back().is_some_and(|s| s.tick() > tick) {
+            self.spare.push(self.frames.pop_back().unwrap());
+        }
         if self.frames.is_empty() {
             self.hashes.clear();
         }
@@ -116,28 +141,40 @@ impl Prediction {
             return None;
         }
         self.anchor = Some((tick, digest));
-        self.inputs.retain(|s| s.tick >= tick);
-        let matched = self.hashes.contains(&(tick, digest));
-        if !matched {
-            self.hashes.clear();
-            self.frames.clear();
+        let expired = self.inputs.partition_point(|s| s.tick < tick);
+        self.inputs.drain(..expired);
+        while self.hashes.front().is_some_and(|&(t, _)| t < tick) {
+            self.hashes.pop_front();
+        }
+        if self.hashes.front() == Some(&(tick, digest)) {
+            self.hashes.pop_front();
             return None;
         }
-        self.hashes.retain(|&(t, _)| t > tick);
+        self.hashes.clear();
         while self.frames.front().is_some_and(|s| s.tick() < tick) {
-            self.frames.pop_front();
+            self.spare.push(self.frames.pop_front().unwrap());
         }
         if self.frames.front().is_some_and(|s| s.tick() == tick) {
-            return self.frames.pop_front();
+            let candidate = self.frames.pop_front().unwrap();
+            let (actual, bytes) = checkpoint::fingerprint(&candidate);
+            if actual == digest {
+                self.size_history(bytes);
+                return Some(candidate);
+            }
+            self.spare.push(candidate);
         }
+        self.spare.extend(self.frames.drain(..));
         None
     }
 
     pub fn advance(&mut self, base: &Session, target: u64, started: Instant) {
+        if self.capacity == 0 {
+            self.size_history(checkpoint::fingerprint(base).1);
+        }
         let target = target.min(base.tick().saturating_add(MAX_LEAD));
         for step in 0..30 {
-            let current = self.view(base);
-            if current.tick() >= target {
+            let tick = self.view(base).tick();
+            if tick >= target {
                 break;
             }
             // At one step per poll a correction would leave the cockpit
@@ -147,19 +184,25 @@ impl Prediction {
             if step != 0 && started.elapsed() >= Duration::from_millis(budget_ms) {
                 break;
             }
-            let mut game = current.clone();
-            let tick = game.tick();
-            for input in self.inputs.iter().filter(|s| s.tick == tick) {
+            let mut game = if self.frames.len() == self.capacity {
+                // At capacity one the evicted image is already the tip.
+                let mut slot = self.evict();
+                if let Some(tip) = self.frames.back() {
+                    slot.clone_from(tip);
+                }
+                slot
+            } else if let Some(mut slot) = self.spare.pop() {
+                slot.clone_from(self.view(base));
+                slot
+            } else {
+                self.view(base).clone()
+            };
+            let first = self.inputs.partition_point(|s| s.tick < tick);
+            for input in self.inputs[first..].iter().take_while(|s| s.tick == tick) {
                 game.submit(input.pilot, input.order.clone());
             }
             advance_timed(&mut game);
-            let (digest, bytes) = checkpoint::fingerprint(&game);
-            let capacity = (HISTORY_BYTES / bytes).clamp(1, MAX_FRAMES);
-            self.hashes.push_back((game.tick(), digest));
             self.frames.push_back(game);
-            while self.frames.len() > capacity {
-                self.frames.pop_front();
-            }
         }
     }
 }
@@ -221,6 +264,64 @@ mod tests {
         }
         branch.hint(burn);
         assert!(branch.inputs.is_empty());
+    }
+
+    #[test]
+    fn t10_eviction_preserves_confirmation_and_recycled_images_are_independent() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut game = Session::new(&craft, Site::Orbit).unwrap();
+        game.join(&craft, Site::Orbit).unwrap();
+        let mut branch = Prediction::default();
+        branch.confirm(0, checkpoint::digest(&game));
+        branch.size_history(HISTORY_BYTES / 3);
+        reach(&mut branch, &game, 10);
+        assert_eq!((branch.hashes.len(), branch.frames.len()), (7, 3));
+        let initial = checkpoint::encode(branch.view(&game)).unwrap();
+        let burn = hint(&game, 8, 1, Command::Throttle(0.8));
+        branch.hint(burn.clone());
+        assert_eq!(branch.view(&game).tick(), 8);
+        assert_eq!(branch.spare.len(), 2);
+        reach(&mut branch, &game, 10);
+        assert!(initial != checkpoint::encode(branch.view(&game)).unwrap());
+        for tick in 1..=10 {
+            if tick == 9 {
+                assert!(game.submit(1, burn.order.clone()));
+            }
+            game.advance();
+            let candidate = branch.confirm(tick, checkpoint::digest(&game));
+            assert_eq!(candidate.is_some(), tick > 7);
+            if let Some(candidate) = candidate {
+                assert_eq!(
+                    checkpoint::encode(&candidate).unwrap(),
+                    checkpoint::encode(&game).unwrap()
+                );
+            }
+        }
+        assert!(branch.frames.is_empty() && branch.hashes.is_empty());
+    }
+
+    #[test]
+    fn t10_confirmation_checks_the_stored_image_and_discards_its_suffix_on_damage() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut game = Session::new(&craft, Site::Orbit).unwrap();
+        let mut branch = Prediction::default();
+        branch.confirm(0, checkpoint::digest(&game));
+        reach(&mut branch, &game, MAX_LEAD);
+        assert_eq!(branch.frames.len(), MAX_LEAD as usize);
+        assert!(branch.hashes.is_empty());
+        branch.frames[0].seats[0].term += 1;
+        game.advance();
+        assert!(branch.confirm(1, checkpoint::digest(&game)).is_none());
+        assert_eq!(branch.view(&game).tick(), 1);
+        assert!(branch.frames.is_empty());
+        reach(&mut branch, &game, MAX_LEAD);
+        while game.tick() < MAX_LEAD {
+            game.advance();
+        }
+        assert_eq!(
+            checkpoint::encode(branch.view(&game)).unwrap(),
+            checkpoint::encode(&game).unwrap()
+        );
     }
 
     #[test]

@@ -310,6 +310,7 @@ impl Clock {
     }
 }
 
+#[cfg(test)]
 pub(super) use super::checkpoint::digest;
 
 #[test]
