@@ -14,6 +14,7 @@ TOPO = PDS + "mgn/mgn-v-rss-5-gravity-l2-v1/mg_5201/topo/"
 ETOPO = "https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/"
 USGS = "https://planetarymaps.usgs.gov/mosaic/"
 ASTRO = "https://astrogeology.usgs.gov/search/map/"
+PGDA = "https://pgda.gsfc.nasa.gov/"
 TC = "https://astrogeo-ard.s3-us-west-2.amazonaws.com/moon/kaguya/terrain_camera/usgs_dtms_v2/"
 TC_RECORD = ("https://stac.astrogeology.usgs.gov/api/collections/"
              "kaguya_terrain_camera_usgs_dtms_v2_equi/items/")
@@ -28,6 +29,19 @@ def landing_strips():
     for pair in LANDING:
         yield ("Moon", "satellite", "elevation", "Kaguya TC v2 " + pair,
                TC_RECORD + pair, "TIF", f"{TC}{pair}/{pair}-DEM.tif")
+
+
+def mercury_poles():
+    for grid in ("65N250M", "55N500M"):
+        yield ("Mercury", "planet", "elevation", "Adjusted MESSENGER MLA " + grid,
+               PGDA + "products/87", "TIF", PGDA + f"data/MercuryDEMs/HDEM_{grid}.tif")
+    for suffix, kind in (("stack_125mpp.cub", "CUB"), ("raw.zip", "ZIP")):
+        yield ("Mercury", "planet", "elevation", "Barker MLA/MDIS Prokofiev 125 m",
+               PGDA + "products/85", kind, PGDA + "data/Barker_Prokofiev/Barker_Prokofiev_" + suffix)
+    for suffix, label in (("", "interpolated"), ("_filled", "filled")):
+        yield ("Mercury", "planet", "elevation", "Bertone MDIS-NAC 75S 250 m " + label,
+               "https://doi.org/10.5281/zenodo.19740142", "TIF",
+               f"https://zenodo.org/records/19740142/files/HDEM_75S250M_ref2439p4km{suffix}.tif")
 
 
 def names(listing, url):
