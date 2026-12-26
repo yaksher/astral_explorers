@@ -59,7 +59,13 @@ class PairedReplay(unittest.TestCase):
                 thrust = "true" if event == "descent" else "false"
                 lines.append(f"lune {tick} {body} {status} t=1 stages={max(1, 3 - i)} "
                              f"topology=1 thrust={thrust} contacts=0")
-            state, rows = replay.measure(directory, lines, source)
+            windows = ("lune_11999_12002", "lune_1_1", f"lune_{tick}_{tick}")
+            state, rows = replay.measure(directory, lines, source, windows)
+            self.assertEqual(rows[windows[0]], (4, 6, 1, 2, 2))
+            self.assertEqual(rows[windows[1]], (1, 1, 1, 1, 1))
+            self.assertEqual(rows[windows[2]], (1, 2, 2, 2, 2))
+            with self.assertRaisesRegex(ValueError, "flight ended"):
+                replay.measure(directory, lines, source, (f"lune_1_{tick + 1}",))
             self.assertEqual(rows["first_12000"], (12000, 12000, 1, 1, 1))
             self.assertEqual(rows["lune"][1], 2 * rows["lune"][0] - 12000)
             self.assertEqual(replay.measure(directory, lines + ["lune CPU ms p99=0.02"], source)[0], state)
@@ -84,6 +90,19 @@ class PairedReplay(unittest.TestCase):
                 replay.capture(("a", "b"), (None, None), 2, 33)
         with self.assertRaisesRegex(ValueError, "positive and even"):
             replay.capture(("a", "b"), (None, None), 3, 33)
+
+    def test_window_order_and_repeated_bounds(self):
+        windows = ("lune_21_22", "lune_1_3")
+        rows = {case: (12000, 12000, 1, 1, 1) for case in replay.CASES}
+        rows.update(lune_21_22=(2, 2, 1, 1, 1), lune_1_3=(3, 3, 1, 1, 1))
+        with patch.object(replay, "record", return_value=(({"lune": bytes(32)}, ()), rows)) as record:
+            output = replay.capture(("a", "b"), (None, None), 2, 33, windows)
+            self.assertEqual(record.call_count, 6)
+            self.assertTrue(all(c.args[-1] == windows[::-1] for c in record.call_args_list))
+            self.assertEqual(len(read(io.StringIO(output))[0]), 32)
+            self.assertLess(output.index(windows[1]), output.index(windows[0]))
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            replay.capture(("a", "b"), (None, None), 2, 33, windows * 2)
 
 
 if __name__ == "__main__":

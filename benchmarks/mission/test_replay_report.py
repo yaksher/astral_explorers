@@ -3,7 +3,7 @@ import io
 from pathlib import Path
 import unittest
 
-from replay_report import BUILDS, CASES, HEADER, summarize
+from replay_report import BUILDS, CASES, HEADER, summarize, window_bounds
 
 
 def fixture():
@@ -25,6 +25,18 @@ def stream(rows):
     return result
 
 
+def window_fixture():
+    rows = []
+    for row in fixture():
+        rows.append(row)
+        if len(row) == len(HEADER) and row[2] == CASES[-1]:
+            ns = 100 if row[1] == "base" else 80
+            for name, ticks in (("lune_1_100", 100), ("lune_101_200", 100)):
+                rows.append([row[0], row[1], name, str(ticks), str(ticks * ns),
+                             str(ns), str(ns), str(ns)])
+    return rows
+
+
 def report(source):
     output = io.StringIO()
     summarize(source, output)
@@ -33,6 +45,36 @@ def report(source):
 
 
 class ReplayReportTests(unittest.TestCase):
+    def test_windows(self):
+        self.assertEqual(window_bounds("lune_101_200"), (101, 200))
+        rows = report(stream(window_fixture()))
+        self.assertEqual(len(rows), 32)
+        self.assertEqual(rows[-1]["case"], "lune_101_200")
+        self.assertEqual(rows[-1]["change_pct"], "-20.0")
+
+    def test_bad_window_names(self):
+        for name in ("lune_0_1", "lune_01_2", "lune_3_2", "lune_1_5184001",
+                     "lune_1_999999999999999999", "lune_1_2\n", "lune_١_٢"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                window_bounds(name)
+
+    def test_bad_windows(self):
+        mutations = [
+            lambda r: r[7].__setitem__(2, "lune_101_200"),  # duplicate
+            lambda r: r[8].__setitem__(2, "lune_1_100"),  # reversed order
+            lambda r: r[7].__setitem__(2, "lune_1_12001"),
+            lambda r: r[7].__setitem__(3, "99"),
+            lambda r: r[7].__setitem__(4, "1200001"),
+            lambda r: r[15].__setitem__(2, "lune_2_101"),  # other build differs
+            lambda r: r.pop(7),
+        ]
+        for mutate in mutations:
+            with self.subTest(mutation=mutate):
+                rows = window_fixture()
+                mutate(rows)
+                with self.assertRaises(ValueError):
+                    report(stream(rows))
+
     def test_synthetic_pairs(self):
         rows = report(stream(fixture()))
         self.assertEqual(len(rows), 24)
