@@ -103,7 +103,7 @@ fn t08_record_matches_fixed_byte_offsets_and_retains_float_bits() {
     let original = frame();
     let bytes = original.encode().unwrap();
     assert_eq!(bytes.len(), 3648);
-    assert_eq!(&bytes[..4], b"KFR\x18");
+    assert_eq!(&bytes[..4], b"KFR\x19");
     assert_eq!(&bytes[4..8], &2880_u32.to_le_bytes());
     assert_eq!(&bytes[20..28], &[16, 50, 84, 118, 152, 186, 220, 254]);
     assert_eq!(&bytes[404..408], &[3, 0, 0, 0]);
@@ -151,6 +151,37 @@ fn chart_shadow_spheres_round_trip_only_in_a_complete_layout() {
         map.header.scene[2] = 1.;
         assert!(map.encode().is_ok());
     }
+}
+
+#[test]
+fn t08_local_temperatures_cannot_alias_a_pose_or_the_next_draw() {
+    let mut f = frame();
+    f.header.active_flex = 5;
+    f.poses[1][7] = 2.5; // Scorched, field one, stowed gear.
+    f.poses.extend([
+        [0., 0., 0., 0., 1., 0., 0., 1.],
+        [0., 1., 0., 0., 0., 0., 1., 0.],
+        [288., 288., 1500., 1500., 288., 288., 1500., 1500.],
+    ]);
+    // This would be an invalid hinge if the field index deployed gear.
+    f.vertices[0].part |= 1 << 8;
+    let bytes = f.encode().unwrap();
+    assert_eq!(RecordedFrame::decode(&bytes).unwrap(), f);
+    for bad in [0., 2.25, 3.5, 4., f32::INFINITY, f32::NAN] {
+        f.poses[1][7] = bad;
+        assert!(f.encode().is_err(), "tag {bad}");
+    }
+    f.poses[1][7] = 2.;
+    f.header.active_flex = 4;
+    assert!(f.encode().is_err());
+    f.header.active_flex = 5;
+    for bad in [-1., 12601., f32::NAN] {
+        f.poses[4][0] = bad;
+        assert!(f.encode().is_err(), "kelvin {bad}");
+    }
+    f.poses[4][0] = 288.;
+    f.poses[2][1] = f32::NAN;
+    assert!(f.encode().is_err());
 }
 
 #[test]
@@ -388,6 +419,7 @@ fn t08_bad_ranges_never_reach_a_draw_even_with_a_good_checksum() {
     for (offset, word) in [
         (0, u32::from_le_bytes(*b"KFR\0")),
         (0, u32::from_le_bytes(*b"KFR\x17")),
+        (0, u32::from_le_bytes(*b"KFR\x18")),
         (4, u32::MAX),
         (12, f32::NAN.to_bits()),
         (28, 12),

@@ -120,7 +120,7 @@ static void check(NSString *base,id<MTLComputePipelineState> pipeline,id<MTLComm
     // fixture. The regular replay validates the entire record and checksum.
     NSData *frame=[NSData dataWithContentsOfFile:[base stringByAppendingString:@".kfr"]];
     float s[92];
-    require(frame.length>=36+sizeof(s)&&!memcmp(frame.bytes,"KFR\x18",4),"KFR v24 scene block");
+    require(frame.length>=36+sizeof(s)&&!memcmp(frame.bytes,"KFR\x19",4),"KFR v25 scene block");
     [frame getBytes:s range:NSMakeRange(36,sizeof(s))];
     require(s[2]==2&&s[46]>=0&&s[49]>0&&s[59]>0&&s[63]>0&&s[67]==0,"one map eclipse");
     uint8_t *actual=image([base stringByAppendingString:@".png"]);

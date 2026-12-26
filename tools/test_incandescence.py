@@ -13,7 +13,7 @@ SAMPLES = [(800, False), (1000, False), (1400, False), (1800, False),
 WIDTH, HEIGHT = 16 * len(SAMPLES), 128
 
 
-def fixture(ablation):
+def fixture(ablation, field=None, quarter_turn=False):
     # Downward view, with ten pixels per metre and the sun on the horizon.
     axes = [1, 0, 0, 0, 1, 0, 0, 0, 1]
     scene = [0.] * 92
@@ -35,12 +35,22 @@ def fixture(ablation):
                                         0x4c4c4cff, 0, 0, slot))
         indices.extend(first + i for i in [0, 1, 2, 0, 2, 3])
         heat = min(max(kelvin - 800, 0), 11800) / 32768 + .5 * burned
+        if field is not None and slot == 0:
+            heat = 2.  # First sparse field. Gear remains stowed.
         poses.append(struct.pack("<8f", 0, 0, 0, 1, 0, 0, 0, heat))
+    if field is not None:
+        # A one-metre cube. Rotate the nose (+Y) toward screen right
+        # without touching the mesh to test the installed material axes.
+        center = (8 - WIDTH / 2) / 10
+        x, y = ((0, -1, 0), (1, 0, 0)) if quarter_turn else ((1, 0, 0), (0, 1, 0))
+        poses.extend([struct.pack("<8f", center, 0, 0, 0, *x, 1),
+                      struct.pack("<8f", *y, 0, 0, 0, 1, 0),
+                      struct.pack("<8f", *field)])
 
     def batch(count, data=b""):
         return struct.pack("<I", count) + data
 
-    header = b"KFR\x18" + struct.pack("<IIffQII92f", WIDTH, HEIGHT, WIDTH, HEIGHT,
+    header = b"KFR\x19" + struct.pack("<IIffQII92f", WIDTH, HEIGHT, WIDTH, HEIGHT,
                                       1, len(indices), len(poses), *scene)
     record = (header + batch(0) * 2 + batch(len(vertices), b"".join(vertices))
               + batch(len(indices), struct.pack(f"<{len(indices)}I", *indices))
@@ -48,14 +58,19 @@ def fixture(ablation):
     return record + struct.pack("<I", zlib.crc32(record))
 
 
-def replay(binary, directory, ablation):
+def replay(binary, directory, ablation, field=None, quarter_turn=False):
     path = directory / "incandescence.kfr"
-    path.write_bytes(fixture(ablation))
+    path.write_bytes(fixture(ablation, field, quarter_turn))
     env = dict(os.environ, ASTRAL_EXPLORERS_FIRST_FRAME="bgra", ASTRAL_EXPLORERS_VERIFY_REPLAY="2")
     raw = subprocess.check_output([binary, "--replay-frame", path, path.with_suffix(".png")], env=env)
     if len(raw) != WIDTH * HEIGHT * 4:
         raise AssertionError("missing BGRA readback")
 
+    if field is not None:
+        def color(dx, dy):
+            offset = 4 * ((HEIGHT // 2 + dy) * WIDTH + 8 + dx)
+            return tuple(reversed(raw[offset:offset + 3]))
+        return [color(dx, dy) for dy in (-4, 3) for dx in (-4, -1, 0, 3)]
     pixels = []
     for slot in range(len(SAMPLES)):
         offset = 4 * ((HEIGHT // 2) * WIDTH + 16 * slot + 8)
@@ -73,7 +88,28 @@ def check(binary, directory):
     grazing = replay(binary, directory, (.96, .28, 0))
     nose = replay(binary, directory, (0, 1, 0))
     cold, onset, orange, hot, yellow, white, blue, ash, hot_ash = pixels
+    # The same two triangles must reverse their hot and cold sides
+    # without changing the mesh. A diagonal field also distinguishes
+    # per-pixel interpolation from a gradient baked into four vertices.
+    def plate(predicate, quarter_turn=False):
+        zones = [1800 if predicate(i) else 288 for i in range(8)]
+        return replay(binary, directory, (0, 0, 0), zones, quarter_turn)
+
+    right = plate(lambda i: i & 1)
+    left = plate(lambda i: not i & 1)
+    rotated = plate(lambda i: i & 2, quarter_turn=True)
+    diagonal = plate(lambda i: bool(i & 1) == bool(i & 4))
+
+    def close(a, b):
+        return max(abs(x - y) for x, y in zip(a, b)) <= 4
+
     checks = [
+        ("cold and hot sides", close(right[0], cold) and close(right[3], hot)),
+        ("reverse conduction field", all(close(a, b) for a, b in zip(left, reversed(right)))),
+        ("rotated nose field", all(close(a, b) for a, b in zip(rotated, right))),
+        ("smooth transition through onset", right[0][0] < right[2][0] < right[3][0]),
+        ("independent X and Z", close(diagonal[0], diagonal[7])
+         and close(diagonal[3], diagonal[4]) and abs(diagonal[0][0] - diagonal[3][0]) > 160),
         ("shielded plates retain bulk heat", lee == side == pixels),
         ("amber shoulder", grazing[0][0] > 215 and orange[1] < grazing[0][1] < nose[0][1] - 25),
         ("bright leading face", nose[0][0] > 230 and nose[0][1] > yellow[1]
@@ -97,6 +133,7 @@ def check(binary, directory):
     readings = ", ".join(f"{kelvin} K{' scorched' if burned else ''} {rgb}"
                          for (kelvin, burned), rgb in zip(SAMPLES, pixels))
     readings += f", grazing {grazing[0]}, leading {nose[0]}"
+    readings += f", local field {right[:4]}, reversed {left[:4]}, diagonal {diagonal}"
     failures = [label for label, passed in checks if not passed]
     if failures:
         raise AssertionError(f"{', '.join(failures)}\nRGB samples: {readings}")

@@ -97,6 +97,9 @@ struct HullRaster {
     float4 light; // material, selection amount, incandescence, burn flag
     float4 skin; // rest position and incident flow normal to the posed face
     uint page [[flat]]; // one-based diffuse texture layer, or zero for vertex paint
+    float4 thermal; // material coordinates relative to centre, local chord ratio
+    float4 lowZ [[flat]];
+    float4 highZ [[flat]];
 };
 float3 readAxis(constant float* s, uint i) {return float3(s[i],s[i+1],s[i+2]);}
 inline float3 rotateFin(float3 v,float3 axis,float sn,float cs) {
@@ -120,14 +123,14 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
                                 device const MemberPose *members [[buffer(3)]]) {
     HullVertex v=vertices[vid];
     if(layer && v.logical+1u!=uint(s[74]))
-        return {float4(0,0,-1,1),float3(0),float3(0),float4(0),float4(0),float4(0),0u};
+        return {float4(0,0,-1,1),float3(0),float3(0),float4(0),float4(0),float4(0),0u,float4(0),float4(0),float4(0)};
     float3 p=v.pos, n=v.normal;
     bool track=v.part==0x40000001u;
     bool deck=v.part==0x40000000u || track;
     bool facility=v.part==0x40000003u;
     bool casting=s[2]<0.f;
     if(casting && (deck || facility))
-        return {float4(0,0,-1,1),float3(0),float3(0),float4(0),float4(0),float4(0),0u};
+        return {float4(0,0,-1,1),float3(0),float3(0),float4(0),float4(0),float4(0),0u,float4(0),float4(0),float4(0)};
     bool floating=(v.part & 0x10000000u)!=0u;
     // A mesh with moving fins starts with four unindexed hinge records,
     // already transformed with the engine's full editor pose.
@@ -149,9 +152,10 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
     uint bell=v.part & 0x1fffffu;
     uint poseSlot=((v.part & (1u<<21))!=0u && bell<count) ? bell : slot;
     bool hasPose=!deck && !facility && slot<count;
+    float tag=hasPose ? members[slot+1u].shift.w : 0.f;
     // Rotate the leg about its bearing before flexing the whole mount.
     // The level foot follows the ankle's translation only.
-    if((v.part & (1u<<22))!=0u && hasPose && members[slot+1u].shift.w>=1.f) {
+    if((v.part & (1u<<22))!=0u && (uint(tag)&1u)!=0u) {
         uint hinge=vid-((v.part>>8)&255u);
         float3 radial=vertices[hinge].normal, up=vertices[hinge+1].normal;
         float4 leg=members[0].rotation;
@@ -164,14 +168,33 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         }
     }
     float2 heat=float2(0.f);
+    float4 thermal=float4(0.f), lowZ=float4(0.f), highZ=float4(0.f);
     float exposed=0.f;
     if(hasPose) {
         MemberPose m=members[poseSlot+1u];
         p=memberRotate(p,m.rotation)+m.shift.xyz;
         n=memberRotate(n,m.rotation);
-        float code=fract(m.shift.w);
+        float code=fract(tag);
         heat.y=step(.5f,code);
         heat.x=32768.f*(code-.5f*heat.y);
+        uint field=uint(tag)>>1u;
+        if(field!=0u && !casting) {
+            // Animated bells and hinges keep the parent material field.
+            // Project the original assembly vertex into the part before
+            // any motion. Sweep and taper follow the installed wing.
+            uint base=count+1u+3u*(field-1u);
+            MemberPose a=members[base];
+            MemberPose b=members[base+1u];
+            MemberPose temperatures=members[base+2u];
+            float3 d=float3(v.pos)-a.rotation.xyz;
+            float z=dot(d,b.shift.xyz);
+            float span=saturate(z+.5f);
+            thermal=float4(dot(d,a.shift.xyz),dot(d,b.rotation.xyz)+span*a.rotation.w,
+                           z,mix(1.f,a.shift.w,span));
+            lowZ=temperatures.rotation;
+            highZ=temperatures.shift;
+            heat.x=-1.f;
+        }
         // Flow in posed hull axes, before the draw's rotation and scale.
         exposed=dot(n,members[0].shift.xyz);
     }
@@ -180,7 +203,7 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
     if(casting){
         float3 q=shadowPoint(delta+readAxis(s,20),readAxis(s,39),s[42]);
         float4 clip=float4(q.x,-q.y,.5f+.5f*q.z,1.f);
-        return {clip,float3(0),float3(0),float4(clip.z,1,0,1),float4(0),float4(0),0u};
+        return {clip,float3(0),float3(0),float4(clip.z,1,0,1),float4(0),float4(0),0u,float4(0),float4(0),float4(0)};
     }
     float3 normal=deck ? n : axes*n;
     float depth=dot(delta,readAxis(s,23));
@@ -201,7 +224,7 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         // pass the strict depth test again, darkening patches of the fill.
         if(depth>.1f)clip=float4(clip.xy/depth,fill ? 1.f : .5f,1.f);
         float4 color=fill ? float4(.015f,.38f,1.f,.52f) : float4(.32f,.88f,1.f,1.f);
-        return {clip,normal,-delta,color,float4(1,0,0,0),float4(0),0u};
+        return {clip,normal,-delta,color,float4(1,0,0,0),float4(0),0u,float4(0),float4(0),float4(0)};
     }
     uint part=v.logical;
     float selectAmount=s[2]!=0.f ? 0.f : (float(part)==s[11]) ? .56f :
@@ -224,7 +247,7 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         float soot=1.f-.21f*float((v.part>>25)&3u);
         color=float4(uv,soot,1.f);
     }
-    return {clip,normal,-delta,color,float4(material,selectAmount,heat),float4(v.pos,exposed),page};
+    return {clip,normal,-delta,color,float4(material,selectAmount,heat),float4(v.pos,exposed),page,thermal,lowZ,highZ};
 }
 
 // MAX blending retains the most sunward depth and a coverage channel.
@@ -392,6 +415,16 @@ inline float4 shadeHull(HullRaster in,constant float* s,bool course) {
         c=ash*float3(.25f,.20f,.16f)+.09f*edge;
     }
     float heat=in.light.z;
+    if(heat<0.f) {
+        // Interpolate kelvin at the eight cell centres, then apply the
+        // incandescence threshold. A cold face emits no borrowed light.
+        float chord=max(in.thermal.w,.001f);
+        float3 p=in.thermal.xyz/float3(min(chord,1.f),chord,1.f);
+        float3 uvw=saturate(.5f+2.f*p);
+        float4 xy=mix(in.lowZ,in.highZ,uvw.z);
+        float2 x=mix(xy.xy,xy.zw,uvw.y);
+        heat=max(0.f,mix(x.x,x.y,uvw.x)-800.f);
+    }
     // Take derivatives before neighboring pixels diverge at the terminator.
     float footprint=length(fwidth(in.skin.xyz));
     if(in.skin.w>0.f){

@@ -211,15 +211,11 @@ fn draw_glow(out: &mut Vec<Effect>, model: &Model, scene: &crate::platform::Scen
             if out.len() == MAX_EFFECTS {
                 break;
             }
-            let heat = (tag[7] % 0.5) * 32768.;
-            if heat < 100. {
+            let Some((center, axis, heat)) = heat_view::glow(*part, flex, tag[7]) else {
                 continue;
-            }
-            let mount = part.transform();
-            let center = vector(mount.center());
-            let axis = vector(mount.direction([0., 1., 0.]));
+            };
             let p = posed_point(tag, center);
-            let half = (posed_point(tag, center + axis) - p) * (0.5 * f64::from(part.height()));
+            let half = posed_point(tag, center + axis) - p;
             let pack = |v: Vec3| [v.x as f32, v.y as f32, v.z as f32];
             out.push(Effect {
                 center: pack(read(0) + turn(p)),

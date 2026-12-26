@@ -26,7 +26,7 @@ def fixture(path):
     s[39:42]=[0.,0.,-1.]
     s[59:68]=[1.,0.,0.,0.,1.,0.,0.,0.,1.]
     s[11]=s[69]=s[70]=-1.
-    header=b"KFR\x18"+struct.pack("<IIffQII92f",64,64,64.,64.,1,6,0,*s)
+    header=b"KFR\x19"+struct.pack("<IIffQII92f",64,64,64.,64.,1,6,0,*s)
     # A near red triangle is submitted first, then a farther blue one.
     # Both occupy the same central region. The far triangle also extends
     # further to the left. A green HUD quad must cover both at the center.
@@ -124,7 +124,7 @@ def check_lifecycle(err, mode):
 
 def check_record(path, dimensions):
     data = path.read_bytes()
-    if len(data) < 4 + struct.calcsize("<IIffQII92f") + 4 or data[:4] != b"KFR\x18" or (
+    if len(data) < 4 + struct.calcsize("<IIffQII92f") + 4 or data[:4] != b"KFR\x19" or (
             zlib.crc32(memoryview(data)[:-4]) != struct.unpack("<I", data[-4:])[0]):
         raise ValueError(f"invalid KFR record: {path}")
     if struct.unpack_from("<II", data, 4) != dimensions:

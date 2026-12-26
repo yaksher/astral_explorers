@@ -39,7 +39,7 @@ def fixture(radius):
     poses = struct.pack("<16f", *([0]*7), 1, 0, 0, 0, 1, 0, 0, -2, 0)
     terrain = b"".join(struct.pack("<7fhH", x, -z, 10, 0, 0, -1, .4, -1, 0)
                        for z in range(-8, 9, 2) for x in range(-8, 9, 2))
-    header = b"KFR\x18" + struct.pack("<IIffQII92f", 128, 128, 128, 128, 1, active, 2, *s)
+    header = b"KFR\x19" + struct.pack("<IIffQII92f", 128, 128, 128, 128, 1, active, 2, *s)
 
     def batch(n, data=b""):
         return struct.pack("<I", n) + data

@@ -1746,7 +1746,11 @@ impl Mission {
             let spec = part.spec();
             let top = y + 26. + offset + 24. * row as f32;
             well(g, rect(x + 11., top, 222., 23.));
-            g.txt(x + 19., top + 4., 12., WHITE, NORMAL, &spec.title);
+            // Leave room for the longest damage status, including
+            // "BURNED OUT" on the Mercury Friendship 7 capsule.
+            let width = 198. - crate::platform::measure("-99% THRUST", 12., MONO);
+            let name = fitted_telemetry_name(&spec.title, &spec.label, width);
+            g.txt(x + 19., top + 4., TELEMETRY_NAME_SIZE, WHITE, NORMAL, name);
             if f.overheated(slot) {
                 g.right(x + 224., top + 4., 12., RED, MONO, "BURNED OUT");
             } else if loss == 100 {
@@ -2777,6 +2781,13 @@ fn heat_readout_fits_friendship_name_beside_temperature() {
         let right = |t: &crate::platform::Text| t.x + measure(&t.text, t.size, t.font);
         assert!(right(heat) < name.x);
         assert!(right(name) + 5. * g.scale <= temp.x);
+        let mut frame = Frame::default();
+        let mut g = Canvas::scaled(&mut frame, &input, scale);
+        mission.impact_panel(&mut g, 750.);
+        let labels = &g.f.texts[..g.text_count];
+        let name = labels.iter().find(|t| t.text == "Friendship 7").unwrap();
+        let warning = labels.iter().find(|t| t.text == "BURNED OUT").unwrap();
+        assert!(right(name) + 5. * g.scale <= warning.x);
     }
     let short = fitted_telemetry_name("Long title", "Label", 33.);
     assert_eq!(short, "Label");

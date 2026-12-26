@@ -1,4 +1,4 @@
-# KFR v24
+# KFR v25
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (24). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (25). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -38,7 +38,7 @@ Colors are packed u32, red in bits 24–31 and alpha in bits 0–7.
 | Hull vertices | 40 | local position (3), normal (3), color, u32 flags, u32 logical part ID, u32 physical slot |
 | Indices | 4 | u32 vertex index |
 | Subdraws | 64 | u32 first index and count, origin (3), axis columns (9), u32 first pose and count |
-| Member poses | 32 | block header, then one quaternion xyzw, translation (3) and effects tag per member |
+| Member poses | 32 | block header, physical and auxiliary poses, then sparse temperature fields |
 | Terrain | 32 | view position (3), normal (3), material, signed i16 biome and packed u16 cover/scar |
 | Trees | 32 | view position (3), up (3), height, u32 style |
 | Tree sprites | 32 | same layout as trees |
@@ -60,17 +60,37 @@ four encode the landing gear stroke. Lanes 4–6 hold the unit direction
 of travel relative to the air, in posed hull space, multiplied by the
 square root of the vapor contribution from entry wake 10. This vector
 is zero without ablation and remains independent of wake visibility.
-The last lane counts the pose records that follow. The integer part of each
-member tag encodes the gear motion flag. Its fraction
-contains a 0.5 scorch flag plus (temperature in K − 800) / 32768,
-clamped to the visible range of 800–12600 K. Symmetry copies share a
-logical part ID and have distinct physical slots into the block.
+The last lane gives the number of poses N. The draw's record count
+includes the header, all N poses and any temperature fields.
 
-Additional poses for rotors and steerable bells follow the physical
-members. Hull flag bit 21 selects the zero-based pose index in bits 0–20.
-When that index is outside the block, the shader uses the ordinary
-physical slot. The casing and inspector selection always use the
-physical slot.
+Each pose contains a quaternion xyzw, translation (3) and effects tag.
+Symmetry copies share a logical part ID and have distinct physical slots.
+Additional poses for rotors, ailerons and steerable bells follow the
+physical members. Hull flag bit 21 selects the zero-based pose index
+in bits 0–20 when the index is less than N. Otherwise the shader uses
+the physical slot. Heat, gear and selection always use the physical slot.
+
+Bit 0 of the integer part of the tag enables gear motion. The fraction
+includes 0.5 for scorch. Uniform heat adds (T − 800) / 32768 with T
+clamped to 800–12600 K. A member with a peak above 800 K and a spread
+of at least 0.5 K uses twice its one-based field index in place of
+that temperature term. Fields occur in physical slot order. Each adds
+three records starting at block index 1 + N + 3 × (field index − 1).
+
+| Record | First four floats | Last four floats |
+| --- | --- | --- |
+| 0 | Material center (3), sweep offset / root chord | X axis / width (3), tip / root chord |
+| 1 | Y axis / length (3), zero | Z axis / depth (3), zero |
+| 2 | Kelvin for regions 0–3 | Kelvin for regions 4–7 |
+
+The axes point along the installed part in the undeformed mesh. The
+center and length account for shortened and torn shells. Sweep and taper
+default to 0 and 1. For a wing, length is the root chord and depth is
+the span. Adjust the chord center for sweep and scale the local thickness
+and chord by the taper before sampling. Region index bits 0, 1 and 2
+select positive X, Y and Z respectively. Cell centers lie at ±0.25
+along each normalized axis. The shader clamps to the outer centers,
+interpolates kelvin trilinearly, then applies the 800 K emission threshold.
 
 A moving leg locates its hinge and up direction using two preceding
 unindexed records. Their normal lengths carry the installed linkage scale.
@@ -189,7 +209,9 @@ nozzle height. Air gives relative air density. The exhaust and wash
 clocks wrap at 128 seconds.
 
 A hot part (14) carries its posed center, half-length vector in direction
-and radius in scale. Air holds the fraction of the 800–12600 K display range.
+and radius in scale. For nonuniform heat the center is weighted by the
+squared excess above 800 K, and the half-length shrinks toward the hot end.
+Air holds the root mean square of the positive excess divided by 11800 K.
 
 Each atmospheric trail particle (15) covers part of a past burn. Center
 is the advected midpoint, direction points from the midpoint to the
@@ -219,8 +241,9 @@ All effects test against the scene depth and never write it.
 [Effects shader](../../native/effects.metal)
 
 The reader limits files to 128 MiB and checks sizes before reserving each
-batch. It verifies indices, draw and pose spans, extra shader reads for fins
-and gear, and expanded instance work before submission. The same checks run
+batch. It verifies indices, draw and pose spans, ordered field references,
+field sizes, temperatures in 0–12600 K, extra shader reads for fins and
+gear, and expanded instance work before submission. The same checks run
 on encoding. An incompatible version or a nonempty trailing payload fails.
 
 ## Local model inputs

@@ -3,6 +3,22 @@ use super::*;
 use astral_explorers::craft::{Config, EngineRole};
 use std::fmt::{Display, Write};
 
+struct Conductivity(f64);
+
+impl Display for Conductivity {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let k = self.0;
+        // A custom decimal must fit alongside its label at either UI scale.
+        if k.fract() == 0. {
+            write!(out, "{k} W/(m K)")
+        } else if (0.1..10_000.).contains(&k) {
+            write!(out, "{k:.2} W/(m K)")
+        } else {
+            write!(out, "{k:.2e} W/(m K)")
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Row {
     pub label: &'static str,
@@ -393,7 +409,7 @@ impl Readings {
         }
         self.line("Mass", format_args!("{:.1} kg", supply.mass), WHITE);
         self.line(
-            "Temperature",
+            "Peak / limit",
             format_args!("{:.0} / {:.0} K", heat.kelvin, s.heat_limit),
             if heat.kelvin >= s.heat_limit {
                 RED
@@ -401,6 +417,14 @@ impl Readings {
                 WHITE
             },
         );
+        if heat.kelvin - heat.coldest_kelvin() >= 1. {
+            self.line(
+                "Min / mean",
+                format_args!("{:.0} / {:.0} K", heat.coldest_kelvin(), heat.mean_kelvin()),
+                WHITE,
+            );
+        }
+        self.line("Conductivity", Conductivity(s.conductivity()), SILVER);
         if let Some(load) = f
             .attachment_loads()
             .filter(|a| a.slots.contains(&i))
@@ -504,6 +528,39 @@ fn part_readout_separates_shortening_from_dents_and_clears_on_selection() {
             .iter()
             .all(|r| !matches!(r.label, "Torn shell" | "Axial shortening" | "Width loss"))
     );
+}
+
+#[test]
+fn temperature_readout_distinguishes_peak_from_mean_and_shows_material() {
+    use astral_explorers::craft::Craft;
+    use flight::Vec3;
+    assert_eq!(Conductivity(0.).to_string(), "0 W/(m K)");
+    assert_eq!(Conductivity(0.0034).to_string(), "3.40e-3 W/(m K)");
+    assert_eq!(Conductivity(12.34567).to_string(), "12.35 W/(m K)");
+    assert_eq!(Conductivity(1e6).to_string(), "1000000 W/(m K)");
+    let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
+    let mut data = Readings::default();
+    data.refresh(&f, 0);
+    assert!(
+        data.rows
+            .iter()
+            .any(|r| r.label == "Conductivity" && r.value == "4 W/(m K)")
+    );
+    assert!(!data.rows.iter().any(|r| r.label == "Min / mean"));
+    f.launch();
+    f.set_throttle(0.);
+    f.pos = Vec3::Y * (flight::EARTH_RADIUS + 65_000.);
+    f.vel = f.body.surface_velocity(f.pos) + Vec3::new(3600., -1250., 0.);
+    f.step(25.);
+    data.refresh(&f, 0);
+    let heat = f.part_heat(0).unwrap();
+    let row = |key| &data.rows.iter().find(|r| r.label == key).unwrap().value;
+    assert_eq!(row("Peak / limit"), &format!("{:.0} / 1800 K", heat.kelvin));
+    assert_eq!(
+        row("Min / mean"),
+        &format!("{:.0} / {:.0} K", heat.coldest_kelvin(), heat.mean_kelvin())
+    );
+    assert!(heat.kelvin > heat.mean_kelvin() + 100.);
 }
 
 #[test]

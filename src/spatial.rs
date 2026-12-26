@@ -16,6 +16,8 @@ mod canopy;
 mod crew_scene;
 #[path = "effects.rs"]
 mod effects;
+#[path = "heat_view.rs"]
+mod heat_view;
 pub(crate) use effects::Effects;
 #[path = "editor_pick.rs"]
 mod editor_pick;
@@ -151,7 +153,7 @@ impl PosedHull<'_> {
             && self
                 .flex
                 .get(1 + v.slot as usize)
-                .is_some_and(|pose| pose[7] >= 1.)
+                .is_some_and(|pose| pose[7] as u32 & 1 != 0)
         {
             let hinge = i - ((v.part >> 8) & 255) as usize;
             let radial = vector(self.vertices[hinge].normal);
@@ -222,9 +224,9 @@ fn wheel_pose(base: flight::PartPose, instance: &Instance, gear: Gear) -> flight
 
 /// A pose block starts with the shared leg stroke, the windward
 /// ablation vector in hull space and the member count.
-/// The remaining records store a quaternion, translation and effects tag.
-/// The integer tag enables moving gear. The fraction holds incandescence
-/// and a .5 burn flag.
+/// Poses store a quaternion, translation and effects tag. Tag bit zero
+/// enables moving gear. The fraction holds uniform incandescence and
+/// a .5 burn flag. Append sparse heat fields after all auxiliary poses.
 fn append_poses(
     buffer: &mut Vec<[f32; 8]>,
     poses: &[flight::PartPose],
@@ -657,6 +659,10 @@ impl Model {
         self.active_flex = count as usize;
         self.deflect(poses, f.control_surfaces());
         self.vector_nozzles(poses, f.gimbal_axes());
+        heat_view::append(&mut self.flex, 0, instances, f.part_crush(), |i| {
+            f.part_heat(i)
+        });
+        self.active_flex = self.flex.len();
     }
 
     fn ensure_poses(&mut self) {
@@ -739,6 +745,13 @@ impl Model {
                 self.flex.get(..self.active_flex)?,
             )
         };
+        // Only the header and motion records are valid for picking,
+        // windward outlines and hinges. A temperature field can never
+        // supply a missing auxiliary pose.
+        let flex = match flex.first() {
+            Some(header) => flex.get(..=header[7] as usize)?,
+            None => flex,
+        };
         Some(PosedHull {
             vertices: &self.mesh.vertices,
             indices,
@@ -788,7 +801,7 @@ impl Model {
             put(&mut pose, 3, x);
             put(&mut pose, 6, y);
             put(&mut pose, 9, z);
-            let (flex_start, flex_count) = append_poses(
+            let (flex_start, _) = append_poses(
                 &mut self.flex,
                 d.part_poses(),
                 d.instances(),
@@ -797,6 +810,14 @@ impl Model {
                 |i| d.part_heat(i),
                 |i| d.propeller_angle(i),
             );
+            heat_view::append(
+                &mut self.flex,
+                flex_start as usize,
+                d.instances(),
+                d.part_crush(),
+                |i| d.part_heat(i),
+            );
+            let flex_count = self.flex.len() as u32 - flex_start;
             self.draws.push(DebrisDraw {
                 first: cached.first,
                 count: cached.count,
@@ -2401,18 +2422,30 @@ mod tests {
         f.step(25.);
         assert!(!f.overheated(0));
         model.flight(&f.group(0).instances, false, &f);
-        assert_eq!(model.active_flex, 2);
+        assert_eq!(model.active_flex, 5);
         assert!(f.part_poses().is_empty());
         assert_eq!(model.revision, revision);
         assert_eq!(model.flex[0][7], 1.);
-        let code = model.flex[1][7];
-        assert_eq!(code.floor(), 0.);
-        assert!(code > 0.);
-        assert!((800. + 32768. * code - f.part_heat(0).unwrap().kelvin as f32).abs() < 0.01);
+        let heat = f.part_heat(0).unwrap();
+        assert_eq!(model.flex[1][7], 2.);
+        assert_eq!(model.flex[4], heat.zones().map(|k| k as f32));
+        assert!(heat.kelvin > 1300. && heat.coldest_kelvin() < 800.);
+        let part = f.group(0).instances[0];
+        let (center, _, glow) = heat_view::glow(part, &model.flex, model.flex[1][7]).unwrap();
+        assert!(glow > 100. && glow < heat.kelvin as f32 - 800.);
+        assert!((center - vector(part.center())).len() > 0.05);
         assert_eq!(
             &model.flex[1][..7],
             &flight::PartPose::IDENTITY.packed()[..7]
         );
+        let hull = model.posed_hull(None, [0.; 4]).unwrap();
+        let stale_bell = Vertex {
+            part: vehicle::GIMBAL | 1,
+            slot: 0,
+            ..model.mesh.vertices[0]
+        };
+        assert_eq!(hull.vertex_point(&stale_bell, Vec3::X), Vec3::X);
+        assert_eq!(hull.member_point(1, Vec3::Z), Vec3::Z);
     }
 
     #[test]

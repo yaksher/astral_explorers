@@ -1,4 +1,4 @@
-//! API-independent draw data and single-frame capture (KFR v24).
+//! API-independent draw data and single-frame capture (KFR v25).
 //! Coordinates and shader bindings are described in benchmarks/frame/FORMAT.md.
 //! No native handles, persistent buffer addresses, clocks or simulation state.
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const TAG: &[u8; 4] = b"KFR\x18";
+const TAG: &[u8; 4] = b"KFR\x19";
 const LIMIT: usize = 128 << 20;
 pub const ALBEDO_BYTES: usize = 512 * 512 * 4;
 pub const THUMBNAIL_BYTES: usize = 128 * 128 * 4;
@@ -507,14 +507,35 @@ impl RecordedFrame {
         if !count.is_multiple_of(3) {
             return Err(invalid("invalid draw size"));
         }
-        // The header holds the shared gear stroke, ablation vector and
-        // member count. Every other record is a member pose.
-        let members = if let Some((header, members)) = poses.split_first() {
-            if header[7] != members.len() as f32
-                || members.is_empty()
-                || members.iter().any(|p| !(0.0..2.).contains(&p[7]))
+        // Only the prefix can act as poses. A hot member references
+        // three records after that prefix, in physical member order.
+        let members = if let Some((header, records)) = poses.split_first() {
+            let n = header[7] as usize;
+            if n == 0 || n > records.len() || header[7] != n as f32 {
+                return Err(invalid("invalid member count"));
+            }
+            let (members, data) = records.split_at(n);
+            let mut fields = 0;
+            for pose in members {
+                let tag = pose[7];
+                if !tag.is_finite() || tag < 0. {
+                    return Err(invalid("invalid pose tag"));
+                }
+                if tag >= 2. {
+                    fields += 1;
+                    if (tag as usize >> 1) != fields || (2. * tag).fract() != 0. {
+                        return Err(invalid("invalid temperature field index"));
+                    }
+                }
+            }
+            if data.len() != fields * 3
+                || data.chunks_exact(3).any(|field| {
+                    !field[..2].iter().flatten().all(|v| v.is_finite())
+                        || field[0][7] < 0.
+                        || field[2].iter().any(|t| !(0. ..=12_600.).contains(t))
+                })
             {
-                return Err(invalid("invalid member count or pose tag"));
+                return Err(invalid("invalid temperature field"));
             }
             let ablation = header[4].hypot(header[5]).hypot(header[6]);
             if !ablation.is_finite() || ablation > 1.0 + 4.0 * f32::EPSILON {
@@ -535,7 +556,7 @@ impl RecordedFrame {
                 return Err(invalid("fin pivot outside mesh"));
             }
             let slot = self.vertices[i].slot as usize;
-            if part & (1 << 22) != 0 && slot < members.len() && members[slot][7] >= 1. {
+            if part & (1 << 22) != 0 && slot < members.len() && members[slot][7] as u32 & 1 != 0 {
                 let offset = (part as usize >> 8) & 255;
                 if offset > i || i - offset + 1 >= self.vertices.len() {
                     return Err(invalid("missing gear pivot"));
