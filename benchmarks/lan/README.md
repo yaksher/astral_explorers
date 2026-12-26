@@ -625,6 +625,26 @@ relay steps the peak across all polls rose from 1.159 to 1.222 m.
 Both peaks on the 956 common ticks were 1.159 m. Every promoted
 checkpoint matched the host bytes and every trace converged.
 
+### Variable delivery and replay
+
+```sh
+ASTRAL_LAN_TRIALS=1248 RUSTC_WRAPPER= cargo test --frozen --no-default-features --lib t10_interrupted_prediction_handles_reordering -- --test-threads=1
+```
+
+This deterministic two-pilot check varies the lead from 6 to 78 ticks
+and the history capacity from two to 80 images. Each trial schedules
+360 polls of steering with occasional throttle changes. The guest sees
+local previews, lost and reordered peer hints, duplicates, retimed
+samples and refusals. It sometimes receives several clocks together.
+The server executes the accepted trace in tick, pilot and sequence
+order while prediction gets between zero and 80 steps per poll.
+
+Every promoted image must match the host byte for byte. The cockpit
+must stay between the verified clock and the target, never move backward
+and drain to the exact host checkpoint. Failures identify the trial seed.
+The normal suite runs the first five seeds. This checks rollback and
+control ordering without sockets or changes of pilot authority.
+
 ## Continuous control stress
 
 Run this separately from the matched replay. Both builds need the
