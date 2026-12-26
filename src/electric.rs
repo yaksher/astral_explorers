@@ -370,6 +370,50 @@ mod tests {
     }
 
     #[test]
+    fn ion_probe_example_recovers_command_and_thrust_after_empty_battery_eclipse() {
+        let design = include_str!("../examples/ion-probe.craft");
+        let craft = Craft::decode(design).unwrap();
+        assert_eq!(craft.encode().trim(), design.trim());
+        let mut flight = Flight::try_new(&craft).unwrap();
+        flight.orbit_test();
+        flight.set_sas(false);
+        flight.set_throttle(1.);
+        flight.step(5.);
+        assert!((160.3..160.5).contains(&flight.electricity().charge));
+        assert_eq!(flight.engine_output(1), 0.092);
+        flight.step(75.);
+        assert_eq!(flight.electricity().charge, 0.);
+        assert!(flight.has_control());
+        assert!((0.00084..0.00086).contains(&flight.engine_output(1)));
+
+        // Place the depleted probe behind Earth, then back in sunlight.
+        let sun = Body::Sun
+            .relative_position(flight.body, flight.time)
+            .normalized();
+        let center = flight.body.position(flight.time);
+        flight.pos = center - sun * (EARTH_RADIUS + 200_000.);
+        flight.coast = None;
+        let xenon = flight.propellants(1).unwrap();
+        assert!(!flight.sunlit() && !flight.has_control());
+        assert_eq!(flight.engine_output(1), 0.);
+        flight.step(0.1);
+        assert_eq!(flight.throttle, 0.);
+        assert_eq!(flight.propellants(1).unwrap(), xenon);
+        flight.set_throttle(1.);
+        assert_eq!(flight.throttle, 0.);
+
+        flight.pos = flight.body.position(flight.time) + sun * (EARTH_RADIUS + 200_000.);
+        flight.coast = None;
+        assert!(flight.sunlit());
+        flight.step(1.);
+        assert!(flight.has_control() && flight.electricity().charge > 0.);
+        flight.set_throttle(1.);
+        assert!(flight.engine_output(1) > 0.);
+        flight.step(0.1);
+        assert!(flight.propellants(1).unwrap()[2] < xenon[2]);
+    }
+
+    #[test]
     fn marco_probe_example_maneuvers_and_recharges_in_orbit() {
         use crate::pilot::{Command, Run, Sticks};
 
