@@ -56,6 +56,12 @@ const ENDPOINTS: u8 = 11;
 const REJECT: u8 = 12;
 const MAX_HISTORY: usize = 16 * 1024 * 1024;
 
+// Piloting orders get an immediate preview and individual cancellation.
+// Fleet edits instead get a single outstanding receipt on the clock.
+fn relayed(order: &Order) -> bool {
+    matches!(order.input, Input::Flight(_) | Input::NextTarget)
+}
+
 #[cfg(test)]
 thread_local! {
     // Count Session advances, including work discarded by rollback.
@@ -199,7 +205,7 @@ impl Writer {
         self.begin(ORDER, id);
         wire::encode(&mut self.event, &order)?;
         let sequence = order.sequence;
-        let flight = matches!(order.input, Input::Flight(_) | Input::NextTarget);
+        let flight = relayed(&order);
         let accepted = self.game.submit(id, order);
         if !flight {
             self.receipts[id] = (sequence, accepted);

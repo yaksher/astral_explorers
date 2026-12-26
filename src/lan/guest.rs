@@ -427,6 +427,59 @@ mod tests {
 
     #[test]
     #[ignore = "opens loopback TCP sockets"]
+    fn t10_departing_pilots_uncommitted_pause_cannot_freeze_another_cockpit() {
+        let (mut host, mut guests) = connect(2);
+        let mut leaving = guests.pop().unwrap();
+        let mut observer = guests.pop().unwrap();
+        let id = leaving.pilot.unwrap();
+        let mut order = throttle(&leaving);
+        order.input = Input::Flight(Command::Pause);
+        let stop = host.session().tick() + 2;
+        let mut bytes = vec![ORDER];
+        wire::put_number(&mut bytes, stop);
+        wire::encode(&mut bytes, &order).unwrap();
+        leaving.link.queue(&bytes).unwrap();
+        leaving.link.flush().unwrap();
+
+        // Hear the immediate relay but do not let the host commit it.
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let tip = |g: &Guest| g.replay.prediction.view(g.current().unwrap().0).tick();
+        let now = Instant::now() + Duration::from_millis(100);
+        loop {
+            assert!(Instant::now() < deadline);
+            host.service(now).unwrap();
+            observer.poll(now).unwrap();
+            if observer.current().is_some() && tip(&observer) == stop {
+                break;
+            }
+        }
+        drop(leaving);
+        while host.session().brief(id).is_some() {
+            assert!(Instant::now() < deadline);
+            host.service(now).unwrap();
+        }
+        host.poll(now).unwrap();
+        assert!(host.session().tick() <= stop);
+        while observer
+            .current()
+            .is_none_or(|(s, _)| s.brief(id).is_some())
+        {
+            assert!(Instant::now() < deadline);
+            observer.poll(now).unwrap();
+        }
+        for _ in 0..8 {
+            observer.poll(now).unwrap();
+        }
+        assert!(
+            tip(&observer) > stop,
+            "a canceled pause still holds the forecast"
+        );
+        assert!(host.predicted().tick() > stop);
+        assert_eq!(host.session().run.warp(), Warp::REALTIME);
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
     fn t10_immediate_host_relay_predicts_before_the_control_deadline_without_udp() {
         let (mut host, mut guests) = connect(2);
         let id = guests[0].pilot.unwrap();

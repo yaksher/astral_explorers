@@ -2,7 +2,7 @@
 use super::*;
 
 fn hint(input: &Scheduled) -> io::Result<Option<Vec<u8>>> {
-    if !matches!(input.order.input, Input::Flight(_) | Input::NextTarget) {
+    if !relayed(&input.order) {
         return Ok(None);
     }
     let mut frame = Vec::with_capacity(48);
@@ -243,8 +243,23 @@ impl Host {
 
     fn disconnect(&mut self, id: usize) {
         self.writer.leave(id);
-        self.pending.retain(|input| input.pilot != id);
         self.roster_changed = true;
+        // Every relayed preview needs a decision even if its sender left
+        // before the target tick. In particular, an abandoned clock vote
+        // would otherwise block prediction for all remaining pilots.
+        let mut canceled = Vec::new();
+        self.pending.retain(|input| {
+            if input.pilot != id {
+                return true;
+            }
+            if relayed(&input.order) {
+                canceled.push((input.order.seen.lease, input.order.sequence));
+            }
+            false
+        });
+        for (lease, sequence) in canceled {
+            self.cancel(id, lease, sequence);
+        }
     }
 
     fn broadcast(&mut self, frame: &[u8]) {
@@ -283,20 +298,24 @@ impl Host {
     fn reject(&mut self, input: &Scheduled) {
         let id = input.pilot;
         let sequence = input.order.sequence;
-        let lease = input.order.seen.lease;
-        if !matches!(input.order.input, Input::Flight(_) | Input::NextTarget) {
+        if !relayed(&input.order) {
             self.writer.receipts[id] = (sequence, false);
             return;
         }
+        self.cancel(id, input.order.seen.lease, sequence);
+    }
+
+    fn cancel(&mut self, id: usize, lease: u64, sequence: u64) {
         if let Some(prediction) = &mut self.prediction {
             prediction.reject(id, lease, sequence);
             if id == 0 {
                 self.rejected = sequence;
             }
         }
-        let mut frame = vec![REJECT, id as u8];
-        frame.extend(lease.to_le_bytes());
-        frame.extend(sequence.to_le_bytes());
+        let mut frame = [REJECT; 18];
+        frame[1] = id as u8;
+        frame[2..10].copy_from_slice(&lease.to_le_bytes());
+        frame[10..].copy_from_slice(&sequence.to_le_bytes());
         self.broadcast(&frame);
     }
 
@@ -331,20 +350,24 @@ impl Host {
             // Session::submit checks the exact term at execution.
             || self.writer.game.seats.get(input.pilot)
                 .is_none_or(|seat| order.seen.lease < seat.term)
+            || self.writer.game.active & (1 << input.pilot) == 0
         {
             self.reject(&input);
             return Ok(());
         }
-        if let Some(hint) = hint(&input)? {
-            // Flush to every pilot now, before we run physics or wait
-            // for this input's scheduled boundary.
-            self.broadcast(&hint);
-            if let Some(prediction) = &mut self.prediction {
-                prediction.hint(input.clone());
-            }
+        let preview = hint(&input)?;
+        if preview.is_some()
+            && let Some(prediction) = &mut self.prediction
+        {
+            prediction.hint(input.clone());
         }
         let index = self.pending.partition_point(|s| s.key() < input.key());
         self.pending.insert(index, input);
+        // A failed write can disconnect the sender during broadcast.
+        // Register the preview first so disconnect can cancel it too.
+        if let Some(preview) = preview {
+            self.broadcast(&preview);
+        }
         Ok(())
     }
 
