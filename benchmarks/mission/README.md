@@ -669,6 +669,10 @@ Models 379 and 380 [recast a thermal beam at a fracture](../../tracker/21.md#bea
 
 Models 381 and 382 [use each section’s exposed ends and remaining length for heat transfer](../../tracker/21.md#cooling-a-torn-shell). All six KMR v12 streams keep their model 379 commands. The lunar event ticks and the contact log match. The flight and world save layouts are unchanged.
 
+### Sliding approaches in air
+
+Models 383 and 384 [check the closing speed across facing end caps](../../tracker/11.md#sliding-across-a-tank-cap-11-s3) when the tanks also slide past one another. The six KMR v12 recordings keep the same commands as model 381. Only the model ID and checksum changed. The event ticks and contact groups match.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

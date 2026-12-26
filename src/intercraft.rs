@@ -1490,16 +1490,49 @@ impl BodySweep {
         ([cubic, quartic], limit)
     }
 
-    fn drag_reversal(&self, other: &Self, d: Vec3, dv: Vec3, dt: f64) -> Option<([Vec3; 2], f64)> {
+    fn drag_reversal(
+        &self,
+        other: &Self,
+        d: Vec3,
+        dv: Vec3,
+        axes: [Vec3; 2],
+        solids: &[Proxy],
+        dt: f64,
+    ) -> Option<([Vec3; 2], f64)> {
         let (a, b) = (self.air_dv?, other.air_dv?);
-        // Extrapolate to the same control tick even on a short prefix.
-        // The relative motion itself must be braking. A rotating pair
-        // may have nearly zero radial speed while sliding past at speed.
         let speed2 = dv.dot(dv);
-        if dv.dot(d) >= 0.
-            || speed2 * dt * dt <= encounter::LINK_SKIN.powi(2)
-            || -(b - a).dot(dv) * CONTROL_DT < speed2 * dt
-        {
+        if speed2 * dt * dt <= encounter::LINK_SKIN.powi(2) {
+            return None;
+        }
+        // Extrapolate to the same control tick even on a short prefix.
+        let change = b - a;
+        let braking = dv.dot(d) < 0. && -change.dot(dv) * CONTROL_DT >= speed2 * dt;
+        // A slide across a flat cap can be faster than the closing
+        // motion. The centres can already be moving apart at first
+        // touch. Test both stack axes as well as the full velocity.
+        let axial = |axis: Vec3| {
+            let speed = axis.dot(dv);
+            if speed.abs() * dt <= encounter::LINK_SKIN
+                || axis.dot(d) * speed >= 0.
+                || -axis.dot(change) * speed * CONTROL_DT < speed * speed * dt
+            {
+                return false;
+            }
+            // The extra fit models translation between facing caps.
+            // A turn or a ground kick can also reverse the projection
+            // when the hulls overlap along this axis or are too far
+            // apart to slide together. Leave those casts unchanged.
+            let reach = |s: &BodySweep, n: Vec3| {
+                solids[s.solids.clone()]
+                    .iter()
+                    .map(|p| p.path.piece.support(n).dot(n))
+                    .fold(f64::NEG_INFINITY, f64::max)
+            };
+            let n = axis * -speed.signum();
+            let gap = n.dot(d) - reach(self, n) - reach(other, n * -1.);
+            gap > 0. && gap <= speed.abs() * CONTROL_DT + encounter::TOL
+        };
+        if !braking && !axes.into_iter().any(axial) {
             return None;
         }
         let ([c, q], left) = Self::drag_fit(self.drift, a, dt);
@@ -2500,7 +2533,7 @@ impl Workspace {
             let turns = [one, two];
             let precessing = turns.iter().any(|s| s.free.is_some());
             let drag = if previous.is_empty() {
-                one.drag_reversal(two, d, dv, dt)
+                one.drag_reversal(two, d, dv, [av.basis.nose, bv.basis.nose], &self.solids, dt)
             } else {
                 None
             };

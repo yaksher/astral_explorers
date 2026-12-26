@@ -10,15 +10,38 @@ from random import Random
 from statistics import median
 import subprocess
 import sys
+from typing import NamedTuple
 
 
-CASES = tuple((speed, depth) for speed in (100, 300, 500, 1000, 1800) for depth in (4, -4))
-COMMAND = ("drag_pass_timing", "--ignored", "--nocapture", "--test-threads=1")
+SPEEDS = ((100, 1), (300, 4), (500, 8), (1000, 16), (1800, 30))
+TEST_ARGS = ("--ignored", "--nocapture", "--test-threads=1")
 SIDES = ("before", "after")
 PERCENTILES = (95, 99)
 BLOCK_SIZE = 4
-HEADER = ("block", "pair", "first", "side", "speed", "depth", "trials", "casts",
-          "first_ns", "kick", "samples_ns")
+
+
+class Suite(NamedTuple):
+    prefix: str
+    test: str
+    cases: tuple[tuple[int, ...], ...]
+    coordinates: tuple[str, ...]
+
+    @property
+    def header(self):
+        return ("block", "pair", "first", "side", *self.coordinates,
+                "trials", "casts", "first_ns", "kick", "samples_ns")
+
+
+DRAG = Suite(
+    "drag", "drag_pass_timing",
+    tuple((speed, depth) for speed, _ in SPEEDS for depth in (4, -4)),
+    ("speed", "depth"),
+)
+OBLIQUE = Suite(
+    "oblique", "oblique_pass_timing",
+    tuple((speed, cross, depth) for speed, cross in SPEEDS for depth in (4, -4)),
+    ("speed", "cross", "depth"),
+)
 
 
 def check_pair_count(pairs):
@@ -26,7 +49,7 @@ def check_pair_count(pairs):
         raise ValueError("pairs must be a positive multiple of four")
 
 
-def process_rows(executables, pairs):
+def process_rows(executables, pairs, suite=DRAG):
     schedule = Random(20261226)
     env = {key: value for key, value in os.environ.items() if not key.startswith("ASTRAL_")}
     for block in range(pairs // BLOCK_SIZE):
@@ -35,23 +58,26 @@ def process_rows(executables, pairs):
         for within_block, first in enumerate(firsts, 1):
             pair = block * BLOCK_SIZE + within_block
             for build in (first, 1 - first):
-                result = subprocess.run([executables[build], *COMMAND], env=env,
+                result = subprocess.run([executables[build], suite.test, *TEST_ARGS], env=env,
                                         capture_output=True, text=True)
                 if result.returncode:
                     raise ValueError(f"pair {pair} {SIDES[build]} failed\n{result.stdout}{result.stderr}")
                 rows = [line.split(",")[1:] for line in result.stderr.splitlines()
-                        if line.startswith("drag,")]
-                if len(rows) != len(CASES):
-                    raise ValueError(f"pair {pair} {SIDES[build]}: expected {len(CASES)} drag rows, got {len(rows)}")
+                        if line.startswith(suite.prefix + ",")]
+                if len(rows) != len(suite.cases):
+                    raise ValueError(
+                        f"pair {pair} {SIDES[build]}: expected {len(suite.cases)} {suite.prefix} rows, got {len(rows)}"
+                    )
                 for row in rows:
                     yield [str(block + 1), str(pair), SIDES[first], SIDES[build], *row]
 
 
-def validate(rows, expected_pairs=None):
+def validate(rows, expected_pairs=None, suite=DRAG):
     if expected_pairs is not None:
         check_pair_count(expected_pairs)
     physical = {}
-    results = {case: [] for case in CASES}
+    results = {case: [] for case in suite.cases}
+    row_size = len(suite.header)
     row = next(rows, None)
     pair = block = 0
     while row is not None:
@@ -66,16 +92,15 @@ def validate(rows, expected_pairs=None):
             runs = {}
             for side in (SIDES if first == "before" else SIDES[::-1]):
                 runs[side] = stats = {}
-                for case in CASES:
-                    speed, depth = case
-                    prefix = [str(block), str(pair), first, side, str(speed), str(depth)]
+                for case in suite.cases:
+                    prefix = [str(block), str(pair), first, side, *map(str, case)]
                     context = f"block {block}, pair {pair} {side} {case}"
-                    if row is None or len(row) != len(HEADER) or row[:6] != prefix:
-                        raise ValueError(f"{context}: missing or out-of-order drag row")
+                    if row is None or len(row) != row_size or row[:len(prefix)] != prefix:
+                        raise ValueError(f"{context}: missing or out-of-order {suite.prefix} row")
                     try:
-                        trials, casts, first_ns = map(int, row[6:9])
-                        kick = float(row[9])
-                        times = sorted(map(int, row[10].split()))
+                        trials, casts, first_ns = map(int, row[-5:-2])
+                        kick = float(row[-2])
+                        times = sorted(map(int, row[-1].split()))
                     except ValueError as error:
                         raise ValueError(f"{context}: invalid timing or physical observations") from error
                     if trials < 0 or casts < 0 or first_ns < -1 or not math.isfinite(kick):
@@ -96,34 +121,34 @@ def validate(rows, expected_pairs=None):
     return results
 
 
-def load(stream, pairs=None):
+def load(stream, pairs=None, suite=DRAG):
     rows = csv.reader(stream, strict=True)
-    if tuple(next(rows, ())) != HEADER:
-        raise ValueError("unexpected drag archive header")
-    return validate(rows, pairs)
+    if tuple(next(rows, ())) != suite.header:
+        raise ValueError(f"unexpected {suite.prefix} archive header")
+    return validate(rows, pairs, suite)
 
 
-def collect(executables, output, pairs):
+def collect(executables, output, pairs, suite=DRAG):
     check_pair_count(pairs)
     before, after = (exe.resolve(strict=True) for exe in executables)
     if filecmp.cmp(before, after, shallow=False):
         raise ValueError("identical executables")
     with gzip.open(output, "xt", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
-        writer.writerow(HEADER)
+        writer.writerow(suite.header)
 
         def archive_rows():
-            for row in process_rows((before, after), pairs):
+            for row in process_rows((before, after), pairs, suite):
                 yield row
                 writer.writerow(row)
 
-        return validate(archive_rows(), pairs)
+        return validate(archive_rows(), pairs, suite)
 
 
-def report(results, stream):
+def report(results, stream, suite=DRAG):
     rng = Random(733)
     writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(("speed", "depth", "pairs", "stat", "before_ns", "after_ns",
+    writer.writerow((*suite.coordinates, "pairs", "stat", "before_ns", "after_ns",
                      "paired_change_pct", "ci95_low_pct", "ci95_high_pct"))
     for case, trials in results.items():
         for i, p in enumerate(PERCENTILES):
@@ -142,16 +167,18 @@ def main():
     parser.add_argument("archive", type=Path, help="gzip CSV archive")
     parser.add_argument("--collect", nargs=2, type=Path, metavar=("OLD", "NEW"))
     parser.add_argument("--pairs", type=int, help="number of process pairs to collect or require")
+    parser.add_argument("--oblique", action="store_true", help="use the oblique pass timing suite")
     args = parser.parse_args()
     if args.collect and args.pairs is None:
         parser.error("--collect requires --pairs")
+    suite = OBLIQUE if args.oblique else DRAG
     try:
         if args.collect:
-            results = collect(args.collect, args.archive, args.pairs)
+            results = collect(args.collect, args.archive, args.pairs, suite)
         else:
             with gzip.open(args.archive, "rt", encoding="utf-8", newline="") as stream:
-                results = load(stream, args.pairs)
-        report(results, sys.stdout)
+                results = load(stream, args.pairs, suite)
+        report(results, sys.stdout, suite)
     except (OSError, EOFError, ValueError, csv.Error) as error:
         parser.error(str(error))
 
