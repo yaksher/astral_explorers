@@ -174,7 +174,38 @@ impl Prediction {
         self.capacity - usize::from(self.held.is_some()) - usize::from(self.finishing.is_some())
     }
 
-    pub fn size_history(&mut self, bytes: usize) {
+    /// A proposal or another yes at 1x changes no trajectory. Show the
+    /// verified ballot immediately even when rebuilding the view takes
+    /// several polls. Only the display copy can carry this annotation.
+    pub fn verified(&mut self, base: &Session, bytes: usize) {
+        self.size_history(bytes);
+        let (Some(s), Some(vote)) = (&mut self.held, base.vote) else {
+            return;
+        };
+        if s.tick() <= base.tick()
+            || s.active != base.active
+            || s.run.warp() != Warp::REALTIME
+            || base.run.warp() != Warp::REALTIME
+            || s.world().collision_count != base.world().collision_count
+            || matches!(vote.request, Request::Node(t) if t <= s.world().time)
+        {
+            return;
+        }
+        let current = match s.vote {
+            None => s.round.checked_add(1) == Some(base.round),
+            Some(old) => {
+                s.round == base.round
+                    && old.proposer == vote.proposer
+                    && old.request == vote.request
+            }
+        };
+        if current {
+            s.round = base.round;
+            s.vote = Some(vote);
+        }
+    }
+
+    fn size_history(&mut self, bytes: usize) {
         self.capacity = (HISTORY_BYTES / bytes).clamp(1, MAX_LEAD as usize);
         if self.capacity == 1 {
             self.held = None;
@@ -348,7 +379,7 @@ impl Prediction {
             let candidate = self.frames.pop_front().unwrap();
             let (actual, bytes) = checkpoint::fingerprint(&candidate);
             if actual == digest {
-                self.size_history(bytes);
+                self.verified(&candidate, bytes);
                 return Some(candidate);
             }
             self.spare.push(candidate);
@@ -849,6 +880,85 @@ mod tests {
     }
 
     #[test]
+    fn t10_a_confirmed_ballot_does_not_rewind_a_slow_cockpit() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut writer = Writer::new(&craft, Site::Orbit).unwrap();
+        writer.game.join(&craft, Site::Orbit).unwrap();
+        writer.game.join(&craft, Site::Orbit).unwrap();
+        let mut replay = Replay {
+            game: Some(writer.game.clone()),
+            cursor: writer.cursor,
+            ..Replay::default()
+        };
+        let base = replay.game.as_ref().unwrap();
+        reach(&mut replay.prediction, base, 32);
+        let before = replay.prediction.displayed(base).world().time;
+        for pilot in 0..3 {
+            let order = Order {
+                seen: writer.game.brief(pilot).unwrap().seen,
+                sequence: 1,
+                input: Input::Flight(Command::Select(WarpMode::Time, 3)),
+            };
+            replay.prediction.relay(Scheduled {
+                tick: writer.game.tick(),
+                pilot,
+                order: order.clone(),
+            });
+            assert!(writer.submit(pilot, order).unwrap());
+            assert!(replay.queue(&writer.event));
+            writer.game.advance();
+            let clock = wire::Clock {
+                tick: writer.game.tick(),
+                cursor: writer.cursor,
+                digest: checkpoint::digest(&writer.game),
+                ..Default::default()
+            };
+            assert!(replay.queue(&clock.encode()));
+            replay.catch_up(|_| Duration::ZERO).unwrap();
+            assert!(replay.verified);
+            let base = replay.game.as_ref().unwrap();
+            assert!(checkpoint::encode(base).unwrap() == checkpoint::encode(&writer.game).unwrap());
+            replay.prediction.advance_while(base, 32, |step| step < 2);
+            let shown = replay.prediction.displayed(base);
+            assert_eq!(shown.round, base.round);
+            assert_eq!(shown.vote, base.vote);
+            assert_eq!(shown.run.warp(), base.run.warp());
+            if pilot < 2 {
+                assert!(shown.vote.is_some());
+                assert_eq!(shown.tick(), 32);
+                assert_eq!(shown.world().time, before);
+                assert_eq!(shown.seats[0].sequence, 0);
+                assert!(replay.prediction.view(base).tick() < shown.tick());
+            } else {
+                assert!(shown.vote.is_none());
+                assert_eq!(shown.run.warp_rate(), 50.);
+                assert_eq!(shown.tick(), base.tick() + 1);
+            }
+        }
+    }
+
+    #[test]
+    fn t10_a_held_forecast_cannot_show_a_vote_past_its_node() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut base = Session::new(&craft, Site::Orbit).unwrap();
+        base.join(&craft, Site::Orbit).unwrap();
+        let mut branch = Prediction::default();
+        reach(&mut branch, &base, 32);
+        let target = base.world().time + 0.25;
+        let proposal = hint(&base, 0, 1, Command::Map(MapAction::Warp(target)));
+        branch.relay(proposal.clone());
+        assert!(base.submit(1, proposal.order));
+        base.advance();
+        let (digest, bytes) = checkpoint::fingerprint(&base);
+        assert!(branch.confirm(base.tick(), digest).is_none());
+        branch.verified(&base, bytes);
+        assert!(branch.held.as_ref().unwrap().world().time > target);
+        let shown = branch.displayed(&base);
+        assert!(shown.vote.is_some() && shown.world().time < target);
+        assert_eq!(shown.tick(), base.tick());
+    }
+
+    #[test]
     fn t10_warp_votes_wait_for_authority_and_acceleration_bounds_world_time() {
         let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
         let mut game = Session::new(&craft, Site::Orbit).unwrap();
@@ -1021,6 +1131,7 @@ mod tests {
         assert!(voted.submit(1, proposal.order));
         assert!(voted.vote.is_some());
         assert_eq!(voted.round, contact.round);
+        branch.verified(&voted, checkpoint::fingerprint(&voted).1);
         assert!(branch.displayed(&voted).tick() < target);
 
         reach(&mut branch, &base, target);

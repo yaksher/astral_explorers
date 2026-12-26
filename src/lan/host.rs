@@ -408,9 +408,10 @@ impl Host {
         let game = &self.writer.game;
         let (digest, bytes) = checkpoint::fingerprint(game);
         if let Some(prediction) = &mut self.prediction {
-            prediction.size_history(bytes);
             if let Some(frame) = prediction.confirm(game.tick(), digest) {
                 prediction.recycle(frame);
+            } else {
+                prediction.verified(game, bytes);
             }
         }
         let clock = wire::Clock {
