@@ -243,9 +243,44 @@ fn trial(players: usize, ms: u64) {
     );
 }
 
+// A missed vote or resume is a refusal, never a delayed action. Only
+// an explicit refusal lets this test pilot issue a new command.
+fn guest_clock_action(lab: &mut Lab, command: Command) -> u64 {
+    let before = lab.host.session();
+    let (vote, warp, accepted) = (before.vote, before.run.warp(), before.seats[1].sequence);
+    for _ in 0..2 {
+        let now = lab.now();
+        let c = &mut lab.clients[0];
+        let target = c.guest.sync.present(now).max(c.displayed.unwrap().tick);
+        c.send(command.clone(), now, lab.wall);
+        let sequence = c.sequence;
+        lab.until(|l| {
+            l.host.session().seats[1].sequence == sequence
+                || l.clients[0].guest.last_rejection() == sequence
+        });
+        let s = lab.host.session();
+        if s.seats[1].sequence == sequence {
+            // A shrinking buffer can cross two boundaries in one poll.
+            assert!((target + 1..=target + 2).contains(&s.tick()));
+            return target;
+        }
+        assert!(s.tick() > target);
+        assert_eq!(s.seats[1].sequence, accepted);
+        assert!(s.vote == vote);
+        assert_eq!(s.run.warp(), warp);
+        eprintln!("Refused guest clock command {sequence} for tick {target}");
+    }
+    panic!("two consecutive clock commands refused");
+}
+
 #[test]
 #[ignore = "impaired TCP and UDP loopback flight"]
 fn t10_a_guest_can_resume_after_an_idle_second_at_a_node() {
+    idle_stop(false);
+    idle_stop(true);
+}
+
+fn idle_stop(delay_resume: bool) {
     let path = Path {
         ms: 500,
         jitter: false,
@@ -261,14 +296,12 @@ fn t10_a_guest_can_resume_after_an_idle_second_at_a_node() {
             .predicted()
             .is_some_and(|(s, _)| s.vote.is_some())
     });
-    let now = lab.now();
-    lab.clients[0].send(
+    guest_clock_action(
+        &mut lab,
         Command::WarpStep {
             up: true,
             physics: false,
         },
-        now,
-        lab.wall,
     );
     lab.until(|l| {
         l.clients[0]
@@ -284,18 +317,22 @@ fn t10_a_guest_can_resume_after_an_idle_second_at_a_node() {
         assert_eq!(s.world().time, stop);
         assert_eq!(s.tick(), guest.current().unwrap().0.tick());
     }
-    let now = lab.now();
-    let c = &mut lab.clients[0];
-    assert!(c.displayed.unwrap().tick > start);
-    let target = c.guest.sync.present(now);
-    c.send(Command::ResumeNode, now, lab.wall);
-    lab.until(|l| l.host.session().tick() >= target);
-    assert_eq!(lab.host.session().run.warp(), Warp::AtNode);
-    lab.until(|l| l.host.session().tick() > target);
-    assert_eq!(lab.host.session().run.warp(), Warp::REALTIME);
-    assert!(lab.host.session().world().time > stop);
+    assert!(lab.clients[0].displayed.unwrap().tick > start);
+    let before = lab.stats.rejections;
+    if delay_resume {
+        // Hold the first resume beyond the maximum commit delay.
+        lab.clients[0].relay.hold_uplink_until(lab.wall + 48);
+    }
+    let target = guest_clock_action(&mut lab, Command::ResumeNode);
+    if delay_resume {
+        assert_eq!(lab.stats.rejections, before + 1);
+    }
+    let s = lab.host.session();
+    assert_eq!(s.run.warp(), Warp::REALTIME);
+    let elapsed = (s.tick() - target) as f64 / 60.;
+    assert!((s.world().time - stop - elapsed).abs() < 1e-9);
     lab.finish();
-    assert_eq!(lab.stats.rejections, 0);
+    assert_eq!(lab.stats.rejections + 2, lab.clients[0].sequence);
     assert_eq!(lab.stats.repairs, 0);
 }
 
