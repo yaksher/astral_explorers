@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 // Immutable assets passed once at startup. Mirror src/platform/terrain_maps.rs.
 typedef struct {
@@ -23,6 +24,20 @@ _Static_assert(sizeof(RenderAssets)==4*sizeof(size_t),"RenderAssets layout misma
 // The high eight bits of a nonnegative terrain key are the body ID.
 // Keep palette sharing independent of image selection.
 enum { TerrainSlots=256, TerrainResident=2 };
+
+// Specialize a copy for the terrain vertex stage. Compute the lens once
+// per draw so shader compilers cannot rearrange reciprocals on opposite
+// sides of a subpixel ridge. The fragment stage still needs the original
+// water or ring parameters in the last four slots of the frame packet.
+static inline void terrain_vertex_scene(float out[92],const float scene[92]){
+    const float *lens=scene+(scene[2]==2.f?16:32);
+    memcpy(out,scene,88*sizeof(float));
+    out[88]=(2.f*lens[0]-scene[0])/scene[0];
+    out[89]=(scene[1]-2.f*lens[1])/scene[1];
+    out[90]=2.f*lens[2]/scene[0];
+    out[91]=2.f*lens[2]/scene[1];
+}
+
 static inline unsigned terrain_slot(const float *scene){
     float key=scene[scene[2]==2.f?46:10];
     return key>=0.f && key<32768.f ? ((unsigned)key>>7) : 0;

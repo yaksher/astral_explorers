@@ -440,13 +440,8 @@ vertex GroundRaster terrainVertex(uint vid [[vertex_id]],uint tile [[instance_id
                                    constant float *s [[buffer(2)]]) {
     GroundVertex src=vertices[81*tile+vid];
     float3 v=src.view;
-    float3 lens=readAxis(s,chartView(s)?16:32);
-    float2 size=float2(s[0],s[1]);
-    float2 center=lens.xy/size*float2(2,-2)+float2(-1,1);
-    // Isolated globe stills have no overlay offset. Predivided scales
-    // avoid compiler-dependent reciprocal rounding at the silhouette.
-    float2 projected=chartView(s)&&airKey(s)<0 ? v.xy*float2(s[31],s[32])
-                                               : center*v.z+v.xy*(2*lens.z)/size;
+    // Coefficients shared by both hosts in terrain_vertex_scene.
+    float2 projected=float2(s[88],s[89])*v.z+v.xy*float2(s[90],s[91]);
     float4 clip=float4(projected,.1f,v.z);
     // Earth uses nonnegative biome values and has terrain key zero.
     int key=max(0,-int(src.biome));
