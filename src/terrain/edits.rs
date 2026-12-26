@@ -98,6 +98,7 @@ fn cell(body: Body, p: Vec3, size: f64) -> [i32; 4] {
 struct Bucket {
     ids: Vec<u16>,
     slope: f64,
+    depth: f64,
 }
 
 #[derive(Default, Debug, Clone)]
@@ -105,6 +106,7 @@ struct Grid {
     size: f64,
     cells: HashMap<[i32; 4], Bucket>,
     slope: [f64; Body::ALL.len()],
+    depth: [f64; Body::ALL.len()],
 }
 
 #[derive(Default, Debug, Clone)]
@@ -157,6 +159,9 @@ impl Journal {
                     cell.slope += 4. * cut.depth / cut.radius;
                     let bound = &mut grid.slope[body as usize];
                     *bound = bound.max(cell.slope);
+                    cell.depth += cut.depth;
+                    let bound = &mut grid.depth[body as usize];
+                    *bound = bound.max(cell.depth);
                 }
             }
         }
@@ -394,6 +399,33 @@ impl Terrain {
                 slope
             })
             .sum()
+    }
+
+    /// Maximum extra relief that a finer mesh can expose inside a tile.
+    /// The caller supplies a point on its central ray and the distance
+    /// between coarse posts on the reference cube in metres.
+    pub fn mesh_edit_margin(&self, body: Body, center: Vec3, step: f64) -> f64 {
+        let Some(journal) = &self.0 else {
+            return 0.;
+        };
+        // Even opposite endpoints of a cut cannot span more than its
+        // depth plus the maximum impact rim. Take maxima per occupied
+        // cell so disjoint excavations do not inflate every tile.
+        let depth: f64 = journal.grids.iter().map(|g| g.depth[body as usize]).sum();
+        if depth == 0. {
+            return 0.;
+        }
+        // A 4 × 4 coarse quadrant has half-diagonal sqrt(8) steps.
+        // A finer post is at most sqrt(1/2) steps from a coarse post.
+        // The spacing fade adds at most another 1/4 step of equivalent
+        // displacement (weight derivative <= 1/r, slope bound 4d/r).
+        let reach = 2. * std::f64::consts::SQRT_2 * step;
+        let slope = if reach <= CELL {
+            self.local_slope(body, center.normalized(), reach)
+        } else {
+            self.slope(body)
+        };
+        (1.28 * depth).min(slope * step)
     }
 
     pub fn sample(&self, body: Body, unit: Vec3, spacing: f64) -> Surface {
@@ -765,6 +797,25 @@ mod tests {
     }
 
     #[test]
+    fn mesh_bound_covers_overlapping_edits_but_keeps_separate_sites_distinct() {
+        let mut terrain = Terrain::default();
+        let body = Body::Moon;
+        let center = Vec3::Y * body.radius();
+        assert_eq!(terrain.mesh_edit_margin(body, center, 1.), 0.);
+        terrain.excavate(body, Vec3::Y, 8., 2.).unwrap();
+        let first = terrain.mesh_edit_margin(body, center, 10.);
+        terrain.excavate(body, Vec3::X, 8., 2.).unwrap();
+        assert_eq!(terrain.mesh_edit_margin(body, center, 10.), first);
+        terrain.excavate(body, Vec3::Y, 8., 2.).unwrap();
+        let restored = Terrain::decode(&terrain.encode()).unwrap();
+        assert_eq!(restored.mesh_edit_margin(body, center, 10.), first * 2.);
+        assert!(restored.mesh_edit_margin(body, center, 10.) >= 4.);
+        assert_eq!(restored.mesh_edit_margin(body, center, 0.5), 1.);
+        assert_eq!(restored.mesh_edit_margin(body, center * -1., 10.), 0.);
+        assert_eq!(restored.mesh_edit_margin(Body::Ceres, center, 10.), 0.);
+    }
+
+    #[test]
     fn large_craters_use_sparse_scales_with_bounded_reload_and_local_slopes() {
         let body = Body::Moon;
         let mut terrain = Terrain::default();
@@ -790,6 +841,9 @@ mod tests {
         assert!(restored.local_slope(body, rim, 1.) > 0.);
         assert!(restored.local_slope(body, Vec3::Y, 1.) > large.slope(body));
         assert_eq!(restored.local_slope(body, Vec3::X, 1.), 0.);
+        // The coarsest margin must include both bowls and their raised rims.
+        let span = restored.mesh_edit_margin(body, Vec3::Y, 4096.);
+        assert!((span - 1.28 * 0.22 * (1600. + 16.)).abs() < 1e-10);
         let first = restored.during_flashes(&large, body, [Vec3::Y].into_iter());
         assert!(first.same_snapshot(&large));
         assert!(

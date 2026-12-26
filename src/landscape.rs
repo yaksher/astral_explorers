@@ -949,10 +949,19 @@ impl Observer<'_> {
         let width = self.body.radius() * tile.size();
         let measured = parent.quadrants[tile.quadrant()].radius;
         let local = (1.1 * width).max(measured + width / 4.);
-        self.visible(
-            mid - self.eye,
-            local.min(self.clip.shell_radius(tile.size())),
-        )
+        let shell = self.clip.shell_radius(tile.size());
+        let delta = mid - self.eye;
+        if self.visible(delta, local.min(shell)) {
+            return true;
+        }
+        if local >= shell || self.terrain.revision() == 0 {
+            return false;
+        }
+        // Overlapping cuts can disappear entirely between parent posts.
+        // Only query the edit index when it could rescue a rejected tile.
+        let extra = self.terrain.mesh_edit_margin(self.body, mid, width / 4.);
+        let edited = measured + width / 4. + extra;
+        edited > local && self.visible(delta, edited.min(shell))
     }
 
     fn visible_leaf(&self, patch: &Patch, parent: Option<&Patch>, tile: Tile) -> bool {
@@ -2025,6 +2034,36 @@ mod tests {
             assert!(mesh.vertices.len() <= 6 * COUNT);
             assert!(covers(&mesh.vertices, [0., 0.]));
         }
+    }
+
+    #[test]
+    fn overlapping_excavations_can_hide_between_parent_posts() {
+        let tile = Tile {
+            face: 2,
+            level: 16,
+            x: 1 << 15,
+            y: 1 << 15,
+        };
+        let body = Body::Moon;
+        let up = tile.cube(3. / 8., 3. / 8.).normalized();
+        let width = tile.size() * body.radius();
+        let mut terrain = Terrain::default();
+        let coarse = terrain.sample(body, up, width / 4.).height;
+        for _ in 0..100 {
+            terrain.excavate(body, up, 6., 1.5).unwrap();
+        }
+        let floor = terrain.sample(body, up, 0.).height;
+        assert_eq!(terrain.sample(body, up, width / 4.).height, coarse);
+        let eye = up * (body.radius() + floor + 5.);
+        assert!(body.radius() + coarse - eye.len() > 2.2 * width);
+        let right = up.cross(Vec3::Z).normalized();
+        let mut view = view();
+        view.axes = [right, up.cross(right), up * -1.];
+        let mut mesh = Landscape::default();
+        mesh.begin();
+        mesh.draw(&terrain, body, eye, &view);
+        assert!(mesh.cache[body as usize].contains_key(&tile));
+        assert!(covers(&mesh.vertices, [0., 0.]));
     }
 
     #[test]
