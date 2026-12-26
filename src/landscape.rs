@@ -19,6 +19,9 @@ pub use trees::Tree;
 const N: usize = 8;
 const ROW: usize = N + 1;
 const SPLIT: f64 = 2.65;
+const MORPH_START: f64 = 3.36;
+const MORPH_SPAN: f64 = 0.52;
+const GROVE_LEVEL: u8 = 12;
 const BODIES: usize = Body::ALL.len();
 // Permit a view to survive an intervening flight view within this
 // working-set budget. Larger caches fall back to the original one-frame
@@ -892,7 +895,9 @@ impl Observer<'_> {
             let projected = projection / facing.max(self.min_facing).sqrt();
             lod = lod.max_pair(distance * projected.min(0.65));
         }
-        let values = ((lod * Pair::splat(inverse_size) - Pair::splat(3.36)) / Pair::splat(0.52)).0;
+        let values = ((lod * Pair::splat(inverse_size) - Pair::splat(MORPH_START))
+            / Pair::splat(MORPH_SPAN))
+        .0;
         #[cfg(test)]
         for (value, direction) in values.into_iter().zip([a, b]) {
             let scalar = (self.lod(direction) * inverse_size - 3.36) / 0.52;
@@ -969,9 +974,54 @@ impl Observer<'_> {
         )
     }
 
+    // Normalizing a cube face is nonexpanding. Every post on this tile,
+    // at any finer subdivision, lies within half its diagonal of center.
+    fn distance_span(&self, center: Vec3, size: f64) -> (f64, f64) {
+        let d = (center - self.lod_eye).len();
+        let margin = 16. * f64::EPSILON * (1. + d);
+        let radius = size * std::f64::consts::FRAC_1_SQRT_2;
+        let nearest = ((d - radius).max(self.altitude) - margin).max(0.);
+        (nearest, d + radius + margin)
+    }
+
     fn splits(&self, tile: Tile, center: Vec3) -> bool {
         let size = tile.size();
-        self.body.radius() * size > N as f64 * 1.5 && self.lod(center) < SPLIT * size
+        if self.body.radius() * size <= N as f64 * 1.5 {
+            return false;
+        }
+        let lod = self.lod(center);
+        if lod >= SPLIT * size {
+            return false;
+        }
+        // Each child snaps onto its 5 × 5 parent quadrant above this
+        // threshold. If even the nearest post is snapped, the four child
+        // draws reduce to the same 8 × 8 cells as one full parent. The
+        // grazing correction only increases the radial lower bound. The
+        // parent itself is unmorphed since 2.65 + sqrt(1/2) < 3.36.
+        // Preserve the Earth scatter visit even when its grid collapses.
+        let snapped = (MORPH_START + MORPH_SPAN) * (0.5 * size);
+        if lod < snapped || (self.body == Body::Earth && tile.level + 1 == GROVE_LEVEL) {
+            return true;
+        }
+        let (near, _) = self.distance_span(center, size);
+        if self.radial_lod(near) < snapped {
+            return true;
+        }
+        #[cfg(test)]
+        for y in 0..=2 * N {
+            for x in 0..=2 * N {
+                // Check every skipped post independently, including cube
+                // seams, grazing views and streaming transitions.
+                let step = (2 * N) as f64;
+                let n = tile.cube(x as f64 / step, y as f64 / step).normalized();
+                let lod = self.lod(n) / size;
+                assert!((lod * 2. - 3.36) / 0.52 >= 1.);
+                if x % 2 == 0 && y % 2 == 0 {
+                    assert!(lod <= 3.36);
+                }
+            }
+        }
+        false
     }
 
     // Only expose complete levels. Falling back on a per-tile basis would
@@ -1042,9 +1092,9 @@ impl Observer<'_> {
                 .or_insert_with(|| self.generate(tile, width))
         };
         patch.used = frame;
-        // One permanent scatter grid per 293 m patch, independent of the
+        // One permanent scatter grid per level-12 patch, independent of the
         // visible mesh level. Skip generation outside the tallest tree's range.
-        if tile.level == 12
+        if tile.level == GROVE_LEVEL
             && let Some(output) = trees.as_deref_mut()
         {
             let delta = patch.points[COUNT / 2].pos - self.eye;
@@ -1102,15 +1152,10 @@ impl Observer<'_> {
         // The tile size and its reciprocal are exactly representable
         // powers of two, so multiplication has the same rounded result.
         let inverse_size = f64::from_bits((1022 + u64::from(tile.level)) << 52);
-        let morph = |lod: f64| (lod * inverse_size - 3.36) / 0.52;
+        let morph = |lod: f64| (lod * inverse_size - MORPH_START) / MORPH_SPAN;
 
         let uniform = parent.and_then(|_| {
-            let d = (patch.center - self.lod_eye).len();
-            // Normalizing the cube is nonexpanding on its face. Bound all
-            // vertex distances; round the envelope outward near thresholds.
-            let radius = size * std::f64::consts::FRAC_1_SQRT_2 + 16. * f64::EPSILON * (1. + d);
-            let hi = d + radius;
-            let lo = (d - radius).max(0.);
+            let (lo, hi) = self.distance_span(patch.center, size);
             let mut upper = self.radial_lod(hi);
             if self.min_facing < 1. {
                 // The map-facing term is nonnegative and bounded above by
@@ -1239,6 +1284,63 @@ mod tests {
             angle: 0.5_f64.to_radians(),
             map: false,
             time: 0.,
+        }
+    }
+
+    #[test]
+    fn fully_snapped_children_emit_exactly_the_parent_posts() {
+        let terrain = Terrain::default();
+        for body in [Body::Earth, Body::Moon, Body::Vesta, Body::Iapetus] {
+            for level in [4, 8, GROVE_LEVEL - 1, 14] {
+                let tile = Tile {
+                    face: 2,
+                    x: 1 << (level - 1),
+                    y: 1 << (level - 1),
+                    level,
+                };
+                let center = tile.cube(0.5, 0.5).normalized();
+                let angle = 0.5_f64.to_radians();
+                let projection = SPLIT * N as f64 * angle.tan();
+                let altitude = 2.25 * tile.size() / projection;
+                let height = terrain.sample(body, center, 0.).height;
+                let eye = center * ((1. + altitude) * body.radius() + height);
+                let right = center.cross(Vec3::Z).normalized();
+                let observer = Observer {
+                    samples: Default::default(),
+                    terrain: &terrain,
+                    body,
+                    axes: [right, center.cross(right), center * -1.],
+                    eye,
+                    lod_eye: center * (1. + altitude),
+                    projection,
+                    min_facing: 1.,
+                    altitude,
+                    clip: Visibility::new(body, eye.len(), [1., 1.]),
+                    angle,
+                };
+                // Tree scatter must still visit its anchor grids.
+                let has_grove = body == Body::Earth && level + 1 == GROVE_LEVEL;
+                assert_eq!(observer.splits(tile, center), has_grove);
+                if has_grove {
+                    continue;
+                }
+                let mut cache = TileCache::default();
+                let width = body.radius() * tile.size();
+                cache.insert(tile.parent(), observer.generate(tile.parent(), 2. * width));
+                let mut merged = Vec::new();
+                observer.visit::<false>(&mut cache, 1, tile, u8::MAX, &mut merged, None);
+                assert_eq!(merged.len(), COUNT, "{body:?} level {level}");
+                let mut separate = Vec::new();
+                for child in tile.children() {
+                    separate.clear();
+                    observer.visit::<false>(&mut cache, 1, child, u8::MAX, &mut separate, None);
+                    assert_eq!(separate.len(), COUNT, "{body:?} level {level} child");
+                    for (i, vertex) in separate.iter().enumerate() {
+                        let idx = child.offset() + (i / ROW / 2) * ROW + i % ROW / 2;
+                        assert_eq!(*vertex, merged[idx]);
+                    }
+                }
+            }
         }
     }
 

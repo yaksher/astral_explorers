@@ -36,7 +36,9 @@ The [CPU sampler](../../src/terrain/atlas.rs) wraps longitude, reflects the pola
 
 The [renderer](../../src/landscape.rs) streams 8 × 8 cell patches and draws a complete parent level while the next one loads. Projected size controls subdivision all the way down to a six-patch disc. The first visibility check accounts for the body's radial limits and observed slopes. Each cached patch also records a bounding sphere and horizon distance for its posts and for each quadrant. The final check includes the fine grid and the parent positions it can morph toward. Hidden patches skip vertex projection and upload.
 
-Run `cargo run --release --frozen --example terrain_lod -- --fingerprint` for a repeatable camera sweep. Remove `--fingerprint` for timings. See [measurements and limits](../../tracker/51.md#terrain-visibility-from-the-ground-to-system-view).
+As the eye recedes, odd rows and columns collapse onto the next coarser grid. Once all four children would draw only their parent's positions, normals and materials, one parent patch can replace four child patches. Earth still visits its level 12 grids for tree placement.
+
+Run `cargo run --release --frozen --example terrain_lod -- --fingerprint` for a repeatable camera sweep. Remove `--fingerprint` for timings. See [visibility measurements](../../tracker/51.md#terrain-visibility-from-the-ground-to-system-view) and [patch counts and image comparisons](../../tracker/51.md#fully-collapsed-terrain-grids).
 
 ## DEM file version 1
 
