@@ -286,7 +286,9 @@ impl Clip {
         self.0.len() / 2
     }
 
-    fn sample(self, position: f32) -> f32 {
+    fn sample(self, position: f64) -> f32 {
+        // Split the cursor before narrowing. Near the loop join an f32
+        // position can round up to len() and insert one frame of silence.
         let i = position as usize;
         if i >= self.len() {
             return 0.;
@@ -294,7 +296,7 @@ impl Clip {
         let read = |i| i16::from_le_bytes([self.0[2 * i], self.0[2 * i + 1]]) as f32;
         let a = read(i);
         let b = read(if i + 1 < self.len() { i + 1 } else { 0 });
-        (a + (b - a) * (position - i as f32)) / 32768.
+        (a + (b - a) * (position - i as f64) as f32) / 32768.
     }
 }
 
@@ -332,7 +334,7 @@ impl Burst {
         let mut layer = |clip: Clip, rate: f32| {
             let index = position * rate;
             finished = index >= clip.len() as f32;
-            clip.sample(index)
+            clip.sample(f64::from(index))
         };
         let x = match kind {
             0 => {
@@ -753,6 +755,73 @@ mod tests {
     }
 
     #[test]
+    fn clip_interpolates_across_the_join_until_the_last_fractional_frame() {
+        let clip = Clip(&[0, 64, 0, 32]);
+        let end = clip.len() as f64;
+        assert_eq!(clip.sample(end - 0.5), 0.375);
+        assert!((clip.sample(end - 1e-8) - clip.sample(0.)).abs() < 1e-6);
+        assert_eq!(clip.sample(end), 0.);
+    }
+
+    #[test]
+    fn steady_rocket_burn_has_no_gaps_or_broadband_crackle() {
+        for cabin in [false, true] {
+            let mut mix = Mix::default();
+            mix.engine.add_with_intensity(0.9, 0., cabin, 1.);
+            let mut mixer = Mixer::new(Arc::default());
+            let mut samples = [[0.; 2]; RATE / 10];
+            // Check 100 ms windows across callback boundaries and the
+            // 12-second loop join. Skip the intentional ignition transient.
+            for window in 0..140 {
+                mixer.controls.update(mix);
+                for block in samples.chunks_mut(256) {
+                    mixer.fill(block);
+                }
+                if window < 5 {
+                    continue;
+                }
+                let energy = samples.iter().map(|s| s[0] * s[0]).sum::<f32>();
+                let steps = samples
+                    .windows(2)
+                    .map(|w| (w[1][0] - w[0][0]).powi(2))
+                    .sum::<f32>();
+                let rms = (energy / samples.len() as f32).sqrt();
+                let roughness = (steps / energy).sqrt();
+                let limit = if cabin { 0.08 } else { 0.16 };
+                assert!((0.08..0.21).contains(&rms), "window {window} RMS {rms}");
+                assert!(
+                    roughness < limit,
+                    "window {window} relative step RMS {roughness}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn rocket_throttle_step_builds_a_surge_without_an_instant_jump() {
+        // Same noise and clip position, with only the load control changed.
+        let render = |load| {
+            let mut mixer = Mixer::new(Arc::default());
+            let mut samples = [[0.; 2]; RATE / 10];
+            for intensity in [0.25, 0.25, load] {
+                let mut mix = Mix::default();
+                mix.engine.add_with_intensity(0.9, 0., false, intensity);
+                mixer.controls.update(mix);
+                mixer.fill(&mut samples);
+            }
+            samples
+        };
+        let held = render(0.25);
+        let raised = render(1.);
+        assert!((held[0][0] - raised[0][0]).abs() < 0.001);
+        assert!(
+            held.iter()
+                .zip(raised)
+                .any(|(a, b)| (a[0] - b[0]).abs() > 0.1)
+        );
+    }
+
+    #[test]
     fn rocket_load_changes_the_roar_and_only_cutoff_has_a_long_tail() {
         let burn = |load| {
             let mut mix = Mix::default();
@@ -763,14 +832,14 @@ mod tests {
         let mut steady = |load| {
             let mut rms = 0.;
             // Cover at least one full cycle of the exhaust layer at both speeds.
-            for i in 0..80 {
+            for i in 0..160 {
                 mixer.controls.update(burn(load));
                 let level = listen(&mut mixer, 20);
                 if i >= 10 {
                     rms += level;
                 }
             }
-            rms / 70.
+            rms / 150.
         };
         let idle = steady(0.15);
         let full = steady(1.);
