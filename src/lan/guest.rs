@@ -2,6 +2,7 @@
 use super::*;
 
 const MAX_BACKLOG: u64 = 60;
+const JOURNAL_FRAMES_PER_POLL: usize = 128;
 
 pub struct Guest {
     link: Link,
@@ -251,7 +252,7 @@ impl Guest {
         }
         let started = Instant::now();
         let mut budget = 30;
-        for _ in 0..128 {
+        for _ in 0..JOURNAL_FRAMES_PER_POLL {
             match self.replay.apply(&mut budget, started) {
                 Err(e) if e.kind() == io::ErrorKind::InvalidData => return self.repair(true),
                 Err(e) => return Err(e),
@@ -280,7 +281,10 @@ impl Guest {
             } else {
                 self.lag = None;
             }
-            if self.replay.verified {
+            // A later received clock can retire previews before its
+            // commands have been replayed. Do not extend a forecast
+            // through that known suffix using the old controls.
+            if self.replay.verified && self.replay.pending.is_empty() {
                 self.replay
                     .prediction
                     .advance(base, self.sync.present(now), started);
@@ -400,6 +404,64 @@ mod tests {
         assert_eq!(host.session().seats[id].sequence, 1);
         assert_eq!(host.session().world().ship(id).unwrap().throttle, 0.6);
         assert_eq!(host.writer.cursor, cursor + 1);
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_received_authority_takes_priority_over_a_new_forecast() {
+        let (_host, mut peers) = connect(1);
+        let guest = &mut peers[0];
+        let order = throttle(guest);
+        let (base, pilot) = guest.current().unwrap();
+        let mut expected = base.clone();
+        let boundary = base.tick();
+        let cursor = guest.replay.cursor;
+        let seal = wire::Clock {
+            tick: boundary,
+            cursor,
+            digest: checkpoint::digest(base),
+            ..Default::default()
+        };
+        guest.replay.prediction = Prediction::default();
+        // Fill a poll's record budget with valid seals. The host has also
+        // committed a burn in the queued suffix. The next live clock has
+        // already retired its speculative hint.
+        let first = seal.encode();
+        for _ in 0..JOURNAL_FRAMES_PER_POLL {
+            assert!(guest.replay.queue(&first));
+        }
+        let mut event = vec![ORDER];
+        wire::put_number(&mut event, boundary);
+        event.push(pilot as u8);
+        wire::encode(&mut event, &order).unwrap();
+        assert!(guest.replay.queue(&event));
+        assert!(expected.submit(pilot, order));
+        expected.advance();
+        let last = wire::Clock {
+            tick: expected.tick(),
+            cursor: cursor + 1,
+            digest: checkpoint::digest(&expected),
+            ..Default::default()
+        };
+        assert!(guest.replay.queue(&last.encode()));
+        guest.replay.prediction.seal_inputs(last.tick);
+        let now = Instant::now();
+        guest.sync.observe(last.tick, 6, 4, now);
+        let steps = STEPS.get();
+        guest.poll(now).unwrap();
+        assert!(!guest.replay.pending.is_empty());
+        assert_eq!(guest.predicted().unwrap().0.tick(), boundary);
+        assert_eq!(STEPS.get(), steps, "predicted across queued authority");
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !guest.replay.pending.is_empty() {
+            assert!(Instant::now() < deadline);
+            guest.poll(now).unwrap();
+        }
+        let confirmed = guest.current().unwrap().0;
+        assert_eq!(checkpoint::digest(confirmed), last.digest);
+        let predicted = guest.predicted().unwrap().0;
+        assert!(predicted.tick() > boundary);
+        assert_eq!(predicted.world().ship(pilot).unwrap().throttle, 0.6);
     }
 
     #[test]
