@@ -2403,20 +2403,23 @@ impl Flight {
             let firing = self.ships().any(|s| !s.emitters.is_empty());
             let end = if firing { self.begin_light(end) } else { end };
             let long = warp_band.is_some() || end - start > CONTROL_DT + 1e-9;
-            let alone = self.debris.is_empty() && self.companions.is_empty();
+            let pieces = self.debris.len();
+            let alone = pieces == 0 && self.companions.is_empty();
             let leaking = self.begin_leaks();
             if alone {
                 self.advance_vehicle(end, warp_band);
             }
-            if (!alone || !self.debris.is_empty())
-                && self.time < end
-                && (!alone || self.rupture_count() == active)
+            if self.time < end
+                && (!alone || !firing && !self.debris.is_empty() && self.rupture_count() == active)
             {
                 let mut work = std::mem::take(&mut self.contacts);
-                work.advance(self, end, warp_band, active);
+                work.advance(self, end, warp_band, active, firing);
                 self.contacts = work;
             }
             let elapsed = self.time - start;
+            // A cut can expose a new target or divide a lit member.
+            // End this dose at the cut and cast again on the new hulls.
+            let recast = firing && pieces != self.debris.len();
             if firing {
                 self.end_light();
             }
@@ -2430,7 +2433,7 @@ impl Flight {
                 self.combust(if active > 0 { elapsed } else { 0. });
             }
             let impact = rock_event || self.collision_count != impacts;
-            let resolved = rock_event || opened || long && impact;
+            let resolved = rock_event || opened || recast || long && impact;
             // A tank can burst at the very start of a tick, before
             // any clock advances. The burst has consumed its source
             // and the loss is final. Let the wreck spend that tick.
@@ -2440,7 +2443,7 @@ impl Flight {
                 || (status != self.status && !lost_at_start)
                 || warp_band.is_some_and(|band| impact || opened || self.below_warp_band(band))
                 || (self.time < end && !resolved)
-                || (elapsed == 0. && !opened)
+                || (elapsed == 0. && !opened && !recast)
             {
                 break;
             }

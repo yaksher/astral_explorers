@@ -698,6 +698,97 @@ mod tests {
     }
 
     #[test]
+    fn t06_beam_follows_a_torn_receiver() {
+        use crate::flight::{VehicleStep, debris::release_whole, intercraft::Strike};
+        for released in [false, true] {
+            let mut f = orbit();
+            let member = f.emitters[0].member;
+            let (ray, watts) = f.muzzle(member).unwrap();
+            let craft = Craft::decode("KSP15 0 BaIa[1.25:0.2:1.7:M]").unwrap();
+            let mut target = Flight::try_new(&craft).unwrap();
+            target.orbit_test();
+            target.set_sas(false);
+            target.attitude.momentum = Vec3::Z * 1_000.;
+            let p = target.airframe.properties(&target.stages);
+            let dry = target.display_group().instances[1].hardware().dry;
+            let center = target.collider(0).hull.member(1).1;
+            target.pos = f.pos + ray.offset + ray.axis * 16.
+                - target.attitude.basis.world(center - p.center);
+            target.vel = f.vel;
+            let impulse = Vec3::Z * 75_000.;
+            let strike = || Strike {
+                slot: 1,
+                arm: Vec3::ZERO,
+                impulse,
+                joules: 0.5 * impulse.dot(impulse) / p.mass,
+                work: 0.,
+            };
+            // Find the first tear independently on the unlit, free ship.
+            let mut probe = target.clone();
+            probe.strike(strike());
+            if released {
+                let mut loose = release_whole(&target);
+                loose.strike(strike());
+                f.debris.push(loose);
+            } else {
+                target.strike(strike());
+                f.companions.push(target.into());
+            }
+            let source = Target { body: 0, member };
+            let (hit, end) = f
+                .cast(source, ray, CONTROL_DT, &mut vec![])
+                .interval(CONTROL_DT);
+            assert_eq!(
+                hit,
+                Some(Target {
+                    body: 1,
+                    member: f.collider(1).hull.id(1)
+                })
+            );
+            let mut cut = end;
+            probe.advance_loaded(VehicleStep::Sweep(&mut cut), None);
+            assert!(0. < cut && cut < end);
+            let mut split = f.clone();
+            split.step_to(cut);
+            assert_eq!(split.debris.len(), 1 + usize::from(released));
+            split.step_to(end);
+            let mut dark = f.clone();
+            dark.emitters.clear();
+            dark.step_to(end);
+            f.step_to(end);
+            let heat = |world: &Flight| {
+                assert_eq!(world.time, end);
+                assert_eq!(world.debris.len(), 1 + usize::from(released));
+                let fore = if released {
+                    world.debris[0].part_heat(1)
+                } else {
+                    world.companions[0].part_heat(1)
+                };
+                [
+                    fore.unwrap(),
+                    world.debris.last().unwrap().part_heat(0).unwrap(),
+                ]
+            };
+            let lit = heat(&f);
+            assert_eq!(lit, heat(&split));
+            // Some power still reaches the wreck after separation. The
+            // source cannot supply a second full dose to the other half.
+            let cold = heat(&dark);
+            let aft = f.debris.last().unwrap().mass();
+            let dose: f64 = [dry - aft, aft]
+                .into_iter()
+                .enumerate()
+                .map(|(i, mass)| (lit[i].mean_kelvin() - cold[i].mean_kelvin()) * mass * 850.)
+                .sum();
+            println!(
+                "released {released}, tear {cut:.9} s, absorbed {dose:.3} J of {:.3} J",
+                watts * end
+            );
+            assert!(watts * cut < dose && dose <= watts * end);
+        }
+    }
+
+    #[test]
     fn t06_beam_crossing_in_flight() {
         let mut f = orbit();
         let (r, _) = f.muzzle(f.emitters[0].member).unwrap();
