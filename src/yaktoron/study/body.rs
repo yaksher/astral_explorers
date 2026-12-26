@@ -14,12 +14,12 @@ const DEW: Vec3 = Vec3::new(0.965, 0.681, 0.861);
 const APRICOT: Vec3 = Vec3::new(1., 0.48, 0.302);
 const BERRY: Vec3 = Vec3::new(0.675, 0.171, 0.351);
 
-fn fade(a: f64, b: f64, x: f64) -> f64 {
+pub(super) fn fade(a: f64, b: f64, x: f64) -> f64 {
     let t = ((x - a) / (b - a)).clamp(0., 1.);
     t * t * (3. - 2. * t)
 }
 
-fn mix(a: Vec3, b: Vec3, f: f64) -> Vec3 {
+pub(super) fn mix(a: Vec3, b: Vec3, f: f64) -> Vec3 {
     a + (b - a) * f
 }
 
@@ -34,7 +34,7 @@ impl Vertex {
         }
     }
 
-    fn blend(mut self, next: usize, weight: f64) -> Self {
+    pub(super) fn blend(mut self, next: usize, weight: f64) -> Self {
         // Clear unused slots so readers can skip zero-weight influences.
         let w = weight as f32;
         if w == 1. {
@@ -48,7 +48,7 @@ impl Vertex {
 }
 
 // Smooth the authored sections with Catmull-Rom splines.
-fn sample(rows: &[[f64; 4]], t: f64) -> [f64; 4] {
+pub(super) fn sample(rows: &[[f64; 4]], t: f64) -> [f64; 4] {
     let last = rows.len() - 1;
     let p = t * last as f64;
     let k = (p as usize).min(last - 1);
@@ -85,25 +85,100 @@ pub(super) fn skull(p: Vec3) -> Vec3 {
     )
 }
 
+pub(super) const ANTENNA: [[f64; 4]; 10] = [
+    [-0.028, 0., 0., 0.],
+    [0.013, 0.034, 0.032, 0.],
+    [0.043, 0.026, 0.025, 0.002],
+    [0.107, 0.016, 0.016, 0.016],
+    [0.161, 0.014, 0.014, 0.036],
+    [0.190, 0.019, 0.018, 0.044],
+    [0.213, 0.035, 0.033, 0.048],
+    [0.234, 0.037, 0.035, 0.05],
+    [0.254, 0.028, 0.028, 0.049],
+    [0.266, 0., 0., 0.047],
+];
+
+pub(super) fn limb_profile(pair: Pair) -> [[f64; 4]; 12] {
+    match pair {
+        Pair::Reach => [
+            [-0.29, 0., 0., 0.],
+            [-0.22, 0.044, 0.046, 0.],
+            [-0.06, 0.062, 0.065, 0.],
+            [0.18, 0.063, 0.064, 0.],
+            [0.48, 0.051, 0.053, -0.008],
+            [0.77, 0.039, 0.041, -0.003],
+            [1., 0.04, 0.043, 0.],
+            [1.23, 0.052, 0.054, -0.003],
+            [1.47, 0.047, 0.048, -0.007],
+            [1.85, 0.031, 0.032, -0.003],
+            [2., 0.033, 0.034, 0.],
+            [2.11, 0., 0., 0.],
+        ],
+        Pair::Brace => [
+            [-0.33, 0., 0., 0.],
+            [-0.24, 0.067, 0.069, 0.],
+            [-0.03, 0.085, 0.084, 0.],
+            [0.23, 0.081, 0.077, 0.001],
+            [0.49, 0.074, 0.075, -0.006],
+            [0.78, 0.058, 0.061, 0.],
+            [1., 0.061, 0.066, 0.],
+            [1.23, 0.08, 0.083, 0.],
+            [1.48, 0.079, 0.082, -0.009],
+            [1.83, 0.056, 0.057, -0.003],
+            [2., 0.048, 0.051, 0.],
+            [2.15, 0., 0., 0.],
+        ],
+        Pair::Hind => [
+            [-0.48, 0., 0., 0.],
+            [-0.34, 0.07, 0.076, 0.],
+            [-0.02, 0.092, 0.102, 0.],
+            [0.35, 0.094, 0.094, 0.01],
+            [0.61, 0.084, 0.078, 0.003],
+            [0.89, 0.063, 0.06, 0.],
+            [1., 0.062, 0.063, 0.],
+            [1.25, 0.061, 0.063, -0.008],
+            [1.45, 0.055, 0.061, -0.012],
+            [1.77, 0.041, 0.048, -0.009],
+            [2., 0.041, 0.042, 0.],
+            [2.22, 0., 0., 0.],
+        ],
+    }
+}
+
 impl Mesh {
     // Regular rings share their seam and end in a single pole vertex.
-    fn surface(&mut self, rows: usize, sides: usize, point: impl Fn(f64, f64) -> Vertex) {
-        let base = self.vertices.len();
+    pub(super) fn surface(
+        &mut self,
+        rows: usize,
+        sides: usize,
+        point: impl Fn(f64, f64) -> Vertex,
+    ) {
+        self.rings(rows, sides, [true, true], point);
+    }
+
+    // A visor, gasket or open cuff can leave either end uncapped.
+    pub(super) fn rings(
+        &mut self,
+        rows: usize,
+        sides: usize,
+        poles: [bool; 2],
+        point: impl Fn(f64, f64) -> Vertex,
+    ) {
         let start = self.indices.len();
+        let base = self.vertices.len();
+        let mut offsets = Vec::with_capacity(rows + 1);
         for i in 0..=rows {
-            let count = if i == 0 || i == rows { 1 } else { sides };
+            let pole = (i == 0 && poles[0]) || (i == rows && poles[1]);
+            let count = if pole { 1 } else { sides };
+            offsets.push((self.vertices.len(), count));
             for j in 0..count {
                 self.vertices
                     .push(point(i as f64 / rows as f64, TAU * j as f64 / sides as f64));
             }
         }
         let index = |i: usize, j: usize| {
-            (base
-                + match i {
-                    0 => 0,
-                    _ if i == rows => 1 + (rows - 1) * sides,
-                    _ => 1 + (i - 1) * sides + j % sides,
-                }) as u32
+            let (offset, count) = offsets[i];
+            (offset + j % count) as u32
         };
         for i in 0..rows {
             for j in 0..sides {
@@ -177,7 +252,7 @@ impl Mesh {
         });
     }
 
-    fn head(&mut self, rest: &Pose) {
+    pub(super) fn head(&mut self, rest: &Pose) {
         let head = rest.joints[HEAD];
         self.surface(90, 144, |t, a| {
             let (v, r) = ((t - 0.5) * PI).sin_cos();
@@ -226,18 +301,7 @@ impl Mesh {
         }
         for (i, side) in [-1., 1.].into_iter().enumerate() {
             let stem = rest.joints[FEELER + i];
-            let antenna = [
-                [-0.028, 0., 0., 0.],
-                [0.013, 0.034, 0.032, 0.],
-                [0.043, 0.026, 0.025, 0.002],
-                [0.107, 0.016, 0.016, 0.016],
-                [0.161, 0.014, 0.014, 0.036],
-                [0.190, 0.019, 0.018, 0.044],
-                [0.213, 0.035, 0.033, 0.048],
-                [0.234, 0.037, 0.035, 0.05],
-                [0.254, 0.028, 0.028, 0.049],
-                [0.266, 0., 0., 0.047],
-            ];
+            let antenna = ANTENNA;
             self.surface(42, 24, |t, a| {
                 let [h, w, d, b] = sample(&antenna, t);
                 let p = stem.at(P(side * b + w * a.sin(), h, 0.029 * t * t + d * a.cos()));
@@ -255,50 +319,7 @@ impl Mesh {
         let b = rest.joints[base + 1];
         // The lower forearm carries the flexor mass for sustained grips.
         // Keep the upper arm and wrist slender for fine manipulation.
-        let profile = match pair {
-            Pair::Reach => [
-                [-0.29, 0., 0., 0.],
-                [-0.22, 0.044, 0.046, 0.],
-                [-0.06, 0.062, 0.065, 0.],
-                [0.18, 0.063, 0.064, 0.],
-                [0.48, 0.051, 0.053, -0.008],
-                [0.77, 0.039, 0.041, -0.003],
-                [1., 0.04, 0.043, 0.],
-                [1.23, 0.052, 0.054, -0.003],
-                [1.47, 0.047, 0.048, -0.007],
-                [1.85, 0.031, 0.032, -0.003],
-                [2., 0.033, 0.034, 0.],
-                [2.11, 0., 0., 0.],
-            ],
-            Pair::Brace => [
-                [-0.33, 0., 0., 0.],
-                [-0.24, 0.067, 0.069, 0.],
-                [-0.03, 0.085, 0.084, 0.],
-                [0.23, 0.081, 0.077, 0.001],
-                [0.49, 0.074, 0.075, -0.006],
-                [0.78, 0.058, 0.061, 0.],
-                [1., 0.061, 0.066, 0.],
-                [1.23, 0.08, 0.083, 0.],
-                [1.48, 0.079, 0.082, -0.009],
-                [1.83, 0.056, 0.057, -0.003],
-                [2., 0.048, 0.051, 0.],
-                [2.15, 0., 0., 0.],
-            ],
-            Pair::Hind => [
-                [-0.48, 0., 0., 0.],
-                [-0.34, 0.07, 0.076, 0.],
-                [-0.02, 0.092, 0.102, 0.],
-                [0.35, 0.094, 0.094, 0.01],
-                [0.61, 0.084, 0.078, 0.003],
-                [0.89, 0.063, 0.06, 0.],
-                [1., 0.062, 0.063, 0.],
-                [1.25, 0.061, 0.063, -0.008],
-                [1.45, 0.055, 0.061, -0.012],
-                [1.77, 0.041, 0.048, -0.009],
-                [2., 0.041, 0.042, 0.],
-                [2.22, 0., 0., 0.],
-            ],
-        };
+        let profile = limb_profile(pair);
         self.surface(66, 52, |t, angle| {
             let [u, w, r, offset] = sample(&profile, t);
             let v = if u < 1. {
@@ -334,12 +355,21 @@ impl Mesh {
         });
     }
 
-    fn grip(&mut self, rest: &Pose, index: usize, pair: Pair, side: f64) {
+    pub(super) fn grip(&mut self, rest: &Pose, index: usize, pair: Pair, side: f64, suited: bool) {
         let basis = rest.joints[index];
         let scale = pair.scale();
         let sole = pair.height();
         let foot = pair == Pair::Hind;
-        let local = |p: Vec3| basis.at(p * scale - Vec3::Y * sole);
+        // Grow the glove above the contact plane. A uniform offset would
+        // push every planted palm and toe through the supporting surface.
+        let local = |mut p: Vec3| {
+            if suited {
+                p.x *= 1.06;
+                p.y *= 1.14;
+                p.z *= 1.04;
+            }
+            basis.at(p * scale - Vec3::Y * sole)
+        };
         let palm = [
             [-0.074, 0., 0., 0.049],
             [-0.061, 0.047, 0.036, 0.049],
@@ -355,7 +385,12 @@ impl Mesh {
             let y = (h - a.cos() * r).max(0.);
             let p = P(w * a.sin(), y, z);
             let ink = mix(MULBERRY, IRIS, fade(0., 0.098, z));
-            Vertex::skin(local(p), mix(ink, BERRY, fade(0.021, 0.007, y)), index)
+            let color = if suited {
+                super::suit::palm(y, z, a)
+            } else {
+                mix(ink, BERRY, fade(0.021, 0.007, y))
+            };
+            Vertex::skin(local(p), color, index)
         });
         // Three diverging digits and a low opposing thumb on each limb.
         // Each terminal pad broadens after the flexion crease and flattens
@@ -403,8 +438,12 @@ impl Mesh {
                 let pad = fade(0.47, 0.72, u) * fade(0.032, 0.012, height);
                 let ridges = 0.83 + 0.17 * (u * 76.).cos();
                 let digit = DIGITS + (index - LIMBS) / 3 * 4 + (i + 1) as usize;
-                Vertex::skin(local(pos), mix(base, APRICOT * ridges, pad), index)
-                    .blend(digit, fade(0.06, 0.49, u))
+                let color = if suited {
+                    super::suit::finger(u, height, pad, ridges)
+                } else {
+                    mix(base, APRICOT * ridges, pad)
+                };
+                Vertex::skin(local(pos), color, index).blend(digit, fade(0.06, 0.49, u))
             });
         }
     }
@@ -418,7 +457,7 @@ pub(super) fn build(rest: &Pose) -> Mesh {
         for (j, pair) in PAIRS.into_iter().enumerate() {
             let base = LIMBS + 9 * i + 3 * j;
             mesh.limb(rest, base, pair);
-            mesh.grip(rest, base + 2, pair, side);
+            mesh.grip(rest, base + 2, pair, side, false);
         }
     }
     mesh

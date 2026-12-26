@@ -10,6 +10,8 @@ mod face;
 mod glb;
 #[path = "study/motion.rs"]
 mod motion;
+#[path = "study/suit.rs"]
+mod suit;
 
 struct Vertex {
     pos: Vec3,
@@ -28,8 +30,25 @@ struct Mesh {
 #[test]
 #[ignore = "writes a skinned glTF for art review"]
 fn export_yaktoron_face() -> std::io::Result<()> {
+    export(false)
+}
+
+#[test]
+#[ignore = "writes a suited glTF for art review"]
+fn export_yaktoron_suit() -> std::io::Result<()> {
+    export(true)
+}
+
+fn export(suited: bool) -> std::io::Result<()> {
     let rest = motion::bind();
-    let mesh = body::build(&rest);
+    let outfit = suited.then(|| suit::build(&rest));
+    let mesh = if suited {
+        let mut skin = Mesh::default();
+        skin.head(&rest);
+        skin
+    } else {
+        body::build(&rest)
+    };
     let head = rest.joints[motion::HEAD];
     let neutral = face::build(head, face::Look::Rest);
     let targets = face::SHAPES.map(|(name, look)| (name, face::build(head, look)));
@@ -45,7 +64,14 @@ fn export_yaktoron_face() -> std::io::Result<()> {
             if seconds != 0. {
                 face::direct(&mut frame, seconds);
             }
-            blend.push(face::performance(seconds));
+            if suited {
+                suit::seat_antennae(&mut frame);
+            }
+            blend.push(if suited && gait != Gait::Idle {
+                in_motion(gait, phase)
+            } else {
+                face::performance(seconds)
+            });
             frames.push(frame);
         }
         clips.push((name, duration, frames));
@@ -67,20 +93,61 @@ fn export_yaktoron_face() -> std::io::Result<()> {
     let dir = std::path::Path::new("target/yaktoron");
     std::fs::create_dir_all(dir)?;
     glb::write(
-        &dir.join("face.glb"),
-        &mesh,
+        &dir.join(if suited { "suit.glb" } else { "face.glb" }),
+        glb::Model {
+            body: &mesh,
+            face: &neutral,
+            targets: &targets,
+            outfit: outfit.as_ref(),
+        },
         &rest,
         &clips,
-        &neutral,
-        &targets,
         &weights,
     )
+}
+
+// A runner looks ahead. On the wall the eyes search above the current
+// grip, widening as each upper hand reaches for the next hold.
+fn in_motion(gait: Gait, phase: f64) -> Vec<f32> {
+    use Gait::*;
+    use face::Look::*;
+    use std::f64::consts::TAU;
+    let (look, strength) = match gait {
+        Idle => (Rest, 0.),
+        Walk => (Mischief, 0.38),
+        Trot => (Curious, 0.40),
+        Gallop => (Focused, 0.64),
+        Climb => (Curious, 0.64 + 0.23 * (TAU * (2. * phase - 0.5)).cos()),
+    };
+    face::SHAPES
+        .iter()
+        .map(|&(_, s)| if s == look { strength as f32 } else { 0. })
+        .collect()
 }
 
 #[test]
 fn weighted_skin_clears_the_support_surface() {
     let rest = motion::bind();
     let mesh = body::build(&rest);
+    check_surface(&rest, &mesh, false);
+}
+
+#[test]
+fn suit_clears_the_support_surface() {
+    let rest = motion::bind();
+    let outfit = suit::build(&rest);
+    for mesh in [&outfit.shell, &outfit.glass, &outfit.radomes, &outfit.flag] {
+        check_surface(&rest, mesh, true);
+    }
+    assert_eq!(outfit.uv.len(), outfit.flag.vertices.len());
+    for panel in outfit.flag.vertices.chunks_exact(4) {
+        let width = (panel[1].pos - panel[0].pos).len();
+        let height = (panel[2].pos - panel[1].pos).len();
+        assert!((width - 2. * height).abs() < 1e-8);
+    }
+}
+
+fn check_surface(rest: &Pose, mesh: &Mesh, suited: bool) {
     let mut weighted = vec![false; rest.joints.len()];
     assert!(mesh.indices.len().is_multiple_of(3));
     assert!(
@@ -97,11 +164,16 @@ fn weighted_skin_clears_the_support_surface() {
             weighted[id as usize] |= w > 0.;
         }
     }
-    assert!(weighted.into_iter().all(|used| used));
+    if !suited {
+        assert!(weighted.into_iter().all(|used| used));
+    }
     // Follow the actual skinned toes and fingers through their swings.
     for (gait, _, _) in CLIPS {
         for frame in 0..24 {
-            let sampled = pose(gait, frame as f64 / 24.);
+            let mut sampled = pose(gait, frame as f64 / 24.);
+            if suited {
+                suit::seat_antennae(&mut sampled);
+            }
             for v in &mesh.vertices {
                 let mut height = 0.;
                 for (&id, &w) in v.joints.iter().zip(&v.weights) {
@@ -113,7 +185,12 @@ fn weighted_skin_clears_the_support_surface() {
                     let local = Vec3::new(p.dot(bind.x), p.dot(bind.y), p.dot(bind.z));
                     height += f64::from(w) * sampled.joints[id as usize].at(local).y;
                 }
-                assert!(height >= -1e-6, "{gait:?} at frame {frame}, y={height}");
+                assert!(
+                    height >= -1e-6,
+                    "{gait:?} at frame {frame}, y={height}, joint {} at {:?}",
+                    v.joints[0],
+                    v.pos
+                );
             }
         }
     }

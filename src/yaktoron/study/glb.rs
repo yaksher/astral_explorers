@@ -4,6 +4,47 @@ use serde_json::{Value, json};
 use std::io::{self, Write};
 use std::path::Path;
 
+#[derive(Default)]
+pub(super) struct Outfit {
+    pub shell: Mesh,
+    pub glass: Mesh,
+    pub radomes: Mesh,
+    pub flag: Mesh,
+    pub uv: Vec<[f32; 2]>,
+}
+
+pub(super) struct Model<'a> {
+    pub body: &'a Mesh,
+    pub face: &'a Mesh,
+    pub targets: &'a [(&'a str, Mesh)],
+    pub outfit: Option<&'a Outfit>,
+}
+
+fn check_patch(bytes: &[u8]) -> io::Result<()> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") && bytes.len() >= 33 {
+        let width = u32::from_be_bytes(bytes[16..20].try_into().unwrap());
+        let height = u32::from_be_bytes(bytes[20..24].try_into().unwrap());
+        if height > 0 && height.checked_mul(2) == Some(width) {
+            return Ok(());
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::InvalidData,
+        "yex-flag.png must be a 2:1 PNG",
+    ))
+}
+
+#[test]
+fn flag_requires_a_landscape_two_to_one_png() {
+    let mut patch = std::fs::read("content/art/yex-flag.png").unwrap();
+    check_patch(&patch).unwrap();
+    assert!(check_patch(&patch[..20]).is_err());
+    patch[16..20].copy_from_slice(&1_u32.to_be_bytes());
+    assert!(check_patch(&patch).is_err());
+    patch[16..24].fill(0);
+    assert!(check_patch(&patch).is_err());
+}
+
 fn xyz(v: Vec3) -> [f32; 3] {
     [v.x as f32, v.y as f32, v.z as f32]
 }
@@ -95,6 +136,7 @@ impl Buffer {
     fn floats<const N: usize>(&mut self, data: impl ExactSizeIterator<Item = [f32; N]>) -> usize {
         let kind = match N {
             1 => "SCALAR",
+            2 => "VEC2",
             3 => "VEC3",
             4 => "VEC4",
             16 => "MAT4",
@@ -123,16 +165,26 @@ impl Buffer {
         index
     }
 
-    fn mesh(&mut self, mesh: &Mesh, targets: &[(&str, Mesh)]) -> Value {
+    fn mesh(
+        &mut self,
+        mesh: &Mesh,
+        material: usize,
+        targets: &[(&str, Mesh)],
+        uv: Option<&[[f32; 2]]>,
+    ) -> Value {
         let first_view = self.views.len();
         let v = &mesh.vertices;
-        let attributes = json!({
+        let mut attributes = json!({
             "POSITION": self.floats(v.iter().map(|p| xyz(p.pos))),
             "NORMAL": self.floats(v.iter().map(|p| xyz(p.normal))),
             "COLOR_0": self.floats(v.iter().map(|p| p.color)),
             "JOINTS_0": self.add("VEC4", 5123, v.len(), v.iter().flat_map(|p| p.joints).flat_map(u16::to_le_bytes)),
             "WEIGHTS_0": self.floats(v.iter().map(|p| p.weights))
         });
+        if let Some(uv) = uv {
+            assert_eq!(uv.len(), v.len());
+            attributes["TEXCOORD_0"] = json!(self.floats(uv.iter().copied()));
+        }
         // glTF applies morph offsets in bind space before skinning. Keep
         // position and normal deltas on the same vertex correspondence.
         let mut shapes = Vec::with_capacity(targets.len());
@@ -156,7 +208,7 @@ impl Buffer {
         );
         self.views[indices]["target"] = json!(34963); // ELEMENT_ARRAY_BUFFER
         let mut result = json!({
-            "primitives": [{"attributes": attributes, "indices": indices, "material": 0}]
+            "primitives": [{"attributes": attributes, "indices": indices, "material": material}]
         });
         if !shapes.is_empty() {
             result["primitives"][0]["targets"] = Value::Array(shapes);
@@ -225,18 +277,25 @@ impl Buffer {
 
 pub(super) fn write(
     path: &Path,
-    mesh: &Mesh,
+    model: Model<'_>,
     rest: &Pose,
     clips: &[(&str, f64, Vec<Pose>)],
-    face: &Mesh,
-    targets: &[(&str, Mesh)],
     weights: &[Vec<Vec<f32>>],
 ) -> io::Result<()> {
+    let Model {
+        body,
+        face,
+        targets,
+        outfit,
+    } = model;
     assert!(!targets.is_empty());
     assert_eq!(clips.len(), weights.len());
     assert!(weights.iter().flatten().all(|w| w.len() == targets.len()));
     let mut buffer = Buffer::default();
-    let meshes = [buffer.mesh(mesh, &[]), buffer.mesh(face, targets)];
+    let mut meshes = vec![
+        buffer.mesh(body, 0, &[], None),
+        buffer.mesh(face, 0, targets, None),
+    ];
     let bind = buffer.floats(rest.joints.iter().map(inverse_bind));
     let mut nodes = Vec::new();
     for (i, joint) in rest.joints.iter().enumerate() {
@@ -263,15 +322,61 @@ pub(super) fn write(
         .zip(weights)
         .map(|((name, seconds, poses), w)| buffer.animation(name, *seconds, poses, face_node, w))
         .collect();
+    let mut materials =
+        vec![json!({"pbrMetallicRoughness": {"roughnessFactor": 0.48, "metallicFactor": 0.0}})];
+    let mut assets = json!({});
+    if let Some(suit) = outfit {
+        let png = std::fs::read("content/art/yex-flag.png")?;
+        check_patch(&png)?;
+        for (name, mesh, uv, roughness, opacity) in [
+            ("Suit", &suit.shell, None, 0.42, 1.0),
+            ("Visor", &suit.glass, None, 0.12, 0.115),
+            ("Radomes", &suit.radomes, None, 0.21, 0.31),
+            ("Flag", &suit.flag, Some(suit.uv.as_slice()), 0.77, 1.0),
+        ] {
+            let mut material = json!({"name":name, "pbrMetallicRoughness":{
+                "roughnessFactor":roughness, "metallicFactor":0.0
+            }});
+            if opacity < 1.0 {
+                material["alphaMode"] = json!("BLEND");
+                material["pbrMetallicRoughness"]["baseColorFactor"] = json!([1., 1., 1., opacity]);
+            }
+            if uv.is_some() {
+                material["pbrMetallicRoughness"]["baseColorTexture"] = json!({"index":0});
+            }
+            nodes.push(json!({"name":name, "mesh":meshes.len(), "skin":0}));
+            meshes.push(buffer.mesh(mesh, materials.len(), &[], uv));
+            materials.push(material);
+        }
+        // Keep the image last. Its view has no accessor and excludes BIN padding.
+        assets["images"] =
+            json!([{"name":"yex-flag", "mimeType":"image/png", "bufferView":buffer.views.len()}]);
+        assets["samplers"] = json!([{"wrapS":33071, "wrapT":33071}]);
+        assets["textures"] = json!([{"source":0, "sampler":0}]);
+        buffer
+            .views
+            .push(json!({"buffer":0, "byteOffset":buffer.bytes.len(), "byteLength":png.len()}));
+        buffer.bytes.extend_from_slice(&png);
+        buffer
+            .bytes
+            .resize(buffer.bytes.len().next_multiple_of(4), 0);
+    }
+    let roots: Vec<_> = std::iter::once(0)
+        .chain(joints.len()..nodes.len())
+        .collect();
     let mut document = json!({
         "asset": {"version": "2.0", "generator": "Astral Explorers"},
-        "scene": 0, "scenes": [{"nodes": [0, joints.len(), face_node]}], "nodes": nodes,
+        "scene": 0, "scenes": [{"nodes": roots}], "nodes": nodes,
         "skins": [{"skeleton": 0, "joints": joints, "inverseBindMatrices": bind}],
         "meshes": meshes,
-        "materials": [{"pbrMetallicRoughness": {"roughnessFactor": 0.48, "metallicFactor": 0.0}}],
+        "materials": materials,
         "buffers": [{"byteLength": buffer.bytes.len()}],
         "bufferViews": buffer.views, "accessors": buffer.accessors
     });
+    document
+        .as_object_mut()
+        .unwrap()
+        .append(assets.as_object_mut().unwrap());
     if !animations.is_empty() {
         document["animations"] = Value::Array(animations);
     }
