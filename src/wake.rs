@@ -124,43 +124,114 @@ fn small(list: &mut [Patch]) -> Integral {
     result
 }
 
-fn masked<const WORDS: usize>(
+// For modest overlaps, compare the masks of the two strips directly.
+// Bit zero is the most opaque wake.
+fn masked(list: &[Patch], xs: &[(f64, usize)], ys: &[(f64, usize)]) -> Integral {
+    let mut masks = [0_u64; 64];
+    let mut active = 0_u64;
+    for (&(_, bit), mask) in ys.iter().zip(&mut masks) {
+        active ^= 1 << bit;
+        *mask = active;
+    }
+    debug_assert_eq!(active, 0);
+    let mut result = Integral::default();
+    for pair in xs.windows(2) {
+        let (x, bit) = pair[0];
+        active ^= 1 << bit;
+        if active == 0 || x == pair[1].0 {
+            continue;
+        }
+        for (row, mask) in ys.windows(2).zip(&masks) {
+            let both = active & mask;
+            if both != 0 && row[0].0 < row[1].0 {
+                result.add(Patch {
+                    x: [x, pair[1].0],
+                    y: [row[0].0, row[1].0],
+                    opacity: list[both.trailing_zeros() as usize].opacity,
+                });
+            }
+        }
+    }
+    result
+}
+
+// For larger sets most cells are empty. Keep the winning opacity of
+// each y strip between successive x edges. An arriving patch can only
+// darken its own rows. A departing winner exposes the next strongest
+// patch in the intersection of the two ordered masks.
+fn occupied<const WORDS: usize>(
     list: &[Patch],
     xs: &[(f64, usize)],
     ys: &[(f64, usize)],
 ) -> Integral {
-    // The opacity order is the same in every strip. Resolve each
-    // y interval once and intersect its coverage with the current x.
-    let mut masks = crate::scratch::Scratch::new(ys.len(), [0_u64; WORDS]);
-    let mut active = [0_u64; WORDS];
-    for (&(_, bit), mask) in ys.iter().zip(masks.iter_mut()) {
-        active[bit / 64] ^= 1 << (bit % 64);
-        *mask = active;
+    #[derive(Clone, Copy, Default)]
+    struct Strip {
+        opacity: f64,
+        height: f64,
+        center: f64,
     }
-    // All y edges come in pairs. Reuse the now empty set for x.
+    let mut span = vec![(usize::MAX, 0); list.len()];
+    let mut masks = vec![[0_u64; WORDS]; ys.len()];
+    let mut rows = vec![Strip::default(); ys.len()];
+    let mut active = [0_u64; WORDS];
+    for (k, &(y, bit)) in ys.iter().enumerate() {
+        span[bit].0 = span[bit].0.min(k);
+        span[bit].1 = k;
+        active[bit / 64] ^= 1 << (bit % 64);
+        masks[k] = active;
+        if let Some(&(next, _)) = ys.get(k + 1) {
+            rows[k].height = next - y;
+            rows[k].center = 0.5 * (next + y);
+        }
+    }
     debug_assert_eq!(active, [0; WORDS]);
+    // At most two y edges per patch. Visit the occupied strips in the
+    // same order as the full scan, keeping even inactive boundaries.
+    let mut used = [0_u64; 8];
     let mut result = Integral::default();
     for pair in xs.windows(2) {
         let (x, bit) = pair[0];
-        active[bit / 64] ^= 1 << (bit % 64);
-        if active == [0; WORDS] || x == pair[1].0 {
+        let right = pair[1].0;
+        let flag = 1 << (bit % 64);
+        active[bit / 64] ^= flag;
+        let opacity = list[bit].opacity;
+        let (start, end) = span[bit];
+        if active[bit / 64] & flag != 0 {
+            for (j, row) in rows[start..end].iter_mut().enumerate() {
+                if row.opacity == 0. && row.height > 0. {
+                    let k = start + j;
+                    used[k / 64] |= 1 << (k % 64);
+                }
+                row.opacity = row.opacity.max(opacity);
+            }
+        } else {
+            for k in start..end {
+                if rows[k].opacity != opacity {
+                    continue;
+                }
+                rows[k].opacity = 0.;
+                for (i, &bits) in active.iter().enumerate() {
+                    let both = bits & masks[k][i];
+                    if both != 0 {
+                        rows[k].opacity = list[64 * i + both.trailing_zeros() as usize].opacity;
+                        break;
+                    }
+                }
+                if rows[k].opacity == 0. {
+                    used[k / 64] &= !(1 << (k % 64));
+                }
+            }
+        }
+        if x == right || active == [0; WORDS] {
             continue;
         }
-        for (row, mask) in ys.windows(2).zip(masks.iter()) {
-            if row[0].0 == row[1].0 {
-                continue;
-            }
-            for i in 0..WORDS {
-                let both = active[i] & mask[i];
-                if both != 0 {
-                    let best = 64 * i + both.trailing_zeros() as usize;
-                    result.add(Patch {
-                        x: [x, pair[1].0],
-                        y: [row[0].0, row[1].0],
-                        opacity: list[best].opacity,
-                    });
-                    break;
-                }
+        for (i, &bits) in used[..2 * WORDS].iter().enumerate() {
+            for j in Slots::in_word(bits) {
+                let row = rows[64 * i + j];
+                let area = (right - x) * row.height * row.opacity;
+                result.area += area;
+                result.x += 0.5 * (right + x) * area;
+                result.y += row.center * area;
             }
         }
     }
@@ -181,12 +252,13 @@ fn large(patches: impl Iterator<Item = Patch>) -> Integral {
     }
     xs.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
     ys.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-    // Cap strip storage at 512 × 32 bytes. Keep the linear-space
-    // edge sweep for arbitrarily large sets.
+    // Cap the strip arrays at 512 masks and 512 rows, plus 256
+    // ranges (32 KiB). Keep the general sweep for larger sets.
     match count {
-        ..=64 => return masked::<1>(&list, &xs, &ys),
-        65..=128 => return masked::<2>(&list, &xs, &ys),
-        129..=256 => return masked::<4>(&list, &xs, &ys),
+        ..=32 => return masked(&list, &xs, &ys),
+        33..=64 => return occupied::<1>(&list, &xs, &ys),
+        65..=128 => return occupied::<2>(&list, &xs, &ys),
+        129..=256 => return occupied::<4>(&list, &xs, &ys),
         _ => {}
     }
     let mut result = Integral::default();
@@ -223,14 +295,18 @@ mod tests {
     use super::*;
     #[test]
     fn edge_sweep_separates_over_a_word_of_wakes() {
-        let result = union((0..257).map(|i| Patch {
-            x: [i as f64, i as f64 + 1.],
-            y: [0., 1.],
-            opacity: 1.,
-        }))
-        .unwrap();
-        assert_eq!(result.area, 257.);
-        assert_eq!(result.x, 257. * 257. / 2.);
+        for (count, step) in [(33, 2.), (256, 2.), (257, 1.)] {
+            let result = union((0..count).map(|i| Patch {
+                x: [step * f64::from(i), step * f64::from(i) + 1.],
+                y: [0., 1.],
+                opacity: 1.,
+            }))
+            .unwrap();
+            let n = f64::from(count);
+            assert_eq!(result.area, n);
+            assert_eq!(result.x, n * (step * (n - 1.) + 1.) / 2.);
+            assert_eq!(result.y, n / 2.);
+        }
     }
 
     #[test]
@@ -246,40 +322,63 @@ mod tests {
         // The last sorted bit overlaps other wakes, then wins alone on
         // the right. Even there, inactive wakes still partition y.
         let weakest = patch([1.01, 3.27], [-0.97, 2.83], 0.17);
-        for n in [9, 63, 64, 65, 127, 128, 129, 255, 256, 257] {
+        for n in [9, 31, 32, 33, 63, 64, 65, 127, 128, 129, 255, 256, 257] {
             let list: Vec<_> = pattern
                 .into_iter()
                 .cycle()
                 .take(n - 1)
                 .chain([weakest])
                 .collect();
-            let edges = |axis: fn(&Patch) -> [f64; 2]| {
-                let mut points: Vec<_> = list.iter().flat_map(axis).collect();
-                points.sort_unstable_by(f64::total_cmp);
-                points.dedup();
-                points
-            };
-            let xs = edges(|p| p.x);
-            let ys = edges(|p| p.y);
-            let mut expected = [0.; 3];
-            for (&x0, &x1) in xs.iter().zip(&xs[1..]) {
-                let x = 0.5 * (x0 + x1);
-                for (&y0, &y1) in ys.iter().zip(&ys[1..]) {
-                    let y = 0.5 * (y0 + y1);
-                    let opacity = list
-                        .iter()
-                        .filter(|p| p.x[0] < x && x < p.x[1] && p.y[0] < y && y < p.y[1])
-                        .map(|p| p.opacity)
-                        .fold(0_f64, f64::max);
-                    let area = (x1 - x0) * (y1 - y0) * opacity;
-                    expected[0] += area;
-                    expected[1] += x * area;
-                    expected[2] += y * area;
-                }
-            }
-            let actual = union(list.into_iter()).unwrap();
-            assert_eq!([actual.area, actual.x, actual.y], expected, "{n} patches");
+            check_cells(list);
         }
+    }
+
+    #[test]
+    fn occupied_rows_follow_winners_across_many_distinct_strip_edges() {
+        // Stagger the edges across several words of y intervals.
+        // Equal opacities can leave a row in either order.
+        let list = (0..173)
+            .map(|i| {
+                let x = f64::from(i * 37 % 173) / 171. - 0.5;
+                let y = f64::from(i * 41 % 173) / 169. - 0.5;
+                Patch {
+                    x: [x, x + 0.13],
+                    y: [y, y + 0.11],
+                    opacity: f64::from(i % 7 + 1) / 8.,
+                }
+            })
+            .collect();
+        check_cells(list);
+    }
+
+    fn check_cells(list: Vec<Patch>) {
+        let n = list.len();
+        let edges = |axis: fn(&Patch) -> [f64; 2]| {
+            let mut points: Vec<_> = list.iter().flat_map(axis).collect();
+            points.sort_unstable_by(f64::total_cmp);
+            points.dedup();
+            points
+        };
+        let xs = edges(|p| p.x);
+        let ys = edges(|p| p.y);
+        let mut expected = [0.; 3];
+        for (&x0, &x1) in xs.iter().zip(&xs[1..]) {
+            let x = 0.5 * (x0 + x1);
+            for (&y0, &y1) in ys.iter().zip(&ys[1..]) {
+                let y = 0.5 * (y0 + y1);
+                let opacity = list
+                    .iter()
+                    .filter(|p| p.x[0] < x && x < p.x[1] && p.y[0] < y && y < p.y[1])
+                    .map(|p| p.opacity)
+                    .fold(0_f64, f64::max);
+                let area = (x1 - x0) * (y1 - y0) * opacity;
+                expected[0] += area;
+                expected[1] += x * area;
+                expected[2] += y * area;
+            }
+        }
+        let actual = union(list.into_iter()).unwrap();
+        assert_eq!([actual.area, actual.x, actual.y], expected, "{n} patches");
     }
 
     #[test]
