@@ -182,6 +182,27 @@ impl PartCrush {
         0.5 * (f64::from(self.axial) + cut)
     }
 
+    /// Centre relative to the intact geometric midpoint, and specific
+    /// inertia about that centre, in the undeformed assembly axes.
+    pub(crate) fn torn_mass(
+        self,
+        spec: crate::craft::Hardware,
+        right: Vec3,
+        axis: Vec3,
+    ) -> (Vec3, crate::inertia::Tensor) {
+        use crate::inertia::Tensor;
+        debug_assert!(self.section != ShellSection::Whole);
+        let [a, b] = self.tank_radii(spec);
+        let length = f64::from(spec.height) - f64::from(self.axial) - self.removed_length(spec);
+        let (shift, own) = if a == b {
+            (0., Tensor::cylinder(axis, a, length))
+        } else {
+            Tensor::frustum(axis, a, b, length)
+        };
+        let at = self.side_offset(right, axis) + axis * (self.axial_offset(spec) + shift);
+        (at, own)
+    }
+
     pub(super) fn cut_depth(self, frame: Frame) -> f64 {
         self.removed_length(frame.hardware())
     }
@@ -919,7 +940,15 @@ impl EndLoad {
         }
     }
 
-    fn add(&mut self, site: Vec3, normal: Vec3, push: f64, axial: f64, work: f64) -> f64 {
+    fn add(
+        &mut self,
+        center: Vec3,
+        site: Vec3,
+        normal: Vec3,
+        push: f64,
+        axial: f64,
+        work: f64,
+    ) -> f64 {
         let offset = site - self.origin;
         let facing = self.facing(offset, normal);
         if facing == 0. {
@@ -930,7 +959,9 @@ impl EndLoad {
         self.pulse.joules += work;
         let force = self.axis * (facing * push);
         self.pulse.force = self.pulse.force + force;
-        self.pulse.torque = self.pulse.torque + offset.cross(force);
+        // The lip uses the original fitting, but relief is subtracted
+        // from a strike measured about the surviving member.
+        self.pulse.torque = self.pulse.torque + (site - center).cross(force);
         amount
     }
 
@@ -1052,6 +1083,32 @@ impl EndLoad {
             torque: self.pulse.torque * damp,
             joules: spent,
         })
+    }
+}
+
+#[test]
+fn t04_wall_relief_uses_the_same_angular_impulse_as_the_strike() {
+    let report = crate::craft::Craft::decode("KSP15 0 Ba[1.25:0.2:1.7:M]")
+        .unwrap()
+        .check();
+    for section in [ShellSection::Whole, ShellSection::Fore, ShellSection::Aft] {
+        let mut hull = Hull::new(report.instances());
+        if section != ShellSection::Whole {
+            let mut crush = Crush::default();
+            crush.divide(0, section == ShellSection::Fore);
+            assert!(hull.apply_wear(&[0.], &crush));
+        }
+        let center = hull.load_center(0);
+        for height in [0., 0.1, -0.1] {
+            let (mut load, _) = EndLoad::transverse(&hull, 0, Vec3::X, Wall::default());
+            let site = center - Vec3::X * 0.625 + Vec3::Y * height;
+            assert_eq!(load.add(center, site, Vec3::X, 100., 100., 100.), 100.);
+            // Spending 3/4 of the energy removes half the impulse.
+            let used = load.relieved(75., 100.).unwrap();
+            let residual = used.torque - (site - center).cross(used.force);
+            assert_eq!(used.force, Vec3::X * 50.);
+            assert!(residual.len() < 1e-10, "{section:?} {height} {residual:?}");
+        }
     }
 }
 
@@ -1426,6 +1483,7 @@ impl Hull {
                 .filter(|p| p.part == slot && p.push > 0. && !matches!(p.yielding, Yield::Fin(_)));
             let Some(first) = hits.next() else { continue };
             let mut load = EndLoad::new(self, slot, first.normal);
+            let member = self.load_center(slot);
             let mut side = None;
             for p in std::iter::once(first).chain(hits) {
                 let (_, normal) = p.damaging_work(before, after);
@@ -1445,10 +1503,10 @@ impl Hull {
                     let (wall, _) = side.get_or_insert_with(|| {
                         EndLoad::transverse(self, slot, p.normal, state.wall(frame.id))
                     });
-                    wall.add(center + p.arm, p.normal, p.push, normal, work);
+                    wall.add(member, center + p.arm, p.normal, p.push, normal, work);
                 }
                 if frame.loaded_end() {
-                    load.add(center + p.arm, p.normal, p.push, normal, work);
+                    load.add(member, center + p.arm, p.normal, p.push, normal, work);
                 }
             }
             // The interval ending at the very first impact includes
@@ -1588,6 +1646,7 @@ impl Hull {
                 continue;
             }
             let mut end = EndLoad::new(self, slot, basis.local(patch[0].normal));
+            let member = self.load_center(slot);
             let mut side = None;
             let axis = end.axis;
             let broadside = |p: &Blow| {
@@ -1613,6 +1672,7 @@ impl Hull {
                     continue;
                 };
                 p.spin_cost = load.add(
+                    member,
                     props.center + basis.local(p.arm),
                     normal,
                     p.push,

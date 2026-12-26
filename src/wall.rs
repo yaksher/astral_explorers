@@ -39,15 +39,17 @@ impl WallLoad {
 impl Structure {
     /// Update only after a wear event or a rebuild. The assembly can
     /// have a different slot order from its pad layout or its parent.
-    pub(crate) fn fit_torn_walls(
+    pub(crate) fn fit_torn_sections(
         &mut self,
         row: usize,
+        active_row: usize,
         parts: &[Instance],
         folds: &[super::PartCrush],
     ) {
-        if folds.is_empty() || self.stacks[row].walls.panels.len() < 2 {
+        if folds.is_empty() {
             return;
         }
+        let moved = self.fit_torn_mass(row, active_row, parts, folds);
         let mut changed = false;
         for i in 0..self.stacks[row].walls.panels.len() {
             let stack = &self.stacks[row];
@@ -64,9 +66,17 @@ impl Structure {
                 changed = true;
             }
         }
-        if changed {
+        if moved || changed {
             let stack = &mut std::sync::Arc::make_mut(&mut self.stacks)[row];
-            stack.refit_walls();
+            if moved {
+                stack.dry = super::Moments::default();
+                for member in &stack.members {
+                    stack.dry.add(member, member.dry);
+                }
+                stack.refit();
+            } else {
+                stack.refit_walls();
+            }
             self.scratch.resize(
                 Self::workspace(&self.stacks, self.damage.len(), self.pose.len()),
                 0.,
@@ -471,7 +481,7 @@ mod tests {
         let parts = &report.groups[0].instances;
         let mut folds = vec![PartCrush::default(); parts.len()];
         folds[1].section = ShellSection::Fore;
-        frame.fit_torn_walls(0, parts, &folds);
+        frame.fit_torn_sections(0, 0, parts, &folds);
         let remaining = frame.wall_loads(0).next().unwrap().newtons() * 0.001;
         assert!((cut.energy + remaining - initial).abs() < 1e-8);
     }
@@ -489,7 +499,7 @@ mod tests {
             inset: [0.002, 0.],
             ..Default::default()
         };
-        frame.fit_torn_walls(0, parts, &folds);
+        frame.fit_torn_sections(0, 0, parts, &folds);
         let initial = frame.wall_loads(0).next().unwrap();
         assert!((initial.socket.y + 2.84).abs() < 1e-6);
         // The remaining 1.52 m of compressed material splits evenly.
@@ -508,7 +518,7 @@ mod tests {
         let mut fragment = frame.component(0, &keep);
         let retained: Vec<_> = keep.iter().map(|i| parts[i]).collect();
         let remapped: Vec<_> = keep.iter().map(|i| folds[i]).collect();
-        fragment.fit_torn_walls(0, &retained, &remapped);
+        fragment.fit_torn_sections(0, 0, &retained, &remapped);
         let wall = fragment.wall_loads(0).next().unwrap();
         assert_eq!(wall.slots, [1, 3]);
         assert!((wall.socket - step.point(initial.socket)).len() < 1e-9);
@@ -603,10 +613,10 @@ mod tests {
                         "lost {lost} J, expected {target} J"
                     );
                 }
-                frame.fit_torn_walls(0, parts, &folds);
+                frame.fit_torn_sections(0, 0, parts, &folds);
                 let first = bincode::serialize(&frame).unwrap();
                 let mut frame: Structure = bincode::deserialize(&first).unwrap();
-                frame.fit_torn_walls(0, parts, &folds);
+                frame.fit_torn_sections(0, 0, parts, &folds);
                 assert!(bincode::serialize(&frame).unwrap() == first);
                 let (force, stored) = energy(&frame, true);
                 assert_eq!(energy(&frame, false), upstream);

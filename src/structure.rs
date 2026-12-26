@@ -949,6 +949,53 @@ reuse_clone!(Structure {
 });
 
 impl Structure {
+    /// A cut changes the material centre, even for an isolated member
+    /// with no bearing neighbours. Socket positions stay in design axes.
+    fn fit_torn_mass(
+        &mut self,
+        row: usize,
+        active_row: usize,
+        parts: &[Instance],
+        folds: &[PartCrush],
+    ) -> bool {
+        // Every stage bakes its own mass and socket arms. The motion is
+        // shared by member ID, so translate it only on the active row.
+        let active = row == active_row;
+        let mut moved = false;
+        for (i, &fold) in folds.iter().enumerate() {
+            if fold.section == ShellSection::Whole {
+                continue;
+            }
+            let p = self.stacks[row].members[i];
+            let v = parts[i];
+            let axis = vector(v.direction([0., 1., 0.])).normalized();
+            let right = vector(v.direction([1., 0., 0.])).normalized();
+            let (at, mut own) = fold.torn_mass(v.hardware(), right, axis);
+            let mut center = vector(v.center()) + at;
+            if let Some(rest) = self.rig.get(p.id) {
+                center = rest.point(center);
+                own = rest.turn_tensor(own);
+            }
+            if center == p.center && own == p.own {
+                continue;
+            }
+            let member = &mut std::sync::Arc::make_mut(&mut self.stacks)[row].members[i];
+            member.center = center;
+            member.own = own;
+            moved = true;
+            if active {
+                let delta = center - p.center;
+                let old = self.pose[p.id];
+                let new = old.shifted(delta);
+                self.pose[p.id] = new;
+                if let Some(rate) = self.rates.get_mut(p.id) {
+                    *rate = rate.shifted(delta + (new.translation - old.translation));
+                }
+            }
+        }
+        moved
+    }
+
     pub(crate) fn set_dry_mass(&mut self, id: usize, kg: f64) {
         for stack in std::sync::Arc::make_mut(&mut self.stacks) {
             if let Some(member) = stack.members.iter_mut().find(|m| m.id == id) {
@@ -1914,6 +1961,132 @@ mod tests {
     use super::*;
     use crate::craft::RAIL_DEPTH;
     use crate::craft::{Placement, Source};
+
+    #[test]
+    fn t04_torn_member_preserves_socket_motion_across_all_stage_rows() {
+        let craft = Craft::decode("KSP7 0 AaBaEaBaDa").unwrap();
+        let report = craft.check();
+        let mut frame = Structure::new(&craft, &report);
+        let last = frame.stacks.len() - 1;
+        assert!(last > 0);
+        let id = frame.stacks[last].members[1].id;
+        let rotation = PartPose::new(
+            Vec3::ZERO,
+            Deflection {
+                translation: Vec3::new(1., -3., 0.5),
+                rotation: Vec3::Z * 2.,
+            },
+        );
+        frame.reposition_branch(&Slots::all(frame.pose.len()), rotation);
+        frame.pose[id] = Deflection {
+            translation: Vec3::X * 0.04,
+            rotation: Vec3::Z * 0.03,
+        };
+        frame.rates.resize(frame.pose.len(), Deflection::default());
+        frame.rates[id] = Deflection {
+            translation: Vec3::Y * 2.,
+            rotation: Vec3::Z * 3.,
+        };
+        let origin = frame.stacks[last].members[1].center;
+        let socket = frame.stacks[last]
+            .joints
+            .iter()
+            .find(|j| j.child == 1)
+            .unwrap()
+            .socket;
+        let travel = frame.pose[id].at(socket - origin);
+        let velocity = frame.rate_at(last, 1, socket);
+        for _ in 0..2 {
+            for (row, group) in report.groups.iter().enumerate() {
+                let mut folds = vec![PartCrush::default(); group.instances.len()];
+                let slot = frame.stacks[row]
+                    .members
+                    .iter()
+                    .position(|p| p.id == id)
+                    .unwrap();
+                folds[slot].section = ShellSection::Fore;
+                frame.fit_torn_sections(row, last, &group.instances, &folds);
+                let member = frame.stacks[row].members[slot];
+                let shift = rotation
+                    .direction(Vec3::Y * (f64::from(group.instances[slot].height()) * 0.25));
+                assert!((member.center - origin - shift).len() < 1e-8);
+            }
+            let at = frame.stacks[last].members[1].center;
+            assert!((frame.pose[id].at(socket - at) - travel).len() < 1e-12);
+            assert!((frame.rate_at(last, 1, socket) - velocity).len() < 1e-12);
+        }
+        // Stage separation pops a live inventory but keeps the baked
+        // row. A later dent must use the new active row for the twist.
+        let row = last - 1;
+        let parts = &report.groups[row].instances;
+        let mut folds = vec![PartCrush::default(); parts.len()];
+        folds[1] = PartCrush {
+            section: ShellSection::Fore,
+            axial: 0.08,
+            inset: [0.002, -0.003],
+            ..PartCrush::default()
+        };
+        let previous = frame.stacks[row].members[1].center;
+        frame.fit_torn_sections(row, row, parts, &folds);
+        let at = frame.stacks[row].members[1].center;
+        assert!((at - previous).len() > 0.01);
+        assert!((frame.pose[id].at(socket - at) - travel).len() < 1e-12);
+        assert!((frame.rate_at(row, 1, socket) - velocity).len() < 1e-12);
+    }
+
+    #[test]
+    fn t04_torn_member_uses_the_same_mass_frame_as_flight() {
+        use crate::airframe::Airframe;
+        let mut max_center = 0_f64;
+        let mut max_own = 0_f64;
+        for code in [
+            "KSP7 0 Ba",
+            "KSP15 0 Ba[1.25:0.2:1.7:M]",
+            "KSP15 0 Ba[0.2:1.25:1.7:M]",
+            "KSP15 0 Ia[1.25:0.2:1.7:M]",
+        ] {
+            let craft = Craft::decode(code).unwrap();
+            let report = craft.check();
+            let parts = report.instances();
+            let v = parts[0];
+            let spec = v.hardware();
+            let axis = vector(v.direction([0., 1., 0.])).normalized();
+            let right = vector(v.direction([1., 0., 0.])).normalized();
+            for section in [ShellSection::Fore, ShellSection::Aft] {
+                let mut frame = Structure::new(&craft, &report);
+                frame.set_dry_mass(0, spec.dry * section.dry_share(spec));
+                let mut air = Airframe::new(&report);
+                // First divide an undented shell, then shorten and dent
+                // it. Repeating the same wear must leave the fit unchanged.
+                for crush in [false, true, true] {
+                    let fold = PartCrush {
+                        section,
+                        axial: if crush { 0.08 } else { 0. },
+                        inset: if crush { [0.002, -0.003] } else { [0.; 2] },
+                        ..PartCrush::default()
+                    };
+                    frame.fit_torn_sections(0, 0, parts, &[fold]);
+                    let at = vector(v.center())
+                        + fold.side_offset(right, axis)
+                        + axis * fold.axial_offset(spec);
+                    air.reshape(0, 0, spec, fold);
+                    air.reposition_fitted(0, 0, at, axis, right, || Some((spec, fold)));
+                    let (center, own) = air.member_mass_frame(0, 0);
+                    let stack = &frame.stacks[0];
+                    let p = stack.members[0];
+                    let relief = stack.balance(&[50.], Vec3::ZERO, &mut []);
+                    max_center = max_center
+                        .max((p.center - center).len())
+                        .max((relief.center - center).len());
+                    for v in [Vec3::X, Vec3::Y, Vec3::Z] {
+                        max_own = max_own.max((p.own.apply(v) - own.apply(v)).len());
+                    }
+                }
+            }
+        }
+        println!("largest centre error {max_center:e} m, unit inertia error {max_own:e} m²");
+        assert!(max_center < 1e-10 && max_own < 1e-10);
+    }
 
     #[test]
     fn t04_contact_pulses_match_at_replay_boundaries() {

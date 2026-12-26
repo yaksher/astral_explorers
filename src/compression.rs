@@ -182,7 +182,7 @@ impl Compression {
             let slot = [x, y][i];
             Port {
                 slot,
-                arm: view.props.center + view.basis.local(arms[i]) - view.hull.member(slot).1,
+                arm: view.props.center + view.basis.local(arms[i]) - view.hull.load_center(slot),
                 axis: view.basis.local(if i == 0 { n * -1. } else { n }),
                 couple: Vec3::ZERO,
             }

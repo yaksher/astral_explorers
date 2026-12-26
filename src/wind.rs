@@ -117,9 +117,11 @@ pub struct Reading {
     pub fins: [f32; 4],
 }
 
-/// Force, intrinsic couple at the part center and heat rate, in SI.
+/// Force, intrinsic couple about `center` and heat rate, in SI.
 #[derive(Clone, Copy, Debug)]
 pub struct Site {
+    /// Load reference from the model tip in body axes.
+    pub center: Vec3,
     pub force: Vec3,
     pub couple: Vec3,
     pub watts: f64,
@@ -168,11 +170,17 @@ impl Tunnel {
     /// Physical slots in the sampled group's instance order. Stays
     /// available until the next successful sample.
     pub fn sites(&self) -> impl ExactSizeIterator<Item = Site> + '_ {
-        self.loads.iter().zip(&self.watts).map(|(l, &watts)| Site {
-            force: l.force,
-            couple: l.torque,
-            watts,
-        })
+        let row = self.sampled.as_ref().map_or(0, |s| s.row);
+        self.loads
+            .iter()
+            .zip(&self.watts)
+            .enumerate()
+            .map(move |(slot, (l, &watts))| Site {
+                center: self.frame.load_center(row, slot),
+                force: l.force,
+                couple: l.torque,
+                watts,
+            })
     }
 
     /// Evaluate hinge poses only when displaying a sample, outside sweeps.
@@ -334,9 +342,9 @@ fn t07_frozen_wind_sweep() {
                         let a = tunnel.sample(row, w).unwrap();
                         let mut sum = Loads::default();
                         let mut heat = 0.;
-                        for (p, l) in group.instances.iter().zip(tunnel.sites()) {
-                            let [x, y, z] = p.center();
-                            let arm = Vec3::new(x.into(), y.into(), z.into()) - a.center;
+                        assert_eq!(group.instances.len(), tunnel.sites().len());
+                        for l in tunnel.sites() {
+                            let arm = l.center - a.center;
                             sum.force = sum.force + l.force;
                             sum.torque = sum.torque + l.couple + arm.cross(l.force);
                             heat += l.watts;
@@ -458,6 +466,7 @@ fn t07_frozen_wind_matches_live_sites_across_staging() {
             assert_eq!(f.panels_stalled(), degrees == 36. && sample.has_panels);
             for (i, p) in tunnel.sites().enumerate() {
                 let live = f.attitude.parts[i];
+                assert!((p.center - f.ground.hulls[row].load_center(i)).len() < 1e-7);
                 worst = worst
                     .max((live.force - p.force).len())
                     .max((live.torque - p.couple).len())
@@ -537,6 +546,7 @@ fn t07_aircraft_tunnel_matches_held_hinges_through_mach_one() {
                 let mut force = Vec3::ZERO;
                 for (part, site) in loads.zip(tunnel.sites()) {
                     let net = part.drag + part.lift;
+                    measure(site.center - part.center);
                     force = force + net;
                     moment = moment + (part.center - props.center).cross(net) + part.couple;
                     measure(site.force - net);

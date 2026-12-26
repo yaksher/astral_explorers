@@ -81,7 +81,7 @@ impl Strike {
             self.joules
         };
         let mut add = |slot, force| {
-            let arm = point - hull.member(slot).1;
+            let arm = point - hull.load_center(slot);
             let tail = &mut pulses[slot];
             tail.force = tail.force + force;
             tail.torque = tail.torque + arm.cross(force);
@@ -586,7 +586,7 @@ impl Flight {
                 let slot = c.slots[side];
                 let force = view.basis.local(c.impulse()) * sign;
                 let arm = if side == 0 { c.hit.arm_a } else { c.hit.arm_b };
-                let r = view.props.center + view.basis.local(arm) - view.hull.member(slot).1;
+                let r = view.props.center + view.basis.local(arm) - view.hull.load_center(slot);
                 loads[slot].force = loads[slot].force + force;
                 loads[slot].torque = loads[slot].torque + r.cross(force);
             }
