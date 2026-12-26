@@ -23,6 +23,8 @@ SBMT = "https://sbmt.jhuapl.edu/shared-files/files/"
 CERES_V2 = "https://sbnarchive.psi.edu/pds4/dawn/dwarf_planet-ceres.dawn.shape-models-maps_v2.0/data/global/"
 GMT = "https://oceania.generic-mapping-tools.org/server/"
 FIGSHARE = "https://ndownloader.figshare.com/files/"
+ECOMMONS = "https://ecommons.cornell.edu/server/api/core/bitstreams/"
+MENEC = "https://planetary-data-portal.org/api/access/datafile/4288"
 FIELDS = ("body", "kind", "product", "dataset", "source", "format", "download")
 
 
@@ -66,6 +68,39 @@ def primary_rows():
                "https://doi.org/10.6084/m9.figshare.30434038.v1", "TIF", FIGSHARE + number)
     yield ("Ganymede and Callisto", "satellite", "elevation", "GalileanArcMapFiles · crater DEMs",
            "https://doi.org/10.6084/m9.figshare.25199435.v1", "ZIP", FIGSHARE + "44494754")
+
+
+def alternate_rows():
+    """Supplementary numerical releases, separate from the atlas inputs."""
+    titan = "https://ecommons.cornell.edu/entities/publication/88de3ac0-b77b-46fa-bb30-ba02f17cf12c"
+    for layer, stream in (
+        ("topo_4PPD", "9da08126-0616-4415-9271-233ef4f9e447"),
+        ("topo_4PPD_interp", "bebcb917-2790-4fed-ae3c-c47491d3c5c1"),
+        ("alt_32PPD", "f2c36a6b-ef02-4d83-8f1e-505c4068af23"),
+        ("sar_32PPD", "2c0793d9-b887-4029-a5b6-d5846574a23e"),
+        ("dtm_32PPD", "86027fa6-2366-465c-bd4e-bdf8580b13f0"),
+    ):
+        yield ("Titan", "satellite", "elevation", "Corlies Cassini RADAR " + layer, titan,
+               "CUB", ECOMMONS + stream + "/content")
+    yield ("Titan", "satellite", "elevation", "Cassini RADAR GTDR T077 surface fits",
+           "https://astrogeology.usgs.gov/search/map/titan_cassini_gtdr_data",
+           "ZIP", USGS + "Titan/Cassini/GTDR/gtdr-data.zip")
+    yield ("Enceladus", "satellite", "radius", "Bland Cassini ISS control points",
+           "https://astrogeology.usgs.gov/search/map/enceladus_cassini_iss_global_point_cloud",
+           "CSV", "https://planetarymaps.usgs.gov/mosaic/Enceladus/"
+           "enceladus_cassini_iss_shapemodel_bland_2019/enceladus_2019pm_point_cloud.csv")
+    yield ("Europa", "satellite", "elevation", "Matteoni Ménec Fossae shape from shading",
+           "https://doi.org/10.35003/8CU23S", "TIF", MENEC)
+    # The published band contains negative samples, so it cannot be used
+    # directly as a radial distance. Keep it out of elevation/radius queries.
+    yield ("Ganymede", "satellite", "synthetic relief", "Tosi Nippur Sulcus radar simulation",
+           "https://zenodo.org/records/7341462", "DAT", "https://zenodo.org/records/7341462/"
+           "files/2400i_DEM_radius_equi_prep_sh_rad_coord.dat?download=1")
+    jaxa = "https://data.darts.isas.jaxa.jp/pub/hayabusa2/paper/Watanabe_2019/"
+    for size, ext in (("800k", "obj"), ("200k", "obj"), ("49k", "obj"), ("49k", "dat"), ("3M", "csv")):
+        product = "radius" if ext == "csv" else "derived shape"
+        yield ("162173 Ryugu", "asteroid", product, "Hayabusa2 SfM " + size,
+               jaxa, ext.upper(), f"{jaxa}SHAPE_SFM_{size}_v20180804.{ext}")
 
 
 def literals(text, aliases):
@@ -196,6 +231,7 @@ def collect(read, include_damit):
     yield from surveys.planetary(read)
     yield from surveys.mosaics()
     yield from surveys.etopo(read)
+    yield from alternate_rows()
 
     for prefix in ("Ceres", "Charon", "Enceladus", "Mercury", "Moon/Apollo", "Moon/LRO",
                    "Pluto", "Venus"):

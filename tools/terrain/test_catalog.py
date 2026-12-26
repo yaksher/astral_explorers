@@ -122,6 +122,17 @@ class CatalogTests(unittest.TestCase):
         for label in labels:
             self.assertTrue(label.endswith((".CAT", ".lbl", ".xml")))
 
+    def test_alternate_surveys_keep_distinct_scales_and_data_types(self):
+        rows = list(catalog.alternate_rows())
+        self.assertEqual(len({row[-1] for row in rows}), 14)
+        titan = [r for r in rows if r[-1].startswith(catalog.ECOMMONS)]
+        self.assertEqual(len(titan), 5)
+        self.assertEqual(sum("32PPD" in r[3] for r in titan), 3)
+        self.assertTrue(all(r[5] == "CUB" and r[-1].endswith("/content") for r in titan))
+        self.assertEqual({r[0] for r in rows if r[2] == "radius"}, {"162173 Ryugu", "Enceladus"})
+        self.assertEqual([r[2] for r in rows if r[0] == "Ganymede"], ["synthetic relief"])
+        self.assertEqual(sum(r[5] == "OBJ" for r in rows), 3)
+
     def test_published_downloads(self):
         path = catalog.ROOT / "content/terrain/catalog.csv"
         with path.open(encoding="utf-8", newline="") as f:
@@ -131,16 +142,21 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(len(rows), len({r["download"] for r in rows}))
         published = {tuple(r[field] for field in catalog.FIELDS) for r in rows}
         self.assertTrue(set(catalog.primary_rows()) <= published)
+        self.assertTrue(set(catalog.alternate_rows()) <= published)
         self.assertEqual({r["product"] for r in rows},
-                         {"shape", "derived shape", "radius", "elevation"})
+                         {"shape", "derived shape", "radius", "elevation", "synthetic relief"})
         for row in rows:
             for url in (row["source"], row["download"]):
                 self.assertEqual(urlsplit(url).scheme, "https")
                 self.assertTrue(urlsplit(url).hostname)
             url = row["download"]
-            ext = Path(url).suffix[1:].upper()
+            ext = Path(urlsplit(url).path).suffix[1:].upper()
             if url.startswith(catalog.FIGSHARE):
                 ext = "ZIP" if url == catalog.FIGSHARE + "44494754" else "TIF"
+            elif url.startswith(catalog.ECOMMONS):
+                ext = "CUB"
+            elif url == catalog.MENEC:
+                ext = "TIF"
             self.assertEqual("DSK" if ext == "BDS" else ext, row["format"])
             if row["product"] in ("radius", "elevation"):
                 self.assertNotRegex(Path(url).stem.lower(), r"shade|slope|ortho|_error|quality")
