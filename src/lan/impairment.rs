@@ -109,7 +109,7 @@ pub(super) struct Relay {
     bulk: Bridge,
     udp: Rc<UdpSocket>,
     from: u16,
-    datagrams: Vec<(u64, usize, Vec<u8>)>,
+    datagrams: Vec<(u64, u16, Vec<u8>)>,
     udp_bytes: u64,
     packets: usize,
 }
@@ -161,10 +161,9 @@ impl Relay {
     pub fn datagrams(&mut self, ports: &[(u16, Rc<UdpSocket>)], path: Path, now: u64) {
         let mut packet = [0; 128];
         while let Ok((size, from)) = self.udp.recv_from(&mut packet) {
-            let sender = ports
-                .iter()
-                .position(|(port, _)| *port == from.port())
-                .unwrap();
+            let Some(sender) = ports.iter().position(|(port, _)| *port == from.port()) else {
+                continue;
+            };
             self.udp_bytes += size as u64;
             self.packets += 1;
             let n = self.packets;
@@ -175,20 +174,23 @@ impl Relay {
             if path.jitter && n % 7 == 2 {
                 due += 9; // reorder consecutive samples
             }
-            self.datagrams.push((due, sender, packet[..size].to_vec()));
+            self.datagrams
+                .push((due, from.port(), packet[..size].to_vec()));
             if path.jitter && n.is_multiple_of(3) {
                 self.datagrams
-                    .push((due + 2, sender, packet[..size].to_vec()));
+                    .push((due + 2, from.port(), packet[..size].to_vec()));
             }
         }
         self.datagrams.retain(|(due, sender, bytes)| {
             if *due > now {
                 return true;
             }
-            ports[*sender]
-                .1
-                .send_to(bytes, SocketAddr::from(([127, 0, 0, 1], self.from)))
-                .unwrap();
+            // A rejoin can change both the pilot order and the UDP socket.
+            if let Some((_, socket)) = ports.iter().find(|(port, _)| port == sender) {
+                socket
+                    .send_to(bytes, SocketAddr::from(([127, 0, 0, 1], self.from)))
+                    .unwrap();
+            }
             false
         });
     }

@@ -23,7 +23,7 @@ pub(super) struct Link {
     outgoing: Vec<u8>,
     sent: usize,
     journal_pending: bool,
-    last: Instant,
+    last: Option<Instant>,
 }
 
 impl Link {
@@ -41,7 +41,7 @@ impl Link {
             outgoing: Vec::new(),
             sent: 0,
             journal_pending: false,
-            last: Instant::now(),
+            last: None,
         })
     }
 
@@ -55,13 +55,15 @@ impl Link {
                     self.incoming.extend_from_slice(&buf[..n]);
                     // Do not retain an extra copy of the hello/ticket.
                     buf[..n].fill(0);
-                    self.last = now;
+                    self.last = Some(now);
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
                 Err(e) => return Err(e),
             }
         }
-        if now.saturating_duration_since(self.last) > Duration::from_secs(5) {
+        // Use the caller's poll clock for the entire inactivity interval,
+        // including the first poll of a newly accepted or rejoined link.
+        if now.saturating_duration_since(*self.last.get_or_insert(now)) > Duration::from_secs(5) {
             return Err(io::ErrorKind::TimedOut.into());
         }
         Ok(())

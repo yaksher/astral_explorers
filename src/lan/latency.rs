@@ -4,6 +4,8 @@ use crate::{flight::Vec3, thread_clock::thread_ns};
 
 #[path = "impairment.rs"]
 mod impairment;
+#[path = "rendezvous.rs"]
+mod rendezvous;
 #[path = "replay_bench.rs"]
 mod replay_bench;
 use impairment::{Path, Relay};
@@ -52,6 +54,7 @@ struct Client {
     views: VecDeque<(u64, f64, Vec<Vec3>)>,
     sent: VecDeque<(u64, u64)>,
     last: u64,
+    last_time: Option<f64>,
 }
 
 impl Client {
@@ -66,6 +69,7 @@ impl Client {
             views: VecDeque::new(),
             sent: VecDeque::new(),
             last: 0,
+            last_time: None,
         }
     }
 
@@ -91,6 +95,9 @@ struct Stats {
     input_lag: Vec<u64>,
     max_error: f64,
     time_error: f64,
+    max_lead: f64,
+    max_forward: f64,
+    max_backward: f64,
     comparisons: usize,
     repairs: usize,
 }
@@ -119,6 +126,13 @@ impl Stats {
         if c.last > s.tick() {
             self.backward += 1;
         }
+        if let Some(old) = c.last_time.replace(s.world().time) {
+            self.max_forward = self.max_forward.max(s.world().time - old);
+            self.max_backward = self.max_backward.max(old - s.world().time);
+        }
+        self.max_lead = self
+            .max_lead
+            .max(s.world().time - c.guest.current().unwrap().0.world().time);
         self.lost_ticks += c.guest.sync.present(now).saturating_sub(s.tick());
         c.last = s.tick();
         while c
@@ -217,6 +231,7 @@ impl Lab {
         })
     }
 
+    #[track_caller]
     fn until(&mut self, ready: impl Fn(&Self) -> bool) {
         let end = self.wall + 480;
         while !ready(self) {
@@ -225,7 +240,7 @@ impl Lab {
                 "stalled at poll {}, host tick {}, path {} ms",
                 self.wall,
                 self.host.session().tick(),
-                self.clients[0].path.ms
+                self.clients.first().map_or(0, |c| c.path.ms)
             );
             self.tick(true);
         }
@@ -278,6 +293,7 @@ fn lan_latency_matrix() {
                 c.sent.clear();
                 c.views.clear();
                 c.last = 0;
+                c.last_time = None;
             }
             let start = lab.clients[0].relay.bytes();
             lab.stats = Stats::default();

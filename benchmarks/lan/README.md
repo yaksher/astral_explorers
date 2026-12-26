@@ -107,3 +107,39 @@ Across all 12 cases, paired p99 gains ranged from 9.8% to 46.6%. At
 per 360 forecasts, down from 11,880. With relay alone it still used 11,520.
 The benchmark completes every forecast even if it takes several poll
 budgets. It does not measure presentation smoothness or Internet play.
+
+## Impaired rendezvous
+
+```sh
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib t10_impaired_rendezvous -- --ignored --nocapture --test-threads=1
+```
+
+The [flight](../../src/lan/rendezvous.rs) starts with two, three or four
+reserved stations at epoch 996 s, docking trainers on orbit, and the two
+participating ports closing at 0.3 m/s. The same jitter and packet
+impairments run at all four one-way delays. At 1,000 s P2 advances a private
+copy to 1,060 s while P1 stays live. P1 gives a one-tick 20% throttle pulse
+at 1,010 s and proposes a maneuver deadline at 1,060 s. Every guest votes
+over TCP. The fleet stops at that epoch. P2 verifies the host's position,
+which now differs from the private forecast. After resume both pilots arm
+their ports and capture within 0.1 s of 1,080 s.
+
+The run checks rejection of a pre-dock control, closes the visitor's sockets,
+rejoins the same hull by ticket, rejects a neutral release from the previous
+lease, undocks once and compares all final checkpoint bytes and cursors.
+Topology advances exactly twice. The initial orbit and join tickets are a
+test fixture. No flight state is reset or teleported after the first poll.
+
+```text
+T10,players,ms,capture_s,preview_m,vote_polls,max_m,error_s,lead_s,forward_s,backward_s,comparisons,repairs,tick,cursor,host_n,host_steps,host_cpu,host_p50,host_p95,host_p99,guest_n,guest_steps,guest_cpu,guest_p50,guest_p95,guest_p99,bytes_by_guest
+```
+
+Vote wait runs from the host's proposal through the final committed vote.
+The maximum error in seconds compares the first prediction for each
+control tick with the eventual authoritative epoch. Position comparisons
+require equal epochs. Lead measures the largest simulated interval between
+the displayed and verified states. Forward and backward measure the largest
+simulation-time changes between guest views. Work columns use the same
+units as the socket matrix and cover the full flight and drain. Each final
+space-separated triple is TCP up / TCP down / incoming UDP bytes for a guest
+in station order, including both connections for the returning visitor.
