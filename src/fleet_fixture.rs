@@ -133,8 +133,9 @@ fn check_frame(f: &Flight, distant: usize, separated: bool) -> (usize, usize, u6
     (active, released, hash.finish())
 }
 
-fn run(scene: Scene, distant: usize) {
+fn run<const TRACE: bool>(scene: Scene, distant: usize) {
     let mut f = fleet(distant, scene, [500, 50]);
+    let mut raw = Vec::new();
     for frame in 1..=FRAMES {
         let mut starts = 0;
         let mut trials = 0;
@@ -149,6 +150,29 @@ fn run(scene: Scene, distant: usize) {
             f.step_to(end);
             assert_eq!(f.time, end);
             assert!(!f.encounters.limited);
+            if TRACE {
+                // A Flight record omits companions. Include each ship's
+                // own systems, controls and evolving structural state.
+                // Keep broad-phase work counts in their own CSV columns.
+                let stats = f.encounters;
+                f.encounters.batches = 0;
+                f.encounters.swept_pairs = 0;
+                f.encounters.candidates = 0;
+                let mut digest = DefaultHasher::new();
+                for ship in f.ships() {
+                    raw.clear();
+                    bincode::serialize_into(&mut raw, ship).unwrap();
+                    raw.hash(&mut digest);
+                }
+                f.encounters = stats;
+                println!(
+                    "complete,{scene:?},{distant},{tick},{:016x},{},{},{}",
+                    digest.finish(),
+                    stats.batches,
+                    stats.swept_pairs,
+                    stats.candidates
+                );
+            }
             starts += f.collision_starts().len();
             trials += f.encounters.trials;
             casts += f.encounters.casts;
@@ -157,10 +181,12 @@ fn run(scene: Scene, distant: usize) {
         let cpu_us = (thread_ns() - cpu) as f64 / 1000.;
         let separated = scene == Scene::Launch && frame >= SEPARATE;
         let (active, released, digest) = check_frame(&f, distant, separated);
-        println!(
-            "{scene:?},{distant},{frame},{cpu_us:.3},{wall_us:.3},{active},{released},{starts},{},{trials},{casts},{digest:016x}",
-            f.collision_count
-        );
+        if !TRACE {
+            println!(
+                "{scene:?},{distant},{frame},{cpu_us:.3},{wall_us:.3},{active},{released},{starts},{},{trials},{casts},{digest:016x}",
+                f.collision_count
+            );
+        }
     }
     match scene {
         Scene::Transfer | Scene::Low => assert_eq!(f.collision_count, 0),
@@ -183,9 +209,19 @@ fn fleet_workload() {
     println!(
         "scene,distant,frame,cpu_us,wall_us,ship_parts,released_parts,starts,hits,trials,casts,digest"
     );
+    scenes::<false>();
+}
+
+#[test]
+#[ignore]
+fn fleet_saved_states() {
+    scenes::<true>();
+}
+
+fn scenes<const TRACE: bool>() {
     for distant in [0, 1000] {
         for scene in [Scene::Transfer, Scene::Launch, Scene::Low, Scene::Approach] {
-            run(scene, distant);
+            run::<TRACE>(scene, distant);
         }
     }
 }

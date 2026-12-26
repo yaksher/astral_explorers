@@ -1494,3 +1494,74 @@ frame 115 fell from 59.75 to 40.22 ms. The median paired change in CPU
 p95 was −33.38%, but only −1.72% at p99. Frames 119 and 120 already use
 ordinary sweeps. Concurrent builds affected the measurements. The full
 frame budget remains open.
+
+### Shorter encounter trials
+
+The [ordinary trial](../../src/intercraft.rs) can leave a run of quiet
+ships at the end of the roster untouched until a trial is accepted.
+Keep every possible contact participant and every ship that could
+interrupt in its original slot. Check the orbital envelope over at
+most one control tick. On acceptance, run the remaining systems once
+to the same epoch, including a zero-time stage. A shorter retry uses
+the whole roster. Existing fragments, docking, support, warp and
+uncertain paths retain the full trial.
+
+Run `cargo test --frozen --lib t02_short_` for a miss with participants
+up to ID 65, a fuel cutoff on ship 68, atmosphere entry, an unpowered
+armed port, and releases on ship 0 and ship 2. The saved states of
+all ships matched the full trial for the miss, cutoff and releases.
+
+To compare all vehicle systems at 120 Hz, use the same Rust toolchain
+for both builds. Copy [the test fixture](../../src/fleet_fixture.rs)
+to the older build too. Each hash covers serialized ships in roster
+order, with three search counters zeroed for the hash and recorded
+separately in the final columns (batches, swept pairs and candidates).
+Compare the two `states.csv` files with `cmp` and the two `counts.csv`
+files with `diff`. This check runs separately from the timed workload.
+
+```sh
+cargo test --frozen --no-default-features --lib fleet_saved_states -- \
+  --ignored --nocapture > states.log
+grep '^complete,' states.log > counts.csv
+cut -d, -f1-5 counts.csv > states.csv
+wc -l states.csv
+```
+
+For the [combined timing run](fleet-coasts.csv.gz), use the
+[paired procedure](#comparing-two-fleet-builds) on model 331 at
+`2ceee670` with the shorter trial change. For the baseline only,
+replace `src/intercept.rs`, `src/compression.rs` and `src/intercraft.rs`
+with their versions at `6d909b3b`. That removes the clear-orbit shortcut,
+pressure reservation for ships and shorter ordinary trials together.
+The timed binaries used the original `fleet_workload` fixture. The
+saved-state trace was built separately. All 165,120 frames matched
+[the reference](fleet-327.csv.gz) outside the two timing columns.
+
+All 1,920 state hashes matched across 981,120 ship updates. Only the
+search counts on Approach ticks 229–236 differed, in both populations.
+For example on tick 229 with 1,011 ships the three counters went from
+28, 1540, 28 to 1, 56, 1. The solver accepted 28 pressure steps in both
+builds. A second comparison on model 329 against `0d66a79f` isolated
+shorter ordinary trials alone. All 1,920 hashes matched even with the
+search counters included.
+
+On an M3 Max with Rust 1.95.0, each cell below contains 10,234 warm
+frames per build with 1,011 live ships. Times are pooled thread CPU
+milliseconds. Percentage changes and 95% intervals use the 86 pairs.
+
+| Scene | p95 before → after | Paired p95 | p99 before → after | Paired p99 |
+|---|---:|---:|---:|---:|
+| Transfer | 2.510 → 1.477 | −38.30% [−39.86, −35.84] | 3.274 → 1.730 | −38.48% [−41.69, −36.47] |
+| Launch | 5.949 → 5.934 | +1.22% [+0.31, +2.14] | 7.095 → 6.976 | +0.70% [−0.77, +2.10] |
+| Low | 5.655 → 4.848 | −12.86% [−13.98, −12.21] | 6.147 → 5.174 | −13.00% [−14.19, −12.06] |
+| Approach | 27.911 → 19.972 | −30.60% [−32.38, −29.87] | 41.292 → 31.420 | −20.96% [−22.01, −19.82] |
+
+Launch median CPU fell from 3.622 to 2.983 ms, but the paired p95
+regressed slightly. Staging at frame 110 leaves a fragment in the
+roster. On Approach the median for frame 115 fell from 58.53 to
+39.72 ms. Frame 119 after pressure ended fell from 37.04 to 30.93 ms.
+The 5 ms p95 and 7 ms p99 goals remain open. This shared machine also
+ran unrelated development work. The samples exclude the presentation
+thread. Recompute the whole report, including wall times and the
+11-ship control, with
+`python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/fleet-coasts.csv.gz`.

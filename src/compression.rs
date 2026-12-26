@@ -757,11 +757,7 @@ impl Workspace {
                 && !pulse.bodies.contains(&t.id)
                 && let Some(ship) = world.ship(t.id)
             {
-                let view = ship.collider(0);
-                let radius = view.hull.coast_radius(view.props.center);
-                if ship.arc().horizon(radius, 0.) < dt {
-                    return None;
-                }
+                let radius = ship.coast_radius_through(dt)?;
                 t.expand((radius - t.radius).max(0.));
             }
             t.expand(if pulse.bodies.contains(&t.id) || (observer && t.id == 0) {
@@ -837,9 +833,7 @@ impl Workspace {
                 // Run ordinary systems and power at precisely the accepted
                 // epochs, without including bystanders in rejected trials.
                 for ship in &mut ships {
-                    let mut stop = world.time;
-                    ship.advance_loaded(VehicleStep::Sweep(&mut stop), None);
-                    assert_eq!(ship.time, world.time);
+                    ship.advance_quiet(world.time, true);
                 }
                 if world.time == target || world.body_count() != count || world.rupture_count() > 0
                 {

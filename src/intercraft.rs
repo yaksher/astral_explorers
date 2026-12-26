@@ -332,6 +332,24 @@ impl Flight {
         self.wake_dependents();
     }
 
+    /// A clear vacuum interval on this primary. Use the rotation and
+    /// articulation envelope even for an idle ship.
+    fn coast_radius_through(&self, dt: f64) -> Option<f64> {
+        let view = self.collider(0);
+        let radius = view.hull.coast_radius(view.props.center);
+        (self.arc().horizon(radius, 0.) >= dt).then_some(radius)
+    }
+
+    fn advance_quiet(&mut self, end: f64, sweep: bool) {
+        if sweep {
+            let mut stop = end;
+            self.advance_loaded(VehicleStep::Sweep(&mut stop), None);
+        } else {
+            self.advance_vehicle(end, None);
+        }
+        assert_eq!(self.time, end);
+    }
+
     pub(super) fn collider(&self, id: usize) -> View<'_> {
         if id != 0 {
             return match self.ship(id) {
@@ -3150,6 +3168,78 @@ impl Workspace {
         }
     }
 
+    // Leave a quiet suffix in place on the published side of a trial.
+    // Keep every possible participant in its original slot. A fragment
+    // would change ID under truncation, so keep those worlds whole.
+    fn motion_snapshot(
+        &mut self,
+        world: &Flight,
+        step: &VehicleStep<'_>,
+        warp: Option<usize>,
+    ) -> Box<Flight> {
+        if world.companions.is_empty()
+            || !world.debris.is_empty()
+            || warp.is_some()
+            || self.trial.is_none()
+            || world.target.is_some()
+            || !world.supports.is_empty()
+            || world.eva().is_some()
+            // sync_docks can disarm a port when its control bus goes dark.
+            || world.ships().any(|s| s.docked() || s.docking.armed)
+        {
+            return self.snapshot(world);
+        }
+        let (end, last) = match step {
+            VehicleStep::Free(t) => (*t, 0),
+            VehicleStep::Sweep(t) => (**t, self.pairs.iter().map(|p| p[1]).max().unwrap()),
+            VehicleStep::Contact(..) => unreachable!(),
+        };
+        let dt = end - world.time;
+        let mut n = world.companions.len();
+        if dt <= CONTROL_DT + 1e-9 {
+            while n > last {
+                let ship = &world.companions[n - 1];
+                if ship.time != world.time
+                    || !ship.quiet_in_vacuum()
+                    || ship.coast_radius_through(dt).is_none()
+                {
+                    break;
+                }
+                n -= 1;
+            }
+        }
+        if n == world.companions.len() {
+            return self.snapshot(world);
+        }
+        let mut trial = self.trial.take().unwrap();
+        trial.copy_vehicle(world);
+        trial.debris.clear();
+        trial.companions.truncate(n);
+        let reused = trial.companions.len();
+        trial
+            .companions
+            .clone_from_slice(&world.companions[..reused]);
+        trial
+            .companions
+            .extend_from_slice(&world.companions[reused..n]);
+        trial
+    }
+
+    fn accept_motion(world: &mut Flight, trial: &mut Flight, sweep: bool) {
+        let n = trial.companions.len();
+        if n < world.companions.len() {
+            // A retry at an earlier interruption may have already
+            // restored the full roster. Only advance the missing ships.
+            let (active, quiet) = world.companions.split_at_mut(n);
+            for ship in quiet {
+                ship.advance_quiet(trial.time, sweep);
+            }
+            active.swap_with_slice(&mut trial.companions);
+            std::mem::swap(&mut world.companions, &mut trial.companions);
+        }
+        std::mem::swap(world, trial);
+    }
+
     #[cfg(test)]
     fn trial(&mut self, world: &Flight, target: f64, warp: Option<usize>) -> Box<Flight> {
         self.trial_until(world, VehicleStep::Free(target), warp)
@@ -3176,6 +3266,7 @@ impl Workspace {
         trial.time = time;
     }
 
+    #[cfg(test)]
     fn trial_until(
         &mut self,
         world: &Flight,
@@ -3246,8 +3337,11 @@ impl Workspace {
 
     fn forward(&mut self, world: &mut Flight, step: VehicleStep<'_>, warp: Option<usize>) {
         if !world.companions.is_empty() || world.debris.iter().any(Debris::can_interrupt) {
-            let mut trial = self.trial_until(world, step, warp);
-            std::mem::swap(world, trial.as_mut());
+            let sweep = matches!(step, VehicleStep::Sweep(_));
+            let mut trial = self.motion_snapshot(world, &step, warp);
+            self.advance_trial(world, &mut trial, step, warp, None)
+                .expect("only a speculative sweep can stop at a floor limit");
+            Self::accept_motion(world, &mut trial, sweep);
             self.trial = Some(trial);
         } else {
             // Parked bodies and inert singletons cannot interrupt the pilot.
@@ -3576,7 +3670,7 @@ impl Workspace {
                 // A candidate involving the pilot must use the same
                 // pre-cut geometry on the trial and any shorter replay.
                 let step = self.pair_step(world, &mut until);
-                let mut trial = self.snapshot(world);
+                let mut trial = self.motion_snapshot(world, &step, warp);
                 // Avoid the extra pass on ordinary first attempts. A
                 // repeated floor strike can reject a sweep before all
                 // the loose parts have reached the trial endpoint.
@@ -3593,7 +3687,7 @@ impl Workspace {
                     continue;
                 }
                 if dt <= 0. || trial.debris.len() != count {
-                    std::mem::swap(world, trial.as_mut());
+                    Self::accept_motion(world, &mut trial, true);
                 } else {
                     match probe
                         .and_then(|()| self.first(world, &trial, dt, phase == Phase::Supported))
@@ -3619,7 +3713,7 @@ impl Workspace {
                         }
                         Ok(t) => {
                             if t >= dt {
-                                std::mem::swap(world, trial.as_mut());
+                                Self::accept_motion(world, &mut trial, true);
                             } else if start + t > start {
                                 self.trial = Some(trial);
                                 let mut end = start + t;
@@ -3750,6 +3844,119 @@ mod sleep;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn t02_short_free_trials_keep_docking_and_instant_releases_on_the_common_clock() {
+        let orbit = |craft: &Craft| {
+            let mut ship = Flight::formation(craft, Site::Orbit).unwrap();
+            ship.set_sas(false);
+            ship.set_rcs(false);
+            ship
+        };
+        let tank = orbit(&Craft::decode("KSP7 0 Ba").unwrap());
+        let mut f = tank.clone();
+        let mut station = orbit(&Craft::solar_station());
+        station.pos = station.pos * -1.;
+        station.vel = station.vel * -1.;
+        station.displace(Vec3::ZERO);
+        assert!(station.dock_command(DockState::Armed));
+        station.bus.drain_test();
+        assert!(!station.has_control() && station.quiet_in_vacuum());
+        f.companions = vec![tank.clone(), station, tank.clone()];
+        let mut w = Workspace {
+            trial: Some(Box::new(f.clone())),
+            ..Workspace::default()
+        };
+        w.forward(&mut f, VehicleStep::Free(CONTROL_DT), None);
+        assert!(!f.companions[1].docking.armed);
+        assert!(f.ships().all(|s| s.time == CONTROL_DT));
+
+        // A spent lower row can stage at the initial epoch. Neither the
+        // other pilots nor the new release can go on to the trial end.
+        for pilot in [0, 2] {
+            let mut f = tank.clone();
+            f.companions = vec![tank.clone(); 3];
+            let s = f.ship_mut(pilot).unwrap();
+            s.copy_vehicle(&orbit(&Craft::decode("KSP7 0 BaEa").unwrap()));
+            s.set_autopilot(true);
+            let reference = Workspace::default().trial(&f, CONTROL_DT, None);
+            w.forward(&mut f, VehicleStep::Free(CONTROL_DT), None);
+            assert_eq!(f.debris.len(), 1);
+            assert_eq!(f.debris[0].time, 0.);
+            assert_eq!(f.companions.len(), 3);
+            for (s, r) in f.ships().zip(reference.ships()) {
+                assert_eq!(s.time, 0.);
+                assert!(bincode::serialize(s).unwrap() == bincode::serialize(r).unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn t02_short_trials_keep_high_ship_ids_and_replay_a_remote_cutoff() {
+        let orbit = |code| {
+            let mut ship = Flight::formation(&Craft::decode(code).unwrap(), Site::Orbit).unwrap();
+            ship.set_sas(false);
+            ship
+        };
+        let tank = orbit("KSP7 0 Ba");
+        let mut formation = tank.clone();
+        for i in 1..=70 {
+            let mut s = if i == 70 {
+                orbit("KSP7 0 PaWa")
+            } else {
+                tank.clone()
+            };
+            s.pos = formation.pos + Vec3::Z * (i as f64 * 150.);
+            formation.companions.push(s);
+        }
+        let mut w = Workspace {
+            trial: Some(Box::new(formation.clone())),
+            // The highest participating ID need not be in the final pair.
+            pairs: vec![[0, 65], [1, 2]],
+            ..Workspace::default()
+        };
+        for cutoff in [false, true] {
+            let mut f = formation.clone();
+            if cutoff {
+                let mut rocket = orbit("KSP7 0 BaDa");
+                rocket.set_throttle(1.);
+                let full = rocket.layout.routing.pulse(0, 1.);
+                rocket.consume(&full, full.duration - 0.5 * CONTROL_DT);
+                rocket.pos = f.companions[67].pos;
+                f.companions[67] = rocket;
+            }
+            let mut until = CONTROL_DT;
+            let mut end = until;
+            let reference =
+                Workspace::default().trial_until(&f, VehicleStep::Sweep(&mut end), None);
+            let step = VehicleStep::Sweep(&mut until);
+            let mut trial = w.motion_snapshot(&f, &step, None);
+            assert_eq!(trial.companions.len(), if cutoff { 68 } else { 65 });
+            w.advance_trial(&f, &mut trial, step, None, None).unwrap();
+            assert_eq!(w.first(&f, &trial, trial.time, false), Ok(trial.time));
+            assert!(w.contacts.is_empty() && f.ships().all(|s| s.time == 0.));
+            if cutoff {
+                assert!((trial.time - 0.5 * CONTROL_DT).abs() < 1e-12);
+                assert_eq!(trial.companions.len(), 70);
+            }
+            Workspace::accept_motion(&mut f, &mut trial, true);
+            w.trial = Some(trial);
+            assert_eq!(f.companions.len(), 70);
+            for (s, r) in f.ships().zip(reference.ships()) {
+                assert_eq!(s.time, reference.time);
+                assert!(bincode::serialize(s).unwrap() == bincode::serialize(r).unwrap());
+            }
+        }
+
+        // A coasting last ship near the atmosphere must stay on the
+        // synchronized path even if it is outside every candidate pair.
+        let last = formation.companions.last_mut().unwrap();
+        last.pos = Vec3::Y * (EARTH_RADIUS + last.body.atmosphere() + 3.);
+        last.vel = Vec3::Y * -1000.;
+        last.displace(Vec3::ZERO);
+        let trial = w.motion_snapshot(&formation, &VehicleStep::Free(CONTROL_DT), None);
+        assert_eq!(trial.companions.len(), 70);
+    }
 
     #[test]
     fn t02_clear_fleet_keeps_vehicle_updates_and_rechecks_controls() {
