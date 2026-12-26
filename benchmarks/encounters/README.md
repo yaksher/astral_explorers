@@ -1290,3 +1290,34 @@ Only quiet transfer met both initial physics percentiles with the full
 population. Approach peaked at frame 116 with 34 trials, two frames
 after first touch. These measurements exclude presentation, worker
 handoff and publication. They cannot qualify the full frame budget.
+
+### Comparing two FLEET builds
+
+Build each revision with `cargo test --frozen --release --no-default-features --lib --no-run`.
+Use separate target directories and set `BEFORE` and `AFTER` to the two
+library **test executables** printed by Cargo. Both revisions need the
+fixture and identical content.
+
+```sh
+python3 -B benchmarks/encounters/fleet_compare.py pairs.csv.gz \
+  --compare "$BEFORE" "$AFTER" --pairs 86 --seed 235000 \
+  --reference benchmarks/encounters/fleet.csv.gz
+python3 -B benchmarks/encounters/fleet_compare.py pairs.csv.gz
+```
+
+The [comparison tool](fleet_compare.py) starts a fresh process for
+each run and shuffles an equal number of pairs in each order. It checks
+all 960 frames against the reference, including digest, counts and order.
+Omit `--reference` to use the first run when testing a newer model.
+The output file must be new. It stores both clocks and the order of
+every run. Only compare builds expected to produce the same simulation.
+
+The report excludes frame 1 of each scene and population in every
+process. With 86 pairs this leaves 10,234 warm frames per build in
+each cell. Absolute times are pooled nearest ranks in microseconds.
+A paired change is the median of the 86 within-pair percentage changes
+at the stated percentile, with negative values indicating less time.
+The 95% interval resamples complete pairs 10,000 times with seed 733.
+It describes that median, which can differ from the ratio of pooled
+percentiles. If a baseline clock reads zero at the selected percentile
+in any process, the report leaves that change and interval blank.

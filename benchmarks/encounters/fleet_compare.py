@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Capture or report balanced paired fleet workload timings."""
+import argparse
+import csv
+import gzip
+import io
+import math
+from pathlib import Path
+import random
+from statistics import median
+import subprocess
+import sys
+
+import fleet
+
+HEADER = ("pair", "first", "side", "scene", "distant", "frame", "cpu_us", "wall_us")
+SIDES = ("before", "after")
+COMMAND = ("--ignored", "--nocapture", "--exact", "flight::fleet::workload::fleet_workload")
+
+
+def order(first):
+    return SIDES if first == "before" else SIDES[::-1]
+
+
+def series(path, mode):
+    opener = gzip.open if path.suffix == ".gz" else open
+    return opener(path, mode, encoding="utf-8", newline="")
+
+
+def capture(path, executables, pairs, seed, reference=None):
+    if pairs < 2 or pairs % 2:
+        raise ValueError("pairs must be positive and even")
+    firsts = list(SIDES) * (pairs // 2)
+    random.Random(seed).shuffle(firsts)
+    expected = fleet.read(str(reference)) if reference else None
+    commands = {side: [str(Path(exe).resolve()), *COMMAND] for side, exe in zip(SIDES, executables)}
+    with series(path, "xt") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(HEADER)
+        for pair, first in enumerate(firsts, 1):
+            print(f"fleet pair {pair}/{pairs}, {first} first", file=sys.stderr, flush=True)
+            for side in order(first):
+                result = subprocess.run(commands[side], stdout=subprocess.PIPE, text=True, check=True)
+                rows = fleet.load(io.StringIO(result.stdout))
+                if expected is None:
+                    expected = rows
+                change = fleet.difference(expected, rows)
+                if change:
+                    raise ValueError(f"pair {pair} {side}: {change}")
+                for row in rows:
+                    writer.writerow((pair, first, side, row["scene"], row["distant"], row["frame"],
+                                     row["cpu_us"], row["wall_us"]))
+            stream.flush()
+
+
+def load(stream):
+    reader = csv.DictReader(stream, strict=True)
+    if tuple(reader.fieldnames or ()) != HEADER:
+        raise ValueError("unexpected paired CSV header")
+    runs = {}
+    firsts = []
+    pair = 1
+    row = next(reader, None)
+    while row is not None:
+        first = row.get("first")
+        if first not in SIDES:
+            raise ValueError(f"pair {pair}: invalid first side")
+        firsts.append(first)
+        for side in order(first):
+            for scene, distant in fleet.GROUPS:
+                times = {clock: [] for clock in fleet.TIMINGS}
+                for frame in range(1, 121):
+                    if row is None:
+                        raise ValueError(f"pair {pair}: incomplete {side} run")
+                    expected = (str(pair), first, side, scene, str(distant), str(frame))
+                    actual = tuple(row.get(k) for k in HEADER[:6])
+                    if actual != expected or None in row or any(v is None for v in row.values()):
+                        raise ValueError(f"line {reader.line_num}: expected {expected}, got {actual}")
+                    for clock in fleet.TIMINGS:
+                        try:
+                            value = float(row[clock])
+                        except ValueError as error:
+                            raise ValueError(f"line {reader.line_num}: invalid {clock}") from error
+                        if not math.isfinite(value) or value < 0:
+                            raise ValueError(f"line {reader.line_num}: invalid {clock}")
+                        if frame > 1:
+                            times[clock].append(value)
+                    row = next(reader, None)
+                runs[pair, side, scene, distant] = times
+        pair += 1
+    if not firsts or len(firsts) % 2 or any(firsts.count(s) != len(firsts) // 2 for s in SIDES):
+        raise ValueError("expected a positive even number of balanced pairs")
+    return runs, len(firsts)
+
+
+def interval(changes):
+    # Sample whole process pairs. Consecutive frames share ship and contact state.
+    rng = random.Random(733)
+    boot = sorted(median(rng.choices(changes, k=len(changes))) for _ in range(10_000))
+    return fleet.percentile(boot, .025), fleet.percentile(boot, .975)
+
+
+def report(runs, pairs, stream):
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(("scene", "distant", "clock", "pairs", "stat", "before_us", "after_us",
+                     "paired_change_pct", "ci_low_pct", "ci_high_pct"))
+    for scene, distant in fleet.GROUPS:
+        for clock in fleet.TIMINGS:
+            values = {side: [runs[pair, side, scene, distant][clock]
+                             for pair in range(1, pairs + 1)] for side in SIDES}
+            pooled = {side: [v for block in values[side] for v in block] for side in SIDES}
+            for name, p in (("p50", .5), ("p95", .95), ("p99", .99), ("max", 1.)):
+                a, b = (fleet.percentile(pooled[side], p) for side in SIDES)
+                change = low = high = ""
+                if name in ("p95", "p99"):
+                    # A coarse thread clock may not resolve short frames. Keep
+                    # absolute times but omit the ratio if any baseline is zero.
+                    before, after = ([fleet.percentile(block, p) for block in values[side]]
+                                     for side in SIDES)
+                    if all(before):
+                        changes = [100 * (y / x - 1) for x, y in zip(before, after)]
+                        lo, hi = interval(changes)
+                        change, low, high = (f"{v:+.2f}" for v in (median(changes), lo, hi))
+                writer.writerow((scene, distant, clock, pairs, name, f"{a:.3f}", f"{b:.3f}",
+                                 change, low, high))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("series", type=Path, help="paired CSV, optionally gzip")
+    parser.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"),
+                        help="capture from two test executables into a new file")
+    parser.add_argument("--pairs", type=int, default=86)
+    parser.add_argument("--seed", type=int, default=235000)
+    parser.add_argument("--reference", help="fleet log or CSV for non-timing validation")
+    args = parser.parse_args()
+    if args.reference and not args.compare:
+        parser.error("--reference requires --compare")
+    try:
+        if args.compare:
+            capture(args.series, args.compare, args.pairs, args.seed, args.reference)
+        with series(args.series, "rt") as stream:
+            runs, pairs = load(stream)
+        report(runs, pairs, sys.stdout)
+    except (OSError, EOFError, ValueError, csv.Error, subprocess.CalledProcessError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

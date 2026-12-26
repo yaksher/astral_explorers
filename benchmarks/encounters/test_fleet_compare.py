@@ -1,0 +1,111 @@
+import csv
+import io
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import fleet
+import fleet_compare as compare
+from test_fleet import fixture
+
+
+def archive():
+    stream = io.StringIO()
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(compare.HEADER)
+    for pair, first in ((1, "before"), (2, "after")):
+        for side in (first, "after" if first == "before" else "before"):
+            for scene, distant in fleet.GROUPS:
+                for frame in range(1, 121):
+                    value = 100000 if frame == 1 else frame * (1 if side == "before" else 2)
+                    writer.writerow((pair, first, side, scene, distant, frame, value, value))
+    return stream.getvalue()
+
+
+class FleetCompareTest(unittest.TestCase):
+    def setUp(self):
+        quiet = patch("sys.stderr", new_callable=io.StringIO)
+        quiet.start()
+        self.addCleanup(quiet.stop)
+
+    def test_load_and_report(self):
+        runs, pairs = compare.load(io.StringIO(archive()))
+        self.assertEqual(pairs, 2)
+        self.assertEqual(len(runs[1, "before", "Transfer", 0]["cpu_us"]), 119)
+        self.assertEqual(max(runs[1, "before", "Transfer", 0]["cpu_us"]), 120)
+        runs[1, "before", "Transfer", 0]["wall_us"] = [0.] * 119
+        out = io.StringIO()
+        compare.report(runs, pairs, out)
+        rows = list(csv.DictReader(io.StringIO(out.getvalue())))
+        self.assertEqual(len(rows), 8 * 2 * 4)
+        p95 = next(r for r in rows if r["stat"] == "p95")
+        self.assertEqual(p95["paired_change_pct"], "+100.00")
+        self.assertEqual(p95["ci_low_pct"], "+100.00")
+        self.assertEqual(p95["ci_high_pct"], "+100.00")
+        self.assertEqual(p95["pairs"], "2")
+        self.assertEqual(p95["before_us"], "115.000")
+        self.assertEqual(rows[5]["paired_change_pct"], "")
+        self.assertEqual(rows[5]["after_us"], "230.000")
+
+    def test_bad_archives(self):
+        good = archive()
+        lines = good.splitlines(keepends=True)
+        for bad in (
+            "".join(lines[:-1]),
+            "".join(lines[:1] + [lines[2], lines[1]] + lines[3:]),
+            good.replace("1,before,before,Transfer,0,2,2,2",
+                         "1,before,before,Transfer,0,2,nan,2", 1),
+            good.replace("2,after,after,", "2,before,after,", 1),
+            good.replace("1,before,before,Transfer,0,2,2,2",
+                         "1,before,before,Transfer,0,2,2,2,extra", 1),
+        ):
+            with self.subTest(prefix=bad[:90]), self.assertRaises(ValueError):
+                compare.load(io.StringIO(bad))
+
+    def test_capture_and_exclusive_output(self):
+        result = subprocess.CompletedProcess([], 0, stdout=fixture())
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+                compare.subprocess, "run", return_value=result) as run:
+            path = Path(tmp) / "pairs.csv.gz"
+            compare.capture(path, ("before", "after"), 2, 123)
+            self.assertEqual(run.call_count, 4)
+            commands = [Path(call.args[0][0]).name for call in run.call_args_list]
+            self.assertEqual(set(commands[:2]), set(compare.SIDES))
+            self.assertEqual(commands[2:], commands[:2][::-1])
+            self.assertEqual(run.call_args.args[0][1:], list(compare.COMMAND))
+            with compare.series(path, "rt") as stream:
+                self.assertEqual(compare.load(stream)[1], 2)
+            with self.assertRaises(FileExistsError):
+                compare.capture(path, ("before", "after"), 2, 123)
+
+    def test_capture_rejects_digest_and_work(self):
+        good = fixture()
+        changed_digest = good.replace("0123456789abcdef", "1123456789abcdef", 1)
+        changed_work = good.replace(",0,0,0123456789abcdef", ",1,0,0123456789abcdef", 1)
+        for changed in (changed_digest, changed_work):
+            results = [subprocess.CompletedProcess([], 0, stdout=s) for s in (good, changed)]
+            with tempfile.TemporaryDirectory() as tmp, patch.object(
+                    compare.subprocess, "run", side_effect=results):
+                with self.assertRaisesRegex(ValueError, "differs"):
+                    compare.capture(Path(tmp) / "bad.csv.gz", ("a", "b"), 2, 1)
+
+    def test_external_reference_checks_first_process(self):
+        result = subprocess.CompletedProcess([], 0, stdout=fixture())
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+                compare.subprocess, "run", return_value=result) as run:
+            ref = Path(tmp) / "reference.csv"
+            ref.write_text(fixture().replace("0123456789abcdef", "1123456789abcdef", 1))
+            with self.assertRaisesRegex(ValueError, "pair 1 .*Transfer/0/1: digest differs"):
+                compare.capture(Path(tmp) / "bad.csv", ("a", "b"), 2, 1, ref)
+            self.assertEqual(run.call_count, 1)
+
+    def test_pair_count(self):
+        for pairs in (0, -2, 1, 3):
+            with self.assertRaises(ValueError):
+                compare.capture("unused", ("a", "b"), pairs, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
