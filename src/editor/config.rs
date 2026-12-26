@@ -38,7 +38,8 @@ pub(super) fn fitted_title(
 }
 
 pub(super) fn editable(part: Part) -> bool {
-    part.tank()
+    part == Part::Fairing
+        || part.tank()
         || part == Part::NeedleNose
         || (part.adapter() && TankShape::for_part(part).is_some())
         || (part.stageable() && !part.chute())
@@ -63,11 +64,19 @@ enum Field {
     NoseTip,
     NoseCurve,
     Frame,
+    FairDiameter,
+    Barrel,
+    FairNose,
+    Sides,
+    Ejection,
 }
 use Field::*;
 
 impl Field {
     fn fields(part: Part, config: Config) -> &'static [Self] {
+        if part == Part::Fairing {
+            return &[FairDiameter, Barrel, FairNose, Sides, Ejection];
+        }
         if config.wing.is_some() {
             return &[Span, RootChord, TipChord, Sweep];
         }
@@ -155,6 +164,11 @@ impl Field {
             RootChord => c.wing.unwrap().root_cm.into(),
             TipChord => c.wing.unwrap().tip_cm.into(),
             Sweep => c.wing.unwrap().sweep_deg.into(),
+            FairDiameter => c.fairing.unwrap().diameter_cm.into(),
+            Barrel => c.fairing.unwrap().barrel_cm.into(),
+            FairNose => c.fairing.unwrap().nose_cm.into(),
+            Sides => c.fairing.unwrap().sides.into(),
+            Ejection => c.fairing.unwrap().ejection.into(),
         }
     }
     fn range(self) -> (i32, i32) {
@@ -169,6 +183,11 @@ impl Field {
             RootChord => Wing::ROOT_CM,
             TipChord => Wing::TIP_CM,
             Sweep => Wing::SWEEP_DEG,
+            FairDiameter => 125..=800,
+            Barrel => 25..=2000,
+            FairNose => 25..=1000,
+            Sides => 2..=6,
+            Ejection => 1..=100,
             _ => 0..=100,
         };
         (*bounds.start(), *bounds.end())
@@ -202,6 +221,11 @@ impl Field {
             RootChord => c.wing.as_mut().unwrap().root_cm = value as u16,
             TipChord => c.wing.as_mut().unwrap().tip_cm = value as u16,
             Sweep => c.wing.as_mut().unwrap().sweep_deg = value as i16,
+            FairDiameter => c.fairing.as_mut().unwrap().diameter_cm = value as u16,
+            Barrel => c.fairing.as_mut().unwrap().barrel_cm = value as u16,
+            FairNose => c.fairing.as_mut().unwrap().nose_cm = value as u16,
+            Sides => c.fairing.as_mut().unwrap().sides = value as u8,
+            Ejection => c.fairing.as_mut().unwrap().ejection = value as u8,
         }
     }
 }
@@ -247,6 +271,7 @@ pub(super) struct Window {
     // Full rating at the two pressure settings offered in the bay.
     thrust: [f64; 2],
     travel: Option<travel::Preview>,
+    cutaway: bool,
 }
 
 impl Window {
@@ -275,6 +300,7 @@ impl Window {
             drag: None,
             thrust,
             travel,
+            cutaway: true,
         }
     }
 
@@ -284,6 +310,10 @@ impl Window {
 
     pub(super) fn dragging(self) -> bool {
         self.drag.is_some()
+    }
+
+    pub(super) fn cutaway(self, craft: &Craft) -> Option<usize> {
+        (self.cutaway && craft.part(self.index) == Some(Part::Fairing)).then_some(self.index)
     }
 
     fn bounds(self, g: &Canvas, part: Part, config: Config) -> Rect {
@@ -340,6 +370,9 @@ impl Window {
 }
 
 fn rows_top(part: Part) -> f32 {
+    if part == Part::Fairing {
+        return 198.;
+    }
     if part == Part::NeedleNose {
         return 78.;
     }
@@ -363,6 +396,12 @@ fn design_key(r: Rect) -> Rect {
 }
 fn airfoil_key(r: Rect) -> Rect {
     rect(r.x + 12., r.y + 116., r.w - 24., 32.)
+}
+fn fairing_mode_key(r: Rect, i: usize) -> Rect {
+    rect(r.x + 12. + 139. * i as f32, r.y + 116., 135., 32.)
+}
+fn cutaway_key(r: Rect) -> Rect {
+    rect(r.x + 12., r.y + 156., r.w - 24., 32.)
 }
 fn reset(r: Rect) -> Rect {
     rect(r.right() - 79., r.bottom() - 39., 67., 28.)
@@ -519,6 +558,7 @@ impl Editor {
             drag: None,
             thrust: [0., 1.].map(|atm| spec.thrust_at_pressure(atm)),
             travel: travel::Preview::new(self, index, None),
+            cutaway: true,
         });
         Ok(())
     }
@@ -652,6 +692,23 @@ impl Editor {
                     }
                 }
             }
+            if let Some(fairing) = &mut next.fairing {
+                if g.clicked(cutaway_key(r)) {
+                    window.cutaway = !window.cutaway;
+                }
+                if g.clicked(toggle(r, false)) {
+                    fairing.clamshell = false;
+                }
+                if g.clicked(toggle(r, true)) {
+                    fairing.clamshell = true;
+                }
+                if g.clicked(fairing_mode_key(r, 0)) {
+                    fairing.staged = true;
+                }
+                if g.clicked(fairing_mode_key(r, 1)) {
+                    fairing.staged = false;
+                }
+            }
             for enabled in [false, true] {
                 if g.clicked(toggle(r, enabled)) {
                     if next.wing.is_some() {
@@ -740,7 +797,7 @@ impl Editor {
                 .set_config(i, start)
                 .expect("previous part configuration");
             self.remember(previous);
-            if next.wing != start.wing || next.tank != start.tank {
+            if next.wing != start.wing || next.tank != start.tank || next.fairing != start.fairing {
                 self.view = self.view.fit(&self.report, self.is_hangar());
             }
         }
@@ -792,8 +849,7 @@ impl Editor {
             .report
             .loaded_amounts(i)
             .unwrap_or_else(|| config.amounts(part));
-        let kg =
-            config.wing.map_or(config.hardware(part).dry, Wing::dry) + amounts.iter().sum::<f64>();
+        let kg = config.dry(part) + amounts.iter().sum::<f64>();
         let unit = if copies > 1 { "kg each" } else { "kg" };
         g.txt(
             x + 6.,
@@ -873,6 +929,13 @@ impl Editor {
                 custom,
             );
         }
+        if let Some(fairing) = config.fairing {
+            key(g, toggle(r, false), "Segmented", !fairing.clamshell);
+            key(g, toggle(r, true), "Clamshell", fairing.clamshell);
+            key(g, fairing_mode_key(r, 0), "Staged", fairing.staged);
+            key(g, fairing_mode_key(r, 1), "Manual only", !fairing.staged);
+            key(g, cutaway_key(r), "Payload cutaway", window.cutaway);
+        }
         match part.spec().profile {
             Profile::Booster if part.spec().booster_titles.is_some() => {
                 key(g, toggle(r, false), "Liquid", !config.solid);
@@ -918,6 +981,29 @@ impl Editor {
             );
         }
         key(g, reset(r), "Reset", false);
+        if let Some(fairing) = config.fairing {
+            if let Err(reason) = self.report.fairing_clearance() {
+                fitted_label(
+                    g,
+                    (x, r.bottom() - 33.),
+                    right - 80.,
+                    12.,
+                    RED,
+                    BOLD,
+                    reason,
+                );
+            } else {
+                g.txt(
+                    x,
+                    r.bottom() - 33.,
+                    12.,
+                    STEEL,
+                    BOLD,
+                    format_args!("Shell {:.0} kg / Shift+J", fairing.shell_mass()),
+                );
+            }
+            return;
+        }
         if editing_length {
             let free = g.i.keys[crate::platform::SHIFT] != 0;
             let tip = if free {
@@ -1083,11 +1169,29 @@ impl Field {
             RootChord => ("Root chord", MINT, c.wing.unwrap().root()),
             TipChord => ("Tip chord", MINT, c.wing.unwrap().tip()),
             Sweep => ("Sweep", BLUE, 0.),
+            FairDiameter => ("Diameter", MINT, f64::from(value) / 100.),
+            Barrel => ("Barrel length", MINT, f64::from(value) / 100.),
+            FairNose => ("Nose length", MINT, f64::from(value) / 100.),
+            Sides => ("Sides", BLUE, 0.),
+            Ejection => ("Ejection force", AMBER, 0.),
         };
         let y = bar.y - 20.;
         let right = bar.right() + 39.;
         g.txt(bar.x - 38., y, 13., WHITE, BOLD, name);
-        if self.length() {
+        if matches!(self, FairDiameter | Barrel | FairNose) {
+            g.right(right, y, 13., color, MONO, format_args!("{amount:.2} m"));
+        } else if self == Sides {
+            g.right(
+                right,
+                y,
+                13.,
+                color,
+                MONO,
+                format_args!("{value} / {} pieces", c.fairing.unwrap().pieces()),
+            );
+        } else if self == Ejection {
+            g.right(right, y, 13., color, MONO, format_args!("{value}%"));
+        } else if self.length() {
             // The two right-hand columns have room for millimetres.
             let precision = |um: i32| {
                 if self.dimension() && um % 10_000 != 0 {
@@ -1271,6 +1375,53 @@ mod tests {
     }
 
     #[test]
+    fn fairing_controls_edit_modes_dimensions_and_reset() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Fairing, 0).unwrap();
+        let mut editor = Editor::default();
+        editor.replace(craft);
+        editor.capture_config(0).unwrap();
+        let original = editor.craft.config(0).unwrap();
+        assert!(editable(Part::Fairing));
+        assert_eq!(
+            Field::fields(Part::Fairing, original),
+            &[FairDiameter, Barrel, FairNose, Sides, Ejection]
+        );
+        let input = test_input();
+        let mut frame = Frame::default();
+        let g = Canvas::new(&mut frame, &input);
+        let r = editor
+            .part_window
+            .unwrap()
+            .bounds(&g, Part::Fairing, original);
+        assert_eq!(editor.part_window.unwrap().cutaway(&editor.craft), Some(0));
+        let instances = editor.report.instances().to_vec();
+        click(&mut editor, cutaway_key(r));
+        assert_eq!(editor.part_window.unwrap().cutaway(&editor.craft), None);
+        assert_eq!(editor.report.instances(), instances);
+        click(&mut editor, cutaway_key(r));
+        assert_eq!(editor.part_window.unwrap().cutaway(&editor.craft), Some(0));
+        click(&mut editor, toggle(r, true));
+        click(&mut editor, fairing_mode_key(r, 1));
+        click(&mut editor, step_key(track(r, Part::Fairing, 3), true));
+        let changed = editor.craft.config(0).unwrap().fairing.unwrap();
+        assert!(changed.clamshell && !changed.staged);
+        assert_eq!(changed.sides, (original.fairing.unwrap().sides + 1).min(6));
+        let mut config = editor.craft.config(0).unwrap();
+        FairDiameter.set(&mut config, Part::Fairing, i32::MAX);
+        Barrel.set(&mut config, Part::Fairing, i32::MIN);
+        FairNose.set(&mut config, Part::Fairing, i32::MAX);
+        Ejection.set(&mut config, Part::Fairing, 0);
+        let f = config.fairing.unwrap();
+        assert_eq!(
+            (f.diameter_cm, f.barrel_cm, f.nose_cm, f.ejection),
+            (800, 25, 1000, 1)
+        );
+        click(&mut editor, reset(r));
+        assert_eq!(editor.craft.config(0).unwrap(), original);
+    }
+
+    #[test]
     fn full_description_fits_read_only_settings_and_long_generic_text() {
         use crate::platform::measure;
         use crate::ui_scale::UiScale;
@@ -1290,6 +1441,7 @@ mod tests {
                 drag: None,
                 thrust: [0.; 2],
                 travel: None,
+                cutaway: true,
             };
             editor.part_window = Some(window);
             let right = (window
@@ -1959,6 +2111,7 @@ mod tests {
                 drag: None,
                 thrust: [0.; 2],
                 travel: None,
+                cutaway: true,
             };
             for scale in [UiScale::MIN, UiScale::MAX] {
                 let mut frame = Frame::default();

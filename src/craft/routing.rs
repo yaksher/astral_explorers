@@ -47,6 +47,7 @@ pub(crate) fn combustible([liquid, oxidizer, solid]: [f64; 3], mix: [f64; 2]) ->
 enum Device {
     Open,
     Motor(usize),
+    Fairing(usize),
     Charged,
     Countdown(f64),
     Discharging,
@@ -174,8 +175,19 @@ impl Site {
     fn rotor_hz(&self, t: f64) -> Option<f64> {
         Some(self.rotor.as_ref()?.at(t, false).hz)
     }
+    fn dry_at(&self, row: usize) -> f64 {
+        if let Device::Fairing(at) = self.device
+            && row <= at
+        {
+            return Part::Fairing.spec().dry;
+        }
+        self.dry
+    }
     fn open(&self) -> bool {
-        matches!(self.device, Device::Open | Device::Motor(_))
+        matches!(
+            self.device,
+            Device::Open | Device::Motor(_) | Device::Fairing(_)
+        )
     }
     fn isolate(&mut self, sudden: bool) {
         self.device = match self.device {
@@ -805,8 +817,12 @@ impl Routing {
         }
     }
 
-    pub(crate) fn dry_mass(&self, id: usize) -> f64 {
-        self.sites[id].dry
+    pub(crate) fn dry_mass_at(&self, id: usize, row: usize) -> f64 {
+        self.sites[id].dry_at(row)
+    }
+
+    pub(crate) fn release_shell(&mut self, id: usize) {
+        self.sites[id].device = Device::Open;
     }
 
     pub(crate) fn set_dry_mass(&mut self, id: usize, kg: f64) {
@@ -858,7 +874,9 @@ impl Routing {
                 network,
                 rank: (config.priority, cut[index]),
                 cut: cut[index],
-                device: if v.part.cannon() {
+                device: if v.fairing.is_some_and(|f| f.staged) {
+                    Device::Fairing(event[index])
+                } else if v.part.cannon() {
                     Device::Magazine {
                         rounds: 6,
                         ready: 0.,
@@ -1061,6 +1079,11 @@ impl Routing {
             if site.cut > row && site.cut != usize::MAX {
                 site.cut -= 1;
             }
+            if let Device::Fairing(at) = &mut site.device
+                && *at > row
+            {
+                *at -= 1;
+            }
             if let Device::Motor(at) = site.device {
                 site.device = if at == row {
                     Device::Open
@@ -1081,6 +1104,10 @@ impl Routing {
                 continue;
             }
             let mut site = site.clone();
+            if matches!(site.device, Device::Fairing(_)) {
+                site.dry = site.dry_at(row);
+                site.device = Device::Open;
+            }
             if matches!(site.device,Device::Motor(at) if at<row) {
                 site.device = Device::Open;
             }
@@ -1422,7 +1449,7 @@ impl Routing {
                 p.available(&amounts, &circuits[p.network]) > EMPTY
             };
         PartSupply {
-            mass: p.dry + amounts.iter().sum::<f64>(),
+            mass: p.dry_at(row) + amounts.iter().sum::<f64>(),
             amounts,
             tank_mix: p.tank_mix,
             solid: p.solid,
@@ -1469,7 +1496,7 @@ impl Routing {
                 stage.ion_kw += p.spec.ion_kw * burn.outputs[i] / p.rated;
                 stage.ion_thrust += burn.outputs[i];
             }
-            mass += p.dry + loaded;
+            mass += p.dry_at(row) + loaded;
         }
         stage.outputs.copy_from_slice(&burn.outputs);
         stage.fuel = burn.usable;
@@ -1511,7 +1538,7 @@ impl Routing {
         }
         let mass = self
             .connected(row)
-            .map(|(id, p)| p.dry + tanks[id].iter().sum::<f64>())
+            .map(|(id, p)| p.dry_at(row) + tanks[id].iter().sum::<f64>())
             .sum();
         burn.debit(tanks, burn.duration);
         Some(Interval {

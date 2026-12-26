@@ -15,7 +15,7 @@ in the flight directory. Formation, slow and fast approaches share the
 rendezvous slot. Docking and station docking have their own slots.
 **Revert to VAB** leaves the current bay design and the previously
 parked world intact.
-The **Home** manual slot lives in `Flight/v42/model397` under the game’s data
+The **Home** manual slot lives in `Flight/v42/model399` under the game’s data
 directory. On macOS this is `~/Library/Application Support/Astral Explorers`.
 On iOS the game uses the app container’s Application Support directory
 under `Astral Explorers`. Both flight and world slots use the current
@@ -26,7 +26,7 @@ disk. Use **New World** to create a slot for the current model.
 
 **New World** publishes an empty world before opening the space center.
 **Load World** lists worlds with a checkpoint for the current model.
-**Home** uses `World/v26/model397`. Other worlds use a `world-<name>`
+**Home** uses `World/v26/model399`. Other worlds use a `world-<name>`
 subdirectory in each of the world and manual flight directories. For
 example, the world **Horizon** keeps its fleet and its manual save in
 separate `world-Horizon` folders. A failed load keeps the active
@@ -57,7 +57,7 @@ payload with a valid checksum reports an error.
 
 Restoring a snapshot advances no physics and runs no commands. Normal solo
 play uses `Session::new` and keeps no command history. Debugging and tests
-can opt into [KMR v12 recording](FORMAT.md) with `Session::recorded`.
+can opt into [KMR v13 recording](FORMAT.md) with `Session::recorded`.
 Saving a recorded session omits the log. Loading always leaves recording off.
 
 ## What a save contains
@@ -69,7 +69,7 @@ storage thread handles file I/O, validates the snapshot and starts the
 replacement flight writer on load. The main thread installs the new
 mission at a frame boundary.
 
-A [KSS v41 snapshot](../../src/recording/snapshot.rs) captures the fleet,
+A [KSS v42 snapshot](../../src/recording/snapshot.rs) captures the fleet,
 debris, terrain edits, mission clock, warp setting, pilot and vessel roster.
 It preserves solver state, gimbal and hinge angles, damage, stores, sleeping pilot programs and any
 EVA in progress. Each craft retains its automatic speed reference between
@@ -104,7 +104,7 @@ preceding bytes ends the file.
   by two blobs in order, the KSS snapshot and the display. Each blob starts
   with its own little-endian u32 byte count.
 
-### KSS v41
+### KSS v42
 
 A moving landing assembly stores its next obstruction in either direction. A blocked one keeps the direction of the pending command so it can continue when a joint moves the obstacle or a stage separates.
 
@@ -116,7 +116,7 @@ Each aerodynamic side stores forward and reverse wake thresholds and two directi
 
 | Field | Encoding |
 |---|---|
-| Magic and version | Four bytes `KSS\x29` |
+| Magic and version | Four bytes `KSS\x2a` |
 | Simulation model | Little-endian u32, stock or imported [model ID](FORMAT.md#layout) |
 | Catalogue stamp | Little-endian u32, stock manifest CRC-32 combined by XOR with the local manifest CRC-32 if imported parts are in use |
 | Practice design | Little-endian u32 byte count followed by UTF-8 craft text up to 512 KiB. Practice flights retain the launch design. Other flights use zero bytes. |
@@ -227,7 +227,7 @@ python3 benchmarks/mission/checkpoint_images.py target/release/astral-explorers 
 ```
 
 Set `ASTRAL_EXPLORERS_PANEL=1` on the reference Mac to repeat at the
-full panel size. The runner verifies the KMR v12 CRC, rate and tick bound
+full panel size. The runner verifies the KMR v13 CRC, rate and tick bound
 before doing any capture, and selects the final two lunar ticks relative
 to the current recording endpoint. The saved-flight process and recording
 process must both produce the same complete KFR and PNG bytes. The older

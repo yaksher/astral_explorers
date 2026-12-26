@@ -167,6 +167,7 @@ impl BayView {
 #[derive(Default)]
 pub(super) struct ParkedScene {
     source: Option<Craft>,
+    cutaway: Option<usize>,
     tip: [u32; 3],
     parked: usize,
     visible: Vec<Instance>,
@@ -180,19 +181,22 @@ pub(super) struct ParkedScene {
 }
 
 impl ParkedScene {
-    fn prepare<'a>(
+    pub(super) fn prepare<'a>(
         &'a mut self,
         view: BayView,
         craft: &Craft,
         report: &Report,
+        cutaway: Option<usize>,
     ) -> (&'a [Instance], &'a [crate::vehicle::Brace]) {
         // parked() consumes these exact f32 coordinates, not orbit/focus.
         // Compare full design contents as well as bit patterns: a direct
         // edit, undo, load, or signed-zero shift cannot reuse stale poses.
         let tip = [view.tip.x as f32, view.tip.y as f32, view.tip.z as f32].map(f32::to_bits);
-        let retained = self.tip == tip && self.source.as_ref() == Some(craft);
+        let retained =
+            self.cutaway == cutaway && self.tip == tip && self.source.as_ref() == Some(craft);
         if !retained {
             self.visible = view.parked(craft);
+            self.cutaway = cutaway;
             self.parked = self.visible.len();
             self.source = Some(craft.clone());
             self.tip = tip;
@@ -217,6 +221,13 @@ impl ParkedScene {
         if !reuse_braces {
             self.visible.truncate(self.parked);
             self.visible.extend_from_slice(active);
+            if let Some(index) = cutaway {
+                for part in &mut self.visible {
+                    if part.index == index {
+                        part.fairing = None;
+                    }
+                }
+            }
             self.braces.clear();
             self.braces
                 .extend(spatial::design_struts(craft, report, &self.visible));
@@ -262,7 +273,7 @@ impl ParkedScene {
             }
             return view.draw_assembly(g, bay, orbit, craft, report);
         }
-        let (visible, braces) = self.prepare(view, craft, report);
+        let (visible, braces) = self.prepare(view, craft, report, None);
         view.draw(g, bay, orbit, visible, braces.iter().copied(), false)
     }
 }
@@ -641,7 +652,7 @@ mod parked_scene_cache_tests {
         let mut expected = view.parked(craft);
         expected.extend_from_slice(report.instances());
         let expected_braces: Vec<_> = spatial::design_struts(craft, report, &expected).collect();
-        let (actual, braces) = cache.prepare(view, craft, report);
+        let (actual, braces) = cache.prepare(view, craft, report, None);
         assert_eq!(actual.len(), expected.len());
         assert!(
             actual

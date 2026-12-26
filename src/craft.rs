@@ -10,6 +10,8 @@ mod config;
 mod engine;
 pub use config::{Config, EngineRole};
 pub use engine::{EngineCurve, EngineDesign, Propellant, Rating};
+mod fairing;
+pub use fairing::Fairing;
 mod floating;
 pub mod graph;
 pub(crate) mod routing;
@@ -173,6 +175,7 @@ pub struct Instance {
     pub wing: Option<Wing>,
     pub tank: Option<TankShape>,
     pub engine: Option<EngineDesign>,
+    pub fairing: Option<Fairing>,
     pub gimbal_limit: u8,
     pub x: f32,
     pub z: f32,
@@ -247,6 +250,7 @@ impl Report {
         if self.groups.is_empty() {
             return Err("The bay is empty");
         }
+        self.fairing_clearance()?;
         Ok(self.groups.iter().map(|g| g.stage.clone()).collect())
     }
     pub fn twr(&self) -> f64 {
@@ -401,6 +405,7 @@ impl Craft {
                 wing: p.config.wing,
                 tank: p.config.tank,
                 engine: p.config.engine,
+                fairing: p.config.fairing,
                 gimbal_limit: p.config.gimbal_limit,
                 x: 0.,
                 z: 0.,
@@ -472,6 +477,7 @@ impl Craft {
                         wing: None,
                         tank: None,
                         engine: None,
+                        fairing: None,
                         gimbal_limit: 100,
                         x: host.x + s * radius,
                         z: host.z + c * radius,
@@ -532,6 +538,7 @@ impl Craft {
                         }),
                         tank: p.config.tank,
                         engine: p.config.engine,
+                        fairing: p.config.fairing,
                         gimbal_limit: p.config.gimbal_limit,
                         x: host.x + s * radius,
                         z: host.z + c * radius,

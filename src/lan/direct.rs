@@ -6,7 +6,7 @@ use std::{
     net::{SocketAddr, UdpSocket},
 };
 
-const TAG: &[u8; 4] = b"AED\x03";
+const TAG: &[u8; 4] = b"AED\x04";
 const MAX_PACKET: usize = 96;
 const ORDERS_PER_POLL: usize = 64;
 

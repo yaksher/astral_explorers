@@ -101,6 +101,20 @@ impl Craft {
             }
             first += ring.len();
         }
+        // Put jettison on its own keypress immediately after ignition.
+        // Never let an inferred action release the shell on the pad.
+        let shell = self
+            .stack
+            .iter()
+            .position(|p| p.config.fairing.is_some_and(|f| f.staged));
+        if !self.custom_staging() && shell.is_some() && next < MAX_STAGES {
+            for stage in &mut inferred {
+                if *stage == next - 1 {
+                    *stage += 1;
+                }
+            }
+            next += 1;
+        }
         let count = if self.custom_staging() {
             usize::from(self.stage_count)
         } else {
@@ -108,9 +122,14 @@ impl Craft {
         };
         let mut rows = vec![Vec::new(); count];
         for (index, (part, stage)) in self.stage_entries().enumerate() {
+            if part == Part::Fairing && Some(index) != shell {
+                continue;
+            }
             if part.stageable() {
                 let spec = part.spec();
-                let default = if spec.chute_area > 0. {
+                let default = if part == Part::Fairing {
+                    count.saturating_sub(2)
+                } else if spec.chute_area > 0. {
                     0
                 } else if spec.burst_energy > 0. {
                     usize::from(recovery)
@@ -167,7 +186,11 @@ impl Craft {
         groups.reserve(n);
         // If the first activation includes a cut, the pad still needs the
         // complete vehicle. Never add a synthetic keypress to the sequence.
-        let pad = layer.contains(&n).then(Vec::new);
+        let base = self.stack.iter().position(|p| p.config.fairing.is_some());
+        let deploy = base
+            .filter(|&i| self.stack[i].config.fairing.unwrap().staged)
+            .map(|i| (i, event[i]));
+        let pad = (layer.contains(&n) || deploy.is_some_and(|(_, r)| r + 1 == n)).then(Vec::new);
         for (row, actions) in rows.into_iter().chain(pad).enumerate() {
             let mut parts = Vec::new();
             let mut count = 0;
@@ -193,6 +216,12 @@ impl Craft {
                     report.size.axial = report.size.axial.max(bottom);
                     report.size.overhang = report.size.overhang.max(-top);
                 }
+                if let Some((base, at)) = deploy
+                    && v.index == base
+                    && row <= at
+                {
+                    v.fairing = None;
+                }
                 if v.column == 0 {
                     v.exposed = v.index == tail;
                 }
@@ -205,14 +234,25 @@ impl Craft {
             for (v, &output) in instances.iter_mut().zip(&stage.outputs) {
                 v.firing = output > 0.;
             }
+            let mut size = report.size;
+            if let Some(v) = base.and_then(|i| instances.get(i))
+                && let Some(f) = v.fairing
+            {
+                size.overhang = size.overhang.max(v.point([0., f.height(), 0.])[1]);
+            }
             let group = Group {
                 actions,
-                size: report.size,
+                size,
                 parts,
                 count,
                 instances,
                 dv: 0.,
-                twr: stage.available_thrust() * stage.axis.y / (report.mass * EARTH_G),
+                twr: stage.available_thrust() * stage.axis.y
+                    / (if deploy.is_some() {
+                        stage.dry + stage.fuel
+                    } else {
+                        report.mass
+                    } * EARTH_G),
                 stage,
             };
             if row == n {
@@ -222,6 +262,7 @@ impl Craft {
             }
         }
 
+        report.size = report.pad.as_ref().or_else(|| groups.last()).unwrap().size;
         for (group, dv) in groups.iter_mut().zip(report.routing.forecast(n, 0.)) {
             group.dv = dv;
             report.dv += dv;

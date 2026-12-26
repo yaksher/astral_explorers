@@ -127,7 +127,7 @@ impl LiftSweep {
         let base = frame.body_loads(props, Gear::Stowed, unit, None).force;
         let mut rise = Vec3::ZERO;
         for site in &stack.sites {
-            if site.profile.rise != 0. {
+            if !site.covered && site.profile.rise != 0. {
                 let u = self.along.dot(site.axis);
                 rise = rise - site.axis * (f64::from(site.profile.rise) * u * u.abs());
             }
@@ -141,9 +141,19 @@ impl LiftSweep {
         let frame = Airframe::fragment(parts);
         let props = frame.moments(0, loads.iter().copied());
         let stack = &frame.stacks[0];
-        self.wings
-            .resize_with(stack.panels.len(), WingCurve::default);
-        for (curve, panel) in self.wings.iter_mut().zip(&stack.panels) {
+        let exposed = || {
+            stack
+                .panels
+                .iter()
+                .filter(|panel| !stack.sites[panel.site].covered)
+        };
+        let count = if stack.shell.is_some() {
+            exposed().count()
+        } else {
+            stack.panels.len()
+        };
+        self.wings.resize_with(count, WingCurve::default);
+        for (curve, panel) in self.wings.iter_mut().zip(exposed()) {
             if !curve.sample(panel, &self.flows) {
                 return None;
             }
@@ -162,7 +172,9 @@ impl LiftSweep {
                 force,
                 ..Loads::default()
             };
-            if let Some(tail) = &stack.fins {
+            if let Some(tail) = &stack.fins
+                && !stack.sites[tail.site].covered
+            {
                 let member = stack.sites[tail.site].center - props.center;
                 if tail.resolve(flow, props.center, member, &mut loads, None) != 0 {
                     return None;

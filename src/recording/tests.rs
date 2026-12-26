@@ -917,3 +917,45 @@ fn survey_rover_wakes_pivots_reverses_and_parks_after_a_live_restore() {
         );
     }
 }
+
+#[test]
+fn fairing_during_powered_ascent_survives_replay_and_snapshot() {
+    for command in [Command::Stage, Command::Jettison] {
+        let craft = Craft::decode(include_str!("../../examples/payload-fairing.craft")).unwrap();
+        let mut live = Session::recorded(craft, Start::Pad).unwrap();
+        live.command(Command::Stage);
+        for _ in 0..600 {
+            live.tick();
+        }
+        let sim = &live.run().sim;
+        assert!(sim.has_fairing() && sim.under_thrust() && !sim.grounded());
+        assert_eq!(sim.aerodynamic_loads().next().unwrap().drag, Vec3::ZERO);
+        let mass = sim.mass();
+        live.command(command);
+        let sim = &live.run().sim;
+        let release = sim.fairing_release().unwrap();
+        assert!((mass - sim.mass() - release.shell.shell_mass()).abs() < 1e-7);
+        assert!(sim.under_thrust() && !sim.has_fairing());
+        assert!(sim.aerodynamic_loads().next().unwrap().drag.len() > 0.);
+        for _ in 0..30 {
+            live.tick();
+        }
+        live.command(Command::Suspend(true));
+        let mut replay = restore(&live);
+        let mut saved = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for s in [&mut live, &mut replay, &mut saved] {
+            s.command(Command::Suspend(false));
+            for _ in 0..12 {
+                s.tick();
+            }
+        }
+        for s in [&replay, &saved] {
+            same(s.run(), live.run());
+            let panel = |f: &Session| {
+                let sim = &f.run().sim;
+                sim.fairing_release().unwrap().pose(1, sim.time)
+            };
+            assert_eq!(panel(s), panel(&live));
+        }
+    }
+}

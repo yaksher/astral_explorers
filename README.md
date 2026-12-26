@@ -436,6 +436,16 @@ In the VAB, choose **Load → Examples → Adapter Fit** to try the four-part st
 - **Balance.** Toggle **M** for the wet center of mass and **J** for the thrust line at ignition. The yellow marker includes all attached fuel. The blue arrow starts at the thrust-weighted center of firing engines and follows their combined direction. An unpowered first row has no arrow. Both update during placement and transform previews.
 - **Clearance.** There is no fixed part count. Larger designs take more time to check and simulate. The bay checks hull overlap before accepting a group. Leave space for fins.
 
+### Protect a payload with a fairing
+
+In the VAB, choose **Load → Examples → [Payload Fairing](examples/payload-fairing.craft)**. Right-click the shell or its staging icon. **Payload cutaway** reveals the capsule and upper stage. Set **Diameter**, **Barrel length** and **Nose length**, then turn off the cutaway to inspect the fit. To build your own, insert one **Fairing** from **Aerodynamics** on the center stack below the payload. Put the payload separator above the ring. The editor flags parts that would poke through the shell and keeps the design editable.
+
+- **Clamshell** releases one full-length panel per side. **Segmented** splits each side into a barrel panel and a nose panel. Choose **2–6 sides** and set **Ejection force** from 1% to 100% to control how fast the pieces spread.
+- **Staged** adds a release row after ignition in automatic staging. On the sample rocket, press **Space** to launch, again to shed the shell and once more to separate the upper stage. Drag the fairing icon to change the order.
+- **Manual only** leaves release off the staging list. Click **JETTISON** or press **Shift+J** in flight. This also works as an early override in staged mode. Open the shell before separating the payload.
+
+The 90 kg base stays with its stage. In **Wind**, compare stage 02 with 01 on the sample to see the load and heating shift from the shell to the payload. The cutaway changes only the editor view.
+
 ### Design a liquid rocket engine
 
 In either hangar, right-click an installed engine or its staging icon and choose **Design engine**. Try the **5 × F-1** cluster on Saturn V or place a **Merlin 1D** from **Engines**. Choose a fuel to see dry mass and both full-throttle flow rates. The oxygen-to-fuel ratio (O/F) is kilograms of liquid oxygen per kilogram of fuel.

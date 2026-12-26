@@ -16,6 +16,8 @@ mod canopy;
 mod crew_scene;
 #[path = "effects.rs"]
 mod effects;
+#[path = "fairing_scene.rs"]
+mod fairing_scene;
 #[path = "heat_view.rs"]
 mod heat_view;
 pub(crate) use effects::Effects;
@@ -110,6 +112,7 @@ pub struct Model {
     pub active_count: usize,
     buildings: std::ops::Range<u32>,
     canopy: std::ops::Range<u32>,
+    petals: fairing_scene::Panels,
     rig: Option<vehicle::yaktoron::Rig>,
     debris: Vec<DebrisMesh>,
     peers: Vec<Debris>,
@@ -532,6 +535,7 @@ impl Model {
         self.configuration = configuration;
         self.last_pick = None;
         self.canopy = 0..0;
+        self.petals.clear();
         self.rig = None;
         self.revision += 1;
         let primary = HullArt::new(instances, damage, folds, site);
@@ -1600,6 +1604,7 @@ fn draw_pilot(
         });
     }
     if !f.pressure_loss() {
+        fairing_scene::draw(&mut g.f.model, &cam, f, local);
         crew_scene::draw(&mut g.f.model, &cam, f);
     }
     s[12] = (radial.len() - f.body.radius()).max(0.1) as f32;

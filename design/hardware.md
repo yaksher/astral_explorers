@@ -21,7 +21,9 @@ A buried rocket engine between a larger circular support and a matching separati
 
 ## Nose cones and recovery sockets
 
-**Atlas nose** and **Electron nose** in Aerodynamics close the front of a stack. They use the [fairing survey](../research/hardware/catalogue/fittings.toml) envelopes, including the estimate of 2,100 kg for the Atlas cover. Each remains a single closed part. Payloads stack below its base. There is no payload cavity or automatic separation of fairing halves.
+**Atlas nose** and **Electron nose** in Aerodynamics close the front of a stack. They use the [fairing survey](../research/hardware/catalogue/fittings.toml) envelopes, including the estimate of 2,100 kg for the Atlas cover. Each remains a single closed part. Payloads stack below its base. For a working enclosure use the separate [deployable Fairing](../README.md#protect-a-payload-with-a-fairing).
+
+**Fairing** has a 2.5 m inline ring, a short transition to the chosen barrel diameter and a parabolic nose. Shell mass uses 6 kg/m² of skin plus 2 kg of latches per piece. The simulation integrates the surface area, centroid and inertia over the mesh bands. Fit uses the initial oriented part envelopes. A closed shell supplies one pressure and heating site and a tapered outer contact hull. Enclosed parts retain their mass, joints and thermal connections. A staged release selects the open assembly. A manual override updates the remaining assemblies once and removes a spent release-only row. Released panels tumble for 12 seconds using the local gravity and air density at release. They are visual effects and cannot strike another vehicle.
 
 Mercury and Columbia keep a 0.57 m and 1.15 m upper socket respectively for recovery packs. The [capsule dimensions](../research/hardware/catalogue/payloads.toml) set the outer envelope. Each cross-section between the ends is estimated. The fixed nose profiles specify a list of depth and radius pairs, in metres, from the upper end to the base. One set of frusta drives surface mounts, ground rims, vehicle contact, exposed areas and the uniform-density mass and inertia calculation.
 

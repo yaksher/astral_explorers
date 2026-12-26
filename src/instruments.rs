@@ -398,6 +398,16 @@ fn joint_panel(width: f32, f: &flight::Flight) -> Rect {
     rect(width * 0.5 + 172., top, 179., 119.)
 }
 
+fn fairing_panel(width: f32, f: &flight::Flight) -> Rect {
+    let joints = joint_panel(width, f);
+    let y = if f.joints().next().is_some() {
+        joints.bottom() + 4.
+    } else {
+        joints.y
+    };
+    rect(joints.x, y, joints.w, 45.)
+}
+
 pub(crate) fn maneuver_panel(width: f32, height: f32) -> Rect {
     rect(width * 0.5 + 191., height - 201., 188., 159.)
 }
@@ -428,6 +438,7 @@ impl Mission {
         let center = g.w * 0.5;
         self.network.is_some() && (g.over(Self::lan_panel(g)) || g.over(rect(0., 0., 260., 82.)))
             || g.over(gear_panel(g.w))
+            || self.run.sim.has_fairing() && g.over(fairing_panel(g.w, &self.run.sim))
             || self.run.sim.dock_telemetry().is_some() && g.over(docking_panel(g.w))
             || self.run.sim.ammunition().is_some()
                 && g.over(cannon_panel(g.w, self.run.sim.dock_telemetry().is_some()))
@@ -1205,6 +1216,19 @@ impl Mission {
             );
             if enabled && ready && (fire || g.hit(b'B')) {
                 self.command(Command::Fire);
+            }
+        }
+        if self.run.sim.has_fairing() && self.run.sim.status == flight::Status::Flying {
+            let card = fairing_panel(g.w, &self.run.sim);
+            panel(g, card);
+            if key(
+                g,
+                rect(card.x + 8., card.y + 7., 163., 31.),
+                "JETTISON   Shift+J",
+                false,
+            ) && enabled
+            {
+                self.command(Command::Jettison);
             }
         }
         self.robot_instruments(g, enabled);
@@ -2307,6 +2331,11 @@ impl Mission {
             } else {
                 &[
                     ("Space", "Ignite / separate"),
+                    if self.run.sim.has_fairing() {
+                        ("Shift+J", "Jettison fairing")
+                    } else {
+                        omitted
+                    },
                     ("S Up  W Down", "A/D yaw    Q/E roll"),
                     (throttle, "Throttle up / down"),
                     ("Z / X", "Full / cut thrust"),

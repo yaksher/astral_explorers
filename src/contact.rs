@@ -157,6 +157,10 @@ struct Frame {
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 enum Fit {
     Stock,
+    Fairing {
+        offset: f64,
+        dry: f64,
+    },
     Tank(crate::craft::TankShape),
     // Avoid integrating a custom bell's mass in every contact iteration.
     Engine {
@@ -170,11 +174,22 @@ enum Fit {
 struct Leg(u8);
 
 impl Frame {
+    fn flex_center(self) -> Vec3 {
+        if let Fit::Fairing { offset, .. } = self.fit {
+            self.center + self.axis * offset
+        } else {
+            self.center
+        }
+    }
+
     /// Structural forces and twists are referred to the shell mass
     /// centre. The collision pieces keep the geometric design pivot.
     fn load_offset(self, fold: PartCrush) -> Vec3 {
         if fold.section != ShellSection::Whole {
             return fold.torn_mass(self.hardware(), self.right, self.axis).0;
+        }
+        if let Fit::Fairing { offset, .. } = self.fit {
+            return self.axis * offset;
         }
         if !self.kind.can_tear() {
             return Vec3::ZERO;
@@ -199,6 +214,9 @@ impl Frame {
             return crate::craft::Hardware::new(self.kind, Some(shape));
         }
         let mut hardware = crate::craft::Hardware::new(self.kind, None);
+        if let Fit::Fairing { dry, .. } = self.fit {
+            hardware.dry = dry;
+        }
         if let Fit::Engine {
             height,
             crush_depth,
@@ -658,7 +676,12 @@ impl Hull {
                 nose,
                 host: None,
                 kind: v.part,
-                fit: if v.engine.is_some() {
+                fit: if let Some(shell) = v.fairing {
+                    Fit::Fairing {
+                        offset: shell.mass_shape()[0],
+                        dry: v.dry(),
+                    }
+                } else if v.engine.is_some() {
                     Fit::Engine {
                         height: spec.height,
                         crush_depth: spec.crush_depth,
@@ -667,18 +690,21 @@ impl Hull {
                 } else {
                     v.tank.map_or(Fit::Stock, Fit::Tank)
                 },
-                reach: v
-                    .wing
-                    .map_or_else(
-                        || f64::from(spec.height.max(spec.width).max(spec.mount_depth)),
-                        |w| {
-                            let (a, b) = w.limits();
-                            f64::from(a.abs().max(b))
-                                .hypot(w.span() * 0.5)
-                                .hypot(w.width() * 0.5)
-                        },
-                    )
-                    .max(6.),
+                reach: if let Some(shell) = v.fairing {
+                    f64::from(shell.height() + h).hypot(f64::from(shell.radius().max(r)))
+                } else {
+                    v.wing
+                        .map_or_else(
+                            || f64::from(spec.height.max(spec.width).max(spec.mount_depth)),
+                            |w| {
+                                let (a, b) = w.limits();
+                                f64::from(a.abs().max(b))
+                                    .hypot(w.span() * 0.5)
+                                    .hypot(w.width() * 0.5)
+                            },
+                        )
+                        .max(6.)
+                },
                 id: part,
                 center: vec3(pose.center()),
                 axis: vec3(pose.direction([0., 1., 0.])).normalized(),
@@ -743,7 +769,9 @@ impl Hull {
                     solid(piece, None, end, None);
                     // Only the sealed core displaces water. Open bells,
                     // fins, guide rails and individual feet stay permeable.
-                    if !bell {
+                    // A hollow shell encloses other parts. Do not count
+                    // their displaced water again in the outer envelope.
+                    if !bell && (v.fairing.is_none() || d >= 0.) {
                         cells.push((part, Cell::new(piece).unwrap()));
                     }
                 }
@@ -760,6 +788,21 @@ impl Hull {
                 )
             };
             match spec.profile {
+                _ if v.fairing.is_some() => {
+                    let shell = v.fairing.unwrap();
+                    // Six frusta bound the rounded tip to within 0.7% of
+                    // the barrel radius. The collar and barrel are exact.
+                    for i in (0..=6).rev() {
+                        let t = i as f32 / 6.;
+                        ring(
+                            -(shell.barrel() + t * shell.nose()),
+                            shell.radius() * (1. - t * t),
+                        );
+                    }
+                    ring(-shell.collar(), shell.radius());
+                    ring(0., r);
+                    ring(h, r);
+                }
                 Profile::Nose { .. } => {
                     for &[depth, radius] in spec.contour(&mut [[0.; 2]; 9]) {
                         ring(depth, radius);
@@ -1490,7 +1533,7 @@ impl Hull {
                 self.growth = self
                     .growth
                     .max(d.translation.len() + d.rotation.len() * p.reach);
-                PartPose::new(p.center, d)
+                PartPose::new(p.flex_center(), d)
             }));
             return Some(0..n);
         }
@@ -1515,7 +1558,7 @@ impl Hull {
                 d.translation = d.translation + *offset;
             }
             let next = if let Some(rest) = rig.get(p.id) {
-                let at = rest.point(p.center);
+                let at = rest.point(p.flex_center());
                 // Translation of the member centre and rotation of the
                 // furthest tip are distinct contributions to the bound.
                 self.growth = self.growth.max(
@@ -1526,7 +1569,7 @@ impl Hull {
                 );
                 rest.then(PartPose::new(at, d))
             } else {
-                PartPose::new(p.center, d)
+                PartPose::new(p.flex_center(), d)
             };
             self.growth = self
                 .growth

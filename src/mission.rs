@@ -516,6 +516,7 @@ impl Mission {
         // A shortcut or explicit throttle command takes precedence until
         // Shift is released. In particular, a pending tap must not undo X.
         let reserved = g.hit(b'X')
+            || (up || pressed) && g.hit(b'J') && self.run.sim.has_fairing()
             || g.hit(b'Z')
             || self.view == View::Map && (g.hit(b'\t') || g.held(b'\t'))
             || [b'=', b'+', b'-', b'`']
@@ -631,6 +632,8 @@ impl Mission {
             return;
         }
         let (throttle_up, throttle_down) = self.throttle_keys(g);
+        let jettison = (g.i.keys[platform::SHIFT] != 0 || g.i.hits[platform::SHIFT] != 0)
+            && (matches!(self.shift, Shift::Modifier) || self.run.sim.has_fairing());
         let axis = |positive: bool, negative: bool| i8::from(positive) - i8::from(negative);
         let input = Sticks {
             analog: self.touch.axes(),
@@ -639,7 +642,7 @@ impl Mission {
             roll: axis(g.held(b'E'), g.held(b'Q')),
             translation: if self.translation_keys {
                 [
-                    axis(g.held(b'L'), g.held(b'J')),
+                    axis(g.held(b'L'), g.held(b'J') && !jettison),
                     axis(g.held(b'I'), g.held(b'K')),
                     axis(g.held(b'U'), g.held(b'O')),
                 ]
@@ -669,6 +672,9 @@ impl Mission {
         }
         if self.paused() || self.run.sim.status == Status::Crashed {
             return;
+        }
+        if jettison && g.hit(b'J') && self.run.sim.has_fairing() {
+            self.command(Command::Jettison);
         }
         if g.hit(b'1')
             && matches!(self.run.sim.status, Status::Flying | Status::Landed)
@@ -1143,6 +1149,37 @@ fn camera_keys_do_not_steer_throttle_or_cancel_warp_in_either_view() {
     assert_eq!(keys(&mut m, 0, None), Sticks::default());
     assert_eq!(keys(&mut m, b'D' as usize, None).yaw, 1);
     assert_eq!(keys(&mut m, b'A' as usize, None).yaw, -1);
+}
+
+#[test]
+fn fairing_shortcut_consumes_shift_and_the_lateral_translation_key() {
+    let craft =
+        astral_explorers::craft::Craft::decode(include_str!("../examples/payload-fairing.craft"))
+            .unwrap();
+    let start = Start::Orbit(astral_explorers::flight::Body::Earth);
+    let mut mission = Mission::from_run(start.run(&craft).unwrap());
+    mission.translation_keys = true;
+    let mut frame = platform::Frame::default();
+    for tick in 0..12 {
+        let mut input = platform::test_input();
+        input.keys[platform::SHIFT] = u8::from(tick < 10);
+        input.hits[platform::SHIFT] = u8::from(tick == 0);
+        input.keys[b'J' as usize] = u8::from((2..=5).contains(&tick));
+        input.hits[b'J' as usize] = u8::from(tick == 2);
+        mission.keys(&Canvas::new(&mut frame, &input));
+        mission.advance(1. / 60.);
+        assert_eq!(mission.run.sim.has_fairing(), tick < 2);
+        assert_eq!(mission.sticks, Sticks::default());
+        assert_eq!(mission.run.sim.throttle, 0.);
+    }
+    // Once the shortcut has been released, a bare rocket can use J
+    // and Shift simultaneously for translation and throttle again.
+    let mut input = platform::test_input();
+    input.keys[platform::SHIFT] = 1;
+    input.keys[b'J' as usize] = 1;
+    input.hits[b'J' as usize] = 1;
+    mission.keys(&Canvas::new(&mut frame, &input));
+    assert_eq!(mission.sticks.translation, [-1, 0, 0]);
 }
 
 #[test]

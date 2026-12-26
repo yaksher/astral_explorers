@@ -165,6 +165,7 @@ impl Preview {
             wing: Wing::for_preset(part),
             tank: None,
             engine: None,
+            fairing: (part == Part::Fairing).then(Default::default),
             gimbal_limit: 100,
             x: 0.,
             z: 0.,

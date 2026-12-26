@@ -3,6 +3,9 @@
 #[path = "beam.rs"]
 mod beam;
 pub use beam::Beam;
+#[path = "jettison.rs"]
+mod jettison;
+pub use jettison::FairingRelease;
 #[path = "recovery.rs"]
 mod recovery;
 pub use recovery::Parachute;
@@ -1074,6 +1077,7 @@ pub struct Flight {
     bus: electric::Bus,
     drives: Vec<robotics::Drive>,
     recovery: recovery::Recovery,
+    fairing_release: Option<Box<FairingRelease>>,
     emitters: Vec<beam::Emitter>,
     ground: Ground,
     // Saved once for the whole fleet, alongside the flat companion list.
@@ -1159,6 +1163,7 @@ vehicle_fields!(
     bus,
     drives,
     recovery,
+    fairing_release,
     emitters,
     ground,
     terrain,
@@ -1222,6 +1227,7 @@ impl Flight {
             bus: electric::Bus::new(&report),
             drives: robotics::Drive::install(&report),
             recovery: recovery::Recovery::new(report.instances()),
+            fairing_release: None,
             emitters: Vec::new(),
             layout: report,
             last_break: None,
@@ -1374,6 +1380,7 @@ impl Flight {
         self.group(row + 1).count > 0
             || self.layout.routing.can_ignite(row)
             || self.arms_chutes(row)
+            || self.stages_fairing(row)
             || self.fires_beam(row)
             || self.stages_charge(row)
     }
@@ -1876,6 +1883,7 @@ impl Flight {
         if self.ground.on_pad() && !self.terrain.has_launch_deck() {
             self.ground.release();
         }
+        self.activate_fairing(self.stages.len() - 1);
         self.arm_chutes(self.stages.len() - 1);
         self.arm_charges(self.stages.len() - 1);
         // The first row can release hardware on ignition.
@@ -1971,8 +1979,12 @@ impl Flight {
         if self.status != Status::Flying || self.stages.len() < 2 {
             return false;
         }
+        if self.blocks_payload_cut(self.stages.len() - 2) {
+            return false;
+        }
         let seated = self.grounded();
         let before = self.airframe.properties(&self.stages);
+        self.activate_fairing(self.stages.len() - 2);
         self.arm_chutes(self.stages.len() - 2);
         self.arm_charges(self.stages.len() - 2);
         let cuts = self.structure.stage_release(self.stages.len() - 1);

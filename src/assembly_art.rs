@@ -399,8 +399,12 @@ mod tests {
                     !upper
                         && shape.contour(&mut [[0.; 2]; 9])[8]
                             == [shape.height, 0.5 * shape.bottom_width]
-                } else if matches!(part, Part::SparFuselage | Part::SwiftCockpit) {
-                    // The barrel and inline cabin have two circular ends.
+                } else if matches!(
+                    part,
+                    Part::SparFuselage | Part::SwiftCockpit | Part::Fairing
+                ) {
+                    // These procedural barrels and the permanent fairing
+                    // ring have two circular ends.
                     instance.hardware().top_width == instance.hardware().bottom_width
                 } else {
                     skin.as_ref().is_some_and(|s| s.rim(upper))

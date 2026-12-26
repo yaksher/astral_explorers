@@ -140,7 +140,8 @@ impl Instance {
         )
     }
     pub fn dry(self) -> f64 {
-        self.wing.map_or_else(|| self.hardware().dry, Wing::dry)
+        let dry = self.wing.map_or_else(|| self.hardware().dry, Wing::dry);
+        self.fairing.map_or(dry, |shell| dry + shell.shell_mass())
     }
     pub fn movable_panel(self) -> bool {
         self.wing.is_some_and(Wing::movable)

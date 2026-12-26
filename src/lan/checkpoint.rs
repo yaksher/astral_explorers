@@ -9,7 +9,7 @@ use crate::{
 use bincode::Options;
 use std::io::{self, BufWriter, Write};
 
-const TAG: &[u8; 4] = b"ALC\x05";
+const TAG: &[u8; 4] = b"ALC\x06";
 const HEADER: usize = 13;
 const TRAILER: usize = 4;
 pub(super) const MAX_BYTES: usize = 256 * 1024 * 1024;

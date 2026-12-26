@@ -80,6 +80,7 @@ pub(super) fn encode(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
             out.push(35);
             out.push(action as u8);
         }
+        Jettison => out.push(38),
         Gear => out.push(10),
         Sas => out.push(11),
         Rcs => out.push(12),
@@ -168,6 +169,7 @@ pub(super) fn decode(r: &mut Reader<'_>) -> Result<Command> {
         7 => Command::Map(MapAction::None),
         8 => Command::Map(MapAction::Warp(r.number()?)),
         9 => Command::Map(MapAction::Cancel),
+        38 => Command::Jettison,
         10 => Command::Gear,
         11 => Command::Sas,
         12 => Command::Rcs,

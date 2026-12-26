@@ -150,6 +150,7 @@ pub enum Command {
     ReducePhysics(usize),
     Map(MapAction),
     Gear,
+    Jettison,
     Sas,
     Rcs,
     Priority,
@@ -574,6 +575,13 @@ impl Run {
                     if self.computer.active() && revision == self.sim.topology_revision() {
                         self.end_warp(WarpStop::Program);
                     }
+                }
+            }
+            Jettison => {
+                if self.sim.jettison_fairing() {
+                    self.cancel_node(WarpStop::Pilot);
+                    self.end_warp(WarpStop::Pilot);
+                    self.computer.finish_step(&mut self.sim);
                 }
             }
             Gear => {

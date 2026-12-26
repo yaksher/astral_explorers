@@ -69,6 +69,7 @@ pub(super) fn speculative(order: &Order) -> bool {
                     | Command::Autopilot
                     | Command::Reference
                     | Command::Gear
+                    | Command::Jettison
                     | Command::Stage
                     | Command::Dock(_)
                     | Command::Fire

@@ -9,6 +9,9 @@ use crate::{
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
 pub(crate) const MAX_THROW: f64 = PI / 12.;
+#[path = "fairing_air.rs"]
+mod fairing_air;
+use fairing_air::Shell;
 #[path = "body_wave.rs"]
 mod body_wave;
 pub use body_wave::AreaRule;
@@ -211,6 +214,7 @@ impl From<Vec3> for Hinges {
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct Stack {
     sites: Vec<Site>,
+    shell: Option<Box<Shell>>,
     pressure_bound: f64,
     seams: std::sync::Arc<[Seam]>,
     shoulders: Vec<Shoulder>,
@@ -233,6 +237,7 @@ struct Stack {
 
 reuse_clone!(Stack {
     sites,
+    shell,
     pressure_bound,
     seams,
     shoulders,
@@ -324,6 +329,7 @@ fn site_tensor(
 
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Site {
+    covered: bool,
     mass_center: Vec3,
     // Bottom radius minus top radius. The envelope uses the larger end.
     taper: f32,
@@ -352,7 +358,7 @@ impl Site {
     /// The pressure solve acts at the geometric site. A tapered tank or
     /// adapter transmits that force to the frame at its mass centroid.
     fn shift_load(&self) -> bool {
-        self.taper != 0. && self.part.can_tear()
+        self.taper != 0. && self.part.can_tear() || self.covered
     }
 
     /// Axial pressure on an end cap belongs to that end. The inclined
@@ -669,6 +675,7 @@ impl Airframe {
                 let gear = part.deployable_gear();
                 has_gear |= gear;
                 sites.push(Site {
+                    covered: false,
                     center: p,
                     mass_center,
                     taper,
@@ -743,8 +750,10 @@ impl Airframe {
             for pair in &seams {
                 pair.update(&mut sites, &mut shoulders);
             }
+            let shell = Shell::bake(group, &mut sites);
             frame.stacks.push(Stack {
-                pressure_bound,
+                pressure_bound: pressure_bound + shell.as_ref().map_or(0., |s| s.bound()),
+                shell,
                 sides: Side::bake(&sites, group),
                 cone: None,
                 shifted: Slots::new(),
@@ -854,6 +863,11 @@ impl Airframe {
             site.nose_curve,
             panel,
         );
+        if let Some(shell) = &stack.shell
+            && shell.slot == i
+        {
+            (site.mass_center, site.tensor) = shell.mass_frame(center, axis);
+        }
         site.center = center;
         site.axis = axis;
         site.right = right.normalized();
@@ -971,6 +985,11 @@ impl Airframe {
             |i, site| {
                 let (center, axis, spec, fold, height) = pose(i);
                 let radius = f64::from(0.5 * spec.width - fold.radial());
+                if let Some(shell) = &self.stacks[props.stack].shell
+                    && shell.slot == i
+                {
+                    return shell.mass_frame(center, axis.normalized());
+                }
                 let panel = panels.next_if(|p| p.site == i);
                 site_tensor(
                     center,
@@ -1165,7 +1184,7 @@ impl Airframe {
         let stack = &self.stacks[props.stack];
         let mut torque = Vec3::ZERO;
         for p in &stack.panels {
-            if p.movable && !p.locked {
+            if p.movable && !p.locked && !stack.sites[p.site].covered {
                 torque = torque + p.authority(stack.sites[p.site].center - props.center, flow);
             }
         }
@@ -1367,6 +1386,9 @@ impl Airframe {
         let stack = &self.stacks[props.stack];
         let mut result = self.body_loads(props, gear, flow, parts.as_mut());
         for panel in &stack.panels {
+            if stack.sites[panel.site].covered {
+                continue;
+            }
             panel.resolve(
                 flow,
                 stack.sites[panel.site].center - props.center,
@@ -1374,7 +1396,9 @@ impl Airframe {
                 parts.as_mut(),
             );
         }
-        if let Some(tail) = &stack.fins {
+        if let Some(tail) = &stack.fins
+            && !stack.sites[tail.site].covered
+        {
             tail.resolve(
                 flow,
                 props.center,
@@ -1415,6 +1439,13 @@ impl Airframe {
         };
         let shared = uniform.then(|| kinematics(velocity));
         for (i, site) in stack.sites.iter().enumerate() {
+            if site.covered {
+                if let Some(out) = &mut parts {
+                    out.sites[i] = Loads::default();
+                    out.watts[i] = 0.;
+                }
+                continue;
+            }
             let arm = site.center - props.center;
             // A recessed wheel can have no exposed area. Check the
             // current end discs too, since deformation can open a seam.
@@ -1539,7 +1570,19 @@ impl Airframe {
                 });
             }
         }
+        if let Some(shell) = &stack.shell {
+            shell.apply(
+                &stack.sites[shell.slot],
+                props.center,
+                flow,
+                &mut result,
+                parts.as_deref_mut(),
+            );
+        }
         for site in &stack.shoulders {
+            if stack.sites[site.slot].covered {
+                continue;
+            }
             site.apply(
                 &stack.sites[site.slot],
                 props.center,

@@ -907,6 +907,7 @@ mod tests {
                 wing: None,
                 tank: None,
                 engine: None,
+                fairing: None,
                 gimbal_limit: 100,
                 x: 2.,
                 z: 1.,

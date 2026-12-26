@@ -729,9 +729,18 @@ impl Editor {
         }
         let size = self.report.size;
         let height = size.height();
-        let camera =
+        let camera = if let Some(index) = self.part_window.and_then(|w| w.cutaway(&self.craft)) {
+            // Hide only the selected fairing's shell in this private view.
+            // The report and its physical geometry remain unchanged.
+            let (visible, struts) =
+                self.parked_scene
+                    .prepare(self.view, &self.craft, &self.report, Some(index));
+            self.view
+                .draw(g, bay, &self.orbit, visible, struts.iter().copied(), false)
+        } else {
             self.parked_scene
-                .draw(self.view, g, bay, &self.orbit, &self.craft, &self.report);
+                .draw(self.view, g, bay, &self.orbit, &self.craft, &self.report)
+        };
         self.balance
             .markers(g, &camera, self.estimates.report(&self.report));
         self.part_click(g, &camera, inside);
@@ -840,9 +849,7 @@ impl Editor {
             MONO,
             format_args!(
                 "{:.0} kg",
-                (config.wing.map_or(config.hardware(p).dry, |w| w.dry())
-                    + amounts.iter().sum::<f64>())
-                    * f64::from(copies)
+                (config.dry(p) + amounts.iter().sum::<f64>()) * f64::from(copies)
             ),
         );
         if key(

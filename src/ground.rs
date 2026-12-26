@@ -253,10 +253,13 @@ impl Ground {
         let pad = report.pad.as_ref().map(|g| {
             let mut first = Vec3::ZERO;
             for (i, p) in g.instances.iter().enumerate() {
-                let spec = p.part.spec();
                 let [x, y, z] = p.center();
-                first =
-                    first + Vec3::new(x.into(), y.into(), z.into()) * (spec.dry + g.stage.loads[i]);
+                let mut at = Vec3::new(x.into(), y.into(), z.into());
+                if let Some(shell) = p.fairing {
+                    let [x, y, z] = p.direction([0., 1., 0.]);
+                    at = at + Vec3::new(x.into(), y.into(), z.into()) * shell.mass_shape()[0];
+                }
+                first = first + at * (p.dry() + g.stage.loads[i]);
             }
             (
                 Hull::linked(&g.instances, structure, report.groups.len()),
@@ -1283,7 +1286,7 @@ impl Flight {
             // Resampling geometry must not restore fired ammunition.
             for i in 0..self.layout.groups[r].instances.len() {
                 self.airframe
-                    .set_dry_mass(r, i, self.layout.routing.dry_mass(hull.id(i)));
+                    .set_dry_mass(r, i, self.layout.routing.dry_mass_at(hull.id(i), r));
             }
             hull.apply_wear(&ground.loss, &ground.crush);
             self.structure.fit_torn_sections(

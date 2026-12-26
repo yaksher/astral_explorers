@@ -38,6 +38,7 @@ pub struct Config {
     pub wing: Option<Wing>,
     pub tank: Option<TankShape>,
     pub engine: Option<EngineDesign>,
+    pub fairing: Option<Fairing>,
 }
 
 impl Default for Config {
@@ -54,6 +55,7 @@ impl Default for Config {
             wing: None,
             tank: None,
             engine: None,
+            fairing: None,
         }
     }
 }
@@ -65,6 +67,7 @@ impl Config {
         Self {
             solid: part.spec().solid,
             wing: Wing::for_preset(part),
+            fairing: (part == Part::Fairing).then(Fairing::default),
             role: if part.jet() {
                 EngineRole::Reaction
             } else {
@@ -75,7 +78,9 @@ impl Config {
     }
     fn valid(self, part: Part) -> bool {
         let s = part.spec();
-        if self.tank.is_some_and(|t| !t.valid(part))
+        if self.fairing.is_some() != (part == Part::Fairing)
+            || self.fairing.is_some_and(|f| !f.valid())
+            || self.tank.is_some_and(|t| !t.valid(part))
             || self.engine.is_some_and(|engine| !engine.valid(part))
             || self.wing.is_some() != (part == Part::Wing)
             || self.wing.is_some_and(|wing| !wing.valid())
@@ -127,6 +132,10 @@ impl Config {
                 0.,
             ]
         }
+    }
+    pub fn dry(self, part: Part) -> f64 {
+        let dry = self.wing.map_or_else(|| self.hardware(part).dry, Wing::dry);
+        self.fairing.map_or(dry, |shell| dry + shell.shell_mass())
     }
     pub fn mass(self, part: Part) -> f64 {
         self.amounts(part).iter().sum()

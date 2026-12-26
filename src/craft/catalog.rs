@@ -186,6 +186,7 @@ presets! {
     SparFuselage = 769,
     SwiftCockpit = 770,
     SwiftGear = 771,
+    Fairing = 772,
     J2Engine = 453,
     DragonDockingPort = 700,
     StationDockingAdapter = 701,
@@ -368,7 +369,7 @@ impl Part {
         !self.radial_module() && !matches!(self.spec().profile, Jet | Rail)
     }
     pub fn stageable(self) -> bool {
-        self.spec().stageable
+        self == Self::Fairing || self.spec().stageable
     }
 }
 
@@ -522,6 +523,25 @@ mod tests {
         for motor in motors {
             assert!((motor.depth + motor.part.spec().height - 11.582_593).abs() < 1e-5);
         }
+    }
+
+    #[test]
+    fn fairing_is_a_stageable_inline_ring_with_two_flush_faces() {
+        let part = Part::Fairing;
+        let spec = part.spec();
+        assert_eq!(spec.code, 772);
+        assert_eq!(part.category(), super::PartCategory::Aerodynamics);
+        assert_eq!((spec.width, spec.height, spec.dry), (2.5, 0.24, 90.));
+        assert!(part.inline() && part.axial() && part.stageable());
+        assert!(spec.flush_rim(true) && spec.flush_rim(false));
+        let mut craft = Craft::empty();
+        craft.insert(Part::Core, 0).unwrap();
+        craft.insert(part, 1).unwrap();
+        craft.insert(Part::Main, 2).unwrap();
+        assert_eq!(Craft::decode(&craft.encode()), Ok(craft));
+        let mut motor = Craft::empty();
+        motor.insert(part, 0).unwrap();
+        motor.insert(Part::Engine, 0).unwrap();
     }
 
     #[test]

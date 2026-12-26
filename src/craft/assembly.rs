@@ -64,7 +64,8 @@ fn joint(above: Part, below: Part) -> bool {
             || matches!(
                 below.spec().profile,
                 Profile::Separator | Profile::Adapter { .. }
-            ))
+            )
+            || below == Part::Fairing)
 }
 fn compatible(stack: &[Piece], slot: usize, part: Part) -> bool {
     part.axial()

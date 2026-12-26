@@ -1,7 +1,7 @@
 # Headless mission replay
 
 Run [the five flights](../../examples/mission_replay.rs) from the
-repository root. The output directory receives new [KMR v12](FORMAT.md)
+repository root. The output directory receives new [KMR v13](FORMAT.md)
 recordings. The following commands also compare them with the checked-in
 inputs and compare all contact payloads from the reference run.
 
@@ -798,6 +798,10 @@ Models 393 and 394 [group vibration steps](../../tracker/20.md#light-pulses-on-l
 Models 395 and 396 check for [contact through an entire powered turn](../../tracker/40.md#contact-during-a-powered-joint-step-40-s3). A drive that starts against another fitting can no longer cross it between two tangent endpoints. The six recordings changed only in the model number and checksum.
 
 Models 397 and 398 check [landing gear on a moving assembly](../../tracker/13.md#landing-gear-on-a-moving-assembly-13-s2). KSS v41 preserves which way a blocked stroke was travelling. The six KMR v12 recordings changed only in model number and checksum.
+
+### Deployable fairings
+
+Models 399 and 400 add [deployable payload fairings](../../tracker/13.md#deployable-payload-fairings). KMR v13 records manual release. KSS v42 and ALC v6 retain the installed shell or its release pose. All six reference recordings retain the model 397 commands and tick counts. The lunar event ticks and contact log match.
 
 ## Coverage
 

@@ -2645,3 +2645,18 @@ title = "PT6A-140 style turboprop"
 kind = "Low-speed propeller / integral intake"
 impact = 69000
 heat_limit = 1150
+
+[[parts]]
+name = "Fairing"
+code = 772
+label = "Fairing"
+title = "Payload fairing"
+kind = "Deployable shell / stack"
+category = "aerodynamics"
+profile = { shape = "module" }
+flush_ends = "both"
+height = 0.24
+width = 2.5
+dry = 90
+impact = 90000
+heat_limit = 1200

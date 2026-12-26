@@ -20,6 +20,8 @@
 //! KSP18 additionally accepts `aileron` in the wing control field.
 //! KSP19 adds frame and nose-curve percentages to adjusted shell records
 //! and permits the procedural Needle Nose. Other records retain their KSP18 form.
+//! KSP20 adds fairing dimensions, panel count and deployment settings in
+//! square brackets after each fairing rotation.
 use super::*;
 use std::fmt::Write;
 use std::str::FromStr;
@@ -91,6 +93,13 @@ fn write_stack(text: &mut String, stack: &[Piece], version: &str) {
                 }
             }
             text.push(']');
+        } else if let Some(f) = piece.config.fairing {
+            write!(
+                text,
+                "[{}:{}:{}:{}:{}:{}:{}]",
+                f.diameter_cm, f.barrel_cm, f.nose_cm, f.sides, f.clamshell, f.ejection, f.staged
+            )
+            .unwrap();
         } else if let Some(t) = piece.config.tank {
             let c = match t.contents {
                 Contents::Mixture => 'M',
@@ -105,7 +114,7 @@ fn write_stack(text: &mut String, stack: &[Piece], version: &str) {
                 TankShape::metres(t.height_um)
             )
             .unwrap();
-            if version == "KSP19" {
+            if matches!(version, "KSP19" | "KSP20") {
                 write!(text, ":{}:{}", t.frame_pct, t.nose_curve).unwrap();
             }
             text.push(']');
@@ -136,12 +145,12 @@ fn read_tank(bytes: &mut &[u8], part: Part, version: &str) -> Result<TankShape, 
             Some("O") => Contents::Oxidizer,
             _ => return Err(INVALID),
         },
-        frame_pct: if version == "KSP19" {
+        frame_pct: if matches!(version, "KSP19" | "KSP20") {
             number(fields.next())?
         } else {
             100
         },
-        nose_curve: if version == "KSP19" {
+        nose_curve: if matches!(version, "KSP19" | "KSP20") {
             number(fields.next())?
         } else {
             0
@@ -152,6 +161,28 @@ fn read_tank(bytes: &mut &[u8], part: Part, version: &str) -> Result<TankShape, 
     }
     *bytes = &bytes[end + 1..];
     Ok(shape)
+}
+
+fn read_fairing(bytes: &mut &[u8]) -> Result<Fairing, &'static str> {
+    let fields = bytes.strip_prefix(b"[").ok_or(INVALID)?;
+    let end = fields.iter().position(|&b| b == b']').ok_or(INVALID)?;
+    let mut values = std::str::from_utf8(&fields[..end])
+        .map_err(|_| INVALID)?
+        .split(':');
+    let fairing = Fairing {
+        diameter_cm: number(values.next())?,
+        barrel_cm: number(values.next())?,
+        nose_cm: number(values.next())?,
+        sides: number(values.next())?,
+        clamshell: number(values.next())?,
+        ejection: number(values.next())?,
+        staged: number(values.next())?,
+    };
+    if values.next().is_some() || !fairing.valid() {
+        return Err("Invalid fairing settings");
+    }
+    *bytes = &fields[end + 1..];
+    Ok(fairing)
 }
 
 fn read_wing(bytes: &mut &[u8], version: &str) -> Result<Wing, &'static str> {
@@ -171,12 +202,14 @@ fn read_wing(bytes: &mut &[u8], version: &str) -> Result<Wing, &'static str> {
         control: match fields.next() {
             Some("false") => WingControl::Fixed,
             Some("true") => WingControl::Movable,
-            Some("aileron") if matches!(version, "KSP18" | "KSP19") => WingControl::Aileron,
+            Some("aileron") if matches!(version, "KSP18" | "KSP19" | "KSP20") => {
+                WingControl::Aileron
+            }
             _ => return Err(INVALID),
         },
         airfoil: None,
     };
-    if matches!(version, "KSP17" | "KSP18" | "KSP19")
+    if matches!(version, "KSP17" | "KSP18" | "KSP19" | "KSP20")
         && let Some(upper) = fields.next()
     {
         fn samples(text: &str) -> Result<[i8; 5], &'static str> {
@@ -212,7 +245,10 @@ fn read_stack(field: Option<&str>, version: &str) -> Result<Vec<Piece>, &'static
     let mut bytes = data.as_bytes();
     while !bytes.is_empty() {
         let part = read_code(&mut bytes)?;
-        if part.rail() || (part == Part::NeedleNose && version != "KSP19") {
+        if part.rail()
+            || (part == Part::NeedleNose && !matches!(version, "KSP19" | "KSP20"))
+            || (part == Part::Fairing && version != "KSP20")
+        {
             return Err(INVALID);
         }
         let mut piece = Piece::new(part);
@@ -222,17 +258,29 @@ fn read_stack(field: Option<&str>, version: &str) -> Result<Vec<Piece>, &'static
             return Err("Invalid part rotation");
         }
         bytes = rest;
-        if piece.part == Part::Wing {
+        if part == Part::Fairing {
+            piece.config.fairing = Some(read_fairing(&mut bytes)?);
+        } else if piece.part == Part::Wing {
             if !matches!(
                 version,
-                "KSP10" | "KSP11" | "KSP12" | "KSP15" | "KSP16" | "KSP17" | "KSP18" | "KSP19"
+                "KSP10"
+                    | "KSP11"
+                    | "KSP12"
+                    | "KSP15"
+                    | "KSP16"
+                    | "KSP17"
+                    | "KSP18"
+                    | "KSP19"
+                    | "KSP20"
             ) || part != Part::Wing
             {
                 return Err(INVALID);
             }
             piece.config.wing = Some(read_wing(&mut bytes, version)?);
-        } else if matches!(version, "KSP15" | "KSP16" | "KSP17" | "KSP18" | "KSP19")
-            && bytes.first() == Some(&b'[')
+        } else if matches!(
+            version,
+            "KSP15" | "KSP16" | "KSP17" | "KSP18" | "KSP19" | "KSP20"
+        ) && bytes.first() == Some(&b'[')
         {
             piece.config.tank = Some(read_tank(&mut bytes, part, version)?);
         }
@@ -293,7 +341,9 @@ impl Craft {
     }
 
     pub(super) fn encode_attached(&self) -> String {
-        let version = if self.has_setting(|c| {
+        let version = if self.has_setting(|c| c.fairing.is_some()) {
+            "KSP20"
+        } else if self.has_setting(|c| {
             c.tank
                 .is_some_and(|t| t.frame_pct != 100 || t.nose_curve != 0)
         }) || self.has_needle()
@@ -321,7 +371,7 @@ impl Craft {
             "KSP7"
         };
         let mut text = format!("{version} {} ", self.stage_count);
-        if matches!(version, "KSP16" | "KSP17" | "KSP18" | "KSP19") {
+        if matches!(version, "KSP16" | "KSP17" | "KSP18" | "KSP19" | "KSP20") {
             write!(text, "{} ", self.root).unwrap();
         }
         write_stack(&mut text, &self.stack, version);
@@ -355,6 +405,7 @@ impl Craft {
             let config = (config.wing.is_none()
                 && Config {
                     tank: None,
+                    fairing: Config::for_part(part).fairing,
                     ..config
                 } != Config::for_part(part))
             .then_some(config);
@@ -384,7 +435,7 @@ impl Craft {
                 .unwrap();
                 if matches!(
                     version,
-                    "KSP11" | "KSP12" | "KSP15" | "KSP16" | "KSP17" | "KSP18" | "KSP19"
+                    "KSP11" | "KSP12" | "KSP15" | "KSP16" | "KSP17" | "KSP18" | "KSP19" | "KSP20"
                 ) {
                     write!(text, ",{}", c.gimbal_limit).unwrap();
                 }
@@ -452,7 +503,8 @@ impl Craft {
                 let (base, list) = data.split_once('@').ok_or(INVALID)?;
                 (base, Some(list))
             }
-            "KSP10" | "KSP11" | "KSP12" | "KSP15" | "KSP16" | "KSP17" | "KSP18" | "KSP19" => data
+            "KSP10" | "KSP11" | "KSP12" | "KSP15" | "KSP16" | "KSP17" | "KSP18" | "KSP19"
+            | "KSP20" => data
                 .split_once('@')
                 .map_or((data, None), |(base, list)| (base, Some(list))),
             _ => return Err("Unknown design version"),
@@ -461,7 +513,8 @@ impl Craft {
             .split_once('|')
             .map_or((data, None), |(base, list)| (base, Some(list)));
         let (count, records) = data.split_once(' ').ok_or(INVALID)?;
-        let (root, records) = if matches!(version, "KSP16" | "KSP17" | "KSP18" | "KSP19") {
+        let (root, records) = if matches!(version, "KSP16" | "KSP17" | "KSP18" | "KSP19" | "KSP20")
+        {
             let (root, records) = records.split_once(' ').ok_or(INVALID)?;
             (number(Some(root))?, records)
         } else {
@@ -506,16 +559,24 @@ impl Craft {
                         },
                         gimbal_limit: if matches!(
                             version,
-                            "KSP11" | "KSP12" | "KSP15" | "KSP16" | "KSP17" | "KSP18" | "KSP19"
+                            "KSP11"
+                                | "KSP12"
+                                | "KSP15"
+                                | "KSP16"
+                                | "KSP17"
+                                | "KSP18"
+                                | "KSP19"
+                                | "KSP20"
                         ) {
                             number(fields.next())?
                         } else {
                             100
                         },
                         tank: craft.config(i).ok_or(INVALID)?.tank,
+                        fairing: craft.config(i).ok_or(INVALID)?.fairing,
                         engine: if matches!(
                             version,
-                            "KSP12" | "KSP15" | "KSP16" | "KSP17" | "KSP18" | "KSP19"
+                            "KSP12" | "KSP15" | "KSP16" | "KSP17" | "KSP18" | "KSP19" | "KSP20"
                         ) {
                             read_engine(&mut fields)?
                         } else {
@@ -616,6 +677,45 @@ impl Craft {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fairing_settings_round_trip_with_other_geometry_and_staging() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Core, 0).unwrap();
+        craft.insert(Part::Fairing, 1).unwrap();
+        craft.insert(Part::Main, 2).unwrap();
+        let mut tank_config = craft.config(0).unwrap();
+        let mut tank = TankShape::for_part(Part::Core).unwrap();
+        tank.frame_pct = 135;
+        tank_config.tank = Some(tank);
+        craft.set_config(0, tank_config).unwrap();
+        let mut config = craft.config(1).unwrap();
+        let fairing = config.fairing.as_mut().unwrap();
+        fairing.diameter_cm = 350;
+        fairing.barrel_cm = 450;
+        fairing.nose_cm = 175;
+        fairing.sides = 3;
+        fairing.clamshell = true;
+        fairing.ejection = 65;
+        fairing.staged = false;
+        craft.set_config(1, config).unwrap();
+        let design = craft.encode();
+        assert!(design.starts_with("KSP20 "));
+        assert!(design.contains(":M:135:0]"));
+        assert!(design.contains("~0304a[350:450:175:3:true:65:false]"));
+        assert_eq!(Craft::decode(&design), Ok(craft.clone()));
+        let (parked, _) = craft.parked(1, [100, 300, 0], 0).unwrap();
+        assert_eq!(Craft::decode(&parked.encode()), Ok(parked));
+        for bad in [
+            design.replace("KSP20", "KSP19"),
+            design.replace(":3:true:65:false]", ":1:true:65:false]"),
+            design.replace(":3:true:65:false]", ":3:true:0:false]"),
+            design.replace(":3:true:65:false]", ":3:true:65]"),
+            design.replace(":3:true:65:false]", ":3:true:65:false:1]"),
+        ] {
+            assert!(Craft::decode(&bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn saved_settings_follow_logical_storage_order_including_empty_rails() {

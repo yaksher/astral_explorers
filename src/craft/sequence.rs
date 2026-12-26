@@ -74,6 +74,13 @@ impl Craft {
         }
         let mut next = self.clone();
         next.stage_count = rows.len() as u8;
+        // Manual-only fairings have no icon in rows. Keep their saved row
+        // in sync so toggling staged release back on restores the assignment.
+        for piece in &mut next.stack {
+            if piece.config.fairing.is_some_and(|f| !f.staged) {
+                piece.stage = piece.stage.map(|row| remap(usize::from(row)) as u8);
+            }
+        }
         next.remap_floating_stages(|row| {
             (row < self.stage_count).then(|| remap(usize::from(row)) as u8)
         });

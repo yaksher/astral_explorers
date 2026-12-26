@@ -557,6 +557,9 @@ fn integrate(
     let slope = along / speed;
     let patches = std::iter::from_fn(|| {
         for j in blockers.by_ref() {
+            if sites[j].covered {
+                continue;
+            }
             let delta = sites[j].center - p.center;
             let depth = wind.dot(delta);
             let other = f64::from(sites[j].radius);

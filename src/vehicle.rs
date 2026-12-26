@@ -1,5 +1,5 @@
 //! Retained, local-space vehicle mesh. All dimensions are in metres.
-use astral_explorers::craft::{EngineDesign, Instance, Part, Profile, Spec, WingControl};
+use astral_explorers::craft::{EngineDesign, Fairing, Instance, Part, Profile, Spec, WingControl};
 use astral_explorers::flight::gear::{HINGE_DEPTH, Linkage};
 use astral_explorers::flight::{Gear, PartCrush, PartPose, ShellSection, Vec3};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
@@ -11,7 +11,10 @@ mod airfoil_mesh;
 mod assembly_mesh;
 #[path = "engine_mesh.rs"]
 mod engine_mesh;
+#[path = "fairing_mesh.rs"]
+mod fairing_mesh;
 pub(crate) use assembly_mesh::AssemblyCache;
+pub use fairing_mesh::fairing_panel;
 #[path = "imported_mesh.rs"]
 mod imported;
 pub(crate) use imported::{open_regular, render_thumbnail, render_visual_thumbnail, visual_mesh};
@@ -2475,6 +2478,14 @@ fn generate(
         let crush = fold.axial;
         let rim = h - crush;
         match spec.profile {
+            _ if part == Part::Fairing => {
+                b.fairing_ring();
+                if let Some(fairing) = instance.fairing {
+                    for panel in 0..fairing.sides {
+                        b.fairing_leaf(fairing, panel, None);
+                    }
+                }
+            }
             _ if !spec.model.is_empty() => {
                 if !b.out.imports.append(
                     &spec.model,
@@ -3311,6 +3322,7 @@ mod tests {
             wing: None,
             tank: None,
             engine: None,
+            fairing: None,
             gimbal_limit: 100,
             x: 1.87,
             z: 0.,
@@ -3410,6 +3422,7 @@ mod tests {
             let motor = Instance {
                 part,
                 engine: Some(design),
+                fairing: None,
                 exposed: true,
                 ..template
             };
@@ -3478,6 +3491,7 @@ mod tests {
             wing: None,
             tank: None,
             engine: None,
+            fairing: None,
             gimbal_limit: 100,
             depth,
             firing: true,
@@ -3531,6 +3545,7 @@ mod tests {
             wing: None,
             tank: None,
             engine: None,
+            fairing: None,
             gimbal_limit: 100,
             depth: 10.,
             x: 0.,

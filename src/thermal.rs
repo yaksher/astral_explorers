@@ -210,7 +210,7 @@ impl Network {
             stores.push(Store {
                 id: ids[i],
                 dry_capacity: cut.dry_share(spec) * v.dry() * 850.,
-                area,
+                area: v.fairing.map_or(area, |f| area + f.skin_area()),
                 limit: spec.heat_limit,
                 conductance: grid::conductances(*v, size),
             });
@@ -259,6 +259,18 @@ impl Thermal {
         section: impl Fn(usize) -> ShellSection,
     ) {
         self.stacks = Self::networks(report, structure, section);
+    }
+
+    pub(crate) fn release_shell(&mut self, id: usize, shell: crate::craft::Fairing) {
+        let bare = crate::craft::Part::Fairing.spec().dry * 850.;
+        for network in std::sync::Arc::make_mut(&mut self.stacks) {
+            if let Some(store) = network.stores.iter_mut().find(|s| s.id == id)
+                && store.dry_capacity > bare
+            {
+                store.dry_capacity = bare;
+                store.area = (store.area - shell.skin_area()).max(0.);
+            }
+        }
     }
 
     pub fn remove_stage(&mut self, row: usize) {

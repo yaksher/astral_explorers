@@ -278,17 +278,25 @@ impl Member {
         };
         let inv_force = (yield_forces(bore, spec.imported).1 * v.frame_scale()).recip();
         let axis = vector(pose.direction([0., 1., 0.])).normalized();
-        let taper = spec.tapered().then(|| {
-            if matches!(spec.profile, crate::craft::Profile::Nose { .. }) {
-                return Tensor::revolved(axis, spec.contour(&mut [[0.; 2]; 9]));
-            }
-            Tensor::frustum(
-                axis,
-                0.5 * f64::from(spec.top_width),
-                0.5 * f64::from(spec.bottom_width),
-                v.height().into(),
-            )
-        });
+        let taper = v
+            .fairing
+            .map(|shell| {
+                let [offset, r, h] = shell.mass_shape();
+                (offset, Tensor::cylinder(axis, r, h))
+            })
+            .or_else(|| {
+                spec.tapered().then(|| {
+                    if matches!(spec.profile, crate::craft::Profile::Nose { .. }) {
+                        return Tensor::revolved(axis, spec.contour(&mut [[0.; 2]; 9]));
+                    }
+                    Tensor::frustum(
+                        axis,
+                        0.5 * f64::from(spec.top_width),
+                        0.5 * f64::from(spec.bottom_width),
+                        v.height().into(),
+                    )
+                })
+            });
         Self {
             id,
             center: vector(pose.center()) + axis * taper.map_or(0., |t| t.0),
@@ -997,6 +1005,37 @@ impl Structure {
             }
         }
         moved
+    }
+
+    // Change the reference point of the attached frame from the closed
+    // assembly back to the ring without translating an existing flex pose.
+    pub(crate) fn shift_shell_origin(&mut self, id: usize, base: Instance) {
+        let mut delta = vector(base.direction([0., 1., 0.])).normalized()
+            * -base.fairing.unwrap().mass_shape()[0];
+        if let Some(rest) = self.rig.get(id) {
+            delta = rest.direction(delta);
+        }
+        let old = self.pose[id];
+        let new = old.shifted(delta);
+        self.pose[id] = new;
+        if let Some(rate) = self.rates.get_mut(id) {
+            *rate = rate.shifted(delta + (new.translation - old.translation));
+        }
+    }
+
+    // An early override changes the baked geometry on all remaining rows.
+    pub(crate) fn release_shell(&mut self, id: usize, ring: Instance) {
+        let mut bare = Member::bake(id, ring);
+        if let Some(rest) = self.rig.get(id) {
+            bare.center = rest.point(bare.center);
+            bare.own = rest.turn_tensor(bare.own);
+        }
+        for stack in std::sync::Arc::make_mut(&mut self.stacks) {
+            if let Some(m) = stack.members.iter_mut().find(|m| m.id == id) {
+                m.center = bare.center;
+                m.own = bare.own;
+            }
+        }
     }
 
     pub(crate) fn set_dry_mass(&mut self, id: usize, kg: f64) {
