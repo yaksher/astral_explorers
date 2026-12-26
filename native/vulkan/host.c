@@ -13,6 +13,7 @@
 #include <limits.h>
 #include "bridge.h"
 #include "../terrain_maps.h"
+#include "../sky_cache.h"
 #include "address_input.h"
 #include "packed_upload.h"
 #include "scenery_residency.h"
@@ -678,7 +679,7 @@ static bool sky(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p) {
         for(int i=SKY;i<=SKY_CLOUD;i++){release_texture(r,&r->tex[i]);r->tex[i]=field(r,SDL_GPU_TEXTURETYPE_2D,w,h,1,1);if(!r->tex[i])return false;}
         r->sky_w=w;r->sky_h=h;r->sky_valid=false;
     }
-    if(!r->force_sky&&r->sky_valid&&!memcmp(r->last_sky_scene,p->scene,sizeof(p->scene)))return true;
+    if(!r->force_sky&&r->sky_valid&&sky_scene_equal(r->last_sky_scene,p->scene))return true;
     SDL_GPUStorageTextureReadWriteBinding outputs[3]={{.texture=r->tex[SKY],.cycle=true},{.texture=r->tex[SURFACE_LIGHT],.cycle=true},{.texture=r->tex[SKY_CLOUD],.cycle=true}};
     SDL_GPUTextureSamplerBinding sources[]={{r->tex[AIR],r->clamp},{r->tex[NOISE],r->repeat},
         {r->tex[WEATHER],r->clamp},{r->tex[CIRRUS],r->clamp}};

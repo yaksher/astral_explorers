@@ -21,6 +21,7 @@
 #include <arpa/inet.h>
 #include "portrait.h"
 #include "terrain_maps.h"
+#include "sky_cache.h"
 
 #if TARGET_OS_IOS
 // The application-support URL belongs to this app's writable sandbox.
@@ -715,9 +716,8 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         _skyView=view;_surfaceLight=light;_skyCloud=cloud;
         _hasSky=NO;
     }
-    // Slot 7 is now simulation weather time. A paused sky still reuses
-    // its textures, but a new weather phase invalidates them.
-    if(!_forceSky && _hasSky && !memcmp(_skyScene,p->scene,sizeof(p->scene))){
+    // Active Earth clouds keep the simulation weather phase in the key.
+    if(!_forceSky && _hasSky && sky_scene_equal(_skyScene,p->scene)){
         if(!_skyWriter)return YES;
         switch(_skyWriter.status){
             case MTLCommandBufferStatusCompleted:

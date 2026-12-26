@@ -1,0 +1,23 @@
+Moon chart baseline=180 candidate=1 skipped=179
+Mars chart baseline=180 candidate=1 skipped=179
+Earth chart clouds Off baseline=180 candidate=1 skipped=179
+Earth chart clouds Fast baseline=180 candidate=180 skipped=0
+Earth chart clouds Balanced baseline=180 candidate=180 skipped=0
+Earth chart clouds High baseline=180 candidate=180 skipped=0
+PASS: 131072 packed-key/preset pairs in both directions; 91 exact remaining words; 22 invalid cases
+DEV_SHADERS:
+Moon chart baseline=180 candidate=180 skipped=0
+Mars chart baseline=180 candidate=180 skipped=0
+Earth chart clouds Off baseline=180 candidate=180 skipped=0
+Earth chart clouds Fast baseline=180 candidate=180 skipped=0
+Earth chart clouds Balanced baseline=180 candidate=180 skipped=0
+Earth chart clouds High baseline=180 candidate=180 skipped=0
+PASS: 131072 packed-key/preset pairs in both directions; 91 exact remaining words; 22 invalid cases
+UBSan:
+Moon chart baseline=180 candidate=1 skipped=179
+Mars chart baseline=180 candidate=1 skipped=179
+Earth chart clouds Off baseline=180 candidate=1 skipped=179
+Earth chart clouds Fast baseline=180 candidate=180 skipped=0
+Earth chart clouds Balanced baseline=180 candidate=180 skipped=0
+Earth chart clouds High baseline=180 candidate=180 skipped=0
+PASS: 131072 packed-key/preset pairs in both directions; 91 exact remaining words; 22 invalid cases
