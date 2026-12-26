@@ -22,6 +22,8 @@ MISSION = Path(__file__).resolve().parents[1] / "mission" / "lune.kmr"
 CASES["ascent"] = ["flight", "53"]
 CASES["approach"] = ["recording", MISSION, "--tick", "83357", "--camera", "orbital", "1.8"]
 CASES["braking"] = ["recording", MISSION, "--tick", "110300", "--camera", "free", "3"]
+CASES["regional"] = ["recording", MISSION, "--tick", "117630", "--camera", "free", "3"]
+CASES["landed"] = ["recording", MISSION, "--camera", "free", "3"]
 
 
 def pixels(path):
@@ -69,14 +71,10 @@ def check(binary, other, names):
                 run(other, ["--replay-frame", frame, cross], replay_env)
                 errors = np.abs(a[sample] - pixels(cross)[sample]).max(axis=-1)
                 delta = errors.max()
-                # Two bright Pluto pixels at the edge of the sample already
-                # diverge in the unperturbed volume shader on MoltenVK.
                 outliers = np.count_nonzero(errors > 2)
-                if outliers and not (name == "pluto" and outliers <= 2 and delta <= 5):
+                if outliers:
                     raise ValueError(f"{name}: {outliers} pixels above 2, maximum {delta}")
                 report += f", maximum channel difference {delta} on second backend"
-                if outliers:
-                    report += f", {outliers} pixels above 2"
             print(f"{name}: {report}", flush=True)
 
 

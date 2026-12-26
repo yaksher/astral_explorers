@@ -14,9 +14,13 @@ On a cache miss, the [slope generator](../../src/platform/terrain_maps/slopes.rs
 
 Where the mesh spacing exceeds the pixel footprint, the shader subtracts the slope at the estimated mesh scale from the slope at pixel scale. It transforms the difference back to the scene's axes before lighting. The mesh supplies the longer wavelengths and local edits. Filtering uses the chart's lens-adjusted terrain angle and a half-degree estimate in flight. The effect fades out at fresh cuts and the launch site, and skips open water and undersampled detail. It affects neither physics nor silhouettes. [Measurements and checks](../../tracker/51.md#lighting-between-terrain-vertices) include the additional GPU cost.
 
+### Local texture
+
+The [ground shader](../../native/terrain.metal) bakes two repeatable noise channels on a 96³ grid. Both renderers clamp and round them to 8-bit levels before filtering. One sample can shift the coordinates of the next layer. Matching the source values keeps small rounding errors from growing into differences in the final grain. See the [ground texture checks](../../tracker/51.md#ground-texture-agreement).
+
 ### Image checks
 
-Run the [image check](../../benchmarks/frame/terrain_images.py) with Python, NumPy and Pillow. With one executable the check compares 29 fresh captures with three replays each. Pass a second executable from the same revision to compare a 140-pixel-radius sample on each globe and a 430 × 230 terrain sample in flight. The cross-backend threshold is two RGB counts. Only Pluto allows up to two pixels to differ by as much as five, matching the earlier renderer on MoltenVK. The test uses the 1440 × 900 layout. Use `--case mars-seam` or `--case mars-pole` to isolate a view.
+Run the [image check](../../benchmarks/frame/terrain_images.py) with Python, NumPy and Pillow. With one executable the check compares 31 fresh captures with three replays each. Pass a second executable from the same revision to compare a 140-pixel-radius sample on each globe and a 430 × 230 terrain sample in flight. The cross-backend threshold is two RGB counts per channel on every world. The test uses the 1440 × 900 layout. Use `--case mars-seam` or `--case mars-pole` to isolate a view. Use `--case regional --case landed` to check the [lunar approach](landing.md).
 
 ```sh
 python3 -B benchmarks/frame/terrain_images.py target/metal/release/astral-explorers --compare target/vulkan/release/astral-explorers
