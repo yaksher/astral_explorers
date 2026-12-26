@@ -163,7 +163,8 @@ impl<'a> Shape<'a> {
 pub(super) struct Pair<'a> {
     shapes: [Shape<'a>; 2],
     drift: Vec3,
-    burn: Vec3,
+    cubic: Vec3,
+    quartic: Vec3,
 }
 
 impl<'a> Pair<'a> {
@@ -174,6 +175,7 @@ impl<'a> Pair<'a> {
         [i, j]: [usize; 2],
         dt: f64,
         [u, v]: [&'a BodySweep; 2],
+        [cubic, quartic]: [Vec3; 2],
     ) -> Self {
         let mut shapes = [
             Shape::new(x, a, end, i, dt, u),
@@ -196,7 +198,8 @@ impl<'a> Pair<'a> {
         Self {
             shapes,
             drift,
-            burn: v.burn - u.burn,
+            cubic,
+            quartic,
         }
     }
 
@@ -208,9 +211,10 @@ impl<'a> Pair<'a> {
         let d = b.proxy.path.center - a.proxy.path.center;
         let v = b.proxy.path.velocity - a.proxy.path.velocity;
         x.center = Vec3::ZERO;
-        // The extra u²(u-1) term preserves both endpoints and the initial velocity.
+        // The quartic correction preserves both positions and velocities.
         let u = t * a.inv_dt;
-        y.center = d + (v + (self.drift - self.burn * u) * (1. - u)) * t;
+        let correction = self.drift - self.cubic * u + self.quartic * (u * (1. - u));
+        y.center = d + (v + correction * (1. - u)) * t;
         [x, y]
     }
 
@@ -385,10 +389,11 @@ impl<'a> Pair<'a> {
                 };
             }
         }
-        // On [0, 1] the burn term's first two derivatives in u are
-        // bounded by 1 and 4. The quadratic drift bounds are 1 and 2.
-        let change = self.burn.len();
-        let speed = self.drift.len() + change;
+        // On [0, 1] the cubic term's first two derivatives in u are
+        // bounded by 1 and 4. Both u(1-u) and u²(1-u)² have bounds
+        // of 1 and 2 for their first and second derivatives.
+        let change = self.cubic.len();
+        let speed = self.drift.len() + change + self.quartic.len();
         let accel = aa + ba + 2. * (speed + change) * a.inv_dt;
         let v = b.proxy.path.velocity - a.proxy.path.velocity;
         let mut t = 0.;
@@ -514,6 +519,7 @@ mod tests {
                 [0, 1],
                 dt,
                 [&w.sweeps[0], &w.sweeps[1]],
+                [Vec3::ZERO; 2],
             );
             let gap = |t: f64| {
                 let angle = turn * t;
@@ -545,6 +551,7 @@ mod tests {
                 [0, 1],
                 dt,
                 [&w.sweeps[0], &w.sweeps[1]],
+                [Vec3::ZERO; 2],
             );
             let [(v1, a1), (v2, a2)] = pair.shapes.each_ref().map(|s| s.bounds(dt));
             let velocity = v1 + v2 + b.path.velocity.len() + speed.abs();
@@ -583,6 +590,7 @@ mod tests {
                     [0, 1],
                     dt,
                     [&w.sweeps[0], &w.sweeps[1]],
+                    [Vec3::ZERO; 2],
                 );
                 let gap = |t: f64| {
                     let theta = spin * t;
@@ -694,6 +702,7 @@ mod tests {
                     ids,
                     dt,
                     ids.map(|i| &w.sweeps[i]),
+                    [w.sweeps[ids[1]].burn - w.sweeps[ids[0]].burn, Vec3::ZERO],
                 );
                 let axis = Vec3::X * if ids[0] == 0 { 1. } else { -1. };
                 let gap = |t| pair.at(t)[1].center.dot(axis) - 1.;
