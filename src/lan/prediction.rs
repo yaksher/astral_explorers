@@ -355,6 +355,20 @@ impl Prediction {
         }
     }
 
+    fn finish_display_pass(&mut self, base: &Session) {
+        let Some(pass) = self.finishing.take() else {
+            return;
+        };
+        let frame = pass.frame;
+        if self.held.as_ref().is_some_and(|s| s.tick() > frame.tick())
+            || !Self::can_hold(&frame, base)
+        {
+            self.spare.push(frame);
+        } else if let Some(old) = self.held.replace(frame) {
+            self.spare.push(old);
+        }
+    }
+
     fn invalidate_after(&mut self, tick: u64) {
         if self
             .finishing
@@ -481,13 +495,7 @@ impl Prediction {
                 .map_or_else(|| self.view(base), |p| &p.frame);
             let tick = tip.tick();
             if tick >= target {
-                if let Some(p) = self.finishing.take() {
-                    if self.held.as_ref().is_some_and(|s| s.tick() > tick) {
-                        self.spare.push(p.frame);
-                    } else if let Some(old) = self.held.replace(p.frame) {
-                        self.spare.push(old);
-                    }
-                }
+                self.finish_display_pass(base);
                 break;
             }
             // A pending rate decision can change the meaning of every
@@ -509,6 +517,9 @@ impl Prediction {
                 .iter()
                 .any(|s| clock_input(&s.order))
             {
+                // This is the last legal forecast boundary. A completed
+                // display pass can show controls from before the vote.
+                self.finish_display_pass(base);
                 break;
             }
             // Bound the physical horizon too. A single unconfirmed warp
@@ -852,6 +863,29 @@ mod tests {
         game.advance();
         let promoted = branch.confirm(25, checkpoint::digest(&game)).unwrap();
         assert!(checkpoint::encode(&promoted).unwrap() == checkpoint::encode(&game).unwrap());
+    }
+
+    #[test]
+    fn t10_a_display_pass_shows_controls_before_a_pending_pause() {
+        let (game, mut branch) = unfinished_pass();
+        branch.relay(hint(&game, 24, 3, Command::Sas));
+        branch.relay(hint(&game, 26, 4, Command::Pause));
+        branch.advance_while(&game, 30, |_| true);
+        let shown = branch.displayed(&game);
+        assert_eq!(shown.tick(), 26);
+        assert_eq!(shown.seats[1].sequence, 3);
+        assert_ne!(
+            shown.world().ship(1).unwrap().sas(),
+            game.world().ship(1).unwrap().sas()
+        );
+        assert_eq!(shown.world().ship(1).unwrap().throttle, 0.3);
+        assert_eq!(game.world().ship(1).unwrap().throttle, 0.6);
+        // Even the exact display digest cannot promote a pass that
+        // omitted an already committed control.
+        let digest = checkpoint::digest(shown);
+        assert!(branch.finishing.is_none());
+        assert_eq!(branch.view(&game).tick(), game.tick());
+        assert!(branch.confirm(26, digest).is_none());
     }
 
     #[test]
