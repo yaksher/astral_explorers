@@ -18,6 +18,7 @@ vulkan = ["desktop"]
 
 [dependencies]
 bincode = "1.3.3"
+lz4_flex = { version = "=1.0.0", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", optional = true }
 toml = { version = "1.1.3", default-features = false, features = ["std", "parse", "serde"] }

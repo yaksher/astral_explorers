@@ -477,6 +477,39 @@ The comparison requires 180 committed controls and only the two explicit
 repairs. The Rust test also checks the marker count, the final event
 cursor and the serialized session of every guest.
 
+### Compressing the checkpoint stream
+
+The [transfer comparison](pack-bandwidth.csv) keeps the ea791f13
+simulation (stock model 389) and the c4de14c5 capacity test on both
+sides. It compares AEL v11 with v12 using the same checkpoint writer.
+Each guest processes the same 180 host inputs per flight. All 180
+flights reached the host's bytes and cursor after exactly two requested
+repairs each. The v12 guest later gained stricter tail bounds and a
+retry for a damaged compressed patch.
+
+Each cell shows medians from 30 process pairs. Only the last pilot's
+checkpoint socket has the bandwidth cap. Polls run at a simulated 60 Hz.
+
+| Fleet | Operation | Bytes before → after | Polls before → after | Paired decrease in polls (95% interval) |
+| --- | --- | ---: | ---: | ---: |
+| 2 small ships | Join | 14,512 → 3,197 | 18 → 12 | 33.3% (33.3–33.3) |
+| | Manifest repair | 10,631 → 3,016 | 16 → 12 | 25.0% (25.0–26.7) |
+| | Full repair | 14,726 → 3,247 | 17.5 → 11 | 35.3% (33.3–35.3) |
+| 4 docking trainers | Join | 192,104 → 29,107 | 107 → 24 | 77.6% (77.4–77.6) |
+| | Manifest repair | 38,390 → 10,786 | 28 → 15 | 46.4% (46.4–46.4) |
+| | Full repair | 194,032 → 21,908 | 107 → 20 | 81.3% (81.3–81.3) |
+| 4 lunar ships | Join | 369,580 → 63,917 | 204 → 43 | 78.8% (78.8–78.9) |
+| | Manifest repair | 47,438 → 10,180 | 34 → 14 | 58.8% (58.8–58.8) |
+| | Full repair | 371,010 → 67,477.5 | 204 → 44 | 78.4% (78.4–78.4) |
+
+In a separate [host timing comparison](pack-cost.csv), compression by
+itself raised the median of each run's mean host CPU for one transfer from 122 to
+147 µs. Three simultaneous transfers share the compressed data and
+cost 158 and 156 µs respectively. Clock-only ticks bypass compression.
+The timer excludes further socket drains and guest work.
+Run `python3 benchmarks/lan/compare.py` with
+either CSV to recalculate the corresponding summary.
+
 ## Simultaneous checkpoint transfers
 
 ```sh

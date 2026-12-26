@@ -148,6 +148,21 @@ impl Relay {
         self.bulk.down.hold_until = tick;
     }
 
+    pub fn damage_held_block(&mut self) {
+        let down = &mut self.bulk.down;
+        assert_eq!(down.sent, 0);
+        // Preserve the length. Force the LZ4 decoder to copy a match
+        // before it has emitted its first byte, even on split reads.
+        let mut block = down
+            .packets
+            .iter_mut()
+            .flat_map(|(_, packet)| packet)
+            .skip(4);
+        for byte in [0, 1, 0] {
+            *block.next().unwrap() = byte;
+        }
+    }
+
     pub fn open(host: &Host, craft: &Craft, ticket: Ticket) -> (Guest, Self) {
         let listener = TcpListener::bind(LOCAL).unwrap();
         let guest =
