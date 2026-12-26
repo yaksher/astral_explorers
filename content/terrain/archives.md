@@ -34,6 +34,21 @@ These files encode a whole surface as weighted spherical harmonics. Degree limit
 
 The Zenodo models credit Julia Maia (Mercury) and Mark Wieczorek (other bodies), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Except for Titan, these radius models use 4π normalization without the Condon–Shortley phase. Coefficients are in metres. Use the dataset description to identify each format. In particular, all 13 `.sh.gz` files contain compressed [BSHC](https://shtools.github.io/SHTOOLS/file-formats.html#bshc) binary data. Read little-endian float64 minimum and maximum degree, the triangle of cosine coefficients and then the sine triangle, each in ascending degree and order. The `.shape.gz` files contain compressed text.
 
+### Convert a model to terrain
+
+Use a local file with its original name from [catalog.csv](catalog.csv). The [converter](../../tools/terrain/synthesize.py) supports all 50 listed coefficient products. It writes the full [terrain pyramid](README.md#dem-file-version-1) without changing the selection of maps compiled into the game.
+
+```sh
+python3 -B tools/terrain/synthesize.py target/terrain-archives/gtmes_150v05_sha.tab --radius-m 2439400 --out target/mercury-laser.dem
+python3 -B tools/terrain/synthesize.py target/terrain-archives/Moon_LOLA_shape_719.bshc.gz --width 2048 --radius-m 1737400 --out target/moon-mean-earth.dem
+python3 -B tools/terrain/synthesize.py target/terrain-archives/Earth2014.TBI2014.degree2160.bshc --degree 511 --out target/earth-bathymetry.dem
+```
+
+* For radii, set `--radius-m` to the reference sphere in metres. Otherwise the converter subtracts the constant coefficient, giving relief around the mean radius of the fit. It converts GTMES kilometres to metres first. Elevation models retain their own datum. Use a sphere only when appropriate. For example, comparing an Enceladus radius to its Cassini stereo relief requires subtracting the [triaxial ellipsoid](outer.md#surveyed-elevations) along each ray. The Mars flight map uses the areoid.
+* The output width defaults to 1,024. Choose powers of two from 8 through 8,192. The default maximum degree is the smaller of the model limit and half the width minus one. Use `--degree` to lower it. A degree-8 fit on a large grid still describes broad shape. Very sharp boundaries can ring. The converter preserves each product's source frame and never fills a mask from brightness.
+* NumPy handles degrees through 1,023 using [normalized Legendre functions](https://mitgcm.org/~mlosch/geoidcookbook/node11.html), equatorial symmetry and one real inverse FFT per row. For higher degrees install [ducc0](https://pypi.org/project/ducc0/) in the offline environment. Its scaled transform avoids underflow near the poles. Both evaluate the same pixel centers, starting half a cell east of 180°W. The [tests](../../tools/terrain/test_synthesis.py) compare analytic shapes and an independent SciPy expansion.
+* The Titan files use the [published phase](https://zenodo.org/records/10806604) and [signed orders](https://shtools.github.io/SHTOOLS/file-formats.html#dov). Positive orders encode cosine and negative orders sine. The older Mitri model has a substantial unresolved orientation discrepancy against the Corlies radar grid. Keep these two models separate. See [comparisons with the game grids](../../tracker/51.md#spherical-harmonic-terrain-checks).
+
 ### Earth grids and spectra
 
 Hirt and Rexer's [Earth2014 notes](https://ddfe.curtin.edu.au/models/Earth2014/readme_earth2014.dat) distinguish the physical surface with water (`SUR`), the bed without water or ice (`BED`) and the bed with ice retained (`TBI`). The [1′](https://ddfe.curtin.edu.au/models/Earth2014/data_1min/) and [5′](https://ddfe.curtin.edu.au/models/Earth2014/data_5min/) directories supply elevations and geocentric radii, each in BIN and GMT formats. Both grids use geodetic latitudes. BIN is big-endian signed 16-bit metres with cell centres from west to east and rows from south to north. Add 6,371,000 m to `Earth2014Shape_minus_6371000m` to recover the radius. The 5′ grids average 5 × 5 finer cells.
