@@ -8,6 +8,10 @@ use crate::encounter::{self, Path};
 mod clearance;
 pub use clearance::JointTravel;
 
+#[cfg(test)]
+#[path = "motor_fixture.rs"]
+mod motor_fixture;
+
 const BEARING_SLOP: f64 = 2e-5;
 
 // Joint commands carry a u32. The low bits are the permanent physical
@@ -311,25 +315,63 @@ impl Flight {
     /// Cast the output side against the rest of the vehicle about the
     /// actual pin. A coplanar bearing at t=0 may rotate or open freely.
     fn self_clear(&self, step: &Step) -> bool {
+        self.branch_clear::<true>(step)
+    }
+
+    fn branch_clear<const SCREEN: bool>(&self, step: &Step) -> bool {
         let hull = &self.ground.hulls[self.stages.len() - 1];
+        let solids = hull.solids();
         let on = |s: &contact::Solid| step.ids.contains(hull.id(s.slot));
-        for a in hull.solids().iter().filter(|s| on(s)) {
+        let fixed = || solids.iter().filter(|s| !on(s));
+
+        // Reuse fixed centers across a large output branch. Rebuild
+        // these bounds on every move so they follow the current flex,
+        // actuator poses and landing gear. Both paths use the same pin.
+        let mut obstacles = Vec::new();
+        if SCREEN && solids.len() >= 24 && step.ids.len() >= 3 {
+            obstacles.reserve(solids.len());
+            for b in fixed() {
+                let (center, radius) = step.path(hull, self.gear, b, false).piece.bounds();
+                obstacles.push((center, radius, b));
+            }
+        }
+        for a in solids.iter().filter(|s| on(s)) {
             let p = step.path(hull, self.gear, a, true);
-            for b in hull.solids().iter().filter(|s| !on(s)) {
+            // The center travels at most the length of its arc plus
+            // translation. Rotation never enlarges the enclosing ball.
+            let (center, radius) = p.piece.bounds();
+            let reach =
+                radius + p.velocity.len() + p.spin.cross(center).len() + encounter::GRAZE_GAP;
+            let nearby = |(other, size): (Vec3, f64)| {
+                let d = other - center;
+                d.dot(d) <= (reach + size).powi(2)
+            };
+            let clear = |b: &contact::Solid| {
                 if b.slot == step.base && a.slot == step.head && hull.shaft(a) {
-                    continue;
+                    return true;
                 }
                 let q = step.path(hull, self.gear, b, false);
+                if SCREEN && obstacles.is_empty() && !nearby(q.piece.bounds()) {
+                    return true;
+                }
                 if (a.slot == step.head && b.slot == step.base)
-                    || encounter::support(p, q, 1e-6).is_some()
+                    || encounter::support(p, q, encounter::GRAZE_GAP).is_some()
                 {
                     let old = encounter::support(p, q, 0.).map_or(0., |(_, gap)| gap);
-                    if encounter::support(p.at(1.), q, 0.)
-                        .is_some_and(|(_, gap)| gap < old - BEARING_SLOP)
-                    {
-                        return false;
-                    }
-                } else if !matches!(encounter::sweep(p, q, 1.), encounter::Sweep::Clear) {
+                    encounter::support(p.at(1.), q, 0.)
+                        .is_none_or(|(_, gap)| gap >= old - BEARING_SLOP)
+                } else {
+                    matches!(encounter::sweep(p, q, 1.), encounter::Sweep::Clear)
+                }
+            };
+            if obstacles.is_empty() {
+                if !fixed().all(clear) {
+                    return false;
+                }
+                continue;
+            }
+            for &(other, size, b) in &obstacles {
+                if nearby((other, size)) && !clear(b) {
                     return false;
                 }
             }
@@ -608,6 +650,79 @@ mod tests {
     }
     fn base() -> Part {
         Part::from_code(752).unwrap()
+    }
+
+    fn compare_clearance(f: &Flight, id: usize, amount: f64) -> bool {
+        let step = f.joint_step(id, amount).unwrap();
+        let decision = f.self_clear(&step);
+        let every_pair = f.branch_clear::<false>(&step);
+        assert_eq!(decision, every_pair, "motor {id} travel {amount}");
+        decision
+    }
+
+    #[test]
+    fn long_arm_crosses_a_fixed_tank_and_a_deployed_foot() {
+        // An offset payload swings about the turntable. A second fitting
+        // on the fixed side is in its arc but far from both endpoints.
+        for (part, extra, rise) in [("Ba", 0., 0.), ("Ca", 1.45, 1.3)] {
+            let tower = "Ba".repeat(12);
+            let craft = Craft::decode(&format!("KSP7 0 {tower}~01C1a{part}{tower}~02F0a")).unwrap();
+            let mut f = fly(&craft);
+            let origin = f.joint_step(12, 1.).unwrap().pivot;
+            let hull = &f.ground.hulls[f.stages.len() - 1];
+            let tip = hull.member(0).1;
+            let obstacle = hull.member(13).1;
+            for sign in [-1., 1.] {
+                let mut rig = vec![PartPose::IDENTITY; craft.count()];
+                let mut bends = vec![Deflection::default(); craft.count()];
+                rig[0] = rig[0].translated(origin + Vec3::new(12., 5., 0.) - tip);
+                rig[13] = rig[13].translated(
+                    origin + Vec3::new(0., 5. + rise, -sign * (12. + extra)) - obstacle,
+                );
+                let row = f.stages.len() - 1;
+                f.ground.hulls[row].articulate(&bends, &rig);
+                if part == "Ca" {
+                    f.gear = Gear::Stowed;
+                    assert!(compare_clearance(&f, 12, sign));
+                    f.gear = Gear::Deployed;
+                } else {
+                    let contact = 0.5 - 2. * (1.25_f64 / 24.).asin() / std::f64::consts::PI;
+                    assert!(compare_clearance(&f, 12, sign * (contact - 1e-6)));
+                    assert!(!compare_clearance(&f, 12, sign * (contact + 1e-6)));
+                }
+                assert!(compare_clearance(&f, 12, 0.));
+                assert!(!compare_clearance(&f, 12, sign));
+                assert!(compare_clearance(&f, 12, -sign));
+
+                // Check that moving the support out of the swept region
+                // takes effect on the very next query.
+                bends[13].translation = Vec3::Y * 3.;
+                f.ground.hulls[row].articulate(&bends, &rig);
+                assert!(compare_clearance(&f, 12, sign));
+            }
+        }
+    }
+
+    #[test]
+    fn motor_sweeps_match_all_pairs_during_motion_and_reversal() {
+        for n in [23, 24, 65, 128] {
+            let id = n / 2;
+            let top = "Ba".repeat(id);
+            let bottom = "Ba".repeat(n - id - 2);
+            for code in ["~01C1a", "~01C2a", "~01C3a"] {
+                let craft = Craft::decode(&format!("KSP7 0 {top}{code}{bottom}~02F0a")).unwrap();
+                let mut f = fly(&craft);
+                for target in [100, 0] {
+                    assert!(f.command_joint(id, Some(target)));
+                    for _ in 0..6 {
+                        for amount in [-0.002, 0.002] {
+                            compare_clearance(&f, id, amount);
+                        }
+                        f.advance_drives(CONTROL_DT);
+                    }
+                }
+            }
+        }
     }
 
     #[test]
