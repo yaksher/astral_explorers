@@ -361,8 +361,15 @@ impl Burst {
                 self.phase += self.pitch * (0.012 - 0.006 * force + 0.015 * self.crack);
                 let punch = 0.46 * self.phase.sin() + 3.8 * follow(&mut self.low, white, 0.03);
                 let front = (0.8 * white + punch) * self.crack + punch * self.body.powi(5);
-                let wave = layer(BLAST, 1.45 - 0.65 * force);
-                front + 1.45 * force.sqrt() * wave
+                if force == 0. {
+                    // Only the synthetic front is audible. Give the slot back
+                    // when its envelope reaches the usual silence threshold.
+                    finished = self.body.powi(6) < 0.0005;
+                    front
+                } else {
+                    let wave = layer(BLAST, 1.45 - 0.65 * force);
+                    front + 1.45 * force.sqrt() * wave
+                }
             }
             3 => {
                 // A metal strike rings over the common impact voice.
@@ -907,6 +914,17 @@ mod tests {
             let heavy = tail(blast, 1.);
             assert!(heavy > 0.01 && heavy > 5. * light, "{light} -> {heavy}");
         }
+    }
+
+    #[test]
+    fn short_report_releases_its_blast_voice_within_a_fifth_of_a_second() {
+        let mut mixer = Mixer::new(Arc::default());
+        let mut shot = Mix::default();
+        shot.explosion.add(0.42, 0., true);
+        mixer.controls.update(shot);
+        assert!(listen(&mut mixer, 5) > 0.02);
+        listen(&mut mixer, 30);
+        assert!(mixer.bursts.iter().flatten().all(|voice| voice.body == 0.));
     }
 
     #[test]
