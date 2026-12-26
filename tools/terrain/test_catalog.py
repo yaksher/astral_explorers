@@ -6,6 +6,7 @@ import unittest
 from urllib.parse import urlsplit
 
 import catalog
+import surveys
 
 
 DEFINITIONS = """app.factory('Datasets', function() {
@@ -68,6 +69,50 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing label"):
             list(catalog.cassini_rows(lambda name, url: '<a href="dione_eqradius_g.tif">'))
 
+    def test_megdr_radii_and_heights_have_distinct_paired_labels(self):
+        url = surveys.MOLA + "meg004/"
+        listing = "".join(f'<A HREF="{urlsplit(url).path}meg{k}90n000cb.{ext}">'
+                          for k in "acrt" for ext in ("img", "xml"))
+        listing += '<a href="/other/megt90n000eb.img">'
+
+        def grids(text):
+            return list(surveys.labelled(lambda *_: text, "fixture", url, "Mars",
+                                         "MOLA", r"meg[tr]\w+\.img", ".xml"))
+        radius, height = grids(listing)
+        self.assertEqual((radius[2], height[2]), ("radius", "elevation"))
+        self.assertEqual(radius[4], url + "megr90n000cb.xml")
+        self.assertEqual(height[6], url + "megt90n000cb.img")
+        with self.assertRaisesRegex(ValueError, "Missing label"):
+            grids(listing.replace("megr90n000cb.xml", "megr90n000cb.hdr"))
+        with self.assertRaisesRegex(ValueError, "Missing MOLA"):
+            grids("<html>error</html>")
+
+    def test_etopo_rejects_incomplete_directory(self):
+        with self.assertRaisesRegex(ValueError, "tile count"):
+            list(surveys.etopo(lambda *_: '<a href="ETOPO_2022_v1_15s_N75W045_bed.tif">'))
+
+    def test_survey_products_and_footprints(self):
+        with (catalog.ROOT / "content/terrain/catalog.csv").open(encoding="utf-8", newline="") as f:
+            records = list(csv.DictReader(f))
+        files = {r["download"] for r in records}
+        self.assertTrue({row[-1] for row in surveys.mosaics()} <= files)
+        lunar = [url for url in files if url.startswith(surveys.MIT)]
+        self.assertEqual(sum("/LDEM_" in url for url in lunar), 62)
+        self.assertEqual(sum("/SLDEM2015_" in url for url in lunar), 40)
+        self.assertFalse(any("LDEC_" in url or "_QUALITY_" in url for url in lunar))
+        for role in ("radius", "elevation"):
+            mars = [r for r in records if r["download"].startswith(surveys.MOLA) and r["product"] == role]
+            self.assertEqual(len(mars), 29)
+            self.assertEqual(sum("/polar/" in r["download"] for r in mars), 6)
+        self.assertFalse(any("/gtdr_error." in url for url in files))
+        self.assertIn(surveys.MLA + "hdem_75n_250m.img", files)
+        self.assertIn(surveys.STEREO + "mosaic_allstereo.img", files)
+        etopo = {Path(url).stem for url in files if url.startswith(surveys.ETOPO)}
+        self.assertEqual(len(etopo), 354)
+        for name in etopo:
+            if name.endswith("_bed"):
+                self.assertIn(name.removesuffix("_bed") + "_surface", etopo)
+
     def test_primary_numeric_products(self):
         rows = list(catalog.primary_rows())
         self.assertEqual(len(rows), 19)
@@ -98,7 +143,7 @@ class CatalogTests(unittest.TestCase):
                 ext = "ZIP" if url == catalog.FIGSHARE + "44494754" else "TIF"
             self.assertEqual("DSK" if ext == "BDS" else ext, row["format"])
             if row["product"] in ("radius", "elevation"):
-                self.assertNotRegex(row["download"].lower(), r"shade|slope|ortho|mosaic")
+                self.assertNotRegex(Path(url).stem.lower(), r"shade|slope|ortho|_error|quality")
         self.assertTrue(any(r["body"] == "Tethys" and r["product"] == "elevation" for r in rows))
         self.assertFalse(any("Occator" in r["dataset"] and "SPC181019" in r["download"]
                              for r in rows))

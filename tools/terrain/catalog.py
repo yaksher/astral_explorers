@@ -9,6 +9,8 @@ import subprocess
 from urllib.parse import quote, urljoin
 import xml.etree.ElementTree as ET
 
+import surveys
+
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "target/terrain-archives"
 PDS = "https://sbn.psi.edu/pds/"
@@ -194,6 +196,9 @@ def collect(read, damit):
             rows.setdefault(row[-1], row)
     yield from rows.values()
     yield from cassini_rows(read)
+    yield from surveys.planetary(read)
+    yield from surveys.mosaics()
+    yield from surveys.etopo(read)
 
     for prefix in ("Ceres", "Charon", "Enceladus", "Mercury", "Moon/Apollo", "Moon/LRO",
                    "Pluto", "Venus"):
