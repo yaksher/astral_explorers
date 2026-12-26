@@ -2598,7 +2598,7 @@ impl Flight {
                     self.attitude.omega(props.inertia),
                     &self.attitude.parts,
                     &mut self.ground.pending,
-                    self.ground.hulls[row].response_interval(elapsed, || {
+                    self.ground.hulls[row].response_interval(elapsed, contact.is_some(), || {
                         sweep_end.is_some() && force == 0. && !old.in_air()
                     }),
                     |g, h| self.crew.advance(g, h),

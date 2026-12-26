@@ -2,7 +2,7 @@
 //! points. Each side stays in its own axes and keeps its own slot indices.
 //! Only the forces in newtons are shared. Recompute after a cut or a
 //! change in the contact Jacobian, time interval or material tangent.
-use super::{Deflection, Loads, Mass, Normal, Scratch, Step, Vec3};
+use super::{Deflection, Loads, Mass, Normal, Scratch, Step, Substep, Vec3, tree_solve};
 use crate::airframe::Properties;
 
 /// Load direction in this assembly's axes. At the same physical point
@@ -76,17 +76,21 @@ impl Step<'_> {
         }
         let n = self.masses.len();
         let mut a = Scratch::new(n, Deflection::default());
-        if !self.acceleration(h, x, v, loads, &mut a, &mut []) {
+        // Free motion and every unit port load have the same operator.
+        // Keep one factor local to this face, mass state and interval.
+        let half = h * 0.5;
+        let mut storage = tree_solve::storage(self.masses, self.springs);
+        let tree = tree_solve::prepare(self.masses, self.springs, half, self.damping, &mut storage);
+        if !self.accelerate(Substep { h, tree }, x, v, loads, &mut a, &mut []) {
             return None;
         }
-        let half = h * 0.5;
         let free = ports.map(|p| h * (p.read(v) + half * p.read(&a)));
         let mut per_newton = [[0.; N]; N];
         let mut rhs = Scratch::new(n, Loads::default());
         for (j, p) in ports.iter().enumerate() {
             rhs.fill(Loads::default());
             rhs[p.slot] = p.load(1.);
-            if !self.solve(half, &[], &mut rhs, &mut a) {
+            if !self.solve(half, tree, &[], &mut rhs, &mut a) {
                 return None;
             }
             for (i, row) in per_newton.iter_mut().enumerate() {

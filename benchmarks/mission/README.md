@@ -599,6 +599,8 @@ Models 323 and 324 include [aerodynamic steering for Stability](../air/README.md
 
 Models 325 and 326 [integrate wing volume across overhangs](../air/README.md#supersonic-fuselages). The five mission tapes and the short hop retain their controls and event ticks.
 
+Models 327 and 328 [keep pressure through rebound on branching frames](../encounters/README.md#pressure-on-branching-frames). The five mission tapes and the short hop change only in the model ID and checksum. The six lunar event ticks and all 22 contact groups match model 325.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

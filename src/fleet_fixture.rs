@@ -43,8 +43,8 @@ enum Scene {
     Approach,
 }
 
-fn fleet(distant: usize, scene: Scene) -> Flight {
-    let mut pilot = Flight::try_new(&design(500)).unwrap();
+fn fleet(distant: usize, scene: Scene, parts: [usize; 2]) -> Flight {
+    let mut pilot = Flight::try_new(&design(parts[0])).unwrap();
     match scene {
         Scene::Launch => pilot.launch(),
         Scene::Low => {
@@ -60,7 +60,7 @@ fn fleet(distant: usize, scene: Scene) -> Flight {
     }
     pilot.set_rcs(false);
     pilot.set_sas(false);
-    let mut seed = Flight::formation(&design(50), Site::Orbit).unwrap();
+    let mut seed = Flight::formation(&design(parts[1]), Site::Orbit).unwrap();
     seed.set_rcs(false);
     seed.set_sas(false);
     for i in 1..=10 {
@@ -134,7 +134,7 @@ fn check_frame(f: &Flight, distant: usize, separated: bool) -> (usize, usize, u6
 }
 
 fn run(scene: Scene, distant: usize) {
-    let mut f = fleet(distant, scene);
+    let mut f = fleet(distant, scene, [500, 50]);
     for frame in 1..=FRAMES {
         let mut starts = 0;
         let mut trials = 0;
@@ -187,5 +187,88 @@ fn fleet_workload() {
         for scene in [Scene::Transfer, Scene::Launch, Scene::Low, Scene::Approach] {
             run(scene, distant);
         }
+    }
+}
+
+fn first_touch(parts: [usize; 2], speed: f64) -> Flight {
+    let mut f = fleet(0, Scene::Approach, parts);
+    f.companions.truncate(1);
+    let other = &mut f.companions[0];
+    other.vel = f.vel - Vec3::X * speed;
+    other.displace(Vec3::ZERO);
+    f.time_warp_to(10., 10.);
+    let hit = f.last_collision.unwrap();
+    assert_eq!(hit.bodies, [0, 1]);
+    assert_eq!(hit.time, f.time);
+    assert_eq!(hit.impulse, Vec3::ZERO);
+    assert!(f.compression_active());
+    f
+}
+
+// Start every refinement from the same first touch. A failed linear
+// response used to end the pressure solve while the noses still closed.
+fn rebound(mut f: Flight, hz: usize) -> [f64; 4] {
+    let start = f.time;
+    let mut force = 0_f64;
+    let mut ratio = 0_f64;
+    let mut steps = 0;
+    for i in 1..=hz {
+        let end = start + i as f64 / hz as f64;
+        f.step_to(end);
+        let other = &f.companions[0];
+        assert_eq!(f.time, end);
+        assert_eq!(other.time, end);
+        assert_eq!(f.collision_count, 1);
+        assert!(f.debris.is_empty() && !f.encounters.limited);
+        steps += f.encounters.coupled_steps;
+        force = force.max(f.encounters.coupled_peak_force);
+        ratio = ratio.max(f.encounters.coupled_peak_ratio);
+        if !f.compression_active() {
+            let hit = f.last_collision.unwrap();
+            assert_eq!(hit.time, start);
+            let opening = (other.vel - f.vel).dot((other.pos - f.pos).normalized());
+            assert!(
+                opening > 0.,
+                "lost pressure while closing at {} m/s",
+                -opening
+            );
+            let impulse = hit.impulse.len();
+            let loss = hit.dissipated;
+            println!("{hz},{steps},{force},{ratio},{impulse},{loss},{opening}");
+            return [force, ratio, impulse, loss];
+        }
+    }
+    panic!("still under pressure after one second");
+}
+
+fn compare(live: [f64; 4], reference: [f64; 4], tolerance: f64) {
+    for (value, expected) in live.into_iter().zip(reference) {
+        assert!(
+            expected > 0. && (value / expected - 1.).abs() < tolerance,
+            "{value} vs {expected}"
+        );
+    }
+}
+
+#[test]
+fn t04_branching_frames_keep_pressure_through_rebound() {
+    for (parts, speed) in [([22, 22], 0.5), ([500, 50], 1.)] {
+        let start = first_touch(parts, speed);
+        compare(rebound(start.clone(), 120), rebound(start, 3840), 0.02);
+    }
+}
+
+#[test]
+#[ignore]
+fn t04_fleet_pressure_convergence() {
+    for speed in [0.5, 1., 1.8] {
+        println!("closing speed {speed} m/s");
+        println!("hz,steps,peak_n,peak_ratio,impulse_ns,loss_j,opening_m_s");
+        let start = first_touch([500, 50], speed);
+        let live = rebound(start.clone(), 120);
+        let fine = rebound(start.clone(), 122_880);
+        let finer = rebound(start, 245_760);
+        compare(fine, finer, 0.001);
+        compare(live, finer, 0.02);
     }
 }

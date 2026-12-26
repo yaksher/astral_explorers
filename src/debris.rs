@@ -1074,8 +1074,9 @@ impl Debris {
                     &self.feed,
                     self.attitude.omega(self.props.inertia),
                     &mut self.attitude.parts,
-                    self.hull
-                        .response_interval(dt, || transient && force == 0. && !old.in_air()),
+                    self.hull.response_interval(dt, contact.is_some(), || {
+                        transient && force == 0. && !old.in_air()
+                    }),
                 );
                 changed = true;
                 seized = std::mem::take(&mut frame.stress.seized);

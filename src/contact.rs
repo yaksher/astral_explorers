@@ -1675,12 +1675,14 @@ impl Hull {
     pub(super) fn response_interval(
         &mut self,
         dt: f64,
+        coupled: bool,
         coast: impl FnOnce() -> bool,
     ) -> crate::craft::structure::ResponseInterval<'_> {
         let collect =
             dt > crate::craft::structure::RESPONSE_STEP && self.damage.len() > 1 && coast();
         crate::craft::structure::ResponseInterval {
             dt,
+            coupled,
             excursion: collect.then_some(&mut self.excursion),
         }
     }

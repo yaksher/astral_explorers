@@ -278,10 +278,22 @@ impl Step<'_> {
         norm.is_finite() && residual <= tolerance
     }
 
-    /// Mass-preconditioned conjugate gradients. Every input is immutable
-    /// until the residual and the contact active set have passed. A failed
-    /// trial can be discarded and split without applying any impulse.
-    fn solve(&self, half: f64, tangent: &[f64], r: &mut [Loads], a: &mut [Deflection]) -> bool {
+    /// Try the matching direct solve, then mass-preconditioned conjugate
+    /// gradients. Only trial scratch changes until the residual and the
+    /// contact active set have passed.
+    fn solve(
+        &self,
+        half: f64,
+        tree: Option<&[tree_solve::Block]>,
+        tangent: &[f64],
+        r: &mut [Loads],
+        a: &mut [Deflection],
+    ) -> bool {
+        // Active wall pressure changes the matrix. A rejected factor or
+        // residual leaves the original loads intact for the iterative solve.
+        if tangent.is_empty() && tree.is_some_and(|blocks| self.tree(blocks, half, r, a)) {
+            return true;
+        }
         if axial(self.springs, self.masses) {
             (tangent.is_empty() && self.direct(half, r, a)) || self.cg::<true>(half, tangent, r, a)
         } else {
@@ -342,11 +354,7 @@ impl Step<'_> {
         false
     }
 
-    /// Solve unilateral and bonded reactions together. Each Newton
-    /// correction uses a nonnegative tangent stiffness. The constitutive
-    /// residual is checked at the solved end gap, including contact that
-    /// starts or ends within this interval. Only scratch is changed if a
-    /// trial needs subdivision.
+    #[cfg(test)]
     #[must_use]
     pub fn acceleration(
         &self,
@@ -360,6 +368,11 @@ impl Step<'_> {
         self.accelerate(Substep { h, tree: None }, x, v, f, a, scratch)
     }
 
+    /// Solve unilateral and bonded reactions together. Each Newton
+    /// correction uses a nonnegative tangent stiffness. The constitutive
+    /// residual is checked at the solved end gap, including contact that
+    /// starts or ends within this interval. Only scratch is changed if a
+    /// trial needs subdivision.
     fn accelerate(
         &self,
         Substep { h, tree }: Substep<'_>,
@@ -396,11 +409,7 @@ impl Step<'_> {
             } else {
                 &[]
             };
-            // Active wall pressure changes the matrix. If a factor or
-            // residual check fails, the original loads are still intact.
-            let direct =
-                active.is_empty() && tree.is_some_and(|blocks| self.tree(blocks, half, rhs, a));
-            if !direct && !self.solve(half, active, rhs, a) {
+            if !self.solve(half, tree, active, rhs, a) {
                 return false;
             }
             let mut matched = true;
@@ -604,7 +613,7 @@ impl Structure {
             }
         }
         rhs.copy_from_slice(source);
-        if !step.solve(PULSE_TIME, tangent, &mut rhs, &mut dv) {
+        if !step.solve(PULSE_TIME, None, tangent, &mut rhs, &mut dv) {
             return None;
         }
         let work = 0.5 * dv.iter().zip(source).map(|(v, j)| v.work(*j)).sum::<f64>();
@@ -648,7 +657,11 @@ impl Structure {
         interval: super::ResponseInterval<'_>,
         mut cabin: impl FnMut(f64, f64),
     ) -> (Stress, f64) {
-        let super::ResponseInterval { dt, excursion } = interval;
+        let super::ResponseInterval {
+            dt,
+            excursion,
+            coupled,
+        } = interval;
         let mut bounds = [0_f64; 2];
         let stack = &self.stacks[row];
         let n = stack.members.len();
@@ -681,22 +694,20 @@ impl Structure {
         let nominal = (dt / step_size).ceil().max(1.);
         step_size = dt / nominal;
         let prepared_h = step_size;
-        let prepare = nominal >= 2.
-            && n >= 3
-            && stack.springs.len() + 1 == n
-            && !axial(&stack.springs, masses);
-        let mut storage = Scratch::new(if prepare { n } else { 0 }, MaybeUninit::uninit());
-        let tree = if prepare {
-            tree_solve::prepare(
-                masses,
-                &stack.springs,
-                0.5 * prepared_h,
-                DAMPING,
-                &mut storage,
-            )
+        // Reuse the factor across equal steps. During compression even a
+        // single step must resolve the same stiff frame as the port solve.
+        let mut storage = if nominal >= 2. || coupled {
+            tree_solve::storage(masses, &stack.springs)
         } else {
-            None
+            Scratch::new(0, MaybeUninit::uninit())
         };
+        let tree = tree_solve::prepare(
+            masses,
+            &stack.springs,
+            0.5 * prepared_h,
+            DAMPING,
+            &mut storage,
+        );
         'substeps: while elapsed < dt {
             let h = step_size.min(dt - elapsed);
             // Rounding can shorten the final substep by a few ulps.

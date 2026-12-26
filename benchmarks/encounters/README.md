@@ -1257,7 +1257,7 @@ power, heat, contacts and separation use the flight implementation.
 ```sh
 cargo test --frozen --release --no-default-features --lib fleet_workload -- --ignored --nocapture > fleet.log
 python3 -B benchmarks/encounters/fleet.py fleet.log
-python3 -B benchmarks/encounters/fleet.py benchmarks/encounters/fleet.csv.gz fleet.log
+python3 -B benchmarks/encounters/fleet.py benchmarks/encounters/fleet-327.csv.gz fleet.log
 python3 -B -m unittest discover -s benchmarks/encounters
 ```
 
@@ -1271,7 +1271,9 @@ covers ordered positions, velocities and masses of all ships and debris.
 Contact starts count both half-steps. The cumulative hit count can stay
 flat during a long, expensive contact.
 
-[Reference frames](fleet.csv.gz) use `f0d50640`, stock model 321, the
+[Current reference frames](fleet-327.csv.gz) include the
+[branching frame fix](#pressure-on-branching-frames). The original
+[reference frames](fleet.csv.gz) use `f0d50640`, stock model 321, the
 release test profile with Rust 1.95.0 and an M3 Max. These are nearest
 ranks in milliseconds for one run, including the first frame.
 
@@ -1301,7 +1303,7 @@ fixture and identical content.
 ```sh
 python3 -B benchmarks/encounters/fleet_compare.py pairs.csv.gz \
   --compare "$BEFORE" "$AFTER" --pairs 86 --seed 235000 \
-  --reference benchmarks/encounters/fleet.csv.gz
+  --reference benchmarks/encounters/fleet-327.csv.gz
 python3 -B benchmarks/encounters/fleet_compare.py pairs.csv.gz
 ```
 
@@ -1372,3 +1374,65 @@ of its 119 frames include touch or rebound. Approach p99 still exceeded
 180 ms. Quiet transfer has no aerodynamic work. Its pooled CPU p99 rose
 from 5.82 to 7.46 ms and the paired upper bound exceeds +5%. Transfer
 tails and full-frame qualification remain open.
+
+### Pressure on branching frames
+
+The last six frames of Approach exposed a loss of contact pressure.
+At 1 m/s on model 325, the 500- and 50-part ships stopped exchanging
+load after 23 accepted substeps. They were still closing at 0.4325 m/s.
+The peak normal force looked right, but the total impulse was only
+7,057 N·s and the largest section load was 20% of yield. On a stiff
+branched frame, 64 conjugate gradient iterations could run out before
+resolving a unit load at the nose. The following frames repeatedly
+tested the still-overlapping ships.
+
+Model 327 uses [tree elimination](../../src/tree_solve.rs) for both
+the [free and unit-load responses](../../src/bridge.rs) at that face
+and the short material steps that apply the resulting pressure. A
+factor can serve several right hand sides on a single side of the
+contact. The active walls, looped frames, reduced intervals and
+residual checks keep their existing fallback paths.
+
+```sh
+cargo test --frozen --release --no-default-features --lib t04_
+cargo test --frozen --release --no-default-features --lib t04_fleet_pressure_convergence -- --ignored --nocapture
+```
+
+The [fixture](../../src/fleet_fixture.rs) starts from the exact same
+zero-impulse touch at each refinement. It requires a single contact,
+matching clocks and opening noses after release. The ordinary test
+includes a smaller 22-against-22 pair at 0.5 m/s. The longer check
+uses the two FLEET ships without bystanders. All three 120 Hz runs
+completed 95 pressure steps.
+
+| Closing m/s | Peak kN | Peak / yield | Impulse N·s | Loss J | Opening m/s |
+|---:|---:|---:|---:|---:|---:|
+| 0.5 | 275.87 | 0.6543 | 11,194.6 | 529.26 | 0.40023 |
+| 1.0 | 646.41 | 1.2916 | 22,231.7 | 2,245.13 | 0.78789 |
+| 1.8 | 1,534.01 | 2.2822 | 39,546.9 | 7,948.93 | 1.38041 |
+
+Against requests at 245,760 Hz, the largest absolute relative errors
+were 0.566% in peak force, 0.242% in load ratio, 0.011% in impulse
+and 0.444% in dissipation. At 122,880 Hz all four agreed within 0.008%.
+This tests convergence of the implemented pressure law. Independent
+material calibration and general multi-contact loading remain open.
+
+For the [timing pilot](rebound.csv.gz), run the FLEET release test
+from `eeaabfe9` and this change on the M3 Max with Rust 1.95.0. Use
+20 process pairs, half in each order, shuffled with Python
+`random.Random(235000)` from ten repetitions of before, after.
+Compare **each side to its own reference** with `fleet.py` before
+retaining the clock columns. All 38,400 rows matched their respective
+references. Across models only the work counts and digests in Approach
+frames 115–120 differed, with either population. For example, frame 116
+went from 34 ordinary trials and 34 casts to zero of each as the two
+ships remained in the pressure solve.
+
+Read the [paired report](#comparing-two-fleet-builds) with
+`python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/rebound.csv.gz`.
+With 1,000 distant ships, pooled warm Approach CPU p99 fell from
+195.08 to 59.39 ms. The median within-pair change was −76.35%.
+Without the distant ships the same percentile fell from 152.30 to
+21.88 ms, with a median change of −85.35%. Other builds and sweeps
+ran concurrently. This is a short diagnostic across different physical
+outcomes. Neither result meets the sustained 7 ms p99 target.

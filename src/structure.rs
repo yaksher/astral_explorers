@@ -41,6 +41,8 @@ pub(crate) const RESPONSE_STEP: f64 = 1. / 960.;
 /// The two bounds accumulate displacement in metres and turn in radians.
 pub(crate) struct ResponseInterval<'a> {
     pub dt: f64,
+    /// This load comes from a shared finite-duration contact solve.
+    pub coupled: bool,
     pub excursion: Option<&'a mut [f64; 2]>,
 }
 
@@ -49,6 +51,7 @@ impl From<f64> for ResponseInterval<'_> {
     fn from(dt: f64) -> Self {
         Self {
             dt,
+            coupled: false,
             excursion: None,
         }
     }

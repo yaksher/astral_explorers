@@ -6,6 +6,15 @@ use super::{Deflection, Loads, Mass, MaybeUninit, Scratch, Spring, Step, Vec3, i
 
 type Row = [f64; 6];
 
+// Even one material step can exhaust the CG budget on a branching
+// frame. Axial chains have their own smaller solve. Extra bonds create
+// loops, so they must stay on the full operator.
+pub(super) fn storage(masses: &[Mass], springs: &[Spring]) -> Scratch<MaybeUninit<Block>> {
+    let n = masses.len();
+    let tree = n >= 3 && springs.len() + 1 == n && !super::axial(springs, masses);
+    Scratch::new(if tree { n } else { 0 }, MaybeUninit::uninit())
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Block {
     // Diagonal block, then Cholesky factor with reciprocals on its diagonal.
@@ -103,6 +112,9 @@ pub(super) fn prepare<'a>(
     damping: f64,
     slots: &'a mut [MaybeUninit<Block>],
 ) -> Option<&'a [Block]> {
+    if slots.is_empty() {
+        return None;
+    }
     let blocks = init_slice(slots, |i| Block::mass(masses[i]));
     let beta = half * (half + damping);
     for edge in springs {
@@ -173,4 +185,55 @@ impl Step<'_> {
         }
         self.check_solution::<false>(half, r, a)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn t04_tree_fallback_keeps_the_original_load_and_active_wall() {
+    use super::{DAMPING, Normal, Structure};
+    use crate::craft::{Craft, Part};
+
+    let mut craft = Craft::decode("KSP7 0 Ba").unwrap();
+    for row in [-30, -10, 10, 30] {
+        craft.attach(Part::GR1, 0, 0, row, 8).unwrap();
+    }
+    let frame = Structure::new(&craft, &craft.check());
+    let stack = &frame.stacks[0];
+    let masses: Vec<_> = stack.members.iter().map(|m| Mass::new(m, 0.)).collect();
+    let n = masses.len();
+    assert_eq!(n, 33);
+    let wall = Normal {
+        ends: stack.springs[0].ends,
+        normal: Vec3::X,
+        gap: 0.,
+        stiffness: 1e10,
+    };
+    let step = Step {
+        masses: &masses,
+        springs: &stack.springs,
+        history: &[],
+        patch: &[wall],
+        damping: DAMPING,
+    };
+    let mut load = vec![Loads::default(); n];
+    load[wall.ends.b].force = wall.normal;
+    let half = 1e-6;
+    let mut slots = storage(&masses, &stack.springs);
+    let solve = |blocks: Option<&[Block]>, tangent: &[f64]| {
+        let mut a = vec![Deflection::default(); n];
+        assert!(step.solve(half, blocks, tangent, &mut load.clone(), &mut a));
+        a
+    };
+    // A factor for another interval fails the unmodified residual test.
+    let stale = prepare(&masses, &stack.springs, 10. * half, DAMPING, &mut slots).unwrap();
+    let mut a = vec![Deflection::default(); n];
+    assert!(!step.tree(stale, half, &load, &mut a));
+    assert_eq!(solve(Some(stale), &[]), solve(None, &[]));
+
+    // Even a good factor lacks the stiffness of a newly active wall.
+    let fresh = prepare(&masses, &stack.springs, half, DAMPING, &mut slots).unwrap();
+    assert!(step.tree(fresh, half, &load, &mut a));
+    let closed = solve(None, &[wall.stiffness]);
+    assert_ne!(a, closed);
+    assert_eq!(solve(Some(fresh), &[wall.stiffness]), closed);
 }
