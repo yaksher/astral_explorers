@@ -105,6 +105,20 @@ pub(super) struct Network {
     rejection: (u64, Option<Instant>),
 }
 
+fn input_stamp(input: &Input, displayed: Option<Stamp>, current: Option<Stamp>) -> Option<Stamp> {
+    // Held axes are sampled after refresh, including on the first
+    // drawable. An old tick can expire during a long frame, and a held
+    // key won't generate a second press. Never transfer a demand to
+    // a different pilot lease or assembly.
+    if matches!(input, Input::Flight(Command::Sticks(_)))
+        && let Some(now) = current
+        && displayed.is_none_or(|old| old.lease == now.lease && old.topology == now.topology)
+    {
+        return Some(now);
+    }
+    displayed
+}
+
 impl Network {
     pub(super) fn brief(&self) -> Option<Brief> {
         self.current
@@ -120,7 +134,9 @@ impl Network {
     }
 
     pub(super) fn send(&mut self, input: Input) {
-        let Some(seen) = self.displayed else { return };
+        let Some(seen) = input_stamp(&input, self.displayed, self.brief().map(|b| b.seen)) else {
+            return;
+        };
         self.sequence += 1;
         self.writer.send(Order {
             seen,
@@ -690,6 +706,85 @@ mod tests {
         });
         shows(&mut host, "TGT  P3");
         shows(&mut host, "Ship 4   PILOTING");
+    }
+
+    #[test]
+    fn t10_only_live_axes_can_use_a_new_drawable_on_the_same_ship() {
+        let old = Stamp {
+            tick: 8,
+            lease: 3,
+            topology: 7,
+            round: 1,
+        };
+        let now = Stamp {
+            tick: 189,
+            round: 2,
+            ..old
+        };
+        let axes = Input::Flight(Command::Sticks(Sticks {
+            yaw: 1,
+            ..Sticks::default()
+        }));
+        assert_eq!(input_stamp(&axes, None, None), None);
+        assert_eq!(input_stamp(&axes, None, Some(now)), Some(now));
+        assert_eq!(input_stamp(&axes, Some(old), Some(now)), Some(now));
+        for changed in [Stamp { lease: 4, ..now }, Stamp { topology: 8, ..now }] {
+            assert_eq!(input_stamp(&axes, Some(old), Some(changed)), Some(old));
+        }
+        for edge in [
+            Command::Stage,
+            Command::Throttle(1.),
+            Command::WarpStep {
+                up: true,
+                physics: false,
+            },
+        ] {
+            let input = Input::Flight(edge);
+            assert_eq!(input_stamp(&input, None, Some(now)), None);
+            assert_eq!(input_stamp(&input, Some(old), Some(now)), Some(old));
+        }
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_desktop_held_input_survives_a_long_gap_between_drawables() {
+        let address = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let editor = Editor::default();
+        let mut c = Connection {
+            address,
+            site: Site::Orbit,
+            guest: None,
+        };
+        let mut host = Mission::network(&editor, c).unwrap();
+        wait(&mut host, |b| b.active == 1);
+        c.guest = Some(Ticket::new().unwrap());
+        let mut guest = Mission::network(&editor, c).unwrap();
+        wait(&mut guest, |b| b.active == 3);
+        assert!(!guest.translation_keys);
+        let previous = guest.brief().unwrap().seen;
+
+        // Let both workers keep flying while the guest stops drawing
+        // for longer than the host's 120-tick input age limit.
+        wait(&mut host, |b| b.seen.tick > previous.tick + 150);
+        guest.refresh(None);
+        let resumed = guest.brief().unwrap().seen;
+        assert!(resumed.tick > previous.tick + 120);
+        assert_eq!(guest.network.as_ref().unwrap().displayed, Some(previous));
+        let mut input = platform::test_input();
+        input.keys[b'I' as usize] = 1;
+        let mut frame = platform::Frame::default();
+        guest.keys(&Canvas::new(&mut frame, &input));
+        assert_eq!(guest.sticks.throttle, 1);
+        let sequence = guest.network.as_ref().unwrap().sequence;
+        wait(&mut guest, |b| b.seen.tick > resumed.tick + 30);
+        guest.keys(&Canvas::new(&mut frame, &input));
+        let network = guest.network.as_ref().unwrap();
+        assert_eq!(network.sequence, sequence);
+        assert_eq!(network.view.rejected, 0);
+        assert!(guest.run.sim.throttle > 0.);
     }
 
     #[test]

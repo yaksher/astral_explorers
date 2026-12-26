@@ -509,9 +509,9 @@ return to centre and release. The default duration is 600 polls.
 
 P2 has a 62-tick lead on the verified world. P2's own inputs arrive
 immediately. Other inputs arrive after 60 ticks by relay, with an
-optional direct copy after 30. Each poll allows 8, 12, 24, 36 or 64
-prediction steps. These counts replace the real time budget so the same
-interruption is reproducible. The trace measures accuracy under limited
+optional direct copy after 30. Each poll allows 2, 3, 4, 5, 6, 8, 12,
+24, 36 or 64 prediction steps. These counts replace the time budget to
+make interruptions reproducible. The trace measures accuracy under limited
 replay work. It excludes transport timing, jitter and host deadlines.
 
 At every measured poll, even if the picture is held, compare three
@@ -566,6 +566,64 @@ trace the peak changed by less than 3 mm in every case. All 20 cases
 per build matched on holds, maximum tick deficit and stale throttle
 counts. No displayed tick moved backward. A better estimate in a single
 encounter does not guarantee a smaller error on a different approach.
+
+### Comparing lag and position at the same tick
+
+Set `ASTRAL_LAN_TRACE=1` for per-poll records. Run the same steering
+profile on each build with the same catalogue and solver. The
+[comparison](pair-quality.py) checks coverage, verifies the host
+checksum and requested tick at each poll, and checks that the summary
+agrees with the trace. Its position columns compare only polls on which
+both builds showed the same tick. Empty cells mean no common tick.
+A lower-lag picture often predicts farther into an unknown future, so
+the two builds can face different errors on the other polls.
+
+```sh
+for build in before after; do
+    ASTRAL_LAN_TRACE=1 ASTRAL_LAN_TICKS=1800 ASTRAL_LAN_STEERING=stress \
+        "/path/to/$build" lan_prediction_quality --ignored --nocapture --test-threads=1 > "/tmp/$build.log" 2>&1
+done
+python3 benchmarks/lan/pair-quality.py /tmp/before.log /tmp/after.log
+```
+
+Each `VIEW` row records direct delivery, step budget, poll number,
+target tick, displayed tick, host checksum and largest remote error
+in metres. The script reports mean and p95 lag in ticks, longest run
+of repeated polls, exact-target count and common-tick coverage.
+Repeat with `ASTRAL_LAN_STEERING=turns` for the smooth turns.
+
+The [stress comparison](display-stress.csv) and [gradual turns](display-turns.csv)
+pair 1,800 polls per case. Both use the ordinary Cargo test profile
+with the same 09745a74 forecast, solver and per-poll measurements.
+The second build adds progress on a detached pass and a bounded
+one-step update of the held picture. The [complete summaries](display.csv)
+include all polls, even when the builds showed different ticks.
+
+| Stress case | Mean lag in ticks | p95 lag | Longest repeat in polls | Polls at target | Same tick in both |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Relay, 3 steps | 52.6 → 35.0 | 56 → 44 | 60 → 30 | 60 → 61 | 60 |
+| Relay, 5 steps | 47.3 → 6.8 | 51 → 13 | 60 → 12 | 61 → 61 | 60 |
+| Relay, 8 steps | 4.6 → 1.4 | 11 → 5 | 14 → 11 | 234 → 877 | 140 |
+| Relay, 12 steps | 2.4 → 0.2 | 5 → 2 | 5 → 7 | 350 → 1,637 | 364 |
+| Relay, 24 steps | 1.0 → 0.05 | 2 → 0 | 2 → 2 | 640 → 1,736 | 676 |
+| Direct, 4 steps | 5.0 → 1.1 | 10 → 6 | 13 → 12 | 158 → 1,255 | 130 |
+| Direct, 8 steps | 2.0 → 0.2 | 4 → 2 | 4 → 4 | 384 → 1,664 | 427 |
+
+Mean lag fell in 30 of the 40 cases and was unchanged in ten. No
+displayed tick moved backward. With only two steps, both builds could
+fall 59 ticks behind on the relay. At three to five steps the relay
+traces shared only the first 60 ticks, before remote input arrived.
+The later pictures have little comparable coverage. At five steps the
+new build repeated its picture on 1,391 polls instead of 1,182, though
+the longest freeze was shorter. Its throttle differed from fresh replay on
+336 polls, up from 83. It also predicted farther beyond known inputs.
+
+At four steps with direct hints, p95 error on matching ticks rose
+from 0.073 to 0.111 m in stress and from 0.074 to 0.114 m in turns.
+The corresponding peaks rose by about 9 mm. Around contacts at 36
+relay steps the peak across all polls rose from 1.159 to 1.222 m.
+Both peaks on the 956 common ticks were 1.159 m. Every promoted
+checkpoint matched the host bytes and every trace converged.
 
 ## Continuous control stress
 
@@ -712,6 +770,37 @@ and fell from 0.514 to 0.444 m with jitter and direct hints. The two
 builds compared 1,219,636 and 1,231,142 forecasts respectively. Real
 time budgets can expose different ticks on each flight. Concurrent
 work varied during these runs and the elapsed tails remain uncertain.
+
+### Steering in interrupted forecasts over sockets
+
+The [30 live pairs](steering-live.csv) compare the d1c3f4d1 and f874d17e
+steering rules on the same solver and catalogue. The live stress cases
+use 1,800 polls. Reproduce the summary with
+`python3 benchmarks/lan/compare.py benchmarks/lan/steering-live.csv`.
+For the corresponding fixed-budget tests see
+[Updating steering during a correction](#updating-steering-during-a-correction).
+
+Each build accepted all 1,537,200 inputs across 360 flights. Every guest
+finished at the host's cursor with matching checkpoint bytes. Neither build
+needed a repair or displayed a backward tick. The worst p95 local lag
+changed from 25 to 26 polls. The largest deficit behind the host's
+committed tick changed from 21 to 24 ticks.
+
+| Four pilots, 500 ms each way | Before | After | Median paired decrease (95% interval) |
+| --- | ---: | ---: | ---: |
+| Relay p95 input lag in polls | 4 | 4 | 0% (0–22.5%) |
+| Relay mean guest CPU | 1.550 ms | 1.510 ms | 3.5% (0.6–7.0%) |
+| Relay guest elapsed p99 | 2.44 ms | 2.76 ms | −5.0% (−26.0 to 0.8%) |
+| Jitter and direct hints p95 input lag in polls | 6 | 6 | 0% (−22.5 to 16.2%) |
+| Jitter and direct hints mean guest CPU | 1.677 ms | 1.663 ms | 1.1% (−1.6 to 4.3%) |
+| Jitter and direct hints guest elapsed p99 | 2.59 ms | 3.91 ms | −4.0% (−62.1 to 3.3%) |
+
+The largest measured position error in those relay flights fell from
+2.687 to 2.379 m. On the direct routes it rose from 0.445 to 0.457 m.
+Across all routes the builds compared 1,208,689 and 1,191,416 forecasts.
+Their time budgets exposed different ticks. Concurrent work on this Mac
+varied, and the p99 intervals admit substantial regressions. These
+results verify convergence under load. They establish no timing gain.
 
 ## Four remote pilots
 

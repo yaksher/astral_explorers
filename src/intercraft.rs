@@ -24,6 +24,9 @@ mod contact_block;
 #[path = "manifold.rs"]
 mod manifold;
 pub(super) use manifold::History;
+#[cfg(test)]
+#[path = "drag_pass.rs"]
+mod drag_pass;
 #[path = "gear_load.rs"]
 mod gear_load;
 #[path = "sweep_bounds.rs"]
@@ -1444,6 +1447,7 @@ struct BodySweep {
     free: Option<swing::FreeTurn>,
     drift: Vec3,
     burn: Vec3,
+    air_dv: Option<Vec3>,
     projected: bool,
     folded: bool,
     unloads: bool,
@@ -1453,6 +1457,56 @@ struct BodySweep {
 }
 
 impl BodySweep {
+    // Match both endpoint velocities. With u = t/dt the correction
+    // to the chord is t (1-u) [drift - u C + u (1-u) Q].
+    fn drag_fit(drift: Vec3, change: Vec3, dt: f64) -> ([Vec3; 2], f64) {
+        let cubic = drift * 2. + change;
+        let square = cubic.dot(cubic);
+        // The cubic term peaks at 4/27 of dt * |C|.
+        if square * dt * dt <= (6.75 * encounter::LINK_SKIN).powi(2) {
+            return ([Vec3::ZERO; 2], dt);
+        }
+        // For dv/dt = -k v² and x = k v₀ dt, drift ≈ v₀ x/2,
+        // C ≈ v₀ x²/3 and Q ≈ -v₀ x³/4. Estimate x along the
+        // deceleration, and bound the correction for other forces.
+        let along = drift.dot(cubic);
+        let ratio = if along > 0. {
+            (along / drift.dot(drift)).min(0.125)
+        } else {
+            0.
+        };
+        let quartic = cubic * (-1.125 * ratio);
+        let mut limit = dt;
+        if dt > SHORT_IMPACT {
+            // The leading midpoint error of the cubic alone is about
+            // 9/128 dt |C|²/|drift|. Aim below half a skin per body.
+            // This estimate only sets the step, never clears a pair.
+            let high = dt * square;
+            let low = 5. * encounter::TOL * drift.len();
+            if high > low {
+                limit = (dt * 0.95 * (low / high).sqrt().sqrt()).max(SHORT_IMPACT);
+            }
+        }
+        ([cubic, quartic], limit)
+    }
+
+    fn drag_reversal(&self, other: &Self, d: Vec3, dv: Vec3, dt: f64) -> Option<([Vec3; 2], f64)> {
+        let (a, b) = (self.air_dv?, other.air_dv?);
+        // Extrapolate to the same control tick even on a short prefix.
+        // The relative motion itself must be braking. A rotating pair
+        // may have nearly zero radial speed while sliding past at speed.
+        let speed2 = dv.dot(dv);
+        if dv.dot(d) >= 0.
+            || speed2 * dt * dt <= encounter::LINK_SKIN.powi(2)
+            || -(b - a).dot(dv) * CONTROL_DT < speed2 * dt
+        {
+            return None;
+        }
+        let ([c, q], left) = Self::drag_fit(self.drift, a, dt);
+        let ([u, v], right) = Self::drag_fit(other.drift, b, dt);
+        Some(([u - c, v - q], left.min(right)))
+    }
+
     // In vacuum a steady engine's acceleration rises as it loses fuel.
     // Estimate jerk * dt² / 6 for the cubic sweep from the change in F/m.
     // The ship records its delivered delta-v including gimbal deflection.
@@ -2184,6 +2238,23 @@ impl Workspace {
             flex_jump,
             excursion,
             projected,
+            air_dv: if !projected
+                && collapse.is_none()
+                && !old.rest
+                && !new.rest
+                && new.coast.is_none()
+                && old.props.mass == new.props.mass
+                && old.body == new.body
+                && old.body.atmosphere() > 0.
+                && end.time > start.time
+                && dt > 0.
+            {
+                let r = old.pos - old.body.position(start.time);
+                (r.dot(r) < (old.body.radius() + old.body.atmosphere()).powi(2))
+                    .then_some(new.vel - old.vel)
+            } else {
+                None
+            },
             folded: collapse.is_some(),
             // A static elastic deflection disappears on the first
             // unloaded step, regardless of the length of that step.
@@ -2210,11 +2281,12 @@ impl Workspace {
             },
         };
         let sweep = &mut self.sweeps[id];
-        // The individual drift bounds also enclose their difference.
+        let cubic = sweep.air_dv.map_or(sweep.burn, |dv| sweep.drift * 2. + dv);
+        // The individual bounds enclose the difference. Even with the
+        // quartic, |C|·4/27 + |Q|/16 ≤ |C|/4 since |Q| ≤ |C|.
         // Keep the full support band on each side for roundoff.
-        let pad = 0.25 * dt * (sweep.drift.len() + sweep.burn.len())
-            + encounter::SUPPORT_BAND
-            + flex_jump;
+        let pad =
+            0.25 * dt * (sweep.drift.len() + cubic.len()) + encounter::SUPPORT_BAND + flex_jump;
         sweep.extent = extent + Vec3::new(pad, pad, pad);
     }
 
@@ -2346,7 +2418,8 @@ impl Workspace {
         dt: f64,
         supported: bool,
     ) -> Result<f64, f64> {
-        self.first_sweep(start, end, dt, supported, false)
+        let mut step = dt;
+        self.first_sweep(start, end, dt, supported, false, &mut step)
     }
 
     // Keep only the earliest simultaneous set. A resting or separating
@@ -2359,6 +2432,7 @@ impl Workspace {
         dt: f64,
         supported: bool,
         rebound: bool,
+        drag_step: &mut f64,
     ) -> Result<f64, f64> {
         self.contacts.clear();
         // A ground impulse breaks the smooth trajectory assumed by
@@ -2419,20 +2493,37 @@ impl Workspace {
             }
             let excursion = self.sweeps[a].excursion + self.sweeps[b].excursion;
             let jump = self.sweeps[a].flex_jump + self.sweeps[b].flex_jump;
-            // With u = t/dt, both chord corrections contain t * (1-u).
-            // Its maximum dt/4 also bounds the extra u factor on burn.
-            let drift = self.sweeps[b].drift - self.sweeps[a].drift;
-            let turns = [&self.sweeps[a], &self.sweeps[b]];
-            let precessing = turns.iter().any(|s| s.free.is_some());
-            let speed = drift.len() + (self.sweeps[b].burn - self.sweeps[a].burn).len();
-            let sag = speed * dt * 0.25;
             let first = self.loaded.partition_point(|p| p.ids < ids);
             let rest = &self.loaded[first..];
             let previous = &rest[..rest.partition_point(|p| p.ids == ids)];
-            // A fresh, powered approach can cross the support band
-            // below the resting speed limit. Keep its first crossing
-            // instead of treating the pair as loaded until the endpoint.
-            let powered = previous.is_empty() && turns.iter().any(|s| s.burn != Vec3::ZERO);
+            let drift = two.drift - one.drift;
+            let turns = [one, two];
+            let precessing = turns.iter().any(|s| s.free.is_some());
+            let drag = if previous.is_empty() {
+                one.drag_reversal(two, d, dv, dt)
+            } else {
+                None
+            };
+            // A clear prefix still sets the state at the next cast.
+            // Refine before discarding individual shapes. Compare epochs
+            // so a rounded step cannot request the same endpoint again.
+            if let Some((_, span)) = drag
+                && span < dt
+                && start.time + span < end.time
+                && start.time + span > start.time
+            {
+                *drag_step = drag_step.min(span);
+                return Err(span);
+            }
+            let curve = drag.map_or([two.burn - one.burn, Vec3::ZERO], |(curve, _)| curve);
+            // Each chord correction contains t * (1-u) ≤ dt/4.
+            let speed = drift.len() + curve[0].len() + curve[1].len();
+            let sag = speed * dt * 0.25;
+            // A fresh approach can cross the support band below the
+            // resting speed limit. Keep the first crossing under power
+            // or drag instead of applying the load at the endpoint.
+            let curved_start =
+                drag.is_some() || previous.is_empty() && turns.iter().any(|s| s.burn != Vec3::ZERO);
             const STEP: f64 = crate::craft::structure::RESPONSE_STEP;
             // A grid-aligned end and start + STEP can round to
             // adjacent clock values for the same material step.
@@ -2548,7 +2639,7 @@ impl Workspace {
                             .then_some(p.normal)
                         })
                     };
-                    let approach = if precessing || powered {
+                    let approach = if precessing || curved_start {
                         SweepPlan::Curved
                     } else {
                         x.approach(y, [dt, sag, travel], previous, initial)
@@ -2563,6 +2654,7 @@ impl Workspace {
                                 ids.map(|id| start.trial_id(end, id)),
                                 dt,
                                 turns,
+                                curve,
                             ))
                             .first([dt, earliest], prior, initial, finish)
                     };
@@ -3800,6 +3892,9 @@ impl Workspace {
             usize::MAX
         };
         let mut limit = 2_f64;
+        // Once a closing pair needs a shorter trial, keep that ceiling
+        // for the rest of this tick. Every prefix is still checked.
+        let mut drag_step = CONTROL_DT;
         #[derive(Clone, Copy, PartialEq)]
         enum Phase {
             Free,
@@ -4031,6 +4126,9 @@ impl Workspace {
                         until = next;
                     }
                 }
+                if !long {
+                    max_turn = max_turn.min(drag_step);
+                }
                 until = until.min(start + max_turn);
                 if until <= start {
                     break;
@@ -4075,7 +4173,14 @@ impl Workspace {
                     Self::accept_motion(world, &mut trial, true, 0);
                 } else {
                     match probe.and_then(|()| {
-                        self.first_sweep(world, &trial, dt, phase == Phase::Supported, rebound)
+                        self.first_sweep(
+                            world,
+                            &trial,
+                            dt,
+                            phase == Phase::Supported,
+                            rebound,
+                            &mut drag_step,
+                        )
                     }) {
                         Err(shorter) => {
                             self.stats.refinements += 1;
