@@ -238,6 +238,9 @@ impl Writer {
 
 #[derive(Default)]
 struct Replay {
+    // Tests can reproduce a fixed replay rate regardless of machine load.
+    #[cfg(test)]
+    steps_per_poll: Option<usize>,
     game: Option<Session>,
     cursor: u64,
     prediction: Prediction,
@@ -288,8 +291,14 @@ impl Replay {
     fn catch_up(&mut self, elapsed: impl Fn(usize) -> Duration) -> io::Result<usize> {
         let clocks = self.queued_clocks;
         let mut budget = REPLAY_STEPS_PER_POLL;
+        #[cfg(test)]
+        let limit = self.steps_per_poll;
         let time_left = |left| {
             let steps = REPLAY_STEPS_PER_POLL - left;
+            #[cfg(test)]
+            if let Some(limit) = limit {
+                return steps < limit;
+            }
             elapsed(steps) < step_budget(steps)
         };
         for _ in 0..JOURNAL_FRAMES_PER_POLL {

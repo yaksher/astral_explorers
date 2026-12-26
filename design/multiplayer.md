@@ -95,7 +95,9 @@ Each end counts checkpoint markers on the ordered control connection, starting a
 
 The host follows the checkpoint marker with pending controls that the recipient may have missed before joining. These hints share the first 64 KiB control chunk. If they would fill it, the host stops adding previews so the first clock can still be queued. The journal delivers every committed decision regardless of that preview limit.
 
-On a confirmed replay mismatch the guest sends hashes of 4 KiB checkpoint blocks. The host returns changed blocks across the whole world, including distant effects, or a full image when smaller. A failed patch triggers a full request. A guest more than 60 ticks behind requests a fresh image if the backlog has failed to shrink for a second. A long transfer can therefore finish and catch up. A checkpoint is limited to 256 MiB. Invalid full images and stalled connections end that link. Cross-build play and the full [T10](validation.md#t10--cooperative-play) impaired-link trial remain outside this experiment.
+On a confirmed replay mismatch the guest sends hashes of 4 KiB checkpoint blocks. The host returns changed blocks across the whole world, including distant effects, or a full image when smaller. A failed patch triggers a full request. A checkpoint is limited to 256 MiB. Invalid full images and stalled connections end that link.
+
+A guest more than 60 control ticks behind checks progress once a second. It requests a fresh image if the backlog has stayed level or grown and replay has advanced at most 60 ticks per second. A burst of journal entries can span several reads after an interruption. During that burst the measured gap can grow even while the guest is catching up faster than the host advances. The [impaired-link trials](../benchmarks/lan/README.md#impaired-rendezvous) use loopback on a single machine. Cross-build play and physical links remain unverified.
 
 ## Desktop flight
 

@@ -768,6 +768,22 @@ fn t10_a_late_join_receives_the_uncommitted_controls_after_its_checkpoint() {
 #[test]
 #[ignore = "requires loopback sockets"]
 fn t10_a_four_second_downlink_gap_replays_live_controls_without_a_repair() {
+    downlink_gap(None, 0);
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
+fn t10_a_burst_split_across_polls_preserves_a_replay_catching_up_at_double_speed() {
+    downlink_gap(Some(2), 0);
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
+fn t10_a_replay_that_only_keeps_pace_after_a_burst_requests_a_checkpoint() {
+    downlink_gap(Some(1), 1);
+}
+
+fn downlink_gap(replay_steps: Option<usize>, expected_repairs: usize) {
     let mut lab = Lab::new(
         &Craft::decode("KSP7 0 AaBaDa").unwrap(),
         4,
@@ -793,6 +809,7 @@ fn t10_a_four_second_downlink_gap_replays_live_controls_without_a_repair() {
     lab.clients[0]
         .relay
         .hold_control_downlink_until(start + 241);
+    lab.clients[0].guest.replay.steps_per_poll = replay_steps;
     for frame in 0..240 {
         let now = lab.now();
         // The other pilots keep flying. Their direct hints can still
@@ -840,7 +857,7 @@ fn t10_a_four_second_downlink_gap_replays_live_controls_without_a_repair() {
         0.25
     );
     assert_eq!(lab.stats.rejections, 2);
-    assert_eq!(lab.stats.repairs, 0);
+    assert_eq!(lab.stats.repairs, expected_repairs);
     eprintln!("Downlink restored to within 12 committed ticks in {recovered} polls");
 }
 
