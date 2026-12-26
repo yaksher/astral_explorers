@@ -4,8 +4,10 @@ import argparse
 import csv
 from collections import Counter
 import gzip
+from hashlib import sha256
 import io
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
@@ -46,13 +48,15 @@ def metadata(cache, fetch, name, url, max_bytes):
 
 def stac_items(cache, fetch, collection):
     # Sort by unique ID. Some CTX pages have no timestamp in the default cursor.
-    query = (STAC + "search?collections=" + collection +
-             "&fields=-geometry,-links,-properties,-assets&limit=10000&sortby=id")
+    base = collection == HIRISE
+    fields = "-geometry,-links,-properties,-assets" if base else "-geometry,-links,-assets,properties.gsd"
+    tag = "sorted" if base else "spacing"
+    query = STAC + f"search?collections={collection}&fields={fields}&limit=10000&sortby=id"
     last = ""
     count = 0
     for page in range(32):
         url = query + ("&next=" + quote(last) if last else "")
-        path = metadata(cache, fetch, f"{collection}-sorted-{page}.json", url, 4000000)
+        path = metadata(cache, fetch, f"{collection}-{tag}-{page}.json", url, 6000000)
         data = json.loads(path.read_bytes())
         if not data["features"]:
             break
@@ -231,7 +235,67 @@ def strip_row(item):
         raise ValueError("Unknown STAC terrain collection")
     # CTX releases use different names for the height asset. Keep the
     # authoritative item link and resolve individual tiles only on request.
-    return (body, series, key, *bounds(*item["bbox"]), "", item_url(item), "", "")
+    spacing = float(item["properties"]["gsd"])
+    if not 0 < spacing < 1e5:
+        raise ValueError(f"Invalid stereo strip spacing at {key}")
+    return (body, series, key, *bounds(*item["bbox"]), round(spacing, 5), item_url(item), "", "")
+
+
+def seam_bounds(item):
+    """Unwrap narrow dateline footprints. Keep pole-enclosing rings global."""
+    _, south, _, north = item["bbox"]
+    geo = item["geometry"]
+    if geo["type"] == "MultiPolygon":
+        polygons = geo["coordinates"]
+    elif geo["type"] == "Polygon":
+        polygons = [geo["coordinates"]]
+    else:
+        raise ValueError("Expected stereo footprint polygons")
+    longitudes = []
+    for rings in polygons:
+        outer = rings[0]
+        if len(outer) < 4 or outer[0] != outer[-1]:
+            raise ValueError(f"Open stereo footprint {item['id']}")
+        x = [point[0] for point in outer]
+        winding = sum((b - a + 180) % 360 - 180 for a, b in zip(x, x[1:]))
+        if abs(winding) > 180:
+            return (-180, -90 if north < 0 else south, 180, 90 if south > 0 else north)
+        longitudes.extend(lon % 360 for lon in x)
+    lo, hi = min(longitudes), max(longitudes)
+    # Some polar metadata uses a world-wide rectangle with every
+    # corner at ±180. Modulo arithmetic collapses that into one line.
+    if hi == lo or hi - lo > 180:
+        return (-180, south, 180, north)
+    return bounds(lo, south, hi, north)
+
+
+def strip_rows(cache, fetch, collection):
+    # Only the relatively few wide boxes need the much larger STAC polygons.
+    # Emit them after the ordinary strips and verify every ID in each batch.
+    pending = []
+    for item in stac_items(cache, fetch, collection):
+        west, _, east, _ = item["bbox"]
+        if east - west > 180:
+            pending.append(item)
+        else:
+            yield strip_row(item)
+    for i in range(0, len(pending), 20):
+        batch = pending[i:i + 20]
+        ids = ",".join(quote(item["id"], safe="") for item in batch)
+        url = (STAC + f"search?collections={collection}&fields=-links,-assets,-properties"
+               f"&ids={ids}&limit={len(batch)}")
+        name = "seam-" + sha256(url.encode()).hexdigest() + ".json"
+        path = metadata(cache, fetch, name, url, 2000000)
+        data = json.loads(path.read_bytes())
+        full = {row["id"]: row for row in data["features"]}
+        if (len(data["features"]) != len(batch) or int(data["numberMatched"]) != len(batch)
+                or full.keys() != {item["id"] for item in batch}):
+            raise ValueError(f"Incomplete STAC geometry response {path}")
+        for item in batch:
+            match = full[item["id"]]
+            if match["collection"] != collection or match["bbox"] != item["bbox"]:
+                raise ValueError(f"Changed stereo footprint {item['id']}")
+            yield strip_row({**item, "bbox": seam_bounds(match)})
 
 
 def resolve(cache, fetch, record):
@@ -251,6 +315,10 @@ def resolve(cache, fetch, record):
 
 
 def build(cache, fetch, strips):
+    if strips:
+        for collection in [CTX, *KAGUYA]:
+            yield from strip_rows(cache, fetch, collection)
+        return
     path = metadata(cache, fetch, "CUMINDEX.TAB", LROC + "INDEX/CUMINDEX.TAB", 165000000)
     with path.open(encoding="latin1", newline="") as stream:
         yield from sorted(lunar_rows(csv.reader(stream)))
@@ -258,53 +326,66 @@ def build(cache, fetch, strips):
     yield from hirise_rows(json.loads(ode.read_bytes())["ODEResults"],
                            stac_items(cache, fetch, HIRISE), hirise_files(cache, fetch))
     yield from hrsc(cache, fetch)
-    if strips:
-        for collection in [CTX, *KAGUYA]:
-            for item in stac_items(cache, fetch, collection):
-                yield strip_row(item)
 
 
-def candidates(path, body, lat, lon):
+def candidates(path, body, lat, lon, max_spacing=None):
     """Match archive rectangles. They may include gaps in a stereo strip."""
     if body not in ("Moon", "Mars") or not -90 <= lat <= 90 or not -180 <= lon <= 180:
         raise ValueError("Expected Moon or Mars, latitude ±90 and east longitude ±180")
     if lon == 180:
         lon = -180
+    if max_spacing is not None and not 0 < max_spacing < math.inf:
+        raise ValueError("Maximum spacing must be a finite positive number of metres")
     with gzip.open(path, "rt", encoding="utf-8", newline="") as src:
         for row in csv.DictReader(src):
             if row["body"] != body or not row["west"]:
                 continue
             w, s, e, n = (float(row[k]) for k in ("west", "south", "east", "north"))
             inside = w <= lon <= e if w <= e else lon >= w or lon <= e
-            if inside and s <= lat <= n:
-                yield row
+            if not (inside and s <= lat <= n):
+                continue
+            if max_spacing is not None and (
+                    not row["m_per_pixel"] or float(row["m_per_pixel"]) > max_spacing):
+                continue
+            yield row
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, default=CACHE)
     parser.add_argument("--fetch", action="store_true", help="retrieve missing metadata")
-    parser.add_argument("--strips", action="store_true", help="include CTX and Kaguya stereo pairs")
+    parser.add_argument("--strips", action="store_true",
+                        help="build the CTX and Kaguya stereo index or include it when searching")
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--max-spacing", type=float, metavar="METRES",
+                        help="only return known sample spacings at or below this value with --at")
     query = parser.add_mutually_exclusive_group()
     query.add_argument("--resolve", help="show elevation URLs for a single CTX or Kaguya record")
     query.add_argument("--at", nargs=3, metavar=("BODY", "LAT", "EAST"),
-                       help="search the snapshot offline, or all.csv.gz with --strips")
+                       help="search the offline snapshots by latitude and east longitude")
     args = parser.parse_args()
+    if args.max_spacing is not None and not args.at:
+        parser.error("--max-spacing requires --at")
     if args.resolve:
         print(json.dumps(resolve(args.cache, args.fetch, args.resolve), indent=2))
         return
     if args.at:
         body, lat, lon = args.at
-        path = CACHE / "all.csv.gz" if args.strips else ROOT / "content/terrain/regional.csv.gz"
+        paths = [ROOT / "content/terrain/regional.csv.gz"]
+        if args.strips:
+            paths.append(ROOT / "content/terrain/strips.csv.gz")
         try:
-            for row in candidates(args.out or path, body, float(lat), float(lon)):
+            if args.out:
+                paths = [args.out]
+            matches = (row for path in paths
+                       for row in candidates(path, body, float(lat), float(lon), args.max_spacing))
+            for row in sorted(matches, key=lambda r: float(r["m_per_pixel"] or math.inf)):
                 print(row["id"], row["series"], row["m_per_pixel"] or "?",
                       row["usgs_hirise"] or row["primary"] or row["record"], sep="\t")
         except (ValueError, OSError) as exc:
             parser.error(str(exc))
         return
-    out = args.out or CACHE / ("all.csv.gz" if args.strips else "regional.csv.gz")
+    out = args.out or CACHE / ("strips.csv.gz" if args.strips else "regional.csv.gz")
     out.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out.parent) as tmp:
         part = Path(tmp) / out.name
