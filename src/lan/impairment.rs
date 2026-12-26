@@ -131,6 +131,10 @@ impl Relay {
         self.control.up.hold_until = tick;
     }
 
+    pub fn hold_control_downlink_until(&mut self, tick: u64) {
+        self.control.down.hold_until = tick;
+    }
+
     pub fn hold_checkpoint_until(&mut self, tick: u64) {
         self.bulk.down.hold_until = tick;
     }

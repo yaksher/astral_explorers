@@ -18,16 +18,17 @@ struct Work {
 }
 
 impl Work {
-    fn measure(&mut self, poll: impl FnOnce()) {
+    fn measure<T>(&mut self, poll: impl FnOnce() -> T) -> T {
         let steps = STEPS.get();
         let cpu = thread_ns();
         let started = Instant::now();
-        poll();
+        let result = poll();
         let elapsed = started.elapsed().as_nanos() as u64;
         let cpu = thread_ns() - cpu;
         self.ns.push(elapsed);
         self.cpu.push(cpu);
         self.steps += STEPS.get() - steps;
+        result
     }
 
     fn summary(&mut self) -> String {
@@ -188,6 +189,10 @@ impl Lab {
     }
 
     fn tick(&mut self, running: bool) {
+        self.try_tick(running).unwrap();
+    }
+
+    fn try_tick(&mut self, running: bool) -> io::Result<()> {
         self.wall += 1;
         let now = self.now();
         let ports = self
@@ -204,7 +209,7 @@ impl Lab {
         }
         for c in &mut self.clients {
             let repairing = c.guest.verifying_repair;
-            self.stats.pilots.measure(|| c.guest.poll(now).unwrap());
+            self.stats.pilots.measure(|| c.guest.poll(now))?;
             if !repairing && c.guest.verifying_repair {
                 self.stats.repairs += 1;
             }
@@ -226,6 +231,7 @@ impl Lab {
                 );
             }
         }
+        Ok(())
     }
 
     fn ready(&self) -> bool {
@@ -625,6 +631,109 @@ fn t10_a_late_join_receives_the_uncommitted_controls_after_its_checkpoint() {
     }
     lab.finish();
     assert_eq!(lab.host.session().seats[0].sequence, 1);
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
+fn t10_one_way_control_timeouts_release_the_pilot_and_allow_rejoin() {
+    for uplink in [true, false] {
+        one_way_timeout(uplink);
+    }
+}
+
+fn one_way_timeout(uplink: bool) {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let path = Path {
+        ms: 20,
+        jitter: false,
+    };
+    let mut lab = Lab::new(&craft, 3, path, false);
+    lab.until(Lab::ready);
+    let now = lab.now();
+    lab.clients[0].send(Command::Throttle(0.5), now, lab.wall);
+    lab.until(|l| l.host.session().seats[1].sequence == 1);
+    let game = lab.host.session();
+    let old = game.brief(1).unwrap().seen;
+    let ship = game.seats[1].ship;
+    let cursor = lab.host.writer.cursor;
+    let start = lab.wall;
+    let now = lab.now();
+    if uplink {
+        lab.clients[0].relay.hold_uplink_until(start + 360);
+    } else {
+        lab.clients[0]
+            .relay
+            .hold_control_downlink_until(start + 360);
+    }
+    lab.clients[0].send(Command::Throttle(1.), now, start);
+
+    // Only one direction has failed. Clocks or inputs still reach the far side.
+    for _ in 0..180 {
+        lab.tick(true);
+    }
+    let guest_tick = lab.clients[0].guest.current().unwrap().0.tick();
+    if uplink {
+        assert!(guest_tick > old.tick);
+        assert_eq!(lab.host.session().world().ship(ship).unwrap().throttle, 0.5);
+        while lab.host.session().brief(1).is_some() {
+            assert!(lab.wall < start + 340, "the silent uplink kept its seat");
+            lab.tick(true);
+        }
+    } else {
+        assert!(guest_tick <= old.tick);
+        assert_eq!(lab.host.session().world().ship(ship).unwrap().throttle, 1.);
+        loop {
+            assert!(lab.wall < start + 340, "the guest kept a frozen cockpit");
+            if let Err(e) = lab.try_tick(true) {
+                assert_eq!(e.kind(), io::ErrorKind::TimedOut);
+                break;
+            }
+        }
+        // Keepalives on the live uplink still reach the host.
+        assert!(lab.host.session().brief(1).is_some());
+    }
+    assert!(lab.wall >= start + 280, "premature timeout");
+    // Drop the expired link and its held bytes before pumping it again.
+    lab.clients.remove(0);
+    lab.until(|l| {
+        l.clients[0].guest.current().is_some_and(|(s, id)| {
+            id == 2 && s.active == 0b101 && s.world().ship(ship).unwrap().throttle == 0.
+        })
+    });
+    assert_eq!(lab.host.writer.cursor, cursor + 1 + u64::from(!uplink));
+    assert_eq!(lab.host.session().world().ship(ship).unwrap().throttle, 0.);
+
+    lab.clients.insert(
+        0,
+        Client::new(&lab.host, &craft, Ticket([1; 16]), path, lab.now()),
+    );
+    lab.until(|l| l.clients[0].guest.current().is_some());
+    let (game, pilot) = lab.clients[0].guest.current().unwrap();
+    assert_eq!((pilot, game.seats[pilot].ship), (1, ship));
+    assert_eq!(game.seats[pilot].term, old.lease + 1);
+
+    let now = lab.now();
+    lab.clients[0]
+        .guest
+        .send_at(
+            Order {
+                seen: old,
+                sequence: 99,
+                input: Input::Flight(Command::Sticks(Sticks::default())),
+            },
+            now,
+        )
+        .unwrap();
+    lab.until(|l| l.clients[0].guest.last_rejection() == 99);
+    assert_eq!(lab.host.session().seats[1].sequence, 0);
+    let now = lab.now();
+    lab.clients[0].send(Command::Throttle(0.25), now, lab.wall);
+    lab.until(|l| l.host.session().seats[1].sequence == 1);
+    lab.finish();
+    assert_eq!(
+        lab.host.session().world().ship(ship).unwrap().throttle,
+        0.25
+    );
 }
 
 #[test]
