@@ -85,9 +85,7 @@ fn trial(players: usize, ms: u64, direct: bool, n: u64) {
             }
             let mut log = writer.history.as_slice();
             while !log.is_empty() {
-                let size = u32::from_le_bytes(take(&mut log).unwrap()) as usize;
-                assert!(replay.queue(&log[..size]));
-                log = &log[size..];
+                assert!(replay.queue(wire::next_frame(&mut log).unwrap().unwrap()));
                 while !replay.apply(&mut 30, Instant::now()).unwrap() {}
             }
             let base = replay.game.as_ref().unwrap();

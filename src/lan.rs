@@ -301,8 +301,8 @@ impl Replay {
     }
 
     fn queue(&mut self, frame: &[u8]) -> bool {
-        // Include the length words in the same limit as the host journal.
-        // Real frames were already length-checked by Link::next.
+        // Link::next has already stripped and checked the TCP header.
+        // The private replay ring always counts a four-byte length word.
         let needed = self.pending.len() + 4 + frame.len();
         if needed > MAX_HISTORY {
             return false;

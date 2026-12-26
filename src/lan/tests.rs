@@ -396,9 +396,7 @@ fn t10_replay_applies_host_physics_warp_reduction_at_the_same_tick() {
     let mut replay = Replay::default();
     let mut log = host.history.as_slice();
     while !log.is_empty() {
-        let len = u32::from_le_bytes(take(&mut log).unwrap()) as usize;
-        assert!(replay.queue(&log[..len]));
-        log = &log[len..];
+        assert!(replay.queue(wire::next_frame(&mut log).unwrap().unwrap()));
         while !replay.apply(&mut 30, Instant::now()).unwrap() {}
     }
     let guest = replay.game.as_mut().unwrap();
@@ -795,9 +793,8 @@ fn t10_delayed_journal_converges_despite_missing_and_reordered_hints() {
                 writer.game.advance();
                 let mut log = writer.history.as_slice();
                 while !log.is_empty() {
-                    let n = u32::from_le_bytes(take(&mut log).unwrap()) as usize;
-                    incoming.push_back((wall + lag, log[..n].to_vec()));
-                    log = &log[n..];
+                    let frame = wire::next_frame(&mut log).unwrap().unwrap();
+                    incoming.push_back((wall + lag, frame.to_vec()));
                 }
                 writer.history.clear();
                 let clock = wire::Clock {

@@ -215,11 +215,11 @@ python3 benchmarks/lan/compare.py capacity.csv --capacity --before /path/to/old-
 All four pilots send different stick positions at 60 Hz for six seconds
 after a 240-poll warmup. Each direction takes 80 ms, rounded up to five
 polls, with direct datagrams disabled. Only the first guest's incoming
-TCP control stream is limited. The runs use unlimited bandwidth, 160
-bytes per poll (9,600 B/s), 204 bytes per poll (12,240 B/s) and 256
-bytes per poll (15 KiB/s). Frames may span polls. Older runs omit the
-160-byte case and the earliest also omit 204. Both executables in a
-comparison must cover the same limits.
+TCP control stream is limited. The runs use unlimited bandwidth and
+limits of 136, 160, 204 and 256 bytes per poll (8,160, 9,600, 12,240 and
+15,360 B/s). Frames may span polls. Older runs used fewer limits, adding
+progressively lower caps to the original 256-byte case. Both executables
+in a comparison must cover the same limits.
 
 Each `CAPACITY` row reports the limit (zero for unlimited), upstream and
 downstream TCP payload bytes arriving at this guest's relay during input,
@@ -326,6 +326,40 @@ matched replays agreed on forecast checksums. With two pilots and
 (paired increase 3.3%, interval 1.3–7.1%). With four pilots and 20 ms
 delay over TCP, p99 CPU rose 4.4% (1.0–9.3%). The clearest benefit is
 avoiding a queue on a constrained connection.
+
+### Short lengths for frequent TCP messages
+
+[Capacity](framed-controls.csv) and [matched replays](framed-replay.csv)
+use 30 balanced pairs of release builds with d1004645, the stick format
+from 3e7a1a8d and the 136-byte route. Run
+`python3 benchmarks/lan/compare.py benchmarks/lan/framed-controls.csv`
+or substitute `framed-replay.csv` to reproduce the summaries. AEL v11
+saves three bytes on every message below 256 bytes, including the
+committed orders, immediate previews and clock. Larger messages retain
+four bytes of framing. Each route has 10,800 measured ticks per build.
+
+| Measure at 8,160 B/s | v10 | v11 | Median paired decrease (95% interval) |
+| --- | ---: | ---: | ---: |
+| TCP bytes offered downstream | 54,218 | 46,627 | 14.0% (14.0–14.1%) |
+| Slow guest p95 clock age in ticks | 38 | 6 | 84.2% (84.2–84.2%) |
+| Second guest p95 clock age in ticks | 5 | 5 | 0% (0–0%) |
+| Extra recovery polls | 74.5 | 0 | 100% (100–100%) |
+| Simulation advances across three guests | 19,488 | 10,747 | 45.0% (44.4–45.3%) |
+| Guest mean CPU per poll | 264 µs | 157 µs | 40.6% (39.6–42.8%) |
+| Guest elapsed p95 | 482 µs | 202 µs | 58.1% (56.2–59.5%) |
+| Guest elapsed p99 | 638 µs | 260 µs | 56.1% (51.8–60.8%) |
+
+All 300 flights committed 1,440 orders each and all guests matched their
+host without repair. At 136 bytes per poll, v11 finished within eight
+verified ticks in all 30 runs and v10 in none. Without a cap the median
+downstream traffic fell from 55,152 to 46,627 bytes and upstream from
+11,029 to 8,869. On faster routes the intervals for guest CPU and elapsed
+tails include zero. All 720 replays produced identical forecast checksums.
+With two pilots, mean replay CPU rose by 3.6% at 80 ms (1.5–5.6%)
+and 2.8% at 180 ms (0.4–7.1%), under 0.5 µs per tick in the run
+medians. With four pilots on the direct 20 ms route, p99 replay CPU
+fell by 6.9% (0.4–11.7%). These mixed results do not establish a
+general CPU improvement.
 
 ### Sending simultaneous controls
 
