@@ -3182,9 +3182,38 @@ impl Workspace {
         warp: Option<usize>,
     ) -> Box<Flight> {
         let mut trial = self.snapshot(world);
+        self.advance_trial(world, &mut trial, step, warp, None)
+            .expect("only a speculative sweep can stop at a floor limit");
+        trial
+    }
+
+    // Only the speculative shape search may discard a partial advance.
+    // A replay to an already selected contact must run to completion.
+    fn advance_trial(
+        &mut self,
+        world: &Flight,
+        trial: &mut Flight,
+        step: VehicleStep<'_>,
+        warp: Option<usize>,
+        probe: Option<&Slots>,
+    ) -> Result<(), f64> {
         let sweep = matches!(step, VehicleStep::Sweep(_));
-        self.advance_pilot(&mut trial, step, warp);
-        while let Some(earlier) = trial.advance_pieces(warp, sweep) {
+        self.advance_pilot(trial, step, warp);
+        loop {
+            let earlier = if let Some(participants) = probe
+                && trial.time > world.time
+                && trial.debris.len() == world.debris.len()
+                && trial.companions.is_empty()
+                && !trial.has_docks()
+            {
+                // A participating pilot already stopped at its first
+                // ground impulse in advance_loaded.
+                debug_assert!(sweep || !participants.contains(0));
+                trial.probe_floor(world, participants)?
+            } else {
+                trial.advance_pieces(warp, sweep)
+            };
+            let Some(earlier) = earlier else { break };
             if earlier == world.time {
                 // Guidance can stage or a newly requested jet pulse can
                 // interrupt a coast immediately. The first ship still at
@@ -3195,23 +3224,23 @@ impl Workspace {
                     .position(|s| s.time == earlier)
                     .expect("zero-duration vehicle transition");
                 let changed = trial.companions.swap_remove(i);
-                trial.as_mut().clone_from(world);
+                trial.clone_from(world);
                 trial.companions[i] = changed;
                 trial.gather_releases();
                 break;
             }
             assert!(earlier > world.time && earlier < trial.time);
             self.stats.refinements += 1;
-            trial.as_mut().clone_from(world);
+            trial.clone_from(world);
             let mut end = earlier;
             let step = if sweep {
                 VehicleStep::Sweep(&mut end)
             } else {
                 VehicleStep::Free(end)
             };
-            self.advance_pilot(&mut trial, step, warp);
+            self.advance_pilot(trial, step, warp);
         }
-        trial
+        Ok(())
     }
 
     fn forward(&mut self, world: &mut Flight, step: VehicleStep<'_>, warp: Option<usize>) {
@@ -3349,6 +3378,7 @@ impl Workspace {
         let mut stalled = None;
         let mut repeats = 0;
         let mut short = false;
+        let mut participants = Slots::new();
         let mut local_through = if self.reserved.is_some() {
             target
         } else {
@@ -3507,23 +3537,25 @@ impl Workspace {
                     CONTROL_DT
                 };
                 let mut track_material = false;
-                for &pair in &self.pairs {
-                    for id in pair {
-                        let view = world.collider(id);
-                        if id > world.companions.len() && view.thrust > 0. {
-                            let change = world.piece(id).feed_change();
-                            if change > start {
-                                until = until.min(change);
-                            }
+                participants.clear();
+                for &id in self.pairs.iter().flatten() {
+                    if !participants.insert(id) {
+                        continue;
+                    }
+                    let view = world.collider(id);
+                    if id > world.companions.len() && view.thrust > 0. {
+                        let change = world.piece(id).feed_change();
+                        if change > start {
+                            until = until.min(change);
                         }
-                        track_material |= !view.rest
-                            && (view.gear.under_load()
-                                || view.gear.moving()
-                                || view.field.mode().active() && view.coast.is_some());
-                        let rate = view.spin.len();
-                        if rate * max_turn > 0.12 {
-                            max_turn = 0.12 / rate;
-                        }
+                    }
+                    track_material |= !view.rest
+                        && (view.gear.under_load()
+                            || view.gear.moving()
+                            || view.field.mode().active() && view.coast.is_some());
+                    let rate = view.spin.len();
+                    if rate * max_turn > 0.12 {
+                        max_turn = 0.12 / rate;
                     }
                 }
                 if track_material {
@@ -3543,7 +3575,12 @@ impl Workspace {
                 // A candidate involving the pilot must use the same
                 // pre-cut geometry on the trial and any shorter replay.
                 let step = self.pair_step(world, &mut until);
-                let mut trial = self.trial_until(world, step, warp);
+                let mut trial = self.snapshot(world);
+                // Avoid the extra pass on ordinary first attempts. A
+                // repeated floor strike can reject a sweep before all
+                // the loose parts have reached the trial endpoint.
+                let check = (self.stats.refinements > 0).then_some(&participants);
+                let probe = self.advance_trial(world, &mut trial, step, warp, check);
                 let dt = trial.time - start;
                 // A commanded stage can release at the initial epoch.
                 // A free pilot outside the candidate set can also shed
@@ -3557,7 +3594,9 @@ impl Workspace {
                 if dt <= 0. || trial.debris.len() != count {
                     std::mem::swap(world, trial.as_mut());
                 } else {
-                    match self.first(world, &trial, dt, phase == Phase::Supported) {
+                    match probe
+                        .and_then(|()| self.first(world, &trial, dt, phase == Phase::Supported))
+                    {
                         Err(shorter) => {
                             self.stats.refinements += 1;
                             // A real ground strike can be closer than the
@@ -3831,6 +3870,62 @@ mod tests {
         assert!((0.00049..0.00051).contains(&earlier), "{earlier}");
         assert!(trial.collider(1).hull.onset() > earlier);
         assert_eq!(w.first(&both, &trial, span, false), Err(earlier));
+        // The speculative pass may leave an inert piece at the first
+        // strike. It must reject exactly the same chord as a full trial.
+        let mut probe = both.clone();
+        let participants = Slots::all(both.body_count());
+        let mut until = span;
+        assert_eq!(
+            w.advance_trial(
+                &both,
+                &mut probe,
+                VehicleStep::Sweep(&mut until),
+                None,
+                Some(&participants)
+            ),
+            Err(earlier)
+        );
+        assert_eq!(probe.piece(2).time, earlier);
+        assert_eq!(probe.time, span);
+        // A strike exactly at the endpoint is publishable. It still
+        // needs the normal settling and damage response on every part.
+        probe.clone_from(&both);
+        until = earlier;
+        w.advance_trial(
+            &both,
+            &mut probe,
+            VehicleStep::Sweep(&mut until),
+            None,
+            Some(&participants),
+        )
+        .unwrap();
+        let reference = w.trial(&both, earlier, None);
+        assert!(bincode::serialize(&probe).unwrap() == bincode::serialize(&*reference).unwrap());
+
+        // Put the pilot at the bottom of the first pair, just 5 mm
+        // above the apron. Its impulse now precedes either loose tank.
+        let mut pilot_first = both.clone();
+        pilot_first.pos = lower - Vec3::Y * 0.020;
+        pilot_first.vel = f.body.surface_velocity(pilot_first.pos) - Vec3::Y * 20.;
+        pilot_first.debris[0].pos = f.pos;
+        pilot_first.debris[0].vel = f.vel;
+        until = span;
+        let full = w.trial_until(&pilot_first, VehicleStep::Sweep(&mut until), None);
+        let pilot_hit = full.collider(0).hull.onset();
+        assert!(pilot_hit > 0. && pilot_hit < earlier);
+        assert_eq!(until, pilot_hit);
+        probe.clone_from(&pilot_first);
+        until = span;
+        w.advance_trial(
+            &pilot_first,
+            &mut probe,
+            VehicleStep::Sweep(&mut until),
+            None,
+            Some(&participants),
+        )
+        .unwrap();
+        assert_eq!(until, pilot_hit);
+        assert!(bincode::serialize(&probe).unwrap() == bincode::serialize(&*full).unwrap());
         both.step_to(CONTROL_DT);
         assert!(both.time == CONTROL_DT && !both.encounters.limited);
         assert!(both.debris.iter().all(|d| d.time == both.time));

@@ -941,6 +941,16 @@ impl Debris {
         terrain: &Terrain,
         contact: Option<&intercraft::ContactLoad>,
     ) {
+        self.step_piece(target, terrain, contact, None);
+    }
+
+    fn step_piece(
+        &mut self,
+        target: f64,
+        terrain: &Terrain,
+        contact: Option<&intercraft::ContactLoad>,
+        floor_limit: Option<f64>,
+    ) {
         if target <= self.time {
             return;
         }
@@ -1220,6 +1230,15 @@ impl Debris {
             // Recheck clearance for a slow rigid contact after recession.
             let measured = measured.filter(|_| ablation == 0.);
             let settled = self.contact(&mut arc, dt, terrain, applied, measured);
+            // Only an unpublished sweep of an inert singleton can stop
+            // here. Keep the original chord through the first discontinuity.
+            // At the actual target the ordinary settling rule still applies.
+            if let Some(limit) = floor_limit
+                && arc.time < target
+                && (arc.time >= limit || self.hull.onset() == arc.time)
+            {
+                break;
+            }
             if self.failed() || (arc.time < target && self.open_releases() > burning) {
                 break;
             }
@@ -1433,6 +1452,63 @@ impl Flight {
         &self.debris
     }
 
+    // Check interruptible pieces in roster order, as in advance_pieces.
+    // A fracture or release returns its absolute epoch for the usual
+    // common-clock retry. Only then can inert pieces stop short. Err
+    // gives the shorter sweep duration and discards the partial world.
+    pub(super) fn probe_floor(
+        &mut self,
+        start: &Flight,
+        participants: &Slots,
+    ) -> Result<Option<f64>, f64> {
+        debug_assert!(self.companions.is_empty() && !self.has_docks());
+        debug_assert_eq!(self.debris.len(), start.debris.len());
+        let paired = |i: usize| participants.contains(1 + i);
+        // Classify against the original state in both passes. A tank
+        // emptied during the first pass must not join the second one.
+        let inert = |i: usize| {
+            let d = &start.debris[i];
+            d.frame.is_none() && !d.natural() && d.body.is_solid() && !d.feed.can_rupture()
+        };
+        let mut earliest = self.time;
+        let mut limit = self.time;
+        for (i, piece) in self.debris.iter_mut().enumerate() {
+            if !inert(i) {
+                piece.step_to(earliest, &self.terrain);
+                earliest = earliest.min(piece.time);
+                let onset = piece.ground_onset();
+                if onset > start.time && onset < limit && paired(i) {
+                    limit = onset;
+                }
+            }
+        }
+        if earliest < self.time {
+            return Ok(Some(earliest));
+        }
+        // Newly detached pieces are appended last and may still be
+        // folding. Probe them first. Changing the integration target
+        // would change the chord and could move its first ground root.
+        for (i, piece) in self.debris.iter_mut().enumerate().rev() {
+            if !inert(i) {
+                continue;
+            }
+            if paired(i) {
+                piece.step_piece(self.time, &self.terrain, None, Some(limit));
+                if piece.ground_onset() > start.time {
+                    limit = limit.min(piece.ground_onset());
+                }
+            } else if limit == self.time {
+                piece.step_to(self.time, &self.terrain);
+            }
+        }
+        if limit < self.time {
+            return Err(limit - start.time);
+        }
+        debug_assert!(self.debris.iter().all(|d| d.time == self.time));
+        self.finish_pieces();
+        Ok(None)
+    }
+
     // No survivor may run past another body's first break. Return the
     // earlier endpoint for a retry on the unpublished world.
     pub(super) fn advance_pieces(&mut self, warp: Option<usize>, sweep: bool) -> Option<f64> {
@@ -1453,11 +1529,15 @@ impl Flight {
         if earliest < self.time {
             return Some(earliest);
         }
+        self.finish_pieces();
+        None
+    }
+
+    fn finish_pieces(&mut self) {
         self.sync_docks();
         // Pieces first exist at this accepted endpoint. Never fly a newly
         // shed component over an interval it spent on the parent ship.
         self.gather_releases();
-        None
     }
 
     // Until the last instant these parts belonged to their original

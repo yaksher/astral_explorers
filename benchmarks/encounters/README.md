@@ -1026,3 +1026,91 @@ The timed sample used a local filter on the example's outer loop, outside each r
 - Unpowered turn, two at 318 and four at 204.
 
 Total CPU improved in all six pairs. The median sum for 20 histories fell from 3395.0 to 3333.1 ms. A broader shortcut also changed ordinary contacts. It put a two-booster run above 8 ms. This version keeps the old path when the two rims cannot provide matching witnesses. The larger survey still includes expensive ground, building and multi-contact retries.
+
+## Stopping rejected debris trials at a floor strike
+
+A landing breaks the smooth path used for a hull sweep. On a retry the
+[shared solver](../../src/intercraft.rs) now computes motion limits once per
+participating body. It advances pieces that could interrupt the common clock
+first. In a solo flight without docks or new debris, dry single parts can
+then stop at a paired ground strike or at the first substep that reaches
+the earliest known strike. Each part keeps the original integration target,
+since shortening its chord could shift even the first contact. Only a
+complete advance can become the accepted world. The first attempt, a replay
+to a selected hit, and a strike exactly at the endpoint still run to completion.
+
+Run `cargo test --frozen --lib t05_floor_strike`. Two pairs of tanks strike
+the apron in reverse roster order. The short trial finds the same first hit
+as the full one. At the common endpoint the serialized flights match, also
+when the pilot strikes first.
+
+### Work, damage and pressure
+
+Build `cargo build --frozen --release --no-default-features --example wreck_perf`
+here and at `13ede4f8`, with the same compiler and content. Compare each
+of the following outputs byte for byte between builds.
+
+```sh
+bin=target/release/examples/wreck_perf
+for release in 69 98 105 144 60; do
+    "$bin" --work --scale "$release" > "work-$release.csv"
+    "$bin" --energy --scale "$release" > "energy-$release.csv"
+    python3 -B benchmarks/encounters/audit_energy.py "energy-$release.csv" >/dev/null
+done
+"$bin" --work --all > work-all.csv
+"$bin" --energy --all > energy-all.csv
+"$bin" --work --range 1 894 > work-wide.csv
+"$bin" --energy --range 1 894 > energy-wide.csv
+python3 -B benchmarks/encounters/audit_energy.py energy-all.csv >/dev/null
+python3 -B benchmarks/encounters/audit_energy.py energy-wide.csv >/dev/null
+```
+
+The five scales plus `--all` matched on 237,600 ticks and 7,345 energy
+records. The overlapping two-booster range matched on 3,218,400 ticks
+and 24,339 energy records. Each run advanced 900 times without a limit
+or an unsynchronized fragment. The [digest](../../examples/common/crash_trace.rs)
+includes the exact time, motion, heat, damage, crush and collision events.
+Trial and cast counts still charge the same warp budget.
+
+Repeat the [extra pressure projection check](#pressure-through-a-trapped-fragment)
+in separate diagnostic builds. Group rows by connected body IDs after
+`compress::<true>`, then record each group's maximum excess closing speed,
+clamped below at zero. Both builds gave identical results at 12 decimal
+places in scientific notation. The five scales and standard run had 2,009
+such groups with a 9.86 mm/s maximum. The full range had 27,807 with a
+22.20 mm/s maximum. All were within 25 mm/s.
+
+For substep counts in a diagnostic build, increment once for each positive
+`dt` immediately before `let applied = burn.direction * burn.force` in
+[debris integration](../../src/debris.rs). Reset before each 900-tick
+loop in `wreck_perf`. Over the 96 histories at releases 69, 98, 105 and 144,
+debris substeps fell from 1,581,189 to 1,570,243. Counts fell in 45
+histories and were unchanged in 51. At release 98 with one powered,
+steered booster they fell from 25,251 to 22,176.
+
+### Paired floor timings
+
+On an M3 Max with Rust 1.95.0, run each uninstrumented binary with
+`--cpu --case` and the arguments below. The [raw measurements](ground.csv)
+have 30 pairs per case, 15 in each order, shuffled in table order with
+Python `Random(230069)`. Simulated time, hit count and debris count agreed
+in every pair. Times in milliseconds are medians of per-run figures.
+The percentage is the median change within pairs, with a 95% percentile
+interval from 10,000 paired resamples (same seed restarted per case).
+
+| Case | CPU peak | Peak change | CPU total | CPU p95 | CPU p99 | Wall peak |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `69 8 cut straight` | 7.038 → 6.889 | −1.89% [−2.59, −1.64] | 308.236 → 302.931 | 1.768 → 1.725 | 3.069 → 2.986 | 7.038 → 6.889 |
+| `98 8 cut straight` | 6.496 → 6.333 | −2.17% [−2.99, −1.78] | 241.638 → 236.425 | 2.010 → 1.962 | 3.587 → 3.514 | 6.496 → 6.333 |
+| `98 1 powered turn` | 5.077 → 4.003 | −20.99% [−21.23, −20.77] | 77.040 → 71.336 | 0.283 → 0.282 | 0.772 → 0.725 | 5.076 → 4.003 |
+| `105 1 powered turn` | 5.836 → 5.065 | −13.11% [−13.68, −12.70] | 193.750 → 191.115 | 0.974 → 0.974 | 1.120 → 1.118 | 5.834 → 5.064 |
+| `105 8 cut straight` | 4.805 → 4.738 | −1.60% [−2.25, −0.91] | 218.891 → 214.039 | 1.831 → 1.785 | 3.465 → 3.366 | 4.805 → 4.738 |
+| `144 1 powered turn` | 5.104 → 4.484 | −11.97% [−12.29, −11.62] | 92.613 → 90.740 | 0.265 → 0.266 | 0.477 → 0.472 | 5.104 → 4.483 |
+| `144 8 powered straight` | 4.675 → 4.630 | −0.56% [−0.89, −0.24] | 320.239 → 317.127 | 2.408 → 2.390 | 3.362 → 3.341 | 4.672 → 4.629 |
+| `60 2 powered turn` | 5.969 → 6.014 | +0.72% [+0.20, +1.13] | 74.876 → 74.648 | 0.318 → 0.315 | 0.958 → 0.947 | 5.968 → 6.018 |
+
+Runs with a tick above 5 ms fell from 176 to 117 of 240 on each clock.
+The largest remaining peaks were 7.0274 ms CPU and 7.0271 ms elapsed.
+The two-booster control at 60 had a slightly higher median peak despite
+a lower total. Dense eight-booster cases remain above 5 ms at 69 and 98.
+These selected crash histories do not measure the full frame budget.
