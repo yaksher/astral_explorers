@@ -391,6 +391,42 @@ Four-pilot p95 at 500 ms went from 3.682 to 2.728 ms over TCP and
 from 3.759 to 1.155 ms with direct hints. These timings include the
 full work to reach every forecast tick even across multiple poll budgets.
 
+### Trainer flights over 30 seconds
+
+The [sustained control runs](sustained.csv) compare 0ec7ad97 with
+e8810fc0 using `--stress --ticks 1800 --pairs 30`. This isolates the
+period when interrupted corrections gained a display-only finishing
+pass and fleet edits began discarding obsolete views. It predates
+the later throttle, sparse history and preview relay changes. Use
+`python3 benchmarks/lan/compare.py benchmarks/lan/sustained.csv` for
+the paired summary.
+
+Across 360 flights per build all 1,537,200 sampled orders committed.
+Every guest finished at its host's event cursor with identical checkpoint
+bytes and no repairs. Of 1,512,000 measured guest polls per build,
+15 moved backward across three baseline flights, all on the four-pilot
+500 ms relay path. None moved backward on the candidate. The largest
+display deficit against the committed host fell from 28 ticks to zero.
+The verified client could still trail by 37 ticks on either build.
+
+| Four pilots, 500 ms each way | Before | After | Median paired decrease (95% interval) |
+| --- | ---: | ---: | ---: |
+| Relay p95 local input lag in polls | 4.5 | 4 | 26.8% (0–62.5%) |
+| Relay mean guest CPU | 1.531 ms | 1.523 ms | −0.1% (−3.3–5.2%) |
+| Relay guest elapsed p99 | 3.42 ms | 2.35 ms | 3.2% (−4.6–41.5%) |
+| Jitter and direct hints p95 local input lag in polls | 5 | 5 | 0% (0–0%) |
+| Jitter and direct hints mean guest CPU | 1.590 ms | 1.600 ms | 1.8% (0.6–3.4%) |
+| Jitter and direct hints guest elapsed p99 | 6.33 ms | 10.29 ms | −12.0% (−112.9–2.1%) |
+
+The worst individual run's p95 local lag fell from 34 polls to 13.
+The largest position difference at a matching tick and simulation time
+rose from 2.424 m to 3.051 m on the relay. It fell from 0.567 m to
+0.543 m on the four-pilot 500 ms jitter path. Holding a complete
+forecast can leave remote controls out of date. The runs used real
+poll budgets under variable CPU contention, so neither elapsed tail
+establishes a speedup. The intervals resample whole pairs and can
+differ from the change between the two column medians.
+
 ## Four remote pilots
 
 ```sh
