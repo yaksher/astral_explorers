@@ -1615,6 +1615,21 @@ schedules to within 0.1%. The other columns track the largest individual
 spin change, linear residual and angular residual so far. The units are
 N m s, N s and N m s respectively.
 
+Use [staging_pairs.py](staging_pairs.py) with two
+[release executables](#comparing-two-fleet-builds) in separate build
+directories. The [sustained contact results](fleet-60hz.md#sustained-contact-after-staging)
+give the revisions and probes. Each process runs all three clocks. Keep
+the first side balanced and resample whole process pairs. The CLI checks
+every run against its own build's transfer trace and reports changes in
+the counts across builds. Timing statistics go to standard output and
+the transfer comparison to standard error.
+
+```sh
+python3 -B benchmarks/encounters/staging_pairs.py staging.csv.gz \
+    --compare "$BEFORE" "$AFTER" --pairs 40 --seed 235007
+python3 -B benchmarks/encounters/staging_pairs.py staging.csv.gz
+```
+
 ### Paced FLEET worker
 
 Check the live [60 Hz worker](../../src/physics_worker.rs) in a disposable
