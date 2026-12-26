@@ -1,0 +1,94 @@
+//! Opt-in release diagnostic for the flight and forecast feed schedules.
+#[path = "../../../examples/common/series.rs"]
+mod series;
+
+use super::*;
+use crate::thread_clock::thread_ns;
+use std::{
+    fmt::Write,
+    hash::{DefaultHasher, Hash, Hasher},
+    hint::black_box,
+};
+
+fn time<T>(repeats: usize, mut job: impl FnMut() -> T) -> [u64; 101] {
+    let mut ns = [0; 101];
+    for _ in 0..repeats {
+        black_box(job());
+    }
+    for sample in &mut ns {
+        let start = thread_ns();
+        for _ in 0..repeats {
+            black_box(job());
+        }
+        *sample = (thread_ns() - start) / repeats as u64;
+    }
+    ns
+}
+
+fn columns(rings: usize, rail: bool) -> Craft {
+    let mut text = format!("KSP7 0 Aa{}Ha", "Fa".repeat(rings));
+    for host in 1..=rings {
+        write!(text, " {host},0,0,8,{},0,BaDa", u8::from(rail)).unwrap();
+    }
+    Craft::decode(&text).unwrap()
+}
+
+#[test]
+#[ignore = "release feed scheduling CPU timings"]
+fn routing_schedule_timing() {
+    println!(
+        "case,parts,hash,zero50,zero95,zero99,pulse50,pulse95,pulse99,forecast50,forecast95,forecast99"
+    );
+    for (name, craft) in [
+        ("lander", Craft::decode("KSP7 0 AaBaDa").unwrap()),
+        ("kestrel", Craft::default()),
+        ("saturn", Craft::lunar()),
+        (
+            "jet",
+            Craft::decode(include_str!("../../../examples/aileron-jet.craft")).unwrap(),
+        ),
+        ("shared", columns(30, false)),
+        ("private", columns(20, true)),
+    ] {
+        let report = craft.check().at_pressure(0.5);
+        let count = report.groups.len();
+        let feed = report.routing;
+        let mut hash = DefaultHasher::new();
+        for row in 0..count {
+            for throttle in [0., 0.45, 0.8, 1.] {
+                let burn = feed.pulse(row, throttle);
+                let mut tanks = feed.tanks.clone();
+                burn.debit(&mut tanks, burn.duration.min(1.));
+                let fields = (
+                    burn.thrust,
+                    burn.flow,
+                    burn.axis,
+                    burn.duration,
+                    burn.usable,
+                );
+                bincode::serialize(&(fields, &*burn.outputs, &*burn.rates, tanks))
+                    .unwrap()
+                    .hash(&mut hash);
+            }
+        }
+        bincode::serialize(&feed.forecast(count, 0.5))
+            .unwrap()
+            .hash(&mut hash);
+        let n = craft.count();
+        let repeats = (12_000 / n).max(1);
+        let id = hash.finish();
+        let pulse = |power, label| {
+            let mut ns = time(repeats, || black_box(&feed).pulse(count - 1, power));
+            series::summarize(name, label, n, id, repeats, &mut ns)
+        };
+        let [zero, zero95, zero99] = pulse(0., "zero");
+        let [burn, burn95, burn99] = pulse(0.8, "pulse");
+        let repeats = (repeats / 4).max(1);
+        let mut ns = time(repeats, || black_box(&feed).forecast(count, 0.5));
+        let [forecast, forecast95, forecast99] =
+            series::summarize(name, "forecast", n, id, repeats, &mut ns);
+        println!(
+            "{name},{n},{id:016x},{zero},{zero95},{zero99},{burn},{burn95},{burn99},{forecast},{forecast95},{forecast99}"
+        );
+    }
+}

@@ -1011,11 +1011,7 @@ impl Routing {
     /// Only newly armed motors count. A continuing core can produce thrust
     /// on both sides of an otherwise dead ignition, even at full throttle.
     pub(crate) fn can_ignite(&self, row: usize) -> bool {
-        let supplies = Self::supply(
-            row,
-            None,
-            self.connected(row).map(|(i, p)| (i, p, &self.tanks[i])),
-        );
+        let supplies = self.supply(row);
         self.connected(row).any(|(id, site)| {
             site.device == Device::Motor(row)
                 && site.limit(row) > 0.
@@ -1088,18 +1084,29 @@ impl Routing {
         )
     }
 
-    fn supply<'a>(
-        row: usize,
-        valves: Option<Valves<'_>>,
-        connected: impl Iterator<Item = (usize, &'a Site, &'a [f64; 3])> + Clone,
-    ) -> Scratch<Circuit> {
-        // A stage or detached feed may still reference sparse pad network IDs.
-        let count = connected
+    fn supply(&self, row: usize) -> Scratch<Circuit> {
+        let connected = self.connected(row);
+        let networks = connected
             .clone()
-            .map(|(_, p, _)| p.network + 1)
+            .map(|(_, p)| p.network + 1)
             .max()
             .unwrap_or(0);
-        let mut circuits = Scratch::new(count, Circuit::default());
+        let mut circuits = Scratch::new(networks, Circuit::default());
+        Self::collect_supply(
+            row,
+            None,
+            &mut circuits,
+            connected.map(|(i, p)| (i, p, &self.tanks[i])),
+        );
+        circuits
+    }
+
+    fn collect_supply<'a>(
+        row: usize,
+        valves: Option<Valves<'_>>,
+        circuits: &mut [Circuit],
+        connected: impl Iterator<Item = (usize, &'a Site, &'a [f64; 3])>,
+    ) {
         for (slot, (_, p, tank)) in connected.enumerate() {
             if !p.open() {
                 continue;
@@ -1110,11 +1117,12 @@ impl Routing {
                 let request = valves.map_or(1., |v| v.get(slot, p));
                 circuit.air_request += p.spec.air_draw_kg_s * request * p.limit(row) / p.rated;
             }
-            for (k, pool) in circuit.pools.iter_mut().enumerate() {
-                pool.add(p.rank, tank[k]);
+            if p.loaded {
+                for (k, pool) in circuit.pools.iter_mut().enumerate() {
+                    pool.add(p.rank, tank[k]);
+                }
             }
         }
-        circuits
     }
 
     pub(crate) fn reaction_limit(&self, row: usize) -> f64 {
@@ -1127,11 +1135,7 @@ impl Routing {
     /// Enumerate armed reaction jets once, in current physical order.
     /// A circuit can deliver its full rate until an exact tank boundary.
     pub(crate) fn reaction_sites(&self, row: usize, mut visit: impl FnMut(usize, bool, f64, f64)) {
-        let supplies = Self::supply(
-            row,
-            None,
-            self.connected(row).map(|(i, p)| (i, p, &self.tanks[i])),
-        );
+        let supplies = self.supply(row);
         for (slot, (id, site)) in self.connected(row).enumerate() {
             if !site.role.reaction() {
                 continue;
@@ -1182,12 +1186,16 @@ impl Routing {
         ion_scale: f64,
         connected: impl Iterator<Item = (usize, &'a Site, &'a [f64; 3])> + Clone,
     ) -> Pulse {
-        let mut circuits = Self::supply(row, Some(valves), connected.clone());
-        // Rates debit original inventories, outputs use compact stage order.
+        // Size all three buffers together. Both pad inventory and network
+        // IDs can be sparse after separation. Outputs use compact order.
         let mut inventory = 0;
         let mut count = 0;
-        for (id, _, _) in connected.clone() {
+        let mut networks = 0;
+        let mut commanded = valves.main != 0. || !valves.reaction.is_empty();
+        for (id, p, _) in connected.clone() {
             inventory = inventory.max(id + 1);
+            networks = networks.max(p.network + 1);
+            commanded |= p.solid;
             count += 1;
         }
         let mut burn = Pulse {
@@ -1199,6 +1207,21 @@ impl Routing {
             duration: f64::INFINITY,
             usable: 0.,
         };
+        // Only solids bypass the throttle and reaction commands.
+        if !commanded {
+            return burn;
+        }
+        // On a single shared feed, initialise only the circuit we use.
+        let mut shared;
+        let mut separate;
+        let circuits = if networks == 1 {
+            shared = Circuit::default();
+            std::slice::from_mut(&mut shared)
+        } else {
+            separate = Scratch::new(networks, Circuit::default());
+            &mut separate[..]
+        };
+        Self::collect_supply(row, Some(valves), circuits, connected.clone());
         for (i, (id, p, tank)) in connected.clone().enumerate() {
             let limit = p.limit(row);
             if limit <= 0. {
@@ -1258,14 +1281,17 @@ impl Routing {
         if burn.thrust > 0. {
             burn.axis = burn.axis * burn.thrust.recip();
         }
-        for circuit in &circuits {
+        for circuit in circuits.iter() {
             burn.usable += circuit.usable_mass();
         }
+        if burn.flow == 0. {
+            return burn;
+        }
         for (id, p, tank) in connected {
-            let circuit = &circuits[p.network];
-            if !p.open() {
+            if !p.loaded || !p.open() {
                 continue;
             }
+            let circuit = &circuits[p.network];
             for (k, pool) in circuit.pools.iter().enumerate() {
                 let rate = circuit.rocket_flow.component(k)
                     + if k == 0 { circuit.single_flow } else { 0. };
@@ -1330,12 +1356,7 @@ impl Routing {
             && if p.local_pack() {
                 amounts[2] > EMPTY
             } else {
-                let circuits = Self::supply(
-                    row,
-                    None,
-                    self.connected(row)
-                        .map(|(i, part)| (i, part, &self.tanks[i])),
-                );
+                let circuits = self.supply(row);
                 if p.spec.airbreathing {
                     let (flow, _) = p.spec.air_performance(self.pressure_atm, self.inlet_air);
                     intake = if flow == 0. {
@@ -1489,6 +1510,9 @@ pub(super) fn rated_flow(part: Part) -> f64 {
     let motor = part.spec();
     motor.thrust / (motor.isp * G0)
 }
+
+#[cfg(test)]
+mod performance;
 
 #[cfg(test)]
 mod tests {
@@ -2526,6 +2550,37 @@ mod tests {
         close(f.mass(), after);
         close(initial - f.delta_v(), dv);
         close(f.stages()[1].thrust, Main.spec().thrust);
+    }
+
+    #[test]
+    fn idle_schedule_keeps_sparse_tanks_and_compact_reaction_slots_after_a_cut() {
+        let mut craft = Craft::decode("KSP7 0 FaHa 0,90,0,2,1,0,BaDa 0,0,0,2,0,0,BaDa").unwrap();
+        set(&mut craft, 6, |p| p.role = EngineRole::Reaction);
+        let mut feed = craft.check().routing;
+        // Removing the two railed columns leaves pad IDs 0,1,8,9,10,11.
+        let idle = feed.pulse(0, 0.);
+        assert_eq!(&*idle.outputs, &[0.; 6]);
+        assert_eq!(&*idle.rates, &[[0.; 3]; 12]);
+        assert_eq!((idle.thrust, idle.flow, idle.usable), (0., 0., 0.));
+        assert_eq!(idle.axis, Vec3::ZERO);
+        assert_eq!(idle.duration, f64::INFINITY);
+        let before = feed.tanks.clone();
+        feed.consume(&idle, 10.);
+        assert_eq!(feed.tanks, before);
+
+        let steering = feed.commanded(
+            0,
+            Valves {
+                main: 0.,
+                reaction: &[0., 0., 0., 0.5],
+            },
+        );
+        close(steering.outputs[3], 0.5 * Engine.spec().thrust);
+        close(steering.thrust, steering.outputs[3]);
+        close(steering.flow, 0.5 * rated_flow(Engine));
+        feed.consume(&steering, 1.);
+        assert_eq!(feed.tanks[2..8], before[2..8]);
+        assert!(feed.tanks[8][0] < before[8][0]);
     }
 
     #[test]
