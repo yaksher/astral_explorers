@@ -1,4 +1,4 @@
-# KFR v23
+# KFR v24
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (23). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (24). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -95,6 +95,13 @@ terrain key and slot 69 supplies gravity for effects. Map slots 43–49
 give the largest visible globe's camera-relative center in inertial axes,
 key, sine and cosine of its spin angle, and radius. The road course
 uses 88 and 89 for the second driver's heading.
+
+In map mode (2), the vehicle pose block at 56–67 instead describes
+[eclipses](../sky/eclipse.md) on that globe. The three groups of four
+floats each give a center in inertial axes relative to the globe and
+a radius, all in units of slot 49. The first group gives the Sun and
+the others give up to two blockers. A zero radius disables that group.
+Without a possible eclipse the entire block is zero.
 
 In mode 1, slots 68 and 83 switch local lighting and heat distortion on
 (1) or off (0). The renderer derives its light uniforms from the recorded

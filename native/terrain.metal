@@ -326,6 +326,7 @@ struct GroundRaster {
     float3 view, normal;
     float4 land;
     float2 uv;
+    float daylight;
     int key [[flat]];
 };
 
@@ -341,7 +342,19 @@ vertex GroundRaster terrainVertex(uint vid [[vertex_id]],uint tile [[instance_id
     // Earth uses nonnegative biome values and has terrain key zero.
     int key=max(0,-int(src.biome));
     float4 land=float4(src.material,float(src.biome)/32767.f,float(src.cover>>8)/255.f,float(src.cover&255)/255.f);
-    return {clip,v,src.normal,land,clip.xy*float2(.5f,-.5f)+.5f*v.z,key};
+    float daylight=1.f;
+    if(chartView(s)&&s[59]>0.f&&key==int(s[46])){
+        // Interpolate a broad penumbra on a resolved globe. Small,
+        // distant and double shadows still need individual pixel rays.
+        float3 center=readAxis(s,43);
+        float span=(length(readAxis(s,60))-1.f)*s[59]/length(readAxis(s,56));
+        daylight=-1.f;
+        if(s[67]==0.f&&min(span,s[63])>.06f*length(center)/s[49]){
+            float3 pos=v.x*readAxis(s,19)+v.y*readAxis(s,22)+v.z*readAxis(s,25);
+            daylight=chartDaylight((pos-center)/s[49],s);
+        }
+    }
+    return {clip,v,src.normal,land,clip.xy*float2(.5f,-.5f)+.5f*v.z,daylight,key};
 }
 
 fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [[buffer(0)]],
@@ -465,13 +478,27 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         if(flight)soil*=1.f-hullShadow(delta,aa,s,casters)*(ocean&&value<0.f?.55f:1.f);
     }
     float3 reflectance=soil;
-    if(body!=WorldSun && airless){
+    if(body!=WorldSun){
         // Soft fill keeps relief legible on the dark side during approach.
-        float fill=(1.f-smoothstep(1000.f,45000.f,distance))*(1.f-smoothstep(0.f,.6f,lit));
-        float slope=dot(normal,normalize(float3(-.7f,.54f,.45f)));
-        soil*=.32f+.93f*saturate(lit)+fill*(.27f+.27f*slope);
-    }else if(body!=WorldSun){
-        soil*=.22f+.95f*sqrt(saturate(lit));
+        float ambient=.22f;
+        float light;
+        if(airless){
+            float fill=(1.f-smoothstep(1000.f,45000.f,distance))*(1.f-smoothstep(0.f,.6f,lit));
+            float slope=dot(normal,normalize(float3(-.7f,.54f,.45f)));
+            float bounce=fill*(.27f+.27f*slope);
+            ambient=.32f+bounce;
+            light=.32f+.93f*saturate(lit)+bounce;
+        }else{
+            light=.22f+.95f*sqrt(saturate(lit));
+        }
+        if(map&&s[59]>0.f&&in.key==int(s[46])&&lit>0.f){
+            float visible=in.daylight;
+            if(visible<0.f)visible=chartDaylight((delta-readAxis(s,43))/s[49],s);
+            // Surface paint is display-valued. Scale only the direct
+            // contribution in linear light, keeping the existing fill.
+            light=sqrt(mix(ambient*ambient,light*light,visible));
+        }
+        soil*=light;
     }
     if(s[87]<0.f&&body==int(-s[87]))soil*=ringShadow(ray,distance,aa,s);
     if(primary && flight && distance>=lights[0].z && distance<=lights[0].w)

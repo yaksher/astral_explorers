@@ -1,5 +1,8 @@
 # Earth sky checks
 
+For shadows cast by the Moon on Earth or by Earth on the Moon, see
+[eclipse captures, reference rays and timings](eclipse.md).
+
 From the project root on a Mac with Metal, run
 
 ```sh

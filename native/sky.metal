@@ -33,6 +33,48 @@ inline float3 airCenter(constant float* s){
                                             : float3(s[35],s[36],s[37]);
 }
 
+// Fraction of a uniform solar disc left after one spherical blocker.
+// The cross product resolves small separations even when the dot of the
+// unit directions rounds to one. Only partial overlaps need the lens area.
+inline float visibleSun(float3 axis,float sourceRange,float sine,float cosine,float3 delta,float r){
+    float along=dot(delta,axis);
+    if(along<=0.f||along>=sourceRange)return 1.f;
+    float side=length(cross(delta,axis));
+    float limb=side*cosine-r;
+    if(limb>=along*sine)return 1.f;
+    if(limb<=-along*sine)return 0.f;
+
+    // Work in angular radii of the Sun. Handle internal contact before
+    // dividing by the separation, including exactly concentric discs.
+    float scale=1.f/asin(sine);
+    float d=atan2(side,along)*scale;
+    float b=asin(saturate(r/length(delta)))*scale;
+    if(d>=1.f+b)return 1.f;
+    if(d<=abs(1.f-b))return saturate(1.f-b*b);
+    float x=clamp((1.f+(d-b)*(d+b))/(2.f*d),-1.f,1.f);
+    float h=sqrt(max(0.f,1.f-x*x));
+    float lens=atan2(h,x)+b*b*atan2(h,d-x)-d*h;
+    return saturate(1.f-lens*.31830988618f);
+}
+// Inertial coordinates relative to the globe, in units of its radius.
+inline float chartDaylight(float3 local,constant float* s){
+    float3 source=float3(s[56],s[57],s[58])-local;
+    float range=length(source);
+    float3 axis=source/range;
+    float sine=s[59]/range;
+    float cosine=sqrt(max(0.f,1.f-sine*sine));
+    float light=visibleSun(axis,range,sine,cosine,float3(s[60],s[61],s[62])-local,s[63]);
+    if(s[67]>0.f&&light>0.f)
+        light=min(light,visibleSun(axis,range,sine,cosine,float3(s[64],s[65],s[66])-local,s[67]));
+    return light;
+}
+// Approximate each column at its densest point. The ray and impact
+// vector are in camera axes on the chart. Extinction is unchanged.
+inline float columnDaylight(float3x3 basis,AirPath path,float3 ray,float radius,constant float* s){
+    float3 local=basis*path.closest+(basis*ray)*path.groundEnd;
+    return chartDaylight(local/radius,s);
+}
+
 // Single-scattering approximation for worlds without Earth's calibrated
 // Rayleigh and cloud tables. Normalizing density to the shell height
 // preserves the optical depth of each palette at its own radius.
@@ -131,6 +173,7 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
         surface.write(float4(0,0,0,1),gid);
         return;
     }
+    bool eclipse=chartView(s)&&s[59]>0.f&&airKey(s)==int(s[46]);
     if(airStyle(s)!=WorldEarth){
         float4 haze=hazeColumn(path,ray,sun,airStyle(s),radius,depth);
         if(path.skyFraction>0.f&&path.skyFraction<1.f&&path.groundEnd>path.start){
@@ -138,6 +181,7 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
             near.end=near.groundEnd;
             haze=mix(hazeColumn(near,ray,sun,airStyle(s),radius,depth),haze,path.skyFraction);
         }
+        if(eclipse)haze.rgb*=columnDaylight(basis,path,ray,radius,s);
         sky.write(float4(haze.rgb,0.f),gid);
         skyCloud.write(float4(haze.a),gid);
         // Neutral extinction and a dimmer column in front of terrain.
@@ -207,6 +251,11 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
         terrain=mix(terrain,near.rgb,near.a);
         cloud.transmission*=1.f-near.a;
         groundLight*=1.f-near.a;
+    }
+    if(eclipse){
+        float visible=columnDaylight(basis,path,ray,radius,s);
+        air.rgb*=visible;
+        terrain*=visible;
     }
     sky.write(float4(rollOff(air.rgb),air.a),gid);
     skyCloud.write(float4(cloud.transmission),gid);

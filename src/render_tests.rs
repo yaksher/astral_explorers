@@ -103,7 +103,7 @@ fn t08_record_matches_fixed_byte_offsets_and_retains_float_bits() {
     let original = frame();
     let bytes = original.encode().unwrap();
     assert_eq!(bytes.len(), 3648);
-    assert_eq!(&bytes[..4], b"KFR\x17");
+    assert_eq!(&bytes[..4], b"KFR\x18");
     assert_eq!(&bytes[4..8], &2880_u32.to_le_bytes());
     assert_eq!(&bytes[20..28], &[16, 50, 84, 118, 152, 186, 220, 254]);
     assert_eq!(&bytes[404..408], &[3, 0, 0, 0]);
@@ -122,6 +122,35 @@ fn t08_record_matches_fixed_byte_offsets_and_retains_float_bits() {
     let decoded = RecordedFrame::decode(&bytes).unwrap();
     assert_eq!(decoded, original);
     assert_eq!(decoded.encode().unwrap(), bytes);
+}
+
+#[test]
+fn chart_shadow_spheres_round_trip_only_in_a_complete_layout() {
+    let mut map = frame();
+    map.header.scene[2] = 2.;
+    assert!(map.encode().is_ok());
+    map.header.scene[49] = 6_371_000.;
+    map.header.scene[56..64].copy_from_slice(&[23_481., 0., 0., 109., 60., 0., 0., 0.27]);
+    assert!(map.encode().is_ok());
+    map.header.scene[64..68].copy_from_slice(&[32., 0., -0.5, 0.08]);
+    assert_eq!(RecordedFrame::decode(&map.encode().unwrap()).unwrap(), map);
+    let good = map.header.scene;
+    for (slot, bad) in [
+        (49, 0.),
+        (59, 0.),
+        (63, 0.),
+        (64, f32::MAX),
+        (67, -1.),
+        (67, 0.),
+        (60, 1.),
+    ] {
+        map.header.scene = good;
+        map.header.scene[slot] = bad;
+        assert!(map.encode().is_err(), "slot {slot}");
+        // The same positions store an unconstrained vehicle pose in flight.
+        map.header.scene[2] = 1.;
+        assert!(map.encode().is_ok());
+    }
 }
 
 #[test]
@@ -358,7 +387,7 @@ fn t08_bad_ranges_never_reach_a_draw_even_with_a_good_checksum() {
     body.truncate(body.len() - 4);
     for (offset, word) in [
         (0, u32::from_le_bytes(*b"KFR\0")),
-        (0, u32::from_le_bytes(*b"KFR\x13")),
+        (0, u32::from_le_bytes(*b"KFR\x17")),
         (4, u32::MAX),
         (12, f32::NAN.to_bits()),
         (28, 12),

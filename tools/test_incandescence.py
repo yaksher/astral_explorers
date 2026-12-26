@@ -40,7 +40,7 @@ def fixture(ablation):
     def batch(count, data=b""):
         return struct.pack("<I", count) + data
 
-    header = b"KFR\x17" + struct.pack("<IIffQII92f", WIDTH, HEIGHT, WIDTH, HEIGHT,
+    header = b"KFR\x18" + struct.pack("<IIffQII92f", WIDTH, HEIGHT, WIDTH, HEIGHT,
                                       1, len(indices), len(poses), *scene)
     record = (header + batch(0) * 2 + batch(len(vertices), b"".join(vertices))
               + batch(len(indices), struct.pack(f"<{len(indices)}I", *indices))

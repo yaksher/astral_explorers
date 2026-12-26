@@ -1,4 +1,4 @@
-//! API-independent draw data and single-frame capture (KFR v23).
+//! API-independent draw data and single-frame capture (KFR v24).
 //! Coordinates and shader bindings are described in benchmarks/frame/FORMAT.md.
 //! No native handles, persistent buffer addresses, clocks or simulation state.
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const TAG: &[u8; 4] = b"KFR\x17";
+const TAG: &[u8; 4] = b"KFR\x18";
 const LIMIT: usize = 128 << 20;
 pub const ALBEDO_BYTES: usize = 512 * 512 * 4;
 pub const THUMBNAIL_BYTES: usize = 128 * 128 * 4;
@@ -353,6 +353,23 @@ impl RecordedFrame {
             || h.scene[1] <= 0.
         {
             return Err(invalid("invalid frame viewport"));
+        }
+        // In a chart the vehicle pose block holds a source and up to two
+        // shadow casters. Each sphere must lie outside the receiving globe.
+        let s = &h.scene;
+        if s[2] == 2. && s[56..68] != [0.; 12] {
+            if s[49] <= 0. || s[59] <= 0. || s[63] <= 0. {
+                return Err(invalid("missing eclipse source, blocker or receiver"));
+            }
+            for &[x, y, z, r] in s[56..68].as_chunks::<4>().0 {
+                if [x, y, z, r] == [0.; 4] {
+                    continue;
+                }
+                let range2 = x * x + y * y + z * z;
+                if r <= 0. || !range2.is_finite() || range2 <= (1. + r).powi(2) {
+                    return Err(invalid("invalid eclipse sphere"));
+                }
+            }
         }
         if !self.shapes.len().is_multiple_of(3)
             || !self.glyphs.len().is_multiple_of(6)

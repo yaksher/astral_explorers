@@ -593,6 +593,8 @@ Double-click a world, ship marker or maneuver node to center it. **Tab** cycles 
 
 Zoom out from even a very short arc to solar-system distances. When moon orbits become too small to resolve, the map hides their individual labels. A gold ring marks the planetary system containing the craft. The scale bar measures distance in the plane of the camera pivot. Click **Reset** to restore the default camera and follow your craft.
 
+To watch an eclipse, focus the map on Earth or the Moon and turn toward its sunlit side. The largest visible globe shows the shadow crossing its surface. The first solar alignment comes about 10 days and 17 hours after the start of the simulation. The Moon passes through Earth's shadow about 25 days and 13 hours after the start. The [eclipse example](benchmarks/sky/eclipse.md) captures both events at full resolution.
+
 For a first manual landing, let guidance handle transfer and most braking. Click **Pilot** to take over once the descent is stable. Deploy the gear early, level the feet and aim for less than 6 m/s down and 4 m/s across. Rotation adds to the speed of each contact point. A single foot can strike hard while the center is moving slowly. The pilot is tuned for an equatorial launch and may miss after a late takeover or a substantial design change.
 
 ## Plan a maneuver

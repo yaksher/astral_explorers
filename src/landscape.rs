@@ -9,6 +9,8 @@ use std::{
     collections::HashMap,
     hash::{BuildHasherDefault, Hash, Hasher},
 };
+#[path = "landscape/eclipse.rs"]
+mod eclipse;
 #[path = "trees.rs"]
 mod trees;
 pub use trees::Tree;
@@ -334,6 +336,7 @@ pub struct Sky {
     sun: Vec3,
     time: f64,
     surface: (Body, Vec3),
+    eclipse: [f32; 12],
     rings: Option<(Body, Vec3)>,
 }
 
@@ -391,6 +394,11 @@ impl Sky {
             sun: (eyes[Body::Sun as usize] * -1.).normalized(),
             time: view.time,
             surface: (surface, eyes[surface as usize] * -1.),
+            eclipse: if disc > 0. {
+                eclipse::shadows(surface, eyes)
+            } else {
+                [0.; 12]
+            },
             rings,
         }
     }
@@ -442,6 +450,8 @@ impl Sky {
             b as f32,
             surface.radius() as f32,
         ]);
+        // The chart has no vehicle pose. Clear old shadows on a camera cut.
+        s[56..68].copy_from_slice(&self.eclipse);
     }
 
     pub fn submit_flight(self, s: &mut Scene, local: impl Fn(Vec3) -> Vec3) {
