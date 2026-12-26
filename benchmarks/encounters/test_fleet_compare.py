@@ -11,13 +11,15 @@ import fleet_compare as compare
 from test_fleet import fixture
 
 
-def archive(recovery=False, warp=False, firsts=("before", "after")):
+def archive(recovery=False, warp=False, firsts=("before", "after"), assembly_warp=False):
     stream = io.StringIO()
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(compare.HEADER)
     for pair, first in enumerate(firsts, 1):
         for side in (first, "after" if first == "before" else "before"):
             workload = ([(scene, d) for d in (9, 500, 1000)
+                         for scene in ("StackStep", "StackCruise", "StackReverse", "StackSeek")]
+                        if assembly_warp else [(scene, d) for d in (9, 500, 1000)
                          for scene in ("Step", "Cruise", "Reverse", "Seek")]
                         if warp else fleet.groups(recovery))
             for scene, distant in workload:
@@ -134,6 +136,45 @@ class FleetCompareTest(unittest.TestCase):
                 compare.capture(Path(tmp) / "wrong.csv", compare.SIDES, 2, 123, ref)
         with self.assertRaises(ValueError):
             compare.load(io.StringIO(text))
+
+    def test_assembly_warp_archive_and_capture(self):
+        text = archive(assembly_warp=True)
+        runs, pairs = compare.load(io.StringIO(text), assembly_warp=True)
+        self.assertEqual(pairs, 2)
+        self.assertEqual(len(runs[1, "before", "StackReverse", 500]["cpu_us"]), 119)
+        for summarize in (compare.report, compare.report_budget):
+            out = io.StringIO()
+            summarize(runs, pairs, out, assembly_warp=True)
+            self.assertIn("StackSeek", out.getvalue())
+        with self.assertRaises(ValueError):
+            compare.load(io.StringIO(text), warp=True)
+        with self.assertRaises(ValueError):
+            compare.load(io.StringIO(archive(warp=True)), assembly_warp=True)
+        with self.assertRaises(ValueError):
+            compare.load(io.StringIO("\n".join(text.splitlines()[:-1])), assembly_warp=True)
+        result = subprocess.CompletedProcess([], 0, stdout=fixture(assembly_warp=True))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+                compare.subprocess, "run", return_value=result) as run:
+            path = Path(tmp) / "stack.csv.gz"
+            ref = Path(tmp) / "reference.csv"
+            ref.write_text(result.stdout)
+            compare.capture(path, compare.SIDES, 2, 123, ref, after_reference=ref, assembly_warp=True)
+            for call in run.call_args_list:
+                self.assertEqual(call.args[0][1:], ["--ignored", "--nocapture", "--exact",
+                                                   "flight::intercept::fixture::warp_assembly_workload"])
+            with compare.series(path, "rt") as stream:
+                self.assertEqual(compare.load(stream, assembly_warp=True)[1], 2)
+
+    def test_assembly_warp_excludes_other_modes(self):
+        for option in ("recovery", "publication", "warp", "writer"):
+            with self.subTest(option=option), patch(
+                    "sys.argv", ["fleet_compare.py", "unused", "--assembly-warp", "--" + option]):
+                with self.assertRaises(SystemExit) as error:
+                    compare.main()
+                self.assertEqual(error.exception.code, 2)
+                with self.assertRaisesRegex(ValueError, "--assembly-warp excludes"):
+                    compare.capture(Path("unused"), compare.SIDES, 2, 1, assembly_warp=True,
+                                    **{option: True})
 
     def test_warp_cli_excludes_other_modes(self):
         for option in ("--recovery", "--publication"):

@@ -257,13 +257,32 @@ fn sampled_reversal(turn_tick: usize) -> (f64, f64) {
 // orbital phases, tangent velocities and physical IDs of the debris
 // trace. Each guest has the same diameter as the released part.
 fn live_background(f: &mut Flight) {
+    populate_background(f, false);
+}
+
+fn populate_background(f: &mut Flight, assemblies: bool) {
     let craft = Craft::decode("KSP7 0 Ba").unwrap();
     let mut seed = Flight::formation(&craft, fleet::Site::Orbit).unwrap();
     seed.set_sas(false);
     seed.attitude.basis = f.attitude.basis;
+    // Keep the pilot and the last ship identical in both populations
+    // so the same independent first-contact reference still applies.
+    let stack = assemblies.then(|| {
+        let craft = Craft::decode("KSP7 0 AaLaBaDaEaIaFaHa").unwrap();
+        let mut ship = Flight::formation(&craft, fleet::Site::Orbit).unwrap();
+        ship.set_sas(false);
+        ship.set_rcs(false);
+        ship.attitude.basis = f.attitude.basis;
+        ship
+    });
+    let count = f.debris.len();
     f.companions.reserve(f.debris.len());
-    for part in std::mem::take(&mut f.debris) {
-        let mut ship = seed.clone();
+    for (i, part) in std::mem::take(&mut f.debris).into_iter().enumerate() {
+        let mut ship = if i + 1 == count {
+            seed.clone()
+        } else {
+            stack.as_ref().unwrap_or(&seed).clone()
+        };
         ship.pos = part.pos;
         ship.vel = part.vel;
         ship.displace(Vec3::ZERO);
@@ -457,25 +476,41 @@ fn population_trace(live: bool) {
 #[test]
 #[ignore = "paired live fleet timings for benchmarks/encounters/fleet_compare.py --warp"]
 fn warp_ship_workload() {
-    println!(
-        "scene,distant,frame,cpu_us,wall_us,ship_parts,released_parts,starts,hits,trials,casts,digest"
-    );
-    ship_workload::<false>();
+    ship_workload::<false>(false);
 }
 
 #[test]
 #[ignore = "check every ship's complete saved state outside the timing runs"]
 fn warp_ship_saved_states() {
-    ship_workload::<true>();
+    ship_workload::<true>(false);
 }
 
-fn ship_workload<const TRACE: bool>() {
+#[test]
+#[ignore = "paired multi-part timings for benchmarks/encounters/fleet_compare.py --assembly-warp"]
+fn warp_assembly_workload() {
+    ship_workload::<false>(true);
+}
+
+#[test]
+#[ignore = "save every ship after each request with multi-part bystanders"]
+fn warp_assembly_saved_states() {
+    ship_workload::<true>(true);
+}
+
+fn ship_workload<const TRACE: bool>(assemblies: bool) {
     use crate::thread_clock::thread_ns;
     use std::hash::{DefaultHasher, Hash, Hasher};
 
     // Turn after 35 requests so the collision interrupts the final one.
     const TURN: usize = 35;
     const CRUISE: usize = 20;
+    if !TRACE {
+        println!(
+            "scene,distant,frame,cpu_us,wall_us,ship_parts,released_parts,starts,hits,trials,casts,digest"
+        );
+    }
+    let prefix = if assemblies { "Stack" } else { "" };
+    let parts = if assemblies { 8 } else { 1 };
     let (time, closing) = sampled_reversal(TURN * CRUISE);
     let mut raw = Vec::new();
     for n in [9, 500, 1000] {
@@ -491,7 +526,7 @@ fn ship_workload<const TRACE: bool>() {
             } else {
                 fleet(n, false, true)
             };
-            live_background(&mut f);
+            populate_background(&mut f, assemblies);
             for frame in 1..=120 {
                 let turn = reverse && frame == TURN + 1;
                 if turn {
@@ -536,9 +571,10 @@ fn ship_workload<const TRACE: bool>() {
                     stats.curved_intervals,
                 ]
                 .hash(&mut digest);
-                for ship in f.ships() {
+                for (id, ship) in f.ships().enumerate() {
                     assert_eq!(ship.time, f.time);
-                    assert_eq!(ship.display_group().instances.len(), 1);
+                    let expected = if id == 0 || id == n { 1 } else { parts };
+                    assert_eq!(ship.display_group().instances.len(), expected);
                     if TRACE {
                         raw.clear();
                         bincode::serialize_into(&mut raw, ship).unwrap();
@@ -552,11 +588,11 @@ fn ship_workload<const TRACE: bool>() {
                 }
                 let hash = digest.finish();
                 if TRACE {
-                    println!("complete,{scene},{n},{frame},{hash:016x}");
+                    println!("complete,{prefix}{scene},{n},{frame},{hash:016x}");
                 } else {
                     println!(
-                        "{scene},{n},{frame},{cpu_us:.3},{wall_us:.3},{},0,{starts},{},{},{},{hash:016x}",
-                        n + 1,
+                        "{prefix}{scene},{n},{frame},{cpu_us:.3},{wall_us:.3},{},0,{starts},{},{},{},{hash:016x}",
+                        2 + (n - 1) * parts,
                         f.collision_count,
                         stats.trials,
                         stats.casts

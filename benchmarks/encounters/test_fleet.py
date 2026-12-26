@@ -8,12 +8,14 @@ import unittest
 from fleet import HEADER, difference, first_frame, groups, load, percentile, read, summarize
 
 
-def fixture(recovery=False, approach=114, warp=False):
+def fixture(recovery=False, approach=114, warp=False, assembly_warp=False):
     out = io.StringIO()
     out.write("running 1 test\n")
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(HEADER)
     workload = ([(scene, distant) for distant in (9, 500, 1000)
+                 for scene in ("StackStep", "StackCruise", "StackReverse", "StackSeek")]
+                if assembly_warp else [(scene, distant) for distant in (9, 500, 1000)
                  for scene in ("Step", "Cruise", "Reverse", "Seek")]
                 if warp else groups(recovery))
     for scene, distant in workload:
@@ -22,17 +24,40 @@ def fixture(recovery=False, approach=114, warp=False):
             released = 4 if scene == "Launch" and frame >= 110 else 0
             contact = scene in ("Launch", "Approach")
             touch = approach if scene == "Approach" else 114
-            hit = int(scene == "Reverse" and frame == 120) if warp else int(contact and frame == touch)
-            hits = hit if warp else int(contact and frame >= touch)
+            hit = (int(scene in ("Reverse", "StackReverse") and frame == 120)
+                   if warp or assembly_warp else int(contact and frame == touch))
+            hits = hit if warp or assembly_warp else int(contact and frame >= touch)
+            parts = 2 + 8 * (distant - 1) if assembly_warp else (1 if warp else 1000) + distant - released
             writer.writerow((scene, distant, frame, frame, frame + .5,
-                             (1 if warp else 1000) + distant - released, released,
-                             hit, hits, 0, hit if warp else 0,
+                             parts, released, hit, hits, 0, hit if warp or assembly_warp else 0,
                              "0123456789abcdef"))
     out.write("\ntest fleet_workload ... ok\ntest result: ok. 1 passed\n")
     return out.getvalue()
 
 
 class FleetTest(unittest.TestCase):
+    def test_assembly_warp(self):
+        text = fixture(assembly_warp=True)
+        rows = load(io.StringIO(text), assembly_warp=True)
+        self.assertEqual([(rows[i]["scene"], rows[i]["distant"], rows[i]["ship_parts"])
+                          for i in range(0, len(rows), 120)],
+                         [(scene, d, 2 + 8 * (d - 1)) for d in (9, 500, 1000)
+                          for scene in ("StackStep", "StackCruise", "StackReverse", "StackSeek")])
+        out = io.StringIO()
+        summarize(rows, out, assembly_warp=True)
+        self.assertEqual(len(out.getvalue().splitlines()), 25)
+        for invalid in (text.replace("StackReverse,9,120,", "StackReverse,9,119,", 1),
+                        text.replace(",1,1,0,1,0123456789abcdef", ",1,1,0,0,0123456789abcdef", 1),
+                        text.replace("StackStep,9,1,1,1.5,66,", "StackStep,9,1,1,1.5,65,", 1),
+                        text[:text.index("StackSeek,1000,120,")], fixture(warp=True)):
+            with self.assertRaises(ValueError):
+                load(io.StringIO(invalid), assembly_warp=True)
+        with self.assertRaises(ValueError):
+            load(io.StringIO(text), warp=True)
+        for options in ({"warp": True}, {"recovery": True}):
+            with self.assertRaises(ValueError):
+                load(io.StringIO(text), assembly_warp=True, **options)
+
     def test_warp(self):
         text = fixture(warp=True)
         rows = load(io.StringIO(text), warp=True)
