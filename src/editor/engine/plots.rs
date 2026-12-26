@@ -6,15 +6,49 @@ const STEPS: usize = 64;
 const SECONDS: f64 = 10.;
 
 impl Designer {
-    fn sample(&self, t: f64, stock: bool) -> [f64; 2] {
+    fn sample(&self, t: f64) -> [[f64; 2]; 2] {
         let atm = if self.burn { f64::from(self.sea) } else { t };
-        let Rating { thrust, isp } = if stock {
-            self.part.spec().rating(atm)
-        } else {
-            self.curve.at_pressure(atm)
-        };
-        let kn = thrust * 0.001;
-        [kn, if self.burn { kn * SECONDS * t } else { isp }]
+        [
+            self.curve.at_pressure(atm),
+            self.references[self.reference].spec().rating(atm),
+        ]
+        .map(|Rating { thrust, isp }| {
+            let kn = thrust * 0.001;
+            [kn, if self.burn { kn * SECONDS * t } else { isp }]
+        })
+    }
+
+    fn legend(&mut self, g: &mut Canvas, r: Rect) {
+        let y = r.y + 447.;
+        for i in [0., 12., 24.] {
+            g.line((r.x + i, y + 7.), (r.x + i + 7., y + 7.), 1.8, STEEL);
+        }
+        let n = self.references.len();
+        if key(g, rect(r.x + 41., y - 8., 32., 30.), "<", false) {
+            self.reference = (self.reference + n - 1) % n;
+        }
+        if key(g, rect(r.x + 213., y - 8., 32., 30.), ">", false) {
+            self.reference = (self.reference + 1) % n;
+        }
+        if key(
+            g,
+            rect(r.x + 252., y - 8., 60., 30.),
+            "Stock",
+            self.reference == 0,
+        ) {
+            self.reference = 0;
+        }
+        let spec = self.references[self.reference].spec();
+        fitted_label(g, (r.x + 82., y), r.x + 205., 13., STEEL, BOLD, &spec.label);
+        let flow = spec.thrust / (spec.isp * G0);
+        g.right(
+            r.right(),
+            y,
+            13.,
+            STEEL,
+            MONO,
+            format_args!("{flow:.2} kg/s"),
+        );
     }
 
     pub(super) fn plots(&mut self, g: &mut Canvas, r: Rect) {
@@ -47,10 +81,10 @@ impl Designer {
                 cursor = (g.mx - chart.x) / chart.w;
             }
         }
-        let current = [false, true].map(|stock| self.sample(cursor.into(), stock));
-        let samples: [_; STEPS + 1] = std::array::from_fn(|i| {
-            [false, true].map(|stock| self.sample(i as f64 / STEPS as f64, stock))
-        });
+        self.legend(g, r);
+        let current = self.sample(cursor.into());
+        let samples: [_; STEPS + 1] = std::array::from_fn(|i| self.sample(i as f64 / STEPS as f64));
+        let reference = if self.reference == 0 { "Stock" } else { "Ref" };
         let second = if self.burn {
             ("Total impulse", "kN s", BLUE)
         } else {
@@ -74,7 +108,7 @@ impl Designer {
                 12.,
                 STEEL,
                 MONO,
-                format_args!("Stock {:.1}", current[1][i]),
+                format_args!("{reference} {:.1}", current[1][i]),
             );
             let mut max = 0_f64;
             let mut min = f64::INFINITY;
@@ -171,20 +205,5 @@ impl Designer {
                 format_args!("{cursor:.2} atm"),
             );
         }
-        let spec = self.part.spec();
-        let stock_flow = spec.thrust / (spec.isp * G0);
-        let y = y + 35.;
-        for i in [0., 12., 24.] {
-            g.line((r.x + i, y + 7.), (r.x + i + 7., y + 7.), 1.8, STEEL);
-        }
-        g.txt(r.x + 41., y, 13., STEEL, NORMAL, "Stock engine");
-        g.right(
-            r.right(),
-            y,
-            13.,
-            STEEL,
-            MONO,
-            format_args!("{stock_flow:.2} kg/s"),
-        );
     }
 }

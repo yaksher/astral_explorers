@@ -65,13 +65,18 @@ impl EngineDesign {
     pub const LENGTH: RangeInclusive<u8> = 35..=85;
     pub const CONTOUR: RangeInclusive<u8> = 0..=100;
 
-    pub fn supports(part: Part) -> bool {
+    /// Catalogue references include fixed imported engines. The importer
+    /// represents radial liquid engines and integral tanks as boosters.
+    pub fn can_compare(part: Part) -> bool {
         let spec = part.spec();
-        part.motor()
+        (part.motor() || part.booster())
             && !spec.fuel_only_motor()
             && spec.ion_kw == 0.
             && !spec.solid
-            && spec.model.is_empty()
+    }
+
+    pub fn supports(part: Part) -> bool {
+        part.motor() && Self::can_compare(part) && part.spec().model.is_empty()
     }
 
     // Fraction of the installed length below the bearing occupied by the

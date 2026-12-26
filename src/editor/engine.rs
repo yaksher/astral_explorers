@@ -105,6 +105,9 @@ pub(super) struct Designer {
     label: String,
     draft: EngineDesign,
     curve: EngineCurve,
+    // Entry zero always belongs to this mount, even for a scenario-only part.
+    references: Vec<Part>,
+    reference: usize,
     drag: Option<Drag>,
     burn: bool,
     sea: bool,
@@ -133,6 +136,15 @@ impl Editor {
             label: part.spec().label.replace('×', "x"),
             draft,
             curve: draft.curve(part),
+            references: std::iter::once(part)
+                .chain(
+                    craft::parts()
+                        .iter()
+                        .copied()
+                        .filter(|&p| p != part && EngineDesign::can_compare(p)),
+                )
+                .collect(),
+            reference: 0,
             drag: None,
             burn: false,
             sea: self.estimates.sea_level,
@@ -377,6 +389,112 @@ mod tests {
         let mut frame = Frame::default();
         assert!(e.draw(&mut Canvas::new(&mut frame, &input), 0.).is_none());
         frame
+    }
+
+    #[test]
+    fn custom_engine_reference_changes_both_plots_without_editing_the_mount() {
+        let mut e = Editor::lunar();
+        let original = e.craft.clone();
+        e.capture_engine().unwrap();
+        let bench = e.engine.as_ref().unwrap();
+        let mount = bench.part;
+        let draft = bench.draft;
+        let choices = bench.references.clone();
+        assert_eq!(choices[0], mount);
+        assert!(!choices[1..].contains(&mount));
+        assert!(choices.contains(&Part::F1));
+        for &part in craft::parts() {
+            let s = part.spec();
+            if !s.model.is_empty()
+                && (part.motor() || part.booster())
+                && !s.solid
+                && !s.fuel_only_motor()
+                && s.ion_kw == 0.
+            {
+                assert!(choices.contains(&part));
+                assert!(!EngineDesign::supports(part));
+            }
+        }
+        for excluded in [Part::NSTAR, Part::P120C, Part::JT8D, Part::GR1, Part::R4D] {
+            assert!(!choices.contains(&excluded));
+        }
+        let click = |e: &mut Editor, name: &str| {
+            let frame = draw(e, test_input());
+            let button = frame.texts.iter().find(|t| t.text == name).unwrap();
+            draw(
+                e,
+                Input {
+                    mx: button.x + 2.,
+                    my: button.y + 2.,
+                    pressed: true,
+                    ..test_input()
+                },
+            )
+        };
+        let r = bounds(&Canvas::new(&mut Frame::default(), &test_input()));
+        let curve = draft.curve(mount);
+        let model = curve.at_pressure(0.5);
+        println!(
+            "{} draft at 0.5 atm | {:.3} s, {:.3} kN, {:.3} kg/s",
+            mount.spec().name,
+            model.isp,
+            model.thrust * 0.001,
+            curve.flow
+        );
+        for &part in &choices[1..] {
+            let f = click(&mut e, ">");
+            let spec = part.spec();
+            let flow = spec.thrust / (spec.isp * G0);
+            assert!(f.texts.iter().any(|t| t.text == *spec.label));
+            assert!(f.texts.iter().any(|t| t.text == format!("{flow:.2} kg/s")));
+            // Hover halfway across the pressure chart. Some imported
+            // Hermite curves have an explicit key or a bend here.
+            let f = draw(
+                &mut e,
+                Input {
+                    mx: r.x + MARGIN + 666. + 61. + 182.,
+                    my: r.y + 170.,
+                    ..test_input()
+                },
+            );
+            let Rating { isp, thrust } = spec.rating(0.5);
+            assert!((thrust / (isp * G0) - flow).abs() < flow * 1e-12);
+            for expected in [
+                format!("Ref {isp:.1}"),
+                format!("Ref {:.1}", thrust * 0.001),
+                format!("{:.1} s", model.isp),
+                format!("{:.1} kN", model.thrust * 0.001),
+            ] {
+                assert!(f.texts.iter().any(|t| t.text == expected), "{expected}");
+            }
+            println!(
+                "{} at 0.5 atm | {isp:.3} s, {:.3} kN, {flow:.3} kg/s",
+                spec.name,
+                thrust * 0.001
+            );
+        }
+        click(&mut e, ">");
+        assert_eq!(e.engine.as_ref().unwrap().reference, 0);
+        click(&mut e, "<");
+        click(&mut e, "1 atm");
+        let burn = click(&mut e, "10 s burn");
+        let kn = choices.last().unwrap().spec().thrust_at_pressure(1.) * 0.001;
+        assert!(
+            burn.texts
+                .iter()
+                .any(|t| t.text == format!("Ref {:.1}", kn * 10.))
+        );
+        let stock = click(&mut e, "Stock");
+        let expected = mount.spec().thrust_at_pressure(1.) / 1000.;
+        assert!(
+            stock
+                .texts
+                .iter()
+                .any(|t| t.text == format!("Stock {expected:.1}"))
+        );
+        assert_eq!(e.engine.as_ref().unwrap().draft, draft);
+        assert_eq!(e.craft, original);
+        assert!(e.undo.is_empty());
     }
 
     #[test]

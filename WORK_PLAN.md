@@ -78,7 +78,7 @@ The critical integration case is **21**. Keep a slower coupled path for unresolv
 
 ## M4 · Expand the playable physics
 
-- **TODO · Engine performance.** Calculate atmospheric Isp curves dynamically from chamber pressure, propellant properties and nozzle geometry. Compare the resulting thrust and mass flow with the authored and imported curves.
+- **[Engine performance](tracker/22.md#liquid-engine-comparisons-22-p10).** Calculate atmospheric Isp curves dynamically from chamber pressure, propellant properties and nozzle geometry. Compare the resulting thrust and mass flow with the authored and imported curves.
 
 - **40 · W2 + W1** after 21. Build hinges, motors, prismatic joints, suspensions, a wheeled carriage and independent units under shared controls. Pass T05 with 2 mm clearance across local origins, motor cutoff, support removal and closed loops. Try a compliant tire only against recorded rigid-wheel shortcomings.
 - **41 · W4 + W2** after 20 and 22. Add volume clipping, righting moments, drag, splashdown, parking, support wake and mixed shoreline response. Pass T07 including simultaneous wet guide contact. No flooding or dynamic wave requirement.
