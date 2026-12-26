@@ -481,7 +481,9 @@ Right-click a placed wing or control surface and choose **Design airfoil**. Star
 - **Angle sweep** compares lift and drag from −24° to +24° at a fixed Mach number. Set Mach 0.30, choose **Cambered** and move over zero incidence to see the lift from camber.
 - **Mach sweep** holds the angle fixed. Compare the thin wedge with the cambered section near Mach 2. Solid lines show the draft, dashed lines show the stock section on the same planform and red shading marks predicted stall.
 
-The [lift model](benchmarks/air/README.md#custom-wing-sections) changes automatically with the airflow across the leading edge. Sweep can keep that flow subsonic even above Mach 1. The plots estimate one panel in straight flow. Use **Wind** after applying to check the complete aircraft.
+The [lift model](benchmarks/air/README.md#custom-wing-sections) changes automatically with the airflow across the leading edge. Sweep can keep that flow subsonic even above Mach 1. **Pitch Cm** measures how strongly the section tends to turn nose up or down about the displayed chord position. The reference moves from 25% to 50% chord as flow across the edge becomes supersonic. Try **Flip** on a cambered section at zero incidence. Even at Mach 2 a cambered section can produce a pitch moment with no lift.
+
+The plots estimate one panel in straight flow. After applying, use **Wind → Loads → Pitch moment** to check how the whole aircraft trims.
 
 **Apply** or **Enter** updates all linked copies in one edit. **Esc** cancels. **Z** undoes an applied edit. **Edit airfoil → Restore stock** keeps the planform and control setting. Save the design to keep your section.
 

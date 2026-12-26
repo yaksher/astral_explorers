@@ -28,6 +28,7 @@ struct Response {
     induced: f64,
     stall: f64,
     shock: f64,
+    moment: f64,
 }
 
 /// Baked panel response shared by flight, wind tests and the section editor.
@@ -84,7 +85,16 @@ impl Polar {
 
     /// Lift and drag coefficients and separation flag for a panel with
     /// no sideslip or spin. Incidence in radians, positive toward local +X.
+    #[inline]
     pub fn sample(&self, incidence: f64, mach: f64) -> (f64, f64, bool) {
+        let (lift, drag, _, stalled) = self.sample_with_moment(incidence, mach);
+        (lift, drag, stalled)
+    }
+
+    /// CL, CD, nose-up Cm about the moving aerodynamic center, and stall.
+    /// Scale Cm by dynamic pressure, area and mean aerodynamic chord.
+    #[inline]
+    pub fn sample_with_moment(&self, incidence: f64, mach: f64) -> (f64, f64, f64, bool) {
         let (sine, cosine) = incidence.sin_cos();
         self.coefficients(sine, cosine, mach, 0.)
     }
@@ -113,6 +123,7 @@ impl Polar {
             induced: self.induced,
             stall: 0.27564,
             shock: 0.,
+            moment: 0.,
         };
         if normal_sq > 0.65 * 0.65 {
             let normal = normal_sq.sqrt();
@@ -132,7 +143,13 @@ impl Polar {
     }
 
     #[inline(always)]
-    fn coefficients(&self, sine: f64, cosine: f64, mach: f64, span_mach: f64) -> (f64, f64, bool) {
+    fn coefficients(
+        &self,
+        sine: f64,
+        cosine: f64,
+        mach: f64,
+        span_mach: f64,
+    ) -> (f64, f64, f64, bool) {
         let across = mach * cosine * self.edge_cos + span_mach * self.edge_sin;
         let normal_sq = across * across + (mach * sine).powi(2);
         let response = self.response(normal_sq, mach);
@@ -171,12 +188,15 @@ impl Polar {
             + induced * attached_or_plate * attached_or_plate
             + separation * 1.15 * sine * sine
             + extra * x;
+        // Only forward attached flow carries a camber moment. Limit
+        // extreme hand-drawn slopes outside the linear theory's range.
+        let cm = response.moment.clamp(-0.25, 0.25) * (1. - separation) * cosine.max(0.).powi(2);
         let magnitude_sq = cl * cl + cd * cd;
         if magnitude_sq > MAX_COEFFICIENT * MAX_COEFFICIENT {
             let scale = MAX_COEFFICIENT / magnitude_sq.sqrt();
-            return (cl * scale, cd * scale, stalled);
+            return (cl * scale, cd * scale, cm * scale, stalled);
         }
-        (cl, cd, stalled)
+        (cl, cd, cm, stalled)
     }
 }
 
@@ -436,7 +456,7 @@ impl Panel {
             (self.chord, self.normal, middle, self.line)
         };
         let (middle, line) = self.pressure_line(flow, chord, normal, middle, line);
-        let mut sample = |arm: Vec3, velocity: Vec3, area: f64, chord: Vec3, normal: Vec3| {
+        let mut sample = |arm: Vec3, velocity: Vec3, strip: Strip, chord: Vec3, normal: Vec3| {
             let u = velocity.dot(chord);
             let w = velocity.dot(normal);
             let v2 = u * u + w * w;
@@ -445,7 +465,7 @@ impl Panel {
             }
             let speed = v2.sqrt();
             let inv_speed = speed.recip();
-            let (cl, cd, stalled) = self.polar.coefficients(
+            let (cl, cd, cm, stalled) = self.polar.coefficients(
                 -w * inv_speed,
                 u * inv_speed,
                 speed * flow.inverse_sound,
@@ -453,13 +473,34 @@ impl Panel {
             );
             // Lift direction (-w,u) is orthogonal to the local projected flow;
             // drag (-u,-w) is antiparallel. Neither adds mechanical power.
-            let q_over_v = 0.5 * flow.density * area * speed;
+            let q_over_v = 0.5 * flow.density * strip.area * speed;
             let force =
                 chord * (q_over_v * (-w * cl - u * cd)) + normal * (q_over_v * (u * cl - w * cd));
             total.apply(arm, force);
+            let mut loss = q_over_v * cd * v2;
+            if cm != 0. {
+                let station = self.mass.centroid + strip.offset;
+                let length = 4. * (self.hinge - (self.setback - self.mass.sweep) * station);
+                // Positive nose-up is chord cross normal, i.e. -span.
+                let mut torque = self.span_axis * (-cm * q_over_v * speed * length);
+                let work = torque.dot(flow.omega);
+                // A pitch-up can draw energy from the translational drag.
+                // Reserve at least half the loss for dissipation even in
+                // very rapid spin, where the static polar ceases to apply.
+                if work > 0.5 * loss {
+                    torque = torque * (0.5 * loss / work);
+                    loss *= 0.5;
+                } else {
+                    loss -= work;
+                }
+                total.torque = total.torque + torque;
+                if let Some(out) = &mut parts {
+                    let site = &mut out.sites[self.site];
+                    site.torque = site.torque + torque;
+                }
+            }
             if let Some(out) = &mut parts {
                 out.sites[self.site].apply(arm - member, force);
-                let loss = q_over_v * cd * v2;
                 out.watts[self.site] += out.absorbed(self.site, v2, loss, 0.032);
                 if stalled {
                     *out.stalled |= PANEL_STALL;
@@ -476,7 +517,7 @@ impl Panel {
             sample(
                 arm,
                 flow.velocity + flow.omega.cross(arm),
-                inner.area,
+                inner,
                 chord,
                 normal,
             );
@@ -484,13 +525,22 @@ impl Panel {
             sample(
                 arm,
                 flow.velocity + flow.omega.cross(arm),
-                outer.area,
+                outer,
                 chord * c - normal * s,
                 normal * c + chord * s,
             );
         } else if flow.omega == Vec3::ZERO {
             // Uniform pressure integrates to one force at the weighted centroid.
-            sample(middle, flow.velocity, self.area, chord, normal);
+            sample(
+                middle,
+                flow.velocity,
+                Strip {
+                    area: self.area,
+                    offset: 0.,
+                },
+                chord,
+                normal,
+            );
         } else {
             let v = flow.velocity + flow.omega.cross(middle);
             let delta = flow.omega.cross(line);
@@ -498,7 +548,7 @@ impl Panel {
                 sample(
                     middle + line * strip.offset,
                     v + delta * strip.offset,
-                    strip.area,
+                    strip,
                     chord,
                     normal,
                 );
@@ -721,6 +771,65 @@ mod tests {
     }
 
     #[test]
+    fn t07_airfoil_pitch_couple_preserves_energy_and_member_loads_in_spin() {
+        let panel = Panel::new(
+            0,
+            Wing {
+                airfoil: Some(crate::craft::Airfoil::CAMBERED),
+                ..RECTANGLE
+            },
+            Vec3::Y,
+            Vec3::X,
+        );
+        // Place the low-speed pressure line on the rotation axis.
+        // Every strip sees 100 m/s, so drag power is independent of rate.
+        let member = Vec3::ZERO - panel.pressure;
+        let (_, cd, cm, _) = panel.polar.sample_with_moment(0., 0.3);
+        let drag_power = 0.6 * 100_f64.powi(3) * panel.area * cd;
+        let pitch = -0.6 * 100_f64.powi(2) * panel.area * RECTANGLE.root() * cm;
+        assert!(pitch > 0.);
+        for rate in [-200., -0.1, 0., 0.1, 200.] {
+            let flow = Flow {
+                density: 1.2,
+                inverse_sound: 0.003,
+                omega: Vec3::Z * rate,
+                velocity: Vec3::Y * 100.,
+                fins: Default::default(),
+            };
+            let mut total = Loads::default();
+            let mut sites = [Loads::default()];
+            let mut watts = [0.];
+            panel.resolve(
+                flow,
+                member,
+                &mut total,
+                Some(&mut Readings {
+                    entry: None,
+                    sites: &mut sites,
+                    watts: &mut watts,
+                    stalled: &mut 0,
+                }),
+            );
+            let mut prediction = Loads::default();
+            panel.resolve(flow, member, &mut prediction, None);
+            assert_eq!(
+                (total.force, total.torque),
+                (prediction.force, prediction.torque)
+            );
+            assert_eq!(total.force, sites[0].force);
+            assert!((sites[0].torque + member.cross(total.force) - total.torque).len() < 1e-8);
+            let expected = if rate == 200. {
+                0.5 * drag_power / rate
+            } else {
+                pitch
+            };
+            assert!((total.torque.z - expected).abs() < 1e-8);
+            let loss = -total.force.dot(flow.velocity) - total.torque.dot(flow.omega);
+            assert!(loss >= 0.5 * drag_power - 1e-8 && (watts[0] - loss).abs() < 1e-8);
+        }
+    }
+
+    #[test]
     fn t07_tapered_spin_integrates_the_chord_weighted_drag() {
         // A spin about X gives V_y = 60 - 2z = 66 - 12u at span fraction u.
         // The area weighting of the triangle is 2(1-u). Its first two
@@ -849,10 +958,7 @@ mod tests {
             vortex: 0.,
             ..delta
         };
-        let sample = |p: Polar, deg: f64, mach| {
-            let (s, c) = deg.to_radians().sin_cos();
-            p.coefficients(s, c, mach, 0.)
-        };
+        let sample = |p: Polar, deg: f64, mach| p.sample(deg.to_radians(), mach);
         assert_eq!(Polar::new(TRIANGLE).vortex, 0.);
         assert_eq!(
             Polar::new(Wing {
@@ -893,7 +999,7 @@ mod tests {
                     for deg in -180..=180 {
                         let (s, c) = f64::from(deg).to_radians().sin_cos();
                         for slip in [-mach, 0., mach] {
-                            let (cl, cd, _) = polar.coefficients(s, c, mach, slip);
+                            let (cl, cd, _, _) = polar.coefficients(s, c, mach, slip);
                             assert!(cd > 0. && cl.hypot(cd) <= MAX_COEFFICIENT + 1e-12);
                         }
                     }

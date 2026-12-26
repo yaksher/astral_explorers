@@ -536,6 +536,7 @@ mod tests {
         let mut input = test_input();
         let first = draw(&mut e, input.clone());
         assert!(first.texts.iter().any(|t| t.text.contains("Subsonic")));
+        assert!(first.texts.iter().any(|t| t.text == "Neutral"));
         input.mx = x + 18. + 0.25 * 504.;
         input.my = y + 193. - 0.060 * 860.;
         input.down = true;
@@ -567,11 +568,15 @@ mod tests {
             input.mx = x + 586. + 65. + 438. * (mach as f32 / 5.);
             input.my = y + 190.;
             let frame = draw(&mut e, input.clone());
-            let (lift, drag, _) = polar.sample(4_f64.to_radians(), mach);
+            let angle = 4_f64.to_radians();
+            let (lift, drag, moment, _) = polar.sample_with_moment(angle, mach);
+            let reference = 25. * (1. + polar.supersonic_fraction(angle, mach));
             for reading in [
                 format!("{lift:.3}"),
                 format!("{drag:.3}"),
                 format!("Mach {mach:.2}"),
+                format!("Pitch Cm {moment:+.3}"),
+                format!("About {reference:.0}% chord"),
             ] {
                 assert!(frame.texts.iter().any(|t| t.text == reading), "{reading}");
             }

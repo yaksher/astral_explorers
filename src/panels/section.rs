@@ -1,7 +1,8 @@
-//! Integrate the drawn section at assembly time. Per strip we only need
-//! these four numbers, independent of the editor and the mesh resolution.
+//! Integrate the drawn section at assembly time. Strip costs are independent
+//! of the number of handles and mesh resolution.
 use super::{PI, Response, smooth};
 use crate::craft::Airfoil;
+use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Section {
@@ -9,7 +10,38 @@ pub(super) struct Section {
     profile: f64,
     stall: f64,
     wave: f64,
+    quarter_moment: f64,
+    mid_moment_beta: f64,
 }
+
+struct Interval {
+    x: f64,
+    dx: f64,
+    lift_weight: f64,
+    moment_weight: f64,
+}
+
+// Every optimizer candidate and installed section uses the same cosine
+// grid. Integrate the two thin-airfoil weights once for each secant.
+const N: usize = 48;
+static GRID: LazyLock<[Interval; N]> = LazyLock::new(|| {
+    let (mut x0, mut l0, mut m0) = (0., 0., 0.);
+    std::array::from_fn(|i| {
+        let theta = PI * (i + 1) as f64 / N as f64;
+        let (sin, cos) = theta.sin_cos();
+        let x = 0.5 * (1. - cos);
+        let l = theta - sin;
+        let m = sin * (cos - 1.);
+        let interval = Interval {
+            x,
+            dx: x - x0,
+            lift_weight: l - l0,
+            moment_weight: 0.5 * (m - m0),
+        };
+        (x0, l0, m0) = (x, l, m);
+        interval
+    })
+});
 
 pub(super) fn supersonic_fraction(normal: f64) -> f64 {
     smooth((normal - 0.8) * 2.5)
@@ -29,22 +61,24 @@ impl Section {
         // for each secant of the mean line, x=(1-cos theta)/2.
         let mut alpha0 = 0.;
         let mut slope_sq = 0.;
-        let (mut x0, mut weight0, mut upper, mut lower) = (0., 0., 0., 0.);
-        const N: usize = 48;
-        for i in 1..=N {
-            let theta = PI * i as f64 / N as f64;
-            let (sin, cos) = theta.sin_cos();
-            let x = 0.5 * (1. - cos);
-            let [u, l] = foil.surfaces(x);
-            let dx = x - x0;
+        let (mut quarter, mut area) = (0., 0.);
+        let (mut upper, mut lower) = (0., 0.);
+        for cell in GRID.iter() {
+            let [u, l] = foil.surfaces(cell.x);
+            let dx = cell.dx;
             let du = (u - upper) / dx;
             let dl = (l - lower) / dx;
-            let weight = theta - sin;
-            alpha0 += 0.5 * (du + dl) * (weight - weight0);
+            let slope = 0.5 * (du + dl);
+            alpha0 += slope * cell.lift_weight;
+            // Cm at quarter chord = pi/4 (A2 - A1). In supersonic
+            // flow, integrating the mean-line slope about mid-chord
+            // gives Cm = -4 * signed mean-line area / beta.
+            quarter += slope * cell.moment_weight;
+            area += 0.25 * ((upper + lower) + (u + l)) * dx;
             // Sum of squared mean-line and half-thickness slopes. Limit
             // steep faces where linear theory breaks down at a blunt nose.
             slope_sq += 0.5 * (du.powi(2).min(1.) + dl.powi(2).min(1.)) * dx;
-            (x0, weight0, upper, lower) = (x, weight, u, l);
+            (upper, lower) = (u, l);
         }
         let nose = (f64::from(foil.upper[0]) - f64::from(foil.lower[0])) * 0.001;
         Self {
@@ -53,6 +87,8 @@ impl Section {
             // Gameplay closure for leading-edge separation and profile loss.
             stall: (0.20 + nose - 0.3 * slope_sq).clamp(0.16, 0.32),
             wave: 4. * slope_sq * edge_cos * edge_cos,
+            quarter_moment: quarter * edge_cos * edge_cos,
+            mid_moment_beta: -4. * area * edge_cos * edge_cos,
         }
     }
 
@@ -70,6 +106,7 @@ impl Section {
                 induced,
                 stall: self.stall,
                 shock: 0.,
+                moment: self.quarter_moment,
             };
         }
         let normal = normal_sq.sqrt();
@@ -94,6 +131,8 @@ impl Section {
             induced: lift_drag,
             stall: self.stall - 0.038 * wave,
             shock,
+            moment: (1. - supersonic) * self.quarter_moment
+                + supersonic * self.mid_moment_beta / beta,
         }
     }
 }
@@ -148,6 +187,50 @@ mod tests {
     }
 
     #[test]
+    fn airfoil_camber_moments_match_resolved_surface_integrals() {
+        let foil = Airfoil::CAMBERED;
+        let polar = Polar::new(rectangle(foil));
+        // Independent fine grid. Sum the Fourier coefficients for
+        // subsonic flow and the local pressure couple for Mach 2.
+        let mean = |x| {
+            let [u, l] = foil.surfaces(x);
+            0.5 * (u + l)
+        };
+        let n = 8192;
+        let (mut a1, mut a2, mut mid) = (0., 0., 0.);
+        for i in 0..n {
+            let theta = PI * (i as f64 + 0.5) / n as f64;
+            let x = 0.5 * (1. - theta.cos());
+            let h = 0.25 * x.min(1. - x).min(1e-6);
+            let slope = (mean(x + h) - mean(x - h)) / (2. * h);
+            a1 += 2. * slope * theta.cos() / n as f64;
+            a2 += 2. * slope * (2. * theta).cos() / n as f64;
+            let pressure = -4. * slope / 3f64.sqrt();
+            mid += pressure * (0.5 - x) * 0.5 * theta.sin() * PI / n as f64;
+        }
+        let quarter = PI * (a2 - a1) / 4.;
+        let slow = polar.sample_with_moment(0., 0.3);
+        let fast = polar.sample_with_moment(0., 2.);
+        eprintln!(
+            "subsonic Cm {:.6} vs {quarter:.6}, Mach 2 Cm {:.6} vs {mid:.6}",
+            slow.2, fast.2
+        );
+        assert!(slow.0 > 0. && slow.2 < 0. && (slow.2 - quarter).abs() < 0.0003);
+        assert!(fast.0 == 0. && fast.2 < 0. && (fast.2 - mid).abs() < 0.0001);
+        for mach in [0.3, 0.8, 1., 1.2, 2., 5.] {
+            for foil in [Airfoil::THIN, Airfoil::SYMMETRIC] {
+                assert_eq!(
+                    Polar::new(rectangle(foil)).sample_with_moment(0.1, mach).2,
+                    0.
+                );
+            }
+            for a in [PI * 0.5, -PI * 0.5, PI] {
+                assert_eq!(polar.sample_with_moment(a, mach).2, 0.);
+            }
+        }
+    }
+
+    #[test]
     fn airfoil_extremes_and_inversion_stay_bounded_across_stall_and_mach() {
         for foil in [
             Airfoil::CAMBERED,
@@ -162,12 +245,13 @@ mod tests {
             for deg in -180..=180 {
                 let a = f64::from(deg).to_radians();
                 for mach in [0., 0.3, 0.65, 0.8, 1., 1.05, 1.2, 2., 5., 100.] {
-                    let (l, d, stalled) = p.sample(a, mach);
+                    let (l, d, cm, stalled) = p.sample_with_moment(a, mach);
                     assert!(d > 0. && l.hypot(d) <= MAX_COEFFICIENT + 1e-12);
-                    let (ll, dd, ss) = flipped.sample(-a, mach);
+                    let (ll, dd, mm, ss) = flipped.sample_with_moment(-a, mach);
+                    assert!(cm.abs() <= 0.25 && (mm + cm).abs() < 1e-10);
                     assert!((l + ll).abs() + (d - dd).abs() < 1e-10 && stalled == ss);
-                    let (l1, d1, _) = p.sample(a, mach + 1e-7);
-                    assert!((l1 - l).abs() + (d1 - d).abs() < 1e-5);
+                    let (l1, d1, m1, _) = p.sample_with_moment(a, mach + 1e-7);
+                    assert!((l1 - l).abs() + (d1 - d).abs() + (m1 - cm).abs() < 1e-5);
                 }
             }
         }
@@ -194,10 +278,16 @@ mod tests {
                     ..Wind::default()
                 };
                 let r = tunnel.sample(0, wind).unwrap();
-                let expected = polar.sample(0., mach).0 * r.pressure * wing.area();
+                let (cl, _, cm, _) = polar.sample_with_moment(0., mach);
+                let expected = cl * r.pressure * wing.area();
+                let (a, b) = (wing.root(), wing.tip());
+                let mac = 2. * (a * a + a * b + b * b) / (3. * (a + b));
+                let lever = 0.25 * (1. - polar.supersonic_fraction(0., mach));
+                let pitch = (cm + cl * lever) * mac * r.pressure * wing.area();
                 for site in tunnel.sites().skip(4) {
                     assert!((site.force.z - expected).abs() < 1e-6 * r.pressure);
                     assert!(site.force.y < 0.);
+                    assert!((site.couple.dot(wind.axes()[2]) - pitch).abs() < 1e-6 * r.pressure);
                 }
                 assert!(r.moment.y.abs() < 1e-6 * r.pressure);
             }

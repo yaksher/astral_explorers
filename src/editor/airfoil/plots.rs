@@ -7,6 +7,7 @@ const STEPS: usize = 100;
 #[derive(Clone, Copy, Default)]
 struct Sample {
     values: [f32; 2],
+    moment: f32,
     stalled: bool,
 }
 
@@ -45,9 +46,10 @@ impl Plots {
 
     fn read(&self, angle: f64, mach: f64) -> [Sample; 2] {
         self.polars.each_ref().map(|p| {
-            let (cl, cd, stalled) = p.sample(angle.to_radians(), mach);
+            let (cl, cd, cm, stalled) = p.sample_with_moment(angle.to_radians(), mach);
             Sample {
                 values: [cl as f32, cd as f32],
+                moment: cm as f32,
                 stalled,
             }
         })
@@ -255,6 +257,31 @@ impl Plots {
                 "{model}   /   {}",
                 if stalled { "Stalled" } else { "Attached flow" }
             ),
+        );
+        let cm = current[0].moment;
+        let (value, direction) = if cm.abs() < 0.0005 {
+            (0., "Neutral")
+        } else if cm > 0. {
+            (cm, "Nose up")
+        } else {
+            (cm, "Nose down")
+        };
+        g.txt(
+            r.x,
+            y + 16.,
+            14.,
+            WHITE,
+            MONO,
+            format_args!("Pitch Cm {value:+.3}"),
+        );
+        g.txt(r.x + 155., y + 16., 14., GOLD, BOLD, direction);
+        g.right(
+            r.right(),
+            y + 16.,
+            14.,
+            STEEL,
+            NORMAL,
+            format_args!("About {:.0}% chord", 25. * (1. + weight)),
         );
     }
 }

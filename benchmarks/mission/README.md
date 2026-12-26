@@ -603,6 +603,8 @@ Models 327 and 328 [keep pressure through rebound on branching frames](../encoun
 
 Models 329 and 330 add [retractable aircraft wheels](../air/README.md#powered-supersonic-flight). KSS v35 distinguishes wheel and leg linkages in the saved contact geometry. The five mission tapes and short hop change only in model, catalogue stamp and checksum. The six lunar events and all 22 contact groups still match.
 
+Models 331 and 332 add [pitch moments from section camber](../air/README.md#camber-and-trim). KSS v36 includes both baked moment coefficients. The six recordings change only in model ID and checksum. All six lunar events, all 22 contact groups and the 14 Metal checkpoint pairs match.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
