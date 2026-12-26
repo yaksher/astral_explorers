@@ -8,7 +8,7 @@ struct Effect {
     uint kind, seed;
 };
 enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaSample, VaporSample, DustKick, HullStrike, EntryWake, SurfaceBlast, RocketJet, GroundWash, HotPart, TrailParcel };
-enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, WashCloud, BlastFront, Bloom, Refract, DustFront, Contrail, Exhaust };
+enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, WashCloud, BlastFront, Bloom, Refract, DustFront, Contrail, AblationVapor, Exhaust };
 constant float2 burstCorners[6]={float2(-1,-1),float2(1,-1),float2(1,1),
                                  float2(-1,-1),float2(1,1),float2(-1,1)};
 struct EffectRaster {
@@ -204,7 +204,10 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         // Hot compressed air supplies the bow light. Only material
         // leaving the surface supplies sparks and a persistent trail.
         float vapor=e.normal.x;
-        if(i>=3u && float(i-3u)>=29.f*vapor)return hiddenEffect();
+        // Two halos, the long wake, 19 sparks and ten faces of vapor.
+        const uint vaporFaces=10u, firstVapor=32u-vaporFaces;
+        float sparks=float(firstVapor-3u)*vapor;
+        if(i>=3u && (vapor<=0.f || (i<firstVapor && float(i-3u)>=sparks)))return hiddenEffect();
         float3 right=readAxis(s,26), up=readAxis(s,29), forward=readAxis(s,23);
         float2 corner=burstCorners[vid%6], size=float2(s[0],s[1]);
         float2 pivot=float2(s[32],s[33])/size*float2(2,-2)+float2(-1,1);
@@ -228,6 +231,24 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
             if(z<=.1f)clip=float4(0,0,-1,1);
             return {clip,corner,float4(e.air,float(i),vapor,saturate(speed)),float2(e.age,a.y),Incandescent,axis,float4(0)};
         }
+        float3 tangent=normalize(cross(travel,abs(travel.y)<.8f?float3(0,1,0):float3(1,0,0)));
+        float3 bitangent=cross(travel,tangent);
+        if(i>=firstVapor){
+            // The first few radii of shed material surround the hull.
+            // Project both sides at their actual depth so the opaque
+            // surface cuts the far side away as the camera turns.
+            uint edge=(i-firstVapor+uint(corner.y>0.f))%vaporFaces;
+            float angle=float(edge)*(2.f*M_PI_F/float(vaporFaces));
+            float axial=corner.x<0.f?-.72f:5.5f;
+            float2 radial=float2(cos(angle),sin(angle))*(1.15f+.16f*axial);
+            float3 q=start+height*(radial.x*tangent+radial.y*bitangent-axial*travel);
+            float z=dot(q,forward);
+            float2 xy=float2(dot(q,right),dot(q,up));
+            float4 clip=float4(pivot*z+xy*(2.f*s[34])/size,.1f,z);
+            float2 view=float2(dot(start,tangent),dot(start,bitangent))/max(.1f,length(start));
+            return {clip,radial,float4(axial,vapor,0,0),float2(e.age,particleRandom(e.seed,2u).y),
+                    AblationVapor,view,float4(0)};
+        }
         bool plume=i==2u;
         float phase=0.f;
         if(!plume){
@@ -237,8 +258,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
             float cycle=a.x+e.age*(1.25f+floor(a.z*6.f)*.25f);
             phase=fract(cycle);
             float angle=6.283185f*particleRandom(e.seed^uint(floor(cycle)),i+32u).x;
-            float3 tangent=normalize(cross(travel,abs(travel.y)<.8f?float3(0,1,0):float3(1,0,0)));
-            float3 across=tangent*cos(angle)+cross(travel,tangent)*sin(angle);
+            float3 across=tangent*cos(angle)+bitangent*sin(angle);
             float drift=height*(.88f+phase*(2.5f+6.7f*a.y));
             float lag=height*(phase*(6.f+49.f*a.z)-.48f);
             start+=across*drift-travel*lag;
@@ -256,7 +276,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         xy+=span*u+side*(corner.y*width);
         float4 clip=float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth);
         if(!plume){
-            float fade=saturate(29.f*vapor-float(i-3u))*(1.f-smoothstep(.02f,.97f,phase))*(.33f+.81f*a.x);
+            float fade=saturate(sparks-float(i-3u))*(1.f-smoothstep(.02f,.97f,phase))*(.33f+.81f*a.x);
             float3 ember=mix(float3(1.95f,1.19f,.54f),float3(1.4f,.24f,.025f),sqrt(phase));
             return {clip,float2(-corner.x,corner.y),float4(ember,0.f)*fade,
                     float2(0),Streak,float2(0),float4(0)};
@@ -884,6 +904,24 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
         float veil=in.tint.z*front*exp2(-44.f*shell*shell)*a;
         float3 haze=(.20f*gas+.45f*molten)*a*a*flare;
         return float4(haze+float3(.93f,.39f,.065f)*veil,.61f*veil);
+    }
+    if(in.shape==AblationVapor){
+        // Sample a continuous volume across the seams. Dense, hot
+        // filaments stream off the shoulders and cool into the wake.
+        float x=in.tint.x, age=in.variation.x;
+        float3 uvw=float3(p*.48f,x*.16f-age*1.5f)+in.variation.y;
+        float2 roll=noise.sample(cloudSampler,uvw).rg-.5f;
+        float2 fine=noise.sample(cloudSampler,uvw*float3(3.2f,3.2f,1.8f)+float3(.18f*roll,-.7f*age)).rg-.5f;
+        float filament=.72f*roll.x+1.13f*roll.y+.41f*fine.x+.53f*fine.y;
+        // Feather the silhouette from either side while retaining the
+        // ring seen looking straight along the trail.
+        float facing=abs(dot(normalize(p),in.cells))+.68f*(1.f-dot(in.cells,in.cells));
+        float fade=smoothstep(-.72f,-.08f,x)*(1.f-smoothstep(.35f,5.5f,x));
+        fade*=smoothstep(.16f,.78f,facing);
+        float density=in.tint.y*fade*(.055f+.47f*smoothstep(-.19f,.47f,filament));
+        float hot=saturate(.69f-.19f*x+filament);
+        float3 ember=mix(float3(.87f,.16f,.025f),float3(1.45f,.79f,.23f),hot);
+        return float4(ember,.68f)*density;
     }
     if(in.shape==IonTrail){
         float age=in.variation.x;
