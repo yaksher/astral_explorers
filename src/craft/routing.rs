@@ -1608,6 +1608,32 @@ mod tests {
     }
 
     #[test]
+    fn negative_priorities_select_each_component_and_fall_back_after_cutoff() {
+        let mut craft = stack(&[Capsule, Tank, Tank, Tank, Engine]);
+        set(&mut craft, 1, |config| config.priority = -10);
+        for slot in [2, 3] {
+            set(&mut craft, slot, |config| config.priority = -9);
+        }
+        let mut feed = craft.check().routing;
+        let reserve = feed.tanks[1];
+        feed.tanks[2][0] = EMPTY;
+        feed.tanks[3][1] = EMPTY.next_down();
+        let first = feed.pulse(0, 1.);
+        assert_eq!(first.rates[1], [0.; 3]);
+        assert_eq!(first.rates[2][0], 0.);
+        assert_eq!(first.rates[3][1], 0.);
+        assert!(first.rates[2][1] > 0. && first.rates[3][0] > 0.);
+        feed.consume(&first, first.duration);
+        assert_eq!(feed.tanks[1], reserve);
+        let fallback = feed.pulse(0, 1.);
+        assert_eq!(fallback.rates[1][0], first.rates[3][0]);
+        assert_eq!(fallback.rates[1][1], first.rates[2][1]);
+        assert_eq!(fallback.rates[2..4], [[0.; 3]; 2]);
+        feed.consume(&fallback, fallback.duration);
+        assert_eq!(feed.pulse(0, 1.).flow, 0.);
+    }
+
+    #[test]
     fn ignition_readout_and_draw_agree_at_each_tank_cutoff() {
         // Two individually exhausted stores must not be pooled into a
         // fresh ignition, even if their sum exceeds the cutoff.
