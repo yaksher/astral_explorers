@@ -1483,6 +1483,62 @@ fn warp_keys_follow_atmosphere_and_option_with_distinct_ladders() {
 }
 
 #[test]
+fn saturn_v_manual_burn_survives_booster_impact_on_the_map() {
+    use astral_explorers::flight::Hold;
+
+    let mut mission = Mission::new(&Editor::lunar()).unwrap();
+    mission.command(Command::Autopilot);
+    mission.command(Command::Sas);
+    mission.space();
+    mission.select_warp(WarpMode::Physics, 3);
+    // Pitch down (W) so the S-IC comes down on land during the S-II burn.
+    // Commands are indexed by the number of completed control ticks.
+    for tick in 0..3300 {
+        match tick {
+            151 => mission.command(Command::Sticks(Sticks {
+                pitch: -1,
+                ..Default::default()
+            })),
+            160 => {
+                mission.command(Command::Sticks(Sticks::default()));
+                mission.command(Command::Hold(Hold::Prograde));
+            }
+            1140 => {
+                mission.space();
+                mission.command(Command::Throttle(1.));
+            }
+            1581 => mission.command(Command::Hold(Hold::Stability)),
+            _ => {}
+        }
+        mission.advance(1. / 60.);
+    }
+    let before_impact = mission.run.sim.terrain().revision();
+    mission.toggle_view();
+    let mut game = crate::Game {
+        screen: crate::Screen::Flight(Box::new(mission)),
+        ..Default::default()
+    };
+    let mut frame = platform::Frame::default();
+    let input = platform::test_input();
+    // The original failure was at tick 3410, without any new commands.
+    for _ in 3300..3420 {
+        frame.vertices.clear();
+        game.render(&input, &mut frame);
+        assert_eq!(frame.scene[2], 2.);
+        let m = game.mission();
+        let f = &m.run.sim;
+        assert!(m.view == View::Map && m.warp_rate() == 8.);
+        assert!(!f.autopilot && f.status == Status::Flying && f.under_thrust());
+        assert_eq!(f.stages().len(), 3);
+        assert!(f.debris().iter().all(|d| d.time == f.time));
+    }
+    let f = &game.mission().run.sim;
+    assert!((f.time - 456.).abs() < 1e-8);
+    assert!(!f.debris().is_empty());
+    assert!(f.terrain().revision() > before_impact);
+}
+
+#[test]
 fn warp_thrust_interlock_allows_powered_physics_warp() {
     let mut mission = warp_fixture();
     mission.run.sim.set_throttle(1.);

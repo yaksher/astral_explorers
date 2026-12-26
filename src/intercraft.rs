@@ -3813,7 +3813,9 @@ impl Workspace {
     }
 
     fn forward(&mut self, world: &mut Flight, step: VehicleStep<'_>, warp: Option<usize>) {
-        if !world.companions.is_empty() || world.debris.iter().any(Debris::can_interrupt) {
+        // Even a single dry part can interrupt the step to excavate terrain.
+        // Only parked pieces are guaranteed to follow the pilot's clock here.
+        if !world.companions.is_empty() || !world.debris.iter().all(Debris::parked) {
             let sweep = matches!(step, VehicleStep::Sweep(_));
             let mut trial = self.motion_snapshot(world, &step, warp, 0);
             self.advance_trial(world, &mut trial, step, warp, false)
@@ -3821,7 +3823,6 @@ impl Workspace {
             Self::accept_motion(world, &mut trial, sweep, 0);
             self.trial = Some(trial);
         } else {
-            // Parked bodies and inert singletons cannot interrupt the pilot.
             self.advance_pilot(world, step, warp);
             assert!(world.advance_pieces(warp).is_none());
         }
@@ -3838,7 +3839,7 @@ impl Workspace {
             || world.tracking_target()
             || world.ground.transmitting
             || world.supports.involves(0)
-            || self.pairs.is_empty() && !world.debris.iter().any(Debris::can_interrupt)
+            || self.pairs.is_empty() && world.debris.iter().all(Debris::parked)
         {
             return false;
         }
@@ -4987,9 +4988,21 @@ mod tests {
         assert!(end.altitude().abs() < 1e-6);
     }
 
-    #[test]
-    fn t05_floor_strike_precedes_a_rebound_into_a_second_tank() {
-        // Keep the rebound isolated from a fuel pulse at floor impact.
+    // The formation target starts horizontal. Keep the pilot in orbit.
+    fn part_above_apron(design: &Craft, gap: f64, speed: f64) -> Flight {
+        let mut f = Flight::try_new(design).unwrap();
+        f.rendezvous_test(design, Approach::Formation).unwrap();
+        f.set_sas(false);
+        let piece = &mut f.debris[0];
+        let width = f64::from(piece.instances()[0].part.spec().width);
+        let floor = f.body.radius() + f.terrain.height(f.body, Vec3::Y, f.time);
+        piece.pos = Vec3::Y * (floor + 0.5 * width + gap);
+        piece.vel = f.body.surface_velocity(piece.pos) - Vec3::Y * speed;
+        f
+    }
+
+    // Keep the ground strike isolated from a fuel pulse at impact.
+    fn dry_tank_above_apron(speed: f64) -> Flight {
         let mut tank = Craft::decode("KSP7 0 ~FF03a").unwrap();
         tank.set_config(
             0,
@@ -5000,19 +5013,65 @@ mod tests {
             },
         )
         .unwrap();
-        let mut f = Flight::try_new(&tank).unwrap();
-        f.rendezvous_test(&tank, Approach::Formation).unwrap();
-        f.set_sas(false);
+        part_above_apron(&tank, 0.025, speed)
+    }
+
+    #[test]
+    fn t05_dry_debris_excavates_during_a_warped_step() {
+        let mut f = dry_tank_above_apron(160.);
+        let end = 8. * CONTROL_DT;
+        f.step_to(end);
+        assert_eq!(f.time, end);
+        assert_eq!(f.debris[0].time, end);
+        assert_eq!(f.terrain.revision(), 1);
+        assert!(!f.earthworks_pending());
+    }
+
+    #[test]
+    fn t05_dry_debris_interrupts_a_floor_probe_with_or_without_a_pair() {
+        let f = dry_tank_above_apron(160.);
+        let mut probe = f.clone();
+        probe.time = CONTROL_DT;
+        let result = probe.probe_floor(&f, &Slots::new());
+        let hit = probe.debris[0].time;
+        assert!((0.00015..0.00016).contains(&hit));
+        assert_eq!(result, Ok(Some(hit)));
+        assert_eq!(probe.terrain.revision(), 0);
+
+        probe.clone_from(&f);
+        probe.time = CONTROL_DT;
+        assert_eq!(probe.probe_floor(&f, &Slots::all(2)), Err(hit));
+        assert_eq!(probe.terrain.revision(), 0);
+    }
+
+    #[test]
+    fn t05_dry_debris_stops_a_sweep_without_a_new_ground_impulse_onset() {
+        let ring = Craft::decode("KSP7 0 ~0197a").unwrap();
+        let mut f = part_above_apron(&ring, 0., 0.);
+        f.step_to(0.001);
+        // Drive the rigid S-IC collar into the soil while still in contact.
+        // A crater exercises the same early stop even with troughs disabled.
+        f.debris[0].vel = f.body.surface_velocity(f.debris[0].pos) - Vec3::Y * 160.;
+        let mut probe = f.clone();
+        probe.time += CONTROL_DT;
+        let result = probe.probe_floor(&f, &Slots::all(2));
+        let piece = &probe.debris[0];
+        assert!(probe.earthworks_pending());
+        assert!(piece.ground_onset() <= f.time);
+        assert!(piece.time > f.time && piece.time < probe.time);
+        assert_eq!(result, Err(piece.time - f.time));
+    }
+
+    #[test]
+    fn t05_floor_strike_precedes_a_rebound_into_a_second_tank() {
+        let mut f = dry_tank_above_apron(20.);
         // Two horizontal tanks above the apron start 2 mm apart
         // and moving away from each other. The lower tank takes
         // damage before bouncing back into the upper tank.
         let d = f64::from(Part::ReferenceTank.spec().width);
-        let floor = f.body.radius() + f.terrain.height(f.body, Vec3::Y, f.time);
-        let lower = Vec3::Y * (floor + 0.5 * d + 0.025);
-        f.debris[0].pos = lower;
+        let lower = f.debris[0].pos;
         f.pos = lower + Vec3::Y * (d + 0.002);
         f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 18.;
-        f.debris[0].vel = f.body.surface_velocity(lower) - Vec3::Y * 20.;
 
         // A second pair hits the floor first even though its dense
         // indices come last. Both pairs must still reach the tick end.

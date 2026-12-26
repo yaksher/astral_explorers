@@ -393,14 +393,6 @@ impl Debris {
         self.time + self.feed.duration
     }
 
-    pub(super) fn can_interrupt(&self) -> bool {
-        !self.parked()
-            && (self.natural()
-                || self.frame.is_some()
-                || self.feed.can_rupture()
-                || self.crush.forming())
-    }
-
     pub(super) fn static_elastic(&self) -> bool {
         self.frame
             .as_ref()
@@ -1544,10 +1536,10 @@ impl Flight {
         &self.debris
     }
 
-    // Check interruptible pieces in roster order, as in advance_pieces.
-    // A fracture or release returns its absolute epoch for the usual
-    // common-clock retry. Only then can inert pieces stop short. Err
-    // gives the shorter sweep duration and discards the partial world.
+    // Advance ordinary pieces in roster order, as in advance_pieces.
+    // Ok(Some(t)) retries the whole trial at an earlier absolute time.
+    // A ground impulse or an early stop in a singleton probe rejects
+    // the sweep instead. Err gives its shorter duration.
     pub(super) fn probe_floor(
         &mut self,
         start: &Flight,
@@ -1558,14 +1550,18 @@ impl Flight {
         let paired = |i: usize| participants.contains(1 + i);
         // Classify against the original state in both passes. A tank
         // emptied during the first pass must not join the second one.
-        let inert = |i: usize| {
+        let probe = |i: usize| {
             let d = &start.debris[i];
-            d.frame.is_none() && !d.natural() && d.body.is_solid() && !d.feed.can_rupture()
+            paired(i)
+                && d.frame.is_none()
+                && !d.natural()
+                && d.body.is_solid()
+                && !d.feed.can_rupture()
         };
         let mut earliest = self.time;
         let mut limit = self.time;
         for (i, piece) in self.debris.iter_mut().enumerate() {
-            if !inert(i) {
+            if !probe(i) {
                 piece.step_to(earliest, &self.terrain);
                 earliest = earliest.min(piece.time);
                 let onset = piece.ground_onset();
@@ -1581,16 +1577,14 @@ impl Flight {
         // folding. Probe them first. Changing the integration target
         // would change the chord and could move its first ground root.
         for (i, piece) in self.debris.iter_mut().enumerate().rev() {
-            if !inert(i) {
-                continue;
-            }
-            if paired(i) {
+            if probe(i) {
                 piece.step_piece(self.time, &self.terrain, None, Some(limit));
+                // A continuing slide can excavate terrain without a new
+                // contact onset. Never accept a sweep past that stop.
+                limit = limit.min(piece.time);
                 if piece.ground_onset() > start.time {
                     limit = limit.min(piece.ground_onset());
                 }
-            } else if limit == self.time {
-                piece.step_to(self.time, &self.terrain);
             }
         }
         if limit < self.time {
