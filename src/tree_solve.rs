@@ -74,24 +74,34 @@ impl Block {
         }
     }
 
+    // A fixed row number lets the compiler evaluate the bounds of
+    // both inner loops in this six-by-six Cholesky factorization.
     fn factor(&mut self) -> bool {
-        for i in 0..6 {
-            let mut row = self.lower[i];
-            for j in 0..i {
-                let other = self.lower[j];
-                let mut value = row[j];
-                for k in 0..j {
-                    value -= row[k] * other[k];
-                }
-                row[j] = value * other[j];
-                row[i] -= row[j] * row[j];
+        self.factor_row::<0>()
+            && self.factor_row::<1>()
+            && self.factor_row::<2>()
+            && self.factor_row::<3>()
+            && self.factor_row::<4>()
+            && self.factor_row::<5>()
+    }
+
+    #[inline(always)]
+    fn factor_row<const I: usize>(&mut self) -> bool {
+        let mut row = self.lower[I];
+        for j in 0..I {
+            let other = self.lower[j];
+            let mut value = row[j];
+            for k in 0..j {
+                value -= row[k] * other[k];
             }
-            if row[i] <= 0. || !row[i].is_finite() {
-                return false;
-            }
-            row[i] = row[i].sqrt().recip();
-            self.lower[i] = row;
+            row[j] = value * other[j];
+            row[I] -= row[j] * row[j];
         }
+        if row[I] <= 0. || !row[I].is_finite() {
+            return false;
+        }
+        row[I] = row[I].sqrt().recip();
+        self.lower[I] = row;
         true
     }
 
@@ -129,9 +139,17 @@ pub(super) fn prepare<'a>(
     for edge in springs {
         let e = edge.ends;
         let [p, c] = blocks.get_disjoint_mut([e.a, e.b]).unwrap();
-        // A maps center motion to the socket. Wrenches return with
-        // A^T. K is symmetric, so one row needs two socket evaluations.
-        for j in 0..6 {
+        // A pure translation is identical at either socket, regardless
+        // of its arm. Only the torque of the returned wrench changes.
+        for j in 0..3 {
+            let load = edge.k.load(unit(j));
+            let parent = wrench(load, e.ra);
+            add(&mut p.lower[j], parent, beta);
+            add(&mut c.lower[j], wrench(load, e.rb), beta);
+            add(&mut c.gain[j], parent, beta);
+        }
+        // A rotation shifts each socket differently.
+        for j in 3..6 {
             let u = unit(j);
             let a = edge.k.load(u.shifted(e.ra));
             let b = edge.k.load(u.shifted(e.rb));
@@ -193,6 +211,46 @@ impl Step<'_> {
             a[e.b] = twist(z[e.b]);
         }
         self.check_solution::<false>(half, r, a)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn t04_tree_checks_all_six_axes_against_the_socket_operator() {
+    use super::{DAMPING, Structure};
+    use crate::craft::{Craft, Part};
+
+    let mut craft = Craft::decode("KSP7 0 Ba").unwrap();
+    for (angle, row) in [(0, -30), (11, -10), (22, 10), (33, 30)] {
+        craft.attach(Part::GR1, 0, angle, row, 8).unwrap();
+    }
+    let frame = Structure::new(&craft, &craft.check());
+    let stack = &frame.stacks[0];
+    let masses: Vec<_> = stack.members.iter().map(|m| Mass::new(m, 0.)).collect();
+    let step = Step {
+        masses: &masses,
+        springs: &stack.springs,
+        history: &[],
+        patch: &[],
+        damping: DAMPING,
+    };
+    let mut slots = storage(&masses, &stack.springs);
+    let mut a = vec![Deflection::default(); masses.len()];
+    for half in [0.5 / 9600., 0.5 / 360.] {
+        let blocks = prepare(&masses, step.springs, half, DAMPING, &mut slots).unwrap();
+        for j in 0..6 {
+            let u = unit(j);
+            for i in 0..masses.len() {
+                let mut loads = vec![Loads::default(); masses.len()];
+                loads[i] = Loads {
+                    force: u.translation,
+                    torque: u.rotation,
+                };
+                // tree checks the original matrix product. Calling it
+                // directly rules out a recovery by conjugate gradients.
+                assert!(step.tree(blocks, half, &loads, &mut a), "{half} {j} {i}");
+            }
+        }
     }
 }
 
