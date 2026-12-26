@@ -299,19 +299,28 @@ impl Compression {
 }
 
 impl Flight {
-    /// In addition to quiet_in_vacuum and a clear orbit, require no
-    /// timers, stored charge or moving controls. Keep a margin above
-    /// terrain and both navigation switches to preserve hysteresis.
-    /// Callers still have to check for encounters with other bodies.
-    pub(super) fn passive_coast(&self, dt: f64) -> bool {
+    // Even a small residual impulse below the transmission threshold
+    // continues to decay at each accepted epoch.
+    pub(super) fn no_coast_transients(&self) -> bool {
         self.coast.is_some()
             && self.pack_force == Vec3::ZERO
             && self.crew.strain == 0.
             && self.stress.cabin_g == 0.
             && self.stress.flex == 0.
             && self.drives.is_empty()
-            // Residual loads still decay below the transmission threshold.
-            && self.ground.pending.iter().all(|p| p.force == Vec3::ZERO && p.torque == Vec3::ZERO)
+            && self
+                .ground
+                .pending
+                .iter()
+                .all(|p| p.force == Vec3::ZERO && p.torque == Vec3::ZERO)
+    }
+
+    /// In addition to quiet_in_vacuum and a clear orbit, require no
+    /// timers, stored charge or moving controls. Keep a margin above
+    /// terrain and both navigation switches to preserve hysteresis.
+    /// Callers still have to check for encounters with other bodies.
+    pub(super) fn passive_coast(&self, dt: f64) -> bool {
+        self.no_coast_transients()
             && self.display_group().instances.iter().all(|p| {
                 let s = p.part.spec();
                 s.thrust == 0.
