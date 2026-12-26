@@ -37,21 +37,43 @@ impl Report {
 }
 
 impl Craft {
+    // Each linked group contributes one logical action, with a rail
+    // immediately before the stack it releases.
+    fn stage_entries(&self) -> impl Iterator<Item = (Part, Option<u8>)> {
+        let entry = |p: &Piece| (p.part, p.stage);
+        self.stack
+            .iter()
+            .map(entry)
+            .chain(self.rings.iter().flat_map(move |ring| {
+                ring.rail
+                    .map(|part| (part, ring.rail_stage))
+                    .into_iter()
+                    .chain(ring.stack.iter().map(entry))
+            }))
+    }
+
     /// Row zero fires last. Infer rows from attachment points for an untouched
     /// design and for new hardware in a previously edited sequence.
     pub fn stage_rows(&self) -> Vec<Vec<usize>> {
-        let mut inferred = vec![0usize; self.logical_len()];
+        // First propagate the central host down each branch. Parents
+        // precede their children, so even deeply nested rails cost one
+        // lookup each. Reuse the same slots for the inferred rows below.
+        let mut inferred = Vec::with_capacity(self.logical_len());
+        inferred.extend(0..self.stack.len());
         let mut drops = vec![false; self.stack.len()];
-        for ring in self.rings.iter().filter(|r| r.drops()) {
-            drops[self.central_host(ring)] = true;
+        for ring in &self.rings {
+            let host = inferred[ring.host];
+            drops[host] |= ring.drops();
+            inferred.resize(inferred.len() + ring.len(), host);
         }
         // Reserve the final activation for recovery on a fresh design.
-        let recovery = (0..self.logical_len()).any(|i| self.part(i).unwrap().chute());
-        let has = |matches: fn(&Spec) -> bool| {
-            (0..self.logical_len()).any(|i| matches(self.part(i).unwrap().spec()))
-        };
-        let charge = has(|s| s.burst_energy > 0.);
-        let pulse = has(|s| s.beam_energy > 0.);
+        let (mut recovery, mut charge, mut pulse) = (false, false, false);
+        for (part, _) in self.stage_entries() {
+            let spec = part.spec();
+            recovery |= spec.chute_area > 0.;
+            charge |= spec.burst_energy > 0.;
+            pulse |= spec.beam_energy > 0.;
+        }
         let mut next = usize::from(recovery) + usize::from(charge) + usize::from(pulse);
         let mut start = 0;
         for end in 1..=self.stack.len() {
@@ -85,18 +107,19 @@ impl Craft {
             next
         };
         let mut rows = vec![Vec::new(); count];
-        for (index, &default) in inferred.iter().enumerate() {
-            if self.part(index).is_some_and(Part::stageable) {
-                let default = if self.part(index).unwrap().chute() {
+        for (index, (part, stage)) in self.stage_entries().enumerate() {
+            if part.stageable() {
+                let spec = part.spec();
+                let default = if spec.chute_area > 0. {
                     0
-                } else if self.part(index).unwrap().spec().burst_energy > 0. {
+                } else if spec.burst_energy > 0. {
                     usize::from(recovery)
-                } else if self.part(index).unwrap().spec().beam_energy > 0. {
+                } else if spec.beam_energy > 0. {
                     usize::from(recovery) + usize::from(charge)
                 } else {
-                    default
+                    inferred[index]
                 };
-                let row = self.action_stage(index).map_or(default, usize::from);
+                let row = stage.map_or(default, usize::from);
                 rows[row.min(count - 1)].push(index);
             }
         }
@@ -290,6 +313,35 @@ mod tests {
             flight.stages()[0].thrust,
             Engine.spec().thrust_at_pressure(flight.pressure_atm())
         );
+    }
+
+    #[test]
+    fn nested_release_and_special_rows_survive_pauses_and_new_hardware() {
+        // The two linked boosters hang off the lower core through two
+        // tanks. The recovery, pulse and charge are attached out of order.
+        let craft = Craft::decode(
+            "KSP7 0 BaDaEaFaHa 3,0,0,2,0,0,Ba 5,0,0,2,0,0,Ba 6,0,0,2,1,0,Ga \
+             0,90,0,2,0,0,Ua 3,90,0,2,0,0,Za 3,90,100,2,0,0,Xa",
+        )
+        .unwrap();
+        let mut original = vec![vec![9], vec![11], vec![10], vec![1, 2], vec![7], vec![4, 8]];
+        assert_eq!(craft.stage_rows(), original);
+        let mut edited = craft.insert_stage(4).unwrap().assign_stage(10, 3).unwrap();
+        let extra = edited.attach(Part::SideChute, 0, 0, 0, 2).unwrap();
+        original[0].push(extra);
+        assert_eq!(
+            edited.stage_rows(),
+            [
+                vec![9, extra],
+                vec![11],
+                vec![],
+                vec![1, 2, 10],
+                vec![],
+                vec![7],
+                vec![4, 8]
+            ]
+        );
+        assert_eq!(edited.auto_staging().stage_rows(), original);
     }
 
     #[test]

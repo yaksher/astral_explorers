@@ -372,14 +372,6 @@ impl Craft {
                 .sum::<usize>()
     }
 
-    fn central_host(&self, ring: &Ring) -> usize {
-        let mut host = ring.host;
-        while let Some(assembly::Location::Side(b, _)) = self.locate(host) {
-            host = self.rings[b].host;
-        }
-        host
-    }
-
     // Translate the logical parent ID into the corresponding physical copy
     // in the full pad layout. Staging, welding, fuel and joints share it.
     fn host_slot(&self, ring: &Ring, copy: u8) -> usize {
