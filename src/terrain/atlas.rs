@@ -3,11 +3,15 @@
 use super::{Body, Vec3, smooth};
 use std::f64::consts::TAU;
 
-struct Atlas {
-    width: usize,
-    scale: f64,
-    heights: &'static [[u8; 2]],
-    coverage: &'static [u8],
+/// The immutable, north-up grid before procedural detail and edits.
+/// Each 2:1 level halves the dimensions, from `width` down to eight.
+pub struct Atlas {
+    pub width: usize,
+    /// Metres per signed little-endian sample.
+    pub scale: f64,
+    pub heights: &'static [[u8; 2]],
+    /// Empty for global coverage. Otherwise one byte per premultiplied height.
+    pub coverage: &'static [u8],
     bounds: (f64, f64),
 }
 
@@ -37,7 +41,8 @@ impl Atlas {
 // Signed terrain limits in metres enclose the whole source range with room
 // for interpolation, weathering and edits. Keep the same hard clamps in the
 // final sample and all broad-phase tests, including on the irregular moons.
-fn atlas(body: Body) -> Option<&'static Atlas> {
+/// Source data for terrain sampling and derived display maps.
+pub fn atlas(body: Body) -> Option<&'static Atlas> {
     macro_rules! map {
         ($name:literal, $low:expr, $high:expr) => {{
             static MAP: Atlas = Atlas::new(

@@ -316,13 +316,16 @@ inline float3 orbitalDetail(float3 soil,float3 up,float footprint,int body,
 
 // The spherical mip chain has already averaged longitudes near each
 // pole. Use the physical pixel footprint, before the longitude wraps.
-inline float4 terrainColor(texture2d<float> albedo,float3 up,float footprint){
+inline float2 terrainUV(float3 up){
+    float east=dot(up.xy,up.xy)>1.e-14f?atan2(up.x,up.y):0.f;
+    return .5f+float2(.5f*east,asin(clamp(up.z,-1.f,1.f)))/M_PI_F;
+}
+
+inline float2 terrainSlope(texture2d<float> slopes,float2 uv,float cells){
     constexpr sampler globe(s_address::repeat,t_address::clamp_to_edge,
                             filter::linear,mip_filter::linear);
-    float east=dot(up.xy,up.xy)>1.e-14f?atan2(up.x,up.y):0.f;
-    float2 uv=.5f+float2(.5f*east,asin(clamp(up.z,-1.f,1.f)))/M_PI_F;
-    float lod=log2(max(.000001f,footprint)*float(albedo.get_width())/(2.f*M_PI_F));
-    return albedo.sample(globe,uv,level(lod));
+    float2 code=slopes.sample(globe,uv,level(log2(max(1.f,cells)))).rg*255.f-128.f;
+    return .25f*code/max(1.f,127.f-abs(code));
 }
 
 // Positions and normals arrive in camera space, +Z forward.
@@ -375,7 +378,8 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
                                  texture2d<float> skyCloud [[texture(4)]],
                                  texture2d<float> casters [[texture(6)]],
                                  texture2d<float> albedo [[texture(5)]],
-                                 texturecube<float> weather [[texture(7)]]){
+                                 texturecube<float> weather [[texture(7)]],
+                                 texture2d<float> slopes [[texture(8)]]){
     int body=in.key&127;
     bool home=body==WorldEarth;
     bool ocean=home||body==WorldTitan;
@@ -403,18 +407,48 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     bool resolved=primary || (map && int(s[46])==in.key);
     bool mapped=resolved && albedo.get_width()>1 && (!home || aa>250.f);
     float3 up=float3(0,1,0);
-    float footprint=aa/max(1.f,map?s[49]:s[9]);
-    if(resolved && (body>WorldMoon || mapped)){
+    float radius=max(1.f,map?s[49]:s[9]);
+    float footprint=aa/radius;
+    float texels=float(slopes.get_width())/(2.f*M_PI_F);
+    float pixel=footprint*texels;
+    // Use the chart's lens-adjusted split angle and a half-degree
+    // estimate in flight. Keep the footprint continuous across patch
+    // boundaries. The mesh already carries the figure and local edits.
+    float angle=map && s[50]>0.f?s[50]:.00872687f;
+    float grid=angle*distance/radius*texels;
+    bool relief=resolved && slopes.get_width()>1 && grid>max(1.f,pixel)
+                && (!ocean || value>0.f) && scar<.05f;
+    float2 rotation=map?float2(s[47],s[48]):spin;
+    if(resolved && (body>WorldMoon || mapped || relief)){
         float3 local=map ? delta-readAxis(s,43)
                          : flightBasis(s)*(delta+readAxis(s,20)+float3(0,s[8]+s[9],0));
         if(s[87]<0.f&&body==int(-s[87])){
             float3 pole=ringPole(s);
             local=float3(local.x,local.y*pole.z-local.z*pole.y,dot(local,pole));
         }
-        up=bodyAxes(normalize(local),map?float2(s[47],s[48]):spin);
+        up=bodyAxes(normalize(local),rotation);
     }
     float4 paint=float4(0.f);
-    if(mapped)paint=terrainColor(albedo,up,footprint);
+    if(mapped || relief){
+        float2 uv=terrainUV(up);
+        if(mapped){
+            constexpr sampler globe(s_address::repeat,t_address::clamp_to_edge,
+                                    filter::linear,mip_filter::linear);
+            float lod=log2(max(.000001f,footprint)*float(albedo.get_width())/(2.f*M_PI_F));
+            paint=albedo.sample(globe,uv,level(lod));
+        }
+        if(relief){
+            float2 gradient=terrainSlope(slopes,uv,pixel)-terrainSlope(slopes,uv,grid);
+            float3 east=float3(up.y,-up.x,0.f)/max(.000001f,length(up.xy));
+            float3 tilt=east*gradient.x+cross(east,up)*gradient.y;
+            tilt=bodyAxes(tilt,float2(-rotation.x,rotation.y));
+            if(!map)tilt=float3(dot(tilt,readAxis(s,43)),dot(tilt,readAxis(s,46)),dot(tilt,readAxis(s,49)));
+            float weight=1.f-smoothstep(0.f,.05f,scar);
+            if(home)weight*=smoothstep(.0055f,.0126f,length(up-float3(0,1,0)));
+            normal=normalize(normal-tilt*weight);
+            lit=dot(normal,sun);
+        }
+    }
     float3 soil;
     if(body==WorldMoon){
         float tone=mapped?.20f+1.48f*paint.r+.20f*(value-.45f):.45f+value;

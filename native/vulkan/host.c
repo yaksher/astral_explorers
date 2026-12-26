@@ -118,7 +118,8 @@ typedef struct {
     SDL_GPUSampleCount samples;
     SDL_GPUSampler *clamp,*repeat,*globe;
     const RenderAssets *assets;
-    SDL_GPUTexture *terrain_maps[TerrainSlots];
+    SDL_GPUTexture *terrain_maps[TerrainSlots],*slopes[2];
+    TerrainSlopeCache slope_cache;
     SDL_GPUBuffer *buf[BUF_COUNT];
     size_t capacity[BUF_COUNT];
     uint64_t model_revision,albedo_revision,thumbnail_revision;
@@ -263,6 +264,34 @@ static bool upload_texture(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPUTexture 
 }
 // Each transfer holds the complete spherical mip chain. Copy each level
 // from its own offset so the GPU never averages across a polar boundary.
+static bool upload_globe(Renderer *r,SDL_GPUCommandBuffer *cmd,const TerrainImage *image,SDL_GPUTexture **out){
+    unsigned w=image->width,levels=terrain_mips(w);
+    SDL_GPUTextureFormat fmt=image->channels==4?SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM:
+                             image->channels==2?SDL_GPU_TEXTUREFORMAT_R8G8_UNORM:SDL_GPU_TEXTUREFORMAT_R8_UNORM;
+    SDL_GPUTexture *map=texture(r,SDL_GPU_TEXTURETYPE_2D,fmt,SDL_GPU_TEXTUREUSAGE_SAMPLER,w,w/2,1,levels);
+    if(!map)return false;
+    *out=map;
+    SDL_GPUTransferBuffer *st=transfer(r,SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,image->bytes);
+    if(!st)return false;
+    void *p=SDL_MapGPUTransferBuffer(r->gpu,st,false);
+    if(!p){SDL_ReleaseGPUTransferBuffer(r->gpu,st);return false;}
+    bool ok=true;
+    if(image->pixels)memcpy(p,image->pixels,image->bytes);
+    else ok=r->assets->slopes(image->body,p,image->bytes)==w;
+    SDL_UnmapGPUTransferBuffer(r->gpu,st);
+    SDL_GPUCopyPass *pass=ok?SDL_BeginGPUCopyPass(cmd):NULL;
+    if(!pass){SDL_ReleaseGPUTransferBuffer(r->gpu,st);return false;}
+    unsigned offset=0;
+    for(unsigned k=0;k<levels;k++,w>>=1){
+        SDL_GPUTextureTransferInfo from={.transfer_buffer=st,.offset=offset,.pixels_per_row=w,.rows_per_layer=w/2};
+        SDL_GPUTextureRegion to={.texture=map,.mip_level=k,.w=w,.h=w/2,.d=1};
+        SDL_UploadToGPUTexture(pass,&from,&to,false);
+        offset+=w*(w/2)*image->channels;
+    }
+    SDL_EndGPUCopyPass(pass);
+    SDL_ReleaseGPUTransferBuffer(r->gpu,st);
+    return true;
+}
 static bool upload_terrain_maps(Renderer *r,SDL_GPUCommandBuffer *cmd){
     r->tex[UNMAPPED]=texture(r,SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREFORMAT_R8_UNORM,
                              SDL_GPU_TEXTUREUSAGE_SAMPLER,1,1,1,1);
@@ -270,32 +299,24 @@ static bool upload_terrain_maps(Renderer *r,SDL_GPUCommandBuffer *cmd){
     if(!r->assets)return true;
     for(size_t i=0;i<r->assets->count;i++){
         const TerrainImage *image=&r->assets->images[i];
-        unsigned levels=terrain_levels(image);
-        if(!levels || r->terrain_maps[image->body])return false;
-        SDL_GPUTextureFormat fmt=image->channels==4?SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM:SDL_GPU_TEXTUREFORMAT_R8_UNORM;
-        unsigned w=image->width;
-        SDL_GPUTexture *map=texture(r,SDL_GPU_TEXTURETYPE_2D,fmt,SDL_GPU_TEXTUREUSAGE_SAMPLER,w,w/2,1,levels);
-        if(!map)return false;
-        r->terrain_maps[image->body]=map;
-        SDL_GPUTransferBuffer *st=transfer(r,SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,image->bytes);
-        if(!st)return false;
-        void *p=SDL_MapGPUTransferBuffer(r->gpu,st,false);
-        if(!p){SDL_ReleaseGPUTransferBuffer(r->gpu,st);return false;}
-        memcpy(p,image->pixels,image->bytes);
-        SDL_UnmapGPUTransferBuffer(r->gpu,st);
-        SDL_GPUCopyPass *pass=SDL_BeginGPUCopyPass(cmd);
-        if(!pass){SDL_ReleaseGPUTransferBuffer(r->gpu,st);return false;}
-        unsigned offset=0;
-        for(unsigned k=0;k<levels;k++,w>>=1){
-            SDL_GPUTextureTransferInfo from={.transfer_buffer=st,.offset=offset,.pixels_per_row=w,.rows_per_layer=w/2};
-            SDL_GPUTextureRegion to={.texture=map,.mip_level=k,.w=w,.h=w/2,.d=1};
-            SDL_UploadToGPUTexture(pass,&from,&to,false);
-            offset+=w*(w/2)*image->channels;
-        }
-        SDL_EndGPUCopyPass(pass);
-        SDL_ReleaseGPUTransferBuffer(r->gpu,st);
+        if(!terrain_levels(image) || r->terrain_maps[image->body])return false;
+        if(!upload_globe(r,cmd,image,&r->terrain_maps[image->body]))return false;
     }
     return true;
+}
+static SDL_GPUTexture *terrain_slopes(Renderer *r,SDL_GPUCommandBuffer *cmd,unsigned body){
+    if(!r->assets||!r->assets->slopes)return r->tex[UNMAPPED];
+    unsigned slot=slope_slot(&r->slope_cache,body);
+    if(r->slope_cache.tag[slot]!=body+1){
+        unsigned w=r->assets->slopes(body,NULL,0);
+        release_texture(r,&r->slopes[slot]);
+        if(w){
+            TerrainImage image={NULL,body,w,2,terrain_slope_bytes(w)};
+            if(!image.bytes||!upload_globe(r,cmd,&image,&r->slopes[slot]))return NULL;
+        }
+        r->slope_cache.tag[slot]=body+1;
+    }
+    return r->slopes[slot]?r->slopes[slot]:r->tex[UNMAPPED];
 }
 static SDL_GPUShader *shader(Renderer *r,const uint32_t *code,size_t size,SDL_GPUShaderStage stage,uint32_t samplers,uint32_t buffers,uint32_t uniforms) {
     SDL_GPUShaderCreateInfo ci={.code_size=size,.code=(const Uint8*)code,.entrypoint="main",.format=SDL_GPU_SHADERFORMAT_SPIRV,.stage=stage,.num_samplers=samplers,.num_storage_buffers=buffers,.num_uniform_buffers=uniforms};
@@ -491,7 +512,7 @@ static bool setup(Renderer *r){
        !pipeline(r,FONT,VS(fontVertex,1,1),FS(fontFragment,1,0))||
        !pipeline(r,VEHICLE,VS(vehicleVertex,2,2),FS(vehicleFragment,2,2))||
        !pipeline(r,NAV,VS(navVertex,0,1),FS(navFragment,0,1))||
-       !pipeline(r,TERRAIN,VS(terrainVertex,1,1),FS(terrainFragment,8,2))||
+       !pipeline(r,TERRAIN,VS(terrainVertex,1,1),FS(terrainFragment,9,2))||
        !pipeline(r,TREE,VS(treeVertex,1,1),FS(treeFragment,4,1))||
        !pipeline(r,BILLBOARD,VS(billboardVertex,1,1),FS(billboardFragment,5,1))||
        !pipeline(r,COURSE,VS(vehicleVertex,2,2),FS(courseFragment,0,1))||
@@ -865,6 +886,8 @@ static bool draw_shadow(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p){
 static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const Input *input,SDL_GPUTexture *present){
     bool outside=p->scene[2]!=0,show=p->scene[34]>0&&p->activeCount>0;
     bool show_mesh=show||p->portrait;
+    SDL_GPUTexture *slopes=p->patchCount?terrain_slopes(r,cmd,terrain_slot(p->scene)):NULL;
+    if(p->patchCount&&!slopes)return fail("terrain slopes");
     if(show_mesh&&(!r->albedo_ready||p->albedoRevision!=r->albedo_revision)){
         if(!pages(r,cmd,ALBEDO,p->albedo,p->albedoCount,512))return fail("albedo");
         r->albedo_ready=true;r->albedo_revision=p->albedoRevision;
@@ -959,8 +982,9 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
         SDL_GPUTexture *t[]={sky_tex,light,r->tex[NOISE],r->tex[GROUND],cloud,shadow};bool rep[]={false,false,true,true,false,false};
         bindtex(r,pass,t,rep,6);bindbuf(pass,r->buf[TERRAIN_BUF]);
         SDL_GPUTexture *map=r->terrain_maps[terrain_slot(p->scene)];
-        SDL_GPUTextureSamplerBinding material[]={{map?map:r->tex[UNMAPPED],r->globe},{r->tex[WEATHER],r->clamp}};
-        SDL_BindGPUFragmentSamplers(pass,6,material,2);
+        SDL_GPUTextureSamplerBinding material[]={{map?map:r->tex[UNMAPPED],r->globe},
+            {r->tex[WEATHER],r->clamp},{slopes,r->globe}};
+        SDL_BindGPUFragmentSamplers(pass,6,material,3);
         SDL_GPUBufferBinding grid={.buffer=r->buf[GRID]};SDL_BindGPUIndexBuffer(pass,&grid,SDL_GPU_INDEXELEMENTSIZE_16BIT);
         SDL_DrawGPUIndexedPrimitives(pass,8*8*6,(Uint32)p->patchCount,0,0,0);
         SDL_GPUTexture *trees[]={sky_tex,light,r->tex[NOISE],r->tex[WEATHER],r->tex[TREES]};
@@ -1374,6 +1398,7 @@ done:
 #endif
         for(int i=0;i<TEX_COUNT;i++)release_texture(&r,&r.tex[i]);
         for(int i=0;i<TerrainSlots;i++)release_texture(&r,&r.terrain_maps[i]);
+        for(int i=0;i<2;i++)release_texture(&r,&r.slopes[i]);
         release_texture(&r,&r.color);release_texture(&r,&r.msaa);release_texture(&r,&r.depth);
         release_texture(&r,&r.opaque_color);
         for(int i=0;i<BUF_COUNT;i++)if(r.buf[i])SDL_ReleaseGPUBuffer(r.gpu,r.buf[i]);

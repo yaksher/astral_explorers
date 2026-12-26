@@ -388,6 +388,7 @@ pub struct Sky {
     sun: Vec3,
     time: f64,
     surface: (Body, Vec3),
+    mesh_angle: f32,
     eclipse: [f32; 12],
     rings: Option<(Body, Vec3)>,
 }
@@ -446,6 +447,7 @@ impl Sky {
             sun: (eyes[Body::Sun as usize] * -1.).normalized(),
             time: view.time,
             surface: (surface, eyes[surface as usize] * -1.),
+            mesh_angle: view.angle.tan() as f32,
             eclipse: if disc > 0. {
                 eclipse::shadows(surface, eyes)
             } else {
@@ -493,7 +495,7 @@ impl Sky {
         // Only the largest resolved globe needs sub-grid detail.
         let (surface, center) = self.surface;
         let (a, b) = (surface.angular_speed() * self.time).sin_cos();
-        s[43..50].copy_from_slice(&[
+        s[43..51].copy_from_slice(&[
             center.x as f32,
             center.y as f32,
             center.z as f32,
@@ -501,6 +503,7 @@ impl Sky {
             a as f32,
             b as f32,
             surface.radius() as f32,
+            self.mesh_angle,
         ]);
         // The chart has no vehicle pose. Clear old shadows on a camera cut.
         s[56..68].copy_from_slice(&self.eclipse);
@@ -1467,6 +1470,7 @@ mod tests {
                 let mut scene = [0.; 92];
                 if map {
                     sky.submit_map(&mut scene);
+                    assert_eq!(scene[50], view.angle.tan() as f32);
                 } else {
                     sky.submit_flight(&mut scene, |p| p);
                 }

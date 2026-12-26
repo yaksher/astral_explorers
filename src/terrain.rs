@@ -5,6 +5,7 @@ mod atlas;
 mod edits;
 mod vale;
 mod worlds;
+pub use atlas::{Atlas as ElevationPyramid, atlas as elevation_pyramid};
 pub use edits::{Changes, EditError, MeshSampler, Terrain};
 
 pub(crate) const APRON: f64 = 300.;
