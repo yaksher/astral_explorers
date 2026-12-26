@@ -3540,9 +3540,13 @@ mod tests {
         let props = f.airframe.properties(&f.stages);
         let old = (f.pos, f.vel, f.angular_momentum());
         let spin = f.attitude.basis.world(f.angular_velocity());
-        let motion =
-            f.structure
-                .carried(1, &f.stages[1].loads, props.center, &Slots::from(0b11100));
+        let motion = f.structure.carried(
+            1,
+            &f.stages[1].loads,
+            props.center,
+            &Slots::from(0b11100),
+            None,
+        );
         let expected = f.attitude.basis.world(motion.linear);
         assert!(expected.len() > 0.1);
         assert!(f.stress.vibration_energy > 0.);

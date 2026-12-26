@@ -1453,23 +1453,48 @@ pub(crate) struct Momentum {
     pub angular: Vec3,
 }
 
+/// A shared member has a different centroid and specific inertia in
+/// each component. These are already in the deformed vehicle frame.
+pub(crate) struct TornSection {
+    pub slot: usize,
+    pub center: Vec3,
+    pub own: Tensor,
+}
+
 impl Structure {
-    pub fn carried(&self, row: usize, fuel: &[f64], center: Vec3, mask: &Slots) -> Momentum {
+    pub fn carried(
+        &self,
+        row: usize,
+        fuel: &[f64],
+        center: Vec3,
+        mask: &Slots,
+        torn: Option<TornSection>,
+    ) -> Momentum {
         let mut part = Momentum::default();
         if self.rates.is_empty() {
             return part;
         }
-        // Sum the actual deformed positions and the rotated inertia of
-        // each cylinder, even when a single tank has left its column.
+        // Velocities refer to the pre-cut member mass centres. Carry the
+        // angular velocity across the cut, evaluating the same velocity
+        // field at the departing section's own centre.
         for slot in mask.iter() {
             let m = &self.stacks[row].members[slot];
             let kg = m.dry + fuel[slot];
             let v = self.rates[m.id];
-            let pose = PartPose::new(m.center, self.pose[m.id]);
-            let dp = v.translation * kg;
-            let spin = pose.direction(m.own.apply(pose.inverse_direction(v.rotation)));
+            let (at, velocity, spin) = if let Some(t) = torn.as_ref().filter(|t| t.slot == slot) {
+                (
+                    t.center,
+                    self.rate_at(row, slot, t.center),
+                    t.own.apply(v.rotation),
+                )
+            } else {
+                let pose = PartPose::new(m.center, self.pose[m.id]);
+                let spin = pose.direction(m.own.apply(pose.inverse_direction(v.rotation)));
+                (pose.point(m.center), v.translation, spin)
+            };
+            let dp = velocity * kg;
             part.linear = part.linear + dp;
-            part.angular = part.angular + (pose.point(m.center) - center).cross(dp) + spin * kg;
+            part.angular = part.angular + (at - center).cross(dp) + spin * kg;
         }
         part
     }

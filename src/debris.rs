@@ -15,7 +15,7 @@ use crate::{
     craft::{
         Instance,
         routing::ReleasedFeed,
-        structure::{Mobility, Port, Release},
+        structure::{Mobility, Port, Release, TornSection},
     },
 };
 
@@ -321,6 +321,13 @@ impl Debris {
         piece
     }
 
+    fn torn_section(&self, mask: &Slots, shared: &Slots) -> Option<TornSection> {
+        let slot = shared.first()?;
+        let i = mask.iter().position(|old| old == slot)?;
+        let (center, own) = self.airframe.member_mass_frame(0, i);
+        Some(TornSection { slot, center, own })
+    }
+
     fn receive(&mut self, center: Vec3, extra: Momentum) {
         let offset = self.props.center - center;
         let basis = self.attitude.basis;
@@ -427,7 +434,10 @@ impl Debris {
         for mask in cuts.components() {
             keep -= mask;
             let mut piece = Self::assemble(&p, mask, self.feed.subset(mask), &cuts.shared);
-            let extra = frame.structure.carried(0, &fuel, p.props.center, mask);
+            let torn = piece.torn_section(mask, &cuts.shared);
+            let extra = frame
+                .structure
+                .carried(0, &fuel, p.props.center, mask, torn);
             piece.receive(p.props.center, extra);
             retained.linear = retained.linear - extra.linear;
             retained.angular = retained.angular - extra.angular;
@@ -1613,9 +1623,10 @@ impl Flight {
             let mut piece = Debris::split(self, before, mask, &cuts.shared);
             if self.structure.vibrating() && !self.grounded() {
                 let row = self.stages.len() - 1;
+                let torn = piece.torn_section(mask, &cuts.shared);
                 let extra =
                     self.structure
-                        .carried(row, &self.stages[row].loads, before.center, mask);
+                        .carried(row, &self.stages[row].loads, before.center, mask, torn);
                 piece.receive(before.center, extra);
                 // Accumulate at the *same* origin. Shift the retained
                 // share only once its new mass center has been computed.
@@ -1632,6 +1643,81 @@ impl Flight {
 pub(super) fn release_whole(f: &Flight) -> Debris {
     let mask = Slots::all(f.layout.instances().len());
     Debris::split(f, f.airframe.properties(&f.stages), &mask, &Slots::new())
+}
+
+#[test]
+fn t04_torn_section_inherits_the_local_velocity_field() {
+    let mut max_v = 0_f64;
+    let mut max_w = 0_f64;
+    for code in [
+        "KSP15 0 BaBa[1.25:0.2:1.7:M]",
+        "KSP7 0 BaBa",
+        "KSP15 0 BaIa[1.25:0.2:1.7:M]",
+    ] {
+        let mut live = Flight::try_new(&Craft::decode(code).unwrap()).unwrap();
+        live.orbit_test();
+        live.set_sas(false);
+        live.attitude.momentum = Vec3::Z * 1_000.;
+        let mut loose = release_whole(&live);
+        let impulse = Vec3::Z * 75_000.;
+        let joules = 0.5 * impulse.dot(impulse) / live.mass();
+        let strike = || intercraft::Strike {
+            slot: 1,
+            arm: Vec3::ZERO,
+            impulse,
+            joules,
+            work: 0.,
+        };
+        // A free half has no further internal motion. Its velocity and
+        // spin must match the pre-cut field, even though equal and
+        // opposite errors in the two pieces conserve total momentum.
+        let mut check = |frame: &Structure,
+                         attitude: &Attitude,
+                         props: Properties,
+                         vel: Vec3,
+                         piece: &Debris| {
+            assert_eq!(piece.instances.len(), 1);
+            assert_eq!(piece.part_crush()[0].section, ShellSection::Aft);
+            let spin = attitude.omega(props.inertia);
+            let point = piece.props.center;
+            let v = frame.rate_at(0, 1, point);
+            let omega = frame.angular_rate(0, 1);
+            assert!(omega.len() > 1.);
+            let expected = vel + attitude.basis.world(spin.cross(point - props.center) + v);
+            let dv = (piece.vel - expected).len();
+            let dw = (piece.angular_velocity() - spin - omega).len();
+            println!("{code} velocity error {dv:e} m/s, spin error {dw:e} rad/s");
+            max_v = max_v.max(dv);
+            max_w = max_w.max(dw);
+        };
+        live.strike(strike());
+        let mut end = CONTROL_DT;
+        live.advance_loaded(VehicleStep::Sweep(&mut end), None);
+        assert!(end < CONTROL_DT && live.stress.damage >= 1.);
+        let parent = live.clone();
+        live.break_attachments();
+        check(
+            &parent.structure,
+            &parent.attitude,
+            parent.airframe.properties(&parent.stages),
+            parent.vel,
+            &live.debris[0],
+        );
+        loose.strike(strike());
+        loose.step_to(CONTROL_DT, &live.terrain);
+        assert!(loose.failed());
+        let prior = loose.clone();
+        let mut more = Vec::new();
+        loose.fracture(&mut more);
+        check(
+            &prior.frame.as_ref().unwrap().structure,
+            &prior.attitude,
+            prior.props,
+            prior.vel,
+            &more[0],
+        );
+    }
+    assert!(max_v < 1e-9 && max_w < 1e-9);
 }
 
 #[test]
