@@ -588,6 +588,13 @@ Both clocks reached the same unresolved ground approach in the steered,
 powered release at tick 115 of the two-booster configuration, 345 ticks
 into the run. Check that case separately.
 
+Models 321 and 322 use the [Mach-dependent pressure line and high-speed
+lift law](../air/README.md#sweep-across-the-sound-barrier) on the Saturn
+first-stage fins. The new ascent changes the spent-stage trajectory and
+the guidance commands. The cut at tick 9,112 is unchanged. Subsequent
+cuts occur at ticks 41,669 and 58,891. The flight log records 20 debris
+contact groups. Closing and Impact each add one.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
@@ -595,7 +602,7 @@ lands on the Moon. The other four tapes exercise orbital encounters.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Saturn](lune.kmr) | 125,222 | Launch, release three stages, cross to the Moon, brake and land at 0.350533 m/s with 8.5158% fuel. Peak 4.6875 g |
+| [Saturn](lune.kmr) | 123,301 | Launch, release three stages, cross to the Moon, brake and land at 0.350310 m/s with 8.5136% fuel. Peak 4.6875 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 91 | Contact at 25.690330805 s, closing at 1.001 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.067908777 s, closing at 25.001 m/s |
@@ -613,8 +620,8 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. The [current verification](../../tracker/32.md#finite-steering-rates)
-matched all 80 runs and 2,152 restores.
+it across the boundary. The [current verification](../../tracker/42.md#supersonic-panel-loads)
+matched all 80 runs and 144 restores.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
 pair. Equal accepted times share one record. The Saturn flight has 523

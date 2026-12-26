@@ -89,7 +89,7 @@ impl Polar {
         self.coefficients(sine, cosine, mach, 0.)
     }
 
-    /// Weight of the supersonic lift law for a custom section at zero sideslip.
+    /// Weight of the supersonic lift law at zero sideslip.
     pub fn supersonic_fraction(&self, incidence: f64, mach: f64) -> f64 {
         let (sine, cosine) = incidence.sin_cos();
         section::supersonic_fraction(mach * (sine * sine + (cosine * self.edge_cos).powi(2)).sqrt())
@@ -99,27 +99,33 @@ impl Polar {
         if let Some(section) = self.section {
             return section.response(normal_sq, self.inv_section, self.induced);
         }
-        // Retain the calibrated symmetric stock polar, including its
-        // low-speed fast path and existing mission trims.
-        let (slope, shock, wave) = if normal_sq <= 0.65 * 0.65 {
-            (self.slope, 0., 0.)
-        } else {
-            let normal = normal_sq.sqrt();
-            let shock = smooth((normal - 0.65) * 2.5);
-            let slope = self.slope / (1. + 0.12 * (normal - 0.7).clamp(0., 4.));
-            // Broad transonic peak and a decaying supersonic tail.
-            let wave = shock / (1. + (mach - 1.05).max(0.).powi(2));
-            (slope, shock, wave)
-        };
-        Response {
-            slope,
+        // Preserve the calibrated stock section below the blend. At
+        // high speed use the same finite-span linear limit as a drawn
+        // symmetric section, including its lift-dependent wave drag.
+        let mut r = Response {
+            slope: self.slope,
             bias: 0.,
             profile: 0.014,
-            wave_drag: self.wave_peak * wave,
+            wave_drag: 0.,
             induced: self.induced,
-            stall: 0.27564 - 0.0576 * wave,
-            shock,
+            stall: 0.27564,
+            shock: 0.,
+        };
+        if normal_sq > 0.65 * 0.65 {
+            let normal = normal_sq.sqrt();
+            r.shock = smooth((normal - 0.65) * 2.5);
+            let wave = r.shock / (1. + (mach - 1.05).max(0.).powi(2));
+            r.wave_drag = self.wave_peak * wave;
+            r.stall -= 0.0576 * wave;
+            r.slope = self.slope / (1. + 0.12 * (normal - 0.7).clamp(0., 0.5));
+            if normal > 0.8 {
+                let mix = section::supersonic_fraction(normal);
+                let (inv_supersonic, _) = section::inverse_supersonic(self.inv_section, normal_sq);
+                r.slope = (1. - mix) * r.slope + mix / (inv_supersonic + self.induced);
+                r.induced += mix * inv_supersonic;
+            }
         }
+        r
     }
 
     fn coefficients(&self, sine: f64, cosine: f64, mach: f64, span_mach: f64) -> (f64, f64, bool) {
@@ -276,35 +282,70 @@ impl Panel {
         self.pressure = root + self.line * self.mass.centroid;
     }
 
+    // Sample the approach velocity once at the quarter-chord centroid.
+    // Moving the resultant to local mid-chord changes both the centroid
+    // and the pressure line of a tapered panel. Always use velocity at
+    // the new arm for force, torque, dissipated work and heat.
+    fn pressure_line(
+        &self,
+        flow: Flow,
+        chord: Vec3,
+        normal: Vec3,
+        middle: Vec3,
+        line: Vec3,
+    ) -> (Vec3, Vec3) {
+        let v = flow.velocity + flow.omega.cross(middle);
+        let across =
+            v.dot(chord) * self.polar.edge_cos + v.dot(self.span_axis) * self.polar.edge_sin;
+        let mn2 = (across * across + v.dot(normal).powi(2)) * flow.inverse_sound.powi(2);
+        if mn2 <= 0.8 * 0.8 {
+            return (middle, line);
+        }
+        let mix = if mn2 >= 1.2 * 1.2 {
+            1.
+        } else {
+            section::supersonic_fraction(mn2.sqrt())
+        };
+        let shift = chord * mix;
+        let taper = self.setback - self.mass.sweep;
+        (
+            middle - shift * (self.hinge - taper * self.mass.centroid),
+            line + shift * taper,
+        )
+    }
+
     /// Estimate the per-axis torque per unit input in attached flow near trim.
-    /// One lever arm comes from the mixer below and one from applying
-    /// the lift at the pressure centroid. Spanwise flow produces no lift.
+    /// The mixer uses the mechanical mount. The aerodynamic lever moves
+    /// with Mach. Spanwise flow produces no lift.
     pub(super) fn authority(&self, member: Vec3, flow: Flow) -> Vec3 {
-        let mut middle = member + self.pressure;
+        let mut mount = member + self.pressure;
+        let (mut middle, line) =
+            self.pressure_line(flow, self.chord, self.normal, mount, self.line);
         if self.aileron_gain > 0. {
-            middle = middle + self.line * self.strips[1].offset;
+            middle = middle + line * self.strips[1].offset;
+            mount = mount + self.line * self.strips[1].offset;
         }
         let axis = middle.cross(self.normal);
+        let mixer = mount.cross(self.normal);
         let v = flow.velocity + flow.omega.cross(middle);
-        let speed2 = v.dot(self.chord).powi(2) + v.dot(self.normal).powi(2);
-        let slope = if let Some(section) = self.polar.section {
-            let across = v.dot(self.chord) * self.polar.edge_cos
-                + v.dot(self.span_axis) * self.polar.edge_sin;
-            let normal_sq =
-                (across.powi(2) + v.dot(self.normal).powi(2)) * flow.inverse_sound.powi(2);
-            let r = section.response(normal_sq, self.polar.inv_section, self.polar.induced);
-            r.slope * (1. - (r.bias / r.stall).powi(2)).max(0.)
-        } else {
-            self.polar.slope
-        };
+        let u = v.dot(self.chord);
+        let w = v.dot(self.normal);
+        let speed2 = u * u + w * w;
+        let across = u * self.polar.edge_cos + v.dot(self.span_axis) * self.polar.edge_sin;
+        let normal_sq = (across * across + w * w) * flow.inverse_sound.powi(2);
+        let r = self
+            .polar
+            .response(normal_sq, speed2.sqrt() * flow.inverse_sound);
+        let slope = r.slope * (1. - (r.bias / r.stall).powi(2)).max(0.);
         if self.aileron_gain > 0. {
             let lift =
                 0.5 * flow.density * speed2 * self.strips[1].area * slope * self.aileron_gain;
-            return Vec3::Y * (axis.y * axis.y * lift * super::MAX_THROW / axis.y.abs().max(0.25));
+            return Vec3::Y
+                * (axis.y * mixer.y * lift * super::MAX_THROW / mixer.y.abs().max(0.25));
         }
         let lift = 0.5 * flow.density * speed2 * self.area * slope;
-        Vec3::new(axis.x * axis.x, axis.y * axis.y, axis.z * axis.z)
-            * (lift * super::MAX_THROW / axis.len().max(0.25))
+        Vec3::new(axis.x * mixer.x, axis.y * mixer.y, axis.z * mixer.z)
+            * (lift * super::MAX_THROW / mixer.len().max(0.25))
     }
 
     /// Signed rotation around the outboard span (+Z). Positive incidence
@@ -384,6 +425,7 @@ impl Panel {
         } else {
             (self.chord, self.normal, middle, self.line)
         };
+        let (middle, line) = self.pressure_line(flow, chord, normal, middle, line);
         let mut sample = |arm: Vec3, velocity: Vec3, area: f64, chord: Vec3, normal: Vec3| {
             let u = velocity.dot(chord);
             let w = velocity.dot(normal);
@@ -415,8 +457,8 @@ impl Panel {
             }
         };
         if flap {
-            // Keep the pressure line fixed. Only the outer strip sees
-            // the incidence change. The projection plane is unchanged,
+            // The flap leaves the pressure line of its wing intact. Only
+            // the outer strip sees the incidence change. The plane is unchanged,
             // so drag always opposes the local flow.
             let (s, c) = (angle * self.aileron_gain).sin_cos();
             let [inner, outer] = self.strips;
@@ -694,6 +736,66 @@ mod tests {
     }
 
     #[test]
+    fn t07_mach_moves_the_load_between_quarter_and_half_chord() {
+        // Recover center of pressure from the measured moment, without
+        // consulting the pressure model. The mount is at mid-chord.
+        let incidence = 4_f64.to_radians();
+        let (s, c) = incidence.sin_cos();
+        for foil in [None, Some(crate::craft::Airfoil::THIN)] {
+            let p = Panel::new(
+                0,
+                Wing {
+                    airfoil: foil,
+                    ..RECTANGLE
+                },
+                Vec3::Y,
+                Vec3::X,
+            );
+            let sample = |m: f64| {
+                let flow = Flow {
+                    velocity: (Vec3::Y * c - Vec3::X * s) * (340. * m),
+                    omega: Vec3::ZERO,
+                    density: 1.,
+                    inverse_sound: 1. / 340.,
+                    fins: Default::default(),
+                };
+                let mut load = Loads::default();
+                p.resolve(flow, Vec3::ZERO, &mut load, None);
+                let x = 0.5 + load.torque.z / (2. * load.force.x);
+                assert!(load.force.dot(flow.velocity) < 0.);
+                x
+            };
+            for (m, x) in [(0.3, 0.25), (0.8, 0.25), (1., 0.375), (1.2, 0.5), (2., 0.5)] {
+                assert!((sample(m) - x).abs() < 1e-12);
+                assert!((sample(m + 1e-7) - sample(m - 1e-7)).abs() < 2e-7);
+            }
+            let slope = |m| p.polar.sample(1e-6, m).0 / 1e-6;
+            let k = 1. / (PI * 6. * 0.8 * (1. - 0.35 * 0.2f64.powi(2)));
+            for m in [1.2f64, 2., 5., 10.] {
+                let inv = 0.25 * (m * m - 1.).sqrt() + k;
+                assert!((slope(m) - inv.recip()).abs() < 1e-7);
+                let (cl, cd, _) = p.polar.sample(incidence, m);
+                let (cl0, cd0, _) = p.polar.sample(0., m);
+                let profile = if foil.is_none() {
+                    0.014
+                } else {
+                    p.polar.response(m * m, m).profile
+                };
+                assert_eq!(cl0, 0.);
+                assert!((cd - profile - (cd0 - profile) * c * c - inv * cl * cl).abs() < 1e-10);
+            }
+            eprintln!(
+                "custom={} CL/rad M0.3={:.4} M1.2={:.4} M2={:.4} M5={:.4}",
+                foil.is_some(),
+                slope(0.3),
+                slope(1.2),
+                slope(2.),
+                slope(5.)
+            );
+        }
+    }
+
+    #[test]
     fn t07_swept_leading_edge_delays_wave_drag_and_tracks_sideslip() {
         let straight = Polar::new(RECTANGLE);
         let swept = Polar::new(Wing {
@@ -862,6 +964,56 @@ mod tests {
         eprintln!(
             "Survey pair dCL/deg={slope:.5} CL4={positive:.5} CD4={pd:.5} CL16={peak:.5} CL24={post:.5} CD90={broad_drag:.5}"
         );
+    }
+
+    #[test]
+    fn t07_mach_authority_tracks_the_mixer_and_the_loaded_arm() {
+        let member = Vec3::new(0., -4., 3.);
+        for (control, axis) in [
+            (WingControl::Movable, Vec3::Z),
+            (WingControl::Aileron, Vec3::Y),
+        ] {
+            for foil in [None, Some(crate::craft::Airfoil::THIN)] {
+                let p = Panel::new(
+                    0,
+                    Wing {
+                        control,
+                        airfoil: foil,
+                        ..RECTANGLE
+                    },
+                    Vec3::Y,
+                    Vec3::X,
+                );
+                for mach in [0.3, 1., 1.2, 2., 5.] {
+                    let flow = Flow {
+                        velocity: Vec3::Y * (340. * mach),
+                        omega: Vec3::ZERO,
+                        inverse_sound: 1. / 340.,
+                        density: 1.,
+                        fins: Default::default(),
+                    };
+                    let torque = |request| {
+                        let mut load = Loads::default();
+                        p.resolve(
+                            Flow {
+                                fins: (axis * request).into(),
+                                ..flow
+                            },
+                            member,
+                            &mut load,
+                            None,
+                        );
+                        load.torque.dot(axis)
+                    };
+                    let observed = (torque(1e-5) - torque(-1e-5)) / 2e-5;
+                    let estimate = p.authority(member, flow).dot(axis);
+                    assert!(
+                        observed > 0. && (estimate / observed - 1.).abs() < 0.01,
+                        "{mach} {control:?} {estimate} {observed}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -1067,14 +1219,35 @@ mod tests {
                     let (s, c) = degrees.to_radians().sin_cos();
                     let v = (p.chord * c + p.normal * s) * (340. * mach);
                     for fins in [Vec3::ZERO, Vec3::X, Vec3::Y * -0.6] {
-                        // Spin about the actual deflected quarter-chord line.
-                        // Both stations then see identical velocity, providing
-                        // an independent input to the two-station solve.
+                        // Spin about the loaded line so both pressure
+                        // stations see the same v as in the uniform solve.
                         let pose = p
                             .control(member, Vec3::ZERO, fins.into())
                             .pose(PartPose::IDENTITY);
-                        let middle = pose.point(member + p.pressure);
-                        let spin = pose.direction(p.line).normalized() * 0.75;
+                        let quarter = pose.point(member + p.pressure);
+                        let chord = pose.direction(p.chord);
+                        let normal = pose.direction(p.normal);
+                        let span = p.span_axis;
+                        let taper = p.setback - p.mass.sweep;
+                        // Solve independently for the approach velocity at
+                        // the reference quarter chord. The loaded line can
+                        // shift slightly in the transonic band under spin.
+                        let geometry = |approach: Vec3| {
+                            let across = approach.dot(chord) * p.polar.edge_cos
+                                + approach.dot(span) * p.polar.edge_sin;
+                            let mn = across.hypot(approach.dot(normal)) / 340.;
+                            let t = ((mn - 0.8) / 0.4).clamp(0., 1.);
+                            let mix = t * t * (3. - 2. * t);
+                            let center =
+                                quarter - chord * ((p.hinge - p.mass.centroid * taper) * mix);
+                            let axis = span * p.mass.span - chord * (p.setback - mix * taper);
+                            (center, axis.normalized() * 0.75)
+                        };
+                        let (uniform, _) = geometry(v);
+                        let (mut middle, mut spin) = geometry(v);
+                        for _ in 0..6 {
+                            (middle, spin) = geometry(v + spin.cross(quarter - middle));
+                        }
                         let run = |velocity, omega| {
                             let mut total = Loads::default();
                             let mut sites = vec![Loads::default(); report.instances().len()];
@@ -1103,11 +1276,13 @@ mod tests {
                         let (a, ma, wa, sa) = run(v, Vec3::ZERO);
                         let (b, mb, wb, sb) = run(v - spin.cross(middle), spin);
                         let scale = 1. + p.area * v.dot(v);
+                        let shift = (middle - uniform).cross(a.force);
                         assert!(
-                            (a.force - b.force).len() + (a.torque - b.torque).len() < 1e-12 * scale
+                            (a.force - b.force).len() + (a.torque + shift - b.torque).len()
+                                < 1e-12 * scale
                         );
                         assert!(
-                            (ma.force - mb.force).len() + (ma.torque - mb.torque).len()
+                            (ma.force - mb.force).len() + (ma.torque + shift - mb.torque).len()
                                 < 1e-12 * scale
                         );
                         assert!((wa - wb).abs() < 1e-12 * (1. + wa) && sa == sb);

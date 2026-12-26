@@ -15,6 +15,13 @@ pub(super) fn supersonic_fraction(normal: f64) -> f64 {
     smooth((normal - 0.8) * 2.5)
 }
 
+/// Inverse of the swept linearized supersonic lift slope, capped
+/// below Mach 1.2 to keep the transonic interpolation finite.
+pub(super) fn inverse_supersonic(inv_section: f64, normal_sq: f64) -> (f64, f64) {
+    let beta = (normal_sq - 1.).max(0.44).sqrt();
+    (inv_section * (PI * 0.5) * beta, beta)
+}
+
 impl Section {
     pub(super) fn bake(foil: Airfoil, edge_cos: f64) -> Self {
         // Thin-airfoil zero-lift angle = integral z'(x)(1-cos theta) dtheta / pi.
@@ -53,26 +60,31 @@ impl Section {
         // Finite-span lift slope = 1 / (1/a_2d + 1/(pi e AR)).
         // Blend on Mach normal to the leading edge. Bound both singular
         // limits before entering the 0.8..1.2 transonic band.
+        if normal_sq <= 0.65 * 0.65 {
+            return Response {
+                slope: 1. / (inv_section * (1. - normal_sq).sqrt() + induced),
+                bias: self.bias,
+                profile: self.profile,
+                wave_drag: 0.,
+                induced,
+                stall: self.stall,
+                shock: 0.,
+            };
+        }
         let normal = normal_sq.sqrt();
         let supersonic = supersonic_fraction(normal);
         let shock = smooth((normal - 0.65) * 2.5);
         let mut slope = 0.;
-        let mut wave = 0.;
-        let mut lift_drag = induced;
         if normal < 1.2 {
             // Compressible thin-airfoil slope 2 pi / sqrt(1 - M²).
             let beta = (1. - normal_sq).max(0.36).sqrt();
             slope = (1. - supersonic) / (inv_section * beta + induced);
         }
-        if normal > 0.65 {
-            // Linearized supersonic (Ackeret) slope 4 / sqrt(M² - 1).
-            // A closed section has no net camber lift in this limit.
-            let beta = (normal_sq - 1.).max(0.44).sqrt();
-            let inv_supersonic = inv_section * (PI * 0.5) * beta;
-            slope += supersonic / (inv_supersonic + induced);
-            wave = shock / beta;
-            lift_drag += supersonic * inv_supersonic;
-        }
+        // A closed section has no net camber lift in this limit.
+        let (inv_supersonic, beta) = inverse_supersonic(inv_section, normal_sq);
+        slope += supersonic / (inv_supersonic + induced);
+        let wave = shock / beta;
+        let lift_drag = induced + supersonic * inv_supersonic;
         Response {
             slope,
             bias: self.bias * (1. - supersonic),

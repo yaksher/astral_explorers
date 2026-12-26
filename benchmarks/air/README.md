@@ -118,7 +118,7 @@ For the Survey wing pair, the nominal exposed span is 10 m and planform 20 m² (
 
 Run `cargo test --locked --lib t07_equal_area_planforms`. At 80 m/s, 6° incidence and 1 kg/m³ density, compare two 6 m panels of area 12 m² each. With zero sweep the 2 m constant chord carries the resultant 3 m outboard. The 4 m root tapering to a point carries it 2 m outboard. The rectangle produces over 4% more lift and the triangle over 2% more drag in this game model. Forward and aft sweep move the load in opposite directions.
 
-For root chord `r`, tip chord `t` and panel span `b`, area is `S = b(r+t)/2`. The pressure line joins the local quarter chords. Its centre under uniform flow is at `b(r+2t)/(3(r+t))` from the root. For rotation, two Gauss stations weight the local velocities by their local chords. On all-moving panels both pressure points rotate with the visible control surface about the root quarter-chord bearing.
+For root chord `r`, tip chord `t` and panel span `b`, area is `S = b(r+t)/2`. At low speed the pressure line joins the local quarter chords. Its centre under uniform flow is at `b(r+2t)/(3(r+t))` from the root. For rotation, two Gauss stations weight the local velocities by their local chords. On all-moving panels both pressure points rotate with the visible control surface about the root quarter-chord bearing.
 
 The [panel polar](../../src/panels.rs) assumes a mirror pair with `AR = 2b²/S` limited to 0.5–30. With `k = (r−t)/(r+t)` and `c = cos(mid-chord sweep)`, the game uses span efficiency `e = 0.8(1−0.35(k−0.2)²)c` and section slope `a = 2πc`. The finite-wing slope is `a/(1+a/(πe AR))` and induced drag coefficient is `CL²/(πe AR)`. These choices preserve the unswept Survey calibration. They approximate taper and sweep with one symmetric airfoil and omit interaction between panels.
 
@@ -127,6 +127,8 @@ The [panel polar](../../src/panels.rs) assumes a mirror pair with `AR = 2b²/S` 
 The shared [panel model](../../src/panels.rs) uses the actual leading edge. For mid-chord sweep `Λ`, the tip of the leading edge sits `b tan Λ + (r−t)/2` aft of the root leading edge. The direction, effective thickness ratio and vortex strength are computed when the panel is built.
 
 - **Compressibility.** At each pressure station, project the flow perpendicular to the leading edge. With leading-edge angle `L` and Mach components `u` along the chord, `v` outboard and `w` normal to the panel, `Mn² = (u cos L + v sin L)² + w²`. The slope correction uses `Mn`. Sideslip, flex, deflection and spin all affect this projection. [Jones's swept-wing analysis](https://ntrs.nasa.gov/citations/19760011995) motivates using normal velocity.
+- **Pressure location.** Use the incoming velocity at the quarter-chord centroid for one estimate of normal Mach per panel. Smoothstep from 0.8 to 1.2 moves each pressure station from 25% to 50% of its own chord. [Linear supersonic section theory](https://digital.library.unt.edu/ark:/67531/metadc55309/m1/2/) motivates the mid-chord limit. The transition is a game approximation, including for cambered or separated flow. Re-evaluate local velocity at the resulting arm so drag removes the same amount of mechanical power used for heating. Keep hinges and the input mixer fixed to the actual bearings. Estimate control authority with the moved pressure arm.
+- **Lift and induced drag.** Stock panels retain their calibrated subsonic slope and profile loss. Over the same normal Mach interval, blend to the [supersonic section model](#custom-wing-sections) shared with drawn profiles. Add its lift-dependent wave drag in attached flow. Run `cargo test --frozen --lib t07_mach -- --nocapture`. The 2 m rectangular section’s measured load moves from 0.5 m behind the leading edge to 0.75 m at Mach 1 and 1 m at Mach 1.2. Its lift slope falls from 4.2902 per radian at Mach 1.2 to 1.9989 at Mach 2 and 0.7740 at Mach 5.
 - **Wave drag.** The edge meets the Mach cone at `Mn = 1`. Smoothstep over 0.65–1.05 gives a bounded shock strength. Multiply it by `1 / (1 + max(0, M−1.05)²)` for supersonic decay, where `M` uses the local chord-normal flow. The result lowers stall onset and adds drag scaled by `(2 τ cos L cos α)²`. Here `τ` is panel thickness divided by mean chord, capped at 0.15. A swept panel can still develop wave drag as speed increases.
 - **Vortex lift.** Aft sweep above 30° and taper increase the vortex strength smoothly. Full strength takes a leading-edge sine of 0.9 and taper parameter `k` of at least 2/3. A [Polhamus-style normal force](https://ntrs.nasa.gov/api/citations/20100024997/downloads/20100024997.pdf#page=5) proportional to `sin² α` adds lift and drag. The maximum multiplier is 2.8. Vortices delay stall by up to 0.19 in sine space, weaken as shock strength rises and fade into separated flow. Reverse flow gets no vortex increment.
 
@@ -142,13 +144,13 @@ Whole-aircraft drag in newtons, rounded to the nearest newton.
 
 | Mach | Rectangle | Triangle | Triangle 23° | Triangle 45° |
 |---:|---:|---:|---:|---:|
-| 0.30 | 1,129 | 1,194 | 1,324 | — |
-| 0.80 | 9,469 | 8,976 | 8,105 | 8,949 |
-| 1.05 | 27,087 | 26,275 | 21,497 | 18,777 |
-| 1.20 | 34,711 | 33,924 | 30,442 | 24,322 |
-| 2.00 | 67,820 | 66,598 | 62,208 | 57,378 |
+| 0.30 | 1,929 | 1,955 | 1,979 | 2,148 |
+| 0.80 | 20,880 | 19,235 | 17,020 | 17,224 |
+| 1.05 | 67,172 | 62,530 | 51,791 | 44,944 |
+| 1.20 | 85,827 | 80,624 | 72,672 | 58,662 |
+| 2.00 | 155,715 | 149,791 | 140,110 | 129,468 |
 
-At Mach 0.8 the 23° triangle saves 14.4% relative to the rectangle. The same comparison on `596513b` gave 7,429 N and 7,162 N, respectively. The revised model charges more wave drag to both shapes at that speed. At Mach 2 the 45° triangle saves 15.4% relative to the new rectangle. Changing speed also changes dynamic pressure, so compare shapes within each row.
+At Mach 0.8 the 23° triangle saves 18.5% relative to the rectangle. At Mach 2 the 45° triangle saves 16.9%. Changing speed also changes dynamic pressure, so compare shapes within each row. These runs use the current Survey fuel fractions, wing incidence and transonic hull model.
 
 For a separate high-angle check, `cargo test --locked --lib t07_delta_vortices -- --nocapture` compares one 6 m panel with a 4 m root, pointed tip and 60° mid-chord sweep at Mach 0.3 and 24°. Its lift coefficient is 1.043 with the vortex term and delayed stall, compared to 0.425 with both disabled.
 
@@ -176,7 +178,7 @@ Medians of the four process CPU results. Survey's added wing and control forces 
 
 ### Trailing-edge ailerons
 
-The [Dove Jet Roll](../../examples/aileron-jet.craft) pairs wing ailerons with all-moving tail panels. The aileron covers 50–93% of the exposed span and the last 25% of the local chord. The [mesh](../../src/airfoil_mesh.rs) follows the swept hinge through both endpoints and rotates just the trailing piece. The [solver](../../src/panels.rs) keeps both quarter-chord pressure points fixed. Only the outer Gauss station changes effective incidence. Multiply the signed hinge rotation by 0.60, the cosine of hinge sweep and the ratio of the covered wing area to the outer station’s area. These factors are baked once. The 0.60 effectiveness is a gameplay estimate. Hinge loads, gap losses and separate flap inertia are omitted.
+The [Dove Jet Roll](../../examples/aileron-jet.craft) pairs wing ailerons with all-moving tail panels. The aileron covers 50–93% of the exposed span and the last 25% of the local chord. The [mesh](../../src/airfoil_mesh.rs) follows the swept hinge through both endpoints and rotates just the trailing piece. The [solver](../../src/panels.rs) moves both pressure stations with the wing’s normal Mach. Deflecting an aileron leaves the pressure line in place. Only the outer Gauss station changes effective incidence. Multiply the signed hinge rotation by 0.60, the cosine of hinge sweep and the ratio of the covered wing area to the outer station’s area. These factors are baked once. The 0.60 effectiveness is a gameplay estimate. Hinge loads, gap losses and separate flap inertia are omitted.
 
 With zero spin and neutral ailerons, each wing still needs only one polar evaluation. A deflected wing uses the same two stations as a spinning wing. Run `cargo test --frozen --lib aileron` for mirrored roll, pitch isolation, sweep, saved angles and reversal. Run `cargo run --release --frozen --no-default-features --example panel_perf -- examples/aileron-jet.craft --roll` to cycle roll commands during the Mach sweep. Compare with `examples/ducted-jet.craft` and omit `--roll` on both to check the neutral path.
 
@@ -184,6 +186,6 @@ With zero spin and neutral ailerons, each wing still needs only one polar evalua
 
 The previous baseline had **no panel physics**. To isolate the optimization without changing the model, apply [always-two.patch](always-two.patch) in a disposable checkout of `eb65034`, build both examples, then compare that reference against the unmodified version with `compare_panels.py BEFORE AFTER 8`. The patch simply evaluates both Gaussian stations even at zero spin.
 
-For all 756 Survey rows in the wind-tunnel export, stall flags matched. From the printed decimals, force and moment components differed by at most 1.01×10⁻⁸ N or N·m; absorbed heat differed by at most 3.0×10⁻⁸ W. At the part level the independent regression spins the assembly about the panel span through its pressure center; the two sites still have identical velocities, but enter the two-station solver. This checks net and per-member wrenches, heat and stall for four Mach numbers, ten incidences and three commands with rounding tolerance. Only zero-spin uniform flow uses the midpoint path; arbitrary spin still evaluates both sites.
+For all 756 Survey rows in the wind-tunnel export, stall flags matched. From the printed decimals, force and moment components differed by at most 1.01×10⁻⁸ N or N·m; absorbed heat differed by at most 3.0×10⁻⁸ W. At the part level the independent regression spins the assembly about the loaded line so the two pressure stations have identical velocities. The test solves for the approach speed at the quarter chord and accounts for the corresponding small shift in the pressure line under rotation. This checks net and per-member wrenches, heat and stall for four Mach numbers, ten incidences and three commands with rounding tolerance. Only zero-spin uniform flow uses the midpoint path; arbitrary spin still evaluates both sites.
 
 [Eight interleaved equal-physics pairs](panel-uniform-cpu.csv), same workload and hardware: Survey went from 1.425 to 1.135 µs/evaluation, with a median paired CPU reduction of 20.8% (range 10.8–27.8%). The 56-panel rig went from 9.686 to 6.173 µs/evaluation, 36.1% less CPU (range 33.9–39.6%). All eight pairs favored the midpoint on each panel-bearing craft. The no-panel control varied in both directions. These are wind-tunnel CPU results, not live-spin or frame-rate improvements.
