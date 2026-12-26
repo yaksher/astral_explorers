@@ -262,7 +262,7 @@ enum Choice {
     Save,
     Load,
     Restart(Lane),
-    Bay,
+    Scenarios,
 }
 
 impl Track {
@@ -363,7 +363,7 @@ impl Track {
             match panel::menu(g, &self.view, self.lane, self.files.notice) {
                 Some(Choice::Save) => self.save_run(),
                 Some(Choice::Load) => self.load_run(),
-                Some(Choice::Bay) => return true,
+                Some(Choice::Scenarios) => return true,
                 Some(Choice::Restart(lane)) => *self = Self::start(lane, self.world + 1),
                 Some(Choice::Continue) => self.open(false),
                 None => {}
@@ -514,7 +514,8 @@ mod tests {
                 std::thread::yield_now();
             }
         };
-        i.hits[b'P' as usize] = 1;
+        game.scenarios();
+        i.hits[13] = 1;
         game.render(&i, &mut f);
         let bay = f.model.revision;
         i.hits.fill(0);
@@ -573,9 +574,14 @@ mod tests {
         i.pressed = true;
         i.my = i.height * 0.5 + 158.;
         game.render(&i, &mut f);
-        assert!(matches!(game.screen, Screen::Bay));
+        assert!(matches!(game.screen, Screen::Menu));
         game.render(&test_input(), &mut f);
-        assert!(f.model.revision > mesh && f.model.draws.is_empty());
+        assert!(f.model.revision > mesh && f.scene[2] == 1.);
+        assert!(
+            f.texts[..f.active_labels]
+                .iter()
+                .any(|t| t.text == "Rover Track")
+        );
         assert_eq!(game.editor.craft.encode(), design);
     }
 

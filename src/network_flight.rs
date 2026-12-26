@@ -1,7 +1,7 @@
 //! Keep socket service, the host clock and bounded guest replay off AppKit.
 //! The LAN adapter builds each coherent pilot view for the frame mailbox.
 use super::*;
-use crate::editor::Connection;
+use crate::main_menu::Connection;
 use astral_explorers::{
     craft::{Craft, Instance},
     flight::{Debris, Flight, Sample},
@@ -323,7 +323,7 @@ impl Mission {
             if key(
                 g,
                 rect(r.x + 61., r.y + 134., 320., 42.),
-                "RETURN TO SPACE CENTER    ESC",
+                "BACK TO MAIN MENU    ESC",
                 true,
             ) || g.hit(27)
             {
@@ -751,7 +751,7 @@ mod tests {
             assert!(Instant::now() < deadline);
             thread::sleep(Duration::from_millis(5));
         }
-        shows(&mut guest, "RETURN TO SPACE CENTER");
+        shows(&mut guest, "BACK TO MAIN MENU    ESC");
     }
 }
 

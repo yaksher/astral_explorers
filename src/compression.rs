@@ -40,6 +40,10 @@ const CRUISE: f64 = CONTROL_DT / 20.;
 // Allow up to two millimetres of height change from a tilting cap.
 // First contact still has to produce a flat four-point patch.
 const MAX_RIM_RISE: f64 = 0.002;
+// After capture, compare both face axes and their bisector with the
+// previous disk normal. Reapplying the tighter entry test to each axis
+// can drop a loaded, tilting disk well below the rim rise limit.
+const TRACK_ALIGNMENT: f64 = 0.99999;
 const CLEARANCE: f64 = 0.025;
 const ENTRY_SPIN: f64 = 0.02;
 pub(super) const STEP: f64 = CONTROL_DT / 64.;
@@ -130,7 +134,7 @@ impl Compression {
                 == self.topology
     }
 
-    fn face(&self, world: &Flight, h: f64) -> Option<Face> {
+    fn face(&self, world: &Flight, h: f64, min_dot: f64) -> Option<Face> {
         if !self.same_pair(world) {
             return None;
         }
@@ -149,6 +153,7 @@ impl Compression {
                 penetration: 0.,
             },
             MAX_RIM_RISE,
+            min_dot,
         )?;
         let n = disk.normal;
         let (center, gap, scale) = disk.pressure_center();
@@ -168,7 +173,7 @@ impl Compression {
         // and contributes no extra moment about the pair.
         let travel = (b.vel - a.vel) * (0.25 * h);
         let arms = [arm + travel, arm - (b.pos - a.pos) - travel];
-        if disk.radius < 0.05 || disk.gap < -0.015 || n.dot(self.normal) < 0.99999 {
+        if disk.radius < 0.05 || disk.gap < -0.015 || n.dot(self.normal) < TRACK_ALIGNMENT {
             return None;
         }
         let ports = std::array::from_fn(|i| {
@@ -204,18 +209,25 @@ impl Compression {
                 return None;
             }
             let axis = if i == 0 { n } else { n * -1. };
+            // Project a bounding sphere onto the contact normal in body
+            // coordinates. Only fittings near the clearance plane need
+            // their full orientation and exact support in world axes.
+            let local = body.basis.local(axis);
+            let plane = arms[i].dot(axis) + body.props.center.dot(local);
             for (index, solid) in body.hull.solids().iter().enumerate() {
                 if index == self.features[i].index() || (solid.leg() && body.gear == Gear::Missing)
                 {
                     continue;
                 }
-                let piece = placed(
-                    body.hull.member_piece(solid, body.gear),
-                    body.hull.pose(solid.slot),
-                    body.props.center,
-                    body.basis,
-                );
-                if (arms[i] - piece.support(axis)).dot(axis) < CLEARANCE {
+                let shape = body.hull.member_piece(solid, body.gear);
+                let pose = body.hull.pose(solid.slot);
+                let (center, radius) = shape.bounds();
+                let piece = || placed(shape, pose, body.props.center, body.basis);
+                if plane - pose.point(center).dot(local) > radius + CLEARANCE + 1e-9 {
+                    debug_assert!((arms[i] - piece().support(axis)).dot(axis) >= CLEARANCE);
+                    continue;
+                }
+                if (arms[i] - piece().support(axis)).dot(axis) < CLEARANCE {
                     return None;
                 }
             }
@@ -369,7 +381,7 @@ impl Workspace {
         {
             return false;
         }
-        let Some(face) = pulse.face(world, 0.) else {
+        let Some(face) = pulse.face(world, 0., encounter::CAP_ALIGNMENT) else {
             return false;
         };
         // Keep the allowance for gentle rendezvous. For faster approaches
@@ -972,7 +984,7 @@ impl Workspace {
             if h <= 0. {
                 return false;
             }
-            let Some(face) = pulse.face(world, h) else {
+            let Some(face) = pulse.face(world, h, TRACK_ALIGNMENT) else {
                 return false;
             };
             let Some(plan) = pulse.plan(world, &face, h, &mut self.factors) else {
@@ -1006,7 +1018,7 @@ impl Workspace {
                 self.trial = Some(trial);
                 return false;
             }
-            let Some(after) = pulse.face(&trial, 0.) else {
+            let Some(after) = pulse.face(&trial, 0., TRACK_ALIGNMENT) else {
                 self.trial = Some(trial);
                 return false;
             };
@@ -1071,6 +1083,36 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn t04_tilting_caps_need_a_flat_entry_and_stay_within_the_rim_limit() {
+        let touch = Touch {
+            time: 0.,
+            normal: Vec3::X,
+            arm_a: Vec3::X * 0.5,
+            arm_b: Vec3::X * -0.5,
+            penetration: 0.,
+        };
+        // Both cap centres are at the origin. On the small disk the
+        // first tilt lifts the rim by 0.12 mm, below even PATCH_GAP.
+        let cap = |axis: Vec3, radius| encounter::Path {
+            piece: encounter::Piece::tapered(Vec3::ZERO, axis, 1., radius, radius),
+            center: axis * -0.5,
+            velocity: Vec3::ZERO,
+            spin: Vec3::ZERO,
+        };
+        for (radius, tilt, keep) in [
+            (0.06, 0.002, true),
+            (1.2, 0.002, false),
+            (0.06, 0.005, false),
+        ] {
+            let a = cap(Vec3::X, radius);
+            let b = cap(Vec3::new(-1., tilt, 0.).normalized(), radius);
+            assert_eq!(encounter::patch(a, b, touch).count(), 1);
+            let disk = encounter::cap_disk(a, b, touch, MAX_RIM_RISE, TRACK_ALIGNMENT);
+            assert_eq!(disk.is_some(), keep);
+        }
+    }
 
     fn fleet(slot: usize) -> Flight {
         let tank = Craft::decode("KSP7 0 Ba").unwrap();

@@ -1,6 +1,9 @@
 //! The category rail and scrollable three-column parts picker.
 use super::*;
 
+mod badge_text;
+use badge_text::BadgeText;
+
 use Category::{All, Group};
 use craft::PartCategory::{self, *};
 
@@ -447,12 +450,12 @@ struct Caption {
     label: std::borrow::Cow<'static, str>,
     split: Option<usize>,
     sizes: [f32; 2],
-    diameter: Option<(String, f32)>,
+    diameter: Option<(BadgeText, f32)>,
 }
 
 // Nominal diameters from the preset, before any fitting to a neighbour.
 // A nozzle exit or the swept area of a propeller is not the stack size.
-fn diameter_label(part: Part) -> Option<String> {
+fn diameter_label(part: Part) -> Option<BadgeText> {
     let spec = part.spec();
     if !part.axial() || part.gear() {
         return None;
@@ -482,9 +485,12 @@ fn diameter_label(part: Part) -> Option<String> {
     if let Profile::Adapter { top_width } = spec.profile
         && metres(top_width) != base
     {
-        return Some(format!("{}/{base}m", metres(top_width)));
+        return Some(BadgeText::format(format_args!(
+            "{}/{base}m",
+            metres(top_width)
+        )));
     }
-    Some(format!("{base}m"))
+    Some(BadgeText::format(format_args!("{base}m")))
 }
 
 impl Caption {
@@ -671,20 +677,104 @@ fn part_icon(
         b.right() - 1.
     };
     if let Some((text, natural)) = &caption.diameter {
-        let width = natural.min(right - b.x - 9.);
-        let size = 10. * width / natural;
-        let mark = rect(b.x + 3., b.y + 3., width + 4., 15.);
-        g.rounded(mark, 3., 0x101820db);
-        g.txt(
-            mark.x + 2.,
-            mark.cy() - size * 0.6,
-            size,
-            if hot { GOLD } else { 0xc4d9eaff },
-            BOLD,
-            text,
-        );
+        paint_left_badge(g, b, right, text.as_str(), *natural, hot);
     }
     caption.draw(g, b, color);
+}
+
+fn paint_left_badge(g: &mut Canvas, b: Rect, right: f32, text: &str, natural: f32, hot: bool) {
+    let width = natural.min(right - b.x - 9.);
+    let size = 10. * width / natural;
+    let mark = rect(b.x + 3., b.y + 3., width + 4., 15.);
+    g.rounded(mark, 3., 0x101820db);
+    g.txt(
+        mark.x + 2.,
+        mark.cy() - size * 0.6,
+        size,
+        if hot { GOLD } else { 0xc4d9eaff },
+        BOLD,
+        text,
+    );
+}
+
+#[cfg(test)]
+mod neutral_badge_tests {
+    use super::*;
+    use crate::{
+        platform::{Frame, test_input},
+        ui_scale::UiScale,
+    };
+
+    #[test]
+    fn exact_badge_packet_for_inline_and_fallback_on_supported_viewports() {
+        // Synthetic labels only. The same existing paint helper used by a
+        // real tile is compared against the previous String-based layout.
+        for (screen_w, screen_h) in [
+            (390., 844.),
+            (844., 390.),
+            (768., 1024.),
+            (1340., 850.),
+            (1920., 1080.),
+        ] {
+            let mut input = test_input();
+            input.width = screen_w;
+            input.height = screen_h;
+            for ui in [UiScale::MIN, UiScale::MAX] {
+                for label in [
+                    "A/B",
+                    "123.45/67.89",
+                    "abcdefghijklmnopqrstuvwx exact fallback ✓",
+                ] {
+                    let old = label.to_owned();
+                    let new = BadgeText::format(format_args!("{label}"));
+                    assert_eq!(new.as_str(), old);
+                    let natural = crate::platform::measure(&old, 10., BOLD);
+                    assert_eq!(
+                        crate::platform::measure(new.as_str(), 10., BOLD).to_bits(),
+                        natural.to_bits()
+                    );
+                    for hot in [false, true] {
+                        let mut expected = Frame::default();
+                        let mut actual = Frame::default();
+                        let mut a = Canvas::scaled(&mut actual, &input, ui);
+                        let mut e = Canvas::scaled(&mut expected, &input, ui);
+                        let b = Grid::new(a.h, 500).tile(0);
+                        let right = b.right() - 26.;
+                        // Prior exact layout formula, with heap text.
+                        let width = natural.min(right - b.x - 9.);
+                        let size = 10. * width / natural;
+                        let mark = rect(b.x + 3., b.y + 3., width + 4., 15.);
+                        let color = if hot { GOLD } else { 0xc4d9eaff };
+                        e.rounded(mark, 3., 0x101820db);
+                        e.txt(mark.x + 2., mark.cy() - size * 0.6, size, color, BOLD, &old);
+                        paint_left_badge(&mut a, b, right, new.as_str(), natural, hot);
+                        let factor = a.scale;
+                        assert_eq!(actual.texts.len(), expected.texts.len());
+                        let t = &actual.texts[0];
+                        let previous = &expected.texts[0];
+                        assert_eq!(t.text, previous.text);
+                        assert_eq!(
+                            [t.x, t.y, t.size].map(f32::to_bits),
+                            [previous.x, previous.y, previous.size].map(f32::to_bits)
+                        );
+                        assert_eq!((t.color, t.font), (previous.color, previous.font));
+                        assert_eq!(actual.vertices.len(), expected.vertices.len());
+                        for (av, ev) in actual.vertices.iter().zip(&expected.vertices) {
+                            assert_eq!(
+                                [av.x, av.y].map(f32::to_bits),
+                                [ev.x, ev.y].map(f32::to_bits)
+                            );
+                            assert_eq!(av.color, ev.color);
+                        }
+                        assert!(t.size.is_finite() && t.size > 0.);
+                        let end = t.x / factor
+                            + crate::platform::measure(&t.text, t.size, t.font) / factor;
+                        assert!(t.x / factor >= b.x && end + 1. < right);
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1258,7 +1348,7 @@ mod tests {
             Part::EagleLandingGear,
             Part::from_code(750).unwrap(),
         ] {
-            assert_eq!(diameter_label(part), None, "{part:?}");
+            assert!(diameter_label(part).is_none(), "{part:?}");
         }
     }
 
@@ -1278,7 +1368,7 @@ mod tests {
                     let factor = g.scale;
                     let caption = Caption::for_part(p, b.w - 5.);
                     part_icon(&mut g, b, p, WHITE, hot, 0.75, &caption);
-                    let badge = f.texts.iter().find(|t| t.text == label).unwrap();
+                    let badge = f.texts.iter().find(|t| t.text == label.as_str()).unwrap();
                     let left = badge.x / factor;
                     let top = badge.y / factor;
                     assert!((b.x..b.x + 7.).contains(&left) && (b.y..b.y + 9.).contains(&top));
@@ -1291,7 +1381,7 @@ mod tests {
                     } else {
                         f.texts
                             .iter()
-                            .filter(|t| t.text != label && t.y / factor < b.y + 16.)
+                            .filter(|t| t.text != label.as_str() && t.y / factor < b.y + 16.)
                             .map(|t| t.x / factor)
                             .fold(b.right(), f32::min)
                     };

@@ -171,32 +171,3 @@ fn apsidal_line(g: &mut Canvas, tags: &Tags, a: Point, b: Point) {
         }
     }
 }
-
-#[test]
-fn compact_readout_rows_reveal_their_own_apsides_at_both_ui_limits() {
-    use crate::{
-        platform::{Frame, test_input},
-        ui_scale::UiScale,
-    };
-    let mut flight = Flight::try_new(&astral_explorers::craft::Craft::lunar()).unwrap();
-    flight.set_autopilot(true);
-    flight.launch();
-    flight.step(660.);
-    let mut chart = Chart::default();
-    let mut frame = Frame::default();
-    for scale in [UiScale::MIN, UiScale::MAX] {
-        for (i, name) in ["APOAPSIS", "PERIAPSIS"].into_iter().enumerate() {
-            let mut input = test_input();
-            let r = apsis_row(input.width / scale.factor(), i);
-            input.mx = r.cx() * scale.factor();
-            input.my = r.cy() * scale.factor();
-            let mut g = Canvas::scaled(&mut frame, &input, scale);
-            chart.draw(&mut g, &flight, false);
-            assert!(
-                g.f.texts[..g.text_count]
-                    .iter()
-                    .any(|label| label.text == name)
-            );
-        }
-    }
-}

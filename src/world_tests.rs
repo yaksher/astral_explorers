@@ -249,7 +249,7 @@ fn persistent_world_failure_keeps_live_flight_and_previous_generation() {
 #[test]
 #[ignore = "opens a loopback TCP socket"]
 fn t10_center_routes_stay_online_across_vab_pad_and_tracking() {
-    use crate::editor::Connection;
+    use crate::main_menu::Connection;
     use astral_explorers::flight::Site;
     let connection = Connection {
         address: std::net::TcpListener::bind("127.0.0.1:0")

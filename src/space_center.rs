@@ -108,6 +108,13 @@ impl Game {
         self.screen = Screen::Bay;
     }
 
+    pub(super) fn disconnect(&mut self) {
+        // Return to the title without opening or changing a solo world.
+        self.main_menu();
+        self.lan = None;
+        self.editor.connected = false;
+    }
+
     pub(super) fn home(&mut self) {
         self.center.home();
         self.screen = Screen::Center;
@@ -194,8 +201,7 @@ impl Game {
                 }
                 Err(e) => {
                     if m.brief().is_none() {
-                        self.lan = None;
-                        self.home()
+                        self.disconnect()
                     }
                     self.notify(e);
                 }
@@ -402,10 +408,7 @@ impl Game {
                 }
                 self.launch()
             }
-            Choice::Leave => {
-                self.lan = None;
-                self.home()
-            }
+            Choice::Leave => self.disconnect(),
             _ if self.lan.is_some() => {
                 let order = match action {
                     Choice::Pilot(i) => Order::Pilot(i),

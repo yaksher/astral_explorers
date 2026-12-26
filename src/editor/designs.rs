@@ -104,6 +104,9 @@ impl Editor {
     fn open_library(&mut self, show_examples: bool) {
         let preferred = &self.title.text;
         let saved = List::new(self.library.names(), preferred);
+        // First-time players can load a craft immediately. Keep any folder
+        // error visible when opening the personal library.
+        let show_examples = show_examples || (saved.names.is_empty() && saved.error.is_none());
         let examples = List::new(
             Ok(EXAMPLES.iter().map(|e| e.name.to_owned()).collect()),
             preferred,
@@ -162,7 +165,24 @@ impl Editor {
         }
     }
 
-    pub(super) fn draw_dialog(&mut self, g: &mut Canvas, time: f32) {
+    fn load_choice(&mut self, craft: Craft, title: Title) -> Result<(), &'static str> {
+        let pair = self.rendezvous.open();
+        self.replace(craft);
+        self.title = title;
+        if pair && let Err(error) = self.open_rendezvous() {
+            self.history(true);
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn picking_craft(&self) -> bool {
+        self.dialog.is_some()
+    }
+
+    // Scenario and multiplayer setup use a private design and a read-only
+    // browser. The last active workbench is also a valid source for a copy.
+    pub(crate) fn draw_dialog(&mut self, g: &mut Canvas, time: f32, bench: Option<&Editor>) {
         let bay = rect(0., TOP, g.w, g.h - TOP - FOOT);
         g.scene(0, bay, time);
         self.view
@@ -175,14 +195,27 @@ impl Editor {
             17.,
             WHITE,
             BOLD,
-            if self.is_hangar() {
+            if bench.is_some() {
+                "SELECT CRAFT"
+            } else if self.is_hangar() {
                 "PLANE HANGAR"
             } else {
                 "VEHICLE ASSEMBLY"
             },
         );
         g.right(g.w - 26., 22., 14., STEEL, BOLD, &self.title.text);
-        g.center(g.w * 0.5, g.h - 30., 12., STEEL, MONO, "ESC   Cancel");
+        if let Some(editor) = bench {
+            g.center(
+                g.w * 0.5,
+                g.h - 30.,
+                13.,
+                STEEL,
+                MONO,
+                format_args!("Current workbench   /   {}", editor.design_name()),
+            );
+        } else {
+            g.center(g.w * 0.5, g.h - 30., 12., STEEL, MONO, "ESC   Cancel");
+        }
         // Dispatch before the bay shortcuts. A click or Enter used to finish
         // editing must never also pick a part, stage, or launch the craft.
         let dialog = self.dialog.take().unwrap();
@@ -312,12 +345,26 @@ impl Editor {
                 if key(g, button(r, 2), "Cancel", false) {
                     return;
                 }
+                if let Some(editor) = bench
+                    && key(g, button(r, 1), "Use workbench", false)
+                {
+                    if let Err(why) = editor.report.stages() {
+                        list.error = Some(why);
+                        self.dialog = Some(Dialog::Browse(browser));
+                    } else if let Err(error) =
+                        self.load_choice(editor.craft.clone(), Title::new(editor.design_name()))
+                    {
+                        list.error = Some(error);
+                        self.dialog = Some(Dialog::Browse(browser));
+                    }
+                    return;
+                }
                 if let Some(name) = list
                     .names
                     .get(list.selected)
                     .filter(|name| list.matches(name))
                 {
-                    if !examples && key(g, button(r, 1), "Rename", false) {
+                    if bench.is_none() && !examples && key(g, button(r, 1), "Rename", false) {
                         let name = name.clone();
                         self.dialog =
                             Some(Dialog::Edit(Field::new(Purpose::Rename(browser), &name)));
@@ -331,11 +378,22 @@ impl Editor {
                         };
                         match result {
                             Ok(craft) => {
-                                self.replace(craft);
-                                self.title = Title {
+                                if bench.is_some()
+                                    && let Err(error) = craft.check().stages()
+                                {
+                                    list.error = Some(error);
+                                    self.dialog = Some(Dialog::Browse(browser));
+                                    return;
+                                }
+                                let title = Title {
                                     text: name.clone(),
                                     saved: !examples,
                                 };
+                                if let Err(error) = self.load_choice(craft, title) {
+                                    list.error = Some(error);
+                                    self.dialog = Some(Dialog::Browse(browser));
+                                    return;
+                                }
                                 self.notify(if examples {
                                     "Example loaded"
                                 } else {

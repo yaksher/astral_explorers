@@ -29,6 +29,7 @@ use crate::pause::Tab as MenuTab;
 pub enum Action {
     Stay,
     Revert,
+    Scenarios,
     Retry,
     Return,
     ResetWorld,
@@ -155,9 +156,20 @@ impl Mission {
                 Start::Rendezvous(other, approach)
             }
         };
+        let scenario = match &start {
+            Start::Splash => Some("sea-drop"),
+            Start::Meteors => Some("meteor-watch"),
+            Start::Asteroids => Some("asteroid-flyby"),
+            Start::Rendezvous(_, approach) => Some(match approach {
+                astral_explorers::flight::Approach::Dock => "docking",
+                astral_explorers::flight::Approach::Station => "station",
+                _ => "rendezvous",
+            }),
+            _ => None,
+        };
         let session = Session::new(editor.craft.clone(), start)?;
-        if session.practice_craft().is_some() {
-            return Self::from_origin(Arc::new(session), realtime, false);
+        if let Some(slot) = scenario {
+            return Self::practice(session, slot, realtime);
         }
         let mut mission = Self::from_run(session.run().clone());
         if realtime {
@@ -166,18 +178,40 @@ impl Mission {
         Ok(mission)
     }
 
+    pub fn practice_orbit(
+        editor: &Editor,
+        body: astral_explorers::flight::Body,
+        realtime: bool,
+    ) -> Result<Self, &'static str> {
+        Self::practice(
+            Session::practice_orbit(editor.craft.clone(), body)?,
+            "orbit",
+            realtime,
+        )
+    }
+
+    fn practice(session: Session, slot: &str, realtime: bool) -> Result<Self, &'static str> {
+        debug_assert!(session.practice_craft().is_some());
+        let mut mission = Self::from_origin(Arc::new(session), realtime, false)?;
+        if let Some(dir) = &mut mission.files.dir {
+            dir.push("scenarios");
+            dir.push(slot);
+        }
+        Ok(mission)
+    }
+
+    pub fn in_scenario(&self) -> bool {
+        self.origin
+            .as_ref()
+            .is_some_and(|s| s.practice_craft().is_some())
+    }
+
     pub fn retry(&self, editor: &Editor) -> Result<Self, &'static str> {
         let realtime = self.worker.is_some();
         let mut retry = if let Some(origin) = &self.origin {
-            // Retain the original practice design across repeated retries
-            // and saves, even when the bay holds a different craft.
-            let start = if let Some(craft) = origin.practice_craft() {
-                let pad = Self::pad_start(editor).run(craft)?;
-                Arc::new(origin.preview(pad))
-            } else {
-                origin.clone()
-            };
-            Self::from_origin(start, realtime, self.resumed)?
+            // A practice start includes its target, approach, terrain and time.
+            // A manual load replaces that start with the saved instant.
+            Self::from_origin(origin.clone(), realtime, self.resumed)?
         } else {
             Self::depart(editor, Departure::Pad, realtime)?
         };
@@ -1184,7 +1218,9 @@ fn orbit_test_from_the_bay_keeps_the_edited_vehicle_and_pilot_controls() {
         game.render(&input, &mut frame);
         assert_eq!(game.editor.craft.encode() == original, key == b'Z');
     }
-    game.render(&click(&frame, "I   Orbit"), &mut frame);
+    game.render(&click(&frame, "Debug"), &mut frame);
+    game.render(&platform::test_input(), &mut frame);
+    game.render(&click(&frame, "Earth orbit    I"), &mut frame);
     let m = game.mission();
     m.advance(0.125);
     let sim = &m.run.sim;

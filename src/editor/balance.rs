@@ -83,7 +83,7 @@ impl Balance {
     }
     fn button(h: f32, index: usize) -> Rect {
         let r = Self::bounds(h);
-        let pitch = (r.w - 9.) / 5.;
+        let pitch = (r.w - 9.) / 4.;
         rect(
             r.x + 6. + pitch * index as f32,
             r.y + 6.,
@@ -92,19 +92,18 @@ impl Balance {
         )
     }
     pub(super) fn wind_button(h: f32) -> Rect {
-        Self::button(h, 3)
+        Self::button(h, 2)
     }
     pub(super) fn leg_button(h: f32) -> Rect {
-        Self::button(h, 4)
+        Self::button(h, 3)
     }
     pub(super) fn hint(&self, g: &Canvas, report: &Report) -> Option<&'static str> {
-        let i = (0..5).find(|&i| g.over(Self::button(g.h, i)))?;
+        let i = (0..4).find(|&i| g.over(Self::button(g.h, i)))?;
         Some(match i {
             0 => "M   Wet center of mass",
             1 if thrust_line(report).is_none() => "J   No thrust at ignition",
             1 => "J   Thrust at ignition",
-            2 => "U   Fitting and wall loads",
-            3 => "N   Wind tunnel",
+            2 => "N   Wind tunnel",
             _ => "H   Landing gear clearance",
         })
     }
@@ -114,7 +113,6 @@ impl Balance {
         for (i, (label, shortcut, active)) in [
             ("Mass", b'M', &mut self.mass),
             ("Thrust", b'J', &mut self.thrust),
-            ("Loads", b'U', &mut self.loads),
         ]
         .into_iter()
         .enumerate()
@@ -132,25 +130,22 @@ impl Balance {
         let y = r.y + 21.;
         mass_icon(g, (center(0), y), 9.);
         arrow(g, (center(1), y + 5.), (center(1), y - 10.), 5.);
-        g.line((center(2), y - 11.), (center(2), y + 11.), 4., BLACK);
-        g.circle(center(2), y, 9., BLACK);
-        g.ring(center(2), y, 6., 2., MINT);
         for (dy, pad) in [(-5., 3.), (0., 0.), (5., 3.)] {
             g.line(
-                (center(3) - 10. + pad, y + dy),
-                (center(3) + 10. - pad, y + dy),
+                (center(2) - 10. + pad, y + dy),
+                (center(2) + 10. - pad, y + dy),
                 2.,
                 BLUE,
             );
         }
-        super::legs::icon(g, center(4), y, 11.);
+        super::legs::icon(g, center(3), y, 11.);
     }
     fn switch(g: &mut Canvas, b: Rect, label: &str, active: bool) {
         key(g, b, "", active);
         g.center(
             b.cx(),
             b.bottom() - 16.,
-            10.,
+            11.,
             if active { MINT } else { WHITE },
             BOLD,
             label,

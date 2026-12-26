@@ -57,6 +57,15 @@ fn dot(x: Row, y: Row) -> f64 {
 }
 
 impl Block {
+    // With a load only on slot zero all child right-hand sides vanish.
+    // Its diagonal block already includes every eliminated branch.
+    pub(super) fn root_response(&self, load: Loads) -> Deflection {
+        let mut rhs = wrench(load, Vec3::ZERO);
+        self.forward(&mut rhs);
+        self.backward(&mut rhs);
+        twist(rhs)
+    }
+
     fn mass(m: Mass) -> Self {
         let lower = std::array::from_fn(|i| wrench(m.apply::<false>(unit(i)), Vec3::ZERO));
         Self {

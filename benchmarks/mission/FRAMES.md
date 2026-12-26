@@ -20,6 +20,21 @@ python3 benchmarks/mission/frames.py target/confirm.csv.gz --run "$bin" \
   --case launch --case ascent --case descent --case landing --case map
 ```
 
+For simulation and rendering costs without a window, use the same
+executable with `--offscreen`. Each frame waits for GPU completion.
+This run measures serial debt and cannot measure display cadence.
+
+```sh
+python3 -B benchmarks/mission/frames.py target/serial.csv.gz --run "$bin" --offscreen
+python3 -B benchmarks/mission/frames.py target/serial.csv.gz
+```
+
+Offscreen archives label every row `offscreen`. The usual paired format
+still requires both `serial` and `paced` for every case. An interrupted
+capture leaves the requested output path free for a retry. The driver
+validates all requested cases before publishing and refuses to overwrite
+an existing series.
+
 Live runs center the two stage separations, the switch to Lune in both
 views and the start of the descent burn on their [checkpoint ticks](checkpoint_images.py).
 When regenerating the tapes, copy those ticks from the [mission replay log](README.md)

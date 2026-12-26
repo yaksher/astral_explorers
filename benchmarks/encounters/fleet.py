@@ -90,9 +90,9 @@ def read(path, recovery=False):
         return load(stream, recovery)
 
 
-def difference(a, b):
+def difference(a, b, fields=FIELDS):
     for left, right in zip(a, b):
-        for key in FIELDS:
+        for key in fields:
             if left[key] != right[key]:
                 return (f"{left['scene']}/{left['distant']}/{left['frame']}: "
                         f"{key} differs: {left[key]} != {right[key]}")

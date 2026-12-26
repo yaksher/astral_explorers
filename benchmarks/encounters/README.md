@@ -189,6 +189,8 @@ The maximum single tick in this run was 3.246 ms. These are local CPU measuremen
 
 ### Off-centre compression and sliding
 
+For a loose T-22 sliding in either direction, run `cargo test --frozen --no-default-features --lib t04_sliding_cap -- --nocapture`. [Compare total angular momentum](../../tracker/21.md#sliding-contact-with-a-full-t-22-21-s4) against free flight at the same epoch. Capture requires four flat witnesses. A loaded cap may turn with the pressure disk until its axis, rim height or surrounding clearance fails the tracking checks.
+
 Run `cargo test --locked --lib t04_offset_contact_with_stabilization` for the full 24 m approach at 0.5 m/s between 64 and three parts with stabilization active. At first touch the centres are displaced 0.244 m sideways. Compare the next 50 ms at 60 Hz and 15,360 Hz. Both runs must open after a single impact, with matching impulse, loss and spin. An earlier handoff to the general solver gave 2,120 and 1,605 N·s respectively. With the moving pressure centre the two runs gave 2,535.96 and 2,535.92 N·s and lost 430.35 and 430.43 J. The smaller body retained 10.77 and 10.86 kg·m²/s about its centre.
 
 The force acts at the centroid of compression on the inscribed disk. A fully loaded disk has mean squared radius along one axis of R²/4. As the rim lifts, integrate only the remaining circular segment. Linearize about the current depth, carry the wheel torque through the free response and solve the normal and sliding loads together. The tangential force is a viscous approximation along the current slip with a Coulomb limit. Roll resistance and static locking are outside this approximation.
@@ -215,13 +217,15 @@ In the separate 168 staging and crash replays, the elapsed simulation time, debr
 
 ### Motor load on a second vehicle
 
-Run `cargo test --locked --lib intercraft::gear_load`. Two parallel vehicles have no initial relative velocity. One has a capsule and four tanks on either side of its gear ring. The other has one T-145. The foot starts 1 mm away, 0.85 s into extension. The test compares the first 1.042 ms with free motion and follows the push for 200 ms at 60 and 3,840 Hz. In the second case two identical rings push against each other and one reverses under load.
+Run `cargo test --frozen --no-default-features --lib intercraft::gear_load -- --nocapture`. Two parallel vehicles have no initial relative velocity. One has a capsule and four tanks on either side of its gear ring. The other has a T-145 with both tanks at 80%. The foot starts 1 mm away, 0.85 s into extension. The test compares the first 1.042 ms with free motion and follows the push for 200 ms at twelve update rates from 24 to 1,920 Hz, with a 3,840 Hz reference. The other checks cover two opposing drives with a reversal under load and a free stroke near a second vehicle.
 
-At first touch the shoe matches an opening hull or brakes against an incoming one. Only the subsequent loaded interval can spend motor torque. Sum the angular impulse from all contacts on a ring, including friction. Linked feet run at the most loaded ring's speed. Two driven links pushing directly against each other share a speed reduction. Solve trial speeds from the same incoming motion and charge wear and energy once. A briefly unloaded joint can close a gap within the existing 0.12 mm support tolerance. During a loaded encounter use a 960 Hz clock within the main update.
+At first touch the shoe matches an opening hull or brakes against an incoming one. Only the subsequent loaded interval can spend motor torque. Sum the angular impulse from all contacts on a ring, including friction. Linked feet run at the most loaded ring's speed. Two driven links pushing directly against each other share a speed reduction. Solve trial speeds from the same incoming motion and charge wear and energy once. A briefly unloaded joint can close a gap within the existing 0.12 mm support tolerance.
 
-Before this limit, the first 1.042 ms gave the two vehicles 70.7 kJ of relative kinetic energy. The drive could have supplied at most 0.75 kJ even at peak free speed for the whole interval. With torque limited, that energy was 0.56 J and the 200 ms radial speeds were 2.536 and 2.534 m/s. Continuous actuator load caused no impact notifications. Opposing drives matched their extension to within a millionth of the stroke before reversal.
+Moving gear follows the 960 Hz frame clock in a potential encounter. While the frame carrying the drive vibrates, the foot can lose and regain contact between samples. Use the aligned 1,920 Hz half steps for that interval, including when the motor is temporarily stalled. See [speed convergence and trial counts](../../tracker/40.md#powered-foot-convergence-40-s1).
 
-The two tests exercise free vehicles. The ground solve still handles the normal advance of a planted foot. A simultaneous encounter includes the ground in the impulse solve but the two solvers do not share a continuous motor state within each substep. In the 168 fixed-leg staging and crash replays all event and maximum trial counts matched. Per-thread CPU times reached 2.58 ms for the highest p95 and 11.11 ms for the worst single tick.
+In the [original torque-limit experiment](../../tracker/20.md#loaded-moving-contact), the first 1.042 ms gave the two vehicles 70.7 kJ of relative kinetic energy. The drive could have supplied at most 0.75 kJ even at peak free speed for the whole interval. With torque limited, that energy was 0.56 J. Continuous actuator load caused no impact notifications. Opposing drives matched their extension to within a millionth of the stroke before reversal.
+
+These tests exercise free vehicles. The ground solve still handles the normal advance of a planted foot. A simultaneous encounter includes the ground in the impulse solve but the two solvers do not share a continuous motor state within each substep. In the original 168 fixed-leg staging and crash replays all event and maximum trial counts matched. Per-thread CPU times reached 2.58 ms for the highest p95 and 11.11 ms for the worst single tick.
 
 ## A turn that reverses within one tick
 
@@ -1312,7 +1316,15 @@ each run and shuffles an equal number of pairs in each order. It checks
 all 960 frames against the reference, including digest, counts and order.
 Omit `--reference` to use the first run when testing a newer model.
 The output file must be new. It stores both clocks and the order of
-every run. Only compare builds expected to produce the same simulation.
+every run.
+
+When a physics revision intentionally changes state or search counts,
+capture one log from each binary before timing. Pass both
+`--reference before.log --after-reference after.log`. Each process
+must match its own log on every non-clock field. Both logs must agree
+on roster, active and released parts, and contact counts at every frame.
+Check momentum and the size of the motion change separately. Without
+`--after-reference`, all runs must still match one common reference.
 
 The report excludes frame 1 of each scene and population in every
 process. With 86 pairs this leaves 10,234 warm frames per build in

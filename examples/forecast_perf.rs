@@ -1,15 +1,95 @@
-//! Recompute a moving Kestrel forecast each tick. Use --trace to compare
-//! every knot, turn, patch and impulse between two builds without Metal.
+//! Recompute a moving forecast each tick. Use --trace to compare every
+//! knot, turn, patch and impulse between two builds without Metal.
 use astral_explorers::{
     craft::Craft,
     flight::{Flight, Forecast, Maneuver},
+    recording::Recording,
 };
-use std::{hint::black_box, time::Instant};
+use std::{fs, hint::black_box, time::Instant};
+
+const USAGE: &str = "forecast_perf START_SECONDS [--burn] [--trace] | --recording FILE [--trace]";
+
+fn header(trace: bool) {
+    if !trace {
+        println!("frame,time_s,step_ns,forecast_ns,samples,patches,nodes,impact_s");
+    }
+}
+
+fn report(
+    frame: usize,
+    f: &Flight,
+    forecast: &Forecast,
+    step_ns: u128,
+    forecast_ns: u128,
+    trace: bool,
+) {
+    if trace {
+        println!(
+            "{frame} {:?} {:?} {} {forecast:?}",
+            f.sample(),
+            f.status,
+            f.mass()
+        );
+        for body in f.debris() {
+            println!("  {:?} {}", body.sample(), body.mass());
+        }
+    } else {
+        println!(
+            "{},{},{},{},{},{},{},{}",
+            frame,
+            f.time,
+            step_ns,
+            forecast_ns,
+            forecast.samples.len(),
+            forecast.patches.len(),
+            forecast.nodes.len(),
+            forecast.impact.map_or(-1., |s| s.time)
+        );
+    }
+}
+
+fn recording(path: &str, trace: bool) -> Result<(), &'static str> {
+    let bytes = fs::read(path).map_err(|_| "Cannot read recording")?;
+    let tape = Recording::decode(&bytes).map_err(|_| "Invalid recording")?;
+    let mut replay = tape.playback().map_err(|_| "Cannot start playback")?;
+    let mut forecast = Forecast::default();
+    header(trace);
+    while replay.tick() < tape.ticks() {
+        let frame = replay.tick() as usize;
+        let begin = Instant::now();
+        if !replay.advance().map_err(|_| "Playback failed")? {
+            return Err("Playback ended early");
+        }
+        let predict = Instant::now();
+        let f = &replay.run().sim;
+        f.forecast_into(&mut forecast, &[]);
+        black_box(&forecast);
+        let cost = predict.elapsed();
+        report(
+            frame,
+            f,
+            &forecast,
+            (predict - begin).as_nanos(),
+            cost.as_nanos(),
+            trace,
+        );
+    }
+    Ok(())
+}
 
 fn main() -> Result<(), &'static str> {
-    const USAGE: &str = "forecast_perf START_SECONDS [--burn] [--trace]";
     let mut args = std::env::args().skip(1);
-    let start: usize = args.next().ok_or(USAGE)?.parse().map_err(|_| USAGE)?;
+    let first = args.next().ok_or(USAGE)?;
+    if first == "--recording" {
+        let path = args.next().filter(|s| !s.starts_with("--")).ok_or(USAGE)?;
+        let trace = match args.next().as_deref() {
+            None => false,
+            Some("--trace") if args.next().is_none() => true,
+            _ => return Err(USAGE),
+        };
+        return recording(&path, trace);
+    }
+    let start: usize = first.parse().map_err(|_| USAGE)?;
     if start > 60_000 {
         return Err(USAGE);
     }
@@ -34,9 +114,7 @@ fn main() -> Result<(), &'static str> {
         radial: 5.,
     });
     let mut forecast = Forecast::default();
-    if !trace {
-        println!("frame,time_s,step_ns,forecast_ns,samples,patches,nodes,impact_s");
-    }
+    header(trace);
     for tick in 0..390 {
         let begin = Instant::now();
         f.step(1. / 60.);
@@ -44,27 +122,14 @@ fn main() -> Result<(), &'static str> {
         f.forecast_into(&mut forecast, node.as_slice());
         black_box(&forecast);
         let cost = predict.elapsed();
-        if trace {
-            println!(
-                "{tick} {:?} {:?} {} {forecast:?}",
-                f.sample(),
-                f.status,
-                f.mass()
-            );
-            for body in f.debris() {
-                println!("  {:?} {}", body.sample(), body.mass());
-            }
-        } else if tick >= 30 {
-            println!(
-                "{},{},{},{},{},{},{},{}",
-                tick - 30,
-                f.time,
+        if trace || tick >= 30 {
+            report(
+                if trace { tick } else { tick - 30 },
+                &f,
+                &forecast,
                 (predict - begin).as_nanos(),
                 cost.as_nanos(),
-                forecast.samples.len(),
-                forecast.patches.len(),
-                forecast.nodes.len(),
-                forecast.impact.map_or(-1., |s| s.time)
+                trace,
             );
         }
     }

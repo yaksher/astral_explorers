@@ -9,10 +9,12 @@ import subprocess
 from urllib.parse import quote, urljoin
 import xml.etree.ElementTree as ET
 
+import damit
+import surveys
+
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "target/terrain-archives"
 PDS = "https://sbn.psi.edu/pds/"
-DAMIT = "https://damit.cuni.cz/projects/damit/"
 USGS = "https://asc-astropedia.s3.us-west-2.amazonaws.com/"
 CASSINI = "https://sbnarchive.psi.edu/pds4/cassini/"
 DAWN = "https://sbnarchive.psi.edu/pds3/dawn/fc/"
@@ -21,6 +23,8 @@ SBMT = "https://sbmt.jhuapl.edu/shared-files/files/"
 CERES_V2 = "https://sbnarchive.psi.edu/pds4/dawn/dwarf_planet-ceres.dawn.shape-models-maps_v2.0/data/global/"
 GMT = "https://oceania.generic-mapping-tools.org/server/"
 FIGSHARE = "https://ndownloader.figshare.com/files/"
+ECOMMONS = "https://ecommons.cornell.edu/server/api/core/bitstreams/"
+MENEC = "https://planetary-data-portal.org/api/access/datafile/4288"
 FIELDS = ("body", "kind", "product", "dataset", "source", "format", "download")
 
 
@@ -66,6 +70,39 @@ def primary_rows():
            "https://doi.org/10.6084/m9.figshare.25199435.v1", "ZIP", FIGSHARE + "44494754")
 
 
+def alternate_rows():
+    """Supplementary numerical releases, separate from the atlas inputs."""
+    titan = "https://ecommons.cornell.edu/entities/publication/88de3ac0-b77b-46fa-bb30-ba02f17cf12c"
+    for layer, stream in (
+        ("topo_4PPD", "9da08126-0616-4415-9271-233ef4f9e447"),
+        ("topo_4PPD_interp", "bebcb917-2790-4fed-ae3c-c47491d3c5c1"),
+        ("alt_32PPD", "f2c36a6b-ef02-4d83-8f1e-505c4068af23"),
+        ("sar_32PPD", "2c0793d9-b887-4029-a5b6-d5846574a23e"),
+        ("dtm_32PPD", "86027fa6-2366-465c-bd4e-bdf8580b13f0"),
+    ):
+        yield ("Titan", "satellite", "elevation", "Corlies Cassini RADAR " + layer, titan,
+               "CUB", ECOMMONS + stream + "/content")
+    yield ("Titan", "satellite", "elevation", "Cassini RADAR GTDR T077 surface fits",
+           "https://astrogeology.usgs.gov/search/map/titan_cassini_gtdr_data",
+           "ZIP", USGS + "Titan/Cassini/GTDR/gtdr-data.zip")
+    yield ("Enceladus", "satellite", "radius", "Bland Cassini ISS control points",
+           "https://astrogeology.usgs.gov/search/map/enceladus_cassini_iss_global_point_cloud",
+           "CSV", "https://planetarymaps.usgs.gov/mosaic/Enceladus/"
+           "enceladus_cassini_iss_shapemodel_bland_2019/enceladus_2019pm_point_cloud.csv")
+    yield ("Europa", "satellite", "elevation", "Matteoni Ménec Fossae shape from shading",
+           "https://doi.org/10.35003/8CU23S", "TIF", MENEC)
+    # The published band contains negative samples, so it cannot be used
+    # directly as a radial distance. Keep it out of elevation/radius queries.
+    yield ("Ganymede", "satellite", "synthetic relief", "Tosi Nippur Sulcus radar simulation",
+           "https://zenodo.org/records/7341462", "DAT", "https://zenodo.org/records/7341462/"
+           "files/2400i_DEM_radius_equi_prep_sh_rad_coord.dat?download=1")
+    jaxa = "https://data.darts.isas.jaxa.jp/pub/hayabusa2/paper/Watanabe_2019/"
+    for size, ext in (("800k", "obj"), ("200k", "obj"), ("49k", "obj"), ("49k", "dat"), ("3M", "csv")):
+        product = "radius" if ext == "csv" else "derived shape"
+        yield ("162173 Ryugu", "asteroid", product, "Hayabusa2 SfM " + size,
+               jaxa, ext.upper(), f"{jaxa}SHAPE_SFM_{size}_v20180804.{ext}")
+
+
 def literals(text, aliases):
     # Only the archive's return values. Rewrite its simple keys, single-quoted
     # strings and explicit dataset references into JSON. Never run the script.
@@ -109,15 +146,12 @@ def pds_rows(data, datasets):
                            urljoin(PDS, item["downloadLink"]))
 
 
-def damit_rows(text):
-    records = csv.DictReader(text.splitlines())
-    if not {"id", "number", "name", "designation"} <= set(records.fieldnames or ()):
-        raise ValueError("Expected the DAMIT asteroid CSV")
+def damit_rows(records):
     for row in records:
         body = " ".join(filter(None, (row["number"], row["name"], row["designation"])))
         kind = "dwarf planet" if row["number"] == "1" else "asteroid"
-        yield (body, kind, "candidate", "DAMIT object record",
-               DAMIT + f"asteroids/view/{int(row['id'])}", "", "")
+        fit = f"DAMIT {row['family']} {row['model_id']} · scale {row['scale']} · shape {row['shape']}"
+        yield (body, kind, "shape solution", fit, row["source"], "", "")
 
 
 def usgs_rows(listing, source):
@@ -174,7 +208,7 @@ def cassini_rows(read):
                        url + label, extension.upper(), url + filename)
 
 
-def collect(read, damit):
+def collect(read, include_damit):
     def sbn(name):
         return read(name, PDS + "shape-models/js/" + name)
 
@@ -194,6 +228,10 @@ def collect(read, damit):
             rows.setdefault(row[-1], row)
     yield from rows.values()
     yield from cassini_rows(read)
+    yield from surveys.planetary(read)
+    yield from surveys.mosaics()
+    yield from surveys.etopo(read)
+    yield from alternate_rows()
 
     for prefix in ("Ceres", "Charon", "Enceladus", "Mercury", "Moon/Apollo", "Moon/LRO",
                    "Pluto", "Venus"):
@@ -208,8 +246,8 @@ def collect(read, damit):
     for feature in items["features"]:
         yield ("Europa", "satellite", "elevation", feature["id"], stac, "TIF",
                feature["assets"]["dtm"]["href"])
-    if damit:
-        yield from damit_rows(read("asteroids.csv", DAMIT + "exports/table/asteroids"))
+    if include_damit:
+        yield from damit_rows(damit.search())
 
 
 def main():
@@ -217,7 +255,7 @@ def main():
     parser.add_argument("--cache", type=Path, default=CACHE)
     parser.add_argument("--out", type=Path, default=CACHE / "catalog.csv")
     parser.add_argument("--fetch", action="store_true", help="download missing metadata")
-    parser.add_argument("--damit", action="store_true", help="also include DAMIT object records")
+    parser.add_argument("--damit", action="store_true", help="include the local DAMIT shape solution index")
     args = parser.parse_args()
     pending = {}
 

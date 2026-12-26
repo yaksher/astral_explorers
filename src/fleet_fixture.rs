@@ -434,3 +434,65 @@ fn close_pair_rebound() {
         }
     }
 }
+
+#[test]
+fn t04_fleet_rebound_momentum() {
+    // Include the whole roster and both 120 Hz ticks of every recovery frame.
+    let mut f = fleet(1000, Scene::Approach, [500, 50]);
+    let start = 2 * (FIRST_CONTACT - 1);
+    for tick in 1..=start {
+        f.step_to(tick as f64 / 120.);
+    }
+    assert_eq!(f.collision_count, 0);
+    let masses = [f.mass(), f.companions[0].mass()];
+    let reduced = masses[0] * masses[1] / (masses[0] + masses[1]);
+    let boost = f.vel;
+    let sample = |a: &Flight| {
+        let b = &a.companions[0];
+        assert_eq!(a.companions.len(), 1010);
+        assert_eq!([a.mass(), b.mass()], masses);
+        assert_eq!([a.body, b.body], [Body::Earth; 2]);
+        assert_eq!(a.time, b.time);
+        assert!(a.debris.is_empty() && b.debris.is_empty());
+        // Subtract a constant orbital velocity for precision. Measure angular
+        // momentum about the moving pair barycentre, including both spins.
+        let r = b.pos - a.pos;
+        let p = (a.vel - boost) * masses[0] + (b.vel - boost) * masses[1];
+        let l = a.angular_momentum() + b.angular_momentum() + r.cross(b.vel - a.vel) * reduced;
+        let [ga, gb] = [a.pos, b.pos].map(|x| x * (-EARTH_MU / x.len().powi(3)));
+        let force = ga * masses[0] + gb * masses[1];
+        let torque = r.cross(gb - ga) * reduced;
+        (p, l, force, torque)
+    };
+    let (mut expected_p, mut expected_l, mut force, mut torque) = sample(&f);
+    let (mut peak_p, mut peak_l) = (0_f64, 0_f64);
+    let mut steps = 0;
+    for tick in start + 1..=start + 2 * FRAMES {
+        let end = tick as f64 / 120.;
+        let half = 0.5 * (end - f.time);
+        f.step_to(end);
+        assert!(f.time == end && !f.encounters.limited);
+        steps += f.encounters.coupled_steps;
+        let (p, l, new_force, new_torque) = sample(&f);
+        // Only the external gravitational impulse and tidal torque should
+        // change the pair totals. Integrate both independently of the solver.
+        expected_p = expected_p + (force + new_force) * half;
+        expected_l = expected_l + (torque + new_torque) * half;
+        (force, torque) = (new_force, new_torque);
+        let dp = (p - expected_p).len();
+        let dl = (l - expected_l).len();
+        assert!(
+            dp < 1e-4 && dl < 1e-3,
+            "tick {tick}: {dp:e} N s, {dl:e} N m s"
+        );
+        peak_p = peak_p.max(dp);
+        peak_l = peak_l.max(dl);
+    }
+    assert_eq!(f.collision_count, 1);
+    let hit = f.last_collision.unwrap();
+    assert_eq!(hit.bodies, [0, 1]);
+    assert!(steps > 0 && hit.impulse.len() > 0. && !f.compression_active());
+    let other = &f.companions[0];
+    assert!((other.vel - f.vel).dot(other.pos - f.pos) > 0.);
+    println!("pressure steps {steps}, peak residuals {peak_p:e} N s, {peak_l:e} N m s");
+}

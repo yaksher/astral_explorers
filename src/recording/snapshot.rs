@@ -855,6 +855,69 @@ mod tests {
     }
 
     #[test]
+    fn terrain_cut_beneath_landed_craft_survives_snapshot() {
+        use crate::{flight::Status, terrain::Terrain};
+
+        let craft = Craft::decode(include_str!("../../examples/survey-rover.craft")).unwrap();
+        let mut live = Session::recorded(craft, Start::Runway).unwrap();
+        for _ in 0..60 {
+            live.tick();
+        }
+        assert_eq!(live.run.sim.status, Status::Landed);
+        let height = live.run.sim.center_altitude();
+        let body = live.run.sim.body;
+        let fixed = body.rotation().carry(live.run.sim.up(), -live.run.sim.time);
+        live.command(Command::Suspend(true));
+
+        // The same cut on the opposite hemisphere must leave the
+        // runway and its stationary support intact.
+        for (direction, local) in [(fixed * -1., false), (fixed, true)] {
+            let mut original = live.clone();
+            let mut terrain = Terrain::default();
+            terrain.excavate(body, direction, 16., 0.5).unwrap();
+            original.command(Command::Terrain(terrain));
+            let after = if local {
+                Status::Flying
+            } else {
+                Status::Landed
+            };
+            assert_eq!(original.run.sim.status, after);
+            let saved = original.snapshot().unwrap();
+            let mut restored = Session::from_snapshot(&saved).unwrap();
+            assert_eq!(restored.run.sim.status, after);
+            assert!(saved == restored.snapshot().unwrap());
+            for s in [&mut original, &mut restored] {
+                s.command(Command::Suspend(false));
+            }
+            for _ in 0..600 {
+                assert_eq!(original.tick(), restored.tick());
+                let a = &original.run.sim;
+                let b = &restored.run.sim;
+                assert_eq!(
+                    (a.time, a.pos, a.vel, a.status),
+                    (b.time, b.pos, b.vel, b.status)
+                );
+                if !local {
+                    assert_eq!(a.status, Status::Landed);
+                }
+            }
+            let f = &original.run.sim;
+            assert!((f.time - live.run.sim.time - 10.).abs() < 1e-8);
+            assert_eq!(f.status, Status::Landed);
+            let drop = height - f.center_altitude();
+            if local {
+                assert!(drop > 0.1 && drop <= 0.5, "{drop}");
+            } else {
+                assert!(drop.abs() < 1e-6, "{drop}");
+            }
+            assert!(f.altitude() < 0.01);
+            original.command(Command::Suspend(true));
+            restored.command(Command::Suspend(true));
+            assert!(original.snapshot().unwrap() == restored.snapshot().unwrap());
+        }
+    }
+
+    #[test]
     fn snapshot_requires_a_suspended_writer_and_matching_schema_model_and_catalogue() {
         let mut s = Session::new(Craft::default(), Start::Pad).unwrap();
         assert_eq!(s.snapshot(), Err(Error::Stopped));

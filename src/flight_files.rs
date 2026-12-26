@@ -58,7 +58,7 @@ impl Mission {
         if realtime {
             m.worker = Some(Worker::<Session>::try_start(&m.run, (*saved).clone())?);
         }
-        m.resumed = saved.practice_craft().is_none();
+        m.resumed = true;
         m.origin = Some(saved);
         m.menu = true;
         m.view = display.view;

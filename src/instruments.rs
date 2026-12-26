@@ -1001,6 +1001,8 @@ impl Mission {
             let half = (w - 8.) * 0.5;
             let retry = if self.resumed {
                 "REVERT TO START"
+            } else if self.in_scenario() {
+                "RESTART SCENARIO"
             } else {
                 "REVERT TO LAUNCH"
             };
@@ -1010,20 +1012,22 @@ impl Mission {
             if key(
                 g,
                 rect(x + w - half, body + 73., half, 44.),
-                if self.return_to_hangar {
+                if self.in_scenario() {
+                    "BACK TO SCENARIOS"
+                } else if self.return_to_hangar {
                     "REVERT TO HANGAR"
                 } else {
                     "REVERT TO VAB"
                 },
                 false,
             ) {
-                return Action::Revert;
+                return if self.in_scenario() {
+                    Action::Scenarios
+                } else {
+                    Action::Revert
+                };
             }
-            if self
-                .origin
-                .as_ref()
-                .is_none_or(|s| s.practice_craft().is_some())
-            {
+            if self.origin.is_none() || self.in_scenario() {
                 g.center(
                     area.cx(),
                     body + 138.,
@@ -1050,7 +1054,12 @@ impl Mission {
 
     fn save_menu(&mut self, g: &mut Canvas, slot: Rect) {
         use crate::checkpoint_jobs::Notice;
-        let w = (slot.w - 10.) / 3.;
+        let practice = self.in_scenario();
+        let w = if practice {
+            (slot.w - 5.) / 2.
+        } else {
+            (slot.w - 10.) / 3.
+        };
         if self.files.notice.busy() {
             well(g, slot);
             if self.files.notice == Notice::Saving {
@@ -1081,12 +1090,14 @@ impl Mission {
             ) {
                 self.load_run();
             }
-            if key(
-                g,
-                rect(slot.right() - w, slot.y, w, slot.h),
-                "RESET WORLD",
-                false,
-            ) && !self.files.notice.busy()
+            if !practice
+                && key(
+                    g,
+                    rect(slot.right() - w, slot.y, w, slot.h),
+                    "RESET WORLD",
+                    false,
+                )
+                && !self.files.notice.busy()
             {
                 self.confirm_reset = true;
             }
@@ -1117,7 +1128,11 @@ impl Mission {
                 13.,
                 SILVER,
                 NORMAL,
-                "Manual save includes the whole fleet",
+                if practice {
+                    "Manual save for this scenario"
+                } else {
+                    "Manual save includes the whole fleet"
+                },
             ),
         }
     }

@@ -1,19 +1,5 @@
-//! Launch a circular orbit test without changing the assembly or its history.
+//! Choose a circular orbit without changing the assembly or its history.
 use super::*;
-
-pub(super) fn hint(g: &mut Canvas, button: Rect) {
-    let r = rect(button.right() - 252., TOP + 6., 252., 52.);
-    panel(g, r);
-    g.txt(r.x + 12., r.y + 7., 13., GOLD, BOLD, "Click to orbit Earth");
-    g.txt(
-        r.x + 12.,
-        r.y + 27.,
-        12.,
-        WHITE,
-        NORMAL,
-        "Right-click or Shift+I for destinations",
-    );
-}
 
 fn destination(g: &mut Canvas, row: Rect, body: Body, selected: bool) -> bool {
     let planet = body.parent() == Some(Body::Sun);
@@ -84,20 +70,13 @@ impl Editor {
         self.view
             .draw_assembly(g, bay, &self.orbit, &self.craft, &self.report);
         rails(g);
-        g.txt(
-            26.,
-            21.,
-            16.,
-            WHITE,
-            BOLD,
-            "VEHICLE ASSEMBLY    /    ORBIT TEST",
-        );
+        g.txt(26., 21., 16., WHITE, BOLD, "ORBITAL START");
         g.right(g.w - 28., 21., 16., MINT, BOLD, &self.title.text);
 
         // Walk the map's orbital order so each moon follows its planet.
         let worlds = &Body::ORBIT_ORDER[1..];
         // Keep hit targets readable when a larger catalog needs more pages.
-        let available = (bay.h - 192.).max(29.);
+        let available = (bay.h - 128.).max(29.);
         let rows = ((available / 29.) as usize).clamp(1, worlds.len());
         let pages = worlds.len().div_ceil(rows);
         let step = isize::from(g.i.hits[crate::platform::DOWN] != 0)
@@ -105,7 +84,7 @@ impl Editor {
         let mut selected = selected.saturating_add_signed(step).min(worlds.len() - 1);
         let mut page = selected / rows;
         let pitch = (available / rows as f32).min(35.);
-        let h = 166. + pitch * rows as f32;
+        let h = 102. + pitch * rows as f32;
         let r = rect(g.w - 418., bay.cy() - 0.5 * h, 390., h);
         panel(g, r);
         let x = r.x + 18.;
@@ -147,31 +126,9 @@ impl Editor {
         g.txt(x, top, 11., STEEL, BOLD, "DESTINATION");
         g.right(right - 105., top, 11., STEEL, BOLD, "ATMOSPHERE");
         g.right(right - 14., top, 11., STEEL, BOLD, "ORBIT");
-        let practice = r.bottom() - 69.;
-        g.txt(x, practice, 11., STEEL, BOLD, "PRACTICE FLIGHTS");
-        let meteor = key(
-            g,
-            rect(x, practice + 16., 172., 34.),
-            "M   Meteor watch",
-            false,
-        );
-        let asteroid = key(
-            g,
-            rect(x + 180., practice + 16., 176., 34.),
-            "A   Asteroid flyby",
-            false,
-        );
         if back || g.hit(27) {
             self.orbit_selection = None;
             return None;
-        }
-        if meteor || g.hit(b'M') {
-            self.orbit_selection = None;
-            return Some(Destination::Flight(Departure::Meteors));
-        }
-        if asteroid || g.hit(b'A') {
-            self.orbit_selection = None;
-            return Some(Destination::Flight(Departure::Asteroids));
         }
         if g.hit(13) {
             self.orbit_selection = None;
@@ -208,31 +165,46 @@ fn orbit_shortcuts_and_world_rows_preserve_the_assembly() {
     };
     let mut key = test_input();
     key.hits[b'I' as usize] = 1;
-    let (action, frame) = draw(key.clone());
+    let (action, bay) = draw(key.clone());
+    assert!(action.is_none());
+    let click = |frame: &Frame, name: &str| {
+        let label = frame.texts.iter().find(|t| t.text == name).unwrap();
+        Input {
+            pressed: true,
+            mx: label.x + 5.,
+            my: label.y + 6.,
+            ..test_input()
+        }
+    };
+    assert!(draw(click(&bay, "Debug")).0.is_none());
+    let (action, _) = draw(key.clone());
     assert!(matches!(
         action,
         Some(Destination::Flight(Departure::Orbit(Body::Earth)))
     ));
-    let orbit = frame.texts.iter().find(|t| t.text == "I   Orbit").unwrap();
-    let mut mouse = Input {
-        mx: orbit.x + 5.,
-        my: orbit.y + 6.,
-        ..test_input()
-    };
-    let (_, hover) = draw(mouse.clone());
-    assert!(hover.texts.iter().any(|t| t.text.contains("Shift+I")));
-    mouse.right_pressed = true;
-    assert!(draw(mouse).0.is_none());
+    assert!(draw(click(&bay, "Debug")).0.is_none());
+    let (_, debug) = draw(test_input());
+    assert!(draw(click(&debug, "Choose orbit    Shift+I")).0.is_none());
     let (_, menu) = draw(test_input());
     assert!(menu.texts.iter().any(|t| t.text == "Choose a world"));
     assert!(!menu.texts.iter().any(|t| t.text == Body::Sun.name()));
     let mut escape = test_input();
     escape.hits[27] = 1;
+    assert!(draw(escape.clone()).0.is_none());
+    assert!(
+        draw(test_input())
+            .1
+            .texts
+            .iter()
+            .any(|t| t.text == "IGNITION LOADS   U")
+    );
     assert!(draw(escape).0.is_none());
+    assert!(!editor.debug_menu);
     assert!(editor.orbit_selection.is_none());
 
     key.keys[SHIFT] = 1;
     for &body in &Body::ORBIT_ORDER[1..] {
+        editor.open_debug();
         let mut output = Frame::default();
         assert!(
             editor
@@ -269,6 +241,7 @@ fn orbit_shortcuts_and_world_rows_preserve_the_assembly() {
         assert!((radius - body.radius() - body.test_altitude()).abs() < 0.001);
         assert!(editor.orbit_selection.is_none());
         assert_eq!(editor.craft.encode(), design);
+        assert!(!editor.debug_menu);
     }
 }
 
@@ -286,6 +259,7 @@ fn keyboard_orbit_highlight_crosses_pages_resizes_and_clamps() {
         (action, f)
     };
     let mut start = test_input();
+    e.open_debug();
     start.keys[SHIFT] = 1;
     start.hits[b'I' as usize] = 1;
     assert!(draw(&mut e, start).0.is_none());
@@ -340,59 +314,40 @@ fn keyboard_orbit_highlight_crosses_pages_resizes_and_clamps() {
 }
 
 #[test]
-fn practice_destinations_work_in_both_rooms_and_scales() {
-    use crate::platform::{Frame, Input, SHIFT, test_input};
-    use crate::ui_scale::UiScale;
-
+fn neither_workshop_offers_practice_buttons_or_keys() {
+    use crate::{
+        platform::{Frame, test_input},
+        ui_scale::UiScale,
+    };
     for horizontal in [false, true] {
         for scale in [UiScale::MIN, UiScale::MAX] {
-            let mut e = Editor::with_design(Craft::default(), "Practice", horizontal);
-            let original = e.craft.clone();
-            let history = e.undo.len();
-            let draw = |e: &mut Editor, input: Input| {
+            let mut e = Editor::with_design(Craft::default(), "Pilot", horizontal);
+            let draw = |e: &mut Editor, k: u8| {
+                let mut i = test_input();
+                i.hits[k as usize] = 1;
                 let mut f = Frame::default();
-                let action = e.draw(&mut Canvas::scaled(&mut f, &input, scale), 0.);
-                (action, f)
+                assert!(e.draw(&mut Canvas::scaled(&mut f, &i, scale), 0.).is_none());
+                assert!(!f.texts.iter().any(|t| {
+                    [
+                        "Track",
+                        "Sea",
+                        "Meteor",
+                        "Asteroid",
+                        "Rendezvous",
+                        "PRACTICE FLIGHTS",
+                    ]
+                    .iter()
+                    .any(|label| t.text.contains(label))
+                }));
             };
-            for (key, label) in [(b'M', "M   Meteor watch"), (b'A', "A   Asteroid flyby")] {
-                for mouse in [false, true] {
-                    if mouse {
-                        let (_, frame) = draw(&mut e, test_input());
-                        let orbit = frame.texts.iter().find(|t| t.text == "I   Orbit").unwrap();
-                        let input = Input {
-                            mx: orbit.x + 3.,
-                            my: orbit.y + 3.,
-                            right_pressed: true,
-                            ..test_input()
-                        };
-                        assert!(draw(&mut e, input).0.is_none());
-                    } else {
-                        let mut input = test_input();
-                        input.keys[SHIFT] = 1;
-                        input.hits[b'I' as usize] = 1;
-                        assert!(draw(&mut e, input).0.is_none());
-                    }
-                    assert!(e.orbit_selection.is_some());
-                    let (_, frame) = draw(&mut e, test_input());
-                    let button = frame.texts.iter().find(|t| t.text == label).unwrap();
-                    assert!(button.y > 0. && button.y + button.size < test_input().height);
-                    let mut input = test_input();
-                    if mouse {
-                        input.mx = button.x + 3.;
-                        input.my = button.y + 3.;
-                        input.pressed = true;
-                    } else {
-                        input.hits[key as usize] = 1;
-                    }
-                    let action = draw(&mut e, input).0;
-                    assert!(match key {
-                        b'M' => matches!(action, Some(Destination::Flight(Departure::Meteors))),
-                        _ => matches!(action, Some(Destination::Flight(Departure::Asteroids))),
-                    });
-                    assert!(e.orbit_selection.is_none());
-                    assert_eq!(e.craft, original);
-                    assert_eq!(e.undo.len(), history);
-                }
+            for k in [b'K', b'P', b'O'] {
+                draw(&mut e, k);
+                assert!(!e.rendezvous.open());
+            }
+            e.open_orbits();
+            for k in [b'A', b'M'] {
+                draw(&mut e, k);
+                assert!(e.orbit_selection.is_some());
             }
         }
     }

@@ -682,6 +682,10 @@ impl Piece {
     }
 
     fn cap(self, n: Vec3) -> Option<(Vec3, f64, Vec3)> {
+        self.aligned_cap(n, CAP_ALIGNMENT)
+    }
+
+    fn aligned_cap(self, n: Vec3, min_dot: f64) -> Option<(Vec3, f64, Vec3)> {
         let Form::Taper {
             axis,
             half,
@@ -692,7 +696,7 @@ impl Piece {
             return None;
         };
         let s = axis.dot(n);
-        if s.abs() < CAP_ALIGNMENT {
+        if s.abs() < min_dot {
             return None;
         }
         let out = axis * 1_f64.copysign(s);
@@ -1043,8 +1047,12 @@ pub(crate) struct Disk {
     along: Vec3,
 }
 
-pub(crate) fn cap_disk(a: Path, b: Path, h: Touch, tolerance: f64) -> Option<Disk> {
-    let face = |path: Path, n: Vec3| path.piece.rotated(path.spin, h.time).cap(n);
+pub(crate) fn cap_disk(a: Path, b: Path, h: Touch, tolerance: f64, min_dot: f64) -> Option<Disk> {
+    let face = |path: Path, n: Vec3| {
+        path.piece
+            .rotated(path.spin, h.time)
+            .aligned_cap(n, min_dot)
+    };
     let (u, ra, na) = face(a, h.normal)?;
     let (v, rb, nb) = face(b, h.normal * -1.)?;
     let delta = b.center - a.center + (b.velocity - a.velocity) * h.time;
@@ -1078,7 +1086,7 @@ pub(crate) fn cap_disk(a: Path, b: Path, h: Touch, tolerance: f64) -> Option<Dis
 /// Inscribe a disk in the overlap and take four opposing contacts.
 /// Leave a tilted rim or an edge graze as a single witness.
 fn cap_patch(a: Path, b: Path, h: Touch) -> Option<[Touch; 4]> {
-    let disk = cap_disk(a, b, h, PATCH_GAP)?;
+    let disk = cap_disk(a, b, h, PATCH_GAP, CAP_ALIGNMENT)?;
     if disk.gap > PATCH_GAP {
         return None;
     }
@@ -1117,7 +1125,7 @@ pub enum Sweep {
     Unresolved(f64),
 }
 
-const CAP_ALIGNMENT: f64 = 1. - 1e-6;
+pub(crate) const CAP_ALIGNMENT: f64 = 1. - 1e-6;
 pub(crate) const TOL: f64 = 5e-8;
 const ROUNDING: f64 = TOL * 0.01;
 pub(crate) const LINK_SKIN: f64 = 2e-9;

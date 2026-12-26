@@ -355,13 +355,60 @@ impl Flight {
         (self.arc().horizon(radius, 0.) >= dt).then_some(radius)
     }
 
-    fn advance_quiet(&mut self, end: f64, sweep: bool) {
+    // As in a sequence of short sweeps, sample from the immutable conic
+    // epoch. A failed sample leaves the ordinary vehicle step available.
+    fn sample_coast(&mut self, end: f64) -> bool {
+        let Some(local) = self.coast.and_then(|c| c.at(end)) else {
+            return false;
+        };
+        let state = local.translated_by(self.body.center(end));
+        self.time = end;
+        self.pos = state.r;
+        self.vel = state.v;
+        true
+    }
+
+    // Only an inert, unoccupied part has no steering, power, heat or
+    // structural history to advance. Require one previous full step on
+    // this orbit to clear readings from the last burn or contact.
+    fn inert_companion(&self, dt: f64) -> bool {
+        dt > 0.
+            && dt <= CONTROL_DT + 1e-9
+            && self.coast.is_some_and(|c| c.epoch < self.time)
+            && self.auto_orbit
+            && self.display_group().instances.len() == 1
+            && !self.display_group().instances[0].part.chute()
+            && self.gear == Gear::Missing
+            && self.crew.pod.is_none()
+            && self.crew.outside.is_none()
+            && self.quiet_in_vacuum()
+            && self.stress.damage == 0.
+            && self.load_g == 0.
+            && self.attitude.aim.is_none()
+            && self.attitude.stability.is_none()
+            && self.attitude.drag == 0.
+            && self.attitude.density == 0.
+            && self.attitude.water.is_none()
+            && self.attitude.wheel_fraction == 0.
+            && self.open_releases() == 0
+            && self.passive_coast(dt)
+    }
+
+    pub(super) fn advance_companion(&mut self, end: f64, warp: Option<usize>, sweep: bool) {
+        if warp.is_none() && self.inert_companion(end - self.time) && self.sample_coast(end) {
+            self.ground.hulls[self.stages.len() - 1].begin_motion();
+            return;
+        }
         if sweep {
             let mut stop = end;
-            self.advance_loaded(VehicleStep::Sweep(&mut stop), None);
+            self.advance_loaded(VehicleStep::Sweep(&mut stop), warp);
         } else {
-            self.advance_vehicle(end, None);
+            self.advance_vehicle(end, warp);
         }
+    }
+
+    fn advance_quiet(&mut self, end: f64, sweep: bool) {
+        self.advance_companion(end, None, sweep);
         assert_eq!(self.time, end);
     }
 
@@ -3233,7 +3280,6 @@ impl Workspace {
         if world.companions.is_empty()
             || !world.debris.is_empty()
             || warp.is_some()
-            || self.trial.is_none()
             || world.target.is_some()
             || !world.supports.is_empty()
             || world.eva().is_some()
@@ -3268,10 +3314,16 @@ impl Workspace {
         if n == world.companions.len() {
             return self.snapshot(world);
         }
-        let mut trial = self.trial.take().unwrap();
-        trial.copy_vehicle(world);
-        trial.debris.clear();
-        trial.companions.truncate(n);
+        let mut trial = if let Some(mut trial) = self.trial.take() {
+            trial.copy_vehicle(world);
+            trial.debris.clear();
+            trial.companions.truncate(n);
+            trial
+        } else {
+            // First contact and a cold restore have no reusable trial.
+            // Clone the same participating prefix as on a warm step.
+            Box::new(world.clone_vehicle())
+        };
         let reused = trial.companions.len();
         trial
             .companions
@@ -3291,15 +3343,7 @@ impl Workspace {
             let (active, quiet) = world.companions.split_at_mut(n);
             let full = quiet.len().saturating_sub(passive);
             for (i, ship) in quiet.iter_mut().enumerate() {
-                if i >= full
-                    && let Some(local) = ship.coast.and_then(|p| p.at(trial.time))
-                {
-                    // Keep the original epoch. The next broad phase
-                    // still reads the motion of every distant body.
-                    let state = local.translated_by(ship.body.center(trial.time));
-                    ship.time = trial.time;
-                    ship.pos = state.r;
-                    ship.vel = state.v;
+                if i >= full && ship.sample_coast(trial.time) {
                     carried += 1;
                 } else {
                     carried = 0;
@@ -3708,6 +3752,7 @@ impl Workspace {
                     CONTROL_DT
                 };
                 let mut track_material = false;
+                let mut driven_flex = false;
                 participants.clear();
                 for &id in self.pairs.iter().flatten() {
                     if !participants.insert(id) {
@@ -3720,20 +3765,24 @@ impl Workspace {
                             until = until.min(change);
                         }
                     }
-                    track_material |= !view.rest
-                        && (view.gear.under_load()
-                            || view.gear.moving()
-                            || view.field.mode().active() && view.coast.is_some());
+                    if !view.rest {
+                        let driving = view.gear.requested();
+                        let vibrating = view.field.mode().active();
+                        track_material |= driving || vibrating && view.coast.is_some();
+                        driven_flex |= driving && vibrating;
+                    }
                     let rate = view.spin.len();
                     if rate * max_turn > 0.12 {
                         max_turn = 0.12 / rate;
                     }
                 }
                 if track_material {
-                    // A foot and its frame must use the same clock even
-                    // when the first touch falls partway through a tick.
+                    // Flex can unload the foot and let the drive recover
+                    // between impulses. Resolve that cycle at half steps,
+                    // still aligned to the frame clock after a partial hit.
                     const STEP: f64 = crate::craft::structure::RESPONSE_STEP;
-                    let next = ((start / STEP + 1e-7).floor() + 1.) * STEP;
+                    let step = if driven_flex { 0.5 * STEP } else { STEP };
+                    let next = ((start / step + 1e-7).floor() + 1.) * step;
                     if next > start && next + 1e-9 < until {
                         until = next;
                     }
@@ -3988,6 +4037,40 @@ mod tests {
     }
 
     #[test]
+    fn t02_inert_companions_match_full_steps_and_recheck_activity() {
+        let orbit = |code| {
+            let mut ship = Flight::formation(&Craft::decode(code).unwrap(), Site::Orbit).unwrap();
+            ship.set_sas(false);
+            ship.displace(Vec3::Z * 10.);
+            assert!(!ship.inert_companion(CONTROL_DT));
+            ship.advance_vehicle(CONTROL_DT, None);
+            ship
+        };
+        let mut tank = orbit("KSP7 0 Ba");
+        let mut full = tank.clone();
+        for i in 1..=32 {
+            let end = CONTROL_DT + (i as f64) * CONTROL_DT / 8.;
+            assert!(tank.inert_companion(end - tank.time));
+            tank.advance_companion(end, None, i % 2 == 0);
+            full.advance_vehicle(end, None);
+            assert!(bincode::serialize(&tank).unwrap() == bincode::serialize(&full).unwrap());
+            if i == 16 {
+                tank = bincode::deserialize(&bincode::serialize(&tank).unwrap()).unwrap();
+            }
+        }
+        assert!(!orbit("KSP7 0 La").inert_companion(CONTROL_DT));
+        assert!(!tank.inert_companion(2. * CONTROL_DT));
+        tank.attitude.momentum = Vec3::X;
+        assert!(!tank.inert_companion(CONTROL_DT));
+        tank.attitude.momentum = Vec3::ZERO;
+        tank.ground.pending[0].torque = Vec3::Y * 1e-12;
+        assert!(!tank.inert_companion(CONTROL_DT));
+        tank.ground.pending[0].torque = Vec3::ZERO;
+        tank.crew.strain = 0.1;
+        assert!(!tank.inert_companion(CONTROL_DT));
+    }
+
+    #[test]
     fn t02_short_sweeps_keep_a_changing_passive_suffix_on_its_original_orbit() {
         let orbit = |code| {
             let mut ship = Flight::formation(&Craft::decode(code).unwrap(), Site::Orbit).unwrap();
@@ -4021,10 +4104,8 @@ mod tests {
             ship.displace(Vec3::Z * ((i as f64 - 4.) * 150.));
             f.companions.push(ship);
         }
-        let mut w = Workspace {
-            trial: Some(Box::new(f.clone())),
-            ..Workspace::default()
-        };
+        // First use must trim the same quiet tail as later warm trials.
+        let mut w = Workspace::default();
         let mut passive = 0;
         let mut baseline = f.clone();
         for (j, last) in [1, 1, 6, 2, 1, 7, 1, 1].into_iter().enumerate() {

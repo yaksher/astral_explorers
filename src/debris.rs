@@ -1526,12 +1526,7 @@ impl Flight {
     pub(super) fn advance_pieces(&mut self, warp: Option<usize>, sweep: bool) -> Option<f64> {
         let mut earliest = self.time;
         for ship in &mut self.companions {
-            if sweep {
-                let mut until = earliest;
-                ship.advance_loaded(VehicleStep::Sweep(&mut until), warp);
-            } else {
-                ship.advance_vehicle(earliest, warp);
-            }
+            ship.advance_companion(earliest, warp, sweep);
             earliest = earliest.min(ship.time);
         }
         for piece in &mut self.debris {

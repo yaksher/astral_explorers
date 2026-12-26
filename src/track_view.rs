@@ -270,9 +270,22 @@ fn track_is_a_separate_scene_between_visits_to_the_space_center() {
     click(&mut game, &mut frame, "VAB");
     let assembly = frame.model.mesh.indices.len();
     let bay_revision = frame.model.revision;
-    click(&mut game, &mut frame, "P   Track");
+    for label in [
+        "Space Center",
+        "Menu   Esc",
+        "MAIN MENU",
+        "Scenarios",
+        "Rover Track",
+    ] {
+        click(&mut game, &mut frame, label);
+    }
     assert!(matches!(game.screen, Screen::Track(_)));
     assert_eq!(frame.scene[2], 3.);
+    assert!(
+        frame.texts[..frame.active_labels]
+            .iter()
+            .any(|t| t.text == "ROVER TRACK")
+    );
     assert!(!frame.terrain.vertices.is_empty());
     assert!(frame.model.revision > bay_revision);
     assert!(frame.model.peers.is_empty() && frame.model.buildings.is_empty());
@@ -287,7 +300,16 @@ fn track_is_a_separate_scene_between_visits_to_the_space_center() {
     escape.hits[27] = 1;
     render(&mut game, &mut frame, &escape);
     assert_eq!(frame.model.revision, revision);
-    click(&mut game, &mut frame, "Return to assembly");
+    assert!(
+        frame.texts[..frame.active_labels]
+            .iter()
+            .any(|t| t.text == "Rover Track")
+    );
+    click(&mut game, &mut frame, "Back to Scenarios");
+    assert!(matches!(game.screen, Screen::Menu));
+    for label in ["Back   Esc", "Resume", "VAB"] {
+        click(&mut game, &mut frame, label);
+    }
     assert!(matches!(game.screen, Screen::Bay));
     assert_eq!(frame.scene[2], 0.);
     assert!(frame.model.revision > revision && frame.model.track.is_none());

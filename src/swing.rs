@@ -648,14 +648,18 @@ mod tests {
         assert_eq!(links, 8);
     }
 
-    #[test]
-    fn t02_reversal_with_linearly_increasing_acceleration() {
-        // With u = t / dt, prescribe a gap g = m + L (u - 1/2)² (1 + u).
-        // Its acceleration grows linearly from 0 to 6L / dt². The minimum
-        // is m, and the chord and the initial-velocity parabola both miss.
+    // Split a prescribed relative cubic between two 0.5 m spheres.
+    // Velocities are in units of 1/16 m per tick. Initial gaps must be
+    // exactly representable at both origins.
+    fn check_cubic_spheres(
+        [start, chord, finish]: [f64; 3],
+        initial: f64,
+        middle: f64,
+        prefix: f64,
+        first: Option<f64>,
+    ) {
         let dt = CONTROL_DT;
-        let length = 1. / 16.;
-        let speed = length / dt;
+        let speed = (1. / 16.) / dt;
         let craft = Craft::decode("KSP7 0 ~FF03a").unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
         f.rendezvous_test(&craft, Approach::Formation).unwrap();
@@ -664,60 +668,91 @@ mod tests {
         w.reset_proxies(&f);
         for (id, fraction) in [(0, -0.5), (1, 0.5)] {
             w.proxy(id, &f, &f, 0.);
-            // Split the relative motion equally between the two bodies.
             let rate = Vec3::X * (fraction * speed);
-            w.sweeps[id].drift = rate * -1.;
-            w.sweeps[id].burn = rate;
+            w.sweeps[id].drift = rate * (start - chord);
+            w.sweeps[id].burn = rate * (start + finish - 2. * chord);
         }
-        // The initial separations are exact at the large offset.
-        // The near miss leaves one ULP at 2^38 m.
         for (origin, boost) in [(0., 0.), (2_f64.powi(38), 7500.)] {
-            for m in [-11. / 8192., 0., 1. / 16384.] {
-                for (id, x) in [(0, origin), (1, origin + 1. + length / 4. + m)] {
-                    w.solids[id].path = Path {
-                        piece: encounter::Piece::sphere(Vec3::ZERO, 0.5),
-                        center: Vec3::X * x,
-                        velocity: Vec3::X * boost + w.sweeps[id].burn * 0.25,
-                        spin: Vec3::ZERO,
-                    };
-                }
-                for ids in [[0, 1], [1, 0]] {
-                    let pair = Pair::new(
-                        ids.map(|i| &w.solids[i]),
-                        ids.map(|i| &views[i]),
-                        &f,
-                        ids,
-                        dt,
-                        ids.map(|i| &w.sweeps[i]),
-                    );
-                    let axis = Vec3::X * if ids[0] == 0 { 1. } else { -1. };
-                    let gap = |t| pair.at(t)[1].center.dot(axis) - 1.;
-                    assert!(gap(0.) > 0. && gap(dt) > 0.);
-                    assert!((gap(dt * 0.5) - m).abs() < 1e-12);
-                    let cast = |end| {
-                        pair.first(
-                            [dt, end],
-                            || None,
-                            |_| axis * (-0.75 * speed),
-                            |_| axis * (2.25 * speed),
-                        )
-                    };
-                    assert!(matches!(cast(dt / 4.), Cast::Clear));
-                    let result = cast(dt);
-                    if m >= 0. {
-                        assert!(matches!(result, Cast::Clear), "{result:?}");
-                    } else {
+            for (id, fraction) in [(0, -0.5), (1, 0.5)] {
+                w.solids[id].path = Path {
+                    piece: encounter::Piece::sphere(Vec3::ZERO, 0.5),
+                    center: Vec3::X
+                        * if id == 0 {
+                            origin
+                        } else {
+                            origin + 1. + initial
+                        },
+                    velocity: Vec3::X * (boost + fraction * speed * chord),
+                    spin: Vec3::ZERO,
+                };
+            }
+            for ids in [[0, 1], [1, 0]] {
+                let pair = Pair::new(
+                    ids.map(|i| &w.solids[i]),
+                    ids.map(|i| &views[i]),
+                    &f,
+                    ids,
+                    dt,
+                    ids.map(|i| &w.sweeps[i]),
+                );
+                let axis = Vec3::X * if ids[0] == 0 { 1. } else { -1. };
+                let gap = |t| pair.at(t)[1].center.dot(axis) - 1.;
+                assert_eq!(gap(0.), initial);
+                assert!(gap(0.) > 0. && gap(dt) > 0.);
+                assert!((gap(dt * 0.5) - middle).abs() < 1e-12);
+                let cast = |end| {
+                    pair.first(
+                        [dt, end],
+                        || None,
+                        |_| axis * (start * speed),
+                        |_| axis * (finish * speed),
+                    )
+                };
+                assert!(matches!(cast(dt * prefix), Cast::Clear));
+                if let Some(u) = first {
+                    for result in [cast(dt), cast(dt * 2. * u)] {
                         let Cast::Hit(hit) = result else {
                             panic!("{result:?}")
                         };
-                        // g(3/8) = 0 on the approaching branch.
-                        assert!((hit.time - 0.375 * dt).abs() < 5e-8, "{hit:?}");
+                        assert!((hit.time - u * dt).abs() < 5e-8, "{hit:?}");
                         assert!(gap(hit.time).abs() <= encounter::TOL);
                         assert!(hit.normal.dot(axis) > 0.999999);
                     }
+                } else {
+                    let result = cast(dt);
+                    assert!(matches!(result, Cast::Clear), "{result:?}");
                 }
             }
         }
+    }
+
+    #[test]
+    fn t02_reversal_with_linearly_increasing_acceleration() {
+        // g(u) = m + L (u - 1/2)² (1 + u), L = 1/16 m. The chord and
+        // the initial-velocity parabola both miss the root at 3/8.
+        // The near miss leaves one ULP at 2^38 m.
+        for m in [-11. / 8192., 0., 1. / 16384.] {
+            check_cubic_spheres(
+                [-0.75, 0.25, 2.25],
+                1. / 64. + m,
+                m,
+                0.25,
+                (m < 0.).then_some(3. / 8.),
+            );
+        }
+    }
+
+    #[test]
+    fn t02_cubic_sweep_with_reversing_acceleration() {
+        // g(u) = g0 - L u(1-u)(1-2u), L = 1/16 m. Acceleration changes
+        // sign at 1/2. The first root precedes the minimum at (3-√3)/6.
+        let rates = [-1., 0., -1.];
+        let hit = 21. / 4096.;
+        check_cubic_spheres(rates, hit, hit, 1. / 16., Some(1. / 8.));
+        // The maximum of u(1-u)(1-2u) is √3/18.
+        let miss = 25. / 4096.;
+        assert!(miss > 3_f64.sqrt() / (16. * 18.));
+        check_cubic_spheres(rates, miss, miss, 1. / 16., None);
     }
 
     #[test]

@@ -1,0 +1,16 @@
+Exact baseline: ce851e3e6e746cd10eda6bacc1202e2c4f54c915 (String formatting, same synthetic inputs)
+Toolchain: rustc 1.95.0; rustc --edition=2024 -O -D warnings tools/bench_catalogue_badge.rs -o /tmp/badge-bench
+Execution: taskset -c 3 /tmp/badge-bench; alternating A/B order, 20,000 short synthetic decimal labels per arm, warm each arm, no game or scene
+Requested bytes sum allocations plus requested new realloc sizes, not peak live memory.
+storage bytes: String 24, BadgeText 32
+pair 0: old alloc/realloc/bytes [20000, 9893, 318288]; inline [0, 0, 0]; ns 3429426 -> 4188921; hash 5578d6cf1c200355
+pair 1: old alloc/realloc/bytes [20000, 9893, 318288]; inline [0, 0, 0]; ns 2844996 -> 2438914; hash 5578d6cf1c200355
+pair 2: old alloc/realloc/bytes [20000, 9893, 318288]; inline [0, 0, 0]; ns 2951777 -> 2817665; hash 5578d6cf1c200355
+pair 3: old alloc/realloc/bytes [20000, 9893, 318288]; inline [0, 0, 0]; ns 2825206 -> 3398861; hash 5578d6cf1c200355
+pair 4: old alloc/realloc/bytes [20000, 9893, 318288]; inline [0, 0, 0]; ns 2902662 -> 2463351; hash 5578d6cf1c200355
+pair 5: old alloc/realloc/bytes [20000, 9893, 318288]; inline [0, 0, 0]; ns 2612946 -> 2597663; hash 5578d6cf1c200355
+pair 6: old alloc/realloc/bytes [20000, 9893, 318288]; inline [0, 0, 0]; ns 2520457 -> 3156786; hash 5578d6cf1c200355
+pair 7: old alloc/realloc/bytes [20000, 9893, 318288]; inline [0, 0, 0]; ns 2559596 -> 2626055; hash 5578d6cf1c200355
+pair 8: old alloc/realloc/bytes [20000, 9893, 318288]; inline [0, 0, 0]; ns 2533817 -> 2222699; hash 5578d6cf1c200355
+median ns per 20000 badges: 2825206 -> 2626055
+fallback exact, allocation/reallocation/bytes [1, 1, 129]

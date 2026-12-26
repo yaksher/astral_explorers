@@ -831,9 +831,10 @@ mod tests {
         editor.connected = true;
         let mut input = test_input();
         input.hits[b'/' as usize] = 1;
-        assert!(matches!(
-            editor.draw(&mut Canvas::new(&mut Frame::default(), &input), 0.),
-            Some(Destination::Center)
-        ));
+        assert!(
+            editor
+                .draw(&mut Canvas::new(&mut Frame::default(), &input), 0.)
+                .is_none()
+        );
     }
 }

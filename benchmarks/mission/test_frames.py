@@ -3,11 +3,73 @@ import gzip
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
 from checkpoint_images import case_settings, recording_ticks
-from frames import WINDOWS, check_event, validate
+from frames import DELAYS, HOST, WINDOWS, check_event, run, validate
 
 
 class FrameArchive(unittest.TestCase):
+    def offscreen_rows(self):
+        with gzip.open(Path(__file__).with_name("confirm.csv.gz"), "rt") as stream:
+            reader = csv.DictReader(stream)
+            rows = [dict(row) for row in reader
+                    if row["case"] == "launch" and row["mode"] == "serial"]
+            fields = [*reader.fieldnames, *HOST, *DELAYS, "visible"]
+        for row in rows:
+            row.update(mode="offscreen", visible="0", **dict.fromkeys((*HOST, *DELAYS), "0"))
+        return fields, rows
+
+    def test_offscreen_archive(self):
+        fields, rows = self.offscreen_rows()
+        with TemporaryDirectory() as root:
+            path = Path(root) / "offscreen.csv.gz"
+
+            def write(data):
+                with gzip.open(path, "wt", newline="") as stream:
+                    writer = csv.DictWriter(stream, fields)
+                    writer.writeheader()
+                    writer.writerows(data)
+
+            write(rows)
+            result = validate(path)
+            self.assertEqual(set(result), {("launch", "offscreen")})
+            self.assertEqual(len(result["launch", "offscreen"]), WINDOWS["launch"][2])
+
+            for field, value in (("mode", "serial"), ("visible", "1"), ("target_ms", "1"),
+                                 ("frame", "2"), ("presented_ms", "1"), ("interval_ms", "1")):
+                broken = [dict(row) for row in rows]
+                broken[1][field] = value
+                write(broken)
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    validate(path)
+            write(rows[:-1])
+            with self.assertRaises(ValueError):
+                validate(path)
+            # A serial-only archive is incomplete without its paced partner.
+            write([dict(row, mode="serial") for row in rows])
+            with self.assertRaises(ValueError):
+                validate(path)
+
+    def test_publish_only_after_all_requested_runs(self):
+        _, rows = self.offscreen_rows()
+        with TemporaryDirectory() as root:
+            path = Path(root) / "profile.csv.gz"
+            args = SimpleNamespace(series=path, case=["launch", "ascent"],
+                                   offscreen=True, run=Path("game"), cover=False)
+            with patch("frames.collect", side_effect=[(rows, b""), RuntimeError("halt")]):
+                with self.assertRaisesRegex(RuntimeError, "halt"):
+                    run(args)
+            self.assertFalse(path.exists())
+            args.case = ["launch"]
+            with patch("frames.collect", return_value=(rows, b"")) as capture:
+                run(args)
+                with self.assertRaises(FileExistsError):
+                    run(args)
+                capture.assert_called_once()
+                self.assertEqual(capture.call_args.args[-1], "offscreen")
+            self.assertEqual(set(validate(path)), {("launch", "offscreen")})
+
     def test_current_windows_cover_recorded_events(self):
         for case, (name, start, count) in WINDOWS.items():
             tape = Path(__file__).with_name(name + ".kmr")

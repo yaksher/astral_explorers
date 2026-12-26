@@ -25,8 +25,8 @@ const UNITS: &[u8; 12] = b"m |kg|s |rad";
 const RATE: u32 = 60;
 // Increment both for shared physics or control changes.
 /// Also namespaces desktop save families so incompatible checkpoints stay intact.
-pub const STOCK_MODEL: u32 = 343;
-pub(crate) const IMPORTED_MODEL: u32 = 344;
+pub const STOCK_MODEL: u32 = 347;
+pub(crate) const IMPORTED_MODEL: u32 = 348;
 const MAX_TICKS: u32 = RATE * 60 * 60 * 24;
 const MAX_DESIGN: usize = Craft::MAX_SAVE_BYTES;
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -138,6 +138,16 @@ impl Session {
         let run = start.run(&craft)?;
         Ok(Self {
             practice_craft: start.practice().then_some(craft),
+            ..Self::unrecorded(run)
+        })
+    }
+
+    /// Free orbit uses the ordinary orbital start but owns a private roster,
+    /// just like the other practice flights. A fleet launch remains editable.
+    pub fn practice_orbit(craft: Craft, body: Body) -> std::result::Result<Self, &'static str> {
+        let run = Start::Orbit(body).run(&craft)?;
+        Ok(Self {
+            practice_craft: Some(craft),
             ..Self::unrecorded(run)
         })
     }

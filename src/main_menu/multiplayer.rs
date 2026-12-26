@@ -1,17 +1,17 @@
-//! The assembly bay owns the design and reconnect tickets. Entering
-//! this panel does not open a socket or modify the undo history.
-use super::*;
+//! The main menu owns reconnect tickets and a private launch design.
+//! Opening the lobby does not connect, host or change either workbench.
+use super::{Game, Menu, Page, editor};
+use crate::draw::*;
+use crate::{Editor, Mission};
 use astral_explorers::{
+    craft::Craft,
     flight::Site,
     pilot::multiplayer::lan::{PORT, Ticket},
 };
 use std::net::{Ipv4Addr, SocketAddr};
 
 const RECENT_HOSTS: usize = 8;
-
-pub(super) fn button() -> Rect {
-    rect(155., 32., 84., 25.)
-}
+const MINT: Color = 0x9df4adff;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Connection {
@@ -21,8 +21,8 @@ pub(crate) struct Connection {
 }
 
 #[derive(Default)]
-pub(super) struct Setup {
-    pub open: bool,
+struct Setup {
+    open: bool,
     join: bool,
     orbit: bool,
     local: String,
@@ -34,7 +34,7 @@ pub(super) struct Setup {
 }
 
 impl Setup {
-    pub fn show(&mut self) {
+    fn show(&mut self) {
         self.open = true;
         self.error = None;
         self.refresh_suggestion(crate::platform::lan_address);
@@ -114,53 +114,102 @@ impl Setup {
     }
 }
 
-impl Editor {
-    pub(super) fn draw_network(&mut self, g: &mut Canvas, time: f32) -> Option<Destination> {
+pub(super) struct Lobby {
+    ship: Editor,
+    network: Setup,
+}
+
+impl Default for Lobby {
+    fn default() -> Self {
+        Self {
+            ship: Editor::with_design(Craft::rcs_trainer(), "Mercury RCS", false),
+            network: Setup::default(),
+        }
+    }
+}
+
+impl Menu {
+    pub(crate) fn multiplayer(&mut self) {
+        let lobby = self.lobby.get_or_insert_with(Box::default);
+        lobby.network.show();
+        lobby.network.join = true;
+        self.show(Page::Multiplayer);
+    }
+}
+
+impl Game {
+    pub(super) fn draw_multiplayer(&mut self, g: &mut Canvas) {
+        let lobby = self.menu.lobby.as_mut().unwrap();
+        if lobby.ship.picking_craft() {
+            lobby.ship.draw_dialog(g, self.elapsed, Some(&self.editor));
+            return;
+        }
+        if let Some(connection) = lobby.draw(g, self.elapsed) {
+            match Mission::network(&lobby.ship, connection) {
+                Ok(flight) => self.enter_flight(Ok(flight)),
+                Err(reason) => {
+                    lobby.network.error = Some(reason);
+                    lobby.network.open = true;
+                }
+            }
+        } else if !lobby.network.open {
+            self.menu.show(Page::Main);
+        }
+    }
+
+    pub(super) fn confirm_disconnect(&mut self, g: &mut Canvas, x: f32) {
+        let host = self.lan.as_ref().is_some_and(|m| m.hosting_lan());
+        let y = g.h * 0.5 - 125.;
+        super::heading(
+            g,
+            x,
+            y,
+            if host {
+                "End Session?"
+            } else {
+                "Leave Session?"
+            },
+        );
+        let message = if host {
+            "This will disconnect all pilots and end the shared flight."
+        } else {
+            "You can rejoin this host to reclaim your ship."
+        };
+        g.txt(x, y + 106., 16., WHITE, NORMAL, message);
+        if super::back(g, x, y + 178.) {
+            self.menu.show(Page::Main);
+        } else if key(
+            g,
+            rect(x + 244., y + 178., 212., 44.),
+            if host { "End Session" } else { "Leave Session" },
+            false,
+        ) {
+            self.disconnect();
+        }
+    }
+}
+
+impl Lobby {
+    fn draw(&mut self, g: &mut Canvas, time: f32) -> Option<Connection> {
+        self.ship.preview_craft(g, time);
         let setup = &mut self.network;
-        let bay = rect(0., TOP, g.w, g.h - TOP - FOOT);
-        g.scene(0, bay, time);
-        let instances = self.report.instances();
-        let struts = spatial::design_struts(&self.craft, &self.report, instances);
-        self.view
-            .draw(g, bay, &self.orbit, instances, struts, false);
-        rails(g);
-        g.txt(
-            26.,
-            21.,
-            16.,
-            WHITE,
-            BOLD,
-            "VEHICLE ASSEMBLY    /    LAN FLIGHT",
-        );
-        g.right(
-            g.w - 28.,
-            22.,
-            13.,
-            MINT,
-            MONO,
-            format_args!(
-                "{} PARTS    {:.1} t",
-                self.craft.count(),
-                self.report.mass / 1000.
-            ),
-        );
-        let r = rect(34., g.h * 0.5 - 254., 384., 508.);
+        let r = rect(54., g.h * 0.5 - 294., 396., 588.);
         panel(g, r);
-        let x = r.x + 20.;
-        let y = r.y;
-        g.txt(x, y + 18., 18., WHITE, BOLD, "Fly together");
-        g.right(r.right() - 20., y + 22., 12., MINT, MONO, "2-4 PILOTS");
+        let x = r.x + 26.;
+        let y = r.y + 4.;
+        g.txt(x, y + 13., 24., WHITE, BOLD, "Multiplayer");
+        g.right(x + 344., y + 22., 12., MINT, MONO, "2-4 PILOTS");
         let pair = |i: f32, dy| rect(x + i * 176., y + dy, 168., 38.);
-        if g.clicked(pair(0., 56.)) || g.hit(b'H') {
+        if g.clicked(pair(1., 56.)) || g.hit(b'H') {
             setup.join = false;
             setup.error = None;
         }
-        if g.clicked(pair(1., 56.)) || g.hit(b'J') {
+        if g.clicked(pair(0., 56.)) || g.hit(b'J') {
             setup.join = true;
             setup.error = None;
         }
-        key(g, pair(0., 56.), "HOST    H", !setup.join);
-        key(g, pair(1., 56.), "JOIN    J", setup.join);
+        key(g, pair(1., 56.), "HOST    H", !setup.join);
+        key(g, pair(0., 56.), "JOIN    J", setup.join);
         if setup.join {
             if setup.tickets.is_empty() {
                 g.center(r.cx(), y + 214., 12., DIM, NORMAL, "No recent addresses");
@@ -200,7 +249,7 @@ impl Editor {
             x,
             y + 115.,
             12.,
-            STEEL,
+            MUTED,
             BOLD,
             if setup.join {
                 "HOST IPv4 ADDRESS"
@@ -212,7 +261,7 @@ impl Editor {
             x + 344.,
             y + 115.,
             12.,
-            STEEL,
+            MUTED,
             MONO,
             format_args!("TCP {PORT}"),
         );
@@ -263,7 +312,7 @@ impl Editor {
             setup.error = None;
         }
         if address.is_empty() {
-            g.txt(x + 12., y + 147., 14., STEEL, NORMAL, "Type an address");
+            g.txt(x + 12., y + 147., 14., MUTED, NORMAL, "Type an address");
         } else {
             g.txt(
                 x + 12.,
@@ -282,18 +331,33 @@ impl Editor {
             "Share this address with the other pilots."
         };
         g.txt(x, y + 185., 13., WHITE, NORMAL, hint);
-        g.txt(x, y + 264., 12., STEEL, BOLD, "START YOUR SHIP");
-        if g.clicked(pair(0., 285.)) || g.hit(b'P') {
+        g.txt(x, y + 254., 12., MUTED, BOLD, "PILOT CRAFT");
+        editor::fitted_label(
+            g,
+            (x, y + 278.),
+            x + 196.,
+            17.,
+            WHITE,
+            BOLD,
+            self.ship.design_name(),
+        );
+        if key(g, rect(x + 212., y + 258., 132., 44.), "Load craft", false) {
+            self.ship.browse_examples();
+            setup.error = None;
+            return None;
+        }
+        g.txt(x, y + 327., 12., MUTED, BOLD, "STARTING LOCATION");
+        if g.clicked(pair(0., 348.)) || g.hit(b'P') {
             setup.orbit = false;
         }
-        if g.clicked(pair(1., 285.)) || g.hit(b'I') {
+        if g.clicked(pair(1., 348.)) || g.hit(b'I') {
             setup.orbit = true;
         }
-        key(g, pair(0., 285.), "EARTH PAD    P", !setup.orbit);
-        key(g, pair(1., 285.), "ORBIT    I", setup.orbit);
+        key(g, pair(0., 348.), "EARTH PAD    P", !setup.orbit);
+        key(g, pair(1., 348.), "ORBIT    I", setup.orbit);
         g.txt(
             x,
-            y + 335.,
+            y + 398.,
             13.,
             WHITE,
             NORMAL,
@@ -305,28 +369,28 @@ impl Editor {
         );
         g.txt(
             x,
-            y + 369.,
+            y + 432.,
             13.,
-            STEEL,
+            MUTED,
             NORMAL,
             "Use the same build on a trusted network.",
         );
         g.txt(
             x,
-            y + 389.,
+            y + 452.,
             13.,
-            STEEL,
+            MUTED,
             NORMAL,
             "Everyone must agree to speed up the clock.",
         );
         if let Some(message) = setup.error {
-            g.txt(x, y + 417., 13., AMBER, BOLD, message);
+            g.txt(x, y + 484., 13., GOLD, BOLD, message);
         }
-        if key(g, pair(0., 450.), "BACK    ESC", false) || g.hit(27) {
+        if key(g, pair(0., 520.), "BACK    ESC", false) || g.hit(27) {
             setup.open = false;
         } else if key(
             g,
-            pair(1., 450.),
+            pair(1., 520.),
             if setup.join {
                 "JOIN    ENTER"
             } else {
@@ -338,7 +402,7 @@ impl Editor {
             match setup.connection() {
                 Ok(c) => {
                     setup.open = false;
-                    return Some(Destination::Network(c));
+                    return Some(c);
                 }
                 Err(why) => setup.error = Some(why),
             }
@@ -350,53 +414,50 @@ impl Editor {
 #[test]
 fn t10_lan_setup_preserves_the_edited_stack_and_reconnect_ticket() {
     use crate::platform::{Frame, test_input};
-    let mut e = Editor::default();
-    e.load_jets();
-    let original = e.craft.encode();
+    let mut e = Lobby::default();
+    let original = e.ship.craft.encode();
     let mut press = |key: u8, edits: &[u8]| {
         let mut input = test_input();
         input.hits[key as usize] = 1;
         input.address_edits[..edits.len()].copy_from_slice(edits);
+        if !e.network.open {
+            e.network.show();
+        }
         e.draw(&mut Canvas::new(&mut Frame::default(), &input), 0.)
     };
-    press(b'/', &[]);
     press(b'J', &[]);
     press(b'I', b"127.0.0.9");
-    let Some(Destination::Network(first)) = press(13, &[]) else {
+    let Some(first) = press(13, &[]) else {
         panic!("expected a connection")
     };
     assert_eq!(first.address, SocketAddr::from(([127, 0, 0, 9], PORT)));
     assert_eq!(first.site, Site::Orbit);
     assert!(first.guest.is_some());
-    press(b'/', &[]);
     press(b'P', &[]);
-    let Some(Destination::Network(second)) = press(13, &[]) else {
+    let Some(second) = press(13, &[]) else {
         panic!("expected to rejoin")
     };
     assert!(first.guest == second.guest);
     assert_eq!(second.site, Site::Apron);
-    press(b'/', &[]);
     press(8, &[8]);
     assert!(press(13, &[]).is_none());
     press(b'P', b"8");
-    let Some(Destination::Network(other_host)) = press(13, &[]) else {
+    let Some(other_host) = press(13, &[]) else {
         panic!("expected a connection for a different host")
     };
     assert_eq!(other_host.address, SocketAddr::from(([127, 0, 0, 8], PORT)));
     assert!(other_host.guest.is_some() && other_host.guest != first.guest);
     // A second connection attempt need not succeed. Returning to the
     // original address still uses the ticket that reclaimed its station.
-    press(b'/', &[]);
     press(b'P', b"\x089");
-    let Some(Destination::Network(back)) = press(13, &[]) else {
+    let Some(back) = press(13, &[]) else {
         panic!("expected to rejoin the first host")
     };
     assert_eq!(back.address, first.address);
     assert!(back.guest == first.guest);
-    press(b'/', &[]);
     press(27, &[]);
     assert!(!e.network.open);
-    assert_eq!(e.craft.encode(), original);
+    assert_eq!(e.ship.craft.encode(), original);
 }
 
 #[test]
@@ -482,20 +543,20 @@ fn t10_lan_rejoin_after_trying_another_address() {
 #[test]
 fn t10_lan_paste_replaces_field_and_rejects_bad_addresses() {
     use crate::platform::{Frame, test_input};
-    let mut editor = Editor::default();
+    let mut editor = Lobby::default();
+    editor.network.show();
     let mut press = |key: u8, edits: &[u8]| {
         let mut input = test_input();
         input.hits[key as usize] = 1;
         input.address_edits[..edits.len()].copy_from_slice(edits);
         editor.draw(&mut Canvas::new(&mut Frame::default(), &input), 0.)
     };
-    press(b'/', &[]);
     press(b'J', b"127.0.0.1");
     assert!(press(13, b"\x02").is_none()); // rejected clipboard data
     assert!(press(13, b"\x01255.255.255.255").is_none());
     assert!(press(13, b"\x01127.0.0.999").is_none());
     assert!(press(13, b"\x01127.0.0.").is_none());
-    let Some(Destination::Network(c)) = press(13, b"\x01192.168.100.123") else {
+    let Some(c) = press(13, b"\x01192.168.100.123") else {
         panic!("expected a valid complete pasted address");
     };
     assert_eq!(c.address, SocketAddr::from(([192, 168, 100, 123], PORT)));
@@ -546,7 +607,7 @@ fn t10_lan_host_suggestion_refresh_preserves_manual_addresses_and_guest_tickets(
 #[test]
 fn t10_lan_editing_the_suggested_host_disables_auto_refresh() {
     use crate::platform::{Frame, test_input};
-    let mut editor = Editor::default();
+    let mut editor = Lobby::default();
     editor.network.open = true;
     let address = Ipv4Addr::new(192, 168, 1, 1);
     editor.network.refresh_suggestion(|| address);
@@ -611,7 +672,7 @@ fn t10_lan_recent_address_selection_does_not_reorder_until_join() {
 #[test]
 fn t10_lan_recent_address_buttons_cancel_without_connecting() {
     use crate::platform::{Frame, Input, measure, test_input};
-    let mut e = Editor::default();
+    let mut e = Lobby::default();
     e.network.open = true;
     e.network.join = true;
     e.network.local = "127.0.0.1".into();
@@ -621,7 +682,7 @@ fn t10_lan_recent_address_buttons_cancel_without_connecting() {
     e.network.connection().unwrap();
     let before = e.network.tickets.clone();
 
-    let click = |e: &mut Editor, label: &str| {
+    let click = |e: &mut Lobby, label: &str| {
         let mut frame = Frame::default();
         assert!(
             e.draw(&mut Canvas::new(&mut frame, &test_input()), 0.)
@@ -650,9 +711,7 @@ fn t10_lan_recent_address_buttons_cancel_without_connecting() {
     e.network.show();
     let mut input = test_input();
     input.hits[13] = 1;
-    let Some(Destination::Network(selected)) =
-        e.draw(&mut Canvas::new(&mut Frame::default(), &input), 0.)
-    else {
+    let Some(selected) = e.draw(&mut Canvas::new(&mut Frame::default(), &input), 0.) else {
         panic!("expected explicit Join")
     };
     assert_eq!(selected.address, first.address);
@@ -687,10 +746,9 @@ fn t10_lan_auto_restores_detection_without_touching_guest_state() {
 #[test]
 fn t10_lan_auto_button_keeps_the_design_and_does_not_connect() {
     use crate::platform::{Frame, Input, measure, test_input};
-    let mut e = Editor::default();
-    e.load_jets();
-    let design = e.craft.encode();
-    let history = e.undo.len();
+    let mut e = Lobby::default();
+    let design = e.ship.craft.encode();
+    let name = e.ship.design_name().to_owned();
     e.network.open = true;
     e.network.join = true;
     e.network.remote = "127.0.0.8".into();
@@ -720,6 +778,6 @@ fn t10_lan_auto_button_keeps_the_design_and_does_not_connect() {
     assert_eq!(e.network.local, "10.0.0.7");
     assert_eq!(e.network.remote, "127.0.0.8");
     assert!(e.network.tickets == tickets);
-    assert_eq!(e.craft.encode(), design);
-    assert_eq!(e.undo.len(), history);
+    assert_eq!(e.ship.craft.encode(), design);
+    assert_eq!(e.ship.design_name(), name);
 }

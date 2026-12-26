@@ -120,6 +120,33 @@ class FleetCompareTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "differs"):
                     compare.capture(Path(tmp) / "bad.csv.gz", ("a", "b"), 2, 1)
 
+    def test_separate_models_still_match_each_reference_and_contact_history(self):
+        original = fixture()
+        changed = original.replace(",0,0,0123456789abcdef", ",1,2,1123456789abcdef")
+        logs = {"before": original, "after": changed}
+
+        def execute(command, **kwargs):
+            return subprocess.CompletedProcess(command, 0, stdout=logs[Path(command[0]).name])
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+                compare.subprocess, "run", side_effect=execute):
+            before = Path(tmp) / "original.log"
+            after = Path(tmp) / "changed.log"
+            before.write_text(original)
+            after.write_text(changed)
+            path = Path(tmp) / "pairs.csv"
+            with self.assertRaisesRegex(ValueError, "requires --reference"):
+                compare.capture(path, compare.SIDES, 2, 1, after_reference=after)
+            compare.capture(path, compare.SIDES, 2, 1, before, after_reference=after)
+            logs["after"] = original
+            with self.assertRaisesRegex(ValueError, "after: .*trials differs"):
+                compare.capture(Path(tmp) / "drift.csv", compare.SIDES, 2, 1, before,
+                                after_reference=after)
+            after.write_text(fixture(approach=115))
+            with self.assertRaisesRegex(ValueError, "reference mismatch: .*starts differs"):
+                compare.capture(Path(tmp) / "shift.csv", compare.SIDES, 2, 1, before,
+                                after_reference=after)
+
     def test_external_reference_checks_first_process(self):
         result = subprocess.CompletedProcess([], 0, stdout=fixture())
         with tempfile.TemporaryDirectory() as tmp, patch.object(

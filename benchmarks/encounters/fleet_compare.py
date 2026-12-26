@@ -28,12 +28,24 @@ def series(path, mode):
     return opener(path, mode, encoding="utf-8", newline="")
 
 
-def capture(path, executables, pairs, seed, reference=None, recovery=False):
+def capture(path, executables, pairs, seed, reference=None, recovery=False, after_reference=None):
     if pairs < 2 or pairs % 2:
         raise ValueError("pairs must be positive and even")
     firsts = list(SIDES) * (pairs // 2)
     random.Random(seed).shuffle(firsts)
     expected = fleet.read(reference, recovery) if reference else None
+    after = None
+    if after_reference:
+        if expected is None:
+            raise ValueError("--after-reference requires --reference")
+        after = fleet.read(after_reference, recovery)
+        # An intentional change of integrator can change both the state
+        # digest and the search work. Keep every trial tied to a full
+        # reference and require the same roster and contact history.
+        same = ("scene", "distant", "frame", "ship_parts", "released_parts", "starts", "hits")
+        change = fleet.difference(expected, after, same)
+        if change:
+            raise ValueError(f"reference mismatch: {change}")
     command = RECOVERY_COMMAND if recovery else COMMAND
     commands = {side: [str(Path(exe).resolve()), *command] for side, exe in zip(SIDES, executables)}
     with series(path, "xt") as stream:
@@ -46,7 +58,8 @@ def capture(path, executables, pairs, seed, reference=None, recovery=False):
                 rows = fleet.load(io.StringIO(result.stdout), recovery)
                 if expected is None:
                     expected = rows
-                change = fleet.difference(expected, rows)
+                baseline = after if side == "after" and after is not None else expected
+                change = fleet.difference(baseline, rows)
                 if change:
                     raise ValueError(f"pair {pair} {side}: {change}")
                 for row in rows:
@@ -136,13 +149,15 @@ def main():
     parser.add_argument("--pairs", type=int, default=86)
     parser.add_argument("--seed", type=int, default=235000)
     parser.add_argument("--reference", help="fleet log or CSV for non-timing validation")
+    parser.add_argument("--after-reference", help="separate full reference for a changed physics model")
     parser.add_argument("--recovery", action="store_true", help="compare the Approach recovery workload")
     args = parser.parse_args()
-    if args.reference and not args.compare:
-        parser.error("--reference requires --compare")
+    if (args.reference or args.after_reference) and not args.compare:
+        parser.error("references require --compare")
     try:
         if args.compare:
-            capture(args.series, args.compare, args.pairs, args.seed, args.reference, args.recovery)
+            capture(args.series, args.compare, args.pairs, args.seed, args.reference, args.recovery,
+                    args.after_reference)
         with series(args.series, "rt") as stream:
             runs, pairs = load(stream, args.recovery)
         report(runs, pairs, sys.stdout, args.recovery)

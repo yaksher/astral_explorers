@@ -18,7 +18,7 @@ See [grid spacing and stored elevations](resolution.md) for all 21 worlds. Rebui
 
 [Terrain reflectance](reflectance.md) describes the separate surface color and brightness maps for orbital views.
 
-For more bodies and alternate models, search the [download list](catalog.csv) by name, format or product. The [archive guide](archives.md) explains coverage, duplicate solutions and how to refresh the list or include light-curve candidates.
+For more bodies and alternate models, search the [download list](catalog.csv) by name, format or product. The [archive guide](archives.md) explains coverage and vertical references. Use the [asteroid search](archives.md#asteroid-shape-solutions) to look up individual shape solutions by name, number or designation.
 
 For a landing site on the Moon or Mars, [search the regional index](regional.md) by latitude and east longitude. It includes 4,846 LROC and HiRISE records. An optional download adds CTX and Kaguya stereo coverage.
 
@@ -36,7 +36,9 @@ The [CPU sampler](../../src/terrain/atlas.rs) wraps longitude, reflects the pola
 
 The [renderer](../../src/landscape.rs) streams 8 × 8 cell patches and draws a complete parent level while the next one loads. Projected size controls subdivision all the way down to a six-patch disc. The first visibility check accounts for the body's radial limits and observed slopes. Each cached patch also records a bounding sphere and horizon distance for its posts and for each quadrant. The final check includes the fine grid and the parent positions it can morph toward. Hidden patches skip vertex projection and upload.
 
-Run `cargo run --release --frozen --example terrain_lod -- --fingerprint` for a repeatable camera sweep. Remove `--fingerprint` for timings. See [measurements and limits](../../tracker/51.md#terrain-visibility-from-the-ground-to-system-view).
+As the eye recedes, odd rows and columns collapse onto the next coarser grid. Once all four children would draw only their parent's positions, normals and materials, one parent patch can replace four child patches. Earth still visits its level 12 grids for tree placement.
+
+Run `cargo run --release --frozen --example terrain_lod -- --fingerprint` for a repeatable camera sweep. Remove `--fingerprint` for timings. See [visibility measurements](../../tracker/51.md#terrain-visibility-from-the-ground-to-system-view) and [patch counts and image comparisons](../../tracker/51.md#fully-collapsed-terrain-grids).
 
 ## DEM file version 1
 

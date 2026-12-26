@@ -141,6 +141,7 @@ fn edits_are_ordered_and_duplicate_saves_require_confirmation() {
 fn the_browser_reaches_saved_craft_beyond_the_first_page() {
     in_library("browse", |e| {
         click(e, "Load");
+        click(e, "Saved");
         hit(e, 13);
         assert!(matches!(e.dialog, Some(Dialog::Browse(_))));
         hit(e, 27);
@@ -536,6 +537,34 @@ fn both_workshops_load_the_guided_stack_jet_and_rcs_examples_with_undo() {
             assert_eq!(e.craft, original);
         }
     }
+}
+
+#[test]
+fn load_starts_on_examples_until_the_first_personal_save() {
+    in_library("first-load", |e| {
+        click(e, "Load");
+        assert!(matches!(&e.dialog, Some(Dialog::Browse(b)) if b.show_examples));
+        click(e, "Saved");
+        assert!(
+            draw(e, test_input())
+                .texts
+                .iter()
+                .any(|t| t.text == "No saved craft")
+        );
+        hit(e, b'\t' as usize);
+        enter(e, "Mercury RCS");
+        assert_eq!(e.craft, Craft::rcs_trainer());
+        click(e, "Save");
+        click(e, "Load");
+        let Some(Dialog::Browse(b)) = &e.dialog else {
+            panic!()
+        };
+        assert!(!b.show_examples);
+        assert_eq!(b.saved.names, ["Mercury RCS"]);
+        click(e, "Examples");
+        enter(e, "Dove Jet");
+        assert_eq!(e.craft, Editor::survey());
+    });
 }
 
 #[test]

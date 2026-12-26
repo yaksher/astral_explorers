@@ -1,4 +1,4 @@
-"""Collect and compare assembly, weld, feed and solar timings in fresh processes."""
+"""Collect and compare assembly, weld, cut, feed and solar timings in fresh processes."""
 import argparse
 import csv
 import filecmp
@@ -23,14 +23,21 @@ CUTS = {(case, metric) for case in ("kestrel", "saturn", "shared", "private", "i
         for metric in ("craft_cut", "fragment_cut")}
 SOLAR = {(case, "bus") for case in ("umbra", "earth", "moon", "io", "titan", "charon")}
 SOLAR.add(("earth", "coast"))
+PRESSURE = CUTS | {(case, metric) for case, metric in EXPECTED if metric in FEED} | {
+    (case, "pressure") for case in ("lander", "kestrel", "saturn", "jet", "shared", "private", "linked", "restored")
+}
+SUITES = {"assembly": EXPECTED, "cuts": CUTS, "solar": SOLAR, "pressure": PRESSURE}
+WORKLOADS = set().union(*SUITES.values())
 PERCENTILES = (50, 95, 99)
 
 
-def collect(path, binaries, pairs, *, solar=False):
+def collect(path, binaries, pairs, *, solar=False, pressure=False):
     programs = [p.resolve(strict=True) for p in binaries]
     test_args = ("--ignored", "--nocapture", "--test-threads=1")
     if solar:
         jobs = ((programs, ()),)
+    elif pressure:
+        jobs = ((programs, ("craft::routing::performance::", *test_args)),)
     elif len(programs) == 2:
         jobs = ((programs, ("routing_cut_timing", *test_args)),)
     else:
@@ -64,17 +71,15 @@ def collect(path, binaries, pairs, *, solar=False):
             print(f"Completed pair {pair + 1}/{pairs}", flush=True)
 
 
-def read_blocks(rows):
+def read_blocks(rows, *, expected=None, pair_count=None):
     if tuple(next(rows, ())) != HEADER:
         raise ValueError("unexpected series columns")
     blocks, identity, orders = {}, {}, {}
-    expected = None
+    workloads = WORKLOADS if expected is None else expected
     for pair, first, build, case, metric, parts, digest, batch, series in rows:
         pair, first, build = int(pair), int(first), int(build)
         key = (case, metric)
-        if expected is None:
-            expected = next((suite for suite in (EXPECTED, CUTS, SOLAR) if key in suite), set())
-        if key not in expected or first not in (0, 1) or build not in (0, 1):
+        if key not in workloads or first not in (0, 1) or build not in (0, 1):
             raise ValueError(f"invalid workload or build for {key}")
         if orders.setdefault(pair, first) != first:
             raise ValueError(f"conflicting order for pair {pair}")
@@ -83,7 +88,7 @@ def read_blocks(rows):
         if len(data) >= 2 or build != expected_build:
             raise ValueError(f"duplicate or out-of-order build for pair {pair} {key}")
         values = sorted(int(t) for t in series.split())
-        size = 101 if metric in FEED or key in CUTS else 401
+        size = 101 if key in PRESSURE else 401
         if len(values) != size or values[0] < 0 or int(batch) < 1 or int(parts) < 1:
             raise ValueError(f"invalid timing series for pair {pair} {key}")
         if len(digest) != 16 or any(c not in "0123456789abcdef" for c in digest):
@@ -96,9 +101,15 @@ def read_blocks(rows):
             data.reverse()
     if not blocks or set(blocks) != set(range(len(blocks))):
         raise ValueError("missing pairs")
+    if pair_count is not None and len(blocks) != pair_count:
+        raise ValueError(f"expected {pair_count} pairs, found {len(blocks)}")
+    if expected is None:
+        expected = next((suite for suite in SUITES.values() if blocks[0].keys() == suite), None)
     for pair, block in blocks.items():
         if block.keys() != expected or any(len(v) != 2 for v in block.values()):
             raise ValueError(f"incomplete pair {pair}")
+    if expected == PRESSURE and identity["linked", "pressure"] != identity["restored", "pressure"]:
+        raise ValueError("linked and restored feeds must produce the same output and work")
     return list(blocks.values())
 
 
@@ -128,12 +139,22 @@ if __name__ == "__main__":
                          metavar=("ROUTING_BEFORE", "ROUTING_AFTER"))
     capture.add_argument("--collect-solar", nargs=2, type=Path,
                          metavar=("SOLAR_BEFORE", "SOLAR_AFTER"))
-    parser.add_argument("--pairs", type=int, default=30)
+    capture.add_argument("--collect-pressure", nargs=2, type=Path, metavar=("BEFORE", "AFTER"))
+    capture.add_argument("--suite", choices=SUITES, help="require this workload set when reading an archive")
+    parser.add_argument("--pairs", type=int, help="pairs to collect (default 30) or expect in an archive")
     args = parser.parse_args()
-    programs = args.collect or args.collect_cuts or args.collect_solar
+    modes = ((args.collect, EXPECTED), (args.collect_cuts, CUTS),
+             (args.collect_solar, SOLAR), (args.collect_pressure, PRESSURE))
+    programs, expected = next(((paths, suite) for paths, suite in modes if paths), (None, SUITES.get(args.suite)))
     if programs:
+        if args.pairs is None:
+            args.pairs = 30
         if args.pairs < 2:
             parser.error("at least two paired processes required")
-        collect(args.series, programs, args.pairs, solar=bool(args.collect_solar))
-    with gzip.open(args.series, "rt", newline="") as stream:
-        report(read_blocks(csv.reader(stream)))
+        collect(args.series, programs, args.pairs, solar=bool(args.collect_solar),
+                pressure=bool(args.collect_pressure))
+    try:
+        with gzip.open(args.series, "rt", newline="") as stream:
+            report(read_blocks(csv.reader(stream), expected=expected, pair_count=args.pairs))
+    except (OSError, EOFError, ValueError, csv.Error) as error:
+        parser.error(str(error))

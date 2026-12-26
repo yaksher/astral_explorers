@@ -4,6 +4,7 @@ mod balance;
 mod catalogue;
 pub(crate) use catalogue::Scroll;
 mod config;
+mod debug;
 mod designs;
 mod engine;
 mod files;
@@ -12,10 +13,8 @@ use designs::Title;
 mod floating;
 mod gizmo;
 mod legs;
-mod network;
-mod orbits;
-pub(crate) use network::Connection;
 mod loads;
+mod orbits;
 use gizmo::Tool;
 #[cfg(test)]
 mod performance;
@@ -111,8 +110,6 @@ impl Grip {
 pub enum Destination {
     Center,
     Flight(Departure),
-    Network(Connection),
-    Track,
 }
 
 pub enum Departure {
@@ -141,8 +138,8 @@ pub struct Editor {
     wind: Option<Box<wind::Preview>>,
     legs: Option<Box<legs::Preview>>,
     rendezvous: rendezvous::Setup,
-    network: network::Setup,
     orbit_selection: Option<usize>,
+    debug_menu: bool,
     selected: Option<usize>,
     grip: Option<Grip>,
     touch_part: Option<usize>,
@@ -185,7 +182,7 @@ impl Editor {
         Self::with_design(Craft::lunar(), "Saturn V", false)
     }
 
-    fn with_design(craft: Craft, title: &str, horizontal: bool) -> Self {
+    pub(crate) fn with_design(craft: Craft, title: &str, horizontal: bool) -> Self {
         let report = craft.check();
         let mut estimates = stages::Estimates::default();
         estimates.sea_level = horizontal;
@@ -210,8 +207,8 @@ impl Editor {
             wind: None,
             legs: None,
             rendezvous: rendezvous::Setup::default(),
-            network: network::Setup::default(),
             orbit_selection: None,
+            debug_menu: false,
             selected: None,
             grip: None,
             touch_part: None,
@@ -253,6 +250,20 @@ impl Editor {
 
     pub(crate) fn is_hangar(&self) -> bool {
         self.orbit.horizontal
+    }
+
+    pub(crate) fn preview_open(&self) -> bool {
+        self.rendezvous.open() || self.orbit_selection.is_some()
+    }
+
+    pub(crate) fn preview_craft(&self, g: &mut Canvas, time: f32) {
+        let bay = rect(0., 0., g.w, g.h);
+        g.scene(0, bay, time);
+        let area = rect(430., 0., g.w - 430., g.h);
+        let parts = self.report.instances();
+        let struts = spatial::design_struts(&self.craft, &self.report, parts);
+        self.view.draw(g, area, &self.orbit, parts, struts, false);
+        g.fill(bay, 0x050f1c30);
     }
 
     pub fn design_name(&self) -> &str {
@@ -867,7 +878,7 @@ impl Editor {
         g.line((28., 40.), (54., 23.), 2., AMBER);
         g.txt(
             68.,
-            12.,
+            6.,
             16.,
             WHITE,
             BOLD,
@@ -877,19 +888,14 @@ impl Editor {
                 "VEHICLE ASSEMBLY"
             },
         );
-        let center = key(g, rect(63., 32., 91., 25.), "Space Center", false);
-        key(
-            g,
-            network::button(),
-            if self.connected {
-                "LAN  Live"
-            } else {
-                "LAN    /"
-            },
-            self.connected,
-        );
+        let back = rect(65., 28., 158., 30.);
+        let center = key(g, back, "Space Center", false);
+        let (x, y) = (back.x + 14., back.cy());
+        g.line((x + 3., y - 5.), (x - 2., y), 2., STEEL);
+        g.line((x - 2., y), (x + 3., y + 5.), 2., STEEL);
         let launch = rect(g.w - 173., 3., 159., 34.);
-        let files = launch.x - 194.;
+        let debug = rect(launch.x - 97., 11., 84., 40.);
+        let files = LEFT + 10.;
         let idle = !self.part_window.is_some_and(config::Window::dragging)
             && self.grip.is_none()
             && self.handle.is_none()
@@ -903,16 +909,11 @@ impl Editor {
         .into_iter()
         .enumerate()
         {
-            let width = if action == FileAction::SaveAs {
-                52.
-            } else {
-                43.
-            };
-            let r = rect(files + i as f32 * 46., 8., width, 46.);
+            let r = rect(files + i as f32 * 56., 7., 52., 48.);
             key(g, r, "", false);
             let c = if g.over(r) { GOLD } else { WHITE };
             toolbar_icon(g, action, r.cx(), r.y + 15., c);
-            g.center(r.cx(), r.y + 29., 11., c, BOLD, label);
+            g.center(r.cx(), r.y + 29., 12., c, BOLD, label);
             if idle && g.clicked(r) {
                 match action {
                     FileAction::New => self.replace(Craft::empty()),
@@ -922,8 +923,8 @@ impl Editor {
                 }
             }
         }
-        // Leave room for undo between the centred name and Rendezvous.
-        let width = (g.w - 2. * (rendezvous::button().right() + 54.)).min(326.);
+        // Keep the name centered above the craft, with room for undo and redo.
+        let width = (g.w - 2. * (files + 224. + 54.)).min(360.);
         let plate = rect((g.w - width) * 0.5, 10., width, 42.);
         well(g, plate);
         let hot = idle && g.over(plate);
@@ -960,9 +961,6 @@ impl Editor {
         if hot && g.i.pressed {
             self.edit_title(false);
         }
-        if !self.connected {
-            key(g, rendezvous::button(), "K   Rendezvous", false);
-        }
         for j in 0..2 {
             let x = if j == 0 {
                 plate.x - 49.
@@ -993,21 +991,13 @@ impl Editor {
                 self.history(j == 0);
             }
         }
-        let button = |i: f32| rect(files - 174. + 57. * i, 11., 54., 40.);
-        let visible = self.notice.is_none();
         let enabled = idle && !self.craft.is_empty();
-        let clicked = visible && !self.connected && key(g, button(0.), "P   Track", false);
-        let splash = visible && !self.connected && key(g, button(1.), "O   Sea", false);
-        let orbit = visible && key(g, button(2.), "I   Orbit", false);
-        let over_orbit = visible && enabled && !self.connected && g.over(button(2.));
-        if over_orbit {
-            orbits::hint(g, button(2.));
-        }
+        let open_debug = key(g, debug, "Debug", self.balance.loads);
         if let Some((text, t)) = self.notice {
-            let width = files - plate.right() - 54.;
+            let width = debug.x - plate.right() - 66.;
             let size = 14. * (width / crate::platform::measure(text, 14., BOLD)).min(1.);
             g.center(
-                files - 5. - width * 0.5,
+                debug.x - 8. - width * 0.5,
                 31. - size * 0.65,
                 size,
                 AMBER,
@@ -1083,19 +1073,9 @@ impl Editor {
         }
         if idle && center {
             Some(Destination::Center)
-        } else if !self.connected && idle && (clicked || g.hit(b'P')) {
-            Some(Destination::Track)
-        } else if !self.connected && enabled && (splash || g.hit(b'O')) {
-            Some(Destination::Flight(Departure::Splash))
-        } else if !self.connected
-            && enabled
-            && (g.hit(b'I') && g.i.keys[crate::platform::SHIFT] != 0
-                || over_orbit && g.i.right_pressed)
-        {
-            self.open_orbits();
+        } else if idle && open_debug {
+            self.open_debug();
             None
-        } else if enabled && (orbit || g.hit(b'I')) {
-            Some(Destination::Flight(Departure::Orbit(Body::Earth)))
         } else if can_depart && (g.clicked(launch) || g.hit(13)) {
             Some(Destination::Flight(if self.is_hangar() {
                 Departure::Runway
@@ -1244,8 +1224,8 @@ impl Editor {
             && self.wind.is_none()
             && self.legs.is_none()
             && !self.rendezvous.open()
-            && !self.network.open
             && self.orbit_selection.is_none()
+            && !self.debug_menu
     }
 
     pub(crate) fn touch_scene_contains(&self, w: f32, h: f32, x: f32, y: f32) -> bool {
@@ -1270,7 +1250,7 @@ impl Editor {
 
     pub fn draw(&mut self, g: &mut Canvas, time: f32) -> Option<Destination> {
         if self.dialog.is_some() {
-            self.draw_dialog(g, time);
+            self.draw_dialog(g, time, None);
             return None;
         }
         let ready = self.grip.is_none() && self.handle.is_none() && self.stage_drag.is_none();
@@ -1299,13 +1279,26 @@ impl Editor {
             return None;
         }
         if self.rendezvous.open() {
-            return self.draw_rendezvous(g, time, true);
-        }
-        if self.network.open {
-            return self.draw_network(g, time);
+            return self.draw_rendezvous(g, time);
         }
         if let Some(selected) = self.orbit_selection {
-            return self.draw_orbits(g, time, selected);
+            let action = self.draw_orbits(g, time, selected);
+            if action.is_some() {
+                self.debug_menu = false;
+            }
+            return action;
+        }
+        if self.debug_menu {
+            return self.draw_debug(g, time);
+        }
+        if g.hit(27)
+            && ready
+            && self.part_window.is_none()
+            && self.selected.is_none()
+            && self.right_click.is_none()
+            && self.tools.tool == Tool::Place
+        {
+            return Some(Destination::Center);
         }
         if find_shortcut(g)
             && ready
@@ -1314,29 +1307,8 @@ impl Editor {
             && !self.part_window.is_some_and(config::Window::dragging)
         {
             self.find_parts();
-            self.draw_dialog(g, time);
+            self.draw_dialog(g, time, None);
             return None;
-        }
-        if ready && self.part_window.is_none() && (g.hit(b'/') || g.clicked(network::button())) {
-            if self.connected {
-                return Some(Destination::Center);
-            }
-            if let Err(reason) = self.report.stages() {
-                self.notify(reason);
-                return None;
-            }
-            self.network.show();
-            return self.draw_network(g, time);
-        }
-        if !self.connected
-            && ready
-            && self.part_window.is_none()
-            && (g.hit(b'K') || g.clicked(rendezvous::button()))
-        {
-            match self.open_rendezvous() {
-                Ok(()) => return self.draw_rendezvous(g, time, false),
-                Err(error) => self.notify(error),
-            }
         }
         if ready
             && self.part_window.is_none()

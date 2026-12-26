@@ -3,18 +3,25 @@
 use super::{Game, Screen, draw::*, editor, graphics, mission::World, platform, spatial};
 use astral_explorers::{craft::Craft, flight::Flight};
 
+mod multiplayer;
+pub(crate) use multiplayer::Connection;
+mod scenarios;
+use scenarios::Scenario;
+
 const WIDTH: f32 = 456.;
 const ROWS: usize = 7;
 
 #[derive(Default)]
 pub(crate) struct Menu {
     page: Page,
-    focus: usize,
+    root_focus: usize,
+    scenario_focus: usize,
     pointer: Option<(f32, f32)>,
     solo: bool,
     notice: Option<&'static str>,
     pending: Option<World>,
     scene: Option<Box<Flight>>,
+    lobby: Option<Box<multiplayer::Lobby>>,
 }
 
 #[derive(Default)]
@@ -22,7 +29,11 @@ enum Page {
     #[default]
     Main,
     New(editor::TextField<()>, Vec<String>),
-    Load(Vec<String>, editor::Scroll),
+    Load(Vec<String>, editor::Scroll, usize),
+    Multiplayer,
+    Disconnect,
+    Scenarios,
+    Prepare(Scenario, Box<editor::Editor>),
     Settings,
 }
 
@@ -31,13 +42,16 @@ enum Choice {
     Resume,
     New,
     Load,
+    Multiplayer,
+    Disconnect,
+    Scenarios,
     Settings,
 }
 
 impl Menu {
     fn show(&mut self, page: Page) {
         self.page = page;
-        self.focus = 0;
+        self.pointer = None;
         self.notice = None;
     }
 
@@ -70,23 +84,22 @@ impl Menu {
     fn root(&mut self, g: &mut Canvas, x: f32, current: &str, online: bool) -> Option<Choice> {
         use Choice::*;
         let choices: &[Choice] = if online {
-            &[Resume, Settings]
+            &[Resume, Settings, Disconnect]
         } else if self.solo {
-            &[Resume, New, Load, Settings]
+            &[Resume, New, Load, Multiplayer, Scenarios, Settings]
         } else {
-            &[New, Load, Settings]
+            &[New, Load, Multiplayer, Scenarios, Settings]
         };
         let y = (g.h - 186. - 72. * choices.len() as f32) * 0.49;
         title(g, x, y);
         if g.hit(27) {
             return (self.solo || online).then_some(Resume);
         }
-        navigate(g, &mut self.focus, choices.len());
-        let pointer = (g.mx, g.my);
-        let moved = self.pointer.replace(pointer) != Some(pointer);
+        navigate(g, &mut self.root_focus, choices.len());
+        let moved = pointer_moved(&mut self.pointer, g);
         let button = |i: usize| rect(x, y + 186. + i as f32 * 72., WIDTH, 62.);
         if moved && let Some(i) = (0..choices.len()).find(|&i| g.over(button(i))) {
-            self.focus = i;
+            self.root_focus = i;
         }
         let mut action = None;
         for (i, &choice) in choices.iter().enumerate() {
@@ -96,9 +109,12 @@ impl Menu {
                 Resume => ("Resume", current),
                 New => ("New World", "Start a space program"),
                 Load => ("Load World", "Open a saved fleet"),
+                Multiplayer => ("Multiplayer", "Join or host a LAN game"),
+                Disconnect => ("Disconnect", "Leave the current session"),
+                Scenarios => ("Scenarios", "Practice flights, docking and rover driving"),
                 Settings => ("Settings", "Graphics and interface"),
             };
-            let active = i == self.focus;
+            let active = i == self.root_focus;
             let ink = plate(g, r, active);
             icon(
                 g,
@@ -117,6 +133,7 @@ impl Menu {
                 crate::center::fit(detail, r.w - 114., 15., NORMAL),
             );
             if g.clicked(r) || active && g.hit(13) {
+                self.root_focus = i;
                 action = Some(choice);
             }
         }
@@ -171,6 +188,28 @@ fn icon(g: &mut Canvas, item: Choice, x: f32, y: f32, c: Color) {
                 g.line((x + a.0, y + a.1), (x + b.0, y + b.1), 2., c);
             }
         }
+        Choice::Multiplayer => {
+            for (dx, dy) in [(-5., 0.), (7., -2.)] {
+                g.ring(x + dx, y - 5. + dy, 4., 1.9, c);
+                g.arc(
+                    (x + dx, y + 10. + dy),
+                    7.,
+                    std::f32::consts::PI,
+                    std::f32::consts::TAU,
+                    2.,
+                    c,
+                );
+            }
+        }
+        Choice::Disconnect => {
+            g.line((x - 10., y - 10.), (x + 10., y + 10.), 2., c);
+            g.line((x - 10., y + 10.), (x + 10., y - 10.), 2., c);
+        }
+        Choice::Scenarios => {
+            g.line((x - 8., y + 12.), (x - 8., y - 12.), 2., c);
+            g.triangle((x - 7., y - 12.), (x + 12., y - 6.), (x - 7., y + 1.), c);
+            g.line((x - 13., y + 12.), (x - 3., y + 12.), 2., c);
+        }
         Choice::Settings => {
             for (dx, dy) in [(-5., -9.), (5., 0.), (-3., 9.)] {
                 g.line((x - 12., y + dy), (x + 12., y + dy), 1.7, c);
@@ -191,6 +230,13 @@ fn plate(g: &mut Canvas, r: Rect, active: bool) -> Color {
     g.line((x - 3., y - 6.), (x + 3., y), 2., ink);
     g.line((x + 3., y), (x - 3., y + 6.), 2., ink);
     ink
+}
+
+// Opening a submenu should not move the highlight under a stationary mouse.
+// A click is always honored, including on the first frame.
+fn pointer_moved(previous: &mut Option<(f32, f32)>, g: &Canvas) -> bool {
+    let pointer = (g.mx, g.my);
+    previous.replace(pointer).is_some_and(|p| p != pointer)
 }
 
 fn navigate(g: &Canvas, focus: &mut usize, count: usize) {
@@ -215,6 +261,9 @@ impl Game {
         if matches!(self.screen, Screen::Center) && self.lan.is_none() {
             self.menu.solo = true;
         }
+        // A fresh trip from the game focuses Resume when available. Back
+        // within the title screen keeps each list's previous selection.
+        self.menu.root_focus = 0;
         self.menu.show(Page::Main);
         self.screen = Screen::Menu;
     }
@@ -238,11 +287,20 @@ impl Game {
             self.menu
                 .show(Page::New(editor::TextField::new((), &suggestion), names));
         } else {
-            self.menu.show(Page::Load(names, editor::Scroll::default()));
+            self.menu
+                .show(Page::Load(names, editor::Scroll::default(), 0));
         }
     }
 
     pub(super) fn draw_main_menu(&mut self, g: &mut Canvas) {
+        if matches!(self.menu.page, Page::Multiplayer) {
+            self.draw_multiplayer(g);
+            return;
+        }
+        if matches!(self.menu.page, Page::Prepare(..)) {
+            self.draw_preparation(g);
+            return;
+        }
         self.menu.backdrop(g, self.elapsed);
         g.f.scene[18] = self.clouds as u8 as f32;
         let x = (g.w * 0.095).min(240.);
@@ -268,9 +326,15 @@ impl Game {
                 Some(Choice::Resume) => self.home(),
                 Some(Choice::New) => self.world_page(true),
                 Some(Choice::Load) => self.world_page(false),
+                Some(Choice::Multiplayer) => self.menu.multiplayer(),
+                Some(Choice::Disconnect) => self.menu.show(Page::Disconnect),
+                Some(Choice::Scenarios) => self.scenarios(),
                 Some(Choice::Settings) => self.menu.settings(),
                 None => {}
             },
+            Page::Scenarios => self.draw_scenarios(g, x),
+            Page::Disconnect => self.confirm_disconnect(g, x),
+            Page::Multiplayer | Page::Prepare(..) => unreachable!(),
             Page::New(field, names) => {
                 let y = g.h * 0.5 - 171.;
                 heading(g, x, y, "New World");
@@ -292,7 +356,7 @@ impl Game {
                     );
                 }
                 if back(g, x, y + 286.) {
-                    self.main_menu();
+                    self.menu.show(Page::Main);
                 } else if (key(
                     g,
                     rect(x + WIDTH - 190., y + 286., 190., 44.),
@@ -311,7 +375,7 @@ impl Game {
                     }
                 }
             }
-            Page::Load(names, scroll) => {
+            Page::Load(names, scroll, f) => {
                 let height = if names.is_empty() { 254. } else { 506. };
                 let y = (g.h - height - 44.) * 0.5;
                 heading(g, x, y, "Load World");
@@ -324,7 +388,7 @@ impl Game {
                     }
                 } else {
                     let list = rect(x, y + 105., WIDTH, ROWS as f32 * 54.);
-                    let f = &mut self.menu.focus;
+                    let moved = pointer_moved(&mut self.menu.pointer, g);
                     let old = *f;
                     navigate(g, f, names.len());
                     if old != *f {
@@ -340,7 +404,7 @@ impl Game {
                     *f = (*f).clamp(start, start + ROWS - 1);
                     for (i, name) in names.iter().enumerate().skip(start).take(ROWS) {
                         let r = rect(x, list.y + 54. * (i - start) as f32, WIDTH - 23., 48.);
-                        if g.over(r) && self.menu.pointer != Some((g.mx, g.my)) {
+                        if moved && g.over(r) {
                             *f = i;
                         }
                         let ink = plate(g, r, i == *f);
@@ -357,10 +421,9 @@ impl Game {
                             request = Some((name.clone(), false));
                         }
                     }
-                    self.menu.pointer = Some((g.mx, g.my));
                 }
                 if back(g, x, y + height) {
-                    self.main_menu();
+                    self.menu.show(Page::Main);
                     return;
                 }
             }
@@ -373,7 +436,7 @@ impl Game {
                     &mut self.clouds,
                 );
                 if back(g, x, y + 409.) {
-                    self.main_menu();
+                    self.menu.show(Page::Main);
                 }
             }
         }
@@ -384,7 +447,15 @@ impl Game {
             }
         }
         if let Some(error) = self.menu.notice {
-            g.txt(x, g.h - 57., 16., RED, BOLD, error);
+            let left = if matches!(self.menu.page, Page::Scenarios) {
+                x + 150.
+            } else {
+                x
+            };
+            editor::fitted_label(g, (left, g.h - 57.), x + WIDTH + 34., 16., RED, BOLD, error);
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -798,12 +798,13 @@ fn t08_replay_reuses_the_final_arrays_without_game_or_font_callbacks() {
         viewport: [1728., 1117.],
     };
     let mut game = crate::Game::default();
+    game.scenarios();
     let mut host = Host::new(Some(|i: &Input, f: &mut Frame| game.render(i, f)));
     let mut i = test_input();
     [i.width, i.height] = surface.viewport;
     host.draw(&i);
     // Retain prior storage but capture only this screen's glyphs and draws.
-    i.hits[b'P' as usize] = 1;
+    i.hits[13] = 1; // Rover Track
     host.draw(&i);
     i.hits.fill(0);
     let original = host.draw(&i);

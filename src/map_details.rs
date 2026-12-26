@@ -563,12 +563,36 @@ mod tests {
         assert_eq!(chart.selected_node().unwrap().1.time, time);
     }
 
+    fn check_compact_apsis_rows(flight: &Flight) {
+        use crate::ui_scale::UiScale;
+
+        let mut chart = Chart::default();
+        let mut frame = Frame::default();
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            for (i, name) in ["APOAPSIS", "PERIAPSIS"].into_iter().enumerate() {
+                let mut input = test_input();
+                let r = apsis_row(input.width / scale.factor(), i);
+                input.mx = r.cx() * scale.factor();
+                input.my = r.cy() * scale.factor();
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                chart.draw(&mut g, flight, false);
+                assert!(
+                    g.f.texts[..g.text_count]
+                        .iter()
+                        .any(|label| label.text == name)
+                );
+            }
+        }
+    }
+
     #[test]
-    fn multiple_pins_follow_the_forecast_and_release_individually() {
+    fn apsis_rows_reveal_events_and_pins_follow_the_forecast_until_released() {
         let mut f = Flight::try_new(&Craft::lunar()).unwrap();
         f.set_autopilot(true);
         f.launch();
         f.step(660.);
+        check_compact_apsis_rows(&f);
+
         let mut chart = Chart::default();
         chart.focus_body(Body::Earth);
         chart.camera.set_view(0., 0., 0.6);
