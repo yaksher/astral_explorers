@@ -139,31 +139,60 @@ impl PartCrush {
             ShellSection::Aft => remaining * s.split_station(self.radial()),
         }
     }
+
+    /// Mass and wall bearing must meet at the same unrounded cut.
+    pub(crate) fn tank_radii(self, spec: crate::craft::Hardware) -> [f64; 2] {
+        let inset = self.radial();
+        let a = f64::from(0.5 * spec.top_width - inset);
+        let b = f64::from(0.5 * spec.bottom_width - inset);
+        if self.section == ShellSection::Whole {
+            return [a, b];
+        }
+        let cut = a + (b - a) * spec.split_station(inset);
+        if self.section == ShellSection::Fore {
+            [a, cut]
+        } else {
+            [cut, b]
+        }
+    }
+
+    pub(crate) fn axial_offset(self, spec: crate::craft::Hardware) -> f64 {
+        let cut = match self.section {
+            ShellSection::Whole => 0.,
+            ShellSection::Fore => self.removed_length(spec),
+            ShellSection::Aft => -self.removed_length(spec),
+        };
+        0.5 * (f64::from(self.axial) + cut)
+    }
+
     pub(super) fn cut_depth(self, frame: Frame) -> f64 {
         self.removed_length(frame.hardware())
     }
     pub(super) fn center_offset(self, frame: Frame) -> Vec3 {
         // The thrust frame's outer web can cave in around a fixed block.
         // Leave the engine mass and nozzle on the original thrust line.
-        if matches!(frame.hardware().profile, Profile::Engine { .. }) {
+        let spec = frame.hardware();
+        if matches!(spec.profile, Profile::Engine { .. }) {
             return Vec3::ZERO;
         }
         let side = self.offset(frame);
-        if self.section != ShellSection::Whole || frame.tank() || frame.nose {
-            let cut = match self.section {
-                ShellSection::Whole => 0.,
-                ShellSection::Fore => self.cut_depth(frame),
-                ShellSection::Aft => -self.cut_depth(frame),
-            };
-            side + frame.end_axis() * (0.5 * (f64::from(self.axial) + cut))
+        if self.section != ShellSection::Whole
+            || matches!(spec.profile, Profile::Tank { .. })
+            || frame.nose
+        {
+            side + frame.end_axis() * self.axial_offset(spec)
         } else {
             side
         }
     }
 
     pub(super) fn offset(self, frame: Frame) -> Vec3 {
+        self.side_offset(frame.right, frame.axis)
+    }
+
+    pub(crate) fn side_offset(self, right: Vec3, axis: Vec3) -> Vec3 {
         let [x, z] = self.inset;
-        frame.right * f64::from(x) + frame.right.cross(frame.axis) * f64::from(z)
+        right * f64::from(x) + right.cross(axis) * f64::from(z)
     }
 }
 

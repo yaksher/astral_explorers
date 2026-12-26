@@ -2,7 +2,7 @@
 //! Positions are in body axes (+Y toward the nose), measured from the tip.
 use crate::{
     craft::{Hardware, Instance, Part, Report, Slots, Spec},
-    flight::{Gear, PartCrush, PartPose, ShellSection, Stage, Vec3},
+    flight::{Gear, PartCrush, PartPose, Stage, Vec3},
     inertia::{Inertia, Tensor},
     thermal::windward,
 };
@@ -262,18 +262,7 @@ fn mass_radii(
         && part.tank()
         && let Some((spec, fold)) = fitted()
     {
-        let inset = fold.radial();
-        let a = f64::from(0.5 * spec.top_width - inset);
-        let b = f64::from(0.5 * spec.bottom_width - inset);
-        if fold.section == ShellSection::Whole {
-            return [a, b];
-        }
-        let cut = a + (b - a) * spec.split_station(inset);
-        return if fold.section == ShellSection::Fore {
-            [a, cut]
-        } else {
-            [cut, b]
-        };
+        return fold.tank_radii(spec);
     }
     [
         radius - f64::from(taper.max(0.)),
