@@ -315,6 +315,28 @@ number printed with the scene, pair and first build. Inspect the images
 and repeat the immutable frame before interpreting a timing difference.
 The second command reads timings only.
 
+### Paired mission windows
+
+Use `--scene 'timeline FILE START_TICK [--map]'` to replay equal windows
+of a [mission recording](../mission/FRAMES.md). For example, a short
+check of the complete impact branch on two compatible Metal builds is
+
+```sh
+python3 -B benchmarks/frame/compare.py target/impact.csv.gz \
+    --compare target/before/astral-explorers target/after/astral-explorers \
+    --scene 'timeline benchmarks/mission/impact.kmr 0' --cpu --frames 68 --pairs 2
+```
+
+The first measured frame publishes tick `START_TICK + 1`. The preceding
+30 frames advance the recording where possible and hold tick zero for
+any remaining warmup. Both processes must produce a fresh trace with
+every expected frame and tick. Compare all fields through collision
+starts, including the exact simulation time and body, before using the
+timings. Only the two step clocks may differ. The patch counts and
+final KFR and PNG checks above still apply. The temporary traces are
+discarded after validation. For a 10,000-frame sample of this short
+recording, use 148 pairs (10,064 measured frames per build).
+
 ### Paired frame replays
 
 Use repeatable `--replay FILE.kfr` arguments to measure submission

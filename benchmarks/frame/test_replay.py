@@ -52,7 +52,7 @@ class CompareTest(unittest.TestCase):
                     env = kwargs["env"]
                     calls.append((command, dict(env)))
                     Path(command[3]).write_bytes(b"image")
-                    count = args.frames + compare.VK_WARMUP
+                    count = args.frames + compare.WARMUP
                     log = (f"SDL GPU driver: vulkan\nVulkan MSAA: {msaa}\n"
                            f"{count} identical Vulkan replay frames\n" +
                            "".join(f"replay_ns,{i},1000000,2000000,4000000\n" for i in range(count)))
@@ -88,7 +88,7 @@ class CompareTest(unittest.TestCase):
                 def run(command, **kwargs):
                     if not missing:
                         Path(command[3]).write_bytes(str(command[0]).encode())
-                    count = args.frames + compare.VK_WARMUP
+                    count = args.frames + compare.WARMUP
                     log = (f"SDL GPU driver: vulkan\nVulkan MSAA: 4\n"
                            f"{count} identical Vulkan replay frames\n" +
                            "".join(f"replay_ns,{i},1,2,4\n" for i in range(count)))
@@ -193,6 +193,88 @@ class CompareTest(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(
                         ValueError, "final render records differ"):
                     compare.collect(args, work)
+
+
+    def timeline_runner(self, calls, fault=None):
+        profile = self.runner([])
+
+        def run(command, **kwargs):
+            calls.append(list(command))
+            result = profile(command, **kwargs)
+            self.assertEqual(command[3:5], ["timeline", "benchmarks/mission/impact.kmr"])
+            start = int(command[5])
+            trace = Path(command[6])
+            self.assertIn(command[7:], ([], ["--map"]))
+            self.assertFalse(trace.exists())
+            if fault == "missing" and len(calls) == 2:
+                return result
+            with trace.open("w", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(("frame,tick,seconds,body,status,stages,thrust,parts,debris,revision,"
+                                 "contacts,starts,step_ns,step_cpu_ns").split(","))
+                for frame in range(-30, 2):
+                    if fault == "row" and len(calls) == 2 and frame == -1:
+                        continue
+                    tick = max(0, start + frame + 1)
+                    seconds, contacts = tick / 60, 0
+                    if len(calls) == 2 and frame == 0:
+                        seconds += fault == "clock"
+                        contacts += fault == "contact"
+                    writer.writerow([frame, tick, seconds, "Lune", "Flying", 1, "false",
+                                     4, 0, 1, contacts, 0, 100 + len(calls), 80])
+            return result
+        return run
+
+    def test_timeline_collection(self):
+        for start, view in ((0, ""), (17, " --map"), (37, " --map")):
+            with self.subTest(start=start), tempfile.TemporaryDirectory() as directory:
+                args, work = self.setup_run(Path(directory))
+                args.scene = [f"timeline benchmarks/mission/impact.kmr {start}{view}"]
+                calls = []
+                with patch.object(compare.subprocess, "run", side_effect=self.timeline_runner(calls)):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        self.assertEqual(compare.collect(args, work), [])
+                self.assertEqual(len(calls), 2)
+                self.assertNotEqual(calls[0][6], calls[1][6])
+                self.assertTrue(all(c[7:] == view.split() for c in calls))
+
+    def test_timeline_rejects_invalid_evidence(self):
+        for fault in ("clock", "contact", "missing", "row"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
+                args, work = self.setup_run(Path(directory))
+                args.scene = ["timeline benchmarks/mission/impact.kmr 0"]
+                if fault == "missing":
+                    for build in (0, 1):
+                        (work / f"{build}.csv").write_text("stale")
+                with patch.object(compare.subprocess, "run",
+                                  side_effect=self.timeline_runner([], fault)):
+                    with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
+                        compare.collect(args, work)
+
+    def test_timeline_clock_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            trace = root / "trace.csv"
+            command = ["before", "--capture", root / "0.png", "timeline",
+                       "benchmarks/mission/impact.kmr", "0", trace]
+            self.timeline_runner([])(command, env={"ASTRAL_EXPLORERS_RECORD_FRAME": str(root / "0.kfr")})
+            with trace.open(newline="") as stream:
+                rows = list(csv.reader(stream))
+            # The initial held frames legitimately share tick and seconds zero.
+            self.assertEqual(len(compare.timeline_clock(trace, 0, 2)), 32)
+            invalid = [("seconds", value) for value in ("nan", "inf", "-inf", "-0.1", "0.001", "oops")]
+            invalid += [("body", ""), ("status", ""), ("thrust", "yes")]
+            invalid += [(field, "oops") for field in
+                        ("stages", "parts", "debris", "revision", "contacts", "starts")]
+            for field, value in invalid:
+                with self.subTest(field=field, value=value):
+                    changed = [row.copy() for row in rows]
+                    # Frame 1 follows frame 0, whose seconds are 1/60.
+                    changed[-1][rows[0].index(field)] = value
+                    with trace.open("w", newline="") as stream:
+                        csv.writer(stream).writerows(changed)
+                    with self.assertRaises(ValueError):
+                        compare.timeline_clock(trace, 0, 2)
 
     def test_reject_stale_png_and_duplicate_frames(self):
         for options in ({"missing_png": True}, {"duplicate": True}):

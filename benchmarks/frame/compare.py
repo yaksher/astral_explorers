@@ -16,10 +16,39 @@ from vulkan_timings import parse_timings
 TIMES = ["callback_ms", "submit_ms", "gpu_ms", "end_to_end_ms"]
 CPU = ["callback_cpu_ms", "submit_cpu_ms"]
 VK_TIMES = ["replay_submit_ms", "fence_wait_ms", "readback_total_ms"]
-VK_WARMUP = 30
+WARMUP = 30
 PAIRED_TIMES = ("callback_ms", "end_to_end_ms")
 OPTIONAL_PAIRED_TIMES = ("submit_cpu_ms", "gpu_ms")
 PAIRED_PERCENTILES = (95, 99)
+TIMELINE = ("frame,tick,seconds,body,status,stages,thrust,parts,debris,revision,"
+            "contacts,starts,step_ns,step_cpu_ns").split(",")
+
+
+def timeline_clock(path, start, count):
+    """Match every warm-up and measured step, excluding only the two clocks."""
+    if not path.is_file():
+        raise ValueError(f"missing timeline: {path}")
+    steps = []
+    with path.open(newline="") as stream:
+        reader = csv.reader(stream)
+        if next(reader, None) != TIMELINE:
+            raise ValueError("unexpected timeline columns")
+        # A run starting before tick 30 holds tick zero for the extra frames.
+        previous_seconds = 0.0
+        for frame, row in enumerate(reader, -WARMUP):
+            tick = max(0, start + frame + 1)
+            if (len(row) != len(TIMELINE) or row[:2] != [str(frame), str(tick)]
+                    or not row[3].strip() or not row[4].strip() or row[6] not in ("true", "false")
+                    or not all(t.isdecimal() for t in [row[5], *row[7:]])):
+                raise ValueError(f"invalid timeline at frame {frame}, expected tick {tick}")
+            seconds = float(row[2])
+            if not math.isfinite(seconds) or seconds < previous_seconds:
+                raise ValueError(f"invalid timeline seconds at frame {frame}")
+            previous_seconds = seconds
+            steps.append(row[:-2])
+    if len(steps) != count + WARMUP:
+        raise ValueError("incomplete timeline")
+    return steps
 
 
 def collect(args, work):
@@ -38,7 +67,7 @@ def collect(args, work):
     if msaa:
         env.update(SDL_VIDEODRIVER="offscreen", SDL_AUDIODRIVER="dummy",
                    ASTRAL_EXPLORERS_VULKAN_MSAA=str(msaa),
-                   ASTRAL_EXPLORERS_VERIFY_REPLAY=str(args.frames + VK_WARMUP),
+                   ASTRAL_EXPLORERS_VERIFY_REPLAY=str(args.frames + WARMUP),
                    ASTRAL_EXPLORERS_REPLAY_TIMINGS="1")
         fields = ["frame", *VK_TIMES, "msaa"]
     else:
@@ -54,6 +83,13 @@ def collect(args, work):
         for number, (scene, replay, pair, first) in enumerate(schedule, 1):
             print(number, scene, pair, first, flush=True)
             patches = []
+            capture = [] if replay else scene.split()
+            timeline = capture[:1] == ["timeline"]
+            if timeline:
+                if (len(capture) < 3 or not capture[2].isdecimal()
+                        or capture[3:] not in ([], ["--map"])):
+                    raise ValueError("expected timeline FILE START_TICK [--map]")
+                start = int(capture[2])
             for build in (first, 1 - first):
                 png = work / f"{build}.png"
                 record = work / f"{build}.kfr"
@@ -63,19 +99,30 @@ def collect(args, work):
                     command = [args.compare[build], "--replay-frame", replay, png]
                 else:
                     env["ASTRAL_EXPLORERS_RECORD_FRAME"] = str(record)
-                    command = [args.compare[build], "--capture", png, *scene.split()]
+                    arguments = capture
+                    if timeline:
+                        trace = work / f"{build}.csv"
+                        trace.unlink(missing_ok=True)
+                        arguments = [*capture[:3], trace, *capture[3:]]
+                    command = [args.compare[build], "--capture", png, *arguments]
                 result = subprocess.run(command, stdout=subprocess.PIPE, text=True, env=env,
                                         stderr=subprocess.PIPE if msaa else None)
                 if result.returncode and result.stderr:
                     raise RuntimeError(f"replay failed for {scene} build {build}: {result.stderr[-2000:]}")
                 result.check_returncode()
+                if timeline:
+                    clock = timeline_clock(trace, start, args.frames)
+                    if build == first:
+                        reference = clock
+                    elif clock != reference:
+                        raise ValueError(f"timeline differs for {scene} pair {pair}")
                 for output in ([png] if replay else [png, record]):
                     if not output.is_file() or output.stat().st_size == 0:
                         raise ValueError(f"missing or empty output: {output}")
                 if msaa:
-                    checked = parse_timings(result.stderr, msaa, args.frames + VK_WARMUP)
-                    for i, *times in checked[VK_WARMUP:]:
-                        data.writerow([scene, pair, first, build, i - VK_WARMUP,
+                    checked = parse_timings(result.stderr, msaa, args.frames + WARMUP)
+                    for i, *times in checked[WARMUP:]:
+                        data.writerow([scene, pair, first, build, i - WARMUP,
                                        *(ns / 1_000_000 for ns in times), msaa])
                     continue
                 rows = list(csv.DictReader(result.stdout.splitlines()))
@@ -269,8 +316,8 @@ if __name__ == "__main__":
     if args.vulkan_msaa:
         if not args.compare or not args.replay or args.cpu:
             parser.error("--vulkan-msaa requires --compare and --replay and excludes --cpu")
-        if args.frames + VK_WARMUP > 36_000:
-            parser.error(f"Vulkan supports at most {36_000 - VK_WARMUP} measured frames")
+        if args.frames + WARMUP > 36_000:
+            parser.error(f"Vulkan supports at most {36_000 - WARMUP} measured frames")
     mismatches = []
     if args.compare:
         keys = [p.name for p in args.replay] if args.replay else args.scene
