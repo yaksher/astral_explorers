@@ -1,0 +1,94 @@
+"""Offline catalogue checks with small archive fixtures and the published CSV."""
+
+import csv
+from pathlib import Path
+import unittest
+from urllib.parse import urlsplit
+
+import catalog
+
+
+DEFINITIONS = """app.factory('Datasets', function() {
+    return {'Survey': {
+        name: 'Optical models',
+        link: 'https://example.org/optical',
+        basepath: 'https://example.org/files/'
+    }}
+});"""
+DATA = """app.factory('Satellites', function (Datasets) {
+    const Ref = Datasets['Survey'];
+    return [{name: 'Phoebe'}, {
+        name: 'Phoebe', type: 'satellite', datasets: [{
+            name: Ref.name, link: Ref.link,
+            files: {
+                data: {
+                    primary: {downloadLink: Ref.basepath + 'moon.tab', fileFormat: 'TAB'},
+                    derived: [{downloadLink: 'files/moon.obj', fileFormat: 'OBJ',}]
+                },
+                previews: {default: {path: 'photo.png', fileFormat: 'PNG'}}
+            }
+        }]
+    }]
+});"""
+
+
+class CatalogTests(unittest.TestCase):
+    def test_pds_references_and_previews(self):
+        primary, derived = catalog.pds_rows(DATA, DEFINITIONS)
+        self.assertEqual(primary, ("Phoebe", "satellite", "shape", "Optical models",
+                                   "https://example.org/optical", "TAB",
+                                   "https://example.org/files/moon.tab"))
+        self.assertEqual(derived[2], "derived shape")
+        self.assertEqual(derived[-2:], ("OBJ", catalog.PDS + "files/moon.obj"))
+
+    def test_rejects_unknown_expressions_and_lost_tables(self):
+        for invalid in (DATA.replace("Ref.name", "getName()"), DATA.replace("return", "missing")):
+            with self.assertRaises(ValueError):
+                list(catalog.pds_rows(invalid, DEFINITIONS))
+
+    def test_damit_internal_id_and_unnumbered_body(self):
+        data = "id,number,name,designation\n101,2,Pallas,\n2508,,,2008 TC3\n"
+        numbered, provisional = catalog.damit_rows(data)
+        self.assertEqual(numbered[0], "2 Pallas")
+        self.assertEqual(numbered[4:], (catalog.DAMIT + "asteroids/view/101", "", ""))
+        self.assertEqual(provisional[0], "2008 TC3")
+        with self.assertRaises(ValueError):
+            list(catalog.damit_rows("<html>error</html>"))
+
+    def test_elevation_only_from_complete_listing(self):
+        files = ["a_DEM.tif", "a_DEM.jpg", "a_DEM_shade.tif", "a_mosaic.tif", "a_DEM.lbl"]
+        contents = "".join(f"<Contents><Key>Moon/{f}</Key></Contents>" for f in files)
+        listing = f'<ListBucketResult xmlns="urn:s3"><IsTruncated>false</IsTruncated>{contents}</ListBucketResult>'
+        row, = catalog.usgs_rows(listing, "source")
+        self.assertEqual(row[-1], catalog.USGS + "Moon/a_DEM.tif")
+        with self.assertRaises(ValueError):
+            list(catalog.usgs_rows(listing.replace("false", "true"), "source"))
+
+    def test_cassini_rejects_unlabelled_height(self):
+        with self.assertRaisesRegex(ValueError, "Missing label"):
+            list(catalog.cassini_rows(lambda name, url: '<a href="dione_eqradius_g.tif">'))
+
+    def test_published_downloads(self):
+        path = catalog.ROOT / "content/terrain/catalog.csv"
+        with path.open(encoding="utf-8", newline="") as f:
+            reader = csv.DictReader(f)
+            self.assertEqual(tuple(reader.fieldnames), catalog.FIELDS)
+            rows = list(reader)
+        self.assertEqual(len(rows), len({r["download"] for r in rows}))
+        self.assertEqual({r["product"] for r in rows},
+                         {"shape", "derived shape", "radius", "elevation"})
+        for row in rows:
+            for url in (row["source"], row["download"]):
+                self.assertEqual(urlsplit(url).scheme, "https")
+                self.assertTrue(urlsplit(url).hostname)
+            ext = Path(row["download"]).suffix[1:].upper()
+            self.assertEqual("DSK" if ext == "BDS" else ext, row["format"])
+            if row["product"] in ("radius", "elevation"):
+                self.assertNotRegex(row["download"].lower(), r"shade|slope|ortho|mosaic")
+        self.assertTrue(any(r["body"] == "Tethys" and r["product"] == "elevation" for r in rows))
+        self.assertFalse(any("Occator" in r["dataset"] and "SPC181019" in r["download"]
+                             for r in rows))
+
+
+if __name__ == "__main__":
+    unittest.main()

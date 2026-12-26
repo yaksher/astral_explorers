@@ -1,0 +1,201 @@
+"""Index public terrain metadata without downloading images or models."""
+
+import argparse
+import csv
+import json
+from pathlib import Path
+import re
+import subprocess
+from urllib.parse import quote, urljoin
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[2]
+CACHE = ROOT / "target/terrain-archives"
+PDS = "https://sbn.psi.edu/pds/"
+DAMIT = "https://damit.cuni.cz/projects/damit/"
+USGS = "https://asc-astropedia.s3.us-west-2.amazonaws.com/"
+CASSINI = "https://sbnarchive.psi.edu/pds4/cassini/"
+FIELDS = ("body", "kind", "product", "dataset", "source", "format", "download")
+
+
+def literals(text, aliases):
+    # Only the archive's return values. Rewrite its simple keys, single-quoted
+    # strings and explicit dataset references into JSON. Never run the script.
+    def token(match):
+        string, key, alias, field, suffix = match.groups()
+        if key:
+            return json.dumps(key) + ":"
+        if alias:
+            return json.dumps(aliases[alias][field] + (suffix or ""))
+        return json.dumps(string) if string is not None else ""
+
+    converted = re.sub(
+        r",(?=\s*[}\]])"  # trailing commas
+        r"|'([^'\\]*)'"
+        r"|(\w+)\s*:"
+        r"|(\w+)\.(name|link|basepath)(?:\s*\+\s*'([^'\\]*)')?",
+        token, text,
+    )
+    return json.loads(converted)
+
+
+def pds_rows(data, datasets):
+    definitions = literals(datasets.split("return", 1)[1].rsplit("}", 1)[0], {})
+    aliases = {name: definitions[key] for name, key in re.findall(
+        r"const (\w+) = Datasets\['(\w+)'\]", data)}
+    arrays = re.findall(r"return\s*(\[.*?\])\s*;?\s*\}\)", data, re.S)
+    # Phoebe also appears as a name-only placeholder.
+    bodies = [item for array in arrays for item in literals(array, aliases) if "datasets" in item]
+    if not bodies or len(bodies) != data.count("datasets:"):
+        raise ValueError("Unrecognized Small Bodies Node table")
+    for body in bodies:
+        kind = {"1 Ceres": "dwarf planet", "486958 Arrokoth": "Kuiper belt object"}.get(
+            body["name"], body["type"])
+        for dataset in body["datasets"]:
+            files = dataset["files"]["data"]
+            for item in [files["primary"], *(files.get("derived") or [])]:
+                if item:
+                    role = "shape" if item is files["primary"] else "derived shape"
+                    yield (body["name"], kind, role, dataset["name"],
+                           dataset["link"].replace("http:", "https:"), item["fileFormat"],
+                           urljoin(PDS, item["downloadLink"]))
+
+
+def damit_rows(text):
+    records = csv.DictReader(text.splitlines())
+    if not {"id", "number", "name", "designation"} <= set(records.fieldnames or ()):
+        raise ValueError("Expected the DAMIT asteroid CSV")
+    for row in records:
+        body = " ".join(filter(None, (row["number"], row["name"], row["designation"])))
+        kind = "dwarf planet" if row["number"] == "1" else "asteroid"
+        yield (body, kind, "candidate", "DAMIT object record",
+               DAMIT + f"asteroids/view/{int(row['id'])}", "", "")
+
+
+def usgs_rows(listing, source):
+    root = ET.fromstring(listing)
+    if root.findtext("{*}IsTruncated") != "false":
+        raise ValueError(f"Check USGS listing for additional pages at {source}")
+    for key in root.findall("{*}Contents/{*}Key"):
+        path = Path(key.text)
+        if not re.search(r"(_DEMs?|_DTM|_Topography)(_|\.)", path.name, re.I):
+            continue
+        if re.search("shade|color|ortho|slope", path.name, re.I):
+            continue
+        if path.suffix.lower() not in {".tif", ".tiff", ".cub", ".img", ".zip"}:
+            continue
+        body = path.parts[0]
+        kind = {"Moon": "satellite", "Charon": "satellite", "Enceladus": "satellite",
+                "Ceres": "dwarf planet", "Pluto": "dwarf planet"}.get(body, "planet")
+        yield (body, kind, "elevation", path.stem, source, path.suffix[1:].upper(),
+               USGS + quote(key.text))
+
+
+def kernel_rows(listing, source):
+    targets = {"didymos": "Didymos", "dimorphos": "Dimorphos", "lcy_donj": "Donaldjohanson",
+               "bennu": "101955 Bennu"}
+    for filename in re.findall(r'href="([\w.-]+\.bds)"', listing):
+        for prefix, name in targets.items():
+            if filename.startswith(prefix + "_"):
+                kind = "satellite" if name == "Dimorphos" else "asteroid"
+                yield (name, kind, "shape", filename, source, "DSK", source + filename)
+
+
+def cassini_rows(read):
+    regions = ["regional" + side + zone + "/topographyplus/"
+               for side in ("leading", "trailing") for zone in ("equator", "highlat")]
+    for moon in ("dione", "tethys", "mimas", "rhea", "phoebe"):
+        version = "_V1_0" if moon == "phoebe" else ""
+        base = CASSINI + f"satellite-{moon}.cassini.shape-models-maps{version}/data/"
+        folders = ["global/", *regions] if moon in ("dione", "tethys") else [""]
+        for folder in folders:
+            url = base + folder
+            listing = read(moon + "-" + (folder.split("/")[0] or "data") + ".html", url)
+            files = set(re.findall(r'href="([\w.-]+)"', listing))
+            if not files:
+                raise ValueError(f"Missing Cassini listing at {url}")
+            for filename in files:
+                if not re.fullmatch(r"\w+_(?:(?:eq|np|sp)?radius|topo)_[gc]\.(?:tif|cub)", filename):
+                    continue
+                stem, extension = filename.rsplit(".", 1)
+                label = stem + ".xml"
+                if label not in files:
+                    raise ValueError(f"Missing label for {url}{filename}")
+                product = "radius" if "radius" in stem else "elevation"
+                yield (moon.title(), "satellite", product, "Cassini SPC " + stem,
+                       url + label, extension.upper(), url + filename)
+
+
+def collect(read, damit):
+    def sbn(name):
+        return read(name, PDS + "shape-models/js/" + name)
+
+    # The browser repeats Ceres' global ICQ link under the regional Occator
+    # heading. Retain its first (global) description. NAIF also repeats Bennu.
+    rows = {}
+    for row in pds_rows(sbn("app.Data.js"), sbn("app.Datasets.js")):
+        rows.setdefault(row[-1], row)
+    for mission in ("dart", "lucy", "orex"):
+        url = f"https://naif.jpl.nasa.gov/pub/naif/pds/pds4/{mission}/{mission}_spice/spice_kernels/dsk/"
+        kernels = list(kernel_rows(read(mission + ".html", url), url))
+        if not kernels:
+            raise ValueError(f"No recognized kernels in {url}")
+        for row in kernels:
+            rows.setdefault(row[-1], row)
+    yield from rows.values()
+    yield from cassini_rows(read)
+
+    for prefix in ("Ceres", "Charon", "Enceladus", "Mercury", "Moon/Apollo", "Moon/LRO",
+                   "Pluto", "Venus"):
+        url = USGS + "?list-type=2&prefix=" + prefix + "/"
+        listing = read(prefix.replace("/", "-") + ".xml", url)
+        yield from usgs_rows(listing, url)
+    stac = ("https://stac.astrogeology.usgs.gov/api/collections/"
+            "galileo_usgs_photogrammetrically_controlled_dtms/items")
+    items = json.loads(read("europa.json", stac))
+    if len(items["features"]) != items["numberMatched"]:
+        raise ValueError(f"Check for additional pages at {stac}")
+    for feature in items["features"]:
+        yield ("Europa", "satellite", "elevation", feature["id"], stac, "TIF",
+               feature["assets"]["dtm"]["href"])
+    if damit:
+        yield from damit_rows(read("asteroids.csv", DAMIT + "exports/table/asteroids"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cache", type=Path, default=CACHE)
+    parser.add_argument("--out", type=Path, default=CACHE / "catalog.csv")
+    parser.add_argument("--fetch", action="store_true", help="download missing metadata")
+    parser.add_argument("--damit", action="store_true", help="also include DAMIT object records")
+    args = parser.parse_args()
+    pending = {}
+
+    def read(name, url):
+        path = args.cache / name
+        if not path.exists():
+            if not args.fetch:
+                raise FileNotFoundError(f"{path} missing. Use --fetch to cache metadata.")
+            pending[path] = subprocess.check_output([
+                "curl", "-fsSL", "--proto", "=https", "--retry", "2",
+                "--max-filesize", "8000000", "--max-time", "60", url,
+            ])
+            return pending[path].decode("utf-8-sig")
+        return path.read_text(encoding="utf-8-sig")
+
+    rows = sorted(collect(read, args.damit))
+    # Avoid caching a server error page if an archive returns it as HTTP 200.
+    if pending:
+        args.cache.mkdir(parents=True, exist_ok=True)
+        for path, data in pending.items():
+            path.write_bytes(data)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with args.out.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(FIELDS)
+        writer.writerows(rows)
+    print(f"Wrote {len(rows)} rows to {args.out}")
+
+
+if __name__ == "__main__":
+    main()
