@@ -12,6 +12,7 @@
 #include <math.h>
 #include <limits.h>
 #include "bridge.h"
+#include "../terrain_maps.h"
 #include "address_input.h"
 #include "packed_upload.h"
 #include "scenery_residency.h"
@@ -93,7 +94,7 @@ uint64_t kl_resident_bytes(void) {
 #endif
 }
 enum { BG,SHAPE,FONT,VEHICLE,NAV,TERRAIN,TREE,BILLBOARD,COURSE,EFFECT,THUMBNAIL,SHADOW,PIPE_COUNT };
-enum { AIR,NOISE,GROUND,TREES,WEATHER,CIRRUS,SKY,SURFACE_LIGHT,SKY_CLOUD,ATLAS,ALBEDO,THUMBS,SHADOW_MASK,TEX_COUNT };
+enum { AIR,NOISE,GROUND,TREES,WEATHER,CIRRUS,SKY,SURFACE_LIGHT,SKY_CLOUD,ATLAS,ALBEDO,THUMBS,SHADOW_MASK,UNMAPPED,TEX_COUNT };
 enum { LAST_BAKE=WEATHER+SKY_HAS_CIRRUS, SKY_SAMPLERS=3+SKY_HAS_CIRRUS };
 enum { SHAPES,LETTERS,MODEL,INDEX,TERRAIN_BUF,TREE_BUF,SPRITES,EFFECTS,GRID,FLEX,STRAIGHT,BUF_COUNT };
 enum { THUMB_EDGE=128,THUMB_BYTES=THUMB_EDGE*THUMB_EDGE*4,THUMB_ANCHOR_MAX=32,THUMB_OVERRIDE_MAX=4 };
@@ -115,7 +116,9 @@ typedef struct {
     SDL_GPUComputePipeline *sky_compute;
     SDL_GPUTexture *tex[TEX_COUNT],*color,*msaa,*depth,*opaque_color;
     SDL_GPUSampleCount samples;
-    SDL_GPUSampler *clamp,*repeat;
+    SDL_GPUSampler *clamp,*repeat,*globe;
+    const RenderAssets *assets;
+    SDL_GPUTexture *terrain_maps[TerrainSlots];
     SDL_GPUBuffer *buf[BUF_COUNT];
     size_t capacity[BUF_COUNT];
     uint64_t model_revision,albedo_revision,thumbnail_revision;
@@ -124,7 +127,7 @@ typedef struct {
     UiRangeResidency ui_ranges[2];
 
 #ifdef EMPTY_SKY_TEST_PATH
-    // Diagnostic-only immutable fields. No ordinary kl_run enablement.
+    // Diagnostic-only immutable fields. No ordinary kl_run_with_assets enablement.
     SDL_GPUTexture *empty_sky[3];
     bool empty_sky_ready,empty_sky_enabled,empty_sky_selected;
 #endif
@@ -258,6 +261,42 @@ static bool upload_texture(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPUTexture 
     }
     SDL_EndGPUCopyPass(pass);SDL_ReleaseGPUTransferBuffer(r->gpu,st);return true;
 }
+// Each transfer holds the complete spherical mip chain. Copy each level
+// from its own offset so the GPU never averages across a polar boundary.
+static bool upload_terrain_maps(Renderer *r,SDL_GPUCommandBuffer *cmd){
+    r->tex[UNMAPPED]=texture(r,SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREFORMAT_R8_UNORM,
+                             SDL_GPU_TEXTUREUSAGE_SAMPLER,1,1,1,1);
+    if(!r->tex[UNMAPPED])return false;
+    if(!r->assets)return true;
+    for(size_t i=0;i<r->assets->count;i++){
+        const TerrainImage *image=&r->assets->images[i];
+        unsigned levels=terrain_levels(image);
+        if(!levels || r->terrain_maps[image->body])return false;
+        SDL_GPUTextureFormat fmt=image->channels==4?SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM:SDL_GPU_TEXTUREFORMAT_R8_UNORM;
+        unsigned w=image->width;
+        SDL_GPUTexture *map=texture(r,SDL_GPU_TEXTURETYPE_2D,fmt,SDL_GPU_TEXTUREUSAGE_SAMPLER,w,w/2,1,levels);
+        if(!map)return false;
+        r->terrain_maps[image->body]=map;
+        SDL_GPUTransferBuffer *st=transfer(r,SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,image->bytes);
+        if(!st)return false;
+        void *p=SDL_MapGPUTransferBuffer(r->gpu,st,false);
+        if(!p){SDL_ReleaseGPUTransferBuffer(r->gpu,st);return false;}
+        memcpy(p,image->pixels,image->bytes);
+        SDL_UnmapGPUTransferBuffer(r->gpu,st);
+        SDL_GPUCopyPass *pass=SDL_BeginGPUCopyPass(cmd);
+        if(!pass){SDL_ReleaseGPUTransferBuffer(r->gpu,st);return false;}
+        unsigned offset=0;
+        for(unsigned k=0;k<levels;k++,w>>=1){
+            SDL_GPUTextureTransferInfo from={.transfer_buffer=st,.offset=offset,.pixels_per_row=w,.rows_per_layer=w/2};
+            SDL_GPUTextureRegion to={.texture=map,.mip_level=k,.w=w,.h=w/2,.d=1};
+            SDL_UploadToGPUTexture(pass,&from,&to,false);
+            offset+=w*(w/2)*image->channels;
+        }
+        SDL_EndGPUCopyPass(pass);
+        SDL_ReleaseGPUTransferBuffer(r->gpu,st);
+    }
+    return true;
+}
 static SDL_GPUShader *shader(Renderer *r,const uint32_t *code,size_t size,SDL_GPUShaderStage stage,uint32_t samplers,uint32_t buffers,uint32_t uniforms) {
     SDL_GPUShaderCreateInfo ci={.code_size=size,.code=(const Uint8*)code,.entrypoint="main",.format=SDL_GPU_SHADERFORMAT_SPIRV,.stage=stage,.num_samplers=samplers,.num_storage_buffers=buffers,.num_uniform_buffers=uniforms};
     return SDL_CreateGPUShader(r->gpu,&ci);
@@ -349,9 +388,10 @@ static bool bake_volume(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPUComputePipe
     for(uint32_t i=0;i<7;i++)release_texture(r,&levels[i]);
     return true;
 }
-static SDL_GPUSampler *sampler(Renderer *r,bool repeating) {
+static SDL_GPUSampler *sampler(Renderer *r,bool repeating,bool globe) {
     SDL_GPUSamplerAddressMode a=repeating?SDL_GPU_SAMPLERADDRESSMODE_REPEAT:SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     SDL_GPUSamplerCreateInfo ci={.min_filter=SDL_GPU_FILTER_LINEAR,.mag_filter=SDL_GPU_FILTER_LINEAR,.mipmap_mode=SDL_GPU_SAMPLERMIPMAPMODE_LINEAR,.address_mode_u=a,.address_mode_v=a,.address_mode_w=a,.max_lod=16};
+    if(globe)ci.address_mode_v=SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     return SDL_CreateGPUSampler(r->gpu,&ci);
 }
 static const char *font_path(int i,char *buffer,size_t n) {
@@ -444,14 +484,14 @@ static bool setup(Renderer *r){
     if(r->window&&!SDL_ClaimWindowForGPUDevice(r->gpu,r->window))return fail("claim window");
     if(getenv("ASTRAL_EXPLORERS_VULKAN_REPORT"))
         report_device(r->gpu,r->window,samples);
-    r->clamp=sampler(r,false);r->repeat=sampler(r,true);
-    if(!r->clamp||!r->repeat)return fail("samplers");
+    r->clamp=sampler(r,false,false);r->repeat=sampler(r,true,false);r->globe=sampler(r,true,true);
+    if(!r->clamp||!r->repeat||!r->globe)return fail("samplers");
     if(!pipeline(r,BG,VS(bgVertex,0,0),FS(bgFragment,2,1))||
        !pipeline(r,SHAPE,VS(shapeVertex,1,1),FS(shapeFragment,0,0))||
        !pipeline(r,FONT,VS(fontVertex,1,1),FS(fontFragment,1,0))||
        !pipeline(r,VEHICLE,VS(vehicleVertex,2,2),FS(vehicleFragment,2,2))||
        !pipeline(r,NAV,VS(navVertex,0,1),FS(navFragment,0,1))||
-       !pipeline(r,TERRAIN,VS(terrainVertex,1,1),FS(terrainFragment,6,2))||
+       !pipeline(r,TERRAIN,VS(terrainVertex,1,1),FS(terrainFragment,7,2))||
        !pipeline(r,TREE,VS(treeVertex,1,1),FS(treeFragment,2,1))||
        !pipeline(r,BILLBOARD,VS(billboardVertex,1,1),FS(billboardFragment,3,1))||
        !pipeline(r,COURSE,VS(vehicleVertex,2,2),FS(courseFragment,0,1))||
@@ -494,7 +534,7 @@ static bool setup(Renderer *r){
             }
             bake(cmd,bakes[TREES],r->tex[TREES],0,64,48,1);
             for(int i=TREES;i<=LAST_BAKE;i++)SDL_GenerateMipmapsForGPUTexture(cmd,r->tex[i]);
-            ok=ok&&font(r,cmd);
+            ok=ok&&font(r,cmd)&&upload_terrain_maps(r,cmd);
             uint16_t grid[8*8*6];
             for(int y=0;y<8;y++)for(int x=0;x<8;x++){
                 int i=(y*8+x)*6,a=y*9+x;
@@ -555,7 +595,7 @@ static void release_empty_sky(Renderer *r){
 }
 // Only the source-linked qualification driver may provide a certificate
 // after pinning and checking the sole, exact qualified software Vulkan device.
-// No runtime environment switch in kl_run; unqualified calls stay full sky.
+// No runtime environment switch in kl_run_with_assets; unqualified calls stay full sky.
 static bool init_empty_sky_experiment(Renderer *r,bool certified){
     r->empty_sky_enabled=false;
     if(!certified||r->force_sky||!r->gpu)return false;
@@ -918,6 +958,9 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
         PIPE(TERRAIN);FRAG_SCENE();FRAG_LIGHTS();VERT_SCENE(p->scene);
         SDL_GPUTexture *t[]={sky_tex,light,r->tex[NOISE],r->tex[GROUND],cloud,shadow};bool rep[]={false,false,true,true,false,false};
         bindtex(r,pass,t,rep,6);bindbuf(pass,r->buf[TERRAIN_BUF]);
+        SDL_GPUTexture *map=r->terrain_maps[terrain_slot(p->scene)];
+        SDL_GPUTextureSamplerBinding material={.texture=map?map:r->tex[UNMAPPED],.sampler=r->globe};
+        SDL_BindGPUFragmentSamplers(pass,6,&material,1);
         SDL_GPUBufferBinding grid={.buffer=r->buf[GRID]};SDL_BindGPUIndexBuffer(pass,&grid,SDL_GPU_INDEXELEMENTSIZE_16BIT);
         SDL_DrawGPUIndexedPrimitives(pass,8*8*6,(Uint32)p->patchCount,0,0,0);
         if(p->treeCount){PIPE(TREE);FRAG_SCENE();VERT_SCENE(p->scene);bindtex(r,pass,t,NULL,2);bindbuf(pass,r->buf[TREE_BUF]);DRAW(144,p->treeCount,0);}
@@ -1297,12 +1340,11 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
     }
     free(times);SDL_StopTextInput(r->window);return ok;
 }
-bool kl_run(void *ctx,Callback cb,const char *title,Surface *s,uint32_t mode,const char *unused_shader){
-    (void)unused_shader;
+bool kl_run_with_assets(void *ctx,Callback cb,const char *title,Surface *s,uint32_t mode,const RenderAssets *assets){
     if(getenv("ASTRAL_EXPLORERS_PROFILE")){fprintf(stderr,"Metal frame profiler is not supported by the Vulkan backend yet\n");return false;}
     SDL_SetMainReady();
     if(!SDL_Init(SDL_INIT_VIDEO))return fail("SDL video");
-    Renderer r={0};r.force_sky=mode==ReplayOutput;
+    Renderer r={0};r.force_sky=mode==ReplayOutput;r.assets=assets;
     // Replay deliberately stresses uploads of the full immutable recording.
     // The force flag is also a matched live-capture measurement control.
     r.force_scenery_uploads=mode==ReplayOutput||getenv("ASTRAL_EXPLORERS_FORCE_SCENERY_UPLOADS")!=NULL;
@@ -1329,11 +1371,13 @@ done:
         release_empty_sky(&r);
 #endif
         for(int i=0;i<TEX_COUNT;i++)release_texture(&r,&r.tex[i]);
+        for(int i=0;i<TerrainSlots;i++)release_texture(&r,&r.terrain_maps[i]);
         release_texture(&r,&r.color);release_texture(&r,&r.msaa);release_texture(&r,&r.depth);
         release_texture(&r,&r.opaque_color);
         for(int i=0;i<BUF_COUNT;i++)if(r.buf[i])SDL_ReleaseGPUBuffer(r.gpu,r.buf[i]);
         if(r.clamp)SDL_ReleaseGPUSampler(r.gpu,r.clamp);
         if(r.repeat)SDL_ReleaseGPUSampler(r.gpu,r.repeat);
+        if(r.globe)SDL_ReleaseGPUSampler(r.gpu,r.globe);
         if(r.window)SDL_ReleaseWindowFromGPUDevice(r.gpu,r.window);
         SDL_DestroyGPUDevice(r.gpu);
     }

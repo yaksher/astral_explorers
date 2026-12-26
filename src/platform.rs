@@ -4,6 +4,7 @@
 mod glyph_layout;
 #[path = "local_lights.rs"]
 mod local_lights;
+mod terrain_maps;
 use astral_explorers::render::{
     Draw, Effect, Glyph, Header, Portrait, RecordedFrame, THUMBNAIL_BYTES, Thumbnail,
 };
@@ -514,19 +515,19 @@ pub(crate) fn lan_address() -> std::net::Ipv4Addr {
 }
 
 // SAFETY: native/host.m mirrors these repr(C) records and uses the macOS C ABI.
-// kl_run is synchronous and calls the callback serially on the invoking thread.
+// kl_run_with_assets is synchronous and calls the callback serially on the invoking thread.
 unsafe extern "C" {
     fn kl_frame_worker();
     fn kl_lan_address() -> u32;
     #[cfg(test)]
     fn kl_resident_bytes() -> u64;
-    fn kl_run(
+    fn kl_run_with_assets(
         host: *mut c_void,
         cb: Callback,
         name: *const c_char,
         surface: *mut Surface,
         mode: Output,
-        shader: *const c_char,
+        assets: *const terrain_maps::Assets,
     ) -> bool;
 }
 pub(crate) fn frame_worker() {
@@ -546,7 +547,7 @@ extern "C" fn callback<F: FnMut(&Input, &mut Frame)>(
     out: *mut Packet,
     adv: *const [f32; 384],
 ) -> bool {
-    // SAFETY: kl_run holds the unique borrow of this exact Host<F> for the call.
+    // SAFETY: kl_run_with_assets holds the unique borrow of this exact Host<F> for the call.
     // The main-thread delegate prevents re-entry. No code outside this module
     // can obtain this private callback. All passed records are disjoint.
     let h = unsafe { &mut *ptr.cast::<Host<F>>() };
@@ -689,17 +690,18 @@ fn invoke<F: FnMut(&Input, &mut Frame)>(
         return false;
     };
     let code = CString::new(SHADER).unwrap();
-    // SAFETY: host, surface and both strings live until kl_run detaches its delegate
-    // and returns. The GPU receives independent buffer copies, never Rust refs.
+    let assets = terrain_maps::Assets::new(code.as_ptr());
+    // SAFETY: host, surface, assets and both strings live until kl_run_with_assets returns.
+    // All pixels are static. The GPU receives copies, never Rust refs.
     // callback<F> agrees with the concrete type hidden behind the context.
     let ok = unsafe {
-        kl_run(
+        kl_run_with_assets(
             (&raw mut host).cast(),
             callback::<F>,
             title.as_ptr(),
             &mut surface,
             mode,
-            code.as_ptr(),
+            &assets,
         )
     };
     if let Some(panic) = host.panic.take() {

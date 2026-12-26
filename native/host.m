@@ -20,6 +20,7 @@
 #include <net/if.h>
 #include <arpa/inet.h>
 #include "portrait.h"
+#include "terrain_maps.h"
 
 #if TARGET_OS_IOS
 // The application-support URL belongs to this app's writable sandbox.
@@ -528,6 +529,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     id<MTLBuffer> _model, _indices;
     uint64_t _revision;
     id<MTLTexture> _albedo;
+    id<MTLTexture> _terrainMaps[TerrainSlots], _unmapped;
     uint64_t _albedoRevision;
     id<MTLTexture> _thumbnails;
     uint64_t _thumbnailRevision;
@@ -553,6 +555,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
 }
 @property(nonatomic,assign) BOOL failed;
 -(BOOL)setup:(id<MTLDevice>)device shader:(NSString*)code cb:(Callback)cb host:(void*)host samples:(NSUInteger)samples;
+-(BOOL)loadTerrain:(const RenderAssets*)assets;
 -(BOOL)capture:(NSString*)path surface:(Surface)surface repetitions:(NSUInteger)repetitions;
 #if TARGET_OS_IOS
 -(void)pauseMobile:(GameView*)view;
@@ -564,6 +567,33 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
 #endif
 
 @implementation Renderer
+// These levels include spherical weights and pole filtering. Preserve
+// their bytes rather than generating rectangular mips on the GPU.
+-(BOOL)loadTerrain:(const RenderAssets*)assets{
+    for(size_t i=0;i<assets->count;i++){
+        const TerrainImage *image=&assets->images[i];
+        unsigned levels=terrain_levels(image);
+        if(!levels || _terrainMaps[image->body])return NO;
+        unsigned w=image->width;
+        MTLPixelFormat format=image->channels==4?MTLPixelFormatRGBA8Unorm:MTLPixelFormatR8Unorm;
+        MTLTextureDescriptor *d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
+                                                       width:w height:w/2 mipmapped:NO];
+        d.mipmapLevelCount=levels;
+        d.storageMode=MTLStorageModeShared;
+        d.usage=MTLTextureUsageShaderRead;
+        id<MTLTexture> map=[_device newTextureWithDescriptor:d];
+        if(!map)return NO;
+        const uint8_t *src=image->pixels;
+        for(unsigned k=0;k<levels;k++,w>>=1){
+            unsigned pitch=w*image->channels;
+            [map replaceRegion:MTLRegionMake2D(0,0,w,w/2) mipmapLevel:k withBytes:src bytesPerRow:pitch];
+            src+=pitch*(w/2);
+        }
+        _terrainMaps[image->body]=map;
+    }
+    return YES;
+}
+
 -(BOOL)setup:(id<MTLDevice>)device shader:(NSString*)code cb:(Callback)cb host:(void*)host samples:(NSUInteger)samples{
     _context=host;_callback=cb;_device=device;_samples=samples;
     _queue=[device newCommandQueue];
@@ -595,7 +625,8 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     depth.depthCompareFunction=MTLCompareFunctionAlways;
     _overlay=[device newDepthStencilStateWithDescriptor:depth];
     _atlas=buildFont(device,_adv);
-    return _atlas && _queue && _depth && _translucent && _background && _overlay && _shipShadow;
+    _unmapped=skyTexture(device,MTLPixelFormatR8Unorm,1,1);
+    return _atlas && _queue && _depth && _translucent && _background && _overlay && _shipShadow && _unmapped;
 }
 // Only the smooth atmospheric field is filtered. Planet silhouettes, surface
 // detail, stars, the vehicle and the UI still use the full drawable.
@@ -878,6 +909,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         [enc setRenderPipelineState:_shaders->_pipelines[5]];
         [enc setFragmentTexture:_shaders->_noise atIndex:2];
         [enc setFragmentTexture:_shaders->_ground atIndex:3];
+        [enc setFragmentTexture:_terrainMaps[terrain_slot(p.scene)]?:_unmapped atIndex:5];
         [enc setDepthStencilState:_depth];
         [enc setVertexBuffer:buf offset:terrainOffset atIndex:0];
         [enc setVertexBytes:p.scene length:sizeof(p.scene) atIndex:2];
@@ -1324,7 +1356,7 @@ static void profileOcclusion(NSWindow *window) {
     }];
 }
 
-bool kl_run(void *ctx,Callback callback,const char *title,Surface *surface,uint32_t mode,const char *shader){
+bool kl_run_with_assets(void *ctx,Callback callback,const char *title,Surface *surface,uint32_t mode,const RenderAssets *assets){
     @autoreleasepool {
         if(![NSThread isMainThread])return false;
         NSUInteger repetitions=1;
@@ -1342,7 +1374,8 @@ bool kl_run(void *ctx,Callback callback,const char *title,Surface *surface,uint3
         if(!device){NSLog(@"No Metal device available");return false;}
         NSUInteger samples=[device supportsTextureSampleCount:4]?4:1;
         Renderer *renderer=[Renderer new];
-        if(![renderer setup:device shader:[NSString stringWithUTF8String:shader] cb:callback host:ctx samples:samples])return false;
+        if(![renderer setup:device shader:[NSString stringWithUTF8String:assets->shader] cb:callback host:ctx samples:samples]
+           || ![renderer loadTerrain:assets])return false;
         // Fixed-frame comparisons measure a full render on every iteration.
         renderer->_forceSky=mode==ReplayOutput;
         NSString *name=[NSString stringWithUTF8String:title];

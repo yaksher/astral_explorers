@@ -1,0 +1,91 @@
+//! Static display resources. Frame replay uses the same textures without
+//! putting the image payload into the recorded frame.
+use astral_explorers::flight::Body;
+use std::ffi::c_char;
+
+#[repr(C)]
+struct Image {
+    pixels: *const u8,
+    body: u32,
+    width: u32,
+    channels: u32,
+    bytes: u32,
+}
+
+impl Image {
+    const fn read(body: Body, data: &'static [u8]) -> Self {
+        let (header, pixels) = data.split_at(8);
+        assert!(matches!(header, [b'A', b'L', b'B', 1, _, _, 1 | 4, 0]));
+        let width = u16::from_le_bytes([header[4], header[5]]) as u32;
+        assert!(width.is_power_of_two() && width >= 8 && width <= 8192);
+        let channels = header[6] as u32;
+        assert!((channels == 4) == matches!(body, Body::Earth));
+        let bytes = 2 * (width * width - 16) / 3 * channels;
+        assert!(pixels.len() == bytes as usize);
+        Self {
+            pixels: pixels.as_ptr(),
+            body: body as u32,
+            width,
+            channels,
+            bytes,
+        }
+    }
+}
+
+macro_rules! images {
+    ($($body:ident => $name:literal),+ $(,)?) => {
+        &[$(Image::read(Body::$body, include_bytes!(concat!("../../content/terrain/", $name, ".alb")))),+]
+    };
+}
+
+const IMAGES: &[Image] = images! {
+    Earth => "earth",
+    Moon => "moon",
+    Mercury => "mercury",
+    Mars => "mars",
+    Enceladus => "enceladus",
+    Ceres => "ceres",
+    Vesta => "vesta",
+    Iapetus => "iapetus",
+};
+
+// The layout is shared with native/terrain_maps.h. kl_run_with_assets borrows the
+// shader string and each immutable image for the duration of the call.
+#[repr(C)]
+pub(super) struct Assets {
+    shader: *const c_char,
+    images: *const Image,
+    count: usize,
+}
+
+impl Assets {
+    pub(super) fn new(shader: *const c_char) -> Self {
+        Self {
+            shader,
+            images: IMAGES.as_ptr(),
+            count: IMAGES.len(),
+        }
+    }
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(Image, body) == size_of::<*const u8>());
+    assert!(size_of::<Image>() == size_of::<*const u8>() + 16);
+    assert!(size_of::<Assets>() == 3 * size_of::<usize>());
+};
+
+#[cfg(test)]
+#[test]
+fn surface_images_are_unique_and_distinguish_shared_palettes() {
+    let mut seen = [false; Body::ALL.len()];
+    for image in IMAGES {
+        let index = image.body as usize;
+        let body = Body::ALL[index];
+        assert!(body.is_solid());
+        assert_eq!(crate::landscape::terrain_key(body) >> 7, index as i16);
+        assert!(!seen[index]);
+        seen[index] = true;
+    }
+    assert!(seen[Body::Vesta as usize] && !seen[Body::Callisto as usize]);
+    assert!(seen[Body::Iapetus as usize] && !seen[Body::Ganymede as usize]);
+}

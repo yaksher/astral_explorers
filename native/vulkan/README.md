@@ -40,6 +40,11 @@ tree/weather fields. SDL 3.2's 3D mip builder is avoided with separate
 one-level compute outputs and explicit depth-correct volume copies; 2D
 and cube mipmaps use SDL's builder. The host computes the entire volume
 mip chain before it copies any level into the sampled texture.
+
+The [terrain color maps](../../content/terrain/reflectance.md) arrive with
+spherical mip levels. The host uploads those levels directly and binds the
+selected globe at fragment sampler 6 with horizontal wrap and vertical clamp.
+The 1 × 1 fallback selects the procedural palette.
 [SDL 3.4's Vulkan backend](https://github.com/libsdl-org/SDL/blob/release-3.4.x/src/gpu/vulkan/SDL_gpu_vulkan.c)
 requests 2D views for 3D images while disabling that feature on portability
 devices. On macOS, each Z slice occupies a layer of a 2D array instead.
@@ -267,7 +272,7 @@ raw frame readbacks and checks depth, HUD and image orientation.
 Do not omit `--fixture-only` for this deliberately restricted subset.
 
 The separate [neutral native host driver](../../tools/vulkan_neutral_window.c)
-uses the actual `kl_run` adapter with a single HUD rectangle, no game
+uses the actual `kl_run_with_assets` adapter with a single HUD rectangle, no game
 or simulation callback. It supports repeated capture with an independent
 asymmetric pixel oracle and an SDL window lifecycle check. Its linker
 wrappers are for Linux GNU toolchains; it is not the Windows/MSVC
