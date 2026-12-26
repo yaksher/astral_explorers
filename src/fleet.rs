@@ -3,6 +3,10 @@
 //! Released bodies from every assembly append to the same debris list.
 use super::*;
 
+#[cfg(test)]
+#[path = "fleet_fixture.rs"]
+mod workload;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Site {
     Apron,

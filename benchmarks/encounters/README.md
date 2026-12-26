@@ -1234,3 +1234,59 @@ thread CPU and 107 to 106 for elapsed time. The largest CPU peak rose
 from 8.961 to 12.114 ms. Elapsed outliers reached 88.269 ms before and
 45.526 ms after. These runs support a throughput improvement in the
 dense scenes. They do not establish an improvement in worst-case latency.
+
+## FLEET with live ships
+
+The [headless workload](../../src/fleet_fixture.rs) runs four two-second
+scenes, first with the 11 nearby vehicles, then with 1,000 additional
+single-tank ships in distinct circular orbits. Every moving target uses
+a full `Flight` with its own systems and clock. The 500-part pilot and
+ten 50-part companions use a two-stage stack with batteries and banks
+of eight GR-1 thrusters on the upper tank. These are synthetic dense
+assemblies. The reaction jets stay off. Ordinary engines, flex, airflow,
+power, heat, contacts and separation use the flight implementation.
+
+- **Transfer** places nearby ships 400 m apart on a 1,200 km orbit.
+- **Launch** lifts off under full throttle and commands separation at
+  the start of frame 110. The new fragment carries four physical parts.
+- **Low** begins 125 m above the reference sphere at 25 m/s along
+  the surface and 8 m/s upward. Nearby craft start higher in the air.
+- **Approach** puts the first companion nose to nose with the pilot
+  at a 1.90 m gap closing at 1 m/s. Contact begins in frame 114.
+
+```sh
+cargo test --frozen --release --no-default-features --lib fleet_workload -- --ignored --nocapture > fleet.log
+python3 -B benchmarks/encounters/fleet.py fleet.log
+python3 -B benchmarks/encounters/fleet.py benchmarks/encounters/fleet.csv.gz fleet.log
+python3 -B -m unittest discover -s benchmarks/encounters
+```
+
+Each frame times two 120 Hz advances and any stage command on the
+calling thread. Assembly, roster validation, the digest and CSV output
+are outside the clocks. The [checker](fleet.py) accepts the Cargo log
+or its CSV rows, also gzip-compressed. With two inputs it compares
+every non-timing field before summarizing the second file. Compare
+identical content, physics and compiler versions. The per-frame digest
+covers ordered positions, velocities and masses of all ships and debris.
+Contact starts count both half-steps. The cumulative hit count can stay
+flat during a long, expensive contact.
+
+[Reference frames](fleet.csv.gz) use `f0d50640`, stock model 321, the
+release test profile with Rust 1.95.0 and an M3 Max. These are nearest
+ranks in milliseconds for one run, including the first frame.
+
+| Scene | Distant ships | CPU p50 | CPU p95 | CPU p99 | CPU max | Wall p95 | Wall p99 | Starts |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Transfer | 0 | 0.140 | 0.150 | 0.169 | 0.505 | 0.150 | 0.168 | 0 |
+| Launch | 0 | 4.176 | 6.171 | 6.856 | 6.980 | 6.174 | 6.858 | 11 |
+| Low | 0 | 5.279 | 5.965 | 6.279 | 7.742 | 5.965 | 6.284 | 0 |
+| Approach | 0 | 0.165 | 1.869 | 129.556 | 133.075 | 1.869 | 129.648 | 1 |
+| Transfer | 1,000 | 2.403 | 2.689 | 3.082 | 3.299 | 2.695 | 3.087 | 0 |
+| Launch | 1,000 | 6.676 | 8.749 | 9.718 | 9.908 | 8.748 | 9.720 | 11 |
+| Low | 1,000 | 7.755 | 8.542 | 8.878 | 8.879 | 8.553 | 8.879 | 0 |
+| Approach | 1,000 | 2.776 | 9.063 | 180.898 | 190.498 | 9.071 | 181.099 | 1 |
+
+Only quiet transfer met both initial physics percentiles with the full
+population. Approach peaked at frame 116 with 34 trials, two frames
+after first touch. These measurements exclude presentation, worker
+handoff and publication. They cannot qualify the full frame budget.
