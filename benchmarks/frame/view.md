@@ -216,3 +216,43 @@ This excludes capacity, textures and driver allocations. The driver
 also splits frames with and without rebuilds. Between rebuilds CPU p95
 fell 42.24% [31.70, 54.11] at 1,000 tanks. At ten tanks the comparable
 change was inconclusive at +3.04% [−11.26, +11.31] around 2 µs.
+
+## Live companion hulls
+
+Use the same cameras and roster changes as in the retained-hull test,
+this time with each companion in a real `Flight`. The fixture adds or
+removes ships and positions them before starting the clock. It measures
+the full `Model::flight` and `draw_hulls` calls, including extraction
+of the other ships. Simulation, GPU submission and display are separate.
+
+```sh
+cargo test --frozen --bin astral-explorers live_peer_translation
+cargo test --frozen --release --bin astral-explorers live_hull_workload -- --ignored --nocapture
+python3 -B -m unittest discover -s benchmarks/frame -p test_hull_pairs.py
+python3 -B benchmarks/frame/hull_pairs.py --live "$BEFORE" "$AFTER" live.csv.gz
+python3 -B benchmarks/frame/hull_pairs.py benchmarks/frame/live-hulls-25.csv.gz
+```
+
+The [live series](live-hulls-25.csv.gz) used the same release test
+method, machine, seeds and sample counts as the retained series. Both
+executables included the workload and Metal draw changes on `102a44f9`.
+The first rebuilt every private drawing from `passive_image`. The
+second kept the previous drawing for a matching rigid, single-part
+ship when only its position, velocity, clock or reference body changed.
+The heat, orientation, mass, center of mass and geometry checks are
+inside the timed interval. Every pair agreed on draws, rebuilds and
+mesh sizes. The largest mesh had 30,487 vertices and 88,464 indices.
+
+| Ships | Clock | Pooled p95, ms | Paired p95 change [95% interval] | Paired p99 change [95% interval] |
+|---:|---|---:|---:|---:|
+| 10 | CPU | 0.191 → 0.183 | −5.01% [−6.06, −3.39] | −4.47% [−10.20, +1.00] |
+| 10 | Wall | 0.191 → 0.183 | −5.21% [−5.99, −3.11] | −11.65% [−22.67, −2.43] |
+| 1,000 | CPU | 3.473 → 0.721 | −81.55% [−87.49, −74.40] | −72.91% [−77.33, −68.28] |
+| 1,000 | Wall | 33.609 → 1.017 | −96.15% [−98.07, −95.40] | −86.46% [−94.22, −78.21] |
+
+Other builds and replay jobs shared the machine, especially during
+this run. The large gap between CPU and wall time at 1,000 ships makes
+CPU the more useful comparison here. At that population CPU p95 fell
+78.23% on rebuild frames and 84.28% between rebuilds. Rotating,
+articulated and multi-part companions still take the full extraction
+path. The benchmark holds the fleet still between roster changes.
