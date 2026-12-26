@@ -42,10 +42,10 @@ can still require every cast.
 
 ## Reproduction
 
-For the timing run use two trees at `e9d1ed5e`. Copy this revision's
-`src/motor_fixture.rs` into both. In the candidate also copy this
-revision's `src/robotics.rs`. In the control register only the timing
-module at the end of `src/robotics.rs` with
+For the timing run use two trees at `e9d1ed5e`. Copy `src/motor_fixture.rs`
+from `98be4b0a` into both. In the candidate also copy `src/robotics.rs`
+from `98be4b0a`. In the control register only the timing module at the
+end of `src/robotics.rs` with
 
 ```rust
 #[cfg(test)]
@@ -66,7 +66,7 @@ python3 -B -m unittest discover -s benchmarks/parts -p test_paired.py
 
 ## Complete flight states
 
-Use clean trees at `18da00e0` and at the revision adding this fixture.
+Use clean trees at `18da00e0` and `98be4b0a`.
 Copy [joint_flight.rs](joint_flight.rs) into each as `examples/joint_flight.rs`.
 In each tree, choose a fresh output path and run
 
@@ -82,3 +82,60 @@ joint at tick 32 and resumed at 64. The obstructed elbow first blocked
 on tick 56 at 23.41677% of full travel. All five flights commanded a
 return at 240. The arm, obstructed elbow and 32-part ram reached zero.
 The 32-part turntable and hinge were still away from zero at tick 480.
+
+## Contact during a powered step
+
+The [continuous check](../../src/drive_sweep.rs) follows an initially
+touching fitting through the entire turn. A positive gap can still
+save a second query. If a separating plane from the initial check
+leaves more room than the greatest possible travel, including rotation
+of the rim, the parts cannot meet during this step.
+
+We compared the same six designs with the endpoint contact test in `7d76430f`. We used the machine, warm-up and statistics above.
+The [first 200 pairs](seat.csv.gz) checked the full arc but threw away
+the separation bound. The obstructed elbow cost 10.16% more at p99
+[+7.72, +12.55]. With the [bound retained](contact-gap.csv.gz), the
+next 200 pairs gave −3.91% [−4.28, −3.48] at p95 and +2.68%
+[+0.98, +4.41] at p99 on that elbow. The Inspection Arm result at
+p99 was inconclusive at +2.88% [−2.66, +6.97], so we repeated all six
+designs with [600 new pairs](contact-repeat.csv.gz). Each run includes
+fresh processes in balanced, shuffled order. Each change is relative to its paired control. CPU frequency and scheduling varied between runs.
+
+| Design | CPU p95 before → after (µs) | Paired p95 change [95% interval] | Paired p99 change [95% interval] |
+|---|---:|---:|---:|
+| Inspection Arm, three motors | 42.00 → 41.17 | −1.77% [−2.19, −1.02] | −1.57% [−2.74, −0.64] |
+| Obstructed elbow | 7.79 → 7.58 | −3.90% [−4.12, −3.37] | +0.91% [−0.99, +2.11] |
+| 32 parts, turntable | 10.92 → 10.67 | −2.29% [−2.65, −2.05] | −2.65% [−3.67, −1.56] |
+| 128 parts, ram | 58.38 → 59.31 | −0.15% [−0.44, +0.38] | −0.61% [−1.52, +0.83] |
+| 128 parts, elbow | 61.06 → 59.54 | −1.59% [−1.84, −1.32] | −2.45% [−4.09, −1.43] |
+| 500 parts, turntable | 656.46 → 661.94 | +0.00% [−0.33, +0.26] | +0.01% [−0.30, +0.33] |
+
+Use two trees at `7d76430f`. Copy the versions of `src/robotics.rs`,
+`src/drive_sweep.rs` and `src/encounter.rs` from the commit adding
+this section into the candidate. For the first variant only, replace
+the initial `match encounter::proximity` in `cast` with the following
+support check.
+
+```rust
+let Some((mut face, gap)) = encounter::support(p, q, encounter::GRAZE_GAP) else {
+    return free_cast(p, q, 0., end);
+};
+```
+
+Build and collect as in [Reproduction](#reproduction), changing
+`--pairs` and using a fresh output file per run. To read the original
+measurements, run
+
+```sh
+for trial in seat contact-gap; do
+  python3 -B benchmarks/parts/paired.py "benchmarks/parts/$trial.csv.gz" --suite motors --pairs 200
+done
+python3 -B benchmarks/parts/paired.py benchmarks/parts/contact-repeat.csv.gz --suite motors --pairs 600
+```
+
+Across 4,812,000 calls, both builds produced the same digest for each design. The
+[full-state check](#complete-flight-states) on `38ef3e73` with and
+without the powered sweep also matched all 128,759,618 bytes across
+2,400 ticks. Those flights exercise existing arms with and without
+obstacles. The [intrusion tests](../../tracker/40.md#contact-during-a-powered-joint-step-40-s3)
+exercise the intentional change in contact decisions.

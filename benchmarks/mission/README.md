@@ -735,6 +735,8 @@ Models 391 and 392 [use the surviving shell’s mass centre and inertia for stru
 
 Models 393 and 394 [group vibration steps](../../tracker/20.md#light-pulses-on-large-branches) during gentle contact on large, intact branches. Both keep the full bulk impulse and torque. The six KMR v12 recordings have the same inputs as model 391. Only the model IDs and checksums changed. The lunar event ticks and contact log match.
 
+Models 395 and 396 check for [contact through an entire powered turn](../../tracker/40.md#contact-during-a-powered-joint-step-40-s3). A drive that starts against another fitting can no longer cross it between two tangent endpoints. The six recordings changed only in the model number and checksum.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
