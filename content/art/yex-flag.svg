@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="512" viewBox="0 0 1024 512">
+  <title>YEx — Yaktoron Exploration Authority</title>
+  <defs>
+    <path id="star" d="M0-47C5-12 10-7 40 0C10 6 6 12 0 47C-6 12-11 6-40 0C-10-7-6-12 0-47Z"/>
+  </defs>
+  <path fill="#082343" d="M0 0H1024V512H0Z"/>
+  <!-- A crescent, three sight lines and an outbound trajectory. -->
+  <path fill="#45e2da" d="M368 157A170 170 0 1 0 392 306A146 146 0 1 1 368 157Z"/>
+  <g fill="#f8fbff">
+    <use href="#star" transform="translate(238 167)"/>
+    <use href="#star" transform="translate(169 242) scale(.68)"/>
+    <use href="#star" transform="translate(290 236) scale(.68)"/>
+  </g>
+  <path fill="#ff762f" d="M111 248C-4 351 101 373 285 271Q333 244 382 205L357 201L439 156L402 243L395 220Q346 273 271 315C83 421-43 369 111 248Z"/>
+  <!-- Hand-lettered wordmark remains readable at patch scale. -->
+  <g fill="#f8fbff" transform="translate(47) skewX(-8)">
+    <path d="M415 140H486L531 227L580 140H650L560 280V372H494V279Z"/>
+    <path d="M670 140H834V192H700V229H806V279H700V320H818L783 372H635V192Z"/>
+    <path d="M819 213H883L909 254L937 213H999L941 290L997 372H931L904 329L873 372H810L874 290Z"/>
+  </g>
+</svg>
