@@ -45,7 +45,7 @@ def _polar_filter(data, cos_lat):
     return result
 
 
-def _mips(data):
+def mips(data):
     """Conserve spherical area, including coverage at a survey boundary."""
     while True:
         rows, width = data.shape
@@ -87,8 +87,8 @@ def write_atlas(path, heights_m, coverage=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("wb") as out:
         out.write(HEADER.pack(b"DEM\x01", width, int(coverage is not None), scale))
-        for level in _mips(heights):
+        for level in mips(heights):
             out.write(np.rint(level / scale).astype("<i2").tobytes())
         if coverage is not None:
-            for level in _mips(coverage):
+            for level in mips(coverage):
                 out.write(np.rint(level * 255).clip(0, 255).astype("u1").tobytes())

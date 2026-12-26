@@ -1,0 +1,127 @@
+"""Bake the resolved terrain materials. See content/terrain/reflectance.md."""
+
+import argparse
+from pathlib import Path
+import struct
+from tempfile import TemporaryDirectory
+
+import numpy as np
+from PIL import Image
+
+import atlas
+from grid import reduce_grid, source_path, taper
+from outer import PHOTOS
+import reflectance
+
+
+ROOT = Path(__file__).resolve().parents[2]
+TERRAIN = ROOT / "content/terrain"
+WIDTH = {"earth": 2048, "moon": 2048, "mars": 2048, "mercury": 1024,
+         "enceladus": 1024, "iapetus": 1024, "ceres": 1024, "vesta": 1024}
+HEADER = struct.Struct("<4sHH")
+CERES = ("https://sbnarchive.psi.edu/pds4/dawn/dwarf_planet-ceres.dawn.shape-models-maps_v2.0/"
+         "data/global/ceres_albedo_g.tif", "83e0461249dc19088d3bb7b935f48299c74065989ecd0ca0321fa27b2abcba3e")
+VESTA = ("https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/BROWSE/HAMO_COLOR/"
+         "VE_HAMO_00N_330E_CYL_FILT2.JPG", "b1d6376caaf5ea9ddcdecde2eeb5be5c0e6f89f5d223022c6dab7fd7a8e71c02")
+
+
+def fill_poles(values, area):
+    """Fill missing polar rows with the nearest observed latitude mean."""
+    if np.all(area == 1):
+        return values
+    rows = np.arange(len(values))
+    weight = area.sum(axis=1)
+    valid = weight > 0
+    if not valid.any():
+        raise ValueError("No valid samples")
+    means = (values * area).sum(axis=1)[valid] / weight[valid]
+    zonal = np.interp(rows, rows[valid], means)[:, None]
+    return zonal + (values - zonal) * taper(area)
+
+
+def earth_land(path, width):
+    """Use the same GEBCO grid as the renderer for the orbital coastline."""
+    data = path.read_bytes()
+    magic, w, flags, _ = atlas.HEADER.unpack_from(data)
+    if (magic, w, flags) != (b"DEM\x01", width, 0):
+        raise ValueError("Expected a matching, global Earth DEM")
+    bed = np.frombuffer(data, dtype="<i2", count=w * w // 2, offset=atlas.HEADER.size)
+    return (bed.reshape(w // 2, w) >= 0).astype(np.float64)
+
+
+def bake(world, cache, fetch):
+    width = WIDTH[world]
+    if world == "iapetus":
+        spec = PHOTOS[world]
+        path = source_path(cache, spec.url, spec.sha256, fetch)
+        with Image.open(path) as image:
+            values, area = reduce_grid(np.asarray(image), spec.center_east, 0, width)
+        values = (values / 255).clip(0, 1)
+    elif world == "ceres":
+        with Image.open(source_path(cache, *CERES, fetch)) as image:
+            values, area = reduce_grid(np.asarray(image), 180, -1, width)
+        # Preserve the bright faculae above unit relative brightness.
+        values = (values / 1.5).clip(0, 1)
+    elif world == "vesta":
+        with Image.open(source_path(cache, *VESTA, fetch)) as image:
+            data = np.array(image)
+        # Exclude clipped pixels, the border and heavily shadowed polar strips.
+        lat = 90 - np.arange(len(data)) * (180 / len(data))
+        data[(lat > 60) | (lat < -80)] = 0
+        data[:, 0] = 0
+        data[(data <= 8) | (data >= 250)] = 0
+        nodes = np.pad(data, ((0, 1), (0, 0)))
+        values, area = reduce_grid(nodes, 330, 0, width, nodes=True)
+        values = (values / 255).clip(0, 1)
+    else:
+        values, area = reflectance.read(world, width, cache, fetch)
+    if world == "earth":
+        # Filter land color times coverage. Ocean pixels cannot stain
+        # the coast and each level also carries its fractional land area.
+        mask = earth_land(TERRAIN / "earth.dem", width)
+        return np.dstack((values * mask[:, :, None], mask))
+    return fill_poles(values, area)
+
+
+def write(path, values):
+    """R8 or interleaved RGBA8, one north-up 2:1 pyramid per material."""
+    values = np.asarray(values, dtype=np.float64)
+    if values.ndim == 2:
+        values = values[:, :, None]
+    if values.ndim != 3:
+        raise ValueError("Expected scalar or RGBA data")
+    rows, width, channels = values.shape
+    if (rows * 2 != width or channels not in (1, 4) or width & (width - 1)
+            or not atlas.MIN_WIDTH <= width <= 8192):
+        raise ValueError("Expected a 2:1, power-of-two R8 or RGBA8 globe")
+    if not np.all((values >= 0) & (values <= 1)):
+        raise ValueError("Material outside [0, 1]")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent) as tmp:
+        dest = Path(tmp) / path.name
+        with dest.open("wb") as out:
+            out.write(HEADER.pack(b"ALB\x01", width, channels))
+            chains = [atlas.mips(values[:, :, c]) for c in range(channels)]
+            for level in zip(*chains):
+                # Remove integration roundoff at half-integer ties so an
+                # exactly flat tone cannot acquire a one-count gradient.
+                codes = np.round(np.dstack(level) * 255, 8)
+                out.write(np.rint(codes).clip(0, 255).astype("u1").tobytes())
+        dest.replace(path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cache", type=Path, default=ROOT / "target/terrain-albedo")
+    parser.add_argument("--out", type=Path, default=ROOT / "target/terrain-materials")
+    parser.add_argument("--world", choices=WIDTH, action="append")
+    parser.add_argument("--fetch", action="store_true", help="download missing pinned sources")
+    args = parser.parse_args()
+    for world in args.world or WIDTH:
+        path = args.out / (world + ".alb")
+        write(path, bake(world, args.cache, args.fetch))
+        print(f"{path} {path.stat().st_size:,} bytes")
+
+
+if __name__ == "__main__":
+    main()

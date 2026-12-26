@@ -16,9 +16,19 @@ See [grid spacing and stored elevations](resolution.md) for all 21 worlds. Rebui
 
 [Estimating height from images](photos.md) describes stereo reconstruction, calibrated photometric stereo and the single-mosaic approximation.
 
+[Terrain reflectance](reflectance.md) describes the separate surface color and brightness maps for orbital views.
+
 For more bodies and alternate models, search the [download list](catalog.csv) by name, format or product. The [archive guide](archives.md) explains coverage, duplicate solutions and how to refresh the list or include light-curve candidates.
 
 For a landing site on the Moon or Mars, [search the regional index](regional.md) by latitude and east longitude. It includes 4,846 LROC and HiRISE records. An optional download adds CTX and Kaguya stereo coverage.
+
+## Offline verification
+
+From the checkout, run `python3 -B -m unittest discover -s tools/terrain -p 'test_*.py'`.
+The tests require Python 3.11 or later, NumPy, Pillow and SciPy. They run without network access.
+To bake the GMT grids described in [inner.md](inner.md), install h5py as well and
+provide the cached source grids. Use `--out` with a temporary directory to compare
+the output before replacing any packed files.
 
 ## Rendering levels of detail
 

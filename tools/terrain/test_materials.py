@@ -1,0 +1,75 @@
+"""Offline checks of material filtering and registration on the terrain globes."""
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+import numpy as np
+
+import materials as m
+
+
+class MaterialTests(unittest.TestCase):
+    def test_lost_polar_cap_uses_nearest_valid_latitude(self):
+        valid = np.ones((16, 32))
+        valid[:2] = valid[-2:] = 0
+        data = np.repeat(np.arange(16)[:, None] / 16, 32, axis=1)
+        data[valid == 0] = 0
+        result = m.fill_poles(data, valid)
+        np.testing.assert_array_equal(result[:2], 2 / 16)
+        np.testing.assert_array_equal(result[-2:], 13 / 16)
+        np.testing.assert_array_equal(result[2:-2], data[2:-2])
+        with self.assertRaises(ValueError):
+            m.fill_poles(data, np.zeros_like(valid))
+
+    def test_writer_rejects_bad_input_and_retains_last_complete_file(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "surface.alb"
+            m.write(path, np.full((8, 16), 0.5))
+            good = path.read_bytes()
+            self.assertEqual(good[8:], bytes([128]) * (128 + 32))
+            for bad in (np.zeros((5, 10)), np.zeros((8, 16, 3)), np.zeros((8, 8)),
+                        np.full((4, 8), np.nan), np.full((4, 8), 1.1)):
+                with self.assertRaises(ValueError):
+                    m.write(path, bad)
+                self.assertEqual(path.read_bytes(), good)
+
+    def test_packed_levels_have_constant_poles_and_premultiplied_coasts(self):
+        for world, width in m.WIDTH.items():
+            data = (m.TERRAIN / f"{world}.alb").read_bytes()
+            channels = 4 if world == "earth" else 1
+            self.assertEqual(m.HEADER.unpack_from(data), (b"ALB\x01", width, channels))
+            offset = m.HEADER.size
+            while width >= 8:
+                count = width * width // 2 * channels
+                grid = np.frombuffer(data, "u1", count, offset).reshape(width // 2, width, channels)
+                for pole in (grid[0], grid[-1]):
+                    self.assertTrue(np.all(pole == pole[0]), world)
+                if channels == 4:
+                    self.assertTrue(np.all(grid[:, :, :3] <= grid[:, :, 3:]))
+                offset += count
+                width //= 2
+            self.assertEqual(offset, len(data))
+
+    def test_landmarks_at_full_resolution(self):
+        def site(world, lat, east):
+            raw = (m.TERRAIN / f"{world}.alb").read_bytes()
+            _, width, count = m.HEADER.unpack_from(raw)
+            x, y = int((180 + east) * width / 360), int((90 - lat) * width / 360)
+            return raw[m.HEADER.size + (y * width + x) * count]
+
+        for world, bright, dark, minimum in (
+            ("earth", (25, 10), (0, 23), 100),        # Sahara and Congo
+            ("moon", (-43.31, -11.36), (9, 31), 140),  # Tycho and Mare Tranquillitatis
+            ("mars", (21, 20), (8.4, 69.5), 160),      # Arabia Terra and Syrtis Major
+            ("mercury", (-11.3, -31.4), (30.5, 162.7), 110),
+            ("enceladus", (45, -20), (-81, -30), 70),
+            ("ceres", (19.7, -120.4), (0, 0), 120),    # Cerealia Facula
+            ("vesta", (-33.62, 84.52), (13.38, -48.45), 45),
+            ("iapetus", (80, 0), (10, -90), 45),
+        ):
+            self.assertGreater(site(world, *bright) - site(world, *dark), minimum, world)
+
+
+if __name__ == "__main__":
+    unittest.main()
