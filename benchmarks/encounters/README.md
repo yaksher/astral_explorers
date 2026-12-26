@@ -1420,6 +1420,9 @@ dense scenes. They do not establish an improvement in worst-case latency.
 
 ## FLEET with live ships
 
+See the [1,011-ship results at 60 Hz](fleet-60hz.md) for the four
+scenes, collision recovery, publication and recording-session clocks.
+
 The [headless workload](../../src/fleet_fixture.rs) runs four two-second
 scenes, first with the 11 nearby vehicles, then with 1,000 additional
 single-tank ships in distinct circular orbits. Every moving target uses
