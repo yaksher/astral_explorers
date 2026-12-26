@@ -11,6 +11,21 @@ from grid import blend, reduce_grid, source_path, taper
 
 
 class GridTests(unittest.TestCase):
+    def test_fractional_isis_borders_clip_before_the_meridian_wrap(self):
+        # The projected globe fills seven of eight columns. Only half of
+        # each outer pixel is in bounds. Values increase towards the east.
+        data = np.tile(np.arange(1, 9), (4, 1))
+        levels, coverage = reduce_grid(data, 180, 0, 4, pixels_per_degree=7 / 360)
+        expected = np.array([5 * 4 + 6 * 3, 6 + 7 * 4 + 8 * 2,
+                             1 * 2 + 2 * 4 + 3, 3 * 3 + 4 * 4]) / 7
+        np.testing.assert_allclose(levels, np.tile(expected, (2, 1)))
+        np.testing.assert_array_equal(coverage, 1)
+        data[:, 0] = 0
+        _, coverage = reduce_grid(data, 180, 0, 4, pixels_per_degree=7 / 360)
+        np.testing.assert_allclose(coverage[:, 2], 5 / 7)
+        with self.assertRaisesRegex(ValueError, "full pixel grid"):
+            reduce_grid(data, 180, 0, 4, pixels_per_degree=9 / 360)
+
     def test_shared_masks_require_the_same_shape_and_boolean_values(self):
         data = np.ones((4, 8))
         for mask in (np.ones((4, 1), dtype=bool), np.ones_like(data)):

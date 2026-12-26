@@ -122,10 +122,10 @@ ORTHOGRAPHIC = {
 
 
 def mosaic_pixels(path, *, color=False):
-    # Only these checksum-verified GeoTIFFs need the larger Pillow limit.
+    # The largest checksum-verified mosaic is the USGS controlled Titan PNG.
     limit = Image.MAX_IMAGE_PIXELS
     try:
-        Image.MAX_IMAGE_PIXELS = 200_000_000
+        Image.MAX_IMAGE_PIXELS = 23048 * 11524
         with Image.open(path) as image:
             if color and image.mode != "RGB":
                 raise ValueError(f"Expected three color bands in {path}")

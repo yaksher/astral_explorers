@@ -56,6 +56,11 @@ class ShapeTests(unittest.TestCase):
         sites = [
             ("vesta", 8.98, -20.45, 4500, 6500),     # Marcia
             ("ceres", -10.48, -43.8, 13500, 15000),  # Ahuna Mons
+            # Both Dawn HAMO and the separate SPC radius grid resolve these scarps.
+            ("ceres", -35.5, -113, -1200, -600),   # Urvara's northern rim
+            ("ceres", -36.5, -113, -5100, -3800),
+            ("ceres", 4, -16, 10200, 11300),       # west of Rongo
+            ("ceres", 4, -14, 5800, 6900),
             ("phobos", 1, -49, -500, 500),           # Stickney
             ("deimos", -18.45, 171, 2300, 2500),     # long end
             ("pluto", 19.51, 178.69, -1300, -900),   # Sputnik Planitia

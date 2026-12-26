@@ -13,6 +13,23 @@ import new_horizons
 
 
 class MaterialTests(unittest.TestCase):
+    def test_titan_dry_surface_crosses_the_northern_flyby_boundary(self):
+        raw = (m.TERRAIN / "titan.alb").read_bytes()
+        _, width, channels = m.HEADER.unpack_from(raw)
+        self.assertEqual(channels, 1)
+        data = np.frombuffer(raw, "u1", width ** 2 // 2, m.HEADER.size).reshape(-1, width)
+        # In the T100 mosaic a broad arc in this band caused hundreds
+        # of adjacent texels to differ by more than 25 brightness codes.
+        band = data[40 * width // 360:60 * width // 360].astype(float)
+        east = np.roll(band, 1, axis=1) - band
+        south = np.diff(band, axis=0)
+        jumps = np.count_nonzero(abs(east) > 25) + np.count_nonzero(abs(south) > 25)
+        self.assertLess(jumps, 25)
+        # Keep the dark tones around Ontario Lacus. The actual gap near
+        # 68 S, 96 E is filled from nearby latitudes.
+        self.assertLess(data[162 * width // 360, 354 * width // 360], 10)
+        self.assertGreater(data[158 * width // 360, 276 * width // 360], 30)
+
     def test_mercury_bright_rays_are_already_registered(self):
         # The MDIS mosaic, unlike the GMT elevations, starts at 180°W.
         raw = (m.TERRAIN / "mercury.alb").read_bytes()
