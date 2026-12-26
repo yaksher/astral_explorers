@@ -372,11 +372,11 @@ static void bake(SDL_GPUCommandBuffer *cmd,SDL_GPUComputePipeline *p,SDL_GPUText
 // slice, and the sampled texture retains only the active slices per level.
 #define VOLUME_TYPE (ARRAY_VOLUMES?SDL_GPU_TEXTURETYPE_2D_ARRAY:SDL_GPU_TEXTURETYPE_3D)
 #define VOLUME_GROUP_Z (ARRAY_VOLUMES?1:4)
-static bool bake_volume(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPUComputePipeline *base,SDL_GPUComputePipeline *mip,SDL_GPUTexture *volume){
+static bool bake_volume(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPUComputePipeline *base,SDL_GPUComputePipeline *mip,SDL_GPUTexture *volume,SDL_GPUTextureFormat format){
     SDL_GPUTexture *levels[7]={0};
     for(uint32_t level=0;level<7;level++){
         uint32_t side=96u>>level, layers=ARRAY_VOLUMES?side:1, depth=ARRAY_VOLUMES?1:side;
-        levels[level]=field(r,VOLUME_TYPE,side,side,side,1);
+        levels[level]=texture(r,VOLUME_TYPE,format,SDL_GPU_TEXTUREUSAGE_SAMPLER|SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE,side,side,side,1);
         if(!levels[level]){
             for(uint32_t i=0;i<level;i++)release_texture(r,&levels[i]);
             return false;
@@ -524,7 +524,13 @@ static bool setup(Renderer *r){
        !pipeline(r,SHADOW,VS(vehicleVertex,2,2),FS(shadowFragment,0,0)))return false;
     r->tex[AIR]=field(r,SDL_GPU_TEXTURETYPE_2D,256,128,1,1);
     r->tex[NOISE]=texture(r,VOLUME_TYPE,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
-    r->tex[GROUND]=texture(r,VOLUME_TYPE,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
+    // Ground grain uses two UNORM channels. Match the sampled texture,
+    // temporary storage views and both compute image declarations exactly.
+    bool rg=SDL_GPUTextureSupportsFormat(r->gpu,SDL_GPU_TEXTUREFORMAT_R8G8_UNORM,VOLUME_TYPE,
+                                        SDL_GPU_TEXTUREUSAGE_SAMPLER|SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE);
+    SDL_GPUTextureFormat grain=rg?SDL_GPU_TEXTUREFORMAT_R8G8_UNORM:SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    if(getenv("ASTRAL_EXPLORERS_VULKAN_REPORT"))report_field("ground volume",rg?"RG8":"RGBA8");
+    r->tex[GROUND]=texture(r,VOLUME_TYPE,grain,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
     r->tex[WEATHER]=field(r,SDL_GPU_TEXTURETYPE_CUBE,512,512,6,10);
     r->tex[TREES]=field(r,SDL_GPU_TEXTURETYPE_2D,512,384,1,4);
     if(SKY_HAS_CIRRUS)r->tex[CIRRUS]=field(r,SDL_GPU_TEXTURETYPE_CUBE,512,512,6,10);
@@ -532,7 +538,8 @@ static bool setup(Renderer *r){
     SDL_GPUComputePipeline *bakes[LAST_BAKE+1]={
         [AIR]=COMPUTE(bakeAir,0,1,0,8,8,1),
         [NOISE]=COMPUTE(bakeClouds,0,1,ARRAY_VOLUMES,4,4,VOLUME_GROUP_Z),
-        [GROUND]=COMPUTE(bakeGround,0,1,ARRAY_VOLUMES,4,4,VOLUME_GROUP_Z),
+        [GROUND]=rg ? COMPUTE(bakeGroundRG,0,1,ARRAY_VOLUMES,4,4,VOLUME_GROUP_Z)
+                    : COMPUTE(bakeGround,0,1,ARRAY_VOLUMES,4,4,VOLUME_GROUP_Z),
         [TREES]=COMPUTE(bakeTrees,0,1,0,8,8,1),
         [WEATHER]=COMPUTE(bakeWeather,0,1,1,8,8,1),
 #if SKY_HAS_CIRRUS
@@ -541,14 +548,17 @@ static bool setup(Renderer *r){
     };
     r->sky_compute=COMPUTE(skyView,SKY_SAMPLERS,3,1,8,8,1);
     SDL_GPUComputePipeline *mip=COMPUTE(mipmap,1,1,1,4,4,VOLUME_GROUP_Z);
-    bool ok=r->sky_compute!=NULL&&mip!=NULL;
+    SDL_GPUComputePipeline *grain_mip=rg ? COMPUTE(mipGroundRG,1,1,1,4,4,VOLUME_GROUP_Z)
+                                        : COMPUTE(mipGround,1,1,1,4,4,VOLUME_GROUP_Z);
+    bool ok=r->sky_compute!=NULL&&mip!=NULL&&grain_mip!=NULL;
     for(int i=AIR;i<=LAST_BAKE;i++)ok=ok&&bakes[i]!=NULL;
     if(ok){
         SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(r->gpu);
         if(!cmd)ok=false;
         else {
             bake(cmd,bakes[AIR],r->tex[AIR],0,32,16,1);
-            ok=bake_volume(r,cmd,bakes[NOISE],mip,r->tex[NOISE])&&bake_volume(r,cmd,bakes[GROUND],mip,r->tex[GROUND]);
+            ok=bake_volume(r,cmd,bakes[NOISE],mip,r->tex[NOISE],SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT)
+                &&bake_volume(r,cmd,bakes[GROUND],grain_mip,r->tex[GROUND],grain);
             for(int cube=WEATHER;cube<=LAST_BAKE;cube++){
                 for(uint32_t i=0;i<6;i++){
                     uint32_t face[4]={i,0,0,0};
@@ -575,6 +585,7 @@ static bool setup(Renderer *r){
     }
     for(int i=AIR;i<=LAST_BAKE;i++)if(bakes[i])SDL_ReleaseGPUComputePipeline(r->gpu,bakes[i]);
     if(mip)SDL_ReleaseGPUComputePipeline(r->gpu,mip);
+    if(grain_mip)SDL_ReleaseGPUComputePipeline(r->gpu,grain_mip);
     return ok||fail("bake startup fields/font");
 }
 static bool targets_for(Renderer *r,uint32_t w,uint32_t h,bool offscreen){

@@ -52,10 +52,22 @@ devices. On macOS, each Z slice occupies a layer of a 2D array instead.
 interpolates across slices at each level, then blends the two levels.
 Linux and Windows retain native 3D textures.
 
+The 96³ ground field has two independent noise channels. On startup
+[SDL checks RG8 support](https://wiki.libsdl.org/SDL3/SDL_GPUTextureSupportsFormat)
+for the target texture type with both sampling and compute writes.
+The [portable fallback](https://wiki.libsdl.org/SDL3/SDL_GPUTextureFormat)
+is RGBA8. The bake, seven intermediate mip images and final sampled texture
+all use the selected format. Set `ASTRAL_EXPLORERS_VULKAN_REPORT=1` to see it.
+The [shader builder](../../tools/vulkan_shaders.py) specializes the single
+storage image of each ground kernel for both UNORM formats. Its checks
+prevent a generator change from silently binding a mismatched storage view.
+The [Khronos SPIR-V header](https://github.com/KhronosGroup/SPIRV-Headers/blob/main/include/spirv/unified1/spirv.hpp)
+defines the image formats and the extended storage format capability.
+
 MSAA is 4x if the selected adapter supports both color and depth formats,
 otherwise 1x. SDL 3.2 does not expose Metal's alpha-to-coverage/alpha-to-one
-combination, so billboard edges use alpha blending in both modes. Computed
-fields use RGBA32 float storage for portable Vulkan image binding; Metal uses
+combination, so billboard edges use alpha blending in both modes. Other startup
+fields use RGBA32 float storage for portable Vulkan image binding. Metal uses
 narrower types. Font rasterization uses FreeType and platform fonts rather
 than CoreText. These differences mean cross-backend PNGs are not expected
 to be bit-identical. A KFR includes glyph UVs but not the producing atlas;
