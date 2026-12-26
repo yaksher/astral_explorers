@@ -301,6 +301,8 @@ impl Loaded {
 
 #[path = "intercraft/rest.rs"]
 mod rest;
+#[path = "intercraft/separation.rs"]
+mod separation;
 pub(super) use rest::Supports;
 
 impl Flight {
@@ -3284,11 +3286,11 @@ impl Workspace {
 
     /// Split position correction. Recycle the velocity rows once all
     /// physical impulses and damage have been delivered. The auxiliary
-    /// velocities are translations in metres, with no spin, friction
-    /// or strain. This keeps a loose spacer from being pushed through
+    /// velocities are translations in metres, without friction or
+    /// strain. This keeps a loose spacer from being pushed through
     /// one neighbour when correcting penetration into the other.
     fn separate(&mut self, world: &mut Flight, mutual: usize) {
-        const MAX_SHIFT: f64 = 0.1;
+        use separation::MAX_SHIFT;
         if !self.contacts[..mutual]
             .iter()
             .any(|c| c.hit.penetration > SLOP)
@@ -3368,17 +3370,12 @@ impl Workspace {
                 .wall_limits(arc, view.basis, center, view.gear, MAX_SHIFT, limit);
         }
         iterate::<true>(&mut self.contacts, &mut self.motion, 12, &mut self.accounts);
+        separation::preserve_spin(world, &self.contacts, mutual, &mut self.motion);
         // These clearance limits are neither impacts nor load-bearing feet.
         self.contacts.truncate(real);
         for (id, m) in self.motion[..world.body_count()].iter().enumerate() {
-            let d = m.vel.dot(m.vel);
-            if d <= 1e-22 {
+            let Some(shift) = separation::shift(m.vel) else {
                 continue;
-            }
-            let shift = if d > MAX_SHIFT * MAX_SHIFT {
-                m.vel * (MAX_SHIFT / d.sqrt())
-            } else {
-                m.vel
             };
             if let Some(ship) = world.ship_mut(id) {
                 ship.displace(shift);
@@ -4956,6 +4953,137 @@ mod tests {
         ship.attitude.momentum = Vec3::ZERO;
         ship.pos = Vec3::Y * (EARTH_RADIUS + 665_000.);
         ship
+    }
+
+    fn separate(f: &mut Flight, bodies: [usize; 2], hits: &[([usize; 2], Vec3, f64)]) {
+        f.manifold.handoff = Some(manifold::Handoff {
+            time: f.time,
+            bodies,
+            features: [ContactFeature::default(); 2],
+        });
+        let mut w = Workspace::default();
+        let count = f.body_count();
+        for i in 0..count {
+            let view = f.collider(i);
+            w.motion.push(Motion::new(&view));
+            let mut frame = manifold::Frame::new(&view);
+            frame.involved = true;
+            w.frames.push(frame);
+        }
+        let mutual = hits.partition_point(|(ids, _, _)| ids[0] < count);
+        if mutual < hits.len() {
+            w.motion.push(Motion::default());
+        }
+        for &(ids, normal, penetration) in hits {
+            w.contacts.push(Constraint::new(
+                ids,
+                [0; 2],
+                Touch {
+                    time: 0.,
+                    normal,
+                    arm_a: normal,
+                    arm_b: normal * -1.,
+                    penetration,
+                },
+            ));
+        }
+        w.separate(f, mutual);
+    }
+
+    #[test]
+    fn t04_unequal_pair_keeps_its_mass_centre_at_the_shift_limit() {
+        let mut f = dry_tank();
+        let origin = f.pos;
+        let mut heavy = Flight::try_new(&Craft::decode("KSP7 0 Ba").unwrap()).unwrap();
+        heavy.launch();
+        heavy.ground.release();
+        heavy.pos = origin + Vec3::X * 2.;
+        heavy.vel = Vec3::Y * 7500.;
+        heavy.attitude.momentum = Vec3::Z * 50.;
+        f.vel = heavy.vel + Vec3::Y * 0.05;
+        f.attitude.momentum = Vec3::Z * -50.;
+        assert!(heavy.mass() > f.mass() * 3.);
+        f.companions.push(heavy.into());
+        let total = |world: &Flight| {
+            let mut first = Vec3::ZERO;
+            let mut turn = Vec3::ZERO;
+            for ship in world.ships() {
+                let arm = (ship.pos - origin) * ship.mass();
+                first = first + arm;
+                turn = turn + arm.cross(ship.vel) + ship.angular_momentum();
+            }
+            (first, turn)
+        };
+        let (first, turn) = total(&f);
+        // Two perpendicular supports would move the lighter body
+        // further than the individual 10 cm limit.
+        separate(
+            &mut f,
+            [0, 1],
+            &[([0, 1], Vec3::X, 0.2), ([0, 1], Vec3::Z, 0.2)],
+        );
+        let (after, angular) = total(&f);
+        assert!(((f.pos - origin).len() - separation::MAX_SHIFT).abs() < 1e-12);
+        assert!((after - first).len() < 1e-10, "{:?}", after - first);
+        assert!((angular - turn).len() < 1e-7, "{:?}", angular - turn);
+    }
+
+    #[test]
+    fn t04_pressure_handoff_is_isolated_from_other_contacts() {
+        // Two disjoint strikes. Give the first a duplicate witness
+        // and optionally a third neighbour or a supporting floor.
+        for (bodies, extra) in [
+            ([0, 1], None),
+            ([2, 3], None),
+            ([0, 1], Some([1, 2])),
+            ([0, 1], Some([4, 1])),
+            ([2, 3], Some([4, 1])),
+        ] {
+            let mut f = dry_tank();
+            for i in 0..4 {
+                if i > 0 {
+                    f.companions.push(dry_tank().into());
+                }
+                let sign = if i % 2 == 0 { -1. } else { 1. };
+                let ship = f.ship_mut(i).unwrap();
+                // A 1 mm correction rounds appreciably at this distance.
+                ship.pos = ship.pos + Vec3::X * (1.5e11 + sign) + Vec3::Z * (i / 2) as f64 * 10.;
+                ship.vel = Vec3::X * 7500. + Vec3::Y * (0.5 * sign);
+                ship.attitude.momentum = Vec3::Z * (3. * sign);
+            }
+            let mut hits = vec![
+                ([0, 1], Vec3::X, SLOP + 0.002),
+                ([0, 1], Vec3::X, SLOP + 0.002),
+                ([2, 3], Vec3::X, SLOP + 0.002),
+            ];
+            if let Some(ids) = extra {
+                hits.push((ids, Vec3::Z, 0.));
+            }
+            let before = f.clone();
+            separate(&mut f, bodies, &hits);
+            let totals = |world: &Flight, i| {
+                let [a, b] = [i, i + 1].map(|id| world.collider(id));
+                let [l, r] = [i, i + 1].map(|id| world.ship(id).unwrap().angular_momentum());
+                let orbit = (b.pos - a.pos).cross(b.vel - a.vel) * (0.5 * a.props.mass);
+                (orbit + l + r, l.dot(a.spin) + r.dot(b.spin))
+            };
+            for i in [0, 2] {
+                let compensated = i == bodies[0] && (extra.is_none() || i == 2);
+                for id in [i, i + 1] {
+                    let a = before.ship(id).unwrap();
+                    let b = f.ship(id).unwrap();
+                    assert_eq!(a.vel, b.vel);
+                    assert_ne!(a.pos, b.pos);
+                    assert_eq!(a.angular_momentum() != b.angular_momentum(), compensated);
+                }
+                let (l0, e0) = totals(&before, i);
+                let (l1, e1) = totals(&f, i);
+                assert!((e1 - e0).abs() < 1e-12);
+                if compensated {
+                    assert!((l1 - l0).len() < 1e-10);
+                }
+            }
+        }
     }
 
     #[test]

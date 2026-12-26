@@ -633,6 +633,8 @@ Models 357 and 358 [resolve nozzle motion during close encounters](../../tracker
 
 Models 359 and 360 keep the [rim of a releasing disk](../../tracker/21.md#following-a-rim-across-updates-21-s7) attached to the same collision report between simulation advances. KSS v39 and ALC v3 store the active contact time, body slots and features. All six recordings change only in model and checksum. Contact groups and lunar events match model 357.
 
+Models 361 and 362 [preserve spin energy](../../tracker/21.md#spin-during-position-correction-21-s5) while correcting an overlap at the end of pressure contact. Relative to model 359, the six recordings change only in model and checksum. Contact groups and lunar events are unchanged.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

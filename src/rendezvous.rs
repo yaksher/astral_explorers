@@ -508,20 +508,76 @@ mod tests {
     fn t04_sliding_cap_transfers_spin_without_an_extra_couple() {
         // Keep the 2,640 kg reference and the full T-22. The lighter
         // target tilts further as the sliding faces unload.
-        sliding_cap(&Craft::decode("KSP7 0 ~FF03a").unwrap(), 0.8);
+        sliding_cap(&Craft::decode("KSP7 0 ~FF03a").unwrap(), 0.02, 0.8);
         let tank = Craft::decode("KSP7 0 Ba").unwrap();
-        sliding_cap(&tank, 0.8);
-        sliding_cap(&tank, -0.8);
+        for slip in [0.8, -0.8] {
+            sliding_cap(&tank, 0.02, slip);
+        }
     }
 
-    fn sliding_cap(tank: &Craft, slip: f64) {
+    #[test]
+    fn t04_sliding_cap_releases_a_tilted_rim_into_a_split_correction() {
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        for slip in [0.8, -0.8] {
+            sliding_cap(&tank, 0.12, slip);
+        }
+    }
+
+    // Gravity acts along both trajectories. Compare against a free
+    // pair at the same epoch in its own mass frame.
+    fn slide_balance(w: &Flight) -> (Vec3, f64) {
+        let d = &w.debris[0];
+        let reduced = (w.mass().recip() + d.mass().recip()).recip();
+        let v = d.vel - w.vel;
+        let left = w.angular_momentum();
+        let right = d.angular_momentum();
+        let angular = left + right + (d.pos - w.pos).cross(v) * reduced;
+        let energy = 0.5
+            * (reduced * v.dot(v) + w.collider(0).spin.dot(left) + w.collider(1).spin.dot(right));
+        (angular, energy)
+    }
+
+    #[test]
+    fn t04_sliding_cap_momentum_through_rim_release() {
+        let mut largest = 0_f64;
+        for code in ["KSP7 0 Ba", "KSP7 0 ~FF03a"] {
+            let tank = Craft::decode(code).unwrap();
+            for mm in [
+                0, 20, 40, 50, 60, 80, 90, 100, 120, 150, 180, 200, 250, 300, 400, 480, 550,
+            ] {
+                for (speed, slip) in [(1.9, 0.8), (1.9, 0.4), (1.9, 0.), (1., 0.4)] {
+                    let mut f = sliding_approach(&tank, f64::from(mm) * 0.001, speed, slip);
+                    f.time_warp_to(1., 1.);
+                    assert!(f.compression_active());
+                    let mut free = f.clone();
+                    free.compression = None;
+                    let end = f.time + 3. * CONTROL_DT;
+                    f.step_to(end);
+                    assert_eq!(f.time, end);
+                    assert_eq!(f.collision_count, 1);
+                    assert!(free.unopposed(end, None).is_none());
+                    let drift = (slide_balance(&f).0 - slide_balance(&free).0).len();
+                    assert!(drift < 1e-4, "{code}, {mm} mm, {speed}/{slip} m/s: {drift}");
+                    largest = largest.max(drift);
+                }
+            }
+        }
+        eprintln!("Largest angular error for 136 offsets and velocities: {largest:.9}");
+    }
+
+    fn sliding_approach(tank: &Craft, offset: f64, speed: f64, slip: f64) -> Flight {
         let ship = Craft::decode("KSP7 0 AaBaDa").unwrap();
         let mut f = Flight::try_new(&ship).unwrap();
         f.rendezvous_test(tank, Approach::Closing).unwrap();
         f.set_sas(false);
         let span = f.collider(0).reach(Vec3::X) + f.collider(1).reach(Vec3::X * -1.);
-        f.debris[0].pos = f.pos + Vec3::X * (span + 0.001) + Vec3::Y * 0.02;
-        f.debris[0].vel = f.vel - Vec3::X * 1.9 + Vec3::Z * slip;
+        f.debris[0].pos = f.pos + Vec3::X * (span + 0.001) + Vec3::Y * offset;
+        f.debris[0].vel = f.vel - Vec3::X * speed + Vec3::Z * slip;
+        f
+    }
+
+    fn sliding_cap(tank: &Craft, offset: f64, slip: f64) {
+        let mut f = sliding_approach(tank, offset, 1.9, slip);
         let mut glancing = f.clone();
         glancing.debris[0].vel = glancing.debris[0].vel + Vec3::Z * 0.4_f64.copysign(slip);
         glancing.time_warp_to(1., 1.);
@@ -534,7 +590,10 @@ mod tests {
         let start = f.time;
         f.step(CONTROL_DT);
         assert!(f.compression.is_some() && f.debris[0].angular_velocity().len() > 0.02);
+        let mut restored: Flight = bincode::deserialize(&bincode::serialize(&f).unwrap()).unwrap();
         f.step_to(start + 3. * CONTROL_DT);
+        restored.step_to(f.time);
+        assert!(bincode::serialize(&f).unwrap() == bincode::serialize(&restored).unwrap());
         for i in 1..=768 {
             fine.step_to(start + i as f64 * (CONTROL_DT / 256.));
         }
@@ -548,32 +607,24 @@ mod tests {
         assert!((a.impulse - b.impulse).len() < 0.001 * b.impulse.len());
         assert!((a.dissipated - b.dissipated).abs() < 0.001 * b.dissipated);
         assert!(free.unopposed(f.time, None).is_none());
-        // Compare orbital and intrinsic angular momentum about the pair's
-        // mass centre. The unopposed run includes the same gravity field.
-        let balance = |w: &Flight| {
-            let d = &w.debris[0];
-            let reduced = (w.mass().recip() + d.mass().recip()).recip();
-            let v = d.vel - w.vel;
-            let left = w.angular_momentum();
-            let right = d.angular_momentum();
-            let angular = left + right + (d.pos - w.pos).cross(v) * reduced;
-            let energy = 0.5
-                * (reduced * v.dot(v)
-                    + w.collider(0).spin.dot(left)
-                    + w.collider(1).spin.dot(right));
-            (angular, energy)
-        };
-        let (initial, energy) = balance(&free);
+        let (initial, energy) = slide_balance(&free);
         for (hz, run, hit) in [(60, &f, a), (15_360, &fine, b)] {
-            let (final_turn, remaining) = balance(run);
+            let (final_turn, remaining) = slide_balance(run);
             let drift = (initial - final_turn).len();
             let error = (energy - remaining - hit.dissipated).abs() / energy;
+            let a = (free.vel - run.vel) * run.mass();
+            let b = (run.debris[0].vel - free.debris[0].vel) * run.debris[0].mass();
             eprintln!(
-                "{hz} Hz, {} kg, {slip} m/s, impulse {:?}, loss {:.6} J, angular error {drift:.8}, energy error {error:.7}",
+                "{hz} Hz, {} kg, {offset} m, {slip} m/s, impulse {:?}, loss {:.6} J, angular error {drift:.8}, energy error {error:.7}, linear {:.10}, sides {:.10} {:.10}",
                 run.debris[0].mass(),
                 hit.impulse,
-                hit.dissipated
+                hit.dissipated,
+                (a - b).len(),
+                (a - hit.impulse).len(),
+                (b - hit.impulse).len()
             );
+            assert!((a - b).len() < 1e-6);
+            assert!((a - hit.impulse).len().max((b - hit.impulse).len()) < 1e-4);
             assert!(drift < 1e-4, "{drift}");
             assert!(error < 0.001, "{error}");
         }

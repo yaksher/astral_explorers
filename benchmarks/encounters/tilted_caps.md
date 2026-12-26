@@ -28,6 +28,12 @@ Times are medians of per-process nearest-rank percentiles. Percentages are media
 
 The two models give different physical results. For example, at 400 mm the normal impulse changes from 2,591.006 to 2,592.481 N·s and the recorded loss from 2,058.842 to 2,044.632 J. Steps, peak force, both logged impulse components and loss must repeat exactly within each build. The Rust check also compares all three impulse components on each repetition. The 4 ms energy bound applies only while the disk is engaged. A full energy check after handoff has to include the residual vibration and its subsequent damping.
 
+## Spin correction on release
+
+For [21-S5](../../tracker/21.md#spin-during-position-correction-21-s5), repeat the same seven cases on model 359 (`1c23ba92`) and model 361 (the commit adding `src/intercraft/separation.rs`). Each binary includes the timing fixture. Use the build and collection commands below, extracting the two complete revisions without an overlay or geometry patch. Change the pair count to 40. To read the [independent sample](tilted_spin.csv.gz), run `python3 -B benchmarks/encounters/tilted_caps.py benchmarks/encounters/tilted_spin.csv.gz --pairs 40`.
+
+All seven pressure step counts stayed fixed across 56,560 advances. Median paired p95 changes ranged from −0.82% at 20 mm to +2.36% at 400 mm. At 120 mm the correction raised the median of process p95 times from 1.182 to 1.193 ms, with a paired change of +2.00% [−0.57, +5.81]. All seven p95 and p99 intervals included zero. Other builds were running on the same M3 Max during this sample. Use the within-pair comparisons. Absolute times depend on system load and differ from the earlier geometry trial.
+
 ## Reproduce
 
 From the repository root, validate the archive and the reader.
