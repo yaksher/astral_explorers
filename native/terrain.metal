@@ -29,6 +29,9 @@ kernel void bakeGround(texture3d<float,access::write> volume [[texture(0)]],
                        uint3 id [[thread_position_in_grid]]){
     float3 uv=(float3(id)+.5f)/float(volume.get_width());
     float2 noise=.5f+.36f*soilNoise(uv,7)+.28f*soilNoise(uv,23);
+    // The Metal ground texture stores RG8. Use the same values in the
+    // floating-point Vulkan volume before filtering and domain warping.
+    noise=round(saturate(noise)*255.f)/255.f;
     volume.write(float4(noise,0,1),id);
 }
 
