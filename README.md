@@ -35,7 +35,7 @@ The Vulkan renderer uses the same shader algorithms and frame packets as Metal. 
 
 See [the Vulkan host notes](native/vulkan/README.md) for shader bindings, test commands and remaining qualification gaps.
 
-For a quick look, open the **VAB**, select **Jets**, then press **Shift+I** or right-click **Orbit**. Pick a destination to start in a circular orbit with the pilot off. The first stage fires immediately, so check the staging list if you bring your own vehicle. **I** alone keeps the 180 km Earth shortcut.
+For a quick look, open the **VAB**, select **Load → Examples → Mercury RCS**, then press **Shift+I** or right-click **Orbit**. Pick a destination to start in a circular orbit with the pilot off. The first stage fires immediately, so check the staging list if you bring your own vehicle. **I** alone keeps the 180 km Earth shortcut.
 
 Press **M** for the map and choose **System** to see the planets around the Sun. Use **[** and **]** to visit each world in orbital order, or right-click a world and choose **Focus View**. **Show Moons** zooms out to include a planet’s satellites. Click **Reset** to return to your craft.
 
@@ -80,7 +80,7 @@ With a ship on record, the solo clock starts paused. Click a rate to start at th
 
 ## Try the guided lunar flight
 
-In the VAB, choose **Demo** to load the full-scale Saturn V lunar stack. Its S-IC, S-II and S-IVB stages carry five F-1s, five J-2s and a single J-2, respectively. **Launch** or **Enter** takes it to the pad. Leave **Pilot** on and press **Space**. The pilot climbs to a 185 km parking orbit, waits for the Moon, fires the upper stage again and releases Eagle for direct descent. Its four legs open automatically near the surface. Press **M** to watch the transfer. Select a high time warp on the long coast and raise it again after the lunar correction. The clock shows the effective rate, which drops automatically for burns and landing. The trip takes a little over five simulated days. Choose **Menu → Return to Space Center** to keep the lander in the world. [Saturn lunar stack](design/hardware.md#saturn-lunar-stack)
+In the VAB, choose **Load → Examples → Saturn V** to load the full-scale Saturn V lunar stack. Its S-IC, S-II and S-IVB stages carry five F-1s, five J-2s and a single J-2, respectively. **Launch** or **Enter** takes it to the pad. Leave **Pilot** on and press **Space**. The pilot climbs to a 185 km parking orbit, waits for the Moon, fires the upper stage again and releases Eagle for direct descent. Its four legs open automatically near the surface. Press **M** to watch the transfer. Select a high time warp on the long coast and raise it again after the lunar correction. The clock shows the effective rate, which drops automatically for burns and landing. The trip takes a little over five simulated days. Choose **Menu → Return to Space Center** to keep the lander in the world. [Saturn lunar stack](design/hardware.md#saturn-lunar-stack)
 
 Moving atmospheric flight uses physics warp, with **1×, 2×, 4×, 8× and 16×**. Time warp offers **1×, 5×, 10×, 50×, 100×, 1,000×, 10,000× and 100,000×** on eligible coasts and while parked. Hold **Option** on macOS or **Alt** on Linux or Windows while pressing **.** to increase physics warp in space, including during a burn. **,** decreases the selected mode. Time warp runs at **1×** during thrust, manual steering or powered rover travel, and ends on atmosphere entry. Active attitude control and altitude can also limit time warp. Physics warp stays available down to the surface and continues through touchdown, crashes and vehicle contact.
 
@@ -112,7 +112,7 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 | Rigid strut | Press **L**, then click a surface on each of two different parts. Click the **×** at the midpoint to remove a strut. |
 | Inspect | Right-click a part or staging icon for settings. Drag the title bar to move the window. Drag empty space or right-drag to orbit the camera. Scroll to zoom. Shift-scroll moves up and down the stack in the bay. C or **Reset** restores the north-facing view with east on the right. |
 | Edit | Click a staging icon to select, or pick up a part and press Escape to leave it selected. Up and Down shift a radial mount by 10 cm or move a part to an adjacent node. Q and E rotate a selection or preview by 15°. Delete removes a part and its side attachments. Z and Y undo and redo. |
-| Name, save and load a design | Click the title to edit it. Use **Save**, **Save As** and **Load** on the assembly toolbar. In **Load**, click **Examples** for thirteen editable stock vehicles. Tab switches between **Examples** and **Saved**. Type the start of a name and use Backspace to refine it. Up/Down selects a craft, Shift-Up/Down moves a page, Left/Right jumps to the first/last design and Enter or a double-click on a row loads it. |
+| Name, save and load a design | Click the title to edit it. Use **Save**, **Save As** and **Load** on the assembly toolbar. In **Load**, click **Examples** for fourteen editable stock vehicles. Tab switches between **Examples** and **Saved**. Type the start of a name and use Backspace to refine it. Up/Down selects a craft, Shift-Up/Down moves a page, Left/Right jumps to the first/last design and Enter or a double-click on a row loads it. |
 | [Astronaut](#fly-with-jedidiah-yakman) | Click **Cabin** beside the portrait to toggle the cabin view. Click **EVA** on the ground or while coasting in vacuum. B boards at the hatch. |
 | Fly manually | Click **Pilot** above SAS to toggle the mission pilot. S pitches up and W pitches down. A/D yaw and Q/E roll about the vehicle axes. **Fine 6** toggles one-eighth pitch and yaw on the keyboard and touch stick. Roll and throttle stay at full sensitivity. Steering cancels automatic pointing except in Stability, which holds your new attitude when you release the keys. |
 | Stabilize | T toggles SAS rate damping. With SAS off, releasing the keys leaves the craft spinning until a torque slows it. Click **DATA** at lower right to show turn rate, drag, fin deflections, temperature, joint load and flight computer hints. Heat, high joint load, damage and fin stalls automatically reveal telemetry. |
@@ -141,7 +141,7 @@ Jedidiah is a purple Yaktoron with three eyes, two antennae and four arms. He pl
 
 - **To board on foot**, check **Manual boarding** below **Launch** in the assembly bay. Walk along the access arm with **WASD** and press **B** at the hatch. Click **EVA** to step outside even if you started seated.
 - **On Earth or the Moon**, click **EVA** after touchdown. Hold **Ctrl** at the hatch to descend the ladder. **WASD** follows the camera’s view as you walk. Follow the direction cue back to the ladder, hold **Shift** to climb and press **B** at the top.
-- **For a spacewalk**, choose **Jets → Orbit** in the bay and click **EVA** while coasting. **W/S** fly forward or back, **A/D** fly left or right and **Shift/Ctrl** fly up or down relative to the camera. Press **Space** to match the hatch’s velocity, then follow the direction cue to return. **G** grips or releases the handrail. **B** boards within 0.78 m at up to 2.5 m/s relative speed. Drag to look around and scroll to zoom.
+- **For a spacewalk**, choose **Load → Examples → Mercury RCS**, then **Orbit** in the bay and click **EVA** while coasting. **W/S** fly forward or back, **A/D** fly left or right and **Shift/Ctrl** fly up or down relative to the camera. Press **Space** to match the hatch’s velocity, then follow the direction cue to return. **G** grips or releases the handrail. **B** boards within 0.78 m at up to 2.5 m/s relative speed. Drag to look around and scroll to zoom.
 
 Jedidiah wears an EVA pack with twin tanks and directional nozzles. The nozzles fire as you steer or match the hatch’s velocity. The suit flies as a separate 80 kg spacecraft. The occupied pod includes that mass. The jetpack provides 2 m/s² without a fuel limit. EVA uses 1× speed and switches control to the suit. Exiting in flight cuts guidance and requires a coast outside the atmosphere. Re-enable guidance or SAS after boarding as needed. Use **P** to pause or **Esc** to save and resume a walk.
 
@@ -195,7 +195,7 @@ Run `cargo run --locked -- --capture target/pivot.png range --turret 1.05` to se
 
 ## Fly past an asteroid or watch a meteor strike
 
-Load **Jets** in either assembly room. Press **Shift+I** or right-click **Orbit**. Choose **Asteroid flyby** with **A** to start in orbit beside a tumbling asteroid and three smaller fragments. The largest is your navigation target. Use the paired view and short thruster pulses to move alongside it.
+Select **Load → Examples → Mercury RCS** in either assembly room. Press **Shift+I** or right-click **Orbit**. Choose **Asteroid flyby** with **A** to start in orbit beside a tumbling asteroid and three smaller fragments. The largest is your navigation target. Use the paired view and short thruster pulses to move alongside it.
 
 Choose **Meteor watch** with **M** for three atmospheric entries over the spaceport. Use a liquid-powered craft to stay on the pad. The first stage activates at zero throttle. Solid motors still fire. The Auto camera follows the incoming rocks while your craft is grounded. Press **V** to return to your craft. A bright bow shock curves around fast craft and debris. As rocks lose mass, sparks and an expanding trail of vapor and dust join the glow. Watch the first trail split just before eight seconds. High air pressure breaks each incoming rock in two. Auto pulls back to follow the pair as their paths diverge. Each fragment keeps losing mass and can burn up entirely. Survivors strike separately, excavate larger craters on steep hits and can damage nearby hardware. The crater appears when the flash reaches full size. In air, a low wave of dust rolls out past the rising fireball. Look for glints on the dark, glassy floor, a raised lip of pale rubble and a band of scorched soil beyond the rim. Craters below sea level can fill with water. Revert to launch to replay the event with an intact landscape.
 
@@ -209,13 +209,13 @@ For your own designs, install a joint from **Utility** immediately below the sta
 
 ## Try a design in orbit
 
-Click **Jets** in the bay to load the editable [Mercury RCS trainer](examples/rendezvous.craft). **Z** restores your previous design. Choose **Orbit** or press **I** on an assembled craft to start prograde in a circular orbit 180 km above Earth. The first staging row fires, including solid boosters and separators. Liquid throttle starts closed, SAS damps rotation and fitted reaction jets are armed.
+Choose **Load → Examples → Mercury RCS** in the bay to load the editable [Mercury RCS trainer](examples/rendezvous.craft). **Z** restores your previous design. Choose **Orbit** or press **I** on an assembled craft to start prograde in a circular orbit 180 km above Earth. The first staging row fires, including solid boosters and separators. Liquid throttle starts closed, SAS damps rotation and fitted reaction jets are armed.
 
 On Mercury RCS, hold **L** to translate right. The control requests up to 1 m/s², so **JET LIMIT** appears while propellant still flows. Release **L** to end the translation command. Press **M** for the trajectory. For a reproducible view, run `cargo run -- --capture target/mercury-rcs.png jets 1 --camera free 1.48`.
 
 ## Fly together on a LAN
 
-Use the same build and stock part definitions on all computers on a trusted local network. If any ship uses [imported parts](#import-ksp-parts-locally), every pilot needs the same imported catalogue. Everyone builds a ship in their own assembly bay. For an easy first meeting, choose **Jets** in each assembly bay, then use **Orbit** in the LAN panel. The ships start 80 m apart in formation. Press **V** to change camera and **5** to cycle the target for relative speed, steering and map forecasts.
+Use the same build and stock part definitions on all computers on a trusted local network. If any ship uses [imported parts](#import-ksp-parts-locally), every pilot needs the same imported catalogue. Everyone builds a ship in their own assembly bay. For an easy first meeting, load **Mercury RCS** from **Examples** in each assembly bay, then use **Orbit** in the LAN panel. The ships start 80 m apart in formation. Press **V** to change camera and **5** to cycle the target for relative speed, steering and map forecasts.
 
 1. On the host computer, click **LAN** in the upper left or press **/**. Select **Host**. Check that the suggested IPv4 address belongs to the shared network. An untouched suggestion refreshes when you reopen this panel. Use **Clear** to type a different address, or **Auto** to return to automatic detection. Choose **Earth Pad** or **Orbit** for your ship and press **Enter**.
 2. Share the address from **Esc → Flight menu**. Each other pilot opens **LAN**, selects **Join**, types that address (or uses Ctrl+V to paste the complete IPv4 address on Linux or Windows), chooses a start for their own design and presses **Enter**. Allow local network access if macOS asks. The host listens on TCP port **47655**. Use **127.0.0.1** only for separate instances on the same computer.
@@ -253,13 +253,13 @@ All players choose **Join** and enter the server’s address. The first pilot st
 
 ## Fly a rendezvous
 
-Choose **Jets**, then **K · Rendezvous**. The preview shows both designs facing each other 180 km above Earth. Drag to orbit the camera or scroll to zoom. Choose a starting condition and press **Enter**. The default target is the same Mercury stack with its radial jets removed.
+Load **Mercury RCS** from **Examples**, then choose **K · Rendezvous**. The preview shows both designs facing each other 180 km above Earth. Drag to orbit the camera or scroll to zoom. Choose a starting condition and press **Enter**. The default target is the same Mercury stack with its radial jets removed.
 
 | Key | Flight | Try it |
 |---|---|---|
 | **1** | Formation | Both start on the same circular orbit. Use **I** and **K** on Mercury RCS to approach and brake. |
 | **2** | Slow | Close at 1 m/s. Coasting brings the hulls into contact at about 26.1 seconds. Hold **U** for one second at the start to slide clear. The closest centre separation in that run was about 9.19 m. |
-| **3** | Fast | Close at 25 m/s from farther away. With Jets and the standard target, the damage panel appears after contact at about six seconds. |
+| **3** | Fast | Close at 25 m/s from farther away. With Mercury RCS and the standard target, the damage panel appears after contact at about six seconds. |
 
 In rendezvous, **TARGET** speed is your speed relative to the other craft. Purple brackets on the navball point toward its centre of mass. A cross inside the brackets points away. The matching SAS buttons track either direction. Green shows relative motion when **TARGET** is selected. The strip under the altimeter shows centre-to-centre range, closing or opening speed and sideways drift. Line up the green prograde mark with the open brackets to approach. Use short jet pulses to reduce drift and keep closing speed low.
 
@@ -277,7 +277,7 @@ For offscreen captures use `cargo run -- --capture target/pair.png bay --rendezv
 
 ### Practice docking
 
-Open **Jets → K · Rendezvous**, press **4 · Dock**, then **Enter**. The default pair fits NDS ports to the Mercury capsules on tapered collars. Each design without a port is replaced by the fitted trainer. Both ports start armed and the practice target gives standing consent. Leave the controls neutral and coast toward the ring at 0.3 m/s. The port card offers **H** to close or arm your port. A clean capture changes it to **DOCKED / PILOT**.
+Load **Mercury RCS** and open **K · Rendezvous**, press **4 · Dock**, then **Enter**. The default pair fits NDS ports to the Mercury capsules on tapered collars. Each design without a port is replaced by the fitted trainer. Both ports start armed and the practice target gives standing consent. Leave the controls neutral and coast toward the ring at 0.3 m/s. The port card offers **H** to close or arm your port. A clean capture changes it to **DOCKED / PILOT**.
 
 With your port armed and a working target port within 100 m, the
 [docking sight](design/docking.md#docking-sight) appears left of the gap strip.
@@ -318,7 +318,7 @@ In a two-pilot flight, each pilot arms their port with **H** before contact. Kee
 
 ## Run the flight computer
 
-Choose **Jets → Orbit**, then press **1**. The [slide program](examples/rcs-slide.pilot) waits five seconds, accelerates right at 0.08 m/s² for two seconds and brakes for two seconds. Mercury RCS moves about 0.32 m relative to its unforced coast and uses about 0.50 kg of propellant. The flight computer shows time to wake, then work and reads per control tick. Try warp while it waits. Warp ends at the wake time and the program runs at 1×.
+Choose **Load → Examples → Mercury RCS** and start in **Orbit**. Press **1**. The [slide program](examples/rcs-slide.pilot) waits five seconds, accelerates right at 0.08 m/s² for two seconds and brakes for two seconds. Mercury RCS moves about 0.32 m relative to its unforced coast and uses about 0.50 kg of propellant. The flight computer shows time to wake, then work and reads per control tick. Try warp while it waits. Warp ends at the wake time and the program runs at 1×.
 
 **X** cuts the program and throttle. Steering, throttle, pilot, SAS and RCS commands also take over. Successful completion restores the earlier SAS and RCS switches. A failed program clears its controls and reports the fault. A staging cut or broken connection invalidates its control of the remaining craft. Engines already released keep their physical settings.
 
@@ -468,7 +468,7 @@ For a repeatable example use [this lander with a side tank](examples/gear-fit.cr
 
 Choose **Aerodynamics** for stock parts such as the **Skyhawk wing**, **Cub rudder**, **Archer stabilator** and **S-IC fin**. Their sizes and initial control settings follow their stock presets.
 
-For planform experiments, open the hangar and choose **Demo** to load the [Dove Jet](examples/ducted-jet.craft). Right-click a wing or stabilator panel and change **Span** (0.25–12 m), **Root chord** at the base (0.20–6 m), **Tip chord** (0–6 m) or **Sweep** (−60° to +60°). Positive sweep moves the tip aft. Equal chords with zero sweep give a rectangle. Set the tip chord to zero for a triangle.
+For planform experiments, open the hangar and choose **Load → Examples → Dove Jet** to load the [Dove Jet](examples/ducted-jet.craft). Right-click a wing or stabilator panel and change **Span** (0.25–12 m), **Root chord** at the base (0.20–6 m), **Tip chord** (0–6 m) or **Sweep** (−60° to +60°). Positive sweep moves the tip aft. Equal chords with zero sweep give a rectangle. Set the tip chord to zero for a triangle.
 
 Choose **Fixed** for a rigid wing, **Movable** to rotate the whole panel, or **Aileron** to hinge the outer trailing edge for roll. Ailerons work with stock and custom sections. Use **Q/E** in flight. A mirrored pair moves in opposite directions while the main wings stay put.
 

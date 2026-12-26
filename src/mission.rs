@@ -1180,7 +1180,13 @@ fn orbit_test_from_the_bay_keeps_the_edited_vehicle_and_pilot_controls() {
         }
     };
     game.render(&input, &mut frame);
-    game.render(&click(&frame, "Jets"), &mut frame);
+    for label in ["Load", "Examples"] {
+        game.render(&click(&frame, label), &mut frame);
+        game.render(&input, &mut frame);
+    }
+    input.text_edits[..11].copy_from_slice(b"Mercury RCS");
+    input.hits[13] = 1;
+    game.render(&input, &mut frame);
     assert_eq!(game.editor.craft.count(), 19);
     for key in [b'Z', b'Y'] {
         input = platform::test_input();
