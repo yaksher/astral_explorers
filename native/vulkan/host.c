@@ -993,7 +993,9 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
 #define VERT_SCENE(sc) SDL_PushGPUVertexUniformData(cmd,0,sc,sizeof(p->scene))
 #define DRAW(n,instances,first) SDL_DrawGPUPrimitives(pass,(Uint32)(n),(Uint32)(instances),(Uint32)(first),0)
     if(p->patchCount){
-        PIPE(TERRAIN);FRAG_SCENE();FRAG_LIGHTS();VERT_SCENE(p->scene);
+        float ground_scene[92];
+        terrain_vertex_scene(ground_scene,p->scene);
+        PIPE(TERRAIN);FRAG_SCENE();FRAG_LIGHTS();VERT_SCENE(ground_scene);
         SDL_GPUTexture *t[]={sky_tex,light,r->tex[NOISE],r->tex[GROUND],cloud,shadow};bool rep[]={false,false,true,true,false,false};
         bindtex(r,pass,t,rep,6);bindbuf(pass,r->buf[TERRAIN_BUF]);
         SDL_GPUTexture *map=r->terrain_maps[r->terrain.current],*slopes=r->slopes[r->terrain.current];

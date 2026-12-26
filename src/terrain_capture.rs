@@ -69,10 +69,6 @@ impl Globe {
             time: 0.,
         };
         view.submit_map_lens(scene, (w * 0.5, h * 0.5));
-        // The isolated lens is always centered. Supply the same two
-        // projection scales to both GPUs so limb coverage is reproducible.
-        scene[31] = 2. * scene[18] / w;
-        scene[32] = 2. * scene[18] / h;
         frame.terrain.begin();
         frame
             .terrain
@@ -157,8 +153,6 @@ mod tests {
             let scene = &frame.scene;
             assert_eq!(&scene[16..18], &[720., 450.]);
             assert_eq!(scene[29], 0.);
-            assert_eq!(scene[31], scene[18] / 720.);
-            assert_eq!(scene[32], scene[18] / 450.);
             assert_eq!(scene[42], -1.);
             assert_eq!(scene[46], f32::from(terrain_key(body)));
             assert_eq!(&scene[56..68], &[0.; 12]);

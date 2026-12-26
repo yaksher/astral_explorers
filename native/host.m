@@ -1011,9 +1011,12 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         [enc setFragmentTexture:_slopes[_terrain.current] atIndex:8];
         [enc setDepthStencilState:_depth];
         [enc setVertexBuffer:buf offset:terrainOffset atIndex:0];
-        [enc setVertexBytes:p.scene length:sizeof(p.scene) atIndex:2];
+        float groundScene[92];
+        terrain_vertex_scene(groundScene,p.scene);
+        [enc setVertexBytes:groundScene length:sizeof(groundScene) atIndex:2];
         [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:8*8*6 indexType:MTLIndexTypeUInt16
                        indexBuffer:_grid indexBufferOffset:0 instanceCount:p.patchCount];
+        if(p.treeCount || p.spriteCount)[enc setVertexBytes:p.scene length:sizeof(p.scene) atIndex:2];
         if(p.treeCount){
             [enc setRenderPipelineState:_shaders->_pipelines[6]];
             [enc setVertexBuffer:buf offset:treeOffset atIndex:0];
