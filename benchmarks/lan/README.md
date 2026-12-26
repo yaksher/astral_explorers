@@ -979,6 +979,45 @@ Their time budgets exposed different ticks. Concurrent work on this Mac
 varied, and the p99 intervals admit substantial regressions. These
 results verify convergence under load. They establish no timing gain.
 
+### Live trainer flights during longer corrections
+
+The [first display change](display-live.csv) and the
+[version with the budget estimate](display-budget-live.csv) each use
+75a04966 as the control. The first applies cb764335. The second also
+applies the display budget check from 44bb4c99. Both isolate prediction
+on the original solver and predate the fixes for retiring controls and
+confirmed impacts. Use the stress comparison with `--ticks 1800` and
+30 balanced pairs. To reproduce each summary, run
+`python3 benchmarks/lan/compare.py benchmarks/lan/display-live.csv`
+and substitute `display-budget-live.csv` for the other series.
+
+Each side of each comparison accepted 1,537,200 commands and measured
+1,512,000 guest polls. All guests converged without repairs. In the
+first comparison, the changed version had one backward display tick
+transition in the four-player steady 500 ms case. Its largest view
+deficit was 30 ticks. The counters alone cannot associate those events.
+The [impact check](../../tracker/50.md#trace-backward-cockpit-transitions-during-slow-live-corrections)
+reproduces one cause. The second comparison recorded no backward
+transitions on either side.
+
+| Four pilots, 500 ms each way | First change vs control | With estimate vs control |
+| --- | ---: | ---: |
+| Relay p95 local lag in polls, medians | 3 → 2 | 3 → 3 |
+| Relay total tick deficit, medians | 3,286.5 → 552 | 4,240 → 1,494 |
+| Relay matched views per flight, medians | 2,740.5 → 4,970 | 2,517.5 → 4,335 |
+| Relay worst error in metres | 2.652 → 3.469 | 2.806 → 2.409 |
+| Jitter and direct hints p95 local lag, medians | 4.5 → 4 | 5 → 6 |
+| Jitter and direct hints total tick deficit, medians | 5,361.5 → 3,668.5 | 7,044 → 6,442 |
+
+The estimate reduced the steady route's paired tick deficit by 62.3%
+(95% interval 40.3–77.7%). It also exposed many more forecasts for
+position comparison. On the jittery route, elapsed p95 increased 4.1%
+(0.2–29.8%). Both 500 ms p99 intervals include zero and large slowdowns.
+On the 20 ms relay p99 increased 27.7% (3.9–79.5%) and on the 80 ms
+relay mean CPU rose 11.8% (2.3–23.5%). The machine was busy and wall
+time limits changed which forecasts finished. These live timings warrant
+a [matched replay comparison](#matched-replay-comparison).
+
 ## Four remote pilots
 
 ```sh
