@@ -557,7 +557,7 @@ impl Host {
         }
         let requested = self
             .peers
-            .iter()
+            .iter_mut()
             .map(|p| p.rtt.delay(now))
             .max()
             .unwrap_or_default();

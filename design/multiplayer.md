@@ -41,6 +41,8 @@ Clock probes measure round trips without synchronized wall clocks. Until the fir
 
 The host also compares its input clock at receipt with the guest's requested tick. The difference is the delay needed to keep that tick open. This catches stalls that happen while the guest has no fresh probe to echo. For two seconds after a peak the host can reserve up to three extra ticks against another burst. The total stays within 36 ticks. Older inputs beyond that limit do not influence the estimate. A missed deadline stays closed, and disconnecting removes that guest's estimate.
 
+Each peer keeps a decreasing queue of recent input ages. A new sample replaces older samples of equal or smaller age. When the largest age expires, any smaller peak still in the window continues to count. This requires at most 33 entries per peer, regardless of how many controls arrive together.
+
 ### Prediction and correction
 
 Every cockpit advances a [speculative session](../src/lan/prediction.rs) with the ordinary solver, held controls, SAS and each pilot’s flight program. New hints invalidate later images. A duplicate from another path matches by pilot, lease and sequence. Replay starts from the latest surviving image, or from the confirmed fleet when necessary. Replaying the whole fleet covers collisions that appear or disappear, chains of contacts with debris, docking changes on either hull and steering relative to another ship. A correction can move the local pilot. Fleet edits and collective warp commands wait for confirmation. The display takes sound and particle events from confirmed physics.

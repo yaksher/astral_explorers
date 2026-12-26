@@ -127,6 +127,33 @@ median host delays stayed at 5, 8, 14 and 33 ticks. A slower peer can
 increase commitment delay for the whole flight. The extra reserve is
 limited to three ticks and the previous 36-tick ceiling still applies.
 
+### Overlapping delay peaks
+
+An isolated maximum can hide a second, smaller burst until the first
+one expires. The host now keeps the largest input age over the entire
+two-second window. The deterministic `t10_a_smaller_later_burst` checks
+the transition from eight to seven to six ticks, then back to five.
+
+The [two sets of 30 release pairs](windows.csv) compare f9a39e89 with
+this window change. Both use the same order seed. Run
+`python3 benchmarks/lan/compare.py benchmarks/lan/windows.csv` to
+summarize all 60 pairs. Each row below represents 48,480 toggles
+per build with jitter. The host delay column gives the median of
+per-run median delays, unchanged on these paths.
+
+| One-way delay | Missed before | Missed after | Median misses per 808, before → after | Host delay in ticks |
+| --- | ---: | ---: | ---: | ---: |
+| 20 ms | 89 | 86 | 1 → 1 | 6 |
+| 80 ms | 146 | 143 | 2 → 2 | 10 |
+| 180 ms | 368 | 226 | 5 → 4 | 17 |
+| 500 ms | 199 | 239 | 3 → 3 | 36 |
+
+At 180 ms the median paired reduction was 33.3% (95% interval 20.0–44.4%).
+The other jitter routes had no median improvement. The additional misses
+at 500 ms occurred in both sets of runs. Total misses on the steady
+routes fell from 40 to 23 in 193,920 toggles per build. All failures
+produced explicit refusals and all guests converged without repairs.
+
 ## Control channel capacity
 
 ```sh
