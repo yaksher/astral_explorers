@@ -14,6 +14,8 @@ use crate::{
 #[derive(Debug, Clone, Copy)]
 pub struct Clearance {
     pub rings: usize,
+    /// Recessed cartridges share the stroke. Their internal bays are assumed clear.
+    pub wheels: usize,
     pub travel: Travel,
 }
 
@@ -58,13 +60,22 @@ impl Clearance {
     /// Return None when this layout has no landing gear.
     pub fn check(group: &Group) -> Option<Self> {
         let rings = group.instances.iter().filter(|v| v.part.gear()).count();
-        if rings == 0 {
+        let wheels = group
+            .instances
+            .iter()
+            .filter(|v| v.part == crate::craft::Part::SwiftGear)
+            .count();
+        if rings + wheels == 0 {
             return None;
         }
-        let hull = Hull::new(&group.instances);
         Some(Self {
             rings,
-            travel: trace(&hull),
+            wheels,
+            travel: if rings == 0 {
+                Travel::Clear
+            } else {
+                trace(&Hull::new(&group.instances))
+            },
         })
     }
 }
@@ -79,10 +90,11 @@ pub(super) fn trace(hull: &Hull) -> Travel {
         for (j, b) in hull.solids().iter().enumerate() {
             // The strut, bearing and shoe are one mechanism. Other
             // moving rings need only one simultaneous pair query.
-            if a.slot == b.slot || (b.leg() && j < i) {
+            let peer_frame = hull.gear_frame(b);
+            if a.slot == b.slot || (j < i && peer_frame.is_some()) {
                 continue;
             }
-            if let Some((center, other, _)) = hull.gear_frame(b) {
+            if let Some((center, other, _)) = peer_frame {
                 let d = center - origin;
                 let peer = hull.linkage(b.slot);
                 if d.dot(d) > (dims.swing_radius + peer.swing_radius).powi(2) {
@@ -100,7 +112,7 @@ pub(super) fn trace(hull: &Hull) -> Travel {
                 {
                     continue;
                 }
-            } else {
+            } else if !b.leg() {
                 let (center, radius) = b.piece.bounds();
                 let d = center - origin;
                 if d.dot(d) > (radius + dims.swing_radius).powi(2) {

@@ -97,7 +97,8 @@ impl PartPose {
         v + u.cross(u.cross(v) - v * self.scalar) * 2.
     }
 
-    pub(crate) fn translated(mut self, delta: Vec3) -> Self {
+    /// Translate in the deformed vehicle frame, leaving the rotation intact.
+    pub fn translated(mut self, delta: Vec3) -> Self {
         self.offset = self.offset + delta;
         self
     }

@@ -332,7 +332,15 @@ impl Preview {
             &self.instances,
             spatial::design_struts(craft, report, &group.instances),
             group.size,
-            self.wind.gear_down,
+            self.wind.gear_down && group.instances.iter().any(|v| v.part.gear()),
+        );
+        g.f.model.preview_wheels(
+            &self.instances,
+            if self.wind.gear_down {
+                astral_explorers::flight::Gear::Deployed
+            } else {
+                astral_explorers::flight::Gear::Stowed
+            },
         );
         g.f.scene[14..18].copy_from_slice(&self.current.fins);
         g.f.model.deflect(&[], self.tunnel.control_surfaces());
@@ -490,6 +498,52 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
 #[cfg(test)]
 mod plane_tests {
     use super::*;
+    #[test]
+    fn swift_gear_toggle_updates_drag_and_translation_without_rebuilding_the_jet() {
+        use crate::platform::{Frame, test_input};
+        let mut e = Editor::plane_bench();
+        e.replace(Craft::decode(include_str!("../../examples/sonic-jet.craft")).unwrap());
+        e.capture_wind_mach().unwrap();
+        let mut wind = e.wind.take().unwrap();
+        let mut f = Frame::default();
+        let mut revision = None;
+        for mach in [1.05, 2.] {
+            wind.wind.mach = mach;
+            let mut clean = None;
+            for (press, down) in [(false, false), (true, true), (true, false)] {
+                let mut input = test_input();
+                input.hits[b'G' as usize] = u8::from(press);
+                f.texts.clear();
+                wind.draw(
+                    &mut Canvas::new(&mut f, &input),
+                    0.,
+                    &e.craft,
+                    &e.report,
+                    false,
+                );
+                assert_eq!(wind.wind.gear_down, down);
+                assert_eq!(*revision.get_or_insert(f.model.revision), f.model.revision);
+                let up = *clean.get_or_insert(wind.current.drag);
+                assert_eq!(wind.current.drag > up, down);
+                let mut count = 0;
+                for (i, v) in wind.instances.iter().enumerate() {
+                    if v.part == Part::SwiftGear {
+                        count += 1;
+                        let offset = &f.model.flex[i + 1][4..7];
+                        let distance = offset.iter().map(|x| x * x).sum::<f32>().sqrt();
+                        assert!((distance - if down { 0. } else { 1.19 }).abs() < 0.0001);
+                        let site = wind.tunnel.sites().nth(i).unwrap();
+                        assert_eq!(site.force.len() > 0., down);
+                        // At 10 km the recovery temperature only exceeds
+                        // the initial skin temperature for the Mach 2 case.
+                        assert_eq!(site.watts > 0., down && mach == 2.);
+                    }
+                }
+                assert_eq!(count, 3);
+            }
+        }
+    }
+
     #[test]
     fn wind_roll_reverses_only_the_aileron_fittings_on_the_main_wings() {
         use crate::platform::{Frame, Input, test_input};

@@ -545,12 +545,16 @@ impl Airframe {
                     seams.push(Seam(above, Face::new(i, fore, spec.face_cd)));
                 }
                 let profile = ProfileDrag::new(instance, &spec, rule.as_ref());
-                let (front, back) = if profile.fore > 0. {
+                let wheel = part == crate::craft::Part::SwiftGear;
+                let (front, back) = if wheel {
+                    // A recessed wheel has no permanent exposed end discs.
+                    (0., 0.)
+                } else if profile.fore > 0. {
                     (fore, aft)
                 } else {
                     (radius, radius)
                 };
-                let gear = part.gear();
+                let gear = part.deployable_gear();
                 has_gear |= gear;
                 sites.push(Site {
                     center: p,
@@ -566,7 +570,9 @@ impl Airframe {
                     fore: PI * front * front * spec.face_cd + f64::from(profile.fore),
                     aft: BASE_DRAG * (PI * back * back) + f64::from(profile.aft),
                     side: spec.side_cd
-                        * if matches!(spec.profile, crate::craft::Profile::Nose { .. })
+                        * if wheel {
+                            0.
+                        } else if matches!(spec.profile, crate::craft::Profile::Nose { .. })
                             || instance.exposed && spec.shaft_power_kw() > 0.
                         {
                             spec.contour(&mut [[0.; 2]; 9])
@@ -580,7 +586,14 @@ impl Airframe {
                         },
                     transfer: 0.021 / radius.sqrt(),
                     radius: diameter * 0.5,
-                    gear_area: if gear {
+                    gear_area: if wheel {
+                        // Isotropic effective area of the exposed tread and
+                        // fork. Drag and heating track the same eased stroke.
+                        let tyre = spec.wheels();
+                        let diameter = 2. * tyre.radius;
+                        let fork = (spec.mount_depth - diameter) * 2. * tyre.strut_half(spec.width);
+                        f64::from(0.7 * diameter * tyre.tread + 0.9 * fork)
+                    } else if gear {
                         crate::flight::gear::Linkage::for_part(part).drag_area()
                     } else {
                         0.
@@ -682,7 +695,9 @@ impl Airframe {
             site.transfer = 0.021 / r.sqrt();
         }
         // A rigid nose retains its integrated silhouette through a mount failure.
-        if !matches!(spec.profile, crate::craft::Profile::Nose { .. }) {
+        if site.part != crate::craft::Part::SwiftGear
+            && !matches!(spec.profile, crate::craft::Profile::Nose { .. })
+        {
             site.side = spec.side_cd * length * (f64::from(a) + f64::from(b));
         }
     }
@@ -1458,6 +1473,60 @@ mod tests {
         assert!(drag(&c, Vec3::Y * -1., true) > drag(&c, Vec3::Y, true));
         c.insert(Part::Core, 1).unwrap();
         assert!(drag(&c, Vec3::Y, false) > fore);
+    }
+
+    #[test]
+    fn t07_swift_gear_only_adds_drag_and_heat_while_exposed() {
+        let craft = Craft::decode(include_str!("../examples/sonic-jet.craft")).unwrap();
+        let report = craft.check();
+        let frame = Airframe::new(&report);
+        let props = frame.properties(&report.stages().unwrap());
+        let stack = &frame.stacks[props.stack];
+        let wheels: Vec<_> = stack
+            .sites
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.part == Part::SwiftGear)
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(wheels.len(), 3);
+        for mach in [0.3, 1.05, 2.] {
+            let flow = Flow {
+                velocity: Vec3::new(0., 0.8, -0.6) * (300. * mach),
+                omega: Vec3::ZERO,
+                density: 0.5,
+                inverse_sound: 1. / 300.,
+                fins: Default::default(),
+            };
+            let sample = |gear| {
+                let mut sites = vec![Loads::default(); stack.sites.len()];
+                let mut watts = vec![0.; sites.len()];
+                let value = frame.loads(
+                    props,
+                    gear,
+                    flow,
+                    Some(Readings {
+                        sites: &mut sites,
+                        watts: &mut watts,
+                        entry: None,
+                        stalled: &mut 0,
+                    }),
+                );
+                for &i in &wheels {
+                    let power = -sites[i].force.dot(flow.velocity);
+                    assert_eq!(watts[i], power);
+                    assert_eq!(power == 0., gear == Gear::Stowed);
+                }
+                -value.force.dot(flow.velocity) / flow.velocity.len()
+            };
+            let up = sample(Gear::Stowed);
+            let half = sample(Gear::preview(1.2));
+            let down = sample(Gear::Deployed);
+            let area = (down - up) / (0.5 * flow.density * flow.velocity.dot(flow.velocity));
+            eprintln!("M{mach:.2} gear drag area {area:.6} m²");
+            assert!(area > 0.45 && area < 0.7);
+            assert!((half - 0.5 * (up + down)).abs() < 1e-7);
+        }
     }
 
     #[test]

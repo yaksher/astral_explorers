@@ -1132,7 +1132,7 @@ impl Debris {
             };
             if self.gear.requested()
                 && self.instances.iter().enumerate().any(|(i, instance)| {
-                    instance.part.gear()
+                    instance.part.deployable_gear()
                         && (self
                             .frame
                             .as_ref()

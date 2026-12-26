@@ -231,29 +231,46 @@ impl Leg {
 enum Link {
     Sole(Leg),
     Strut(Leg),
+    Wheel,
 }
+
 impl Link {
-    fn piece(self, frame: Frame, pose: LegPose) -> Piece {
-        let dims = Linkage::for_part(frame.kind);
+    fn shift(self, frame: Frame, pose: LegPose) -> Vec3 {
         match self {
-            Self::Sole(leg) => Piece::cuboid(
-                leg.pin(frame, pose) - frame.axis * SOLE_DROP,
-                leg.radial(frame),
-                frame.axis,
-                Vec3::new(dims.sole_radius, SOLE_HEIGHT, dims.sole_width),
-            ),
-            Self::Strut(leg) => {
-                let root = leg.hinge(frame);
-                let pin = leg.pin(frame, pose);
-                let rod = pin - root;
-                Piece::cuboid(
-                    (root + pin) * 0.5,
-                    frame.axis.cross(leg.radial(frame)),
-                    rod,
-                    Vec3::new(0.04, rod.len() * 0.5, 0.04),
-                )
-            }
+            Self::Sole(leg) | Self::Strut(leg) => leg.shift(frame, pose),
+            Self::Wheel => frame.right.cross(frame.axis) * pose.wheel_shift,
         }
+    }
+
+    fn speed(self, frame: Frame, pose: LegPose) -> Vec3 {
+        match self {
+            Self::Sole(leg) | Self::Strut(leg) => leg.speed(frame, pose),
+            Self::Wheel => frame.right.cross(frame.axis) * pose.wheel_speed,
+        }
+    }
+}
+
+impl Leg {
+    fn sole(self, frame: Frame, pose: LegPose) -> Piece {
+        let dims = Linkage::for_part(frame.kind);
+        Piece::cuboid(
+            self.pin(frame, pose) - frame.axis * SOLE_DROP,
+            self.radial(frame),
+            frame.axis,
+            Vec3::new(dims.sole_radius, SOLE_HEIGHT, dims.sole_width),
+        )
+    }
+
+    fn strut(self, frame: Frame, pose: LegPose) -> Piece {
+        let root = self.hinge(frame);
+        let pin = self.pin(frame, pose);
+        let rod = pin - root;
+        Piece::cuboid(
+            (root + pin) * 0.5,
+            frame.axis.cross(self.radial(frame)),
+            rod,
+            Vec3::new(0.04, rod.len() * 0.5, 0.04),
+        )
     }
 }
 
@@ -262,7 +279,7 @@ struct Feature {
     at: Vec3,
     radius: f64,
     part: usize,
-    gear: Option<Leg>,
+    gear: Option<Link>,
     moving_end: bool,
     fin: Option<Fin>,
 }
@@ -878,6 +895,7 @@ impl Hull {
                 Profile::Module { .. } if spec.runway_wheel => {
                     let half = spec.mount_depth * 0.5;
                     let wheels = spec.wheels();
+                    let slide = (v.part == Part::SwiftGear).then_some(Link::Wheel);
                     let radius = wheels.radius;
                     let hub = half - radius;
                     let mid = h * 0.5;
@@ -890,7 +908,7 @@ impl Hull {
                                 radius.into(),
                                 radius.into(),
                             ),
-                            None,
+                            slide,
                             End::Fixed,
                             None,
                         );
@@ -902,7 +920,7 @@ impl Hull {
                                 add(
                                     [x + side * wheels.tread, -mid + radius * s, hub + radius * c],
                                     0.,
-                                    None,
+                                    slide,
                                     None,
                                 );
                             }
@@ -916,12 +934,12 @@ impl Hull {
                             axis,
                             Vec3::new(strut, strut, f64::from(half + hub) * 0.5),
                         ),
-                        None,
+                        slide,
                         End::Fixed,
                         None,
                     );
                     for side in [-r, r] {
-                        add([side, -mid, -half], 0., None, None);
+                        add([side, -mid, -half], 0., slide, None);
                     }
                 }
                 Profile::Rail
@@ -967,7 +985,12 @@ impl Hull {
                                 let b = b as f32;
                                 for y in [-foot, -foot + 2. * SOLE_HEIGHT] {
                                     let y = y as f32;
-                                    add([x * b + z * a, y, z * b - x * a], 0., Some(leg), None);
+                                    add(
+                                        [x * b + z * a, y, z * b - x * a],
+                                        0.,
+                                        Some(Link::Sole(leg)),
+                                        None,
+                                    );
                                 }
                             }
                         }
@@ -975,17 +998,21 @@ impl Hull {
                         add(
                             [radius * x, 0.045 - deployed.depth as f32, radius * z],
                             0.,
-                            Some(leg),
+                            Some(Link::Sole(leg)),
                             None,
                         );
-                        for link in [Link::Sole(leg), Link::Strut(leg)] {
-                            solid(
-                                link.piece(frame, Gear::Deployed.pose()),
-                                Some(link),
-                                End::Fixed,
-                                None,
-                            );
-                        }
+                        solid(
+                            leg.sole(frame, Gear::Deployed.pose()),
+                            Some(Link::Sole(leg)),
+                            End::Fixed,
+                            None,
+                        );
+                        solid(
+                            leg.strut(frame, Gear::Deployed.pose()),
+                            Some(Link::Strut(leg)),
+                            End::Fixed,
+                            None,
+                        );
                     }
                 }
                 Profile::Adapter { .. } => {
@@ -1045,7 +1072,7 @@ impl Hull {
         // each ring avoids inflating the entire hull's bounding box.
         let mut extent = (high - low).len() * 0.5 + 0.4;
         for frame in &frames {
-            if frame.kind.gear() {
+            if frame.kind.deployable_gear() {
                 extent = extent.max(
                     (frame.center - midpoint).len() + Linkage::for_part(frame.kind).swing_radius,
                 );
@@ -1056,18 +1083,19 @@ impl Hull {
         // corners of the ground site's bounding box. Bell crush only
         // removes volume. Keep the full envelope for moving linkages
         // and for assemblies that may deflect during the search.
-        let coast_extent = if frames.len() == 1 && !frames[0].kind.gear() && !solids.is_empty() {
-            solids
-                .iter()
-                .map(|solid| {
-                    let (offset, r) = solid.piece.bounds();
-                    (offset - midpoint).len() + r
-                })
-                .fold(0., f64::max)
-                + crate::encounter::SUPPORT_BAND
-        } else {
-            extent
-        };
+        let coast_extent =
+            if frames.len() == 1 && !frames[0].kind.deployable_gear() && !solids.is_empty() {
+                solids
+                    .iter()
+                    .map(|solid| {
+                        let (offset, r) = solid.piece.bounds();
+                        (offset - midpoint).len() + r
+                    })
+                    .fold(0., f64::max)
+                    + crate::encounter::SUPPORT_BAND
+            } else {
+                extent
+            };
         Self {
             damage: vec![0; frames.len()],
             shape: std::sync::Arc::new(Shape {
@@ -1122,7 +1150,7 @@ impl Hull {
         self.shape
             .frames
             .iter()
-            .filter(|f| f.kind.gear())
+            .filter(|f| f.kind.deployable_gear())
             .map(|f| Linkage::for_part(f.kind).scale)
             .fold(1., f64::max)
     }
@@ -1152,7 +1180,13 @@ impl Hull {
         if let Some(link) = solid.gear
             && gear != Gear::Deployed
         {
-            return link.piece(self.shape.frames[solid.slot], gear.pose());
+            let frame = self.shape.frames[solid.slot];
+            let pose = gear.pose();
+            return match link {
+                Link::Sole(leg) => leg.sole(frame, pose),
+                Link::Strut(leg) => leg.strut(frame, pose),
+                Link::Wheel => solid.piece.translated(link.shift(frame, pose)),
+            };
         }
         solid.piece
     }
@@ -1161,7 +1195,9 @@ impl Hull {
     /// direction of one leg. Both the broad phase and the exact bake must use
     /// this frame even if a clone currently has elastic deflections.
     pub fn gear_frame(&self, solid: &Solid) -> Option<(Vec3, Vec3, Vec3)> {
-        let (Link::Strut(leg) | Link::Sole(leg)) = solid.gear?;
+        let (Link::Strut(leg) | Link::Sole(leg)) = solid.gear? else {
+            return None;
+        };
         let f = self.shape.frames[solid.slot];
         let half = f64::from(f.hardware().height) * 0.5;
         Some((
@@ -1194,7 +1230,7 @@ impl Hull {
         let bend = self.pose(s.slot);
         let leg_pose = gear.pose();
         match link {
-            Link::Sole(leg) => bend.direction(leg.speed(frame, leg_pose)),
+            Link::Sole(_) | Link::Wheel => bend.direction(link.speed(frame, leg_pose)),
             Link::Strut(leg) => {
                 self.hinge_axis(s).cross(at - bend.point(leg.hinge(frame))) * leg_pose.rate
             }
@@ -2847,10 +2883,65 @@ mod tests {
     }
 
     #[test]
+    fn swift_gear_moves_contact_features_and_solids_through_reversal() {
+        use super::super::Flight;
+        let craft = Craft::decode(include_str!("../examples/sonic-jet.craft")).unwrap();
+        let mut f = Flight::runway(&craft).unwrap();
+        let (hull, _) = f.geometry(f.airframe.properties(&f.stages));
+        assert_eq!(f.gear(), Gear::Deployed);
+        let stroke = Gear::Deployed.reverse().after(1.2);
+        assert!((stroke.fraction() - 0.5).abs() < 1e-12);
+        let outward = stroke.reverse().fit(hull);
+        let mut wheels = 0;
+        for (slot, frame) in hull.shape.frames.iter().enumerate() {
+            if frame.kind != Part::SwiftGear {
+                continue;
+            }
+            wheels += 1;
+            let axis = frame.right.cross(frame.axis);
+            for (i, solid) in hull
+                .shape
+                .solids
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.slot == slot)
+            {
+                let at = |gear| hull.member_piece(solid, gear).bounds().0;
+                let delta = at(stroke) - at(Gear::Deployed);
+                assert!((delta + axis * 0.595).len() < 1e-8);
+                assert!((at(stroke) - at(outward)).len() < 1e-12);
+                let drive = hull.drive(i, at(stroke), stroke);
+                let step = (at(stroke.after(1e-5)) - at(stroke)) * 1e5;
+                assert!((step - drive).len() < 1e-7 && drive.dot(axis) < 0.);
+                assert!((drive + hull.drive(i, at(outward), outward)).len() < 1e-12);
+            }
+            let mut reach = f64::NEG_INFINITY;
+            for site in hull.shape.features.iter().filter(|s| s.part == slot) {
+                let (up, _) = hull.shape.posed(site, &[], Gear::Stowed.pose());
+                reach = reach.max(
+                    (up.at - frame.center).dot(axis)
+                        + 0.5 * f64::from(frame.kind.spec().mount_depth),
+                );
+            }
+            assert!((reach + 0.04).abs() < 1e-6);
+        }
+        assert_eq!(wheels, 3);
+        f.pos = f.pos + f.up() * 5000.;
+        f.vel = Body::Earth.surface_velocity(f.pos) + f.direction() * 160.;
+        f.toggle_gear();
+        f.step(1.2);
+        assert!(f.gear().moving() && (f.gear().fraction() - 0.5).abs() < 1e-8);
+        f.toggle_gear();
+        f.step(1.3);
+        assert_eq!(f.gear(), Gear::Deployed);
+    }
+
+    #[test]
     fn runway_seats_fore_and_aft_wheels_on_the_same_tangent() {
         for example in [
             include_str!("../examples/caravan-pusher.craft"),
             include_str!("../examples/ducted-jet.craft"),
+            include_str!("../examples/sonic-jet.craft"),
         ] {
             let craft = Craft::decode(example).unwrap();
             let f = super::super::Flight::runway(&craft).unwrap();

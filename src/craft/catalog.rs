@@ -185,6 +185,7 @@ presets! {
     NeedleNose = 768,
     SparFuselage = 769,
     SwiftCockpit = 770,
+    SwiftGear = 771,
     J2Engine = 453,
     DragonDockingPort = 700,
     StationDockingAdapter = 701,
@@ -297,6 +298,11 @@ impl Part {
     }
     pub fn gear(self) -> bool {
         matches!(self.spec().profile, Legs)
+    }
+    /// Both sliding wheels and landing rings use the pilot’s gear control.
+    /// Only rings have the articulated four-foot linkage.
+    pub fn deployable_gear(self) -> bool {
+        self == Self::SwiftGear || self.gear()
     }
     pub fn chute(self) -> bool {
         self.spec().chute_area > 0.

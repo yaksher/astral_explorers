@@ -156,6 +156,8 @@ pub struct LegPose {
     pub(super) radial_speed: f64,
     pub(super) descent: f64,
     pub(super) rate: f64,
+    pub(super) wheel_shift: f64,
+    pub(super) wheel_speed: f64,
 }
 
 impl Gear {
@@ -348,6 +350,20 @@ impl Gear {
         self.with_speed(((phase - start.phase).abs() * SECONDS / dt).min(1.))
     }
 
+    /// Sliding wheel cartridge stroke in metres. The loaded tread reaches
+    /// 1.15 m below the parent skin and parks 4 cm inside the bay.
+    const WHEEL_STROKE: f64 = 1.19;
+
+    /// Displacement along the mount's local +Z from the deployed geometry.
+    #[inline]
+    pub fn wheel_shift(self, part: crate::craft::Part) -> f64 {
+        if part == crate::craft::Part::SwiftGear {
+            Self::WHEEL_STROKE * (self.fraction() - 1.)
+        } else {
+            0.
+        }
+    }
+
     pub fn pose(self) -> LegPose {
         let (sin, cos, rate) = match self {
             Self::Missing | Self::Stowed => (0., 1., 0.),
@@ -372,6 +388,8 @@ impl Gear {
             depth: HINGE_DEPTH - up,
             radial_speed: rate * up,
             descent: rate * radial,
+            wheel_shift: self.wheel_shift(crate::craft::Part::SwiftGear),
+            wheel_speed: rate * (Self::WHEEL_STROKE / ARC),
             rate,
             sin,
             cos,

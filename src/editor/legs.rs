@@ -51,6 +51,21 @@ impl Path {
     fn append(paths: &mut Vec<Self>, v: Instance) {
         let transform = v.transform();
         let vec = |[x, y, z]: [f32; 3]| Vec3::new(x.into(), y.into(), z.into());
+        if v.part == Part::SwiftGear {
+            let spec = v.part.spec();
+            let radial = vec(transform.direction([0., 0., 1.]));
+            let axle = vec(transform.point([
+                0.,
+                -0.5 * v.height(),
+                0.5 * spec.mount_depth - spec.wheels().radius,
+            ]));
+            let points = std::array::from_fn(|k| {
+                let gear = Gear::preview(SECONDS * k as f64 / (DOTS - 1) as f64);
+                axle + radial * gear.wheel_shift(v.part)
+            });
+            paths.push(Self { radial, points });
+            return;
+        }
         let top = vec(transform.point([0.; 3]));
         let down = vec(transform.direction([0., -1., 0.]));
         let dims = Linkage::for_part(v.part);
@@ -100,8 +115,13 @@ pub(super) struct Preview {
 
 impl Editor {
     pub(crate) fn open_legs(&mut self) -> Result<(), &'static str> {
-        if !self.report.instances().iter().any(|v| v.part.gear()) {
-            return Err("Fit a landing gear ring to test its travel");
+        if !self
+            .report
+            .instances()
+            .iter()
+            .any(|v| v.part.deployable_gear())
+        {
+            return Err("Fit a gear ring or retractable wheel to preview travel");
         }
         self.legs = Some(Box::new(Preview::new(&self.report, self.orbit)));
         Ok(())
@@ -179,8 +199,10 @@ impl Preview {
         for (slot, v) in self.instances.iter_mut().enumerate() {
             // The hangar tint can identify just the obstructed copy.
             v.index = slot;
-            if v.part.gear() {
+            if v.part.deployable_gear() {
                 Path::append(&mut self.paths, *v);
+            }
+            if v.part.gear() {
                 // Suspend short landers above the stand. Do not change
                 // camera height or refit the view as the feet move.
                 let axis = v.direction([0., 1., 0.]);
@@ -312,6 +334,8 @@ impl Preview {
         };
         let limit = check.travel.until();
         let (status, color) = match check.travel {
+            Travel::Clear if check.rings == 0 => ("Wheel travel", MINT),
+            Travel::Clear if check.wheels > 0 => ("Legs clear", MINT),
             Travel::Clear => ("Full travel clear", MINT),
             Travel::Contact { seconds: 0., .. } => ("Contact while folded", RED),
             Travel::Contact { .. } => ("Travel obstructed", AMBER),
@@ -326,9 +350,20 @@ impl Preview {
             MUTED,
             MONO,
             format_args!(
-                "{} RING{}",
-                check.rings,
-                if check.rings == 1 { "" } else { "S" }
+                "{} {}{}",
+                check.rings + check.wheels,
+                if check.wheels == 0 {
+                    "RING"
+                } else if check.rings == 0 {
+                    "WHEEL"
+                } else {
+                    "UNIT"
+                },
+                if check.rings + check.wheels == 1 {
+                    ""
+                } else {
+                    "S"
+                }
             ),
         );
         let rail = rect(left, y + 96., right - left, 24.);
@@ -429,6 +464,16 @@ impl Preview {
         );
         g.txt(left, y + 122., 11., STEEL, MONO, "STOWED");
         g.right(right, y + 122., 11., STEEL, MONO, "2.4 s");
+        if check.wheels > 0 && matches!(check.travel, Travel::Clear) {
+            g.txt(
+                left,
+                y + 205.,
+                13.,
+                STEEL,
+                NORMAL,
+                "Wheel bays assumed clear",
+            );
+        }
         if let Travel::Contact { slots, .. } | Travel::Unresolved { slots, .. } = check.travel {
             g.fill(rect(left, y + 199., right - left, 1.), 0x54606aff);
             g.txt(
@@ -525,6 +570,11 @@ impl Preview {
         let height = match self.check {
             None => 76.,
             Some(Clearance {
+                wheels: 1..,
+                travel: Travel::Clear,
+                ..
+            }) => 236.,
+            Some(Clearance {
                 travel: Travel::Clear,
                 ..
             }) => 200.,
@@ -567,6 +617,28 @@ impl Preview {
         } else {
             action
         }
+    }
+}
+
+#[test]
+fn swift_gear_preview_tracks_three_wheel_centers() {
+    let mut editor = Editor::plane_bench();
+    editor.replace(Craft::decode(include_str!("../../examples/sonic-jet.craft")).unwrap());
+    editor.capture_legs(SECONDS * 0.5).unwrap();
+    let view = editor.legs.as_ref().unwrap();
+    let check = view.check.unwrap();
+    assert_eq!((check.rings, check.wheels), (0, 3));
+    assert_eq!(view.limit(), SECONDS);
+    assert_eq!(view.seconds, SECONDS * 0.5);
+    assert_eq!(view.paths.len(), 3);
+    for path in &view.paths {
+        let stroke = path.points[DOTS - 1] - path.points[0];
+        assert!((stroke.dot(path.radial) - 1.19).abs() < 1e-6);
+        assert!(
+            path.points
+                .windows(2)
+                .all(|p| (p[1] - p[0]).dot(path.radial) > 0.)
+        );
     }
 }
 

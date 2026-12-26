@@ -51,7 +51,7 @@ impl Limits {
 impl Joint {
     pub(super) fn actuator(&self) -> bool {
         self.strut_length == 0.
-            && (self.part.gear() || self.part.robotic() || self.part.spec().thrust > 0.)
+            && (self.part.deployable_gear() || self.part.robotic() || self.part.spec().thrust > 0.)
     }
 
     /// Estimate only to the first change of source or structure.

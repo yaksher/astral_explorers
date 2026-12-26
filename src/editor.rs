@@ -1617,7 +1617,9 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let x = r.x + 14.;
     let size = 16. * ((r.w - 28.) / measured).min(1.);
     g.txt(x, y + 10., size, WHITE, BOLD, name);
-    let kind = if duct {
+    let kind = if p == Part::SwiftGear {
+        &spec.kind
+    } else if duct {
         "Air intake"
     } else if let Some(gear) = gear {
         if gear.twin {
@@ -2441,7 +2443,7 @@ mod tests {
     fn bay_and_hangar_hover_distinguish_driven_and_passive_wheels() {
         use crate::ui_scale::UiScale;
 
-        let fixtures: [(_, _, &[_]); 4] = [
+        let fixtures: [(_, _, &[_]); 5] = [
             (
                 "Sojourner wheel",
                 "Electric rover wheel with brake",
@@ -2470,6 +2472,15 @@ mod tests {
                 &[
                     ("Outer diameter", "0.59 m"),
                     ("Tread per tyre", "0.216 m"),
+                    ("Radial reach", "1.15 m"),
+                ],
+            ),
+            (
+                "Swift gear",
+                "Retracts into fuselage / G",
+                &[
+                    ("Outer diameter", "0.53 m"),
+                    ("Tread per tyre", "0.18 m"),
                     ("Radial reach", "1.15 m"),
                 ],
             ),

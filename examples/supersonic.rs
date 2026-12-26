@@ -2,7 +2,7 @@
 //! Pass an optional output path to keep the verified input recording.
 use astral_explorers::{
     craft::Craft,
-    flight::{Hold, Status},
+    flight::{Gear, Hold, Status},
     pilot::{Command, Sticks},
     recording::{Recording, Session, Start},
 };
@@ -12,6 +12,7 @@ fn climb(rotation: f64, release: f64) -> Session {
     let craft = Craft::decode(include_str!("sonic-jet.craft")).unwrap();
     assert_eq!(Craft::decode(&craft.encode()).unwrap(), craft);
     let mut flight = Session::recorded(craft, Start::Runway).unwrap();
+    assert_eq!(flight.run().sim.gear(), Gear::Deployed);
     flight.command(Command::Hold(Hold::Stability));
     flight.command(Command::Throttle(1.));
 
@@ -46,7 +47,9 @@ fn climb(rotation: f64, release: f64) -> Session {
             sustained = 0;
         }
         let pitch = s.direction().dot(s.up()).clamp(-1., 1.).asin().to_degrees();
-        if pull.is_none() && s.horizontal_speed() >= rotation {
+        if neutral.is_some() && s.gear() == Gear::Deployed && s.altitude() > 30. {
+            flight.command(Command::Gear);
+        } else if pull.is_none() && s.horizontal_speed() >= rotation {
             pull = Some(tick);
             flight.command(Command::Sticks(Sticks {
                 pitch: 1,
@@ -60,6 +63,7 @@ fn climb(rotation: f64, release: f64) -> Session {
     let s = &flight.run().sim;
     assert_eq!(s.status, Status::Flying);
     assert_eq!(s.hold(), Hold::Stability);
+    assert_eq!(s.gear(), Gear::Stowed);
     assert!(sustained >= 5 * 60 && s.vertical_speed() > 0.);
     assert!(frame < 1. && s.fuel_fraction() > 0.);
     println!(
@@ -101,6 +105,32 @@ fn main() {
 #[test]
 fn runway_to_mach_two_replays_exactly() {
     verify();
+}
+
+#[test]
+#[ignore = "two 90 second runway climbs"]
+fn swift_gear_speed_at_ninety_seconds() {
+    let flight = climb(95., 11.);
+    let mut up = flight.recording().unwrap().playback().unwrap();
+    // At five seconds the stick has returned to neutral and the wheels
+    // are still down. Skip the one remaining command on the second run.
+    for _ in 0..5 * 60 {
+        assert!(up.advance().unwrap());
+    }
+    let mut down = up.branch();
+    assert_eq!(down.run().sim.gear(), Gear::Deployed);
+    for _ in up.tick()..90 * 60 {
+        assert!(up.advance().unwrap());
+        assert!(down.run().running());
+        down.tick();
+    }
+    assert_eq!(up.run().sim.gear(), Gear::Stowed);
+    assert_eq!(down.run().sim.gear(), Gear::Deployed);
+    assert_eq!(up.run().sim.time, down.run().sim.time);
+    let fast = up.run().sim.air_data().unwrap().mach;
+    let slow = down.run().sim.air_data().unwrap().mach;
+    println!("At 90 s, Mach {fast:.3} wheels up and Mach {slow:.3} wheels down.");
+    assert!(fast > 2. && slow > 1. && fast - slow > 0.4);
 }
 
 #[test]

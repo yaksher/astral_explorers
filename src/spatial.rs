@@ -198,6 +198,27 @@ fn posed_point([x, y, z, w, dx, dy, dz, _]: [f32; 8], p: Vec3) -> Vec3 {
     p + u.cross(u.cross(p) + p * f64::from(w)) * 2. + offset
 }
 
+/// Wheel travel along the installed member's local +Z axis, shared by
+/// mesh instances and their force and temperature markers.
+#[inline]
+pub(crate) fn wheel_offset(instance: &Instance, gear: Gear) -> Vec3 {
+    let shift = gear.wheel_shift(instance.part);
+    if shift == 0. {
+        return Vec3::ZERO;
+    }
+    vector(instance.transform().direction([0., 0., shift as f32]))
+}
+
+#[inline]
+fn wheel_pose(base: flight::PartPose, instance: &Instance, gear: Gear) -> flight::PartPose {
+    let offset = wheel_offset(instance, gear);
+    if offset == Vec3::ZERO {
+        base
+    } else {
+        base.translated(base.direction(offset))
+    }
+}
+
 /// A pose block starts with the shared leg stroke and member count.
 /// The remaining records store a quaternion, translation and effects tag.
 /// The integer tag enables moving gear. The fraction holds incandescence
@@ -223,7 +244,11 @@ fn append_poses(
         gear + glow + if cell.damage >= 1. { 0.5 } else { 0. }
     };
     if poses.is_empty()
-        && (0..count).all(|i| encoded(i) == 0. && !vehicle::has_rotor(&instances[i]))
+        && (0..count).all(|i| {
+            encoded(i) == 0.
+                && gear.wheel_shift(instances[i].part) == 0.
+                && !vehicle::has_rotor(&instances[i])
+        })
     {
         return (first as u32, 0);
     }
@@ -240,7 +265,8 @@ fn append_poses(
     }
     buffer.push(header);
     buffer.extend((0..count).map(|i| {
-        let mut floats = poses.get(i).unwrap_or(&flight::PartPose::IDENTITY).packed();
+        let base = poses.get(i).copied().unwrap_or(flight::PartPose::IDENTITY);
+        let mut floats = wheel_pose(base, &instances[i], gear).packed();
         floats[7] = encoded(i);
         floats
     }));
@@ -379,6 +405,21 @@ impl<'a> HullArt<'a> {
 }
 
 impl Model {
+    /// Preview translating wheels after the bay has baked its landing-leg
+    /// configuration. The wind tunnel has no frame flex or thermal effects.
+    pub fn preview_wheels(&mut self, instances: &[Instance], gear: Gear) {
+        if gear == Gear::Deployed {
+            return;
+        }
+        for (i, instance) in instances.iter().enumerate() {
+            if gear.wheel_shift(instance.part) != 0. {
+                self.ensure_poses();
+                let pose = wheel_pose(flight::PartPose::IDENTITY, instance, gear).packed();
+                self.flex[i + 1][..7].copy_from_slice(&pose[..7]);
+            }
+        }
+    }
+
     fn update<'a>(
         &mut self,
         instances: &[Instance],
@@ -1482,6 +1523,30 @@ pub fn pilot_scene(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wheel_travel_follows_the_mounted_and_flexed_dorsal_axis() {
+        use astral_explorers::craft::{Craft, Part};
+        let mut wheel = Craft::default().check().instances()[0];
+        wheel.part = Part::SwiftGear;
+        let base = flight::PartPose::IDENTITY.rotated_about(Vec3::ZERO, Vec3::Y, 0.4);
+        let shift = Gear::Stowed.wheel_shift(wheel.part);
+        assert!(shift < 0.);
+        let [x, y, z] = wheel.transform().direction([0., 0., shift as f32]);
+        let expected = base.direction(Vec3::new(x.into(), y.into(), z.into()));
+        let moved =
+            wheel_pose(base, &wheel, Gear::Stowed).point(Vec3::ZERO) - base.point(Vec3::ZERO);
+        assert!((moved - expected).len() < 1e-6);
+        assert_eq!(
+            wheel_pose(base, &wheel, Gear::Deployed).packed(),
+            base.packed()
+        );
+        wheel.part = Part::Wing;
+        assert_eq!(
+            wheel_pose(base, &wheel, Gear::Stowed).packed(),
+            base.packed()
+        );
+    }
     use crate::draw::rect;
     use astral_explorers::craft::{Craft, Part, TankShape};
 

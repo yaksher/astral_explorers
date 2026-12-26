@@ -99,6 +99,19 @@ impl Flight {
         let props = self.airframe.properties(&self.stages);
         let (hull, center) = self.geometry(props);
         let pitch = hull.runway_pitch(center);
+        // The runway seats every rolling tyre at its extended station.
+        if self
+            .layout
+            .instances()
+            .iter()
+            .any(|v| v.part == crate::craft::Part::SwiftGear)
+        {
+            let gear = Gear::Stowed.reverse().fit(hull).after(gear::SECONDS);
+            if gear != Gear::Deployed {
+                return Err("Landing gear cannot fully extend for runway start");
+            }
+            self.gear = gear;
+        }
         let right = east.cross(up);
         self.attitude.basis = rotation::Basis { nose: east, right }.turn(right * pitch);
         self.attitude.match_surface_spin(Body::Earth, props.inertia);

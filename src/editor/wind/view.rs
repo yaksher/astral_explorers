@@ -152,7 +152,17 @@ impl Preview {
         let v = &self.current;
         let at = |i: usize| {
             let [x, y, z] = self.instances[i].center();
-            position(cam, Vec3::new(x.into(), y.into(), z.into()), area)
+            let center = Vec3::new(x.into(), y.into(), z.into());
+            let point = if self.wind.gear_down {
+                center
+            } else {
+                center
+                    + spatial::wheel_offset(
+                        &self.instances[i],
+                        astral_explorers::flight::Gear::Stowed,
+                    )
+            };
+            position(cam, point, area)
         };
         if frame {
             let scale = 116. / peak.max(1e-9);

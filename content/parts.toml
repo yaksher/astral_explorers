@@ -2363,6 +2363,25 @@ kind = "Fixed rolling undercarriage"
 impact = 100000
 
 [[parts]]
+name = "SwiftGear"
+# Sliding wheel cartridge. The tyre retracts behind the parent skin.
+flex = 0.01
+code = 771
+category = "ground"
+profile = { shape = "module", radial = true }
+height = 0.64
+width = 0.32
+mount_depth = 1.15
+undercarriage = { radius = 0.265, tread = 0.18, twin = false, rolling = 0.028, braking = 0.48 }
+runway_wheel = true
+dry = 54
+label = "Swift gear"
+title = "Swift retractable landing wheel"
+kind = "Retracts into fuselage / G"
+impact = 118000
+heat_limit = 1300
+
+[[parts]]
 name = "Dash8Gear"
 # The undercarriage has a load-bearing strut behind the narrow tyre.
 flex = 0.01

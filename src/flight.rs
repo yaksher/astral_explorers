@@ -1113,7 +1113,7 @@ impl Flight {
         let report = craft.check();
         let stages = report.stages()?;
         let airframe = Airframe::new(&report);
-        let has_gear = report.instances().iter().any(|p| p.part.gear());
+        let has_gear = report.instances().iter().any(|p| p.part.deployable_gear());
         let structure = Structure::new(craft, &report);
         let pod = report.instances().iter().position(|v| {
             let spec = v.part.spec();
@@ -1375,7 +1375,9 @@ impl Flight {
                     .instances
                     .iter()
                     .enumerate()
-                    .any(|(i, v)| v.part.gear() && (self.jammed(i) || self.overheated(i)))
+                    .any(|(i, v)| {
+                        v.part.deployable_gear() && (self.jammed(i) || self.overheated(i))
+                    })
     }
 
     pub fn toggle_gear(&mut self) {

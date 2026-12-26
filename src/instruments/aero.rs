@@ -74,7 +74,18 @@ pub(super) fn draw(
     }
     if let Some(cam) = cam {
         for (slot, load) in loads.enumerate() {
-            let Some(p) = project(cam, load.center) else {
+            let offset = crate::spatial::wheel_offset(&group.instances[slot], f.gear());
+            let center = if offset == Vec3::ZERO {
+                load.center
+            } else {
+                let frame = f
+                    .part_poses()
+                    .get(slot)
+                    .copied()
+                    .unwrap_or(PartPose::IDENTITY);
+                load.center + frame.direction(offset)
+            };
+            let Some(p) = project(cam, center) else {
                 continue;
             };
             let d = (g.mx - p.0).powi(2) + (g.my - p.1).powi(2);
@@ -82,7 +93,7 @@ pub(super) fn draw(
                 closest = d;
                 hovered = Some((slot, load, p));
             }
-            let v = cam.view_point(load.center);
+            let v = cam.view_point(center);
             arrow(g, p, v, cam.view_vector(load.drag), peak, DRAG, show_joints);
             arrow(g, p, v, cam.view_vector(load.lift), peak, LIFT, false);
             g.circle(p.0, p.1, 3., NIGHT);

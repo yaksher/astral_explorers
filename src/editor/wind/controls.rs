@@ -116,7 +116,7 @@ impl Preview {
                 || (v.exposed && v.column == 0 && v.part.spec().fins)
         });
         let roll = pitch || group.instances.iter().any(|v| v.movable_panel());
-        let gear = group.instances.iter().any(|v| v.part.gear());
+        let gear = group.instances.iter().any(|v| v.part.deployable_gear());
         if !gear {
             self.wind.gear_down = false;
         }

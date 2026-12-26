@@ -1751,7 +1751,7 @@ impl Mission {
                     Some(ShellSection::Fore) => "FORE HALF",
                     Some(ShellSection::Aft) => "AFT HALF",
                     _ if spec.thrust > 0. => "OFFLINE",
-                    _ if part.gear() => "COLLAPSED",
+                    _ if part.deployable_gear() => "COLLAPSED",
                     _ => "CRUSHED",
                 };
                 g.right(x + 224., top + 4., 12., RED, MONO, result);

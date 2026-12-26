@@ -269,7 +269,7 @@ impl Readings {
                 self.line("Fuel leak", format_args!("{leak:.2} kg/s"), RED);
             }
         }
-        if v.part.gear() {
+        if v.part.deployable_gear() {
             let gear = f.gear();
             let text = match gear {
                 _ if f.gear_jammed() => "Jammed",
