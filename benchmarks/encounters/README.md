@@ -1436,6 +1436,39 @@ crowded case still exceeds the 5 ms p95 physics budget. No comparable
 gain is established for smaller rosters or the other flight scenes.
 The 11-ship recovery wall p99 interval is wide on this shared machine.
 
+### Reusing hull bounds after rebound
+
+On stock model 347, a [trial patch](envelope-347.patch) kept the fixed
+radius, acceleration bound, primary and support flag for the quiet
+suffix of each accepted sweep. Every swept position, velocity, terrain
+margin and pair was still recomputed. The suffix could shrink on any
+trial. The patch only applies to this experiment.
+
+Use two clean worktrees at `be8f5064` and apply the patch with
+`git apply` in the second. Build the [FLEET library tests](#comparing-two-fleet-builds)
+in both, repeat the [state and close-pair checks](#passive-ships-during-rebound)
+and use the first build's `fleet_recovery_workload` CSV as the reference.
+
+```sh
+python3 -B benchmarks/encounters/fleet_compare.py target/envelope.csv.gz --recovery \
+    --compare "$BEFORE" "$AFTER" --reference target/reference.csv --pairs 86 --seed 235001
+python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/envelope-347.csv.gz --recovery
+```
+
+On an M3 Max with other work running, all 2,400 state records, 3,990
+close-pair rows and 41,280 timed frame results matched outside the
+clocks. The [86 paired processes per population](envelope-347.csv.gz)
+contributed 10,234 warm frames per build and population.
+
+| Ships | Pooled CPU p95 (ms) | Paired CPU p95 change (95% CI) | Paired CPU p99 change (95% CI) |
+|---:|---:|---:|---:|
+| 11 | 7.088 → 7.278 | +2.39% [+1.37, +4.76] | +4.39% [+2.29, +6.27] |
+| 1,011 | 13.399 → 12.580 | −6.18% [−7.80, −4.59] | −5.53% [−8.25, −3.90] |
+
+For 1,011 ships, paired wall p95 fell 6.19% [4.61, 7.46].
+The large case missed the 10% threshold and the smaller case could
+exceed the 5% p99 limit. The game keeps computing bounds directly.
+
 ### Wake search in dense assemblies
 
 The live wake cuts off at the sum of the two half lengths plus 3.2
