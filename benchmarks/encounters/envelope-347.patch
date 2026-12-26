@@ -1,0 +1,194 @@
+diff --git a/src/intercraft.rs b/src/intercraft.rs
+index 1e95ba38..9afc144f 100644
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -352,4 +352,8 @@ impl Flight {
+     fn coast_radius_through(&self, dt: f64) -> Option<f64> {
+         let view = self.collider(0);
++        self.clear_arc(&view, dt)
++    }
++
++    fn clear_arc(&self, view: &View<'_>, dt: f64) -> Option<f64> {
+         let radius = view.hull.coast_radius(view.props.center);
+         (self.arc().horizon(radius, 0.) >= dt).then_some(radius)
+@@ -416,20 +420,30 @@ impl Flight {
+     // this suffix. New arrivals must run the ordinary step once to
+     // reset steering, instruments and unloaded hull readings.
+-    fn passive_tail(&self, first: usize, previous: usize, target: f64) -> usize {
++    fn passive_tail(
++        &self,
++        first: usize,
++        previous: usize,
++        target: f64,
++        bounds: &mut Vec<Envelope>,
++    ) -> usize {
+         let quiet = &self.companions[first..];
+-        let mut n = quiet.len().saturating_sub(previous);
++        // Store from the end of the roster so an arriving neighbour can
++        // shorten the run without moving the remaining entries.
++        bounds.truncate(previous.min(quiet.len()));
++        let mut n = quiet.len() - bounds.len();
+         let remaining = target - self.time;
+         while n > 0 {
+             let ship = &quiet[n - 1];
+-            if !ship.auto_orbit
+-                || !ship.quiet_in_vacuum()
+-                || !ship.passive_coast(remaining)
+-                || ship.coast_radius_through(remaining).is_none()
+-            {
++            if !ship.auto_orbit || !ship.quiet_in_vacuum() || !ship.passive_coast(remaining) {
+                 break;
+             }
++            let view = ship.collider(0);
++            if ship.clear_arc(&view, remaining).is_none() {
++                break;
++            }
++            bounds.push(Envelope::new(&view));
+             n -= 1;
+         }
+-        quiet.len() - n
++        bounds.len()
+     }
+
+@@ -537,30 +551,52 @@ struct PilotPath {
+ }
+
+-impl Track {
+-    fn new(id: usize, view: &View<'_>, time: f64, dt: f64) -> Self {
+-        let mut radius = view.hull.radius(view.props.center);
+-        let pos = view.pos;
+-        let vel = view.vel;
+-        let world = view.body.center(time);
+-        let relative = vel - world.v;
+-        let height = (pos - world.r).len() - view.body.radius();
+-        // Inflate the tangent path for gravity, support rotation, burns,
+-        // and possible changes of velocity in air or on a terrain strike.
+-        let speed = relative.len();
+-        let reach = (speed + 200.) * dt;
+-        let near_surface = height < reach + radius + view.body.terrain_bounds().1.max(15_000.);
+-        let in_air = view.body.atmosphere() > 0. && height < view.body.atmosphere() + reach;
+-        let powered = view.thrust > 0.;
++// These inputs stay fixed while accept_motion samples only a coast.
++// Surface and atmosphere margins still depend on the current epoch.
++#[derive(Clone, Copy)]
++struct Envelope {
++    body: Body,
++    radius: f64,
++    accel: f64,
++    rest: bool,
++}
++
++impl Envelope {
++    fn new(view: &View<'_>) -> Self {
+         let accel = (view.body.mu() / view.body.radius().powi(2)).max(12.)
+-            + if powered {
++            + if view.thrust > 0. {
+                 4. * view.thrust / view.props.mass
+             } else {
+                 0.
+             };
+-        radius += 0.5 * dt * dt * accel;
+-        if !view.rest && (near_surface || in_air) {
++        Self {
++            body: view.body,
++            radius: view.hull.radius(view.props.center),
++            accel,
++            rest: view.rest,
++        }
++    }
++
++    fn track(self, id: usize, pos: Vec3, vel: Vec3, time: f64, dt: f64) -> Track {
++        let mut radius = self.radius;
++        let world = self.body.center(time);
++        let relative = vel - world.v;
++        let height = (pos - world.r).len() - self.body.radius();
++        // Inflate the tangent path for gravity, support rotation, burns,
++        // and possible changes of velocity in air or on a terrain strike.
++        let speed = relative.len();
++        let reach = (speed + 200.) * dt;
++        let near_surface = height < reach + radius + self.body.terrain_bounds().1.max(15_000.);
++        let in_air = self.body.atmosphere() > 0. && height < self.body.atmosphere() + reach;
++        radius += 0.5 * dt * dt * self.accel;
++        if !self.rest && (near_surface || in_air) {
+             radius += 2. * dt * (speed + 200.);
+         }
+-        Self::span(id, pos, vel, radius, dt, view.rest.then_some(view.body))
++        Track::span(id, pos, vel, radius, dt, self.rest.then_some(self.body))
++    }
++}
++
++impl Track {
++    fn new(id: usize, view: &View<'_>, time: f64, dt: f64) -> Self {
++        Envelope::new(view).track(id, view.pos, view.vel, time, dt)
+     }
+
+@@ -1675,4 +1711,5 @@ pub(super) struct Workspace {
+     factors: [crate::craft::structure::PressureFactor; 2],
+     tracks: Vec<Track>,
++    passive_bounds: Vec<Envelope>,
+     pairs: Vec<[usize; 2]>,
+     sweeps: Vec<BodySweep>,
+@@ -1732,5 +1769,22 @@ impl Clone for Workspace {
+ impl Workspace {
+     fn candidates(&mut self, world: &Flight, dt: f64) {
+-        self.build_tracks(world, dt);
++        self.sweep_candidates(world, dt, 0);
++    }
++
++    fn sweep_candidates(&mut self, world: &Flight, dt: f64, passive: usize) {
++        self.track_prefix(world, dt, world.body_count() - passive);
++        if passive > 0 {
++            debug_assert!(world.debris.is_empty());
++            debug_assert_eq!(self.passive_bounds.len(), passive);
++            let first = world.companions.len() - passive;
++            for (i, (ship, bounds)) in world.companions[first..]
++                .iter()
++                .zip(self.passive_bounds.iter().rev())
++                .enumerate()
++            {
++                self.tracks
++                    .push(bounds.track(first + 1 + i, ship.pos, ship.vel, world.time, dt));
++            }
++        }
+         self.broad_phase(dt);
+         self.pairs.retain(|&[a, b]| !world.joined_pair(a, b));
+@@ -1738,8 +1792,12 @@ impl Workspace {
+
+     fn build_tracks(&mut self, world: &Flight, dt: f64) {
++        self.track_prefix(world, dt, world.body_count());
++    }
++
++    fn track_prefix(&mut self, world: &Flight, dt: f64, count: usize) {
+         self.stats.batches += 1;
+         self.tracks.clear();
+         self.pairs.clear();
+-        for id in 0..world.body_count() {
++        for id in 0..count {
+             // Launch clamps own a waiting ship until its first ignition.
+             if world
+@@ -3682,5 +3740,5 @@ impl Workspace {
+             }
+             if local {
+-                self.candidates(world, until - start);
++                self.sweep_candidates(world, until - start, previous);
+                 // Under guidance a long inertial screen cannot promise a
+                 // burn-free interval. Recheck a shorter bound before taking
+@@ -3843,5 +3901,10 @@ impl Workspace {
+                                     Self::accept_motion(world, &mut trial, true, previous);
+                                 if !long && world.time < target && self.contacts.is_empty() {
+-                                    passive = world.passive_tail(first, carried, target);
++                                    passive = world.passive_tail(
++                                        first,
++                                        carried,
++                                        target,
++                                        &mut self.passive_bounds,
++                                    );
+                                 }
+                             } else if start + t > start {
+@@ -4124,5 +4187,5 @@ mod tests {
+             let carried = Workspace::accept_motion(&mut f, &mut trial, true, passive);
+             assert_eq!(carried, passive.min(7 - last));
+-            passive = f.passive_tail(first, carried, CONTROL_DT);
++            passive = f.passive_tail(first, carried, CONTROL_DT, &mut w.passive_bounds);
+             assert_eq!(f.companions[3].auto_orbit, j < 2, "sweep {j}");
+             assert_eq!(passive, 7 - last.max(4));
