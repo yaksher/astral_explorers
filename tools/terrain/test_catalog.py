@@ -6,6 +6,7 @@ import unittest
 from urllib.parse import urlsplit
 
 import catalog
+import damit
 import surveys
 
 
@@ -48,13 +49,12 @@ class CatalogTests(unittest.TestCase):
                 list(catalog.pds_rows(invalid, DEFINITIONS))
 
     def test_damit_internal_id_and_unnumbered_body(self):
-        data = "id,number,name,designation\n101,2,Pallas,\n2508,,,2008 TC3\n"
-        numbered, provisional = catalog.damit_rows(data)
+        numbered = next(catalog.damit_rows(damit.search("2")))
+        provisional = next(catalog.damit_rows(damit.search("2008 TC3")))
         self.assertEqual(numbered[0], "2 Pallas")
-        self.assertEqual(numbered[4:], (catalog.DAMIT + "asteroids/view/101", "", ""))
+        self.assertEqual(numbered[4:], (damit.DAMIT + "asteroid_models/view/101", "", ""))
         self.assertEqual(provisional[0], "2008 TC3")
-        with self.assertRaises(ValueError):
-            list(catalog.damit_rows("<html>error</html>"))
+        self.assertEqual(provisional[4:], (damit.DAMIT + "tumblers/view/1", "", ""))
 
     def test_elevation_only_from_complete_listing(self):
         files = ["a_DEM.tif", "a_DEM.jpg", "a_DEM_shade.tif", "a_mosaic.tif", "a_DEM.lbl"]

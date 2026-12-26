@@ -9,12 +9,12 @@ import subprocess
 from urllib.parse import quote, urljoin
 import xml.etree.ElementTree as ET
 
+import damit
 import surveys
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "target/terrain-archives"
 PDS = "https://sbn.psi.edu/pds/"
-DAMIT = "https://damit.cuni.cz/projects/damit/"
 USGS = "https://asc-astropedia.s3.us-west-2.amazonaws.com/"
 CASSINI = "https://sbnarchive.psi.edu/pds4/cassini/"
 DAWN = "https://sbnarchive.psi.edu/pds3/dawn/fc/"
@@ -111,15 +111,12 @@ def pds_rows(data, datasets):
                            urljoin(PDS, item["downloadLink"]))
 
 
-def damit_rows(text):
-    records = csv.DictReader(text.splitlines())
-    if not {"id", "number", "name", "designation"} <= set(records.fieldnames or ()):
-        raise ValueError("Expected the DAMIT asteroid CSV")
+def damit_rows(records):
     for row in records:
         body = " ".join(filter(None, (row["number"], row["name"], row["designation"])))
         kind = "dwarf planet" if row["number"] == "1" else "asteroid"
-        yield (body, kind, "candidate", "DAMIT object record",
-               DAMIT + f"asteroids/view/{int(row['id'])}", "", "")
+        fit = f"DAMIT {row['family']} {row['model_id']} · scale {row['scale']} · shape {row['shape']}"
+        yield (body, kind, "shape solution", fit, row["source"], "", "")
 
 
 def usgs_rows(listing, source):
@@ -176,7 +173,7 @@ def cassini_rows(read):
                        url + label, extension.upper(), url + filename)
 
 
-def collect(read, damit):
+def collect(read, include_damit):
     def sbn(name):
         return read(name, PDS + "shape-models/js/" + name)
 
@@ -213,8 +210,8 @@ def collect(read, damit):
     for feature in items["features"]:
         yield ("Europa", "satellite", "elevation", feature["id"], stac, "TIF",
                feature["assets"]["dtm"]["href"])
-    if damit:
-        yield from damit_rows(read("asteroids.csv", DAMIT + "exports/table/asteroids"))
+    if include_damit:
+        yield from damit_rows(damit.search())
 
 
 def main():
@@ -222,7 +219,7 @@ def main():
     parser.add_argument("--cache", type=Path, default=CACHE)
     parser.add_argument("--out", type=Path, default=CACHE / "catalog.csv")
     parser.add_argument("--fetch", action="store_true", help="download missing metadata")
-    parser.add_argument("--damit", action="store_true", help="also include DAMIT object records")
+    parser.add_argument("--damit", action="store_true", help="include the local DAMIT shape solution index")
     args = parser.parse_args()
     pending = {}
 

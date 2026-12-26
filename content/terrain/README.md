@@ -18,7 +18,7 @@ See [grid spacing and stored elevations](resolution.md) for all 21 worlds. Rebui
 
 [Terrain reflectance](reflectance.md) describes the separate surface color and brightness maps for orbital views.
 
-For more bodies and alternate models, search the [download list](catalog.csv) by name, format or product. The [archive guide](archives.md) explains coverage, duplicate solutions and how to refresh the list or include light-curve candidates.
+For more bodies and alternate models, search the [download list](catalog.csv) by name, format or product. The [archive guide](archives.md) explains coverage and vertical references. Use the [asteroid search](archives.md#asteroid-shape-solutions) to look up individual shape solutions by name, number or designation.
 
 For a landing site on the Moon or Mars, [search the regional index](regional.md) by latitude and east longitude. It includes 4,846 LROC and HiRISE records. An optional download adds CTX and Kaguya stereo coverage.
 
