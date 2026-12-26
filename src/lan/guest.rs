@@ -132,6 +132,8 @@ impl Guest {
                     return Err(invalid());
                 }
                 self.pilot = Some(frame[0] as usize);
+                self.sync
+                    .welcome(now.saturating_duration_since(self.last_ping));
                 continue;
             };
             match frame {
@@ -204,7 +206,8 @@ impl Guest {
             }
         }
         if self.token != 0
-            || now.saturating_duration_since(self.last_ping) >= Duration::from_secs(1)
+            || (self.pilot.is_some()
+                && now.saturating_duration_since(self.last_ping) >= Duration::from_secs(1))
         {
             let mut ping = [KEEPALIVE; 9];
             ping[1..].copy_from_slice(&self.token.to_le_bytes());

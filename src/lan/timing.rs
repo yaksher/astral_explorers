@@ -55,11 +55,17 @@ impl Rtt {
     /// Report typical transit for the guest's clock estimate. A single
     /// delayed echo should not advance every subsequent input timestamp.
     pub(super) fn ticks(&self) -> u8 {
-        self.median
+        // Reserve zero for "no echo yet", including on a very fast LAN.
+        self.median.max(u8::from(self.count != 0))
     }
 
     /// Budget half the tail RTT plus two ticks for polling and jitter.
     pub(super) fn delay(&self) -> u8 {
+        if self.count == 0 {
+            // During the first round trip, growing on alternate polls
+            // banks one tick for each tick of estimated one-way transit.
+            return MAX_DELAY;
+        }
         (self.p95.div_ceil(2) + 2).clamp(MIN_DELAY, MAX_DELAY)
     }
 }
@@ -122,6 +128,12 @@ pub(super) struct Sync {
 }
 
 impl Sync {
+    pub(super) fn welcome(&mut self, elapsed: Duration) {
+        // The hello was sent after both sockets connected. The first
+        // orders can arrive before an echoed probe reaches the host.
+        self.transit = control_ticks(elapsed).div_ceil(2);
+    }
+
     pub(super) fn observe(&mut self, tick: u64, delay: u8, rtt: u8, now: Instant) {
         let host_tick = tick.saturating_add(u64::from(delay.min(MAX_DELAY)));
         if host_tick <= self.host_tick && self.received.is_some() {
@@ -129,7 +141,9 @@ impl Sync {
         }
         self.floor = self.present(now);
         self.host_tick = host_tick;
-        self.transit = rtt.div_ceil(2).min(MAX_DELAY);
+        if rtt != 0 {
+            self.transit = rtt.div_ceil(2).min(MAX_DELAY);
+        }
         self.received = Some(now);
     }
 
@@ -170,9 +184,9 @@ mod tests {
         for n in 34..66 {
             sample(n, 1);
         }
-        assert_eq!(sample(66, 1), (0, MIN_DELAY));
-        assert_eq!(sample(67, 1000), (0, MIN_DELAY));
-        assert_eq!(sample(68, 1000), (0, 32));
+        assert_eq!(sample(66, 1), (1, MIN_DELAY));
+        assert_eq!(sample(67, 1000), (1, MIN_DELAY));
+        assert_eq!(sample(68, 1000), (1, 32));
     }
 
     #[test]

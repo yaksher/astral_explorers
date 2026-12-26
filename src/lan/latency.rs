@@ -43,6 +43,7 @@ impl Work {
 struct Client {
     guest: Guest,
     relay: Relay,
+    path: Path,
     sequence: u64,
     views: VecDeque<(u64, f64, Vec<Vec3>)>,
     sent: VecDeque<(u64, u64)>,
@@ -50,11 +51,13 @@ struct Client {
 }
 
 impl Client {
-    fn new(host: &Host, craft: &Craft, ticket: Ticket) -> Self {
-        let (guest, relay) = Relay::open(host, craft, ticket);
+    fn new(host: &Host, craft: &Craft, ticket: Ticket, path: Path, now: Instant) -> Self {
+        let (mut guest, relay) = Relay::open(host, craft, ticket);
+        guest.last_ping = now;
         Self {
             guest,
             relay,
+            path,
             sequence: 0,
             views: VecDeque::new(),
             sent: VecDeque::new(),
@@ -136,7 +139,6 @@ struct Lab {
     clients: Vec<Client>,
     epoch: Instant,
     wall: u64,
-    path: Path,
     direct: bool,
     stats: Stats,
 }
@@ -144,15 +146,15 @@ struct Lab {
 impl Lab {
     fn new(craft: &Craft, players: usize, path: Path, direct: bool) -> Self {
         let host = Host::bind("127.0.0.1:0".parse().unwrap(), craft, Site::Orbit).unwrap();
+        let epoch = Instant::now();
         let clients = (1..players)
-            .map(|id| Client::new(&host, craft, Ticket([id as u8; 16])))
+            .map(|id| Client::new(&host, craft, Ticket([id as u8; 16]), path, epoch))
             .collect();
         Self {
             host,
             clients,
-            epoch: Instant::now(),
+            epoch,
             wall: 0,
-            path,
             direct,
             stats: Stats::default(),
         }
@@ -171,8 +173,8 @@ impl Lab {
             .map(|c| c.relay.socket())
             .collect::<Vec<_>>();
         for (lane, c) in self.clients.iter_mut().enumerate() {
-            c.relay.pump(self.path, self.wall, lane as u64);
-            c.relay.datagrams(&ports, self.path, self.wall);
+            c.relay.pump(c.path, self.wall, lane as u64);
+            c.relay.datagrams(&ports, c.path, self.wall);
         }
         if running {
             self.stats.server.measure(|| self.host.poll(now).unwrap());
@@ -219,7 +221,7 @@ impl Lab {
                 "stalled at poll {}, host tick {}, path {} ms",
                 self.wall,
                 self.host.session().tick(),
-                self.path.ms
+                self.clients[0].path.ms
             );
             self.tick(true);
         }
@@ -324,7 +326,7 @@ fn lan_latency_matrix() {
 
 #[test]
 #[ignore = "requires loopback sockets"]
-fn lan_join_sample() {
+fn t10_first_control_survives_the_initial_round_trip() {
     for ms in [20, 80, 180, 500] {
         let mut lab = Lab::new(
             &Craft::decode("KSP7 0 AaBaDa").unwrap(),
@@ -342,5 +344,59 @@ fn lan_join_sample() {
         let rejected = lab.clients[0].guest.last_rejection();
         let sequence = lab.host.session().seats[1].sequence;
         eprintln!("JOIN,{ms},{rejected},{sequence}");
+        assert_eq!((rejected, sequence), (0, 1), "one way {ms} ms");
+    }
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
+fn t10_a_slow_join_does_not_break_an_existing_pilots_clock() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut lab = Lab::new(
+        &craft,
+        2,
+        Path {
+            ms: 20,
+            jitter: false,
+        },
+        false,
+    );
+    lab.until(Lab::ready);
+    while lab.wall < 100 {
+        lab.tick(true);
+    }
+    lab.clients.push(Client::new(
+        &lab.host,
+        &craft,
+        Ticket([2; 16]),
+        Path {
+            ms: 500,
+            jitter: false,
+        },
+        lab.now(),
+    ));
+    let mut sent = false;
+    for _ in 0..220 {
+        let now = lab.now();
+        if lab.wall.is_multiple_of(12) && lab.clients[0].guest.predicted().is_some() {
+            lab.clients[0].send(Command::Sas, now, lab.wall);
+        }
+        if !sent && lab.clients[1].guest.predicted().is_some() {
+            lab.clients[1].send(Command::Sas, now, lab.wall);
+            sent = true;
+        }
+        lab.tick(true);
+    }
+    assert!(sent);
+    for _ in 0..90 {
+        lab.tick(true);
+    }
+    lab.finish();
+    for c in &lab.clients {
+        assert_eq!(c.guest.last_rejection(), 0);
+        assert_eq!(
+            lab.host.session().seats[c.guest.pilot.unwrap()].sequence,
+            c.sequence
+        );
     }
 }
