@@ -10,12 +10,12 @@ from unittest.mock import patch
 import paired
 
 
-def rows(cases=paired.EXPECTED):
+def rows(cases=paired.EXPECTED, *, samples_per_series=None):
     yield list(paired.HEADER)
     for pair, first in enumerate((0, 1)):
         for build in (first, 1 - first):
             for case, metric in sorted(cases):
-                n = 401 if metric in ("rows", "check", "weld", "bus", "coast") else 101
+                n = samples_per_series or (401 if metric in ("rows", "check", "weld", "bus", "coast") else 101)
                 samples = " ".join(str(10 * i + build) for i in range(n, 0, -1))
                 yield [str(pair), str(first), str(build), case, metric, "8", "cafebabef00dfeed", "4", samples]
 
@@ -75,6 +75,7 @@ class TimingSeries(unittest.TestCase):
             with gzip.open(path, "wt", newline="") as stream:
                 csv.writer(stream).writerows(rows(paired.CUTS))
             for suite, pairs, message in [("pressure", "2", "incomplete pair"),
+                                          ("water", "2", "invalid workload"),
                                           ("cuts", "3", "expected 3 pairs, found 2")]:
                 result = subprocess.run(
                     [sys.executable, "-B", paired.__file__, path, "--suite", suite, "--pairs", pairs],
@@ -136,6 +137,35 @@ class TimingSeries(unittest.TestCase):
         self.assertEqual(a["earth", "coast"], [[2010, 3810, 3970], [2011, 3811, 3971]])
         with self.assertRaisesRegex(ValueError, "incomplete"):
             paired.read_blocks(row for row in data if row[4] != "coast")
+
+    def test_water_recording_requires_all_13_workloads_and_401_samples(self):
+        data = list(rows(paired.WATER, samples_per_series=401))
+        a, b = paired.read_blocks(iter(data))
+        self.assertEqual(len(a), 13)
+        self.assertEqual(a, b)
+        self.assertEqual(a["landing", "mixed"], [[2010, 3810, 3970], [2011, 3811, 3971]])
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            paired.read_blocks(iter(data[:-1]), expected=paired.WATER)
+        with self.assertRaisesRegex(ValueError, "invalid timing series"):
+            paired.read_blocks(rows(paired.WATER, samples_per_series=101), expected=paired.WATER)
+
+    def test_collect_water_runs_standalone_programs_without_arguments(self):
+        with tempfile.TemporaryDirectory() as temp:
+            a, b, out = (Path(temp) / name for name in ("a", "b", "out"))
+            a.write_bytes(b"baseline")
+            b.write_bytes(b"candidate")
+            fixture = list(rows(paired.WATER, samples_per_series=401))[1:1 + len(paired.WATER)]
+            stderr = "\n".join(",".join(["timing", *row[3:]]) for row in fixture)
+            with patch.object(paired.subprocess, "run", return_value=subprocess.CompletedProcess(
+                    args=[], returncode=0, stdout="", stderr=stderr)) as run, patch("builtins.print"):
+                paired.collect(out, [a, b], 2, water=True)
+            commands = [tuple(call.args[0]) for call in run.call_args_list]
+            expected = {(a.resolve(),), (b.resolve(),)}
+            self.assertEqual(len(commands), 4)
+            self.assertEqual(set(commands[:2]), expected)
+            self.assertEqual(set(commands[2:]), expected)
+            with gzip.open(out, "rt", newline="") as stream:
+                self.assertEqual(len(paired.read_blocks(csv.reader(stream), expected=paired.WATER)), 2)
 
     def test_missing_duplicate_or_unpaired(self):
         data = list(rows())

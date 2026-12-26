@@ -1,4 +1,4 @@
-"""Collect and compare assembly, weld, cut, feed and solar timings in fresh processes."""
+"""Collect and compare assembly, weld, cut, feed, solar and water timings."""
 import argparse
 import csv
 import filecmp
@@ -26,15 +26,20 @@ SOLAR.add(("earth", "coast"))
 PRESSURE = CUTS | {(case, metric) for case, metric in EXPECTED if metric in FEED} | {
     (case, "pressure") for case in ("lander", "kestrel", "saturn", "jet", "shared", "private", "linked", "restored")
 }
-SUITES = {"assembly": EXPECTED, "cuts": CUTS, "solar": SOLAR, "pressure": PRESSURE}
+WATER = {(case, metric) for case in ("tank", "box", "taper", "cone")
+         for metric in ("shore", "tilted")}
+WATER.update(("tank", metric) for metric in ("dry", "deep", "ocean", "grazing"))
+WATER.add(("landing", "mixed"))
+SUITES = {"assembly": EXPECTED, "cuts": CUTS, "solar": SOLAR,
+          "pressure": PRESSURE, "water": WATER}
 WORKLOADS = set().union(*SUITES.values())
 PERCENTILES = (50, 95, 99)
 
 
-def collect(path, binaries, pairs, *, solar=False, pressure=False):
+def collect(path, binaries, pairs, *, solar=False, pressure=False, water=False):
     programs = [p.resolve(strict=True) for p in binaries]
     test_args = ("--ignored", "--nocapture", "--test-threads=1")
-    if solar:
+    if solar or water:
         jobs = ((programs, ()),)
     elif pressure:
         jobs = ((programs, ("craft::routing::performance::", *test_args)),)
@@ -140,11 +145,13 @@ if __name__ == "__main__":
     capture.add_argument("--collect-solar", nargs=2, type=Path,
                          metavar=("SOLAR_BEFORE", "SOLAR_AFTER"))
     capture.add_argument("--collect-pressure", nargs=2, type=Path, metavar=("BEFORE", "AFTER"))
+    capture.add_argument("--collect-water", nargs=2, type=Path, metavar=("BEFORE", "AFTER"))
     capture.add_argument("--suite", choices=SUITES, help="require this workload set when reading an archive")
     parser.add_argument("--pairs", type=int, help="pairs to collect (default 30) or expect in an archive")
     args = parser.parse_args()
     modes = ((args.collect, EXPECTED), (args.collect_cuts, CUTS),
-             (args.collect_solar, SOLAR), (args.collect_pressure, PRESSURE))
+             (args.collect_solar, SOLAR), (args.collect_pressure, PRESSURE),
+             (args.collect_water, WATER))
     programs, expected = next(((paths, suite) for paths, suite in modes if paths), (None, SUITES.get(args.suite)))
     if programs:
         if args.pairs is None:
@@ -152,7 +159,7 @@ if __name__ == "__main__":
         if args.pairs < 2:
             parser.error("at least two paired processes required")
         collect(args.series, programs, args.pairs, solar=bool(args.collect_solar),
-                pressure=bool(args.collect_pressure))
+                pressure=bool(args.collect_pressure), water=bool(args.collect_water))
     try:
         with gzip.open(args.series, "rt", newline="") as stream:
             report(read_blocks(csv.reader(stream), expected=expected, pair_count=args.pairs))
