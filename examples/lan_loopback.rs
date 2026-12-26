@@ -1,6 +1,7 @@
 //! Optional four-process T10 check. The same executable runs the host
 //! and three independent guests on an ephemeral loopback port.
 //! cargo run --frozen --no-default-features --release --example lan_loopback
+//! Pass --guest-bin PATH to run the three guests from a second build.
 use astral_explorers::{
     craft::Craft,
     flight::Site,
@@ -151,6 +152,9 @@ fn guest(addr: SocketAddr, n: usize) -> io::Result<()> {
     loop {
         tick(start);
         guest.poll(Instant::now())?;
+        if guest.checkpoints_started() > 1 {
+            return Err(invalid("Unexpected repair during an unimpaired flight"));
+        }
         let Some((s, id)) = guest.current() else {
             continue;
         };
@@ -186,16 +190,29 @@ fn guest(addr: SocketAddr, n: usize) -> io::Result<()> {
 }
 
 fn main() -> io::Result<()> {
-    let mut args = env::args().skip(1);
-    if let Some(addr) = args.next() {
-        let usage = || io::Error::other("Run lan_loopback without arguments");
-        let addr = addr.parse().map_err(|_| usage())?;
-        let n = args
-            .next()
-            .and_then(|arg| arg.parse().ok())
-            .ok_or_else(usage)?;
-        return guest(addr, n);
-    }
+    let mut args = env::args_os().skip(1);
+    let usage = || invalid("Usage: lan_loopback [--guest-bin PATH]");
+    let guest_bin = match args.next() {
+        None => env::current_exe()?,
+        Some(flag) if flag == "--guest-bin" => {
+            let path = args.next().ok_or_else(usage)?;
+            if args.next().is_some() {
+                return Err(usage());
+            }
+            std::fs::canonicalize(path)?
+        }
+        Some(address) => {
+            let addr = address
+                .to_str()
+                .and_then(|s| s.parse().ok())
+                .ok_or_else(usage)?;
+            let n = args
+                .next()
+                .and_then(|arg| arg.to_str()?.parse().ok())
+                .ok_or_else(usage)?;
+            return guest(addr, n);
+        }
+    };
     let mut host = Host::bind("127.0.0.1:0".parse().unwrap(), &vernier(), Site::Orbit)?;
     for _ in 0..360 {
         host.poll(Instant::now())?;
@@ -203,7 +220,7 @@ fn main() -> io::Result<()> {
     let mut children = Vec::new();
     for n in 1..=3 {
         children.push(
-            Process::new(env::current_exe()?)
+            Process::new(&guest_bin)
                 .arg(host.address()?.to_string())
                 .arg(n.to_string())
                 .stdout(Stdio::piped())

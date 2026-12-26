@@ -546,6 +546,103 @@ fn lan_discrete_deadlines() {
 
 #[test]
 #[ignore = "requires loopback sockets"]
+fn t10_shared_delay_recovers_when_the_only_slow_route_improves() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut lab = Lab::new(
+        &craft,
+        3,
+        Path {
+            ms: 20,
+            jitter: false,
+        },
+        false,
+    );
+    lab.clients[1].path.ms = 500;
+    lab.until(Lab::ready);
+    for _ in 0..180 {
+        lab.tick(true);
+    }
+    let pilot = lab.clients[0].guest.pilot.unwrap();
+    let sent = lab.wall;
+    let now = lab.now();
+    lab.clients[0].send(Command::Throttle(0.25), now, sent);
+    lab.until(|l| l.host.session().seats[pilot].sequence == 1);
+    assert_eq!(
+        lab.host.session().world().ship(pilot).unwrap().throttle,
+        0.25
+    );
+    let previous_delay = lab.wall - sent;
+    assert!(
+        previous_delay > 20,
+        "slow route did not raise the shared delay"
+    );
+    let cursor = lab.host.writer.cursor;
+    lab.begin_sample();
+    // Keep both TCP streams. Bytes already in the relay still have their
+    // original delivery times when this path changes in both directions.
+    lab.clients[1].path.ms = 20;
+    let now = lab.now();
+    let mut previous: [u64; 2] = std::array::from_fn(|i| lab.clients[i].guest.sync.present(now));
+    let start = lab.host.session().tick();
+    for frame in 0..540 {
+        let now = lab.now();
+        if frame < 480 && frame % 12 == 0 {
+            lab.clients[0].send(Command::Sas, now, lab.wall);
+            let axes = Sticks {
+                yaw: if frame % 24 == 0 { 1 } else { -1 },
+                ..Sticks::default()
+            };
+            lab.clients[1].send(Command::Sticks(axes), now, lab.wall);
+        }
+        let before = lab.host.session().tick();
+        lab.tick(true);
+        assert!(lab.host.session().tick() - before <= 2);
+        let now = lab.now();
+        for (client, prior) in lab.clients.iter().zip(&mut previous) {
+            let present = client.guest.sync.present(now);
+            assert!(present >= *prior, "guest input clock went backward");
+            *prior = present;
+        }
+    }
+    // Real socket scheduling can move the short path by a few ticks.
+    // Count net recovery, including any new holds during the quiet tail.
+    let advanced = lab.host.session().tick() - start;
+    assert!(advanced >= 540 + 20, "host advanced only {advanced} ticks");
+
+    let now = lab.now();
+    let sent = lab.wall;
+    lab.clients[0].send(Command::Throttle(0.), now, sent);
+    lab.clients[1].send(Command::Sticks(Sticks::default()), now, sent);
+    while lab
+        .clients
+        .iter()
+        .any(|c| lab.host.session().seats[c.guest.pilot.unwrap()].sequence != c.sequence)
+    {
+        assert!(
+            lab.wall - sent < 12,
+            "fresh input still uses the slow delay"
+        );
+        lab.tick(true);
+    }
+    let recovered = lab.wall - sent;
+    lab.finish();
+    assert_eq!(lab.host.session().world().ship(pilot).unwrap().throttle, 0.);
+    let other = lab.clients[1].guest.pilot.unwrap();
+    assert_eq!(lab.host.session().seats[other].sticks, Sticks::default());
+    assert_eq!(lab.clients[1].guest.last_rejection(), 0);
+    // A discrete SAS edge that misses its deadline must be explicitly
+    // refused. No continuous input may be lost during the transition.
+    let accepted = lab.host.writer.cursor - cursor;
+    let refusals = lab.stats.rejections;
+    eprintln!(
+        "Control commit {previous_delay} to {recovered} polls, {advanced} ticks in 540 polls, accepted {accepted}, refused {refusals}"
+    );
+    assert_eq!(accepted + refusals, 82);
+    assert_eq!(lab.stats.repairs, 0);
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
 fn t10_asymmetric_links_switch_direction_during_a_burn() {
     let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
     for jitter in [false, true] {

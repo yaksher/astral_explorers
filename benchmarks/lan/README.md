@@ -93,6 +93,18 @@ the worst displayed and verified ages in ticks. The test checks that
 thrust stays off, all 724 measured commands commit, neither guest asks
 for repair and both finish with the host's event cursor and bytes.
 
+### When the slowest route improves
+
+`cargo test --frozen --no-default-features --lib t10_shared_delay_recovers -- --ignored --nocapture --test-threads=1`
+starts two guests at 20 and 500 ms each way. The faster guest starts a
+burn before the other path recovers to 20 ms. The TCP relay preserves
+bytes already in flight. One guest toggles SAS while the other steers.
+After a quiet second both pilots release their controls. Neither pilot's
+input clock may go backward. The host must regain at least 20 ticks over
+540 polls and commit both final orders within 12 polls. The test checks
+the final throttle, sticks, journal cursor, serialized state, repairs
+and explicit refusals, including any SAS edge that missed its deadline.
+
 ## Discrete control deadlines
 
 ```sh
@@ -839,6 +851,30 @@ The server must execute exactly one fleet advance per committed tick.
 `LAN`, including startup and drain. This test runs the dedicated host
 inside the relay harness. The [process tests](../../tests/headless_server.rs)
 cover startup and connection to the actual executable.
+
+## Four processes from two builds
+
+The [example](../../examples/lan_loopback.rs) normally starts three
+copies of itself. To check two builds on one computer, pass a local
+path to the second example executable. Use the same physics revision,
+catalogue and source on both sides. For example, with both Rust targets
+installed on an Apple silicon Mac that can run Intel applications, use
+
+```sh
+cargo build --frozen --no-default-features --example lan_loopback
+cargo build --frozen --no-default-features --example lan_loopback --target x86_64-apple-darwin
+arm=target/debug/examples/lan_loopback
+intel=target/x86_64-apple-darwin/debug/examples/lan_loopback
+"$arm" --guest-bin "$intel"
+"$intel" --guest-bin "$arm"
+```
+
+A second checkpoint marker after joining fails the test. Otherwise a
+repair could mask a disagreement. Each run requires four unique pilots
+on one verified tick at 10× after a unanimous increase and a unilateral
+brake. This is a short loopback flight. Also compare the checksum column
+in the [matched replay](#matched-replay-comparison) for longer flights
+with contacts and engine restarts.
 
 ## Reusing predictions
 
