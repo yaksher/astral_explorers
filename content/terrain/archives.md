@@ -18,6 +18,33 @@ The catalog also includes the primary [Dawn Vesta and Ceres grids](shapes.md#daw
 
 The catalog covers all 27 numerical terrain inputs. The [guided lunar approach](landing.md) uses two SLDEM2015 files and one Kaguya stereo DTM. Two other Kaguya DTMs provide registration checks. Six are Dawn and New Horizons grids or Mars moon meshes. Another five are [GMT NetCDF grids](inner.md). The 13 [outer moon survey downloads](outer.md#surveyed-elevations) include six from the automatic USGS scans. The GMT files use the `.grd` extension. The Io ZIP contains `IoDEM.cub` and the Titan ZIP contains `topo_4PPD_interp.cub`. The shared `GalileanArcMapFiles.zip` entry covers Ganymede and Callisto. Four Parekh stereo downloads are GeoTIFFs with numeric Figshare URLs. The [Voyager figure plates](uranian.md) and [image-only estimates](photos.md) are described in the reconstruction notes and excluded from this numeric catalog.
 
+## Search the collections together
+
+Run [find.py](../../tools/terrain/find.py) from the repository root. The tool reads checked-in files with the Python standard library. It never fetches an image or a model.
+
+```sh
+python3 -B tools/terrain/find.py
+python3 -B tools/terrain/find.py "1 Ceres" --limit 3
+python3 -B tools/terrain/find.py "1999 RQ36" --only catalog
+python3 -B tools/terrain/find.py --text "radius coefficients" --limit 5
+python3 -B tools/terrain/find.py Io --only asteroids
+python3 -B tools/terrain/find.py Moon --at -0.003775325 -98.21458938 --max-spacing 20
+python3 -B tools/terrain/find.py Mars --at 18.44 77.45 --json
+```
+
+With no arguments, see the **21 playable grids**. A body query searches all four collections. `--only` selects one. Each section gives the number of matches before applying `--limit` (default 25 per section). Use `--text` for case-insensitive substring matching in a name, product type, dataset, format or download. Use `--json` for full fields, including alternate HiRISE links, grid dimensions, spacing and packed support. An empty section is omitted.
+
+| Collection | What the results mean |
+|---|---|
+| `game` | Local files, equatorial grid spacing and the [methods used to fill each world](README.md). Packed support includes estimated relief. See [landing.md](landing.md) for finer Moon tiles. |
+| `catalog` | 1,041 downloads, with links to data and documentation. Some archives contain several models. A joint survey can appear under either moon. |
+| `asteroids` | 37,800 [DAMIT solutions](#asteroid-shape-solutions) for 23,794 bodies. The links point to individual model pages. Check the scale flag. |
+| `sites` | [Regional survey records](regional.md) for the Moon and Mars. The 208,189 searchable rows include 86 polar downloads already in the catalog. Some rows have no usable footprint or valid pixels at the requested point. |
+
+An exact name, number or designation ignores case, spaces, accents and punctuation. Examples include `Lune`, `Mars I`, `67P`, `1998 KY26` and `4 Vesta`. Alternate identifiers come from the records, [JPL mission targets](https://ssd.jpl.nasa.gov/sb/targets.html) and the [PDS Pluto identifier](https://pds.nasa.gov/ds-view/pds/viewContext.jsp?identifier=urn%3Anasa%3Apds%3Acontext%3Atarget%3Adwarf_planet.134340_pluto&version=1.1). For namesakes like Io, Europa, Dione and Titania, the default query finds the moon. Request the asteroid by number or use `--only asteroids`.
+
+Use `--at LAT EAST` for Moon or Mars in degrees, east longitude −180 to 180. This searches the site records only, ordered by increasing nominal spacing. `--max-spacing` keeps known spacings up to the limit in metres. Inspect pixel masks and vertical references before combining surveys. For CTX and Kaguya, follow the [STAC record](regional.md#rebuild-from-metadata) to its current elevation assets.
+
 ## Spherical harmonic models
 
 These files encode a whole surface as weighted spherical harmonics. Degree limits the spatial frequencies that can be represented. Multiple truncations of the same fit share observations. A low-degree solution can constrain global shape without resolving individual craters. The [indexer](../../tools/terrain/harmonics.py) keeps frame and format distinctions, and excludes gravity coefficients. Check the [SHTOOLS dataset guide](https://shtools.github.io/SHTOOLS/python-datasets.html) and each record before synthesis.
@@ -157,7 +184,7 @@ grep -i 'Pallas' target/terrain-archives/expanded.csv
 
 For the first 257 downloads, 252 returned HTTP 200 to HEAD requests, including retries after rate limiting. For the other five, Figshare redirected to the expected filenames but its storage host rejected HEAD with HTTP 403. The cached files matched the pinned SHA-256 hashes and formats. See the [survey checks](../../tracker/51.md#inner-system-archive-checks) for the additional 526 downloads. Reachability alone does not establish suitability. Check the files and their labels before importing.
 
-The [additional satellite and Ryugu checks](../../tracker/51.md#alternate-satellite-and-ryugu-checks) cover 14 entries in `alternate_rows()`. The [additional spacecraft checks](../../tracker/51.md#additional-spacecraft-archives) include both Pluto moons and the [spacecraft indexer](../../tools/terrain/spacecraft.py). `--damit` appends the local solution index to the catalog, giving 38,767 rows. A solution has a source page and empty format and download fields. It is counted separately from the 967 direct downloads.
+The [additional satellite and Ryugu checks](../../tracker/51.md#alternate-satellite-and-ryugu-checks) cover 14 entries in `alternate_rows()`. The [additional spacecraft checks](../../tracker/51.md#additional-spacecraft-archives) include both Pluto moons and the [spacecraft indexer](../../tools/terrain/spacecraft.py). `--damit` appends the local solution index to the catalog, giving 38,841 rows. A solution has a source page and empty format and download fields. It is counted separately from the 1,041 direct downloads.
 
 To refresh the asteroid snapshot, try `python3 -B tools/terrain/damit.py --tables --fetch` for the three [CSV exports](https://damit.cuni.cz/projects/damit/exports). If the bulk model table is unavailable, as it was in December, use `python3 -B tools/terrain/damit.py --pages --fetch`. This fallback reads the same asteroid and tumbler tables, then caches the model listing in ID order with a two-second delay between requests. The December run used 378 pages. It checks the total count on every page, ordering, foreign keys and uniqueness. Use an empty `--cache` for a new date. Omit `--fetch` to repeat from an intact cache. Both methods write `target/terrain-archives/damit/asteroids.csv.gz` by default. Review changes before replacing the tracked snapshot.
 
