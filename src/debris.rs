@@ -758,6 +758,10 @@ impl Debris {
         self.attitude.momentum = momentum;
     }
 
+    pub(super) fn add_turn(&mut self, delta: Vec3) {
+        self.attitude.momentum = self.attitude.momentum + delta;
+    }
+
     pub(super) fn displace(&mut self, shift: Vec3) {
         self.motion = Motion::Free(None);
         self.quiet = 0.;
