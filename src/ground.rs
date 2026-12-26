@@ -1238,6 +1238,11 @@ impl Flight {
         });
         if cuts.components().is_empty() {
             for (i, stage) in self.stages.iter_mut().enumerate() {
+                self.structure.fit_torn_walls(
+                    i,
+                    &self.layout.groups[i].instances,
+                    self.ground.hulls[i].folds(),
+                );
                 self.layout.routing.update(i, stage);
                 self.airframe.set_outputs(i, &stage.outputs);
             }
@@ -1268,6 +1273,8 @@ impl Flight {
                     .set_dry_mass(r, i, self.layout.routing.dry_mass(hull.id(i)));
             }
             hull.apply_wear(&ground.loss, &ground.crush);
+            self.structure
+                .fit_torn_walls(r, &self.layout.groups[r].instances, hull.folds());
             if !self.structure.rig.is_empty()
                 && hull.articulate(self.structure.poses(), &self.structure.rig)
             {
@@ -1302,6 +1309,8 @@ impl Flight {
                 self.layout.routing.update(row, stage);
                 self.airframe.apply_damage(row, stage, &hull.damage);
             }
+            self.structure
+                .fit_torn_walls(row, &self.layout.groups[row].instances, hull.folds());
         }
         if !self.ground.hulls[self.stages.len() - 1].folds().is_empty() {
             self.update_geometry();

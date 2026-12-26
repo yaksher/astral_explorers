@@ -224,11 +224,15 @@ impl Debris {
         }
         let mut hull = Hull::new(&instances);
         let crush = p.crush.fragment(p.hull, mask, shared);
-        let frame = (count > 1).then(|| {
-            let mut structure = p.structure.component(p.row, mask);
+        let structure = (count > 1).then(|| p.structure.component(p.row, mask));
+        if let Some(structure) = &structure {
             for (slot, parent, id) in structure.attachments(0) {
                 hull.set_link(slot, parent, id);
             }
+        }
+        hull.apply_wear(&loss, &crush);
+        let frame = structure.map(|mut structure| {
+            structure.fit_torn_walls(0, &instances, hull.folds());
             let stress = structure.retained(&[inventory(&feed)]);
             Box::new(Frame {
                 structure,
@@ -237,7 +241,6 @@ impl Debris {
                 transmitting: p.transmitting,
             })
         });
-        hull.apply_wear(&loss, &crush);
         let changed = if let Some(f) = &frame {
             hull.articulate(f.structure.poses(), &f.structure.rig)
         } else {
@@ -732,7 +735,9 @@ impl Debris {
         self.record_failures(time, state, &Slots::new());
         self.hull.apply_wear(&self.loss, &self.crush);
         if !self.hull.folds().is_empty() {
-            if let Some(f) = &self.frame {
+            if let Some(f) = &mut self.frame {
+                f.structure
+                    .fit_torn_walls(0, &self.instances, self.hull.folds());
                 self.hull.articulate(f.structure.poses(), &f.structure.rig);
             }
             self.hull.update_sites(&mut self.airframe, 0);
@@ -1837,6 +1842,71 @@ fn t07_released_fin_spins_up_without_creating_energy() {
                 .angular_velocity()
                 .dot(p.attitude.basis.local(p.attitude.momentum));
             assert!(spin > 0. && p.mass() * v.dot(v) + spin < initial);
+        }
+    }
+}
+
+#[test]
+fn t04_bearing_tracks_the_surviving_tank_after_a_tear() {
+    for (code, pulse) in [
+        ("KSP7 0 BaBaDa 0,90,0,1,0,0,BaBa", 75_000.),
+        (
+            "KSP15 0 BaBa[1.05:1.25:1.7:M]Da 0,90,0,1,0,0,BaBa[1.25:1.05:1.7:M];4,-1,0,0,-10,0,0,0",
+            50_000.,
+        ),
+    ] {
+        let mut live = Flight::try_new(&Craft::decode(code).unwrap()).unwrap();
+        live.orbit_test();
+        live.set_sas(false);
+        let mut loose = release_whole(&live);
+        let old = live.wall_loads().next().unwrap();
+        assert_eq!(old.slots, [1, 4]);
+        let spec = live.display_group().instances[1].hardware();
+        // The surviving upper half ends at the half-volume cut.
+        let shift = 0.5 * f64::from(spec.height) * (1. - spec.split_station(0.));
+        let joules = 0.5 * pulse * pulse / live.mass();
+        let strike = || intercraft::Strike {
+            slot: 1,
+            arm: Vec3::ZERO,
+            impulse: Vec3::Z * pulse,
+            joules,
+            work: 0.,
+        };
+        live.strike(strike());
+        let mut end = CONTROL_DT;
+        live.advance_loaded(VehicleStep::Sweep(&mut end), None);
+        assert!(end < CONTROL_DT && live.stress.damage >= 1.);
+        live.break_attachments();
+        loose.strike(strike());
+        loose.step_to(CONTROL_DT, &live.terrain);
+        assert!(loose.failed());
+        assert_eq!(loose.time, end);
+        let mut more = Vec::new();
+        loose.fracture(&mut more);
+        assert_eq!(more.len(), 1);
+        assert_eq!(live.debris.len(), 1);
+        for piece in [&more[0], &live.debris[0]] {
+            assert_eq!(piece.part_crush()[0].section, ShellSection::Aft);
+            assert_eq!(
+                piece.frame.as_ref().unwrap().structure.wall_loads(0).len(),
+                0
+            );
+        }
+        let frame = &loose.frame.as_ref().unwrap().structure;
+        for (structure, fold) in [
+            (&live.structure, live.part_crush()[1]),
+            (frame, loose.part_crush()[1]),
+        ] {
+            assert_eq!(fold.section, ShellSection::Fore);
+            let mut walls = structure.wall_loads(0);
+            assert_eq!(walls.len(), 1);
+            let wall = walls.next().unwrap();
+            assert_eq!(wall.slots, [1, 3]);
+            // Projecting the tilted wall across the 1 cm gap shifts
+            // the endpoints by less than 0.6 mm in the tapered case.
+            let delta = wall.socket.y - old.socket.y;
+            println!("{code} bearing shift {delta:.9} m, expected {shift:.9} m");
+            assert!((delta - shift).abs() < if spec.tapered() { 0.0006 } else { 1e-6 });
         }
     }
 }

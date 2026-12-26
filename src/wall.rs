@@ -6,7 +6,7 @@ use super::{
     Deflection, Instance, Loads, Scratch, Set, Slots, Stack, Stress, Structure, Vec3,
     transient::{Ends, Normal},
 };
-use crate::craft::weld::Panel;
+use crate::craft::weld::{Panel, Span};
 
 /// Separation in metres or the compression and reaction at one end
 /// of the common span. Contact may occur at only one end under bending.
@@ -37,6 +37,43 @@ impl WallLoad {
 }
 
 impl Structure {
+    /// Update only after a wear event or a rebuild. The assembly can
+    /// have a different slot order from its pad layout or its parent.
+    pub(crate) fn fit_torn_walls(
+        &mut self,
+        row: usize,
+        parts: &[Instance],
+        folds: &[super::PartCrush],
+    ) {
+        if folds.is_empty() || self.stacks[row].walls.panels.len() < 2 {
+            return;
+        }
+        let mut changed = false;
+        for i in 0..self.stacks[row].walls.panels.len() {
+            let stack = &self.stacks[row];
+            let (slot, prior) = stack.walls.panels[i];
+            if folds[slot].section == super::ShellSection::Whole {
+                continue;
+            }
+            let mut panel = Panel::torn_tank(parts[slot], folds[slot]);
+            if let Some(&pose) = self.rig.get(stack.members[slot].id) {
+                panel.reframe(pose);
+            }
+            if prior != panel {
+                std::sync::Arc::make_mut(&mut self.stacks)[row].walls.panels[i].1 = panel;
+                changed = true;
+            }
+        }
+        if changed {
+            let stack = &mut std::sync::Arc::make_mut(&mut self.stacks)[row];
+            stack.refit_walls();
+            self.scratch.resize(
+                Self::workspace(&self.stacks, self.damage.len(), self.pose.len()),
+                0.,
+            );
+        }
+    }
+
     pub fn wall_loads(&self, row: usize) -> impl ExactSizeIterator<Item = WallLoad> + '_ {
         let stack = &self.stacks[row];
         // Rebuild emits exactly two end bands for each common span.
@@ -144,25 +181,7 @@ impl Walls {
                 if linked.binary_search(&(a, b)).is_ok() {
                     continue;
                 }
-                // Split the bearing stiffness between two end bands.
-                // A metre of common tank wall takes 200 kN per mm.
-                let stiffness = 2e8 * span.half;
-                for (sign, gap) in [-1., 1.].into_iter().zip(span.gaps) {
-                    let point = span.midpoint + span.axis * (sign * span.half);
-                    self.rows.push(Normal {
-                        ends: Ends {
-                            a,
-                            b,
-                            ra: point - stack.members[a].center,
-                            rb: point - stack.members[b].center,
-                        },
-                        normal: span.normal,
-                        // The editor permits sub-mm fit tolerance. Never
-                        // introduce a preload solely from that tolerance.
-                        gap: gap.max(0.),
-                        stiffness,
-                    });
-                }
+                self.rows.extend(stack.bands(a, b, span));
             }
         }
         if self.rows.is_empty() {
@@ -203,6 +222,72 @@ impl Walls {
 }
 
 impl Stack {
+    fn bands(&self, a: usize, b: usize, span: Span) -> [Normal; 2] {
+        // Split the bearing stiffness between two end bands.
+        // A metre of common tank wall takes 200 kN per mm.
+        let stiffness = 2e8 * span.half;
+        [(-1., span.gaps[0]), (1., span.gaps[1])].map(|(sign, gap)| {
+            let point = span.midpoint + span.axis * (sign * span.half);
+            Normal {
+                ends: Ends {
+                    a,
+                    b,
+                    ra: point - self.members[a].center,
+                    rb: point - self.members[b].center,
+                },
+                normal: span.normal,
+                // Never preload a wall solely from the editor fit tolerance.
+                gap: gap.max(0.),
+                stiffness,
+            }
+        })
+    }
+
+    // Release::partition initially assumes the whole tank belongs to
+    // one side. Restore any energy already charged by unseat, then
+    // remove only the compression that disappears with the cut.
+    pub(super) fn tear_bearing_delta(
+        &self,
+        pose: &[Deflection],
+        released: &Slots,
+        slot: usize,
+        halves: [Panel; 2],
+    ) -> f64 {
+        let mut adjustment = 0.;
+        for pair in self.walls.rows.chunks_exact(2) {
+            let Ends { a, b, .. } = pair[0].ends;
+            if a != slot && b != slot {
+                continue;
+            }
+            let peer = if a == slot { b } else { a };
+            let old: f64 = pair.iter().map(|r| self.bearing(r, pose).1).sum();
+            if old == 0. {
+                continue;
+            }
+            let outgoing = released.contains(peer);
+            if released.contains(slot) == outgoing {
+                adjustment += old;
+            }
+            let panels = &self.walls.panels;
+            let other = panels[panels.binary_search_by_key(&peer, |p| p.0).unwrap()].1;
+            let half = halves[usize::from(outgoing)];
+            let span = if a == slot {
+                half.overlap(other)
+            } else {
+                other.overlap(half)
+            };
+            if let Some(span) = span {
+                let kept: f64 = self
+                    .bands(a, b, span)
+                    .iter()
+                    .map(|r| self.bearing(r, pose).1)
+                    .sum();
+                adjustment -= kept.min(old);
+            }
+        }
+        adjustment
+    }
+
     pub(super) fn with_walls(mut self, mut walls: Walls) -> Self {
         walls.rebuild(&self);
         self.walls = walls;
@@ -353,7 +438,194 @@ impl Stack {
 mod tests {
     use super::*;
     use crate::craft::{Craft, structure::Structure};
-    use crate::flight::Vec3;
+    use crate::flight::{PartCrush, PartPose, ShellSection, Vec3};
+
+    #[test]
+    fn t03_a_loaded_wall_loses_only_the_compression_at_the_cut() {
+        let craft = Craft::decode("KSP7 0 BaBaDa 0,90,0,1,0,0,BaBa").unwrap();
+        let mut report = craft.check();
+        let mut frame = Structure::new(&craft, &report);
+        let stack = &frame.stacks[0];
+        let r = stack.walls.rows[0];
+        frame.pose[4].translation = r.normal * -(r.gap + 0.002);
+        // Both bands indent uniformly by 2 mm. Stored energy is
+        // half the total force times this distance.
+        let initial = frame.wall_loads(0).next().unwrap().newtons() * 0.001;
+        let seam = stack.joints.iter().find(|j| j.child == 2).unwrap();
+        frame.history[seam.id].seam = seam.flexibility.displacement(Loads {
+            force: Vec3::Z * 1e7,
+            ..Default::default()
+        }) * -1.;
+        frame.damage[seam.id] = 1.;
+        let mut cut = frame.failed_release(0);
+        assert_eq!(cut.energy, 0.);
+        let tear = frame
+            .split_wall(0, &mut cut, &report.groups[0].instances, |_| {
+                Default::default()
+            })
+            .unwrap();
+        assert_eq!(tear.slot, 1);
+        assert!(tear.fore);
+        assert!((cut.energy - 0.5 * initial).abs() < 1e-8);
+        frame.detach_failed(&mut report, 0, &cut);
+        let parts = &report.groups[0].instances;
+        let mut folds = vec![PartCrush::default(); parts.len()];
+        folds[1].section = ShellSection::Fore;
+        frame.fit_torn_walls(0, parts, &folds);
+        let remaining = frame.wall_loads(0).next().unwrap().newtons() * 0.001;
+        assert!((cut.energy + remaining - initial).abs() < 1e-8);
+    }
+
+    #[test]
+    fn t03_a_folded_wall_can_rotate_and_change_slots_after_a_tear() {
+        let craft = Craft::decode("KSP7 0 BaBaDa 0,90,0,1,0,0,BaBa").unwrap();
+        let report = craft.check();
+        let parts = &report.groups[0].instances;
+        let mut frame = Structure::new(&craft, &report);
+        let mut folds = vec![PartCrush::default(); parts.len()];
+        folds[1] = PartCrush {
+            section: ShellSection::Aft,
+            axial: 0.18,
+            inset: [0.002, 0.],
+            ..Default::default()
+        };
+        frame.fit_torn_walls(0, parts, &folds);
+        let initial = frame.wall_loads(0).next().unwrap();
+        assert!((initial.socket.y + 2.84).abs() < 1e-6);
+        // The remaining 1.52 m of compressed material splits evenly.
+        let band = frame.stacks[0].walls.rows[0];
+        assert!((band.stiffness - 7.6e7).abs() < 10.);
+        let step = PartPose::new(
+            Vec3::ZERO,
+            Deflection {
+                translation: Vec3::new(1., 2., 3.),
+                rotation: Vec3::Z * 2.,
+            },
+        );
+        let mut keep = Slots::all(parts.len());
+        frame.reposition_branch(&keep, step);
+        keep.remove(2);
+        let mut fragment = frame.component(0, &keep);
+        let retained: Vec<_> = keep.iter().map(|i| parts[i]).collect();
+        let remapped: Vec<_> = keep.iter().map(|i| folds[i]).collect();
+        fragment.fit_torn_walls(0, &retained, &remapped);
+        let wall = fragment.wall_loads(0).next().unwrap();
+        assert_eq!(wall.slots, [1, 3]);
+        assert!((wall.socket - step.point(initial.socket)).len() < 1e-9);
+        assert!((fragment.stacks[0].walls.rows[0].gap - band.gap).abs() < 1e-9);
+    }
+
+    #[test]
+    fn t03_torn_wall_carries_pressure_only_on_the_surviving_span() {
+        let craft = Craft::decode("KSP7 0 BaBaDa 0,90,0,1,0,0,BaBa").unwrap();
+        let report = craft.check();
+        let parts = &report.groups[0].instances;
+        let seed = Structure::new(&craft, &report);
+        let energy = |frame: &Structure, target: bool| {
+            let stack = &frame.stacks[0];
+            let mut result = (0., 0.);
+            for band in &stack.walls.rows {
+                if ([band.ends.a, band.ends.b] == [1, 4]) == target {
+                    let (force, stored) = stack.bearing(band, &frame.pose);
+                    result.0 += force;
+                    result.1 += stored;
+                }
+            }
+            result
+        };
+        for section in [ShellSection::Fore, ShellSection::Aft] {
+            let sign = if section == ShellSection::Fore {
+                1.
+            } else {
+                -1.
+            };
+            for missing in [false, true] {
+                let mut frame = seed.clone();
+                if missing {
+                    // Shift the other tank below or above the surviving
+                    // half, with 75 cm of overlap on the discarded side.
+                    let mut peer = Slots::new();
+                    peer.insert(4);
+                    frame.reposition_branch(
+                        &peer,
+                        PartPose::new(
+                            Vec3::ZERO,
+                            Deflection {
+                                translation: Vec3::Y * (-0.95 * sign),
+                                ..Default::default()
+                            },
+                        ),
+                    );
+                }
+                let stack = &frame.stacks[0];
+                let row = stack
+                    .walls
+                    .rows
+                    .iter()
+                    .find(|r| [r.ends.a, r.ends.b] == [1, 4])
+                    .unwrap();
+                frame.pose[4].translation = row.normal * -(row.gap + 0.002);
+                let (before_force, before_energy) = energy(&frame, true);
+                // Moving the neighbour toward the nose also brings it
+                // alongside the upstream tank. Preserve that contact.
+                let upstream = energy(&frame, false);
+                assert!(before_force > 0. && before_energy > 0.);
+                let mut folds = vec![PartCrush::default(); parts.len()];
+                folds[1].section = section;
+                let opposite = if section == ShellSection::Fore {
+                    ShellSection::Aft
+                } else {
+                    ShellSection::Fore
+                };
+                let halves = [section, opposite].map(|section| {
+                    Panel::torn_tank(
+                        parts[1],
+                        PartCrush {
+                            section,
+                            ..Default::default()
+                        },
+                    )
+                });
+                // Either end of the failed seam can be the torn tank.
+                // Account for energy initially charged as a seam cut.
+                for charged in [false, true] {
+                    let mut released = Slots::new();
+                    released.insert(if charged { 1 } else { 2 });
+                    let lost = stack.unseat(&frame.pose, std::slice::from_ref(&released))
+                        + stack.tear_bearing_delta(&frame.pose, &released, 1, halves);
+                    let target = if missing {
+                        before_energy
+                    } else {
+                        0.5 * before_energy
+                    };
+                    assert!(
+                        (lost - target).abs() < 1e-8,
+                        "lost {lost} J, expected {target} J"
+                    );
+                }
+                frame.fit_torn_walls(0, parts, &folds);
+                let first = bincode::serialize(&frame).unwrap();
+                let mut frame: Structure = bincode::deserialize(&first).unwrap();
+                frame.fit_torn_walls(0, parts, &folds);
+                assert!(bincode::serialize(&frame).unwrap() == first);
+                let (force, stored) = energy(&frame, true);
+                assert_eq!(energy(&frame, false), upstream);
+                if missing {
+                    assert!(!frame.wall_loads(0).any(|wall| wall.slots == [1, 4]));
+                    assert_eq!((force, stored), (0., 0.));
+                } else {
+                    assert!((force - 0.5 * before_force).abs() < 1e-6);
+                    assert!((stored - 0.5 * before_energy).abs() < 1e-8);
+                    let wall = frame.wall_loads(0).next().unwrap();
+                    assert!((wall.socket.y + 2.55 - 0.425 * sign).abs() < 1e-6);
+                    assert!((wall.newtons() - force).abs() < 1e-6);
+                    println!(
+                        "{section:?}: {before_force} -> {force} N, {before_energy} -> {stored} J"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn t03_tapered_bearing_returns_after_the_weld_breaks() {
