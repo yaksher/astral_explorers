@@ -301,7 +301,7 @@ const TOUCH: [(u8, &str); 10] = [
     (b'W', "Forward"),
     (b'S', "Back"),
     (b'X', "Up"),
-    (b'Y', "Down"),
+    (b'Z', "Down"),
     (b'Q', "Roll left"),
     (b'E', "Roll right"),
     (b'-', "Slower"),
@@ -401,7 +401,7 @@ impl Observer {
         self.view.speed = (self.view.speed * octaves.exp2()).clamp(MIN_SPEED, MAX_SPEED);
         let direction = pose.forward * axis(b'W', b'S')
             + pose.right * axis(b'D', b'A')
-            + pose.up * axis(b'X', b'Y');
+            + pose.up * axis(b'X', b'Z');
         if direction == Vec3::ZERO {
             self.moving = 0.;
             return;
@@ -464,7 +464,7 @@ impl Observer {
                 BOLD,
                 "FIRST PERSON     Esc to release mouse",
             );
-            self.hint(g, "WASD move     Q / E roll     X / Y up / down     Scroll or + / - speed     M map     J jump in map");
+            self.hint(g, "WASD move     Q / E roll     X / Z up / down     Scroll or + / - speed     M map     J jump in map");
             return false;
         }
         let button = |i: f32| rect(width - 126. - i * 116., 15., 110., 34.);
@@ -505,9 +505,9 @@ impl Observer {
             self.jump = false;
         }
         let hint = if self.view.map {
-            "WASD move     Q / E roll     X / Y up / down     Drag to look     Scroll or + / - speed     [ ] cycle worlds     M hide orbits"
+            "WASD move     Q / E roll     X / Z up / down     Drag to look     Scroll or + / - speed     [ ] cycle worlds     M hide orbits"
         } else {
-            "WASD move     Q / E roll     X / Y up / down     Drag to look     Scroll or + / - speed     Shift fast     Ctrl slow     1–4 presets"
+            "WASD move     Q / E roll     X / Z up / down     Drag to look     Scroll or + / - speed     Shift fast     Ctrl slow     1–4 presets"
         };
         self.hint(g, hint);
         exit

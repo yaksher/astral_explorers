@@ -571,7 +571,7 @@ The camera follows the center of mass and eases toward the remaining vehicle aft
 
 At the space center or in flight, press **Esc → Debug → Free Cam**, then close the menu. You start at the same position, orientation and zoom, including when you open Debug from the flight map. The **Free** option in the **V** cycle still follows the craft. In Free Cam the movement keys control the camera and **P** still pauses or resumes a solo flight.
 
-- **W/S** fly forward and back, **A/D** strafe, **X/Y** move up and down, and **Q/E** roll left and right. These directions turn with the camera.
+- **W/S** fly forward and back, **A/D** strafe, **X/Z** move up and down, and **Q/E** roll left and right. These directions turn with the camera.
 - Drag with either mouse button to keep the point you grab under the pointer. The **arrow keys** turn the view too. Click **First Person** to look around by moving the mouse without holding a button. **Esc** releases the mouse and leaves Free Cam on.
 - Starting speed follows your zoom. You travel about a quarter of the visible height at the original focus each second. Scroll or hold **+** or **−** to adjust it. Hold **Shift** for 10× speed or **Ctrl** for one tenth. For a crash site, press **1** for 1 m/s. **2**, **3** and **4** set 1 km/s, 1,000 km/s and 1 AU/s.
 - **M** shows or hides craft and celestial orbits without moving the camera. In this map, **J** releases the mouse and opens **Jump**. Pick a world, use **[** or **]** to cycle through them, or choose **System** for the whole solar system. Each jump frames the destination and resets speed for its scale.

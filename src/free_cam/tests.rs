@@ -334,7 +334,7 @@ fn drag_keeps_the_grabbed_ray_under_the_cursor_after_roll_at_both_scales() {
             assert_eq!(pose.eye, rolled.eye);
             assert!((pose.ray(x / points, y / points) - ray).len() < 1e-11);
         }
-        for (k, sign) in [(b'X', 1.), (b'Y', -1.)] {
+        for (k, sign) in [(b'X', 1.), (b'Z', -1.)] {
             let before = ui.view().pose;
             let mut input = test_input();
             input.keys[k as usize] = 1;
@@ -342,6 +342,11 @@ fn drag_keeps_the_grabbed_ray_under_the_cursor_after_roll_at_both_scales() {
             let delta = ui.view().pose.eye - before.eye;
             assert!(delta.normalized().dot(before.up) * sign > 0.999999);
         }
+        let before = ui.view().pose;
+        let mut input = test_input();
+        input.keys[b'Y' as usize] = 1;
+        ui.draw(input);
+        assert_eq!(ui.view().pose, before);
     }
 }
 
