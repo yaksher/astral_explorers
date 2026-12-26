@@ -477,6 +477,18 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
 }
 pub fn icon(g: &mut Canvas, p: Part, x: f32, y: f32, size: f32) {
     let spec = p.spec();
+    if crate::part_preview::engine_preview(p)
+        && g.f.thumbnails.push_preview(
+            p,
+            (x - size * 0.5) * g.scale,
+            (y - size * 0.5) * g.scale,
+            size * g.scale,
+            g.f.vertices.len(),
+            None,
+        )
+    {
+        return;
+    }
     if (!spec.model.is_empty() || crate::visual_art::model(p).is_some())
         && g.f.thumbnails.push(
             p,

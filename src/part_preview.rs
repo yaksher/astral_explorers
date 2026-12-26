@@ -18,6 +18,13 @@ pub(crate) fn civilian(part: Part) -> bool {
     (s.ejection_energy == 0. || launch_spring) && s.beam_energy == 0. && s.burst_energy == 0.
 }
 
+// The launcher, stage stack and picker must all show the fitted hardware.
+// Imported models retain their own icons and mesh-loading limits.
+pub(crate) fn engine_preview(part: Part) -> bool {
+    let s = part.spec();
+    s.model.is_empty() && (part.motor() || part.jet() || part.booster()) && civilian(part)
+}
+
 pub(crate) struct Preview {
     vertices: Vec<Vertex>,
     indices: Vec<u32>,
@@ -106,7 +113,12 @@ struct Projected {
 
 impl Preview {
     pub(crate) fn new(part: Part, scratch: &mut Scratch) -> Option<Self> {
-        Self::with_art(part, crate::visual_art::model(part), scratch)
+        let art = if engine_preview(part) {
+            None
+        } else {
+            crate::visual_art::model(part)
+        };
+        Self::with_art(part, art, scratch)
     }
 
     fn with_art(part: Part, art: Option<&std::path::Path>, scratch: &mut Scratch) -> Option<Self> {
@@ -416,6 +428,19 @@ mod tests {
         assert!(!art.maps.is_empty());
         let excluded = parts().iter().copied().find(|p| !civilian(*p)).unwrap();
         assert!(Preview::with_art(excluded, Some(path), &mut scratch).is_none());
+    }
+
+    #[test]
+    fn stock_engines_show_the_vehicle_mesh_and_distinct_silhouettes() {
+        let mut scratch = Scratch::default();
+        let mut shapes = std::collections::HashSet::new();
+        for &part in parts().iter().filter(|&&p| engine_preview(p)) {
+            let p = Preview::new(part, &mut scratch).unwrap();
+            let hardware = Preview::legacy(part, &mut scratch).unwrap();
+            assert_eq!(p.vertices, hardware.vertices, "{}", part.spec().label);
+            let silhouette: Vec<_> = p.default.chunks_exact(4).map(|rgba| rgba[3] > 0).collect();
+            assert!(shapes.insert(silhouette), "{}", part.spec().label);
+        }
     }
 
     #[test]

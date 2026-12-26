@@ -44,7 +44,8 @@ impl Icons {
         let spec = part.spec();
         // Only conventional civilian fixed vector artwork. Never bypass
         // the thumbnail stream or a dynamic-size icon.
-        if !spec.model.is_empty()
+        if crate::part_preview::engine_preview(part)
+            || !spec.model.is_empty()
             || crate::visual_art::model(part).is_some()
             || spec.ejection_energy != 0.
             || spec.beam_energy != 0.
@@ -487,7 +488,8 @@ mod stage_icon_tests {
         let mut hits = 0;
         for (i, &part) in craft::parts().iter().enumerate() {
             let spec = part.spec();
-            if !spec.model.is_empty()
+            if crate::part_preview::engine_preview(part)
+                || !spec.model.is_empty()
                 || crate::visual_art::model(part).is_some()
                 || spec.ejection_energy != 0.
                 || spec.beam_energy != 0.

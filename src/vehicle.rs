@@ -7,6 +7,8 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 mod airfoil_mesh;
 #[path = "assembly_mesh.rs"]
 mod assembly_mesh;
+#[path = "engine_mesh.rs"]
+mod engine_mesh;
 pub(crate) use assembly_mesh::AssemblyCache;
 #[path = "imported_mesh.rs"]
 mod imported;
@@ -1663,73 +1665,119 @@ impl Builder<'_> {
             }
             return;
         }
-        let bypass = part.spec().air_draw_kg_s == 0.;
-        let paint = match part {
-            Part::HF120 => 0x7f2330ff,
-            Part::PW1524G => 0x1c4968ff,
-            _ => STEEL,
+        let (blades, sweep, spinner, paint) = match part {
+            Part::JT8D => (30, 0.03, 0.31, STEEL),
+            Part::HF120 => (18, 0.22, 0.23, 0x862d39ff),
+            _ => (20, 0.16, 0.19, 0x1c4968ff),
         };
-        // A flush fan face when used on a pylon, slotted shoulder when
-        // mounted behind an axial fuselage. The core projects past the bypass.
         self.lathe(&[
             (0.14 * h, 0., INK),
             (0.14 * h, 0.84 * r, IRON),
-            (0.02 * h, 0.854 * r, PANEL),
-            (0., 0.925 * r, STEEL),
-            (0.035 * h, r, paint),
-            (0.21 * h, r, HULL),
-            (0.47 * h, r * 0.985, HULL),
-            (0.63 * h, 0.94 * r, IRON),
-            (0.71 * h, r * 0.90, STEEL),
-            (0.79 * h, r * 0.82, BLACK),
-            (0.73 * h, r * 0.60, IRON),
-            (0.88 * h, r * 0.56, STEEL),
-            (h, r * 0.49, INK),
-            (h, r * 0.42, BLACK),
-            (0.86 * h, r * 0.415, BLACK),
-            (0.86 * h, 0., 0),
+            (0.025 * h, 0.855 * r, PANEL),
+            (0., 0.89 * r, STEEL),
+            (0., 0.93 * r, STEEL),
+            (0.012 * h, 0.971 * r, paint),
+            (0.045 * h, r, paint),
+            (0.19 * h, r, 0),
+        ]);
+        match part {
+            Part::JT8D => {
+                // A narrow mixed-flow tailpipe with opposed reverser doors.
+                self.lathe(&[
+                    (0.19 * h, r, IRON),
+                    (0.21 * h, r, PANEL),
+                    (0.39 * h, 0.97 * r, STEEL),
+                    (0.65 * h, 0.89 * r, INK),
+                    (0.68 * h, 0.89 * r, IRON),
+                    (0.82 * h, 0.84 * r, STEEL),
+                    (0.94 * h, 0.71 * r, INK),
+                    (h, 0.49 * r, STEEL),
+                ]);
+                for a in [FRAC_PI_2, -FRAC_PI_2] {
+                    self.block(
+                        a,
+                        0.764 * h,
+                        0.845 * r,
+                        [0.22 * r, 0.2 * h, 0.092 * r],
+                        IRON,
+                    );
+                    self.block(
+                        a,
+                        0.736 * h,
+                        0.895 * r,
+                        [0.12 * r, 0.11 * h, 0.02 * r],
+                        STEEL,
+                    );
+                }
+            }
+            Part::HF120 => {
+                // Short nacelle and an exposed, tapered hot section.
+                self.lathe(&[
+                    (0.19 * h, r, HULL),
+                    (0.4 * h, r, paint),
+                    (0.435 * h, r, HULL),
+                    (0.63 * h, 0.94 * r, IRON),
+                    (0.69 * h, 0.88 * r, STEEL),
+                    (0.72 * h, 0.84 * r, INK),
+                    (0.68 * h, 0.59 * r, IRON),
+                    (0.87 * h, 0.55 * r, STEEL),
+                    (h, 0.49 * r, STEEL),
+                ]);
+                for a in [-0.76, 0.76] {
+                    self.paint(a, 1.002 * r, 0.23 * h, 0.32 * h, 0.28, STEEL);
+                    self.paint(a, 1.004 * r, 0.24 * h, 0.31 * h, 0.23, IRON);
+                }
+            }
+            _ => {
+                // The geared fan has a broad bypass duct around a small core.
+                self.lathe(&[
+                    (0.19 * h, r, paint),
+                    (0.49 * h, r, STEEL),
+                    (0.5 * h, r, PANEL),
+                    (0.59 * h, 0.97 * r, IRON),
+                    (0.64 * h, 0.92 * r, STEEL),
+                    (0.7 * h, 0.88 * r, INK),
+                    (0.63 * h, 0.56 * r, IRON),
+                    (0.75 * h, 0.56 * r, STEEL),
+                    (0.92 * h, 0.48 * r, INK),
+                    (h, 0.45 * r, STEEL),
+                ]);
+                for i in 0..8 {
+                    let a = i as f32 * TAU / 8.;
+                    self.paint(a, r * 1.002, 0.19 * h, 0.49 * h, 0.012, INK);
+                    self.paint(a + 0.12, r * 1.002, 0.42 * h, 0.45 * h, 0.09, PANEL);
+                    self.tube(
+                        at(a, 0.64 * h, 0.56 * r),
+                        at(a, 0.697 * h, 0.875 * r),
+                        0.022 * r,
+                        STEEL,
+                    );
+                }
+            }
+        }
+        let lip = if part == Part::PW1524G { 0.45 } else { 0.49 };
+        self.lathe(&[
+            (h, lip * r, STEEL),
+            (h, 0.42 * r, BLACK),
+            (0.86 * h, 0.415 * r, BLACK),
+            (0.86 * h, 0.24 * r, IRON),
+            (0.98 * h, 0., 0),
         ]);
         self.lathe(&[
             (0.02 * h, 0., STEEL),
-            (0.09 * h, 0.2 * r, IRON),
-            (0.14 * h, 0.24 * r, 0),
+            (0.09 * h, spinner * r * 0.85, IRON),
+            (0.14 * h, spinner * r, 0),
         ]);
-        for i in 0..20 {
-            let a = i as f32 * TAU / 20.;
+        let pitch = TAU / blades as f32;
+        for i in 0..blades {
+            let a = i as f32 * pitch;
             self.face(
                 [
-                    at(a, 0.12 * h, 0.22 * r),
-                    at(a + 0.13, 0.09 * h, 0.84 * r),
-                    at(a + 0.36, 0.135 * h, 0.84 * r),
-                    at(a + 0.17, 0.138 * h, 0.22 * r),
+                    at(a, 0.12 * h, spinner * r * 0.92),
+                    at(a + sweep, 0.09 * h, 0.84 * r),
+                    at(a + sweep + 0.78 * pitch, 0.135 * h, 0.84 * r),
+                    at(a + 0.61 * pitch, 0.138 * h, spinner * r * 0.92),
                 ],
-                STEEL,
-            );
-            if bypass {
-                self.paint(a, r * 1.001, 0.07 * h, 0.185 * h, 0.12, INK);
-            }
-        }
-    }
-
-    fn engine(&mut self, r: f32, h: f32) {
-        let k = h / 0.51;
-        self.lathe(&[
-            (0., 0., INK),
-            (0., r, IRON),
-            (0.12 * k, r, GOLD),
-            (0.19 * k, r, INK),
-            (0.29 * k, r, STEEL),
-            (0.46 * k, r - 0.17 * k, IRON),
-            (h, r - 0.17 * k, BLACK),
-            (h, 0., 0),
-        ]);
-        for i in 0..16 {
-            let a = i as f32 * TAU / 16.;
-            self.block(
-                a,
-                0.22 * k,
-                r - 0.019 * k,
-                [0.17 * k, 0.35 * k, 0.14 * k],
                 STEEL,
             );
         }
@@ -1897,132 +1945,20 @@ impl Builder<'_> {
         }
     }
 
-    // Keep the mounting flange and exit at their sockets. An axial impact
-    // shortens the chamber and bell together, pleating alternate stations
-    // inward. Both faces use the same stations, including the dark lining.
-    fn custom_bell(&mut self, part: Part, design: EngineDesign, h: f32, crush: f32) {
-        let length = design.length(part) as f32 * (h / (h + crush));
-        let neck = h - length;
-        let throat = design.radius_at(part, 0.) as f32;
-        let rim = design.exit_radius(part) as f32;
-        let chamber = design.chamber_radius(part) as f32;
-        self.lathe(&[
-            (0., 0., IRON),
-            (0., chamber, STEEL),
-            (0.18 * neck, chamber, INK),
-            (0.25 * neck, 0.96 * chamber, IRON),
-            (0.58 * neck, 0.96 * chamber, COPPER),
-            (0.7 * neck, chamber, IRON),
-            (neck, throat, 0),
-        ]);
-        for i in 0..6 {
-            let angle = i as f32 * TAU / 6.;
-            self.tube(
-                at(angle + 0.25, 0.04 * neck, chamber * 1.09),
-                at(angle, 0.65 * neck, chamber),
-                0.075 * chamber,
-                COPPER,
-            );
-        }
-        let dent = (crush / (h + crush)).min(0.24);
-        let mut wall: [_; 13] = std::array::from_fn(|i| {
-            let t = i as f64 / 12.;
-            let radius = design.radius_at(part, t) as f32;
-            let r = if i % 2 == 0 {
-                radius
-            } else {
-                radius * (1. - dent)
-            };
-            let paint = match i {
-                0 => COPPER,
-                4 | 9 => INK,
-                11 => STEEL,
-                _ => IRON,
-            };
-            (h - length * (1. - t as f32), r, paint)
-        });
-        self.lathe(&wall);
-        self.lathe(&[(h, rim, STEEL), (h, rim * 0.95, 0)]);
-        wall.reverse();
-        for (_, r, paint) in &mut wall {
-            *r *= 0.95;
-            *paint = BLACK;
-        }
-        self.lathe(&wall);
-        self.lathe(&[(neck, throat * 0.95, BLACK), (neck, 0., 0)]);
-    }
-
-    fn bell(&mut self, h: f32, r: f32, crush: f32) {
-        self.lathe(&[
-            (0., 0., IRON),
-            (0., r * 0.66, STEEL),
-            (0.13 * h, r * 0.65, INK),
-            (0.18 * h, r * 0.61, COPPER),
-            (0.24 * h, r * 0.46, IRON),
-            (0.31 * h, r * 0.43, INK),
-            (0.42 * h, r * 0.57, IRON),
-        ]);
-        if crush > 0. {
-            self.folds(
-                (0.42 * h, r * 0.57),
-                (0.95 * h, r),
-                crush,
-                IRON,
-                STEEL,
-                2.7 * r,
-            );
-        } else {
-            self.lathe(&[
-                (0.42 * h, r * 0.57, IRON),
-                (0.64 * h, r * 0.81, INK),
-                (0.69 * h, r * 0.85, IRON),
-                (0.87 * h, r * 0.96, INK),
-                (0.95 * h, r, 0),
-            ]);
-        }
-        self.lathe(&[(0.95 * h, r, STEEL), (h, r, IRON), (h, r * 0.91, 0)]);
-        if crush > 0. {
-            // Keep the dark lining inside even the deepest inward crease.
-            self.lathe(&[
-                (h, r * 0.91, BLACK),
-                (0.95 * h, r * 0.52, BLACK),
-                (0.42 * h, r * 0.26, BLACK),
-                (0.31 * h, r * 0.35, BLACK),
-                (0.31 * h, 0., 0),
-            ]);
-        } else {
-            self.lathe(&[
-                (h, r * 0.91, BLACK),
-                (0.31 * h, r * 0.35, BLACK),
-                (0.31 * h, 0., 0),
-            ]);
-        }
-        for k in 0..6 {
-            let a = k as f32 * TAU / 6.;
-            self.tube(
-                at(a + 0.42, 0., r * 1.03),
-                at(a, 0.12 * h, r * 0.64),
-                r * 0.095,
-                IRON,
-            );
-            self.tube(
-                at(a, 0.07 * h, r * 0.68),
-                at(a, 0.44 * h, r * 0.58),
-                r * 0.08,
-                COPPER,
-            );
-        }
-    }
-
     fn booster(
         &mut self,
         mut fold: PartCrush,
-        width: f32,
-        height: f32,
+        part: Part,
+        [width, height]: [f32; 2],
         capped: bool,
         shrouded: bool,
     ) {
         let start = self.out.vertices.len();
+        let (case, stripe) = match part {
+            Part::P120C => (0x4e4d51ff, STEEL),
+            Part::PSOM => (HULL, 0xcb643dff),
+            _ => (HULL, GOLD),
+        };
         let (sx, sy) = (
             Spec::BOOSTER_SCALE * (width / 1.25),
             Spec::BOOSTER_HEIGHT_SCALE * (height / 5.),
@@ -2042,9 +1978,9 @@ impl Builder<'_> {
                 (0.12, r, HULL),
                 (1.21, r, PANEL),
                 (1.47, r, IRON),
-                (1.57, r, GOLD),
+                (1.57, r, stripe),
                 (2.09, r, INK),
-                (2.21, r, HULL),
+                (2.21, r, case),
             ]);
         } else {
             self.lathe(&[
@@ -2057,19 +1993,39 @@ impl Builder<'_> {
                 (nose, neck - inset, HULL),
                 (1.21, shell[3][1] - inset, PANEL),
                 (1.47, r, IRON),
-                (1.57, r, GOLD),
+                (1.57, r, stripe),
                 (2.09, r, INK),
-                (2.21, r, HULL),
+                (2.21, r, case),
             ]);
         }
         if inset > 0. {
             self.dented_wall(2.21, 5.05, r, fold.inset.map(|x| x / inset), inset * 1.2);
         } else {
-            self.band(2.21, 5.05, r, HULL);
-            for sign in [-1., 1.] {
-                self.pennant(sign * FRAC_PI_2, r, 2.78, 0.63);
+            self.band(2.21, 5.05, r, case);
+            match part {
+                Part::P120C => {
+                    for a in [0., PI] {
+                        self.block(a, 3.58, r, [0.14, 3.68, 0.052], PANEL);
+                    }
+                    for d in [2.23, 4.88] {
+                        self.band(d, d + 0.09, r + 0.004, STEEL);
+                    }
+                }
+                Part::PSOM => {
+                    for d in [2.25, 3.55, 4.85] {
+                        self.band(d, d + 0.032, r + 0.004, IRON);
+                    }
+                    for i in 0..4 {
+                        self.paint(i as f32 * FRAC_PI_2, r + 0.004, 4.16, 4.84, 0.79, stripe);
+                    }
+                }
+                _ => {
+                    for sign in [-1., 1.] {
+                        self.pennant(sign * FRAC_PI_2, r, 2.78, 0.63);
+                    }
+                    self.band(3.98, 4.01, r + 0.004, STEEL);
+                }
             }
-            self.band(3.98, 4.01, r + 0.004, STEEL);
         }
         if shrouded {
             self.lathe(&[
@@ -2149,14 +2105,6 @@ impl Builder<'_> {
                 STEEL,
             );
         }
-    }
-
-    fn nozzle(&mut self, offset: V, h: f32, r: f32, crush: f32) {
-        let save = self.origin;
-        self.origin = add(save, offset);
-        self.origin[1] += h;
-        self.bell(h, r, crush);
-        self.origin = save;
     }
 }
 
@@ -2501,31 +2449,26 @@ fn generate(
             Profile::Jet => {
                 b.sides = 16;
                 let shoulder = spec.jet_shoulder();
-                b.lathe(&[
-                    (0., 0., IRON),
-                    (0., r, INK),
-                    (0.225 * shoulder, r, STEEL),
-                    (0.26 * shoulder, r * 0.954, HULL),
-                    (0.625 * shoulder, r * 0.954, COPPER),
-                    (0.83 * shoulder, r * 0.954, INK),
-                    (shoulder, r * 0.79, STEEL),
-                    (shoulder, 0., 0),
-                ]);
+                b.thruster_mount(part, r, shoulder);
                 b.part |= bell;
-                b.nozzle([0., -rim, 0.], rim - shoulder, r * 0.63, crush);
+                b.origin[1] = -shoulder;
+                b.small_bell(part, rim - shoulder, r * 0.63, crush);
             }
             Profile::Booster => {
                 b.sides = 32;
                 b.origin = [fold.inset[0], 0., fold.inset[1]];
-                b.booster(fold, spec.width, h, instance.capped, !instance.exposed);
+                b.booster(
+                    fold,
+                    part,
+                    [spec.width, h],
+                    instance.capped,
+                    !instance.exposed,
+                );
                 if instance.exposed {
+                    let shell = spec.booster_shell();
                     b.part |= bell;
-                    b.nozzle(
-                        [0., -rim, 0.],
-                        rim - spec.booster_shell()[7][0],
-                        spec.booster_shell()[8][1] - fold.radial(),
-                        crush,
-                    );
+                    b.origin[1] = -shell[7][0];
+                    b.small_bell(part, rim - shell[7][0], shell[8][1] - fold.radial(), crush);
                 }
             }
             Profile::Engine { .. } if spec.ion_kw > 0. && instance.exposed => {
@@ -2547,25 +2490,20 @@ fn generate(
             Profile::Engine { .. } if instance.exposed => {
                 let shoulder = spec.nozzles().shoulder;
                 b.origin = [fold.inset[0], 0., fold.inset[1]];
-                b.engine(r - fold.radial(), shoulder);
+                b.thrust_frame(part, r - fold.radial(), shoulder);
                 b.pressed_skin(start, fold, shoulder);
                 b.origin = [0.; 3];
                 if spec.fins && instance.column == 0 {
                     b.control_fins(h, primary, fold);
                 }
-                b.sides = 32;
+                b.sides = if spec.nozzles().count > 2 { 24 } else { 48 };
                 let fixed = b.part;
-                let exit = instance.bell_radius();
                 for (i, [x, z]) in instance.bell_centers().enumerate() {
                     if bell != 0 {
                         b.part = fixed | if live { bell + i as u32 } else { bell };
                     }
-                    if let Some(design) = instance.engine {
-                        b.origin = [x, -shoulder, z];
-                        b.custom_bell(part, design, rim - shoulder, crush);
-                    } else {
-                        b.nozzle([x, -rim, z], rim - shoulder, exit, crush);
-                    }
+                    b.origin = [x, -shoulder, z];
+                    b.liquid_engine(*instance, rim - shoulder, crush);
                 }
             }
             Profile::Engine { .. } => {
@@ -3206,7 +3144,7 @@ mod tests {
             part: 0,
             sides: 32,
         }
-        .booster(PartCrush::default(), 1.25, 5., false, false);
+        .booster(PartCrush::default(), Booster, [1.25, 5.], false, false);
         let tail = mesh
             .vertices
             .iter()
@@ -3440,7 +3378,16 @@ mod tests {
                         for t in [0., 0.5] {
                             let d = rim - (design.length(part) * (1. - t)) as f32;
                             let r = design.radius_at(part, t) as f32;
-                            assert!((radius(d) - r).abs() < 1e-5);
+                            // A pipe or hoop may stand proud of the wall.
+                            // Check the full ring of skin vertices inside it.
+                            let stations = mesh.vertices.iter().filter(|v| {
+                                let [x, y, z] = v.pos;
+                                v.part == tag
+                                    && (y + d).abs() < 1e-5
+                                    && ((x - center.x as f32).hypot(z - center.z as f32) - r).abs()
+                                        < 1e-5
+                            });
+                            assert!(stations.count() >= 24, "{part:?} at {t}");
                         }
                     }
                     i += 1;
