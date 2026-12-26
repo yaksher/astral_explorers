@@ -169,7 +169,7 @@ pub(super) fn transmit(
     parts: &mut [Loads],
     dt: f64,
 ) -> Vec3 {
-    let fraction = -(-dt / crate::craft::structure::PULSE_TIME).exp_m1();
+    let fraction = crate::craft::structure::pulse_fraction(dt);
     let rate = fraction / dt;
     *transmitting = false;
     let mut force = Vec3::ZERO;

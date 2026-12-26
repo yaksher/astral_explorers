@@ -948,6 +948,36 @@ from the current authoritative state so a stale view cannot change the
 workload. Matching digests cover these flights only. The live comparison
 above also exercises the network, predicted controls and warp decisions.
 
+### Shared solver cost in solo flight
+
+The [model 387 fixes](../../tracker/50.md#trace-the-first-differing-checkpoint-across-cpu-architectures)
+affect the shared flight equations. [Thirty paired runs](solo-replay.csv)
+on the M3 Max with macOS 27.2.1 and rustc 1.95.0 compare b90f4309
+(with just the recording model number updated to 385) to the same source with
+the three solver changes. This predates the independent drag change in
+cc4cec27. Use separate release builds and the same stock
+catalogue. Each process records its own flights.
+
+```sh
+cargo build --frozen --release --no-default-features --example mission_replay
+out=$(mktemp -d)
+ASTRAL_STOCK_PARTS="$PWD/content/parts.toml" target/release/examples/mission_replay "$out" --cpu --record-only
+```
+
+Discard one warmup per build. Shuffle 15 pairs in each order with
+Python `random.Random(5870)`. Sum the thread CPU nanoseconds in each
+flight CSV, also retaining nearest-rank percentiles. Check that every
+recording and physical event log repeats within a build. Compare each
+candidate to its paired base, then take the median percentage change.
+Resample whole pairs 10,000 times with replacement using
+`random.Random(5073).choices`. Use ranks 250 and 9,750 for the interval.
+
+For the lunar flight, thread CPU per tick changed by −6.0% (95% interval
+−18.5% to +0.3%). The first 12,000 equal-length ticks changed by −1.3%
+(−11.9% to +3.7%). The shorter encounter runs have wide intervals, with
+the largest upper bound for total CPU in avoidance (+22.7%). The machine
+was busy. These results leave small changes in solo cost unresolved.
+
 ## Reusing predictions
 
 [Raw blocks](reuse.csv) from an Apple M3 Max, macOS 27.2.1, arm64,

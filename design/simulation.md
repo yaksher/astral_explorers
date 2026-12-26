@@ -85,6 +85,8 @@ The first ship owns the shared encounter workspace. Each additional ship keeps i
 
 Shared impacts, sliding, released hardware and tank effects keep the same inertial source and epoch for each observer. Only a participant gets the cockpit sound path. Expire each pilot’s observations on the common clock.
 
+Replays can diverge when system math libraries round the last bit differently. The shared solver integrates short contact pulses with a series for `1 − exp(−dt / τ)`. Halve longer intervals until `dt / τ ≤ 1/8`, then combine pairs of intervals. Only accepted substeps spend the remaining impulse. Use one half-chord for both exposed shoulder segments and evaluate the rocket equation as a series in the consumed mass fraction for burns up to 1/256 of the vehicle mass. These changes apply to every flight. The [cross-build trace](../benchmarks/lan/README.md#comparing-committed-states-between-builds) checks these cases without requiring network code in the solver.
+
 ## 5. Builder, mechanisms and structures
 
 ### From authored parts to a loaded vehicle

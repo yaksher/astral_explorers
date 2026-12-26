@@ -110,7 +110,7 @@ use crate::{
     airframe::Airframe,
     craft::{
         Craft, Group, Part, Report, Slots,
-        routing::Pulse,
+        routing::{Pulse, log_mass_ratio},
         structure::{Impact, Momentum, Structure},
     },
     terrain::Terrain,
@@ -2793,7 +2793,7 @@ impl Flight {
             let used = self.consume(&pulse, elapsed);
             if used > 0. {
                 // Integrate F / m(t) over this constant-flow engine pulse.
-                let dv = force / pulse.flow * (used / (mass - used)).ln_1p();
+                let dv = force / pulse.flow * log_mass_ratio(mass, used);
                 self.thrust_delta_v = self.thrust_delta_v + direction * dv;
             }
             self.apply_failures(&burned);

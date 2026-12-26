@@ -677,6 +677,10 @@ Models 383 and 384 [check the closing speed across facing end caps](../../tracke
 
 Models 385 and 386 [release a drag step limit](../../tracker/11.md#after-an-impact-in-air-11-p1) when the collision brings the two limiting bodies to the same velocity within the collision skin. The six KMR v12 recordings retain their model 383 command streams and event ticks. Only the model IDs and checksums changed.
 
+### Cross-build replay through contacts
+
+Models 387 and 388 use the [same contact pulse integral, shoulder geometry and small fuel burn series](../../tracker/50.md#trace-the-first-differing-checkpoint-across-cpu-architectures) on the host, guests and in solo flight. All six KMR v12 tapes retain their model 385 commands. The lunar contact groups retain their order with changes to the last digits of the payloads. Moon entry moves to tick 61,117, descent ignition to 83,347 and touchdown to 123,344. The file layouts are unchanged.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
@@ -684,7 +688,7 @@ lands on the Moon. The other four tapes exercise orbital encounters.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Saturn](lune.kmr) | 123,354 | Launch, release three stages, cross to the Moon, brake and land at 0.349387 m/s with 8.5162% fuel. Peak 4.6875 g |
+| [Saturn](lune.kmr) | 123,344 | Launch, release three stages, cross to the Moon, brake and land at 0.633954 m/s with 8.5162% fuel. Peak 4.6875 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 91 | Contact at 25.690330805 s, closing at 1.001 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.067908777 s, closing at 25.001 m/s |
