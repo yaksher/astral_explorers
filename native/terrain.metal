@@ -338,6 +338,51 @@ inline float2 terrainSlope(texture2d<float> slopes,float2 uv,float cells){
     return decodeSlope(slopes.sample(globe,uv,level(log2(max(1.f,cells)))).rg);
 }
 
+// The BA channels on Titan store two independent polar stereographic
+// windows. Keep local cuts and close approaches on the actual mesh bed.
+constant float3 titanNorth=float3(256000.f,-176000.f,5250.f);
+constant float3 titanSouth=float3(-456000.f,-408000.f,3000.f);
+
+inline float2 titanWater(texture2d<float> slopes,float3 up,float aa,float mesh,float2 base){
+    if(abs(up.z)<.6f || mesh<500.f || slopes.get_width()!=1024)return base;
+    bool south=up.z>0.f;
+    float3 cap=south?titanSouth:titanNorth;
+    float scale=2.f/(1.f+abs(up.z));
+    float blend=smoothstep(.2f,1.2f,mesh*scale/cap.z);
+    float2 projected=2575000.f*scale*float2(up.x,south?up.y:-up.y);
+    float2 p=(projected-cap.xy)/(512.f*cap.z);
+    float edge=max(abs(p.x),abs(p.y));
+    if(edge>=.48f || blend<=0.f)return base;
+    // At most five reductions keep the footprint inside the window.
+    float2 uv=float2((south?.75f:.25f)+.5f*clamp(p.x,-.46875f,.46875f),.5f+p.y);
+    float cells=aa*scale/cap.z;
+    constexpr sampler globe(s_address::repeat,t_address::clamp_to_edge,
+                            filter::linear,mip_filter::linear);
+    float2 pair=slopes.sample(globe,uv,level(log2(clamp(cells,1.f,32.f)))).ba;
+    // At a close shoreline a single hardware filter-weight increment can
+    // shift the crossing by tens of metres. Interpolate at full precision
+    // only within the bank. The four taps land exactly on texel centres.
+    if(cells<1.3f && abs(pair.x-.5f)<.1f){
+        float2 size=float2(1024.f,512.f);
+        float2 xy=uv*size-.5f;
+        float2 f=fract(xy);
+        float2 corner=(floor(xy)+.5f)/size;
+        float2 a=slopes.sample(globe,corner,level(0.f)).ba;
+        float2 b=slopes.sample(globe,corner+float2(1.f,0.f)/size,level(0.f)).ba;
+        float2 c=slopes.sample(globe,corner+float2(0.f,1.f)/size,level(0.f)).ba;
+        float2 d=slopes.sample(globe,corner+1.f/size,level(0.f)).ba;
+        float2 fine=mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
+        pair=mix(fine,pair,smoothstep(1.f,1.3f,cells));
+    }
+    float d=(pair.x*255.f-127.5f)*256.f;
+    float wet=saturate(.5f-d/max(128.f,aa*scale));
+    wet=mix(wet,pair.y,smoothstep(.55f,1.3f,cells));
+    float t=saturate(-d/24000.f);
+    float depth=(south?50.f:160.f)*t*(2.f-t);
+    float2 survey=float2(wet,smoothstep(-210.f,0.f,-depth));
+    return mix(base,survey,blend*(1.f-smoothstep(.44f,.48f,edge)));
+}
+
 // The left and right halves of the Moon's BA pair hold the two square
 // surveys. Match the position and scale tapers in terrain/atlas/landing.rs.
 inline float2 surveyBand(texture2d<float> slopes,float2 p,float side,float2 cells,float2 base){
@@ -607,15 +652,17 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     }else if(!home){
         float3 deep=float3(.08,.062,.04);
         float3 shallow=float3(.22,.19,.14);
-        float3 sea=mix(deep,shallow,smoothstep(-310.f,0.f,value));
+        float2 water=float2(saturate(.5f-value/max(1.f,fwidth(value))),smoothstep(-210.f,0.f,value));
+        if(mapped && scar<.05f)water=titanWater(slopes,up,aa,angle*distance,water);
+        float3 sea=mix(deep,shallow,water.y);
         sea+=float3(.64,.64,.55)*pow(saturate(dot(reflect(ray,normal),sun)),96.f)*saturate(3.f*lit);
         float3 land=mix(float3(.91,.79,.54),float3(.39,.37,.33),smoothstep(0.f,510.f,value));
         if(mapped){
             // Cassini ISS near-infrared contrast on dry terrain only.
             land=mix(land,float3(1.f,.83f,.59f)*(.20f+.79f*paint.r),.78f);
-            support=step(0.f,value);
+            support=1.f-water.x;
         }
-        soil=mix(sea,land,saturate(.5f+value/max(1.f,fwidth(value))));
+        soil=mix(land,sea,water.x);
     }else{
         float3 sea=mix(float3(.023f,.103f,.221f),float3(.077f,.389f,.458f),smoothstep(-350.f,0.f,value));
         float glint=pow(saturate(dot(reflect(ray,normal),sun)),96.f);

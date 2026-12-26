@@ -151,11 +151,8 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
             let eye = ridge(r - 0.20 + 0.025 * fine, 0.09);
             (0., 0.5 + belts + 0.09 * fine - 0.32 * vortex, eye, 0.)
         }
-        TerrainStyle::Titan => {
-            // A gameplay waterline 900 m below the radar grid datum
-            // floods about two percent of the surface, mostly at the poles.
-            (relief + 900., 0., 0., 0.30)
-        }
+        // Place the nominal waterline 900 m below the radar datum.
+        TerrainStyle::Titan => (relief + 900., 0., 0., 0.30),
         TerrainStyle::Europa => {
             // Icy plates and fissures extend into unphotographed areas.
             let fault = ridge(folds + 0.22 * fine, 0.16);
@@ -208,6 +205,9 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
             color += 0.053 * n;
             scale *= 0.24;
         }
+    }
+    if body.style() == TerrainStyle::Titan {
+        height = atlas::titan_bed(up, spacing, height);
     }
     height = body.limit_height(height);
     let biome = accent.clamp(0., 1.);

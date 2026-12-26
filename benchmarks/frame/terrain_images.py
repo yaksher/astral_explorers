@@ -56,6 +56,30 @@ def pixels(path, size):
         return np.array(image.convert("RGB"), dtype=np.int16)
 
 
+def check_titan_shores(image):
+    """Project three northern seas and dry terrain through the isolated lens."""
+    h, w = image.shape[:2]
+    lat, east = (math.radians(float(angle)) for angle in GLOBES["titan-globe"][2:4])
+    # Match the radius bound and perspective in src/terrain_capture.rs.
+    focal = h * .455 * math.sqrt(4.5**2 - 1)
+    distance = 4.5 * (1 + 3000 / 2574760)
+
+    def red(degrees, longitude):
+        phi, lam = math.radians(degrees), math.radians(longitude) - east
+        r = math.cos(phi) * math.cos(lam)
+        facing = math.sin(phi) * math.sin(lat) + r * math.cos(lat)
+        scale = focal / (distance - facing)
+        x = int(w / 2 + scale * math.cos(phi) * math.sin(lam))
+        y = int(h / 2 - scale * (math.sin(phi) * math.cos(lat) - r * math.sin(lat)))
+        return np.median(image[y - 2:y + 3, x - 2:x + 3, 0])
+
+    # The old threshold flooded this site and left part of Kraken dry.
+    dry = red(82, 5)
+    water = max(red(68, 50), red(79, 112), red(85, 20))
+    if not dry - water > 70:
+        raise ValueError(f"Titan: check shoreline orientation and lighting ({dry} vs {water})")
+
+
 def run(binary, args, env):
     result = subprocess.run([binary, *args], env=env, capture_output=True, text=True)
     if result.returncode:
@@ -187,6 +211,8 @@ def check(binary, other, names, panel=False):
             if np.ptp(a[sample].reshape(-1, 3), axis=0).max() < 8:
                 raise ValueError(f"{name}: blank terrain sample")
             check_grain(name, a)
+            if name == "titan-globe":
+                check_titan_shores(a)
             if name in CHECK_HIGHLIGHTS and np.mean(a[sample].max(axis=1) == 255) > .005:
                 raise ValueError(f"{name}: over 0.5% of the sample clipped in at least one channel")
             if name == "titania-lit":

@@ -681,6 +681,10 @@ Models 385 and 386 [release a drag step limit](../../tracker/11.md#after-an-impa
 
 Models 387 and 388 use the [same contact pulse integral, shoulder geometry and small fuel burn series](../../tracker/50.md#trace-the-first-differing-checkpoint-across-cpu-architectures) on the host, guests and in solo flight. All six KMR v12 tapes retain their model 385 commands. The lunar contact groups retain their order with changes to the last digits of the payloads. Moon entry moves to tick 61,117, descent ignition to 83,347 and touchdown to 123,344. The file layouts are unchanged.
 
+### Lakes and seas on Titan
+
+Models 389 and 390 use [Cassini shoreline polygons](../../tracker/51.md#shorelines-in-flight-and-orbit) to distinguish low dry ground from liquid on Titan. The six KMR v12 recordings retain their model 387 command streams. Only model IDs and checksums changed. The lunar event ticks and contact log match.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

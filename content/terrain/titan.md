@@ -21,6 +21,14 @@ The [importer](../../tools/terrain/titan.py) fills the polygon rings by winding 
 
 The file begins with the 36-byte little-endian header `<4sHH7f`. Read magic `SEA\x01`, side 512, reserved zero, distance quantum 256 m, then the two rows of the table. Each level contains two adjacent squares, north on the left. Rows increase in projected northing. Per texel, decode the first byte as `(code − 127.5) × 256` metres, negative in liquid and saturated at ±32,640 m. The second byte holds liquid fraction scaled by 255. Average each field without wrapping, down to 4 × 4 per pole. Distance locates the bank and coverage retains narrow channels from farther away.
 
+## Rendering and contact
+
+The [surface sampler](../../src/terrain/atlas/titan.rs) uses a single liquid level, as on Earth. It starts from the interpolated radar elevation plus 900 m and procedural detail. A dry depression cannot flood solely because it is low. Below 140 m a smooth curve keeps the bed positive while preserving relative heights. Beside a mapped lake the ground rolls down to the shoreline. Away from the bank, values above 140 m remain unchanged.
+
+Inside each outline the bed deepens with distance from shore, reaching a maximum at 24 projected kilometres. The two depth limits of 160 m in the north and 50 m in the south are gameplay approximations informed by [Ligeia Mare](https://www.jpl.nasa.gov/news/cassini-explores-a-methane-sea-on-titan/) and [Ontario Lacus](https://www.sciencedirect.com/science/article/pii/S0019103516301464). An individual lake can differ substantially. These are synthetic bottom profiles. They omit differences in lake levels, seasonal change and fluid flow. Contact uses the signed bed. Radar sees the higher of that bed and the liquid level. Excavation or impact modifies the sampled bed afterward.
+
+The mesh selects a filtered distance using its projected spacing. When a pixel resolves more shoreline than the mesh, the [terrain shader](../../native/terrain.metal) reads the same tiles from blue and alpha in Titan's slope texture. It resolves the signed distance near shore, then blends to liquid coverage as the pixel grows. This keeps small islands and channels visible in orbit. The effect fades out where the geometry already resolves the shore, including nearby edits. No additional texture binding is needed. Unfocused distant bodies still use vertex colors alone.
+
 ## Reproduce
 
 With Python 3.11+, NumPy, SciPy and curl, run the following from the repository root.

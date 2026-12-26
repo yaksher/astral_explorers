@@ -5,7 +5,10 @@ mod atlas;
 mod edits;
 mod vale;
 mod worlds;
-pub use atlas::{Atlas as ElevationPyramid, SurveyTile, atlas as elevation_pyramid, lunar_surveys};
+pub use atlas::{
+    Atlas as ElevationPyramid, Shorelines, SurveyTile, TITAN_SHORES, atlas as elevation_pyramid,
+    lunar_surveys,
+};
 pub use edits::{Changes, EditError, MeshSampler, Terrain};
 
 pub(crate) const APRON: f64 = 300.;
@@ -636,7 +639,9 @@ mod tests {
                 assert_eq!((floor, peak), (0., 0.));
             }
             if body == Body::Titan {
-                assert!((20..80).contains(&wet), "Titan has {wet} wet samples");
+                // Approximately 1% by area. The exact projection check
+                // samples all 524,288 grid centres in atlas::titan.
+                assert!((12..34).contains(&wet), "Titan has {wet} wet samples");
             } else if body == Body::Earth {
                 assert!((1300..1600).contains(&wet), "Earth has {wet} wet samples");
             } else {

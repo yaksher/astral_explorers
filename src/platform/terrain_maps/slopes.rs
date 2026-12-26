@@ -2,7 +2,7 @@
 //! A native cache miss writes directly into a single upload allocation.
 use astral_explorers::{
     flight::Body,
-    terrain::{ElevationPyramid, SurveyTile, elevation_pyramid, lunar_surveys},
+    terrain::{ElevationPyramid, SurveyTile, TITAN_SHORES, elevation_pyramid, lunar_surveys},
 };
 use std::{f32::consts::TAU, mem::MaybeUninit};
 
@@ -94,7 +94,8 @@ fn generate(grid: &ElevationPyramid, body: Body, out: &mut [Pair]) {
     let mut width = grid.width;
     let mut offset = 0;
     let lunar = body == Body::Moon;
-    let pairs = if lunar { 2 } else { 1 };
+    let titan = body == Body::Titan;
+    let pairs = if lunar || titan { 2 } else { 1 };
     let mut global = [Pair::uninit(); LUNAR_WIDTH];
     let mut local = [Pair::uninit(); LUNAR_WIDTH];
     while width >= 8 {
@@ -105,29 +106,31 @@ fn generate(grid: &ElevationPyramid, body: Body, out: &mut [Pair]) {
         let step = TAU / width as f32;
         let scale = grid.scale as f32 / (2. * step * radius);
         for (y, line) in dst.chunks_exact_mut(width * pairs).enumerate() {
-            if y == 0 || y == rows - 1 {
-                // At each pole the CPU interpolator reflects the adjacent row.
-                line.fill(FLAT);
-                continue;
-            }
-            let east = scale / (step * (y as f32 + 0.5)).sin();
             let base = y * width;
             let center = offset + base;
-            row(
-                if lunar {
-                    &mut global[..width]
-                } else {
-                    &mut *line
-                },
-                &height[base - width..base + 2 * width],
-                east,
-                scale,
-                if grid.coverage.is_empty() {
-                    None
-                } else {
-                    Some(&grid.coverage[center - width..center + 2 * width])
-                },
-            );
+            let slopes = if pairs == 2 {
+                &mut global[..width]
+            } else {
+                &mut *line
+            };
+            if y == 0 || y == rows - 1 {
+                // At each pole the CPU interpolator reflects the adjacent row.
+                // This applies only to RG. BA has its own coordinates.
+                slopes.fill(FLAT);
+            } else {
+                let east = scale / (step * (y as f32 + 0.5)).sin();
+                row(
+                    slopes,
+                    &height[base - width..base + 2 * width],
+                    east,
+                    scale,
+                    if grid.coverage.is_empty() {
+                        None
+                    } else {
+                        Some(&grid.coverage[center - width..center + 2 * width])
+                    },
+                );
+            }
             if lunar {
                 for (tile, half) in lunar_surveys()
                     .into_iter()
@@ -135,9 +138,15 @@ fn generate(grid: &ElevationPyramid, body: Body, out: &mut [Pair]) {
                 {
                     survey_row(tile, y, half);
                 }
+            }
+            if pairs == 2 {
                 for (i, pixel) in line.chunks_exact_mut(2).enumerate() {
                     pixel[0] = global[i];
-                    pixel[1] = local[i];
+                    pixel[1] = if titan {
+                        Pair::new(TITAN_SHORES.texels[center + i])
+                    } else {
+                        local[i]
+                    };
                 }
             }
         }
@@ -161,6 +170,11 @@ pub(super) unsafe extern "C" fn write(body: u32, pixels: *mut u8, bytes: usize) 
     };
     let channels = if body == Body::Moon {
         if grid.width != LUNAR_WIDTH || lunar_surveys().iter().any(|t| t.width * 2 != grid.width) {
+            return Layout::default();
+        }
+        4
+    } else if body == Body::Titan {
+        if grid.width != 2 * TITAN_SHORES.side || grid.heights.len() != TITAN_SHORES.texels.len() {
             return Layout::default();
         }
         4
@@ -199,6 +213,19 @@ mod tests {
             let decoded = decode(encode(slope as f32));
             assert!((decoded - slope).abs() < 0.0011 * (1. + 4. * slope.abs()).powi(2));
         }
+    }
+
+    #[test]
+    fn titan_shader_uses_the_baked_polar_windows() {
+        let shader = include_str!("../../../native/terrain.metal");
+        for (name, [x, y, step]) in ["titanNorth", "titanSouth"]
+            .into_iter()
+            .zip(TITAN_SHORES.windows)
+        {
+            assert!(shader.contains(&format!("{name}=float3({x}.f,{y}.f,{step}.f)")));
+        }
+        assert_eq!(TITAN_SHORES.side, 512);
+        assert_eq!(TITAN_SHORES.quantum, 256.);
     }
 
     #[test]
@@ -301,7 +328,14 @@ mod tests {
                 continue;
             };
             assert_eq!(width, grid.width);
-            assert_eq!(step, if body == Body::Moon { 4 } else { 2 });
+            assert_eq!(
+                step,
+                if matches!(body, Body::Moon | Body::Titan) {
+                    4
+                } else {
+                    2
+                }
+            );
             let mut pixels = vec![0; 2 * step * (width * width - 16) / 3];
             // SAFETY: the vector owns its entire writable capacity. A short
             // buffer must be rejected before the first sample is generated.
@@ -312,7 +346,14 @@ mod tests {
                 );
                 assert_eq!(write(slot, pixels.as_mut_ptr(), pixels.len()), layout);
             }
-            assert!(pixels.iter().all(|&byte| byte > 0));
+            if body == Body::Titan {
+                for (texel, coast) in pixels.chunks_exact(4).zip(TITAN_SHORES.texels) {
+                    assert!(texel[0] > 0 && texel[1] > 0);
+                    assert_eq!(&texel[2..], coast);
+                }
+            } else {
+                assert!(pixels.iter().all(|&byte| byte > 0));
+            }
             let mut w = width;
             let mut base = 0;
             while w >= 8 {
