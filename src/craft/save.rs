@@ -15,6 +15,8 @@
 //! KSP15 follows an adjusted tank, dry adapter or booster turn with
 //! `[top_m:bottom_m:height_m:M|F|O]`. Read dimensions before validating sockets.
 //! KSP16 places the axial root index after the stage count.
+//! KSP17 adds optional upper and lower airfoil samples (signed thousandths
+//! of chord) after wing settings, as two dot-separated lists of five.
 use super::*;
 use std::fmt::Write;
 use std::str::FromStr;
@@ -62,10 +64,22 @@ fn write_stack(text: &mut String, stack: &[Piece]) {
             write_code(text, wing.preset);
             write!(
                 text,
-                ":{}:{}:{}:{}:{}]",
+                ":{}:{}:{}:{}:{}",
                 wing.span_cm, wing.root_cm, wing.tip_cm, wing.sweep_deg, wing.movable
             )
             .unwrap();
+            if let Some(airfoil) = wing.airfoil {
+                for samples in [airfoil.upper, airfoil.lower] {
+                    text.push(':');
+                    for (i, sample) in samples.into_iter().enumerate() {
+                        if i != 0 {
+                            text.push('.');
+                        }
+                        write!(text, "{sample}").unwrap();
+                    }
+                }
+            }
+            text.push(']');
         } else if let Some(t) = piece.config.tank {
             let c = match t.contents {
                 Contents::Mixture => 'M',
@@ -115,7 +129,7 @@ fn read_tank(bytes: &mut &[u8], part: Part) -> Result<TankShape, &'static str> {
     Ok(shape)
 }
 
-fn read_wing(bytes: &mut &[u8]) -> Result<Wing, &'static str> {
+fn read_wing(bytes: &mut &[u8], version: &str) -> Result<Wing, &'static str> {
     *bytes = bytes.strip_prefix(b"[").ok_or(INVALID)?;
     let preset = read_code(bytes)?;
     let values = bytes.strip_prefix(b":").ok_or(INVALID)?;
@@ -123,14 +137,34 @@ fn read_wing(bytes: &mut &[u8]) -> Result<Wing, &'static str> {
     let mut fields = std::str::from_utf8(&values[..end])
         .map_err(|_| INVALID)?
         .split(':');
-    let wing = Wing {
+    let mut wing = Wing {
         preset,
         span_cm: number(fields.next())?,
         root_cm: number(fields.next())?,
         tip_cm: number(fields.next())?,
         sweep_deg: number(fields.next())?,
         movable: number(fields.next())?,
+        airfoil: None,
     };
+    if version == "KSP17"
+        && let Some(upper) = fields.next()
+    {
+        fn samples(text: &str) -> Result<[i8; 5], &'static str> {
+            let mut fields = text.split('.');
+            let mut result = [0; 5];
+            for sample in &mut result {
+                *sample = number(fields.next())?;
+            }
+            if fields.next().is_some() {
+                return Err(INVALID);
+            }
+            Ok(result)
+        }
+        wing.airfoil = Some(Airfoil {
+            upper: samples(upper)?,
+            lower: samples(fields.next().ok_or(INVALID)?)?,
+        });
+    }
     if fields.next().is_some() || !wing.valid() {
         return Err("Invalid wing settings");
     }
@@ -159,13 +193,15 @@ fn read_stack(field: Option<&str>, version: &str) -> Result<Vec<Piece>, &'static
         }
         bytes = rest;
         if piece.part == Part::Wing {
-            if !matches!(version, "KSP10" | "KSP11" | "KSP12" | "KSP15" | "KSP16")
-                || part != Part::Wing
+            if !matches!(
+                version,
+                "KSP10" | "KSP11" | "KSP12" | "KSP15" | "KSP16" | "KSP17"
+            ) || part != Part::Wing
             {
                 return Err(INVALID);
             }
-            piece.config.wing = Some(read_wing(&mut bytes)?);
-        } else if matches!(version, "KSP15" | "KSP16") && bytes.first() == Some(&b'[') {
+            piece.config.wing = Some(read_wing(&mut bytes, version)?);
+        } else if matches!(version, "KSP15" | "KSP16" | "KSP17") && bytes.first() == Some(&b'[') {
             piece.config.tank = Some(read_tank(&mut bytes, part)?);
         }
         stack.push(piece);
@@ -219,7 +255,9 @@ impl Craft {
     }
 
     pub(super) fn encode_attached(&self) -> String {
-        let version = if self.root != 0 {
+        let version = if self.has_setting(|c| c.wing.is_some_and(|w| w.airfoil.is_some())) {
+            "KSP17"
+        } else if self.root != 0 {
             "KSP16"
         } else if self.has_setting(|c| c.tank.is_some()) {
             "KSP15"
@@ -237,7 +275,7 @@ impl Craft {
             "KSP7"
         };
         let mut text = format!("{version} {} ", self.stage_count);
-        if version == "KSP16" {
+        if matches!(version, "KSP16" | "KSP17") {
             write!(text, "{} ", self.root).unwrap();
         }
         write_stack(&mut text, &self.stack);
@@ -298,7 +336,7 @@ impl Craft {
                     }
                 )
                 .unwrap();
-                if matches!(version, "KSP11" | "KSP12" | "KSP15" | "KSP16") {
+                if matches!(version, "KSP11" | "KSP12" | "KSP15" | "KSP16" | "KSP17") {
                     write!(text, ",{}", c.gimbal_limit).unwrap();
                 }
                 if let Some(e) = c.engine {
@@ -365,7 +403,7 @@ impl Craft {
                 let (base, list) = data.split_once('@').ok_or(INVALID)?;
                 (base, Some(list))
             }
-            "KSP10" | "KSP11" | "KSP12" | "KSP15" | "KSP16" => data
+            "KSP10" | "KSP11" | "KSP12" | "KSP15" | "KSP16" | "KSP17" => data
                 .split_once('@')
                 .map_or((data, None), |(base, list)| (base, Some(list))),
             _ => return Err("Unknown design version"),
@@ -374,7 +412,7 @@ impl Craft {
             .split_once('|')
             .map_or((data, None), |(base, list)| (base, Some(list)));
         let (count, records) = data.split_once(' ').ok_or(INVALID)?;
-        let (root, records) = if version == "KSP16" {
+        let (root, records) = if matches!(version, "KSP16" | "KSP17") {
             let (root, records) = records.split_once(' ').ok_or(INVALID)?;
             (number(Some(root))?, records)
         } else {
@@ -417,13 +455,16 @@ impl Craft {
                             Some("B") => EngineRole::Shared,
                             _ => return Err(INVALID),
                         },
-                        gimbal_limit: if matches!(version, "KSP11" | "KSP12" | "KSP15" | "KSP16") {
+                        gimbal_limit: if matches!(
+                            version,
+                            "KSP11" | "KSP12" | "KSP15" | "KSP16" | "KSP17"
+                        ) {
                             number(fields.next())?
                         } else {
                             100
                         },
                         tank: craft.config(i).ok_or(INVALID)?.tank,
-                        engine: if matches!(version, "KSP12" | "KSP15" | "KSP16") {
+                        engine: if matches!(version, "KSP12" | "KSP15" | "KSP16" | "KSP17") {
                             read_engine(&mut fields)?
                         } else {
                             None
@@ -677,12 +718,55 @@ mod tests {
             tip_cm: 0,
             sweep_deg: -31,
             movable: false,
+            airfoil: None,
         };
         let parts = craft.layout();
         assert_eq!(parts.len(), 5);
         assert_eq!(parts[3].wing, Some(wing));
         assert_eq!(parts[4].wing, Some(wing));
         assert_eq!(craft.encode(), design);
+    }
+
+    #[test]
+    fn airfoils_round_trip_with_stock_wings_root_and_floating_groups() {
+        let mut craft = Craft::decode(
+            "KSP16 0 1 BaBa 1,90,0,1,0,0,wa[e:240:100:67:0:true] 1,270,0,1,0,0,wa[e:240:100:67:0:true]",
+        )
+        .unwrap();
+        let mut config = craft.config(2).unwrap();
+        let mut wing = config.wing.unwrap();
+        wing.airfoil = Some(Airfoil::CAMBERED);
+        config.wing = Some(wing);
+        craft.set_config(2, config).unwrap();
+        let design = craft.encode();
+        assert!(design.starts_with("KSP17 0 1 "));
+        assert_eq!(Craft::decode(&design), Ok(craft.clone()));
+        let (parked, _) = craft.parked(2, [100, 300, 0], 0).unwrap();
+        let design = parked.encode();
+        assert!(design.lines().nth(1).unwrap().contains("KSP17 "));
+        assert_eq!(Craft::decode(&design), Ok(parked));
+    }
+
+    #[test]
+    fn reject_malformed_and_older_version_airfoils() {
+        let base = "KSP17 0 0 Fa 0,90,0,1,0,0,wa[e:240:100:67:0:true";
+        let upper = "10.20.30.20.5";
+        let lower = "-10.-20.-30.-20.-5";
+        let valid = format!("{base}:{upper}:{lower}]");
+        assert!(Craft::decode(&valid).is_ok());
+        for bad in [
+            valid.replace("KSP17 0 0", "KSP16 0 0"),
+            valid.replace("KSP17 0 0", "KSP10 0"),
+            format!("{base}:{upper}]"),
+            format!("{base}:0.20.30.0:{lower}]"),
+            format!("{base}:0.20.30.20.0.0:{lower}]"),
+            format!("{base}:0.20.300.20.0:{lower}]"),
+            format!("{base}:0.20.x.20.0:{lower}]"),
+            format!("{base}:{upper}:{lower}:0]"),
+            format!("{base}:0.-20.-30.-20.0:{lower}]"),
+        ] {
+            assert!(Craft::decode(&bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

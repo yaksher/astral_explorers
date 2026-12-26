@@ -12,7 +12,7 @@ Loading restores the fleet and any walk or spacewalk in progress.
 or rendezvous, **Revert to Launch** puts the original design on the pad.
 **Revert to VAB** leaves the current bay design and the previously
 parked world intact.
-The manual slot lives in `Flight/v40/model307` under the game’s data
+The manual slot lives in `Flight/v40/model309` under the game’s data
 directory. On macOS this is `~/Library/Application Support/Astral Explorers`.
 On iOS the game uses the app container’s Application Support directory
 under `Astral Explorers`. Both flight and world slots use the current
@@ -21,7 +21,7 @@ disk and the game starts a fresh world when the new slot is empty.
 
 ## Solo world
 
-**Return to Space Center** saves the suspended fleet in `World/v26/model307`.
+**Return to Space Center** saves the suspended fleet in `World/v26/model309`.
 The game restores this world on startup. A new launch or pilot change
 runs on a copy. Returning to the center commits the copy, including changes
 to other ships. Confirming a deletion or cull in the tracking station
@@ -59,11 +59,12 @@ storage thread handles file I/O, validates the snapshot and starts the
 replacement flight writer on load. The main thread installs the new
 mission at a frame boundary.
 
-A [KSS v27 snapshot](../../src/recording/snapshot.rs) captures the fleet,
+A [KSS v28 snapshot](../../src/recording/snapshot.rs) captures the fleet,
 debris, terrain edits, mission clock, warp setting, pilot and vessel roster.
 It preserves solver state, damage, stores, sleeping pilot programs and any
 EVA in progress. Each craft retains its automatic speed reference between
 the [navball switch altitudes](../../README.md#read-the-instruments).
+Custom panels retain their section coordinates and baked aerodynamic response.
 Each custom engine retains its nozzle settings, mass,
 pressure curve and mixture, including on a released stage. Tank splits
 stay fixed when fuel networks separate. The terrain journal is
@@ -91,13 +92,13 @@ preceding bytes ends the file.
   by two blobs in order, the KSS snapshot and the display. Each blob starts
   with its own little-endian u32 byte count.
 
-### KSS v27
+### KSS v28
 
 The entire snapshot is limited to 256 MiB. Its fields appear in this order.
 
 | Field | Encoding |
 |---|---|
-| Magic and version | Four bytes `KSS\x1b` |
+| Magic and version | Four bytes `KSS\x1c` |
 | Simulation model | Little-endian u32, stock or imported [model ID](FORMAT.md#layout) |
 | Catalogue stamp | Little-endian u32, stock manifest CRC-32 combined by XOR with the local manifest CRC-32 if imported parts are in use |
 | Practice design | Little-endian u32 byte count followed by UTF-8 craft text up to 512 KiB. Sea drop and rendezvous retain the launch design for retries. Other flights use zero bytes. |

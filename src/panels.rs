@@ -1,4 +1,4 @@
-//! Physically mounted, symmetric game wing panels. +Y follows the chord,
+//! Physically mounted game wing panels. +Y follows the chord,
 //! +Z points outboard and +X is the local normal. Integral engine fins
 //! use the independently calibrated short-fin law in strips.rs.
 use super::{ControlSurface, Flow, Loads, Readings, Vec3};
@@ -16,10 +16,26 @@ fn smooth(t: f64) -> f64 {
     t * t * (3. - 2. * t)
 }
 
-// Authored symmetric polar. Work in sine space to avoid atan2 in each strip.
-// Reverse flow mirrors the symmetric plate. It is not a measured tail-first polar.
+#[path = "panels/section.rs"]
+mod section;
+use section::Section;
+
+struct Response {
+    slope: f64,
+    bias: f64,
+    profile: f64,
+    wave_drag: f64,
+    induced: f64,
+    stall: f64,
+    shock: f64,
+}
+
+/// Baked panel response shared by flight, wind tests and the section editor.
+/// Work in sine space to avoid an inverse trig function at each strip.
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
-struct Polar {
+pub struct Polar {
+    section: Option<Section>,
+    inv_section: f64,
     slope: f64,
     induced: f64,
     edge_cos: f64,
@@ -29,7 +45,7 @@ struct Polar {
 }
 
 impl Polar {
-    fn new(wing: Wing) -> Self {
+    pub fn new(wing: Wing) -> Self {
         // The nominal mirror pair excludes the fuselage gap. This is a panel
         // property, not a search for neighboring panels or a downwash solve.
         let span = wing.span();
@@ -55,6 +71,8 @@ impl Polar {
         // tapered edges build a coherent pair of leading-edge vortices.
         let thickness = (wing.width() * span / wing.area()).min(0.15);
         Self {
+            section: wing.airfoil.map(|foil| Section::bake(foil, edge_cos)),
+            inv_section: section.recip(),
             slope: section / (1. + section * induced),
             induced,
             edge_cos,
@@ -64,14 +82,19 @@ impl Polar {
         }
     }
 
-    fn coefficients(self, sine: f64, cosine: f64, mach: f64, span_mach: f64) -> (f64, f64, bool) {
-        let x = sine.abs().min(1.);
-        // Project local flow perpendicular to the actual leading edge.
-        // Mach one in this plane is the Mach-cone crossing. Smooth through
-        // it, avoiding the thin-airfoil singularity. Below 0.65 the
-        // low-speed polar needs neither a square root nor Mach correction.
-        let across = mach * cosine * self.edge_cos + span_mach * self.edge_sin;
-        let normal_sq = across * across + (mach * sine).powi(2);
+    /// Lift and drag coefficients and separation flag for a panel with
+    /// no sideslip or spin. Incidence in radians, positive toward local +X.
+    pub fn sample(&self, incidence: f64, mach: f64) -> (f64, f64, bool) {
+        let (sine, cosine) = incidence.sin_cos();
+        self.coefficients(sine, cosine, mach, 0.)
+    }
+
+    fn response(&self, normal_sq: f64, mach: f64) -> Response {
+        if let Some(section) = self.section {
+            return section.response(normal_sq, self.inv_section, self.induced);
+        }
+        // Retain the calibrated symmetric stock polar, including its
+        // low-speed fast path and existing mission trims.
         let (slope, shock, wave) = if normal_sq <= 0.65 * 0.65 {
             (self.slope, 0., 0.)
         } else {
@@ -82,12 +105,32 @@ impl Polar {
             let wave = shock / (1. + (mach - 1.05).max(0.).powi(2));
             (slope, shock, wave)
         };
+        Response {
+            slope,
+            bias: 0.,
+            profile: 0.014,
+            wave_drag: self.wave_peak * wave,
+            induced: self.induced,
+            stall: 0.27564 - 0.0576 * wave,
+            shock,
+        }
+    }
+
+    fn coefficients(&self, sine: f64, cosine: f64, mach: f64, span_mach: f64) -> (f64, f64, bool) {
+        let across = mach * cosine * self.edge_cos + span_mach * self.edge_sin;
+        let normal_sq = across * across + (mach * sine).powi(2);
+        let response = self.response(normal_sq, mach);
+        let slope = response.slope;
+        // Fade the camber offset toward broadside. Reverse flow sees the
+        // same symmetric plate law as stock, without camber or vortex lift.
+        let effective = sine + response.bias * cosine.max(0.);
+        let x = effective.abs().min(1.);
         let vortex = if cosine > 0. {
-            self.vortex * (1. - shock)
+            self.vortex * (1. - response.shock)
         } else {
             0.
         };
-        let stall = 0.27564 - 0.0576 * wave + 0.19 * vortex;
+        let stall = response.stall + 0.19 * vortex;
         let stalled = x > stall;
         let (attached_or_plate, separation) = if !stalled {
             let z = x / stall;
@@ -95,17 +138,22 @@ impl Polar {
         } else {
             let mix = smooth((x - stall) / 0.15);
             let peak = (2. / 3.) * slope * stall;
-            (peak * (1. - mix) + mix * (1.15 * x * cosine.abs()), mix)
+            (
+                peak * (1. - mix) + mix * (1.15 * sine.abs() * cosine.abs()),
+                mix,
+            )
         };
         // Polhamus-style vortex increment acts normal to the panel. Its
         // projection adds both lift and drag. Shed it into the plate law
         // through the same stall blend as the potential-flow component.
         let extra = 2.8 * vortex * x * x * (1. - separation);
-        let cl = (attached_or_plate + extra * cosine.abs()).copysign(sine * cosine);
-        let cd = 0.014
-            + self.wave_peak * wave * cosine * cosine
-            + self.induced * attached_or_plate * attached_or_plate
-            + separation * 1.15 * x * x
+        let cl = (attached_or_plate + extra * cosine.abs()).copysign(effective * cosine);
+        // Supersonic lift-dependent wave drag belongs to attached flow.
+        let induced = response.induced + (self.induced - response.induced) * separation;
+        let cd = response.profile
+            + response.wave_drag * cosine * cosine
+            + induced * attached_or_plate * attached_or_plate
+            + separation * 1.15 * sine * sine
             + extra * x;
         let magnitude_sq = cl * cl + cd * cd;
         if magnitude_sq > MAX_COEFFICIENT * MAX_COEFFICIENT {
@@ -196,7 +244,17 @@ impl Panel {
         let axis = middle.cross(self.normal);
         let v = flow.velocity + flow.omega.cross(middle);
         let speed2 = v.dot(self.chord).powi(2) + v.dot(self.normal).powi(2);
-        let lift = 0.5 * flow.density * speed2 * self.area * self.polar.slope;
+        let slope = if let Some(section) = self.polar.section {
+            let across = v.dot(self.chord) * self.polar.edge_cos
+                + v.dot(self.span_axis) * self.polar.edge_sin;
+            let normal_sq =
+                (across.powi(2) + v.dot(self.normal).powi(2)) * flow.inverse_sound.powi(2);
+            let r = section.response(normal_sq, self.polar.inv_section, self.polar.induced);
+            r.slope * (1. - (r.bias / r.stall).powi(2)).max(0.)
+        } else {
+            self.polar.slope
+        };
+        let lift = 0.5 * flow.density * speed2 * self.area * slope;
         Vec3::new(axis.x * axis.x, axis.y * axis.y, axis.z * axis.z)
             * (lift * super::MAX_THROW / axis.len().max(0.25))
     }
@@ -317,6 +375,7 @@ mod tests {
         tip_cm: 200,
         sweep_deg: 0,
         movable: false,
+        airfoil: None,
     };
     const TRIANGLE: Wing = Wing {
         root_cm: 400,

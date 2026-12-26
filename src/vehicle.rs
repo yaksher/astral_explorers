@@ -3,6 +3,8 @@ use astral_explorers::craft::{EngineDesign, Instance, Part, Profile, Spec};
 use astral_explorers::flight::gear::{HINGE_DEPTH, Linkage};
 use astral_explorers::flight::{Gear, PartCrush, PartPose, ShellSection, Vec3};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
+#[path = "airfoil_mesh.rs"]
+mod airfoil_mesh;
 #[path = "assembly_mesh.rs"]
 mod assembly_mesh;
 pub(crate) use assembly_mesh::AssemblyCache;
@@ -1815,6 +1817,30 @@ impl Builder<'_> {
     }
 
     fn lifting_panel(&mut self, wing: astral_explorers::craft::Wing) {
+        if wing.airfoil.is_some() {
+            self.airfoil_panel(wing);
+        } else {
+            self.stock_panel(wing);
+        }
+        let h = wing.root() as f32;
+        let span = wing.span() as f32;
+        let sweep = wing.sweep_offset() as f32;
+        let r = wing.width() as f32 * 0.5;
+        if wing.movable {
+            // Keep the quarter-chord bearing inside even a highly swept root.
+            let hinge = -0.25 * h;
+            let hub = r.min(0.14 * h);
+            let reach = 0.09 * span / (1. + sweep.abs() / h);
+            let at = |z| [0., hinge, z - 0.5 * span];
+            self.tube(at(-0.01), at(reach), hub * 0.9, STEEL);
+            self.tube(at(0.), at(reach * 0.67), hub * 1.15, GOLD);
+        } else {
+            // Seat the fixed spar across the 1 cm socket clearance.
+            self.block(0., 0.5 * h, -0.5 * span, [2.2 * r, 0.6 * h, 0.03], STEEL);
+        }
+    }
+
+    fn stock_panel(&mut self, wing: astral_explorers::craft::Wing) {
         let h = wing.root() as f32;
         let r = wing.width() as f32 * 0.5;
         let span = wing.span() as f32;
@@ -1868,18 +1894,6 @@ impl Builder<'_> {
             if tip > 0. {
                 self.face([a[j], a[j + 1], a[6 - j], a[7 - j]], INK);
             }
-        }
-        if wing.movable {
-            // Keep the quarter-chord bearing inside even a highly swept root.
-            let hinge = -0.25 * h;
-            let hub = r.min(0.14 * h);
-            let reach = 0.09 * span / (1. + sweep.abs() / h);
-            let at = |z| [0., hinge, z - 0.5 * span];
-            self.tube(at(-0.01), at(reach), hub * 0.9, STEEL);
-            self.tube(at(0.), at(reach * 0.67), hub * 1.15, GOLD);
-        } else {
-            // Seat the fixed spar across the 1 cm socket clearance.
-            self.block(0., 0.5 * h, -0.5 * span, [2.2 * r, 0.6 * h, 0.03], STEEL);
         }
     }
 

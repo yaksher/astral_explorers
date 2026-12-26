@@ -1,0 +1,189 @@
+//! Integrate the drawn section at assembly time. Per strip we only need
+//! these four numbers, independent of the editor and the mesh resolution.
+use super::{PI, Response, smooth};
+use crate::craft::Airfoil;
+
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+pub(super) struct Section {
+    bias: f64,
+    profile: f64,
+    stall: f64,
+    wave: f64,
+}
+
+impl Section {
+    pub(super) fn bake(foil: Airfoil, edge_cos: f64) -> Self {
+        // Thin-airfoil zero-lift angle = integral z'(x)(1-cos theta) dtheta / pi.
+        // The cosine grid resolves the edges. Integrate the weight exactly
+        // for each secant of the mean line, x=(1-cos theta)/2.
+        let mut alpha0 = 0.;
+        let mut slope_sq = 0.;
+        let (mut x0, mut weight0, mut upper, mut lower) = (0., 0., 0., 0.);
+        const N: usize = 48;
+        for i in 1..=N {
+            let theta = PI * i as f64 / N as f64;
+            let (sin, cos) = theta.sin_cos();
+            let x = 0.5 * (1. - cos);
+            let [u, l] = foil.surfaces(x);
+            let dx = x - x0;
+            let du = (u - upper) / dx;
+            let dl = (l - lower) / dx;
+            let weight = theta - sin;
+            alpha0 += 0.5 * (du + dl) * (weight - weight0);
+            // Sum of squared mean-line and half-thickness slopes. Limit
+            // steep faces where linear theory breaks down at a blunt nose.
+            slope_sq += 0.5 * (du.powi(2).min(1.) + dl.powi(2).min(1.)) * dx;
+            (x0, weight0, upper, lower) = (x, weight, u, l);
+        }
+        let nose = (f64::from(foil.upper[0]) - f64::from(foil.lower[0])) * 0.001;
+        Self {
+            bias: (-alpha0 / PI).clamp(-0.16, 0.16),
+            profile: 0.009 + 0.12 * slope_sq,
+            // Gameplay closure for leading-edge separation and profile loss.
+            stall: (0.20 + nose - 0.3 * slope_sq).clamp(0.16, 0.32),
+            wave: 4. * slope_sq * edge_cos * edge_cos,
+        }
+    }
+
+    pub(super) fn response(self, normal_sq: f64, inv_section: f64, induced: f64) -> Response {
+        // Finite-span lift slope = 1 / (1/a_2d + 1/(pi e AR)).
+        // Blend on Mach normal to the leading edge. Bound both singular
+        // limits before entering the 0.8..1.2 transonic band.
+        let normal = normal_sq.sqrt();
+        let supersonic = smooth((normal - 0.8) * 2.5);
+        let shock = smooth((normal - 0.65) * 2.5);
+        let mut slope = 0.;
+        let mut wave = 0.;
+        let mut lift_drag = induced;
+        if normal < 1.2 {
+            // Compressible thin-airfoil slope 2 pi / sqrt(1 - M²).
+            let beta = (1. - normal_sq).max(0.36).sqrt();
+            slope = (1. - supersonic) / (inv_section * beta + induced);
+        }
+        if normal > 0.65 {
+            // Linearized supersonic (Ackeret) slope 4 / sqrt(M² - 1).
+            // A closed section has no net camber lift in this limit.
+            let beta = (normal_sq - 1.).max(0.44).sqrt();
+            let inv_supersonic = inv_section * (PI * 0.5) * beta;
+            slope += supersonic / (inv_supersonic + induced);
+            wave = shock / beta;
+            lift_drag += supersonic * inv_supersonic;
+        }
+        Response {
+            slope,
+            bias: self.bias * (1. - supersonic),
+            profile: self.profile,
+            wave_drag: self.wave * wave,
+            induced: lift_drag,
+            stall: self.stall - 0.038 * wave,
+            shock,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{MAX_COEFFICIENT, Polar};
+    use super::*;
+    use crate::{
+        craft::{Craft, Part, Wing},
+        flight::wind::{Tunnel, Wind},
+    };
+
+    fn rectangle(foil: Airfoil) -> Wing {
+        Wing {
+            airfoil: Some(foil),
+            root_cm: 200,
+            tip_cm: 200,
+            span_cm: 600,
+            sweep_deg: 0,
+            ..Wing::for_preset(Part::Wing).unwrap()
+        }
+    }
+
+    #[test]
+    fn airfoil_lift_slopes_and_wave_drag_follow_both_linear_limits() {
+        let thin = Polar::new(rectangle(Airfoil::THIN));
+        let round = Polar::new(rectangle(Airfoil::SYMMETRIC));
+        let cambered = Polar::new(rectangle(Airfoil::CAMBERED));
+        let k = 1. / (PI * 6. * 0.8 * (1. - 0.35 * 0.2f64.powi(2)));
+        for mach in [0.3_f64, 0.8, 1.2, 2., 5.] {
+            let slope = thin.sample(1e-6, mach).0 / 1e-6;
+            let a = if mach < 1. {
+                2. * PI / (1. - mach * mach).sqrt()
+            } else {
+                4. / (mach * mach - 1.).sqrt()
+            };
+            assert!((slope - a / (1. + a * k)).abs() < 1e-7);
+        }
+        let (lift, drag, _) = cambered.sample(0., 0.3);
+        assert!(lift > 0.15 && drag > round.sample(0., 0.3).1);
+        assert_eq!(cambered.sample(0., 2.).0, 0.);
+        assert!(round.sample(0., 2.).1 > 2. * thin.sample(0., 2.).1);
+        assert!(thin.sample(0., 1.05).1 > thin.sample(0., 2.).1);
+        assert!(thin.sample(13_f64.to_radians(), 0.3).2);
+        assert!(!round.sample(13_f64.to_radians(), 0.3).2);
+        eprintln!(
+            "M0.3 cambered CL0={lift:.4} CD0={drag:.4}, M2 thin/round CD0={:.4}/{:.4}",
+            thin.sample(0., 2.).1,
+            round.sample(0., 2.).1
+        );
+    }
+
+    #[test]
+    fn airfoil_extremes_and_inversion_stay_bounded_across_stall_and_mach() {
+        for foil in [
+            Airfoil::CAMBERED,
+            Airfoil::THIN,
+            Airfoil {
+                upper: [120, 3, 120, 3, 120],
+                lower: [-3, -120, -3, -120, -3],
+            },
+        ] {
+            let p = Polar::new(rectangle(foil));
+            let flipped = Polar::new(rectangle(foil.flipped()));
+            for deg in -180..=180 {
+                let a = f64::from(deg).to_radians();
+                for mach in [0., 0.3, 0.65, 0.8, 1., 1.05, 1.2, 2., 5., 100.] {
+                    let (l, d, stalled) = p.sample(a, mach);
+                    assert!(d > 0. && l.hypot(d) <= MAX_COEFFICIENT + 1e-12);
+                    let (ll, dd, ss) = flipped.sample(-a, mach);
+                    assert!((l + ll).abs() + (d - dd).abs() < 1e-10 && stalled == ss);
+                    let (l1, d1, _) = p.sample(a, mach + 1e-7);
+                    assert!((l1 - l).abs() + (d1 - d).abs() < 1e-5);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn airfoil_mirror_pair_matches_editor_and_adds_lift_without_roll() {
+        for degrees in [90, 270] {
+            let mut craft = Craft::decode(&format!(
+                "KSP10 0 AaBaBaDa 1,{degrees},0,m2,0,0,wa[w:500:240:160:0:false]"
+            ))
+            .unwrap();
+            let mut config = craft.config(4).unwrap();
+            config.wing.as_mut().unwrap().airfoil = Some(Airfoil::CAMBERED);
+            craft.set_config(4, config).unwrap();
+            let wing = config.wing.unwrap();
+            let polar = Polar::new(wing);
+            let report = craft.check();
+            let mut tunnel = Tunnel::new(&report).unwrap();
+            for mach in [0.3, 0.8, 1., 1.2, 2., 5.] {
+                let wind = Wind {
+                    mach,
+                    roll: 0.5 * PI,
+                    ..Wind::default()
+                };
+                let r = tunnel.sample(0, wind).unwrap();
+                let expected = polar.sample(0., mach).0 * r.pressure * wing.area();
+                for site in tunnel.sites().skip(4) {
+                    assert!((site.force.z - expected).abs() < 1e-6 * r.pressure);
+                    assert!(site.force.y < 0.);
+                }
+                assert!(r.moment.y.abs() < 1e-6 * r.pressure);
+            }
+        }
+    }
+}

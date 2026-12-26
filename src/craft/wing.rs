@@ -1,6 +1,6 @@
 //! Dimensions travel with the placed panel. Catalogue entries only provide
 //! starting geometry, skin thickness and the mass of that size of panel.
-use super::{Instance, Part, TankShape};
+use super::{Airfoil, Instance, Part, TankShape};
 use std::ops::RangeInclusive;
 
 /// Chords and span in centimetres. Positive sweep moves the tip mid-chord
@@ -13,6 +13,7 @@ pub struct Wing {
     pub tip_cm: u16,
     pub sweep_deg: i16,
     pub movable: bool,
+    pub airfoil: Option<Airfoil>,
 }
 
 impl Wing {
@@ -30,11 +31,13 @@ impl Wing {
             tip_cm: (100. * s.wing_tip_chord()).round() as u16,
             sweep_deg: s.wing_sweep_deg,
             movable: s.control_surface,
+            airfoil: None,
         })
     }
 
     pub fn valid(self) -> bool {
         self.preset.spec().wing_area > 0.
+            && self.airfoil.is_none_or(Airfoil::valid)
             && Self::SPAN_CM.contains(&self.span_cm.into())
             && Self::ROOT_CM.contains(&self.root_cm.into())
             && Self::TIP_CM.contains(&self.tip_cm.into())
@@ -57,7 +60,11 @@ impl Wing {
         self.span() * (self.root() + self.tip()) * 0.5
     }
     pub fn width(self) -> f64 {
-        f64::from(self.preset.spec().width)
+        // A centered envelope for clearance, inertia and the contact boxes.
+        self.airfoil.map_or_else(
+            || f64::from(self.preset.spec().width),
+            |foil| foil.envelope() * self.root().max(self.tip()),
+        )
     }
     pub fn dry(self) -> f64 {
         // Keep the preset's areal density, including the rounding of its

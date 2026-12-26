@@ -1,6 +1,8 @@
 //! A design consists of a central stack and rings attached to hull walls.
 //! One logical part can have several physical instances. Stage geometry is
 //! baked once so the bay, flight, mass properties and drag agree after a cut.
+mod airfoil;
+pub use airfoil::Airfoil;
 mod assembly;
 mod catalog;
 mod config;
@@ -527,7 +529,14 @@ impl Craft {
                     out.push(Instance {
                         index: first + usize::from(ring.rail.is_some()) + i,
                         part: p.part,
-                        wing: p.config.wing,
+                        // Local +X reverses under a mirror. Keep the upper
+                        // face toward the host's +Z on a horizontal pair.
+                        wing: p.config.wing.map(|mut wing| {
+                            if ring.mirror && (reflected != (ring.degrees < 180)) {
+                                wing.airfoil = wing.airfoil.map(Airfoil::flipped);
+                            }
+                            wing
+                        }),
                         tank: p.config.tank,
                         engine: p.config.engine,
                         gimbal_limit: p.config.gimbal_limit,

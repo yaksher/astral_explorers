@@ -19,6 +19,7 @@ pub(crate) use gimbal::Gimbals;
 #[path = "strips.rs"]
 mod strips;
 use panels::Panel;
+pub use panels::Polar as WingPolar;
 
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Airframe {

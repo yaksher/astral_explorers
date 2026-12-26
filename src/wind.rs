@@ -1,6 +1,7 @@
 //! Frozen assembly flow test. One bake for all stage geometries. Every
 //! sample uses the flight pressure, strip, exposure and cold skin laws.
 use super::{ATMOSPHERE, Gear, Group, Report, Vec3, atmosphere::Layer};
+pub use crate::airframe::WingPolar;
 use crate::airframe::{Airframe, ControlSurface, Entry, Flow, Loads, Readings};
 use std::sync::Arc;
 

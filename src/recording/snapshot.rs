@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x1b";
+const TAG: &[u8; 4] = b"KSS\x1c";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -621,6 +621,59 @@ mod tests {
             session.command(Command::Suspend(true));
         }
         assert!(saved.snapshot().unwrap() == replay.snapshot().unwrap());
+    }
+
+    #[test]
+    fn custom_airfoil_survives_runway_snapshot_and_recorded_replay() {
+        use crate::craft::Airfoil;
+        use crate::recording::Recording;
+        let mut craft = Craft::decode(include_str!("../../examples/survey-plane.craft")).unwrap();
+        let wing = (0..craft.logical_len())
+            .find(|&i| {
+                craft
+                    .config(i)
+                    .and_then(|c| c.wing)
+                    .is_some_and(|w| !w.movable)
+            })
+            .unwrap();
+        let mut config = craft.config(wing).unwrap();
+        config.wing.as_mut().unwrap().airfoil = Some(Airfoil::CAMBERED);
+        craft.set_config(wing, config).unwrap();
+        assert_eq!(
+            Craft::decode(&craft.encode()).unwrap().config(wing),
+            Some(config)
+        );
+        let mut live = Session::recorded(craft, Start::Runway).unwrap();
+        live.command(Command::Throttle(0.6));
+        for _ in 0..30 {
+            live.tick();
+        }
+        live.command(Command::Suspend(true));
+        let mut restored = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        assert!(
+            restored
+                .run
+                .sim
+                .display_group()
+                .instances
+                .iter()
+                .any(|instance| instance
+                    .wing
+                    .is_some_and(|w| w.airfoil == Some(Airfoil::CAMBERED)))
+        );
+        for session in [&mut live, &mut restored] {
+            session.command(Command::Suspend(false));
+            session.command(Command::Throttle(1.));
+            for _ in 0..60 {
+                session.tick();
+            }
+            session.command(Command::Suspend(true));
+        }
+        let bytes = live.recording().unwrap().encode().unwrap();
+        let replay = Recording::decode(&bytes).unwrap().resume().unwrap();
+        let expected = live.snapshot().unwrap();
+        assert!(restored.snapshot().unwrap() == expected);
+        assert!(replay.snapshot().unwrap() == expected);
     }
 
     #[test]
