@@ -16,6 +16,13 @@ pub(super) struct Layout {
 type Pair = MaybeUninit<[u8; 2]>;
 const FLAT: Pair = MaybeUninit::new([128; 2]);
 const LUNAR_WIDTH: usize = 2048;
+// Earth packs half-resolution chroma beside its global slopes. The two
+// images share registration and mip offsets. No extra texture is bound.
+const CHROMA: (u32, &[u8]) =
+    super::unpack(include_bytes!("../../../content/terrain/earth.chroma"), 2);
+pub(super) const EARTH_WIDTH: usize = CHROMA.0 as usize;
+const EARTH_COLOR: &[[u8; 2]] = CHROMA.1.as_chunks().0;
+const _: () = assert!(EARTH_WIDTH <= LUNAR_WIDTH);
 
 // A linear byte would lose most of the Martian and terrestrial slopes
 // when scaled to the walls of Phobos. Keep zero exact in UNORM storage.
@@ -95,7 +102,8 @@ fn generate(grid: &ElevationPyramid, body: Body, out: &mut [Pair]) {
     let mut offset = 0;
     let lunar = body == Body::Moon;
     let titan = body == Body::Titan;
-    let pairs = if lunar || titan { 2 } else { 1 };
+    let earth = body == Body::Earth;
+    let pairs = if lunar || titan || earth { 2 } else { 1 };
     let mut global = [Pair::uninit(); LUNAR_WIDTH];
     let mut local = [Pair::uninit(); LUNAR_WIDTH];
     while width >= 8 {
@@ -144,6 +152,8 @@ fn generate(grid: &ElevationPyramid, body: Body, out: &mut [Pair]) {
                     pixel[0] = global[i];
                     pixel[1] = if titan {
                         Pair::new(TITAN_SHORES.texels[center + i])
+                    } else if earth {
+                        Pair::new(EARTH_COLOR[center + i])
                     } else {
                         local[i]
                     };
@@ -170,6 +180,11 @@ pub(super) unsafe extern "C" fn write(body: u32, pixels: *mut u8, bytes: usize) 
     };
     let channels = if body == Body::Moon {
         if grid.width != LUNAR_WIDTH || lunar_surveys().iter().any(|t| t.width * 2 != grid.width) {
+            return Layout::default();
+        }
+        4
+    } else if body == Body::Earth {
+        if grid.width != EARTH_WIDTH || grid.heights.len() != EARTH_COLOR.len() {
             return Layout::default();
         }
         4
@@ -330,7 +345,7 @@ mod tests {
             assert_eq!(width, grid.width);
             assert_eq!(
                 step,
-                if matches!(body, Body::Moon | Body::Titan) {
+                if matches!(body, Body::Moon | Body::Titan | Body::Earth) {
                     4
                 } else {
                     2
@@ -346,10 +361,16 @@ mod tests {
                 );
                 assert_eq!(write(slot, pixels.as_mut_ptr(), pixels.len()), layout);
             }
-            if body == Body::Titan {
-                for (texel, coast) in pixels.chunks_exact(4).zip(TITAN_SHORES.texels) {
+            if matches!(body, Body::Earth | Body::Titan) {
+                let extra = if body == Body::Earth {
+                    EARTH_COLOR
+                } else {
+                    TITAN_SHORES.texels
+                };
+                assert_eq!(pixels.len(), 4 * extra.len());
+                for (texel, code) in pixels.chunks_exact(4).zip(extra) {
                     assert!(texel[0] > 0 && texel[1] > 0);
-                    assert_eq!(&texel[2..], coast);
+                    assert_eq!(&texel[2..], code);
                 }
             } else {
                 assert!(pixels.iter().all(|&byte| byte > 0));

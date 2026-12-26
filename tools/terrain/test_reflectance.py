@@ -37,16 +37,6 @@ class ReflectanceTests(unittest.TestCase):
         self.assertEqual(coverage.dtype, np.float64)
         return values, coverage
 
-    def test_earth_preserves_channel_values_and_registration(self):
-        source = self.source("earth")
-        pixels = np.zeros((2, 4, 3), dtype=np.uint8)
-        pixels[0, 1] = [132, 224, 60]
-        pixels[1, 3] = [16, 32, 64]
-        Image.fromarray(pixels).save(source[1])
-        values, coverage = self.read("earth", source, 4)
-        np.testing.assert_allclose(values, pixels / 255)
-        np.testing.assert_array_equal(coverage, np.ones((2, 4)))
-
     def test_moon_linearizes_before_averaging_luminance(self):
         source = self.source("moon")
         pixels = np.array([[[255, 0, 0], [0, 0, 0], [0, 8, 0], [0, 0, 128]]] * 2, dtype=np.uint8)

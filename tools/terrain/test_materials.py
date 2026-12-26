@@ -176,8 +176,8 @@ class MaterialTests(unittest.TestCase):
     def test_packed_levels_have_constant_poles_and_premultiplied_coasts(self):
         for world, width in m.WIDTH.items():
             data = (m.TERRAIN / f"{world}.alb").read_bytes()
-            channels = 4 if world == "earth" or world in m.COLOR_MOSAICS or world in new_horizons.SOURCES else 1
-            if world in ("deimos", "venus", "miranda", "titania"):
+            channels = 4 if world in m.COLOR_MOSAICS or world in new_horizons.SOURCES else 1
+            if world in ("earth", "deimos", "venus", "miranda", "titania"):
                 channels = 2
             self.assertEqual(m.HEADER.unpack_from(data), (b"ALB\x01", width, channels))
             offset = m.HEADER.size
@@ -186,7 +186,7 @@ class MaterialTests(unittest.TestCase):
                 grid = np.frombuffer(data, "u1", count, offset).reshape(width // 2, width, channels)
                 for pole in (grid[0], grid[-1]):
                     self.assertTrue(np.all(pole == pole[0]), world)
-                if channels > 1:
+                if channels > 1 and world != "earth":
                     self.assertTrue(np.all(grid[:, :, :-1] <= grid[:, :, -1:]), world)
                 offset += count
                 width //= 2

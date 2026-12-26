@@ -327,10 +327,55 @@ inline float2 terrainUV(float3 up){
     return .5f+float2(.5f*east,asin(clamp(up.z,-1.f,1.f)))/M_PI_F;
 }
 
+// Keep the field fixed to the rotating globe. Stretch the largest
+// patches along the equator without a longitude seam. Each band
+// retires independently as the pixel footprint grows.
+inline float4 earthPattern(texture3d<float> ground,float3 up,float aa){
+    if(aa<2.f || aa>28000.f)return float4(0.f);
+    float3 p=up*float3(9.1f,9.1f,16.2f);
+    float lod=log2(aa*float(ground.get_width())/510000.f);
+    float2 a=grainLayer(ground,p,lod);
+    float3 q=turnGrain(p.zxy)+a.xyy*float3(.54f,-.41f,.37f);
+    float2 b=grainLayer(ground,q+.43f,lod+1.75f);
+    float3 r=turnGrain(turnGrain(p.yzx))+a.yxy*float3(-.64f,.65f,.47f);
+    float2 c=grainLayer(ground,r,lod+3.4f);
+    float2 d=grainLayer(ground,turnGrain(turnGrain(turnGrain(p)))+.22f+.24f*a.xxy,lod+5.f);
+    float base=dot(a,float2(.93f,.63f))+dot(b,float2(.72f,.52f));
+    float fine=dot(c,float2(.75f,.52f))+dot(d,float2(.52f,.35f));
+    float vein=abs(.47f*a.y+b.x+.38f*c.y+.18f*d.y);
+    float rough=dot(b,float2(-.32f,.48f))+.76f*c.x+d.y;
+    float fade=smoothstep(2.f,18.f,aa)*(1.f-smoothstep(12000.f,28000.f,aa));
+    // Large wind streaks break into finer threads nearer the sea.
+    if(aa<1280.f){
+        float3 flow=p.zxy*float3(77.f,43.f,35.f)+.32f*a.yxx;
+        float2 e=grainLayer(ground,flow,lod+5.9f);
+        float wave=e.x+.52f*e.y;
+        fine+=.69f*wave;
+        rough+=.88f*wave;
+    }
+    return float4(base,fine,vein,rough)*fade*(1.f-.42f*smoothstep(2700.f,12400.f,aa));
+}
+
+// Calmer patches carry a narrower solar reflection. Rough patches
+// spread it out over a wider area.
+inline float3 earthWater(float3 ray,float3 normal,float3 sun,float lit,float4 pattern){
+    float reflection=saturate(dot(reflect(ray,normal),sun));
+    float grazing=1.f-saturate(-dot(ray,normal));
+    float rough=saturate(.48f+1.8f*pattern.w+.65f*pattern.x);
+    float glint=mix(.67f*pow(reflection,360.f),.24f*pow(reflection,78.f),rough)
+               +.063f*pow(reflection,22.f);
+    glint*=(1.f+1.8f*grazing*grazing)*smoothstep(0.f,.35f,lit);
+    float3 shine=float3(1.f,.96f,.86f)*glint;
+    float current=.71f*pattern.x+.52f*pattern.y;
+    float ripple=.57f*pattern.w-.73f*pattern.z;
+    float3 dye=float3(.049f,.137f,.13f)*current+float3(.024f,.043f,.059f)*ripple;
+    return shine+dye;
+}
+
 // Reconstruct the two central taps of a cubic in hardware. The four
 // corner products are small, so renormalize the remaining five
 // bilinear samples. Coordinates wrap in longitude and clamp at the poles.
-inline float lunarCubic(texture2d<float> albedo,float2 uv){
+inline float terrainCubic(texture2d<float> albedo,float2 uv){
     constexpr sampler globe(s_address::repeat,t_address::clamp_to_edge,
                             filter::linear,mip_filter::linear);
     float2 size=float2(float(albedo.get_width()),float(albedo.get_height()));
@@ -575,12 +620,16 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     float2 spin=home?float2(s[52],s[53]):float2(s[54],s[55]);
     float3 offset=bodyAxes(flightBasis(s)*delta,spin);
     float3 fixed=readAxis(s,84)+offset;
-    float aa=max(.0001f,max(length(dfdx(delta)),length(dfdy(delta))));
+    float3 dx=dfdx(delta),dy=dfdy(delta);
+    float aa=max(.0001f,max(length(dx),length(dy)));
+    // At grazing angles the larger derivative alone washes out
+    // detail across the view. Limit the bias to one finer level.
+    float areaStep=clamp(sqrt(length(cross(dx,dy))),.5f*aa,aa);
     float2 width=max(.0001f,fwidth(offset.xz));
     // The host binds the material of the chart's selected surface or
     // the local flight world. Other bodies keep their vertex palettes.
     bool resolved=primary || (map && int(s[46])==in.key);
-    bool mapped=resolved && albedo.get_width()>1 && (!home || aa>250.f);
+    bool mapped=resolved && albedo.get_width()>1 && (!home || aa>28.f);
     // Body slots from src/platform/terrain_maps.rs distinguish worlds
     // with shared palettes but different surface data.
     constexpr int europaSlot=12,ganymedeSlot=13,callistoSlot=14,ioSlot=15;
@@ -601,7 +650,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     bool survey=resolved && body==WorldMoon && slopes.get_width()==2048
                 && scar<.05f && aa<64.f*lunarRegion.z && 2.5f*angle*distance>lunarDescent.z;
     float2 rotation=map?float2(s[47],s[48]):spin;
-    if(resolved && (body>WorldMoon || mapped || relief || survey)){
+    if(resolved && (body!=WorldMoon || mapped || relief || survey)){
         float3 local=map ? delta-readAxis(s,43)
                          : flightBasis(s)*(delta+readAxis(s,20)+float3(0,s[8]+s[9],0));
         if(s[87]<0.f&&body==int(-s[87])){
@@ -620,12 +669,22 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             constexpr sampler globe(s_address::repeat,t_address::clamp_to_edge,
                                     filter::linear,mip_filter::linear);
             float lod=log2(max(.000001f,footprint)*float(albedo.get_width())/(2.f*M_PI_F));
-            if(body==WorldMoon){
+            if(body==WorldMoon || home){
                 float level0=max(0.f,lod-.32f);
-                float fine=albedo.sample(globe,uv,level(level0)).r;
-                if(lod<0.f)fine=mix(fine,lunarCubic(albedo,uv),smoothstep(0.f,1.f,-lod));
-                float coarse=albedo.sample(globe,uv,level(level0+1.2f)).r;
-                paint.r=sharperTone(fine,coarse);
+                float2 base=albedo.sample(globe,uv,level(level0)).rg;
+                float fine=base.r;
+                if(lod<0.f)fine=mix(fine,terrainCubic(albedo,uv),smoothstep(0.f,1.f,-lod));
+                float2 coarse=albedo.sample(globe,uv,level(level0+1.2f)).rg;
+                float y=sharperTone(fine,coarse.r);
+                if(home){
+                    // Restore the high-resolution shore before adding
+                    // the two chroma residuals. Ease contrast at the coast.
+                    float a=base.g;
+                    y=mix(y,base.r,smoothstep(.04f,.43f,abs(a-coarse.g)));
+                    float2 pair=slopes.sample(globe,uv,level(max(0.f,lod-1.32f))).ba;
+                    float2 cc=(pair-128.f/255.f)/1.5f+float2(.18f*a-.125f,.04f*a-.014f);
+                    paint=float4(saturate(float3(y+cc.x-cc.y,y+cc.y,y-cc.x-cc.y)),a);
+                }else paint.r=y;
             }else{
                 paint=albedo.sample(globe,uv,level(lod));
             }
@@ -658,7 +717,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             tilt=bodyAxes(tilt,float2(-rotation.x,rotation.y));
             if(!map)tilt=float3(dot(tilt,readAxis(s,43)),dot(tilt,readAxis(s,46)),dot(tilt,readAxis(s,49)));
             float weight=1.f-smoothstep(0.f,.05f,scar);
-            if(home)weight*=smoothstep(.0055f,.0126f,length(up-float3(0,1,0)));
+            if(home)weight*=3.2f*smoothstep(.0055f,.0126f,length(up-float3(0,1,0)));
             normal=normalize(normal-tilt*weight);
             lit=dot(normal,sun);
         }
@@ -757,31 +816,48 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         }
         soil=mix(land,sea,water.x);
     }else{
-        float3 sea=mix(float3(.023f,.103f,.221f),float3(.077f,.389f,.458f),smoothstep(-350.f,0.f,value));
-        float glint=pow(saturate(dot(reflect(ray,normal),sun)),96.f);
-        sea+=float3(.64f,.64f,.55f)*glint*saturate(3.f*lit);
-        // Regional rainfall divides the dry belt from grass and forest.
-        // Latitude and elevation control the tree line and snow cover.
-        float3 land=mix(float3(.803f,.622f,.376f),float3(.602f,.567f,.243f),smoothstep(.05f,.16f,biome));
-        land=mix(land,float3(.231f,.419f,.17f),smoothstep(.23f,.38f,biome));
-        land=mix(land,float3(.104f,.282f,.151f),smoothstep(.42f,.56f,biome));
-        land=mix(land,float3(.474f,.447f,.328f),smoothstep(.665f,.778f,biome));
-        // Filtered crown cover stays in the terrain as the last sprites fade.
-        float3 leaves=mix(float3(.37f,.39f,.133f),float3(.078f,.211f,.113f),smoothstep(.2f,.53f,biome));
-        land=mix(land,leaves,in.land.z*.88f);
-        land=mix(land,float3(.422f,.392f,.346f),smoothstep(630.f,1320.f,value));
+        // Nonnegative terrestrial floors carry a 32 m material offset
+        // so flat ground at the spaceport stays dry.
+        float height=max(value-32.f,0.f);
         float coast=max(1.f,fwidth(value));
+        float dry=saturate(.5f+value/coast);
+        float site=resolved?smoothstep(.0055f,.0126f,length(up-float3(0,1,0))):0.f;
+        float match=1.f-smoothstep(.04f,.43f,abs(dry-paint.a));
+        float blend=smoothstep(28.f,790.f,aa);
+        float weight=mapped?site*max(blend,.67f*match*smoothstep(28.f,165.f,aa)):0.f;
+        float water=1.f-mix(dry,paint.a,weight);
+        float4 pattern=resolved?earthPattern(ground,up,areaStep):float4(0.f);
+        float depth=max(-value,0.f);
+        float3 sea=float3(.022f,.082f,.177f)+float3(.043f,.104f,.144f)*exp(-depth/3100.f)
+                  +float3(0.f,.052f,.054f)*exp(-depth/530.f)+float3(0.f,.087f,.073f)*exp(-depth/43.f);
+        // Regional rainfall divides the dry belt from grass and forest.
+        float3 land=mix(float3(.765f,.581f,.371f),float3(.552f,.511f,.284f),smoothstep(.05f,.16f,biome));
+        land=mix(land,float3(.279f,.389f,.211f),smoothstep(.215f,.38f,biome));
+        land=mix(land,float3(.118f,.245f,.16f),smoothstep(.42f,.56f,biome));
+        land=mix(land,float3(.461f,.432f,.337f),smoothstep(.665f,.778f,biome));
+        // Filtered crown cover stays in the terrain as the last sprites fade.
+        float3 leaves=mix(float3(.333f,.348f,.165f),float3(.063f,.176f,.105f),smoothstep(.2f,.53f,biome));
+        land=mix(land,leaves,in.land.z*.91f);
+        float3 radial=map?normalize(delta-readAxis(s,43)):
+                      normalize(delta+readAxis(s,20)+float3(0,s[8]+s[9],0));
+        float slope=resolved?length(normal-radial):0.f;
+        float cold=smoothstep(.14f,.95f,abs(up.z));
+        float frost=mix(4650.f,390.f,cold)+550.f*pattern.x;
+        float exposure=height+460.f*pattern.y+1230.f*(slope-.15f);
+        float bare=smoothstep(.18f,.46f,slope);
+        float rock=max(bare,smoothstep(790.f,2160.f,exposure+cold*680.f));
+        land=mix(land,float3(.391f,.355f,.305f),rock);
         float beach=1.f-smoothstep(0.f,31.f,value);
         land=mix(land,float3(.73f,.66f,.47f),beach*saturate(34.f/coast));
-        soil=mix(sea,land,saturate(.5f+value/coast));
-        soil=mix(soil,float3(.82f,.905f,.97f),max(ice,smoothstep(1330.f,1650.f,value)));
-        if(mapped){
-            // RGB is premultiplied by GEBCO land coverage. Keep local
-            // climate, water, edits and the equatorial launch island.
-            float weight=smoothstep(250.f,1800.f,aa)*smoothstep(.0055f,.0126f,length(up-float3(0,1,0)));
-            float3 observed=min(float3(paint.a),paint.rgb*float3(1.10f,1.20f,1.03f)+paint.a*float3(.035f,.05f,.017f));
-            soil=mix(soil,observed+sea*(1.f-paint.a),.94f*weight);
-        }
+        soil=mix(sea,land,dry);
+        float snow=smoothstep(frost-280.f,frost+320.f,height)*(1.f-.78f*bare);
+        soil=mix(soil,float3(.82f,.905f,.97f),max(ice,snow));
+        soil=mix(soil,paint.rgb,weight);
+        // Apply land and water variation once even at mixed shore texels.
+        float detailFade=1.f-smoothstep(1300.f,7400.f,aa);
+        float reliefMask=detailFade*(1.f-water)*(1.f-ice);
+        soil*=1.f+reliefMask*(.28f*pattern.x+.41f*pattern.y-.21f*pattern.z);
+        if(water>0.f)soil=max(0.f,soil+earthWater(ray,normal,sun,lit,pattern)*water*(1.f-ice*(1.f-weight)));
     }
     // The chart and distant patches use the same bare substrate even
     // where the high-frequency rock texture is no longer resolved.
@@ -877,7 +953,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             if(visible<1.f)light=sqrt(mix(ambient*ambient,light*light,visible));
         }
         soil*=light;
-        if(mapped && (body==WorldMoon || slot==ioSlot || slot==europaSlot || outerColor || voyagerGray)){
+        if(mapped && (home || body==WorldMoon || slot==ioSlot || slot==europaSlot || outerColor || voyagerGray)){
             // Preserve the color ratios and fine detail of sunlit frost
             // and sulfur deposits as the brightest channel approaches 1.
             float peak=max(soil.r,max(soil.g,soil.b));

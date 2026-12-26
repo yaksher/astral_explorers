@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image
 
 import atlas
+import earth
 import facets
 import new_horizons
 from grid import reduce_grid, source_path, taper
@@ -18,7 +19,7 @@ import reflectance
 
 ROOT = Path(__file__).resolve().parents[2]
 TERRAIN = ROOT / "content/terrain"
-WIDTH = {"earth": 2048, "moon": 4096, "mars": 2048, "mercury": 1024,
+WIDTH = {"earth": earth.WIDTH, "moon": 4096, "mars": 2048, "mercury": 1024,
          "enceladus": 1024, "iapetus": 1024, "ceres": 1024, "vesta": 1024,
          "io": 1024, "europa": 1024, "ganymede": 1024, "callisto": 1024,
          "phobos": 1024, "deimos": 1024, "pluto": 1024, "charon": 1024,
@@ -54,16 +55,6 @@ def fill_poles(values, area):
     means = (values * area).sum(axis=1)[valid] / weight[valid]
     zonal = np.interp(rows, rows[valid], means)[:, None]
     return zonal + (values - zonal) * taper(area)
-
-
-def earth_land(path, width):
-    """Use the same GEBCO grid as the renderer for the orbital coastline."""
-    data = path.read_bytes()
-    magic, w, flags, _ = atlas.HEADER.unpack_from(data)
-    if (magic, w, flags) != (b"DEM\x01", width, 0):
-        raise ValueError("Expected a matching, global Earth DEM")
-    bed = np.frombuffer(data, dtype="<i2", count=w * w // 2, offset=atlas.HEADER.size)
-    return (bed.reshape(w // 2, w) >= 0).astype(np.float64)
 
 
 def reduce_color(rgb, center, width):
@@ -132,11 +123,6 @@ def bake(world, cache, fetch):
         values = (values / 255).clip(0, 1)
     else:
         values, area = reflectance.read(world, width, cache, fetch)
-    if world == "earth":
-        # Filter land color times coverage. Ocean pixels cannot stain
-        # the coast and each level also carries its fractional land area.
-        mask = earth_land(TERRAIN / "earth.dem", width)
-        return np.dstack((values * mask[:, :, None], mask))
     if world in ("venus", "miranda", "titania"):
         support = taper(area)
         return np.dstack((values * support, support))
@@ -173,13 +159,21 @@ def write(path, values):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, default=ROOT / "target/terrain-albedo")
+    parser.add_argument("--earth-cache", type=Path, default=ROOT / "target/terrain-earth")
     parser.add_argument("--out", type=Path, default=ROOT / "target/terrain-materials")
     parser.add_argument("--world", choices=WIDTH, action="append")
     parser.add_argument("--fetch", action="store_true", help="download missing pinned sources")
     args = parser.parse_args()
     for world in args.world or WIDTH:
         path = args.out / (world + ".alb")
-        write(path, bake(world, args.cache, args.fetch))
+        if world == "earth":
+            values, chroma = earth.bake(args.earth_cache, args.fetch)
+            color = path.with_suffix(".chroma")
+            write(color, chroma)
+            print(f"{color} {color.stat().st_size:,} bytes")
+        else:
+            values = bake(world, args.cache, args.fetch)
+        write(path, values)
         print(f"{path} {path.stat().st_size:,} bytes")
 
 

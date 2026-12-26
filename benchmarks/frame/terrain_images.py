@@ -56,22 +56,44 @@ def pixels(path, size):
         return np.array(image.convert("RGB"), dtype=np.int16)
 
 
-def check_titan_shores(image):
-    """Project three northern seas and dry terrain through the isolated lens."""
+def globe_sampler(image, name, radius, ceiling):
+    """Sample the isolated globe near a latitude and east longitude."""
     h, w = image.shape[:2]
-    lat, east = (math.radians(float(angle)) for angle in GLOBES["titan-globe"][2:4])
+    lat, east = (math.radians(float(angle)) for angle in GLOBES[name][2:4])
     # Match the radius bound and perspective in src/terrain_capture.rs.
     focal = h * .455 * math.sqrt(4.5**2 - 1)
-    distance = 4.5 * (1 + 3000 / 2574760)
+    distance = 4.5 * (1 + ceiling / radius)
 
-    def red(degrees, longitude):
+    def sample(degrees, longitude):
         phi, lam = math.radians(degrees), math.radians(longitude) - east
         r = math.cos(phi) * math.cos(lam)
         facing = math.sin(phi) * math.sin(lat) + r * math.cos(lat)
         scale = focal / (distance - facing)
         x = int(w / 2 + scale * math.cos(phi) * math.sin(lam))
         y = int(h / 2 - scale * (math.sin(phi) * math.cos(lat) - r * math.sin(lat)))
-        return np.median(image[y - 2:y + 3, x - 2:x + 3, 0])
+        return np.median(image[y - 2:y + 3, x - 2:x + 3], axis=(0, 1))
+
+    return sample
+
+
+def check_earth(image):
+    # Sample stable interiors, including a lake well above sea level.
+    # These catch swapped chroma, longitude shifts and a lost water mask.
+    sample = globe_sampler(image, "earth-globe", 6371008.4, 8000)
+    desert, forest = sample(23, 13), sample(0, 22)
+    lake, ocean = sample(-1, 33), sample(0, -19)
+    if not (desert[0] > desert[2] + 45 and forest[1] > forest[0] + 10
+            and lake[2] > lake[0] + 45 and lake[1] > ocean[1] + 18
+            and ocean[2] > ocean[0] + 25):
+        raise ValueError(f"Earth: check coast and color registration {desert} {forest} {lake} {ocean}")
+
+
+def check_titan_shores(image):
+    """Project three northern seas and dry terrain through the isolated lens."""
+    sample = globe_sampler(image, "titan-globe", 2574760, 3000)
+
+    def red(degrees, longitude):
+        return sample(degrees, longitude)[0]
 
     # The old threshold flooded this site and left part of Kraken dry.
     dry = red(82, 5)
@@ -219,6 +241,8 @@ def check(binary, other, names, panel=False):
             if np.ptp(a[sample].reshape(-1, 3), axis=0).max() < 8:
                 raise ValueError(f"{name}: blank terrain sample")
             check_grain(name, a)
+            if name == "earth-globe":
+                check_earth(a)
             if name == "titan-globe":
                 check_titan_shores(a)
             if name in CHECK_HIGHLIGHTS and np.mean(a[sample].max(axis=1) == 255) > .005:
