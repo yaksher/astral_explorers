@@ -917,6 +917,32 @@ brake. This is a short loopback flight. Also compare the checksum column
 in the [matched replay](#matched-replay-comparison) for longer flights
 with contacts and engine restarts.
 
+### Sustained manual flight
+
+Set `ASTRAL_LAN_STEER_TICKS` to a count of at least 120 to exercise a full
+burn and coast. This mode uses the same small orbital craft at all four
+stations. It counts ticks after all pilots join and stays at 1×.
+
+```sh
+ASTRAL_LAN_STEER_TICKS=3100 "$arm" --guest-bin "$intel"
+ASTRAL_LAN_STEER_TICKS=3100 "$intel" --guest-bin "$arm"
+```
+
+Each process sends at most one control per new verified tick. The pilots
+alternate thrust and cutoff every 60 ticks. Between those commands they
+vary roll and both analog axes. Polling can skip ticks, so command counts
+can differ. Every pilot must see all four distinct throttle settings on
+the verified fleet. After cutoff each pilot holds a distinctive roll and
+analog combination until the exact input appears in its verified seat,
+then releases it and waits for neutral before disabling SAS.
+
+The host stops at the first boundary with all four SAS changes, zero
+throttle and neutral axes. Each guest must verify that same tick. A
+refusal, extra checkpoint, departure, missing engine command or timeout
+fails the example. This test uses real scheduling on loopback. Use the
+[checkpoint trace](#comparing-committed-states-between-builds) to compare
+identical control streams without scheduling differences.
+
 ### Comparing committed states between builds
 
 A combined forecast checksum can tell you that a flight differed. To

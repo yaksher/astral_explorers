@@ -170,6 +170,12 @@ impl Session {
         self.tick
     }
 
+    /// Manual axes held by a connected pilot at this simulation boundary.
+    pub fn held_sticks(&self, pilot: usize) -> Option<Sticks> {
+        let seat = self.seats.get(pilot)?;
+        (self.active & (1 << pilot) != 0 && !seat.in_bay).then_some(seat.sticks)
+    }
+
     fn piloting(&self) -> u8 {
         let mut mask = self.active;
         for (id, seat) in self.seats.iter().enumerate() {
