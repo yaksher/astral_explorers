@@ -220,6 +220,8 @@ pub(super) struct Attitude {
     gimbal_sample: Vec<(usize, Vec3)>,
     pub parts: Vec<Loads>,
     pub absorbed: Vec<f64>,
+    #[serde(skip)]
+    pub(super) incident: Vec<crate::thermal::Zones>,
     pub density: f64,
 }
 
@@ -242,9 +244,21 @@ reuse_clone!(Attitude {
     gimbal_sample,
     parts,
     absorbed,
+    incident,
     density,
 });
 impl Attitude {
+    /// Immersion and ablation remove the same fraction of every local
+    /// contribution before the accepted interval is integrated.
+    pub(super) fn retain_heat(&mut self, slot: usize, fraction: f64) {
+        self.absorbed[slot] *= fraction;
+        if self.density > 0. {
+            for q in &mut self.incident[slot] {
+                *q *= fraction;
+            }
+        }
+    }
+
     pub fn new(count: usize) -> Self {
         Self {
             basis: Basis {
@@ -268,6 +282,7 @@ impl Attitude {
             gimbal_sample: Vec::new(),
             parts: vec![Loads::default(); count],
             absorbed: vec![0.; count],
+            incident: Vec::new(),
             density: 0.,
         }
     }
@@ -537,18 +552,23 @@ impl Attitude {
         let (mut loads, max_step) = if let Some((layer, mut flow)) = sample {
             self.density = layer.density;
             self.absorbed.fill(0.);
+            self.incident.clear();
+            self.incident.resize(self.absorbed.len(), [0.; 8]);
             flow.fins = air.fins;
             let loads = air.frame.loads(
                 air.props,
                 air.gear,
                 flow,
                 Some(Readings {
-                    entry: Some(crate::airframe::Entry::new(
-                        heat,
-                        air.props,
-                        layer.density,
-                        layer.temperature,
-                    )),
+                    entry: Some(
+                        crate::airframe::Entry::new(
+                            heat,
+                            air.props,
+                            layer.density,
+                            layer.temperature,
+                        )
+                        .resolve(&mut self.incident),
+                    ),
                     sites: &mut self.parts,
                     watts: &mut self.absorbed,
                     stalled: &mut self.stalled,

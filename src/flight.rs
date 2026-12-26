@@ -2214,7 +2214,7 @@ impl Flight {
             let trial = self.thermal.predict(
                 row,
                 self.stages[row].loads.iter().copied(),
-                crate::thermal::Exposure {
+                crate::thermal::Exposure::Uniform {
                     density: air_density(self.body, self.center_altitude()),
                     watts: &[],
                 },
@@ -2583,14 +2583,8 @@ impl Flight {
                         .limit_water(until_empty.min(e.limit(cap)))
                         .min(max_air_step),
             );
-            let exposure = crate::thermal::Exposure {
-                density: self.attitude.density,
-                watts: if self.attitude.density > 0. {
-                    &self.attitude.absorbed
-                } else {
-                    &[]
-                },
-            };
+            let exposure =
+                crate::thermal::Exposure::air(self.attitude.density, &self.attitude.incident);
             let predict = |end| {
                 self.thermal.predict(
                     row,
@@ -3200,7 +3194,7 @@ mod tests {
                 f.center_altitude(),
                 f.speed()
             );
-            let stored = (f.hottest_kelvin() - 288.) * 850. * f.mass();
+            let stored = (f.part_heat(0).unwrap().mean_kelvin() - 288.) * 850. * f.mass();
             assert!(stored > 0. && stored < energy && f.hottest_kelvin() < peak);
             (track, peak)
         }
@@ -3234,10 +3228,7 @@ mod tests {
         // Radiative and conductive cooling extend the remaining 6 ms.
         f.thermal.seed(
             4,
-            PartHeat {
-                kelvin: 0.9 * Part::Main.spec().heat_limit,
-                damage: 1. - 0.006 / 32.,
-            },
+            PartHeat::uniform(0.9 * Part::Main.spec().heat_limit, 1. - 0.006 / 32.),
         );
         let mut staged = f.clone();
         let before = f.mass();
@@ -3402,7 +3393,15 @@ mod tests {
         assert!(d.part_heat(3).is_none());
         assert_eq!(d.engine_output(2), 0.);
         d.step_to(d.time + 0.5, &f.terrain);
-        assert!(d.part_heat(0).unwrap().kelvin > old[2].kelvin);
+        // The separator's hot upper face loses its neighbor. Its
+        // mean can still rise through the surviving lower attachment.
+        let ring = d.part_heat(0).unwrap();
+        assert!(
+            ring.mean_kelvin() > old[2].mean_kelvin(),
+            "{:?} -> {ring:?}",
+            old[2]
+        );
+        assert!(ring.zones()[0] > old[2].zones()[0]);
         assert!(d.part_heat(2).unwrap().kelvin < old[4].kelvin);
         assert_eq!(d.part_heat(2).unwrap().damage, 1.);
         assert_eq!(f.part_heat(1), Some(old[1]));
@@ -3992,6 +3991,14 @@ mod tests {
             } else {
                 f.step(f.physics_warp_limit().0 / 60.);
             }
+            // The inclined S-II skirt takes pressure along both halves.
+            // Concentrating its load on the sealed collar burns it out
+            // shortly before the first separation.
+            assert!(
+                f.heat_damage() < 1.,
+                "active hardware burned out at {}",
+                f.time
+            );
             coast |= f.coast.is_some();
             if entry.is_none() && f.time > 2000. {
                 let pins = f.preview_into(&mut preview);

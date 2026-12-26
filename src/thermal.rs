@@ -1,5 +1,5 @@
-//! One well-mixed heat store per physical instance. A cut changes the
-//! exchange network, never the temperature of a surviving part.
+//! Heat follows eight equal-capacity volumes fixed in each part. A cut
+//! changes the exchange network, never the temperatures of a survivor.
 use crate::{
     craft::{Instance, Report, Slots, structure::Structure},
     flight::Stage,
@@ -7,7 +7,26 @@ use crate::{
 use std::f64::consts::PI;
 
 mod exchange;
-use exchange::{EQUILIBRIUM, exchange, relaxation};
+mod grid;
+use grid::{Link, diffuse};
+
+pub(crate) type Zones = [f64; 8];
+pub(crate) const EQUILIBRIUM: f64 = exchange::EQUILIBRIUM;
+use exchange::{exchange, relaxation};
+
+/// Distribute each signed share of the dissipated work over the four
+/// volumes behind that face. The sum stays one, including in oblique flow.
+pub(crate) fn windward(work: crate::flight::Vec3) -> Zones {
+    let [x, y, z] = [work.x, work.y, work.z];
+    let total = x.abs() + y.abs() + z.abs();
+    if total == 0. {
+        return [0.125; 8];
+    }
+    let scale = 0.25 / total;
+    let face = |a: f64| [(-a).max(0.) * scale, a.max(0.) * scale];
+    let [u, v, w] = [face(x), face(y), face(z)];
+    std::array::from_fn(|i| u[i & 1] + v[(i >> 1) & 1] + w[i >> 2])
+}
 
 const PROPELLANT_HEAT: f64 = 1_500.; // J/(kg K)
 
@@ -17,28 +36,59 @@ struct Store {
     dry_capacity: f64, // J/K
     area: f64,
     limit: f64,
+    conductance: [f64; 3], // W/K along each material axis
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 struct Network {
     stores: Vec<Store>,
     // One undirected connection per surviving physical attachment, W/K.
-    links: Vec<(usize, usize, f64)>,
+    links: Vec<Link>,
 }
 
-/// Heat follows physical members through both planned and accidental cuts.
+/// Temperatures fixed in the original part axes, even on a released stage.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PartHeat {
+    /// Hottest zone. Damage, warnings and the flight computer use this value.
     pub kelvin: f64,
     pub damage: f64,
+    zones: Zones,
 }
+
 impl Default for PartHeat {
     fn default() -> Self {
+        Self::uniform(EQUILIBRIUM, 0.)
+    }
+}
+
+impl PartHeat {
+    pub fn uniform(kelvin: f64, damage: f64) -> Self {
         Self {
-            kelvin: EQUILIBRIUM,
-            damage: 0.,
+            kelvin,
+            damage,
+            zones: [kelvin; 8],
         }
     }
+
+    /// In each index the low three bits select the positive halves
+    /// of local X (1), Y (2, forward) and Z (4, outboard on a wing).
+    pub fn zones(&self) -> &[f64; 8] {
+        &self.zones
+    }
+
+    /// Use the mean for stored energy because each zone has 1/8 of
+    /// the current heat capacity, including the remaining propellant.
+    pub fn mean_kelvin(&self) -> f64 {
+        self.zones.iter().sum::<f64>() * 0.125
+    }
+
+    pub fn coldest_kelvin(&self) -> f64 {
+        self.zones.iter().copied().fold(f64::INFINITY, f64::min)
+    }
+}
+
+fn peak(zones: &Zones) -> f64 {
+    zones.iter().copied().fold(0., f64::max)
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -49,7 +99,7 @@ pub(crate) struct Thermal {
     quiet: bool,
     // Absorbed watts by permanent member ID for this visibility interval.
     // Empty on ordinary flight steps. Trials copy the source, never the dose.
-    light: Vec<(usize, f64)>,
+    light: Vec<(usize, Zones)>,
 }
 reuse_clone!(Thermal {
     stacks,
@@ -67,26 +117,8 @@ pub(crate) struct Skin<'a> {
 }
 impl Skin<'_> {
     #[inline]
-    pub fn kelvin(&self, slot: usize) -> f64 {
-        self.cells[self.stores[slot].id].kelvin
-    }
-}
-
-/// Each link transfers equal and opposite joules. Integrate the pair's
-/// temperature difference analytically, even for a high-conductance weld.
-/// The opposite sweep after the external loads cancels the ordering bias
-/// to second order. A lone pair is exact for any positive capacities.
-fn conduct(
-    kelvin: &mut [f64],
-    inverse: &[f64],
-    links: impl Iterator<Item = (usize, usize, f64)>,
-    dt: f64,
-) {
-    for (i, j, k) in links {
-        let scale = k * dt;
-        let q = (kelvin[j] - kelvin[i]) * scale * relaxation(scale * (inverse[i] + inverse[j]));
-        kelvin[i] += q * inverse[i];
-        kelvin[j] -= q * inverse[j];
+    pub fn zones(&self, slot: usize) -> &Zones {
+        &self.cells[self.stores[slot].id].zones
     }
 }
 
@@ -94,7 +126,8 @@ impl PartHeat {
     /// Integrate the square of the positive excess above the onset
     /// temperature along the step's linear temperature history. A step
     /// crossing the onset only accrues damage on its hot side.
-    fn soak(&mut self, next: f64, limit: f64, h: f64) {
+    fn soak(&mut self, zones: Zones, limit: f64, h: f64) {
+        let next = peak(&zones);
         if next >= limit {
             self.damage = 1.;
         } else if self.damage < 1. && next.max(self.kelvin) > 0.8 * limit {
@@ -110,6 +143,7 @@ impl PartHeat {
             self.damage = (self.damage + h * fraction * (a * a + a * b + b * b) / 24.).min(1.);
         }
         self.kelvin = next;
+        self.zones = zones;
     }
 }
 
@@ -125,14 +159,12 @@ impl Network {
         let mut ids = vec![0; parts.len()];
         let mut links = Vec::with_capacity(parts.len() - 1);
         if let Some(frame) = structure {
-            for (a, b, id) in frame.attachments(row) {
-                ids[a] = id;
-                let conductance = if parts[a].column == parts[b].column {
-                    90. * f64::from(parts[a].width().min(parts[b].width()))
-                } else {
-                    50.
-                };
-                links.push((a, b, conductance));
+            for (slots, anchors, id) in frame.thermal_paths(row) {
+                ids[slots[0]] = id;
+                let link = Link::new(parts, slots, anchors);
+                if link.conductance > 0. {
+                    links.push(link);
+                }
             }
         } else {
             debug_assert_eq!(parts.len(), 1);
@@ -164,6 +196,7 @@ impl Network {
                 dry_capacity: share * v.dry() * 850.,
                 area,
                 limit: spec.heat_limit,
+                conductance: grid::conductances(*v, share),
             });
         }
         Self { stores, links }
@@ -252,6 +285,16 @@ impl Thermal {
             light,
         }
     }
+
+    /// Subdivide the four volumes in the retained half again in Y.
+    /// Damage already suffered by the hardware stays irreversible.
+    pub fn retain_half(&mut self, id: usize, fore: bool) {
+        let cell = &mut self.cells[id];
+        let half = usize::from(fore) << 1;
+        cell.zones = std::array::from_fn(|i| cell.zones[(i & !2) | half]);
+        cell.kelvin = peak(&cell.zones);
+    }
+
     pub fn part(&self, row: Option<usize>, slot: usize) -> Option<PartHeat> {
         // Before launch the pad order defines persistent member IDs.
         let id = match row {
@@ -262,13 +305,14 @@ impl Thermal {
     }
     /// A discrete dose at the accepted event time. Apply a hard
     /// temperature limit immediately, with no fictitious soak duration.
-    pub fn deposit(&mut self, row: usize, slot: usize, fuel: f64, joules: f64) -> Slots {
-        debug_assert!(joules.is_finite() && joules >= 0.);
+    pub fn deposit(&mut self, row: usize, slot: usize, fuel: f64, joules: Zones) -> Slots {
+        debug_assert!(joules.iter().all(|q| q.is_finite() && *q >= 0.));
         let p = self.stacks[row].stores[slot];
         let cell = &mut self.cells[p.id];
-        let t = cell.kelvin + joules / (p.dry_capacity + fuel * PROPELLANT_HEAT);
-        cell.soak(t, p.limit, 0.);
-        self.quiet &= t - EQUILIBRIUM < 0.001;
+        let inverse = 8. / (p.dry_capacity + fuel * PROPELLANT_HEAT);
+        let next = std::array::from_fn(|i| cell.zones[i] + inverse * joules[i]);
+        cell.soak(next, p.limit, 0.);
+        self.quiet &= cell.kelvin - EQUILIBRIUM < 0.001;
         if cell.damage >= 1. && self.failed.insert(p.id) {
             Slots::one(p.id)
         } else {
@@ -286,7 +330,7 @@ impl Thermal {
         self.quiet = false;
     }
 
-    pub fn illuminate(&mut self, id: usize, watts: f64) {
+    pub fn illuminate(&mut self, id: usize, watts: Zones) {
         self.light.push((id, watts));
     }
 
@@ -315,12 +359,46 @@ impl Thermal {
     }
 }
 
-/// Absorbed power in current physical order. An empty input covers
+/// Absorbed watts in current physical order. An empty input covers
 /// coasting and parked cooling. The thermal solver owns no air model.
 #[derive(Clone, Copy)]
-pub(crate) struct Exposure<'a> {
-    pub density: f64,
-    pub watts: &'a [f64],
+pub(crate) enum Exposure<'a> {
+    Uniform { density: f64, watts: &'a [f64] },
+    Local { density: f64, watts: &'a [Zones] },
+}
+
+impl<'a> Exposure<'a> {
+    pub fn air(density: f64, watts: &'a [Zones]) -> Self {
+        if density > 0. {
+            Self::Local { density, watts }
+        } else {
+            Self::Uniform {
+                density: 0.,
+                watts: &[],
+            }
+        }
+    }
+
+    fn density(self) -> f64 {
+        match self {
+            Self::Uniform { density, .. } | Self::Local { density, .. } => density,
+        }
+    }
+
+    fn len(self) -> usize {
+        match self {
+            Self::Uniform { watts, .. } => watts.len(),
+            Self::Local { watts, .. } => watts.len(),
+        }
+    }
+
+    #[inline]
+    fn source(self, slot: usize) -> Zones {
+        match self {
+            Self::Uniform { watts, .. } => [watts.get(slot).copied().unwrap_or(0.) * 0.125; 8],
+            Self::Local { watts, .. } => watts[slot],
+        }
+    }
 }
 
 /// Trial temperatures remain private until the earlier of control,
@@ -330,7 +408,7 @@ pub(crate) struct Trial {
     pub end: f64,
     start: f64,
     row: usize,
-    next: crate::scratch::Scratch<f64>,
+    next: Option<crate::scratch::Scratch<Zones>>,
 }
 
 impl Thermal {
@@ -339,10 +417,18 @@ impl Thermal {
     pub(crate) fn rock_expansion(&mut self, requested: f64) -> f64 {
         let store = self.stacks[0].stores[0];
         let cell = &mut self.cells[store.id];
-        let cooling = (requested / store.dry_capacity).min((cell.kelvin - EQUILIBRIUM).max(0.));
-        cell.kelvin -= cooling;
-        self.quiet = (cell.kelvin - EQUILIBRIUM).abs() < 0.001;
-        cooling * store.dry_capacity
+        // Remove a common fraction of each zone's surplus. A hot
+        // leading face cannot pay for cooling the lee below equilibrium.
+        let available = (cell.mean_kelvin() - EQUILIBRIUM).max(0.) * store.dry_capacity;
+        if available == 0. {
+            return 0.;
+        }
+        let spent = requested.min(available);
+        let keep = 1. - spent / available;
+        cell.zones = cell.zones.map(|t| EQUILIBRIUM + (t - EQUILIBRIUM) * keep);
+        cell.kelvin = peak(&cell.zones);
+        self.quiet = cell.kelvin - EQUILIBRIUM < 0.001;
+        spent
     }
 
     /// Lost rock carries away its share of stored heat. Keep the surviving
@@ -351,6 +437,9 @@ impl Thermal {
         let store = &mut std::sync::Arc::make_mut(&mut self.stacks)[0].stores[0];
         store.dry_capacity *= ratio.powi(3);
         store.area *= ratio * ratio;
+        for k in &mut store.conductance {
+            *k *= ratio;
+        }
     }
 
     /// One bounded physical interval, with sources and fill held fixed.
@@ -367,47 +456,61 @@ impl Thermal {
             start,
             end: window.end,
             row,
-            next: crate::scratch::Scratch::new(self.stacks[row].stores.len(), 0.),
+            next: None,
         };
-        if !self.active() && exposure.watts.is_empty() || window.end <= start {
-            trial.start = trial.end;
+        if !self.active() && exposure.len() == 0 || window.end <= start {
             return trial;
         }
         let stack = &self.stacks[row];
         let n = stack.stores.len();
-        debug_assert!(exposure.watts.is_empty() || exposure.watts.len() >= n);
+        debug_assert!(exposure.len() == 0 || exposure.len() >= n);
         let mut inverse = crate::scratch::Scratch::new(n, 0.);
         for (i, (p, mass)) in stack.stores.iter().zip(fuel).enumerate() {
-            inverse[i] = (p.dry_capacity + mass * PROPELLANT_HEAT).recip();
+            inverse[i] = 8. / (p.dry_capacity + mass * PROPELLANT_HEAT);
         }
-        let convection = 18. * (exposure.density / 1.225).sqrt();
-        let evaluate = |end: f64, kelvin: &mut [f64]| {
+        let convection = 18. * (exposure.density() / 1.225).sqrt();
+        let mut next = crate::scratch::Scratch::new(n, [0.; 8]);
+        let mut evaluate = |end: f64| {
             let h = end - start;
-            for (t, p) in kelvin.iter_mut().zip(&stack.stores) {
-                *t = self.cells[p.id].kelvin;
+            for (t, p) in next.iter_mut().zip(&stack.stores) {
+                *t = self.cells[p.id].zones;
             }
-            conduct(kelvin, &inverse, stack.links.iter().copied(), 0.5 * h);
+            // Symmetric splitting keeps the pair sweeps second order.
+            // Trial rollbacks always start from the committed grid.
+            for link in &stack.links {
+                link.conduct(&mut next, &inverse, 0.5 * h);
+            }
             for (i, p) in stack.stores.iter().enumerate() {
-                let t = kelvin[i];
-                let mut source = exposure.watts.get(i).copied().unwrap_or(0.);
+                let t = &mut next[i];
+                let mut source = exposure.source(i);
                 for &(id, watts) in &self.light {
                     if id == p.id {
-                        source += watts;
+                        for (s, power) in source.iter_mut().zip(watts) {
+                            *s += power;
+                        }
                     }
                 }
-                kelvin[i] = exchange(t, source, p.area, convection, inverse[i] * h);
+                let dt = inverse[i] * h;
+                let mix = grid::fractions(p.conductance, 0.5 * dt);
+                diffuse(t, mix);
+                for (zone, power) in t.iter_mut().zip(source) {
+                    *zone = exchange(*zone, power, p.area * 0.125, convection, dt);
+                }
+                diffuse(t, mix);
             }
-            conduct(kelvin, &inverse, stack.links.iter().rev().copied(), 0.5 * h);
-            stack.stores.iter().zip(&kelvin[..n]).any(|(p, &t)| {
+            for link in stack.links.iter().rev() {
+                link.conduct(&mut next, &inverse, 0.5 * h);
+            }
+            stack.stores.iter().zip(&next[..n]).any(|(p, &t)| {
                 let mut old = self.cells[p.id];
-                if old.damage >= 1. || t.max(old.kelvin) <= 0.8 * p.limit {
+                if old.damage >= 1. || peak(&t).max(old.kelvin) <= 0.8 * p.limit {
                     return false;
                 }
                 old.soak(t, p.limit, h);
                 old.damage >= 1.
             })
         };
-        if evaluate(trial.end, &mut trial.next) {
+        if evaluate(trial.end) {
             // Refine on absolute mission epochs. Keep the reached side
             // of the bracket so a threshold at the start of a plateau
             // is latched before the source goes away.
@@ -417,31 +520,36 @@ impl Thermal {
                 if mid == low || mid == trial.end {
                     break;
                 }
-                if evaluate(mid, &mut trial.next) {
+                if evaluate(mid) {
                     trial.end = mid;
                 } else {
                     low = mid;
                 }
             }
-            evaluate(trial.end, &mut trial.next);
+            evaluate(trial.end);
         }
+        trial.next = Some(next);
         trial
     }
 
     pub fn commit(&mut self, trial: Trial) -> Slots {
         let h = trial.end - trial.start;
-        if h <= 0. {
+        let Some(temperatures) = trial.next else {
             return Slots::new();
-        }
+        };
         let mut newly_failed = Slots::new();
         let mut peak = EQUILIBRIUM;
-        for (p, &next) in self.stacks[trial.row].stores.iter().zip(trial.next.iter()) {
+        for (p, &next) in self.stacks[trial.row]
+            .stores
+            .iter()
+            .zip(temperatures.iter())
+        {
             let cell = &mut self.cells[p.id];
             cell.soak(next, p.limit, h);
             if cell.damage >= 1. && self.failed.insert(p.id) {
                 newly_failed.insert(p.id);
             }
-            peak = peak.max(next);
+            peak = peak.max(cell.kelvin);
         }
         self.quiet = peak - EQUILIBRIUM < 0.001;
         newly_failed
@@ -462,7 +570,7 @@ impl Thermal {
             let trial = self.predict(
                 row,
                 fuel.clone(),
-                Exposure { density, watts },
+                Exposure::Uniform { density, watts },
                 at..dt.min(at + 2.),
             );
             at = trial.end;
@@ -482,6 +590,100 @@ mod tests {
     use super::exchange::EMISSIVITY_SIGMA;
     use super::*;
     use crate::craft::{Craft, Part};
+
+    #[test]
+    fn t07_material_diffusion_matches_an_insulated_block() {
+        // Heat a single corner of a real tank, remove its external
+        // exchange, then compare each cell with the separable solution.
+        let craft = Craft::decode("KSP7 0 Ba").unwrap();
+        let report = craft.check();
+        let mut heat = Thermal::new(&report, &Structure::new(&craft, &report));
+        let p = &mut std::sync::Arc::make_mut(&mut heat.stacks)[0].stores[0];
+        p.area = 0.;
+        let capacity = p.dry_capacity / 8.;
+        let tank = report.instances()[0];
+        let width = f64::from(tank.width());
+        let height = f64::from(tank.height());
+        let k = tank.hardware().conductivity();
+        let g = [
+            k * height / 2.,
+            k * width * width / (2. * height),
+            k * height / 2.,
+        ];
+        for (actual, expected) in p.conductance.into_iter().zip(g) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        let mut input = [0.; 8];
+        input[0] = 200. * capacity;
+        heat.deposit(0, 0, 0., input);
+        for time in [0.01, 10., 100., 10_000.] {
+            let mut test = heat.clone();
+            let trial = test.predict(0, [0.].into_iter(), Exposure::air(0., &[]), 0. ..time);
+            assert_eq!(test.commit(trial), 0);
+            let cell = test.cells[0];
+            for (i, actual) in cell.zones.into_iter().enumerate() {
+                let mut expected = 200.;
+                for (axis, conductance) in g.into_iter().enumerate() {
+                    let decay = (-2. * conductance * time / capacity).exp();
+                    let sign = if i & (1 << axis) == 0 { 1. } else { -1. };
+                    expected *= 0.5 * (1. + sign * decay);
+                }
+                assert!((actual - EQUILIBRIUM - expected).abs() < 1e-10);
+            }
+            assert!((cell.mean_kelvin() - EQUILIBRIUM - 25.).abs() < 1e-10);
+        }
+    }
+
+    #[test]
+    fn t07_local_limit_stops_trials_before_the_bulk_reaches_onset() {
+        let craft = Craft::decode("KSP7 0 Ba").unwrap();
+        let report = craft.check();
+        let mut heat = Thermal::new(&report, &Structure::new(&craft, &report));
+        let p = &mut std::sync::Arc::make_mut(&mut heat.stacks)[0].stores[0];
+        p.dry_capacity = 8.;
+        p.area = 0.;
+        p.limit = 400.;
+        p.conductance = [0.; 3];
+        let mut power = [[0.; 8]];
+        power[0][5] = 224.;
+        let trial =
+            |h: &Thermal, end| h.predict(0, [0.].into_iter(), Exposure::air(1., &power), 12. ..end);
+        let rejected = trial(&heat, 12.1);
+        assert_eq!(rejected.end, 12.1);
+        let accepted = trial(&heat, 13.);
+        assert!((accepted.end - 12.5).abs() < 1e-9);
+        assert_eq!(heat.cells[0], PartHeat::default());
+        assert_eq!(heat.commit(accepted), 1);
+        let cell = heat.cells[0];
+        assert_eq!(cell.damage, 1.);
+        assert!((cell.kelvin - 400.).abs() < 1e-6);
+        assert!((cell.mean_kelvin() - 302.).abs() < 1e-6);
+        assert_eq!(cell.zones[5], cell.kelvin);
+        assert_eq!(cell.coldest_kelvin(), EQUILIBRIUM);
+    }
+
+    #[test]
+    fn t07_hot_spots_radiate_faster_than_equal_bulk_heat() {
+        let craft = Craft::decode("KSP7 0 Ba").unwrap();
+        let report = craft.check();
+        let mut even = Thermal::new(&report, &Structure::new(&craft, &report));
+        let mut patch = even.clone();
+        let joules = 200. * even.stacks[0].stores[0].dry_capacity;
+        even.deposit(0, 0, 0., [joules / 8.; 8]);
+        patch.deposit(
+            0,
+            0,
+            0.,
+            windward(crate::flight::Vec3::Y).map(|w| w * joules),
+        );
+        assert_eq!(even.cells[0].mean_kelvin(), patch.cells[0].mean_kelvin());
+        for h in [&mut even, &mut patch] {
+            h.evolve(0, [0.].into_iter(), 0., &[], 10.);
+        }
+        assert!(patch.cells[0].mean_kelvin() < even.cells[0].mean_kelvin());
+        assert!(patch.cells[0].kelvin > even.cells[0].kelvin);
+        assert!(patch.cells[0].coldest_kelvin() > EQUILIBRIUM);
+    }
 
     #[test]
     fn t07_stiff_debris_heat_exchange_reaches_equilibrium() {
@@ -540,13 +742,11 @@ mod tests {
                             dry_capacity: C,
                             area: 1.,
                             limit: 4000.,
+                            conductance: [0.; 3],
                         }],
                         links: Vec::new(),
                     }]),
-                    cells: vec![PartHeat {
-                        kelvin: initial,
-                        damage: 0.,
-                    }],
+                    cells: vec![PartHeat::uniform(initial, 0.)],
                     failed: Slots::new(),
                     quiet: false,
                     light: Vec::new(),
@@ -592,7 +792,7 @@ mod tests {
             p.dry_capacity = 2.;
             p.area = 0.;
             p.limit = limit;
-            heat.cells[p.id].kelvin = 300.;
+            heat.cells[p.id] = PartHeat::uniform(300., 0.);
         }
         heat.quiet = false;
         let mut now = 0.;
@@ -602,7 +802,7 @@ mod tests {
                 let proposal = heat.predict(
                     0,
                     [0.; 3].into_iter(),
-                    Exposure {
+                    Exposure::Uniform {
                         density: 0.,
                         watts: &[power; 3],
                     },
@@ -644,31 +844,46 @@ mod tests {
         for stage in &mut stages {
             stage.loads.fill(0.);
         }
-        let conductance = 90. * f64::from(Part::Split.spec().width);
-        assert_eq!(heat.stacks[1].links[0].2, conductance);
-        heat.cells[0].kelvin = 400.;
-        heat.cells[1].kelvin = 300.;
+        // Isolate two facing halves, each with 100 kJ/K, from the
+        // other halves. The fitting uses both materials in series.
+        for net in std::sync::Arc::make_mut(&mut heat.stacks) {
+            for p in &mut net.stores {
+                p.conductance = [0.; 3];
+            }
+        }
+        let link = heat.stacks[1].links[0];
+        let conductance = 2. * 150. * 35. / (150. + 35.) * f64::from(Part::Split.spec().width);
+        assert_eq!(link.conductance, conductance);
+        heat.cells[0] = PartHeat::uniform(400., 0.);
+        heat.cells[1] = PartHeat::uniform(300., 0.);
         heat.quiet = false;
         heat.advance(&stages, 0., &[], 10.);
-        let (a, b) = (heat.cells[0].kelvin, heat.cells[1].kelvin);
-        let expected = 100. * (-2_f64 * conductance * 10. / 200_000.).exp();
-        assert!((a + b - 700.).abs() < 1e-10);
-        assert!((a - b - expected).abs() < 1e-10);
+        let [a, b] = heat.cells[..] else {
+            unreachable!()
+        };
+        let expected = 100. * (-2_f64 * conductance * 10. / 100_000.).exp();
+        assert!((a.mean_kelvin() + b.mean_kelvin() - 700.).abs() < 1e-10);
+        assert!((a.coldest_kelvin() - b.kelvin - expected).abs() < 1e-10);
+        for i in 0..8 {
+            assert_eq!(a.zones[i] == 400., i & 2 != 0);
+            assert_eq!(b.zones[i] == 300., i & 2 == 0);
+        }
         stages.pop();
         heat.advance(&stages, 0., &[], 10.);
-        assert_eq!(heat.hottest(&stages), a);
-        assert_eq!(heat.cells[1].kelvin, b);
-        // At extreme stiffness the pair must approach the weighted
-        // mean in a single sweep without crossing it or creating heat.
-        let mut temperatures = [400., 300.];
-        conduct(
-            &mut temperatures,
-            &[0.5, 0.125],
-            std::iter::once((0, 1, 1e6)),
-            1.,
-        );
-        for t in temperatures {
-            assert!((t - 320.).abs() < 1e-10);
+        assert_eq!(heat.cells, [a, b]);
+        // At extreme stiffness the pairs must approach their weighted
+        // mean without crossing it or creating heat.
+        let mut temperatures = [[400.; 8], [300.; 8]];
+        Link {
+            conductance: 1e6,
+            ..link
+        }
+        .conduct(&mut temperatures, &[0.5, 0.125], 1.);
+        for [i, j] in link.pairs {
+            let [a, b] = link.slots;
+            for t in [temperatures[a][i as usize], temperatures[b][j as usize]] {
+                assert!((t - 320.).abs() < 1e-10);
+            }
         }
     }
 
@@ -713,3 +928,6 @@ mod tests {
         assert_eq!(heat.damage(&stages[..1]), 0.);
     }
 }
+
+#[cfg(test)]
+mod performance;

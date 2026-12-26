@@ -244,6 +244,9 @@ pub(super) struct ProfileDrag {
     pub fore: f32,
     pub aft: f32,
     pub rise: f32,
+    // Portion of the drag area on the half farther from the wind,
+    // for travel nose first then tail first. End discs are separate.
+    pub far: [f32; 2],
 }
 
 impl ProfileDrag {
@@ -270,7 +273,11 @@ impl ProfileDrag {
         }
         let mut fore = 0.;
         let mut aft = 0.;
+        let mut far = [0.; 2];
+        let mut depth = 0.;
         let mut band = |a: f32, b: f32, length: f32| {
+            let start = depth;
+            depth += length;
             let dr = f64::from(b - a);
             let slant2 = f64::from(length).powi(2) + dr * dr;
             if slant2 <= 0. {
@@ -284,8 +291,23 @@ impl ProfileDrag {
             // A receding wall has a smaller, saturating separation loss.
             let compression = annulus * (0.012 + 0.808 * sin2);
             let recovery = annulus * (0.006 + 0.4 * sin2 / (0.12 + sin2));
-            fore += skin + if dr >= 0. { compression } else { recovery };
-            aft += skin + if dr <= 0. { compression } else { recovery };
+            let front = skin + if dr >= 0. { compression } else { recovery };
+            let back = skin + if dr <= 0. { compression } else { recovery };
+            fore += front;
+            aft += back;
+            // Both skin area and projected annulus are proportional
+            // to the integral of radius over the band.
+            let mid = h * 0.5;
+            let share = if start >= mid {
+                0.
+            } else if depth <= mid || a + b == 0. {
+                1.
+            } else {
+                let t = f64::from((mid - start) / length);
+                t * (2. * f64::from(a) + dr * t) / (f64::from(a) + f64::from(b))
+            };
+            far[0] += front * (1. - share);
+            far[1] += back * share;
         };
         if let Some(curve) = spec.nose_curve {
             let rings = Hardware::needle_shell(h, tip, base, curve);
@@ -297,6 +319,7 @@ impl ProfileDrag {
         }
         self.fore = fore as f32;
         self.aft = aft as f32;
+        self.far = far.map(|a| a as f32);
     }
 }
 

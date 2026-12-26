@@ -506,7 +506,11 @@ impl Panel {
             }
             if let Some(out) = &mut parts {
                 out.sites[self.site].apply(arm - member, force);
-                out.watts[self.site] += out.absorbed(self.site, v2, loss, 0.032);
+                out.absorb(self.site, v2, loss, 0.032, || {
+                    // Chord and normal follow the moving panel. In the
+                    // material frame these are still +Y and +X.
+                    super::windward(Vec3::new(w * w.abs(), u * u.abs(), 0.))
+                });
                 if stalled {
                     *out.stalled |= PANEL_STALL;
                 }

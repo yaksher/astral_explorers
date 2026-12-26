@@ -126,7 +126,8 @@ impl Attitude {
         if bed > 0. {
             return None;
         }
-        let local = |p| self.basis.local(p);
+        let basis = self.basis;
+        let local = |p| basis.local(p);
         let plane = |n, gap| {
             let normal = local(n);
             Plane::new(normal, normal.dot(props.center) - gap)
@@ -188,10 +189,10 @@ impl Attitude {
             let covered = (wet / size).min(1.);
             // Replace only the covered share of the air load and heating.
             // The remaining air and water both stress the local attachment.
+            self.retain_heat(slot, 1. - covered);
             let site = &mut self.parts[slot];
             let df = member.force - site.force * covered;
             let dm = member.torque - arm.cross(member.force) - site.torque * covered;
-            self.absorbed[slot] *= 1. - covered;
             site.force = site.force + df;
             site.torque = site.torque + dm;
             total.force = total.force + df;

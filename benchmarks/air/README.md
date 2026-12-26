@@ -175,17 +175,17 @@ The drag and derivative columns use the whole launch vehicle with neutral fins, 
 
 ## Temperature histories
 
-Use `cargo test --locked --lib t07_entry_history -- --nocapture` for the coupled flight. The single Aster pod starts 65 km above Vale with zero throttle. Velocity components are relative to rotating air. The run ends after 150 s. Peak power and absorbed energy refer to the pod. Each step checks positive input against 40% of local drag work.
+Use `cargo test --locked --lib t07_entry_history -- --nocapture` for the coupled flight. The single Aster pod starts 65 km above Vale with zero throttle. Velocity components are relative to rotating air. The run ends after 150 s. Peak temperature is the hottest of the eight regions. Peak power and absorbed energy refer to the whole pod. Each step checks positive input against 40% of local drag work.
 
 | Horizontal / downward speed (m/s) | Update rate | Peak (K) | Peak input (MW) | Absorbed (MJ) |
 |---|---:|---:|---:|---:|
-| 2,200 / 450 | 60 Hz | 787.556 | 10.294 | 305.375 |
-| 2,200 / 450 | 120 Hz | 787.542 | 10.293 | 305.361 |
-| 2,200 / 450 | 240 Hz | 787.535 | 10.293 | 305.357 |
-| 2,900 / 800 | 60 Hz | 1,154.047 | 23.392 | 552.334 |
-| 3,600 / 1,250 | 60 Hz | 1,555.795 | 53.568 | 837.619 |
+| 2,200 / 450 | 60 Hz | 952.413 | 8.296 | 239.072 |
+| 2,200 / 450 | 120 Hz | 952.386 | 8.295 | 239.057 |
+| 2,200 / 450 | 240 Hz | 952.372 | 8.295 | 239.053 |
+| 2,900 / 800 | 60 Hz | 1,441.030 | 18.732 | 417.549 |
+| 3,600 / 1,250 | 60 Hz | 2,038.529 | 38.886 | 647.355 |
 
-For the slowest entry, the largest difference across six samples at 25 s intervals fell from 0.0620 K to 0.0310 K on successive halvings of the time step. The 60 Hz and 240 Hz peaks differ by 0.021 K. The input model uses the local airspeed, a radius and density factor and a recovery temperature above ambient of 0.000445 times speed squared in SI. A surface hotter than recovery stops absorbing drag heat. The cap and the speed dependence are game parameters.
+For the slowest entry, the largest difference across six samples at 25 s intervals fell from 0.0822 K to 0.0411 K on successive halvings of the time step. The 60 Hz and 240 Hz peaks differ by 0.042 K. The input model uses the local airspeed, a radius and density factor and a recovery temperature above ambient of 0.000445 times speed squared in SI. A surface hotter than recovery stops absorbing drag heat. The cap and the speed dependence are game parameters.
 
 ### Independent radiation check
 
@@ -199,13 +199,13 @@ At each fixed input P, the reference folds the power into the equilibrium temper
 | Steep | 349.900124 | 998.76 | 0.0000030 | 0.030 |
 | Coast | 830.277514 | 11,697,224.86 | 0.040964 | 58.499 |
 
-The coast formerly deviated by 20.27 K. Its measured maxima with the new slope and local subdivision were 0.0410, 0.0171, 0.00204 and 0.00025 K at steps of 2, 1, 0.5 and 0.25 s. The cold pulses and hot coast all stayed below 0.001% of external energy exchanged. `cargo test --locked --lib equal_stores_conserve` checks exponential temperature-difference decay on a 238.5 W/K attachment and removal of that link. `cargo test --locked --lib shadow_boundary` checks the 16 J shade schedule and the first crossing on a temperature plateau.
+The coast formerly deviated by 20.27 K. Its measured maxima with the new slope and local subdivision were 0.0410, 0.0171, 0.00204 and 0.00025 K at steps of 2, 1, 0.5 and 0.25 s. The cold pulses and hot coast all stayed below 0.001% of external energy exchanged. `cargo test --locked --lib equal_stores_conserve` checks exponential decay across a tank and separator, including the four facing cell pairs, and removal of that link. `cargo test --locked --lib t07_material_diffusion` deposits energy in one corner of an insulated tank and compares all eight temperatures with the separable solution from 0.01 to 10,000 seconds. `cargo test --locked --lib shadow_boundary` checks the 16 J shade schedule and the first crossing on a temperature plateau.
 
 ## Limits
 
 The body uses projected face and side loads. The axial seams, partial shoulder centroids and short lateral wakes approximate shielding. There is no arbitrary closed fairing, recirculation, wing interaction solver or compressible flow field. The pressure rise near Mach 1 and the Mach dependence of fin lift and stall are gameplay curves. Values above Mach 5 hold the final coefficients. The comparison establishes symmetry, force locations and the sign of the low-angle response for this configuration. Other centers of mass, fin layouts and control limits need their own checks.
 
-Each part has a single temperature. Radiation uses a fixed equilibrium and the baked exposed area, with no mutual view factors, eclipse model, ablation, phase change or internal gradients. Conduction follows surviving links. Moving wakes alter the drag heat source. Small deformations leave the radiating area unchanged. Flight holds incident power and fuel mass fixed during each accepted thermal interval. Damage integrates a linear temperature history within that interval. These checks measure numerical convergence and internal energy balance. Absolute temperatures, stall and survival against real entry data remain unvalidated.
+The [eight regions](../../design/simulation.md#7-air-ground-water-and-heat) approximate the part envelope with equal heat capacities. They cannot resolve individual wall layers or small hot spots. Radiation uses a fixed equilibrium and the baked exposed area, with no mutual view factors, eclipse model or phase change. Only natural meteors ablate. Conduction follows surviving links. Moving wakes alter the drag heat source. Small deformations leave the radiating area unchanged. Flight holds incident power and fuel mass fixed during each accepted thermal interval. Damage uses a linear interpolation of the peak temperature within that interval. These checks measure numerical convergence and internal energy balance. Absolute temperatures, stall and survival against real entry data remain unvalidated.
 
 ## Survey wing panels
 

@@ -144,6 +144,19 @@ impl ContactFeature {
 }
 
 impl View<'_> {
+    /// Project incoming radiation onto the receiving member's material
+    /// axes. A ray in +X strikes the -X side of the part.
+    pub(super) fn heat_weights(&self, slot: usize, ray: Vec3) -> crate::thermal::Zones {
+        let toward = self.basis.local(ray) * -1.;
+        let x = self.hull.member_right(slot);
+        let y = self.hull.member_axis(slot);
+        crate::thermal::windward(Vec3::new(
+            toward.dot(x),
+            toward.dot(y),
+            toward.dot(x.cross(y)),
+        ))
+    }
+
     // One implicit midpoint step follows its chord plus
     // t(1-t/dt) times half the initial minus final local rate.
     // Measure both fields at the same body origin. A static
@@ -4011,7 +4024,7 @@ mod tests {
         ));
         assert!(!w.index.advance_clear(&mut f, t, Some(1), &mut w.stats));
         let mut hot = f.clone();
-        hot.companions[0].thermal.illuminate(0, 1.);
+        hot.companions[0].thermal.illuminate(0, [0.125; 8]);
         assert!(!w.index.advance_clear(&mut hot, t, None, &mut w.stats));
 
         // Steering can change without invalidating the enclosing sphere.
@@ -5272,6 +5285,13 @@ mod tests {
         let mut solo = f.clone();
         solo.advance_loaded(VehicleStep::Sweep(&mut end), None);
         assert!(solo.stress.damage >= 1.);
+        // A hot fore collar and a cold aft collar must follow their
+        // respective pieces. Each half retains half of the tank capacity.
+        let fuel = solo.stages[0].loads[1];
+        let capacity = Part::Tank.spec().dry * 850. + fuel * 1_500.;
+        let dose = std::array::from_fn(|i| if i & 2 == 0 { 0. } else { 100. * capacity / 8. });
+        assert_eq!(solo.thermal.deposit(0, 1, fuel, dose), 0);
+        let whole = solo.part_heat(1).unwrap();
         let (origin, vel, spin) = (solo.pos, solo.vel, solo.angular_momentum());
         solo.break_attachments();
         // The load peaks in the second tank. Its fore half stays
@@ -5281,6 +5301,10 @@ mod tests {
         let free = &solo.debris[0];
         assert_eq!(solo.part_crush()[1].section, ShellSection::Fore);
         assert_eq!(free.part_crush()[0].section, ShellSection::Aft);
+        let fore = solo.part_heat(1).unwrap();
+        let aft = free.part_heat(0).unwrap();
+        assert!((fore.coldest_kelvin() - aft.kelvin - 100.).abs() < 1e-9);
+        assert!((fore.mean_kelvin() + aft.mean_kelvin() - 2. * whole.mean_kelvin()).abs() < 1e-9);
         assert_eq!(solo.mass() + free.mass(), f.mass());
         assert_eq!(free.mass(), 0.25 * f.mass());
         let p = solo.vel * solo.mass() + free.vel * free.mass();
@@ -5303,7 +5327,7 @@ mod tests {
         // capacity in each ragged section.
         let before = solo.part_heat(1).unwrap().kelvin;
         solo.thermal
-            .deposit(0, 1, 0., 0.5 * Part::Tank.spec().dry * 850.);
+            .deposit(0, 1, 0., [0.5 * Part::Tank.spec().dry * 850. / 8.; 8]);
         assert!((solo.part_heat(1).unwrap().kelvin - before - 1.).abs() < 1e-8);
         // The same split on a guest must transfer its free section
         // exactly once to the common list.

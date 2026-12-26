@@ -196,13 +196,7 @@ mod tests {
         f.step(1.);
         let epoch = f.coast_epoch().unwrap();
         let mut intact = f.clone();
-        f.thermal.seed(
-            0,
-            PartHeat {
-                damage: 0.5,
-                ..PartHeat::default()
-            },
-        );
+        f.thermal.seed(0, PartHeat::uniform(288., 0.5));
         f.time_warp_to(61., 10.);
         intact.time_warp_to(61., 10.);
         assert_eq!(f.coast_epoch(), Some(epoch));
@@ -223,13 +217,7 @@ mod tests {
             f.orbit_test();
             let mass = |f: &Flight| f.propellants(0).unwrap().iter().sum::<f64>();
             let wet = mass(&f);
-            f.thermal.seed(
-                0,
-                PartHeat {
-                    damage: 0.5,
-                    ..PartHeat::default()
-                },
-            );
+            f.thermal.seed(0, PartHeat::uniform(288., 0.5));
             assert!((f.leak_rate(0, 0) - wet / 60.).abs() < 1e-8);
             assert!(f.begin_leaks());
             f.leak(15.);
@@ -252,13 +240,7 @@ mod tests {
         let (pos, vel) = tip(&f);
         let mass = f.mass();
         let wet = f.propellants(1).unwrap();
-        f.thermal.seed(
-            1,
-            PartHeat {
-                damage: 0.5,
-                ..PartHeat::default()
-            },
-        );
+        f.thermal.seed(1, PartHeat::uniform(288., 0.5));
         assert!(f.leaking());
         assert!(f.begin_leaks());
         f.leak(15.);
@@ -352,13 +334,7 @@ mod tests {
         f.park_on_hardware();
         let tip = f.pos + f.model_tip_offset();
         let mass = f.mass();
-        f.thermal.seed(
-            1,
-            PartHeat {
-                damage: 0.5,
-                ..PartHeat::default()
-            },
-        );
+        f.thermal.seed(1, PartHeat::uniform(288., 0.5));
         f.step(15.);
         f.step(15.);
         let rotated = f.body.rotation().carry(tip, f.time);

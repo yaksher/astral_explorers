@@ -9,11 +9,14 @@
 # metres. It does not extend the limit for pulling the fitting apart.
 # Optional flex multiplies elastic compliance. Higher values flex more.
 # It defaults to 1.0 and must be finite and positive.
+# Optional heat_conductivity in W/(m K) controls heat flow within the
+# part and through its fittings. Zero insulates. Defaults follow profile.
 
 # These reference parts keep the numerical regression scenarios independent
 # of the playable hardware. All entries share code and name validation.
 [[scenario_parts]]
 name = "Capsule"
+heat_conductivity = 4
 crush_depth = 0.65
 crew = 3
 capacity = 250
@@ -509,6 +512,7 @@ impact = 100000
 # Command modules and probes
 [[parts]]
 name = "FriendshipCommand"
+heat_conductivity = 3
 code = 752
 flush_ends = "both"
 label = "Friendship 7"
@@ -528,6 +532,7 @@ heat_limit = 1800
 
 [[parts]]
 name = "ColumbiaCommand"
+heat_conductivity = 4
 code = 753
 flush_ends = "both"
 label = "Columbia CM"
@@ -602,6 +607,7 @@ drain = 0.12
 
 [[parts]]
 name = "SwiftCockpit"
+heat_conductivity = 30
 skin_cd = 0.0026
 code = 770
 label = "Swift cockpit"
@@ -1829,6 +1835,7 @@ wall_profile = [[0,0.2],[0.26,0.655],[1.2,1.0],[2.3,1.45],[3.5,1.76],[4.8,1.96],
 
 [[parts]]
 name = "NeedleNose"
+heat_conductivity = 22
 skin_cd = 0.0026
 code = 768
 flush_ends = "bottom"
@@ -2214,6 +2221,7 @@ wing_sweep_deg = 16
 
 [[parts]]
 name = "SparFuselage"
+heat_conductivity = 120
 skin_cd = 0.0026
 code = 769
 flush_ends = "both"

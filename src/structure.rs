@@ -1766,6 +1766,19 @@ impl Structure {
             .iter()
             .map(|j| (j.child, j.parent, stack.members[j.child].id))
     }
+
+    /// Anchors in the undeformed assembly. Keep each end of a strut on
+    /// its own member, including when the spanning tree reverses an edge.
+    pub(crate) fn thermal_paths(
+        &self,
+        row: usize,
+    ) -> impl Iterator<Item = ([usize; 2], [Vec3; 2], usize)> + '_ {
+        let stack = &self.stacks[row];
+        stack.joints.iter().map(|j| {
+            let slots = [j.child, j.parent];
+            (slots, slots.map(|i| j.anchor(i)), stack.members[j.child].id)
+        })
+    }
 }
 
 #[cfg(test)]

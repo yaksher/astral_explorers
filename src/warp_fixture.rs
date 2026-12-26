@@ -686,13 +686,7 @@ fn t02_mixed_coast_preserves_spin_cooling_and_accepted_time() {
     let mut f = fleet(3, false, true);
     let mut stage = Flight::try_new(&Craft::decode("KSP7 0 BaEa").unwrap()).unwrap();
     stage.orbit_test();
-    stage.thermal.seed(
-        1,
-        PartHeat {
-            kelvin: 800.,
-            damage: 0.,
-        },
-    );
+    stage.thermal.seed(1, PartHeat::uniform(800., 0.));
     assert!(stage.stage());
     let hot = &mut f.debris[2];
     let (pos, vel) = (hot.pos, hot.vel);

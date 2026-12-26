@@ -11,7 +11,7 @@ fn vectors(h: &mut DefaultHasher, values: impl IntoIterator<Item = Vec3>) {
 }
 
 fn stores(h: &mut DefaultHasher, heat: Option<PartHeat>, resources: Option<[f64; 3]>) {
-    heat.map(|p| [p.kelvin.to_bits(), p.damage.to_bits()])
+    heat.map(|p| (p.zones().map(f64::to_bits), p.damage.to_bits()))
         .hash(h);
     resources.map(|a| a.map(f64::to_bits)).hash(h);
 }

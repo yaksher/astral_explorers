@@ -4,6 +4,7 @@ use crate::{
     craft::{Instance, Report, Slots, Spec},
     flight::{Gear, PartPose, Stage, Vec3},
     inertia::{Inertia, Tensor},
+    thermal::windward,
 };
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
@@ -57,6 +58,8 @@ impl Loads {
 /// calibration fixtures we can instead collect total drag dissipation.
 pub struct Entry<'a> {
     skin: Option<crate::thermal::Skin<'a>>,
+    // Only a live integration trial collects the dose in material coordinates.
+    resolved: Option<&'a mut [crate::thermal::Zones]>,
     temperature: f64,
     rarefaction: f64,
 }
@@ -70,13 +73,20 @@ impl<'a> Entry<'a> {
         debug_assert!(density > 0.);
         Self {
             skin: Some(stores.skin(props.stack)),
+            resolved: None,
             temperature,
             rarefaction: density.sqrt().recip(),
         }
     }
+    pub fn resolve(mut self, watts: &'a mut [crate::thermal::Zones]) -> Self {
+        self.resolved = Some(watts);
+        self
+    }
+
     pub fn cold(density: f64, temperature: f64) -> Self {
         Self {
             skin: None,
+            resolved: None,
             temperature,
             rarefaction: density.sqrt().recip(),
         }
@@ -97,28 +107,46 @@ pub(crate) fn recovery_rise(speed_sq: f64) -> f64 {
 
 impl Readings<'_> {
     #[inline(always)]
-    fn absorbed(&self, slot: usize, speed_sq: f64, loss: f64, coefficient: f64) -> f64 {
-        let Some(entry) = &self.entry else {
-            return loss;
+    fn absorb(
+        &mut self,
+        slot: usize,
+        speed_sq: f64,
+        loss: f64,
+        coefficient: f64,
+        distribution: impl FnOnce() -> crate::thermal::Zones,
+    ) {
+        let Some(entry) = &mut self.entry else {
+            self.watts[slot] += loss;
+            return;
         };
         if loss <= 0. {
-            return 0.;
+            return;
         }
-        // Gameplay approximation of a recovery temperature. A hotter skin
-        // stops collecting drag heat. Background cooling is accounted once
-        // by the thermal solver. The soft floor removes a low-speed singularity.
         let rise = recovery_rise(speed_sq);
-        let kelvin = entry
-            .skin
-            .as_ref()
-            .map_or(crate::thermal::PartHeat::default().kelvin, |skin| {
-                skin.kelvin(slot)
-            });
-        let head = (entry.temperature + rise - kelvin).max(0.);
-        // In the high-speed cold-wall limit, drag power scales with rho*v³.
-        // The multiplier yields sqrt(rho/radius)*v³ up to the energy cap.
+        let recovery = entry.temperature + rise;
         let fraction = (coefficient * entry.rarefaction).min(0.40);
-        loss * fraction * (head / (rise + 50.)).min(1.)
+        // No drag heat enters a zone hotter than the recovering gas.
+        // The thermal solver accounts for background cooling separately.
+        let absorbed = |kelvin: f64| {
+            let head = (recovery - kelvin).max(0.);
+            loss * fraction * (head / (rise + 50.)).min(1.)
+        };
+        let Some(skin) = &entry.skin else {
+            self.watts[slot] += absorbed(crate::thermal::PartHeat::default().kelvin);
+            return;
+        };
+        let t = skin.zones(slot);
+        if recovery <= crate::thermal::EQUILIBRIUM {
+            return;
+        }
+        let weights = distribution();
+        let power: crate::thermal::Zones = std::array::from_fn(|i| weights[i] * absorbed(t[i]));
+        self.watts[slot] += power.iter().sum::<f64>();
+        if let Some(out) = &mut entry.resolved {
+            for (zone, watts) in out[slot].iter_mut().zip(power) {
+                *zone += watts;
+            }
+        }
     }
 }
 
@@ -277,6 +305,7 @@ struct Site {
     nose_curve: Option<u8>,
     center: Vec3,
     axis: Vec3,
+    right: Vec3,
     dry: f64,
     half: f64,
     // Inertia per kg about the tip, including the parallel-axis term.
@@ -291,6 +320,45 @@ struct Site {
     gear_area: f64,
     canopy: f64,
     thrust_share: f64,
+}
+
+impl Site {
+    /// Axial pressure on an end cap belongs to that end. The inclined
+    /// wall of an adapter, and the skin of a streamlined shell, span both
+    /// halves. Retain the split of their projected areas even when a
+    /// neighboring fitting completely seals the end disc.
+    fn heat_weights(&self, work: Vec3, area: f64, wave: f64) -> crate::thermal::Zones {
+        let mut q = windward(work);
+        if work.y == 0. || area <= 0. {
+            return q;
+        }
+        let far = if self.profile.fore > 0. {
+            f64::from(self.profile.far[usize::from(work.y < 0.)])
+                + 0.5 * f64::from(self.profile.rise) * (wave - 1.)
+        } else if f64::from(self.taper) * work.y > 0. {
+            // The exposed skirt projects onto the annulus between
+            // the end radii. Only its inner disc can be shielded.
+            let cd = if work.y > 0. {
+                self.part.spec().face_cd
+            } else {
+                BASE_DRAG
+            };
+            let r = f64::from(self.radius);
+            let middle = r - 0.5 * f64::from(self.taper.abs());
+            cd * PI * (r * r - middle * middle)
+        } else {
+            return q;
+        };
+        let share = (far / area).clamp(0., 1.);
+        for i in [0, 1, 4, 5] {
+            // Contributions from the side walls are equal on both
+            // halves, so this moves only the axial share.
+            let delta = (q[i + 2] - q[i]) * share;
+            q[i] += delta;
+            q[i + 2] -= delta;
+        }
+        q
+    }
 }
 
 /// One hinge in the current assembly frame, including structural flex.
@@ -563,6 +631,7 @@ impl Airframe {
                     part,
                     nose_curve: spec.nose_curve,
                     axis,
+                    right: vector(pose.direction([1., 0., 0.])).normalized(),
                     dry: instance.dry(),
                     half: 0.5 * height,
                     tensor,
@@ -736,6 +805,7 @@ impl Airframe {
         );
         site.center = center;
         site.axis = axis;
+        site.right = right.normalized();
         if let Some(side) = stack.sides.get(i) {
             let (near, aligned) = side.bounds(site);
             if aligned {
@@ -1207,13 +1277,13 @@ impl Airframe {
             if site.gear_area > 0. && gear != Gear::Missing {
                 pressure = pressure + v * (site.gear_area * speed * gear.fraction());
             }
-            let (force, moment) = if !stack.sides.is_empty()
+            let (force, moment, lateral) = if !stack.sides.is_empty()
                 && let Some(shade) = exposure::shadow(stack, i, cross, cross_speed, along)
             {
                 let area = 1. - shade.fraction;
                 let fore = pressure * (-half_rho * wave);
                 if area < 1e-10 {
-                    (fore, Vec3::ZERO)
+                    (fore, Vec3::ZERO, Vec3::ZERO)
                 } else {
                     // The open rectangle has the opposite first moment
                     // to the shielded portion. Sample spin at its center.
@@ -1226,12 +1296,13 @@ impl Airframe {
                         (side, side.len(), wave_drag(local.len() * inverse_sound))
                     };
                     let load = side * (-half_rho * site.side * area * magnitude * factor);
-                    (fore + load, offset.cross(load))
+                    (fore + load, offset.cross(load), side)
                 }
             } else {
                 (
                     (pressure + cross * (site.side * cross_speed)) * (-half_rho * wave),
                     Vec3::ZERO,
+                    cross,
                 )
             };
             // The line pulls against the local airflow. Fabric drag is
@@ -1244,12 +1315,32 @@ impl Airframe {
                     force: force + canopy,
                     torque: moment,
                 };
-                out.watts[i] = out.absorbed(
-                    i,
-                    speed_sq,
-                    -force.dot(v) - moment.dot(omega),
-                    site.transfer,
-                );
+                out.watts[i] = 0.;
+                let loss = -force.dot(v) - moment.dot(omega);
+                out.absorb(i, speed_sq, loss, site.transfer, || {
+                    // Use the actual unshielded pressure work, including
+                    // the local side velocity at a displaced wake centroid.
+                    let axial_work = (half_rho * wave * pressure.dot(site.axis) * along)
+                        .max(0.)
+                        .min(loss);
+                    let x = lateral.dot(site.right);
+                    let z = lateral.dot(site.right.cross(site.axis));
+                    let transverse = x * x + z * z;
+                    let side = if transverse > 0. {
+                        (loss - axial_work) / transverse
+                    } else {
+                        0.
+                    };
+                    site.heat_weights(
+                        Vec3::new(
+                            x * x.abs() * side,
+                            axial_work.copysign(along),
+                            z * z.abs() * side,
+                        ),
+                        axial,
+                        wave,
+                    )
+                });
             }
         }
         for site in &stack.shoulders {
@@ -1286,6 +1377,63 @@ impl Airframe {
 mod tests {
     use super::*;
     use crate::craft::{Craft, Part};
+
+    #[test]
+    fn t07_entry_follows_material_axes_and_local_recovery() {
+        use crate::{craft::structure::Structure, thermal::Thermal};
+        let craft = Craft::decode("KSP7 0 Ba").unwrap();
+        let report = craft.check();
+        let mut frame = Airframe::new(&report);
+        let mut heat = Thermal::new(&report, &Structure::new(&craft, &report));
+        let props = frame.properties(&report.stages().unwrap());
+        let sample = |frame: &Airframe, heat: &Thermal, velocity: Vec3| {
+            let flow = Flow {
+                velocity: velocity * 900.,
+                omega: Vec3::ZERO,
+                density: 0.1,
+                inverse_sound: 1. / 300.,
+                fins: Default::default(),
+            };
+            let mut power = [0.];
+            let mut zones = [[0.; 8]];
+            let forces = frame.loads(
+                props,
+                Gear::Missing,
+                flow,
+                Some(Readings {
+                    sites: &mut [Loads::default()],
+                    watts: &mut power,
+                    entry: Some(Entry::new(heat, props, flow.density, 280.).resolve(&mut zones)),
+                    stalled: &mut 0,
+                }),
+            );
+            assert!(power[0] <= -0.400_000_001 * forces.force.dot(flow.velocity));
+            assert!((zones[0].iter().sum::<f64>() - power[0]).abs() < 1e-7);
+            zones[0]
+        };
+        for (axis, vector) in [Vec3::X, Vec3::Y, Vec3::Z].into_iter().enumerate() {
+            for sign in [-1., 1.] {
+                let q = sample(&frame, &heat, vector * sign);
+                for (i, watts) in q.into_iter().enumerate() {
+                    assert_eq!(watts > 0., (i & (1 << axis) != 0) == (sign > 0.), "{q:?}");
+                }
+            }
+        }
+        let diagonal = sample(&frame, &heat, Vec3::X + Vec3::Y + Vec3::Z);
+        assert_eq!(diagonal[0], 0.);
+        assert!(diagonal[1..7].iter().all(|&p| p > 0. && p < diagonal[7]));
+        // Roll +X onto +Z. World +Z now warms local +X.
+        let center = frame.stacks[0].sites[0].center;
+        frame.reposition(0, 0, center, Vec3::Y, Vec3::Z);
+        let cold = sample(&frame, &heat, Vec3::Z);
+        assert!(cold[1] > 0. && cold[0] == 0.);
+        let mut pulse = [0.; 8];
+        pulse[1] = 400. * Part::Tank.spec().dry * 850. / 8.;
+        heat.deposit(0, 0, 0., pulse);
+        let hot = sample(&frame, &heat, Vec3::Z);
+        assert_eq!(hot[1], 0.);
+        assert_eq!(hot[3..], cold[3..]);
+    }
 
     #[test]
     fn offset_and_tilt_change_the_thrust_line_and_expose_misaligned_faces() {

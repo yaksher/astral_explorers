@@ -2396,7 +2396,10 @@ mod tests {
         model.flight(&f.group(0).instances, false, &f);
         assert_eq!(model.active_flex, 0);
         let revision = model.revision;
-        f.step(52.);
+        // Sample before local burnout removes the cockpit. The mesh
+        // should remain unchanged by temperature alone.
+        f.step(25.);
+        assert!(!f.overheated(0));
         model.flight(&f.group(0).instances, false, &f);
         assert_eq!(model.active_flex, 2);
         assert!(f.part_poses().is_empty());
@@ -3023,10 +3026,10 @@ mod tests {
             Gear::Missing,
             [0.; 3],
             |i| {
-                Some(flight::PartHeat {
-                    kelvin: if i == 257 { 1824. } else { 288. },
-                    ..Default::default()
-                })
+                Some(flight::PartHeat::uniform(
+                    if i == 257 { 1824. } else { 288. },
+                    0.,
+                ))
             },
             |_| None,
         );

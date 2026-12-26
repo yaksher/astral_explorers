@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x24";
+const TAG: &[u8; 4] = b"KSS\x25";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -510,6 +510,20 @@ mod tests {
             live.command(Command::Suspend(true));
             let bytes = live.snapshot().unwrap();
             let mut resumed = Session::from_snapshot(&bytes).unwrap();
+            if start == Start::Meteors {
+                let temperatures = |s: &Session| {
+                    s.run
+                        .sim
+                        .debris()
+                        .iter()
+                        .filter(|d| d.natural())
+                        .map(|d| d.part_heat(0).unwrap())
+                        .collect::<Vec<_>>()
+                };
+                let original = temperatures(&live);
+                assert!(original.iter().any(|p| p.kelvin > p.coldest_kelvin() + 1.));
+                assert_eq!(original, temperatures(&resumed));
+            }
             for s in [&mut live, &mut resumed] {
                 s.command(Command::Suspend(false));
                 for _ in checkpoint..840 {

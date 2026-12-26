@@ -512,7 +512,7 @@ mod tests {
             (Vec3::new(0.3, -1., 0.8), 1e9),
         ] {
             let mut parent = Debris::rock(body, 0., 0, body.position(0.) + r, vel, spin);
-            parent.thermal.deposit(0, 0, 0., heat);
+            parent.thermal.deposit(0, 0, 0., [heat / 8.; 8]);
             let mut a = parent.clone();
             let b = a.split_rock(BREAKUP_PRESSURE);
             let arm = (b.pos - a.pos) * 0.5;

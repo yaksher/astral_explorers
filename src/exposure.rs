@@ -73,7 +73,15 @@ impl Shoulder {
         total.apply(arm, force);
         if let Some(out) = parts {
             out.sites[self.slot].apply(self.offset, force);
-            out.watts[self.slot] += out.absorbed(self.slot, v.dot(v), -force.dot(v), site.transfer);
+            out.absorb(self.slot, v.dot(v), -force.dot(v), site.transfer, || {
+                // For a streamlined profile the wall is already
+                // accounted for by the central pressure site.
+                if site.profile.fore > 0. {
+                    super::windward(Vec3::Y * vn)
+                } else {
+                    site.heat_weights(Vec3::Y * vn, self.area, 1.)
+                }
+            });
         }
     }
 }
@@ -439,6 +447,14 @@ mod tests {
         assert!((sites[2].aft - annulus * BASE_DRAG).abs() < 1e-10);
         assert_eq!(sites[1].aft, 0.);
         assert_eq!(sites[2].fore, 0.);
+        // Integrate the annulus on either side of the midpoint radius.
+        let far = (1.25_f64.powi(2) - 0.9375_f64.powi(2)) * PI / annulus;
+        let nose = sites[1].heat_weights(Vec3::Y, sites[1].fore, 1.);
+        let tail = sites[2].heat_weights(Vec3::Y * -1., sites[2].aft, 1.);
+        assert!((nose[0] * 4. - far).abs() < 1e-12);
+        assert!((tail[2] * 4. - far).abs() < 1e-12);
+        assert!((nose.iter().sum::<f64>() - 1.).abs() < 1e-12);
+        assert!((tail.iter().sum::<f64>() - 1.).abs() < 1e-12);
     }
 
     #[test]

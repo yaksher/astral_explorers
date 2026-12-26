@@ -109,7 +109,13 @@ impl Fins {
                 if let Some(out) = &mut parts {
                     // The leading edge has a smaller effective radius than
                     // the motor case. Use the actual rotating strip velocity.
-                    out.watts[self.site] += out.absorbed(self.site, speed2, -force.dot(v), 0.046);
+                    out.absorb(self.site, speed2, -force.dot(v), 0.046, || {
+                        // Each integral fin belongs to one radial quadrant
+                        // of its motor. Use its local chord to select the end.
+                        let mut share = [0.; 8];
+                        share[[5, 1, 0, 4][i] + 2 * usize::from(along > 0.)] = 1.;
+                        share
+                    });
                     out.sites[self.site].apply(arm - member, force);
                     if separated > 0. {
                         *out.stalled |= 1 << i;

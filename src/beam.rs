@@ -349,12 +349,17 @@ impl Flight {
                 let (hit, dt) = cast.interval(end - self.time);
                 end = end.min((self.time + dt).max(self.time.next_up()));
                 if let Some(target) = hit {
+                    let receiver = self.collider(target.body);
+                    let slot = (0..receiver.hull.damage.len())
+                        .find(|&i| receiver.hull.id(i) == target.member)
+                        .expect("the beam hit a present member");
+                    let power = receiver.heat_weights(slot, ray.axis).map(|w| w * watts);
                     if let Some(ship) = self.ship_mut(target.body) {
-                        ship.thermal.illuminate(target.member, watts);
+                        ship.thermal.illuminate(target.member, power);
                     } else {
                         self.piece_mut(target.body)
                             .thermal
-                            .illuminate(target.member, watts);
+                            .illuminate(target.member, power);
                     }
                 }
             }
@@ -534,7 +539,7 @@ mod tests {
         assert!((10. ..21.).contains(&(beam.end - beam.start).len()) && clearance.abs() < 0.002);
         assert!((47. ..48.).contains(&(clear.end - clear.start).len()));
         assert!(f.companions[0].part_heat(0).unwrap().kelvin <= 288.);
-        let rise = open.companions[0].part_heat(0).unwrap().kelvin - 288.;
+        let rise = open.companions[0].part_heat(0).unwrap().mean_kelvin() - 288.;
         assert!(
             (rise - probe_heating_rate() * CONTROL_DT).abs() < 0.1,
             "{rise}"
@@ -654,7 +659,9 @@ mod tests {
         f.step(CONTROL_DT);
         let target = &f.companions[0];
         assert!(target.grounded() && target.mass() < mass);
-        let rise = target.part_heat(0).unwrap().kelvin - 288.;
+        let heat = target.part_heat(0).unwrap();
+        let rise = heat.mean_kelvin() - 288.;
+        assert!(heat.kelvin > heat.mean_kelvin() && heat.coldest_kelvin() < heat.mean_kelvin());
         assert!(
             (rise - probe_heating_rate() * CONTROL_DT).abs() < 0.1,
             "{rise}"
@@ -662,19 +669,19 @@ mod tests {
 
         // Starting just below the limit puts the loss of control inside
         // the first interval. The motor can spend only that much fuel.
-        hot.companions[0].thermal.seed(
-            0,
-            crate::thermal::PartHeat {
-                kelvin: 1096.,
-                damage: 0.,
-            },
-        );
+        hot.companions[0]
+            .thermal
+            .seed(0, crate::thermal::PartHeat::uniform(1096., 0.));
         hot.step(CONTROL_DT);
         let failed = &hot.companions[0];
         assert!(failed.overheated(0) && failed.status == Status::Crashed);
         assert_eq!(failed.time, hot.time);
         assert!((failed.part_heat(0).unwrap().kelvin - 1100.).abs() < 1e-5);
-        assert!((0.001..0.002).contains(&hot.time));
+        assert!(
+            (hot.time - 4. / (2. * probe_heating_rate())).abs() < 0.0001,
+            "{}",
+            hot.time
+        );
         let fuel = (mass - target.mass()) * (hot.time / CONTROL_DT);
         assert!(((mass - failed.mass()) - fuel).abs() < 1e-9);
     }
@@ -711,7 +718,8 @@ mod tests {
         f.debris.push(tank);
         clear.step(CONTROL_DT);
         f.step(CONTROL_DT);
-        let rise = |ship: &Flight, id: usize| ship.debris[id].part_heat(0).unwrap().kelvin - 288.;
+        let rise =
+            |ship: &Flight, id: usize| ship.debris[id].part_heat(0).unwrap().mean_kelvin() - 288.;
         let full = rise(&clear, 0);
         let gap = (clear.beams().next().unwrap().end - clear.debris[0].pos).len();
         assert!((gap - width * 0.5).abs() < 0.002);
@@ -757,7 +765,7 @@ mod tests {
         let member = broken.emitters[0].member;
         let killed = broken
             .thermal
-            .deposit(broken.stages.len() - 1, member, 0., 250e6);
+            .deposit(broken.stages.len() - 1, member, 0., [250e6 / 8.; 8]);
         assert_ne!(killed, 0);
         broken.apply_failures(&killed);
         let before = broken.companions[0].part_heat(0).unwrap().kelvin;
@@ -769,7 +777,7 @@ mod tests {
         control.step_to(DURATION + 0.05);
         // The first call stops at loss of the other pilot. The wreck
         // keeps its temperature and can absorb the rest of the pulse.
-        let ideal = (Part::Probe.spec().heat_limit - 288.) / probe_heating_rate();
+        let ideal = (Part::Probe.spec().heat_limit - 288.) / (2. * probe_heating_rate());
         assert!((control.time - ideal).abs() < 0.001, "{}", control.time);
         assert!(control.companions[0].overheated(0) && !control.companions[0].has_control());
         control.step_to(DURATION + 0.05);

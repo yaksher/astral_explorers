@@ -257,6 +257,7 @@ impl Flight {
         mut hit: Strike,
         velocity: Vec3,
         heat: f64,
+        ray: Vec3,
         source: Option<usize>,
     ) {
         let v = self.collider(id);
@@ -277,6 +278,7 @@ impl Flight {
             // structural allowance goes to the sink.
             hit.joules = 0.;
         }
+        let dose = v.heat_weights(hit.slot, ray).map(|w| w * heat);
         let budget = &mut self.encounters.release;
         budget.kinetic += kinetic;
         budget.structural += hit.joules;
@@ -289,7 +291,7 @@ impl Flight {
             let row = ship.stages.len() - 1;
             let burned = ship
                 .thermal
-                .deposit(row, slot, ship.stages[row].loads[slot], heat);
+                .deposit(row, slot, ship.stages[row].loads[slot], dose);
             if burned != 0 {
                 ship.apply_failures(&burned);
                 ship.record_failures(&burned);
@@ -299,7 +301,7 @@ impl Flight {
             if j != Vec3::ZERO {
                 piece.apply_strike(hit, source);
             }
-            piece.absorb_heat(slot, heat);
+            piece.absorb_heat(slot, dose);
         }
     }
 
@@ -479,6 +481,7 @@ impl Flight {
                 target.hit,
                 velocity,
                 energy * 0.25 * amount,
+                target.ray,
                 (target.body == body).then_some(slot),
             );
             if let Some(index) = &mut batch.neighborhood {
@@ -545,8 +548,8 @@ mod tests {
             .into_iter()
             .map(|i| {
                 let capacity = f.display_group().instances[i].part.spec().dry * 850.;
-                let t = f.part_heat(i).unwrap().kelvin;
-                assert!((t - split.part_heat(i).unwrap().kelvin).abs() < 1e-9);
+                let t = f.part_heat(i).unwrap().mean_kelvin();
+                assert!((t - split.part_heat(i).unwrap().mean_kelvin()).abs() < 1e-9);
                 capacity * (t - PartHeat::default().kelvin)
             })
             .sum::<f64>();
@@ -561,13 +564,8 @@ mod tests {
     fn t06_release_heat_can_open_a_tank_and_stays_with_the_member_on_cut() {
         let mut f = pair(100_000., 3.);
         let spec = Part::Tank.spec();
-        f.thermal.seed(
-            0,
-            PartHeat {
-                kelvin: spec.heat_limit - 1e-6,
-                damage: 0.,
-            },
-        );
+        f.thermal
+            .seed(0, PartHeat::uniform(spec.heat_limit - 1e-6, 0.));
         f.blast(1, 0, 10., true);
         assert!(f.impact_damage()[0] < 100);
         assert!(f.overheated(0) && f.rupturing());
@@ -579,13 +577,8 @@ mod tests {
 
         let mut other = pair(100_000., 3.);
         let mut hot = Flight::try_new(&design(&[Part::Tank])).unwrap();
-        hot.thermal.seed(
-            0,
-            PartHeat {
-                kelvin: spec.heat_limit - 1e-6,
-                damage: 0.,
-            },
-        );
+        hot.thermal
+            .seed(0, PartHeat::uniform(spec.heat_limit - 1e-6, 0.));
         let mut loose = Debris::unfired(&hot, other.attitude.basis);
         loose.pos = other.debris[0].pos;
         loose.vel = Vec3::ZERO;
@@ -815,7 +808,9 @@ mod tests {
         let heat = f
             .debris
             .iter()
-            .map(|d| capacity * (d.part_heat(0).unwrap().kelvin - PartHeat::default().kelvin))
+            .map(|d| {
+                capacity * (d.part_heat(0).unwrap().mean_kelvin() - PartHeat::default().kelvin)
+            })
             .sum::<f64>();
         let budget = f.encounters.release;
         assert!((budget.heat - heat).abs() < 1e-5);

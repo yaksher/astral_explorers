@@ -245,6 +245,9 @@ pub struct Spec {
     pub impact: f64,
     #[serde(default = "default_heat_limit")]
     pub heat_limit: f64,
+    /// Effective bulk conductivity in W/(m K). Omitted values use the
+    /// material family of the installed hardware.
+    heat_conductivity: Option<f64>,
     #[serde(default = "default_face_cd")]
     pub face_cd: f64,
     #[serde(default = "default_side_cd")]
@@ -317,6 +320,19 @@ pub struct Spec {
 }
 
 impl Spec {
+    /// Effective bulk thermal conductivity in W/(m K).
+    pub fn conductivity(&self) -> f64 {
+        use Profile::*;
+        self.heat_conductivity.unwrap_or(match self.profile {
+            Pod | Nose { .. } | Booster => 6.,
+            Tank { .. } | Adapter { .. } => 150.,
+            Engine { .. } | Jet => 65.,
+            Separator | Rail | Legs => 35.,
+            Module { .. } if self.wing_area > 0. => 80.,
+            Module { .. } => 20.,
+        })
+    }
+
     pub(crate) fn flush_rim(&self, top: bool) -> bool {
         match self.flush_ends {
             FlushEnds::Both => true,
@@ -492,6 +508,10 @@ impl Spec {
         require(
             self.heat_limit.is_finite() && self.heat_limit > 288.,
             "heat_limit must be finite and above 288 K",
+        )?;
+        require(
+            (0.0..=1e6).contains(&self.conductivity()),
+            "heat_conductivity must be between 0 and 1000000 W/(m K)",
         )?;
 
         require(
@@ -1159,6 +1179,13 @@ mod tests {
         assert_eq!(part.code, u16::from(b'Q'));
         assert_eq!(part.roll_torque, 500.);
         assert_eq!(part.mount_depth, part.width);
+        assert_eq!(part.conductivity(), 20.);
+        let insulated = parse(
+            r#"shape = "tank""#,
+            "code = 1\nfuel = 50\nheat_conductivity = 0",
+        )
+        .unwrap();
+        assert_eq!(insulated.conductivity(), 0.);
         assert_eq!(
             (part.flex, part.heat_limit, part.face_cd, part.side_cd),
             (1., 1100., 0.82, 0.45)
@@ -1204,6 +1231,10 @@ mod tests {
             ("capacity = inf", "capacity"),
             ("solar = nan", "solar"),
             ("heat_limit = 288", "heat_limit"),
+            ("heat_conductivity = -1", "heat_conductivity"),
+            ("heat_conductivity = nan", "heat_conductivity"),
+            ("heat_conductivity = inf", "heat_conductivity"),
+            ("heat_conductivity = 1000001", "heat_conductivity"),
             ("charge = 3\ncapacity = 2", "charge"),
             ("torque = 10", "wheel_drain"),
             ("chute_area = 1", "deploy_altitude"),

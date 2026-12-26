@@ -276,13 +276,20 @@ impl Debris {
             let spin = p.attitude.omega(p.props.inertia);
             p.vel + attitude.basis.world(spin.cross(offset))
         };
-        let thermal = p.thermal.fragment(
+        let mut thermal = p.thermal.fragment(
             &instances,
             frame.as_ref().map(|f| &f.structure),
             mask,
             |i| p.hull.id(i),
             |id| crush.whole(id),
         );
+        // Only a newly torn wall changes its local coordinates. A
+        // later cut of an already halved member must copy all eight cells.
+        if let Some(slot) = shared.first()
+            && let Some(id) = mask.iter().position(|i| i == slot)
+        {
+            thermal.retain_half(id, hull.folds()[id].section == ShellSection::Fore);
+        }
         let mut piece = Self {
             thermal,
             recovery: p.recovery.fragment(p.hull, mask),
@@ -423,6 +430,12 @@ impl Debris {
         }
         keep |= &cuts.shared;
         let mut survivor = Self::assemble(&p, &keep, self.feed.subset(&keep), &Slots::new());
+        if let Some(slot) = cuts.shared.first() {
+            let id = keep.iter().position(|i| i == slot).unwrap();
+            survivor
+                .thermal
+                .retain_half(id, survivor.part_crush()[id].section == ShellSection::Fore);
+        }
         survivor.born_at = self.born_at;
         survivor.feedback = std::mem::take(&mut self.feedback);
         survivor.receive(p.props.center, retained);
@@ -821,7 +834,7 @@ impl Debris {
         true
     }
 
-    pub(super) fn absorb_heat(&mut self, slot: usize, joules: f64) {
+    pub(super) fn absorb_heat(&mut self, slot: usize, joules: crate::thermal::Zones) {
         let fuel = self.feed.amounts(slot).unwrap().iter().sum();
         let burned = self.thermal.deposit(0, slot, fuel, joules);
         if burned != 0 {
@@ -990,7 +1003,8 @@ impl Debris {
                 0.
             };
             if ablation > 0. {
-                self.attitude.absorbed[0] -= ablation;
+                self.attitude
+                    .retain_heat(0, 1. - ablation / self.attitude.absorbed[0]);
             }
             let sweep = Sweep::new(
                 &self.hull,
@@ -1038,14 +1052,8 @@ impl Debris {
                         .limit_water(self.feed.duration.min(cap))
                         .min(max_air_step),
             );
-            let exposure = crate::thermal::Exposure {
-                density: self.attitude.density,
-                watts: if self.attitude.density > 0. {
-                    &self.attitude.absorbed
-                } else {
-                    &[]
-                },
-            };
+            let exposure =
+                crate::thermal::Exposure::air(self.attitude.density, &self.attitude.incident);
             let predict = |end| {
                 self.thermal
                     .predict(0, self.feed.masses(), exposure, old.time..end)

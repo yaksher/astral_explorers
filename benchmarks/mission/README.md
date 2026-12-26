@@ -607,6 +607,8 @@ Models 331 and 332 add [pitch moments from section camber](../air/README.md#camb
 
 Models 333 and 334 use [mapped terrain](../../content/terrain/README.md). All six input streams retain their commands. The lunar flight now ignites for descent at tick 83,363 and ends twelve ticks earlier. The discarded Earth stages have six contacts in four groups. Both controlled contact payloads are unchanged. The KMR v12 layout stays the same.
 
+Models 335 and 336 resolve [temperature within parts](../../tracker/42.md#temperature-within-a-part). KSS v37 stores eight temperatures per member, material conductances and connections between facing regions. The six command streams and lunar event ticks are unchanged. The discarded stage reaches its heat limits earlier. Its contact payloads change, with the same six contacts in four groups. Both rendezvous groups match.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
@@ -632,7 +634,7 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. The [terrain verification](../../tracker/51.md#mapped-flight-and-ground-contact)
+it across the boundary. The [terrain](../../tracker/51.md#mapped-flight-and-ground-contact) and [heating](../../tracker/42.md#temperature-within-a-part) checks
 matched all 80 runs and 112 restores.
 
 [Contact groups](contacts.txt) start with the index of the first accepted

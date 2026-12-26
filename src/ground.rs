@@ -1202,11 +1202,12 @@ impl Flight {
             self.structure.reactions(row),
         );
         let mut cuts = self.structure.failed_release(row);
-        self.last_break = if let Some(t) =
+        let tear =
             self.structure
                 .split_wall(row, &mut cuts, &self.layout.groups[row].instances, |id| {
                     self.ground.crush.whole(id)
-                }) {
+                });
+        self.last_break = if let Some(t) = &tear {
             self.ground.crush.divide(t.id, t.fore);
             self.ground.loss[t.id] = 1.;
             self.layout.routing.divide(t.id);
@@ -1223,6 +1224,9 @@ impl Flight {
         };
         self.structure.cut_feeds(&mut self.layout, row);
         let retained = self.release_debris(&cuts, before);
+        if let Some(t) = tear {
+            self.thermal.retain_half(t.id, t.fore);
+        }
         let lost = self.structure.detach_failed(&mut self.layout, row, &cuts);
         self.parts_lost += lost;
 
