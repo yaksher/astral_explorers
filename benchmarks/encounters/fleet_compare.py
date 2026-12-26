@@ -150,11 +150,28 @@ def report(runs, pairs, stream, recovery=False, warp=False):
                                  change, low, high))
 
 
+def report_budget(runs, pairs, stream, recovery=False, warp=False):
+    limits_us = (5_000, 7_000, 1e6 / 60, 1e6 / 30)
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(("side", "scene", "distant", "clock", "warm_frames", "p95_us", "p99_us",
+                     "over_5ms", "over_7ms", "over_1_60s", "over_1_30s"))
+    for scene, distant in fleet.groups(recovery, warp):
+        for side in SIDES:
+            for clock in fleet.TIMINGS:
+                values = [value for pair in range(1, pairs + 1)
+                          for value in runs[pair, side, scene, distant][clock]]
+                p95, p99 = (f"{fleet.percentile(values, p):.3f}" for p in (.95, .99))
+                misses = [sum(value > limit for value in values) for limit in limits_us]
+                writer.writerow((side, scene, distant, clock, len(values), p95, p99, *misses))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("series", type=Path, help="paired CSV, optionally gzip")
     parser.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"),
                         help="capture from two test executables into a new file")
+    parser.add_argument("--budget", action="store_true",
+                        help="report warm frame budget misses and p95/p99 for each side")
     parser.add_argument("--pairs", type=int, default=86)
     parser.add_argument("--seed", type=int, default=235000)
     parser.add_argument("--reference", help="fleet log or CSV for non-timing validation")
@@ -177,7 +194,8 @@ def main():
                     args.after_reference, args.publication, args.warp)
         with series(args.series, "rt") as stream:
             runs, pairs = load(stream, args.recovery, args.warp)
-        report(runs, pairs, sys.stdout, args.recovery, args.warp)
+        summarize = report_budget if args.budget else report
+        summarize(runs, pairs, sys.stdout, args.recovery, args.warp)
     except (OSError, EOFError, ValueError, csv.Error, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)
         return 1

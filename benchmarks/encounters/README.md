@@ -1407,6 +1407,14 @@ and report command as for a solver-only capture. Name these archives
 separately. They include the copy and exclude thread scheduling, the
 mailbox exchange, rendering and presentation.
 
+Add `--budget` to the report command to count warm frames over 5 ms,
+7 ms, 1/60 s and 1/30 s for each build, scene, roster and clock.
+The p95 and p99 columns use microseconds. A sample exactly on a limit
+meets it. Use `--recovery --budget` for the recovery window, which
+excludes its first frame (114) in each process. The ordinary report
+excludes frame 1 of each scene. CPU time measures work on the physics
+thread. Wall time includes any pauses during that work.
+
 For the real-time command clock, run the test executable with
 `--ignored --nocapture --exact flight::fleet::workload::fleet_writer_recovery`.
 Pass the log to `fleet.py --recovery`. This case calls the recording
