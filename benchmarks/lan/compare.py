@@ -30,13 +30,14 @@ CASES = {(str(p), str(t), d) for p, d in [(2, "false"), (4, "false"), (4, "true"
          for t in (20, 80, 180, 500)}
 LIMITS = {("4", "80", limit) for limit in ("0", "256")}
 EXTENDED_LIMITS = LIMITS | {("4", "80", "204")}
+STICK_LIMITS = EXTENDED_LIMITS | {("4", "80", "160")}
 PATHS = {("2", str(ms), jitter) for ms in (20, 80, 180, 500) for jitter in ("false", "true")}
 SEED = 5073
 
 
 def capacity_cases(keys):
     cases = set(keys)
-    if cases not in (LIMITS, EXTENDED_LIMITS):
+    if cases not in (LIMITS, EXTENDED_LIMITS, STICK_LIMITS):
         raise ValueError(f"Invalid capacity routes: {sorted(cases)}")
     return cases
 

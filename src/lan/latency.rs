@@ -420,7 +420,7 @@ fn lan_latency_matrix() {
 #[ignore = "release benchmark with bandwidth-limited loopback sockets"]
 fn lan_control_capacity() {
     let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
-    for limit in [0, 204, 256] {
+    for limit in [0, 160, 204, 256] {
         let mut lab = Lab::new(
             &craft,
             4,
