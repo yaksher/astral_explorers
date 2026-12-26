@@ -8,12 +8,20 @@ use std::{
     sync::Arc as Shared,
 };
 
+// Geometry is fixed for the lifetime of the copy identity. Every query
+// still checks the current position and velocity against its own horizon.
+#[derive(Debug)]
+struct InertHull {
+    bounds: TrackBounds,
+    coast_radius: f64,
+}
+
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 #[serde(transparent)]
 pub(crate) struct Companion {
     ship: Flight,
     #[serde(skip)]
-    coast_copy: Option<Shared<()>>,
+    coast_copy: Option<Shared<InertHull>>,
 }
 
 impl From<Flight> for Companion {
@@ -74,6 +82,43 @@ impl Companion {
         &mut self.ship.feedback
     }
 
+    pub(in crate::flight) fn quiet_in_vacuum(&self) -> bool {
+        self.coast_copy.is_some() || self.ship.quiet_in_vacuum()
+    }
+
+    pub(super) fn passive_coast(&self, dt: f64) -> bool {
+        if self.coast_copy.is_some() {
+            self.ship.clear_of_switches(dt)
+        } else {
+            self.ship.passive_coast(dt)
+        }
+    }
+
+    pub(in crate::flight) fn inert_radius(&self) -> Option<f64> {
+        Some(self.coast_copy.as_ref()?.coast_radius)
+    }
+
+    pub(super) fn coast_radius_through(&self, dt: f64) -> Option<f64> {
+        if let Some(radius) = self.inert_radius() {
+            (self.arc().horizon(radius, 0.) >= dt).then_some(radius)
+        } else {
+            self.ship.coast_radius_through(dt)
+        }
+    }
+
+    pub(super) fn inert_track(&self, id: usize, time: f64, dt: f64) -> Option<Track> {
+        let bounds = &self.coast_copy.as_ref()?.bounds;
+        Some(bounds.track(id, self.pos, self.vel, time, dt))
+    }
+
+    fn can_sample(&self, dt: f64) -> bool {
+        if self.coast_copy.is_some() {
+            dt > 0. && dt <= CONTROL_DT + 1e-9 && self.ship.clear_of_switches(dt)
+        } else {
+            self.ship.inert_companion(dt)
+        }
+    }
+
     pub(super) fn sample_coast(&mut self, end: f64) -> bool {
         self.ship.sample_coast(end)
     }
@@ -84,13 +129,16 @@ impl Companion {
         warp: Option<usize>,
         sweep: bool,
     ) {
-        if warp.is_none()
-            && self.ship.inert_companion(end - self.ship.time)
-            && self.ship.sample_coast(end)
-        {
+        if warp.is_none() && self.can_sample(end - self.ship.time) && self.ship.sample_coast(end) {
             if self.coast_copy.is_none() {
                 self.ship.ground.hulls[self.ship.stages.len() - 1].begin_motion();
-                self.coast_copy = Some(Shared::new(()));
+                let view = self.ship.collider(0);
+                if !view.rest && view.stationary.is_none() && view.thrust == 0. {
+                    self.coast_copy = Some(Shared::new(InertHull {
+                        bounds: TrackBounds::new(&view),
+                        coast_radius: view.hull.coast_radius(view.props.center),
+                    }));
+                }
             }
             return;
         }
@@ -133,6 +181,48 @@ mod tests {
         for (a, b) in view.ships().zip(f.ships()) {
             assert!(bincode::serialize(a).unwrap() == bincode::serialize(b).unwrap());
         }
+    }
+
+    #[test]
+    fn t02_inert_bounds_recheck_the_orbit_at_each_epoch() {
+        // Descend across the upper navigation threshold after three ticks.
+        // Even on an unchanged hull, the previous horizon must expire.
+        let mut full = Flight::try_new(&Craft::decode("KSP7 0 Ba").unwrap()).unwrap();
+        full.orbit_test_at(Body::Moon);
+        full.set_sas(false);
+        let body = full.body;
+        let center = body.center(0.);
+        let floor = body
+            .clear_radius(2_000.)
+            .max(body.radius() + body.navball_altitudes().1);
+        full.pos = center.r + Vec3::Y * (floor + 100. * CONTROL_DT * 3.5);
+        full.vel = center.v - Vec3::Y * 100.;
+        full.displace(Vec3::ZERO);
+        let mut guest = Companion::from(full.clone());
+        for i in 1..=4 {
+            let end = i as f64 * CONTROL_DT;
+            let dt = end - guest.time;
+            assert_eq!(guest.can_sample(dt), full.inert_companion(dt));
+            assert_eq!(guest.can_sample(dt), i == 2 || i == 3);
+            if i >= 3 {
+                let view = full.collider(0);
+                for span in [dt, 0.5, 2., 120.] {
+                    assert_eq!(
+                        guest.inert_track(1, full.time, span),
+                        Some(Track::new(1, &view, full.time, span))
+                    );
+                    assert_eq!(
+                        guest.coast_radius_through(span),
+                        full.coast_radius_through(span)
+                    );
+                    assert_eq!(guest.passive_coast(span), full.passive_coast(span));
+                }
+            }
+            guest.advance_companion(end, None, false);
+            full.advance_vehicle(end, None);
+            assert!(bincode::serialize(&guest).unwrap() == bincode::serialize(&full).unwrap());
+        }
+        assert!(guest.inert_radius().is_none());
     }
 
     #[test]

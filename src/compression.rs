@@ -322,7 +322,11 @@ impl Flight {
                     && !s.fins
                     && !s.control_surface
             })
-            && self.arc().horizon(2_000., self.body.navball_altitudes().1) >= dt
+            && self.clear_of_switches(dt)
+    }
+
+    pub(super) fn clear_of_switches(&self, dt: f64) -> bool {
+        self.arc().horizon(2_000., self.body.navball_altitudes().1) >= dt
     }
 }
 
@@ -815,7 +819,7 @@ impl Workspace {
         for t in &mut self.tracks {
             if t.id != 0
                 && !pulse.bodies.contains(&t.id)
-                && let Some(ship) = world.ship(t.id)
+                && let Some(ship) = world.companions.get(t.id - 1)
             {
                 let radius = ship.coast_radius_through(dt)?;
                 t.expand((radius - t.radius).max(0.));
