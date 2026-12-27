@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-27T08:17:37.613Z",
+  "dependencies" : [
+    "10-principia"
+  ],
+  "details" : "Follow e84ee15a with a disposable renderer probe on the real adaptive subdivision, culling and picking paths. Count zero, one and deeper refinements per input interval and repeated queries during draw, hover, zoom, orbit and maneuver changes across Earth parking, lunar entry and remote-primary arcs. Report cost share. If meaningful, compare exact reuse or the sampled cubic with exact fallback, including projected pixel deviation, visibility, selected patch and pick epoch. Keep exact picks where approximate drawing risks a change in commands. Publish evidence whether gains justify a renderer trial. No release, timekeeping, orbital or physics changes.\n\nsrc/map_curve.rs · src/map_track.rs · src/chart.rs · benchmarks/mission/principia.md · tracker/30.md · tracker/10.md · design/validation.md",
+  "id" : "30-map-samples",
+  "labels" : [
+    "M3",
+    "task-30",
+    "task-10",
+    "task-12",
+    "task-23",
+    "W6",
+    "W3",
+    "T01",
+    "T08",
+    "P2",
+    "performance"
+  ],
+  "status" : "todo",
+  "title" : "Measure repeated trajectory sampling during actual map drawing and cursor picks",
+  "updatedAt" : "2026-12-27T08:17:37.614Z"
+}

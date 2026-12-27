@@ -1,0 +1,27 @@
+{
+  "createdAt" : "2026-12-27T08:17:37.613Z",
+  "dependencies" : [
+    "12-million-stress",
+    "M6-fleet-host",
+    "04-frame-feedback"
+  ],
+  "details" : "Extend the headless frame accounting in d1d59551 to the full renderer with skipped or delayed publications. Use the FLEET adapter where applicable. Compare the disjoint and changed-path 1,000-ship cases through hit and recovery, including a long seek. Measure accepted intervals, preserved ordered hits, queue debt, simulation and render costs, GPU time, actual presentation and skipped frames. Keep latest-frame delivery distinct from exact physics event delivery and report host and hardware limitations.\n\nbenchmarks/encounters/warp-recovery.md · benchmarks/encounters/fleet-60hz.md · tracker/12.md · tracker/23.md · tracker/M6.md · design/validation.md",
+  "id" : "M6-warp-render",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "task-12",
+    "task-04",
+    "task-23",
+    "task-30",
+    "W6",
+    "W3",
+    "T08",
+    "WARP",
+    "performance"
+  ],
+  "parentID" : "M6",
+  "status" : "todo",
+  "title" : "Measure WARP frames with a delayed reader and full-panel presentation",
+  "updatedAt" : "2026-12-27T08:17:37.614Z"
+}

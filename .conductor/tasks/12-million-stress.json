@@ -5,7 +5,7 @@
     "12-warp-final",
     "42-wind-state"
   ],
-  "details" : "Exercise the new UI rate against the final WARP mailbox, a long real-scale transfer and the combined state/replay build. Measure simulated days per wall second, queue debt and stalls. Compare repeated fast, direct, split and reduced-rate schedules at common epochs and after restore, including intermediate SOI changes, periapsis, atmosphere, remote crossing, burn/node, terrain and unresolved search. Include a case where endpoints are safe and the interior is not. Require no duplicate or skipped event, no orbit re-fit, prompt cancellation or lowering of rate and correct host/guest caps. Record first divergence and the smallest reproducer.\n\nsrc/warp_fixture.rs · src/physics_worker.rs · benchmarks/encounters/warp-recovery.md · tracker/10.md · tracker/12.md · tracker/23.md · design/validation.md",
+  "details" : "Exercise the new UI rate against the final WARP mailbox, a long real-scale transfer and the combined state/replay build. Measure simulated days per wall second, queue debt and stalls. Compare repeated fast, direct, split and reduced-rate schedules at common epochs and after restore, including intermediate SOI changes, periapsis, atmosphere, remote crossing, burn/node, terrain and unresolved search. Include a case where endpoints are safe and the interior is not. Require no duplicate or skipped event, no orbit re-fit, prompt cancellation or lowering of rate and correct host/guest caps. Record first divergence and the smallest reproducer.\n\nsrc/warp_fixture.rs · src/physics_worker.rs · benchmarks/encounters/warp-recovery.md · tracker/10.md · tracker/12.md · tracker/23.md · design/validation.md\n\nInclude the precision evidence in e84ee15a. Check absolute timestamp spacing and split-epoch references for long realistic transfers and extreme epochs separately, recording any lost interval or event ordering. Keep the analytical orbital model unchanged.",
   "id" : "12-million-stress",
   "labels" : [
     "M1",
@@ -26,5 +26,5 @@
   ],
   "status" : "todo",
   "title" : "Validate interplanetary transfers and intervening events at maximum warp",
-  "updatedAt" : "2026-12-27T08:07:41.031Z"
+  "updatedAt" : "2026-12-27T08:17:37.613Z"
 }
