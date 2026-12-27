@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T08:26:11.876Z",
+  "dependencies" : [
+    "33-storage-mac",
+    "30-video-manual"
+  ],
+  "details" : "The UI publication hooks and macOS crash tests in df7ff4de reference methods moved into src/preferences.rs by b2383a69. Integrate the two accepted branches in an isolated tree, preserving the shared publisher and the original tests. Add a settings-record regression exercising both interrupted writes and successful recovery through the shared code. Verify old bytes remain exact after injected write/sync errors, foreign staging files stay untouched and the next write works, using only temporary user data. Check actual macOS subprocess writes, the standalone scripts and affected graphics menu checks. Keep normal publication semantics, visual settings choices and save formats intact.\n\nsrc/preferences.rs · src/ui_scale.rs · src/ui_scale_storage_tests.rs · src/editor/files_macos_tests.rs · tools/test_ui_scale_storage.py · tracker/33.md · tracker/30.md · tracker/04.md",
+  "id" : "33-video-mac",
+  "labels" : [
+    "M3",
+    "task-33",
+    "task-30",
+    "task-04",
+    "W6",
+    "T09",
+    "P1"
+  ],
+  "parentID" : "33-storage",
+  "status" : "todo",
+  "title" : "Keep interrupted preference writes covered after sharing graphics storage",
+  "updatedAt" : "2026-12-27T08:26:11.877Z"
+}
