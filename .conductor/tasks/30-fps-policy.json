@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-8d79b2db-f8d",
   "createdAt" : "2026-12-27T08:10:59.613Z",
   "dependencies" : [
 
@@ -18,5 +19,5 @@
   "parentID" : "30-video",
   "status" : "inProgress",
   "title" : "Compare low-overhead frame rate control with cost-aware quality changes",
-  "updatedAt" : "2026-12-27T08:10:59.614Z"
+  "updatedAt" : "2026-12-27T08:11:52.951Z"
 }
