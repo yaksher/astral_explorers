@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-27T09:33:22.215Z",
+  "dependencies" : [
+    "20-tree-contact"
+  ],
+  "details" : "Remove accidental retention of the terrain journal by each thread-local collision window. On 604a0444 the unique-owner 1,024-edit control costs 2.21 µs per edit without contact versus 23.92 µs after warming a tree window. The old window released 296,944 bytes. Use an opaque weak snapshot identity as in Terrain::edited_floor if suitable. Preserve empty terrain, lazy allocation, exact cache identity across clones, slot order, nested iterators and reentrant lookups. Do not match by revision or unprotected address alone. No unsafe code, serialization, shared model or physics changes.\n\nTest same-length trough extension, replace/restore with equal revision, unloaded histories and allocator reuse, last strong owner loss, concurrent cached readers, retained iterators, feedback after immediate edits and loaded support. Compare warmed and uncached sites and ordered contact results. Include high-speed, rest/wake, editing, guided flight and restore controls. Reuse 51-forest-cost measurements on a matched branch with and without the change. Cover unique vs still-shared snapshots, 0/1/64/1024 edits, sparse and dense, steady hit rate and frequent edits, memory, allocation and tail cost. Distinguish the weak control block from live journal storage and real renderer snapshot ownership. Report measured workload-specific costs and follow validation gates for any speed claim. Keep evidence and code isolated.\n\nsrc/ground/trunks.rs · src/terrain/edits.rs · benchmarks/frame/forest-cost/ · tracker/20.md · tracker/15.md · tracker/23.md · tracker/51.md · tracker/33.md · design/validation.md",
+  "id" : "20-tree-cache",
+  "labels" : [
+    "M2",
+    "task-20",
+    "task-15",
+    "task-23",
+    "task-51",
+    "task-33",
+    "P1",
+    "W2",
+    "performance",
+    "T09"
+  ],
+  "parentID" : "51-forest",
+  "status" : "inProgress",
+  "title" : "Release terrain histories held only by collision windows",
+  "updatedAt" : "2026-12-27T09:33:22.216Z"
+}
