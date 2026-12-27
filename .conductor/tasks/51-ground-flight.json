@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-27T10:16:38.708Z",
+  "dependencies" : [
+    "51-ground-start",
+    "51-forest-camera",
+    "30-fps-recovery"
+  ],
+  "details" : "Port the final cross-face footprint from a3677e7f to a focused, reviewable runtime commit on the isolated graphics branch. The cold surface is missing on the accepted close Earth view for up to 22 draws. This is a visibility correction with a measured cost. Use existing sampled grids, the shared 160-grid flight budget, ordinary reserve and true parent quadrants. Avoid benchmark environment switches, process-wide or thread-local pass state and the three rejected approaches. Keep state scoped to this observer or traversal. Preserve exact scalar, maps, other worlds, tree visits, physical terrain, cues, edit snapshots, controller decisions and original zero-budget fallback. Do not force additional GPU synchronization. Check partial budgets and shared cache pressure, including repeated moving cuts and stale history at a replaced edit. Check 100 m eligibility transitions, face and quadtree boundaries, adjacent edges of finer regions and the launch pad.\n\nRequire first regular draw at Low and Ultra to show real ground, a usable crater and deck and unchanged opaque trunk, and exact final ordered payloads including models and sprites. Include an automated regression that fails on the control. Check both renderers via Metal and Vulkan/MoltenVK where available with cold and settled visuals. Use a disposable combined source with the 9b5f76b7 control including 072effbb, the reviewed adaptive controller and cold.py correction. Test actual fixed and active Auto feedback under the normal budget including a mid-refinement quality change, protected cut, dense edit and repeated zoom. Count real grid generations rather than relying only on net cache growth. Compare ordinary costs to the matched control including settled no-change, route CPU/GPU tails, memory and cold upload costs. Retain all adverse costs. Check strict lint and focused desktop/terrain tests. No physics, model, format or recording changes. Send the implementation and evidence tips to /main before merge.\n\nsrc/landscape.rs · benchmarks/frame/forest/camera/ground-start/ · tracker/51.md · tracker/30.md · tracker/04.md · tracker/23.md · tracker/M6.md · design/validation.md",
+  "id" : "51-ground-flight",
+  "labels" : [
+    "M3",
+    "task-51",
+    "task-30",
+    "task-04",
+    "task-23",
+    "task-M6",
+    "W6",
+    "P0",
+    "T08"
+  ],
+  "parentID" : "51-forest",
+  "status" : "todo",
+  "title" : "Restore the near terrain on the first regular-budget Earth flight draw",
+  "updatedAt" : "2026-12-27T10:16:38.709Z"
+}
