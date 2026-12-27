@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-482ead4d-155",
   "createdAt" : "2026-12-27T08:10:59.613Z",
   "dependencies" : [
     "51-tree-sites",
@@ -24,5 +25,5 @@
   "parentID" : "51-forest",
   "status" : "inProgress",
   "title" : "Collide vehicles and debris with nearby tree trunks through swept motion",
-  "updatedAt" : "2026-12-27T08:30:16.420Z"
+  "updatedAt" : "2026-12-27T08:30:19.920Z"
 }
