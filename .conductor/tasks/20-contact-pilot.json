@@ -22,7 +22,7 @@
     "W1",
     "W2"
   ],
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Test the strongest rigid or deformable solver idea against the live contact solver",
-  "updatedAt" : "2026-12-27T08:30:16.828Z"
+  "updatedAt" : "2026-12-27T08:41:02.554Z"
 }
