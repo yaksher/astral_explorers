@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-482ead4d-155",
   "createdAt" : "2026-12-27T10:33:55.892Z",
   "dependencies" : [
     "20-tree-cache",
@@ -25,5 +26,5 @@
   "parentID" : "23-crash",
   "status" : "inProgress",
   "title" : "Measure empty trunk searches during stock crashes and airfield departures",
-  "updatedAt" : "2026-12-27T10:33:55.893Z"
+  "updatedAt" : "2026-12-27T10:34:05.138Z"
 }
