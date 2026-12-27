@@ -5,6 +5,9 @@ use flight::Flight;
 #[path = "part_readings.rs"]
 mod part_readings;
 use part_readings::Readings;
+#[path = "part_controls.rs"]
+mod part_controls;
+use part_controls::{Controls, Slider};
 
 type Point = (f32, f32);
 const WIDTH: f32 = 267.;
@@ -15,6 +18,7 @@ pub(in crate::mission) struct Inspector {
     windows: Vec<Window>,
     press: Option<(Point, Option<usize>)>,
     drag: Option<(usize, Point)>,
+    slider: Option<Slider>,
 }
 
 struct Window {
@@ -22,6 +26,8 @@ struct Window {
     pinned: bool,
     bounds: Rect,
     data: Readings,
+    controls: Controls,
+    first: usize,
 }
 
 fn close(r: Rect) -> Rect {
@@ -70,6 +76,7 @@ impl Inspector {
     pub(in crate::mission) fn cancel_drag(&mut self) {
         self.press = None;
         self.drag = None;
+        self.slider = None;
     }
 
     pub(in crate::mission) fn dismiss(&mut self) -> bool {
@@ -80,6 +87,7 @@ impl Inspector {
     pub(in crate::mission) fn captures(&self, g: &Canvas) -> bool {
         // Drags that started on the sky must continue crossing a window.
         self.drag.is_some()
+            || self.slider.is_some()
             || (g.i.pressed || g.i.right_pressed || !(g.i.down || g.i.right_down))
                 && self.windows.iter().any(|w| g.over(w.bounds))
     }
@@ -148,6 +156,8 @@ impl Inspector {
                             id,
                             pinned: false,
                             data: Readings::default(),
+                            controls: Controls::default(),
+                            first: 0,
                             bounds: rect(start.0, start.1, 0., 0.),
                         });
                     }
@@ -162,10 +172,13 @@ impl Inspector {
         cam: &Camera,
         f: &Flight,
         blocked: bool,
-    ) {
+        enabled: bool,
+        lan: bool,
+    ) -> Option<Command> {
+        let command = self.input(g, enabled);
         self.interact(g, cam, f, blocked);
         if self.windows.is_empty() {
-            return;
+            return None;
         }
         // A structural failure can compact slots without changing the stage.
         let mut slots = std::collections::HashMap::new();
@@ -185,12 +198,8 @@ impl Inspector {
             let w = &mut rest[0];
             let slot = slots[&w.id];
             w.data.refresh(f, slot);
-            let height = 68.
-                + w.data
-                    .rows
-                    .iter()
-                    .map(|row| if row.bar.is_some() { 32. } else { 23. })
-                    .sum::<f32>();
+            w.controls.refresh(f, slot, enabled, lan);
+            let height = w.full_height().min((g.h - 369.).max(300.));
             let anchor = cam.part_anchor(f, slot);
             if w.bounds.w == 0. {
                 w.bounds = place(g, anchor.unwrap_or((w.bounds.x, w.bounds.y)), height, other);
@@ -198,6 +207,7 @@ impl Inspector {
                 w.bounds.h = height;
                 w.bounds = fit(g, w.bounds);
             }
+            w.first = w.first.min(w.last_start());
             let hot = active == Some(i);
             if hot {
                 g.f.scene[70] = (slot + 1) as f32;
@@ -213,10 +223,53 @@ impl Inspector {
         for (i, w) in self.windows.iter().enumerate() {
             w.draw(g, active == Some(i));
         }
+        command
+    }
+}
+
+impl part_readings::Row {
+    fn height(&self) -> f32 {
+        if self.bar.is_some() { 32. } else { 23. }
     }
 }
 
 impl Window {
+    fn full_height(&self) -> f32 {
+        68. + self.controls.height() + self.data.rows.iter().map(|row| row.height()).sum::<f32>()
+    }
+
+    fn overflow(&self) -> bool {
+        self.full_height() > self.bounds.h
+    }
+
+    fn page_keys(&self) -> [Rect; 2] {
+        let r = self.bounds;
+        [r.x + 9., r.right() - 46.].map(|x| rect(x, r.bottom() - 30., 37., 24.))
+    }
+
+    fn capacity(&self, rows: impl Iterator<Item = f32>) -> usize {
+        let mut room = self.bounds.h - 68. - self.controls.height() - 30.;
+        rows.take_while(|height| {
+            room -= height;
+            room >= 0.
+        })
+        .count()
+    }
+
+    fn visible(&self) -> usize {
+        if !self.overflow() {
+            return self.data.rows.len();
+        }
+        self.capacity(self.data.rows.iter().skip(self.first).map(|r| r.height()))
+    }
+
+    fn last_start(&self) -> usize {
+        if !self.overflow() {
+            return 0;
+        }
+        self.data.rows.len() - self.capacity(self.data.rows.iter().rev().map(|r| r.height()))
+    }
+
     fn leader(&self, g: &mut Canvas, p: Point, hot: bool) {
         let r = self.bounds;
         if r.has(p.0, p.1) {
@@ -305,8 +358,27 @@ impl Window {
             MONO,
             format_args!("PART {:02}", self.id + 1),
         );
-        y += 30.;
-        for row in &data.rows {
+        self.controls.draw(g, r, hot);
+        y += 30. + self.controls.height();
+        if self.overflow() {
+            let [up, down] = self.page_keys();
+            key(g, up, "<", false);
+            key(g, down, ">", false);
+            g.center(
+                r.cx(),
+                up.y + 5.,
+                11.,
+                SILVER,
+                MONO,
+                format_args!(
+                    "Readings {}-{} / {}",
+                    self.first + 1,
+                    self.first + self.visible(),
+                    data.rows.len()
+                ),
+            );
+        }
+        for row in data.rows.iter().skip(self.first).take(self.visible()) {
             g.txt(x, y + 4., 12., SILVER, NORMAL, row.label);
             let size = if row.value.len() > 16 { 12. } else { 13. };
             g.right(right, y + 3., size, row.color, MONO, &row.value);
@@ -371,6 +443,41 @@ mod tests {
         frame.texts[..frame.active_labels]
             .iter()
             .any(|t| t.text == label)
+    }
+
+    #[test]
+    fn inspector_thrust_slider_captures_drag_and_engine_button_launches() {
+        let mut editor = Editor::default();
+        editor.replace(astral_explorers::craft::Craft::decode("KSP7 0 AaBaDa").unwrap());
+        let mut m = Mission::new(&editor).unwrap();
+        let click = inspect(&m, 2);
+        let frame = render(&mut m, click);
+        let bounds = m.hud.parts.windows[0].bounds;
+        let press_row = |label: &str| {
+            let text = frame.texts[..frame.active_labels]
+                .iter()
+                .find(|text| text.text == label)
+                .unwrap();
+            press(rect(bounds.x, text.y, bounds.w, text.size))
+        };
+        let mut drag = press_row("Thrust limit");
+        render(&mut m, drag.clone());
+        let limit = m.run.sim.part_supply(2).unwrap().limiter;
+        assert!(limit > 0. && limit < 1.);
+        drag.pressed = false;
+        drag.mx = bounds.x - 20.;
+        render(&mut m, drag.clone());
+        assert_eq!(m.run.sim.part_supply(2).unwrap().limiter, 0.);
+        drag.mx = bounds.right() + 20.;
+        drag.down = false;
+        drag.released = true;
+        render(&mut m, drag);
+        assert_eq!(m.run.sim.part_supply(2).unwrap().limiter, 1.);
+        assert!(m.hud.parts.slider.is_none());
+        assert_eq!(m.run.sim.status, Status::Pad);
+        render(&mut m, press_row("Activate engine"));
+        assert_eq!(m.run.sim.status, Status::Flying);
+        assert!(m.run.sim.part_supply(2).unwrap().enabled);
     }
 
     #[test]
@@ -508,6 +615,8 @@ mod tests {
             pinned: false,
             bounds: rect(450., 120., WIDTH, 500.),
             data: Readings::default(),
+            controls: Controls::default(),
+            first: 0,
         };
         let check = |window: &mut Window, f: &Flight, settled| {
             let panel = f.control_surfaces().find(|c| c.slot == slot).unwrap();
@@ -573,6 +682,8 @@ mod tests {
             pinned: false,
             bounds: rect(300., 110., WIDTH, 530.),
             data: Readings::default(),
+            controls: Controls::default(),
+            first: 0,
         };
         let check = |window: &mut Window, f: &Flight, left: &str, tilt: &str, ink| {
             window.data.refresh(f, slot);

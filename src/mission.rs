@@ -879,7 +879,15 @@ impl Mission {
                 }
                 if inspect && self.camera.mode != spatial::Follow::Cabin {
                     (g.mx, g.my) = pointer;
-                    self.hud.parts.draw(g, &projection, sim, blocked);
+                    let enabled = !self.paused() && !sim.blacked_out() && sim.has_control();
+                    let lan = self.network.is_some();
+                    if let Some(cmd) =
+                        self.hud
+                            .parts
+                            .draw(g, &projection, sim, blocked, enabled, lan)
+                    {
+                        self.command(cmd);
+                    }
                     if captured {
                         (g.mx, g.my) = (-1., -1.);
                     }
