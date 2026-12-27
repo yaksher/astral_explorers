@@ -1,0 +1,17 @@
+{
+  "createdAt" : "2026-12-27T08:49:08.527Z",
+  "dependencies" : [
+    "00-idle-profiles"
+  ],
+  "details" : "Following the user’s cleanup request, check exactly three historical project worktrees under /private/tmp against the registered path, branch and expected commit. Candidates are /private/tmp/astral-links.JeTPcavH/netcode (netcode-recovery-20261226 4a26f518), /private/tmp/astral-tank-texture.qmrbDy16/fix (tank-texture-repair 83bd518c) and /private/tmp/astral-working.dw6LLy/lunar/worktree (perf-replay-23 1cd93c2d). Verify that each is merged into local main, unlocked and idle, with zero local, untracked, ignored or submodule changes, no active operations, no unmerged local work or nested mounts. Check use by current agents and host applications including open files and cwd. Retire only qualifying checkouts with ordinary git worktree remove for their individual paths if safe. Preserve all branches, parents, sibling files, captures, tools, primary, other worktrees and unrelated registrations. No force, prune, source edits, build jobs or deletion outside the three exact qualifying checkouts. Report skips or permission blockers, before and after sizes, registrations and branch preservation to the conductor.\n\nAGENTS.md · .gitignore · 00-idle-profiles · git worktree list --porcelain",
+  "id" : "00-retire-merged",
+  "labels" : [
+    "M0",
+    "task-00",
+    "P1",
+    "W6"
+  ],
+  "status" : "inProgress",
+  "title" : "Retire clean and idle merged temporary checkouts without deleting branches",
+  "updatedAt" : "2026-12-27T08:49:08.528Z"
+}
