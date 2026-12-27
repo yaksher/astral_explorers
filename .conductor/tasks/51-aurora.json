@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-27T07:11:36.063Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Player request. Add an original visual-only aurora to the shared sky renderer. Start with Earth’s two night-side polar ovals. Shape them as broken, folded curtains with fine vertical structure, luminous green lower edges, restrained violet or red upper fringes and slow variation along an arc. Anchor the ribbons in the rotating world so the same features read naturally from below, along the orbital limb and looking down from orbit. Keep the effect independent of wind physics, simulation, save data and input replay.\n\nUse bounded sampling and early rejection. Respect curvature, camera-inside paths, planet, terrain, foreground, cloud and haze occlusion, daylight fade and both sides of the limb. Preserve physical atmosphere height, existing sky exposure and replay determinism. Avoid rigid rings, screen-fixed noise, flicker, hard seams at longitude or time wrap, and incorrect phase cache reuse with Clouds Off. Verify representative ground and orbital night views, day, equator and airless controls, motion, pause, warp and camera cuts. Provide reproducible before/after captures, a player viewing route, shader translation/build checks, KFR replay, and measured frame cost with hardware limits stated.\n\ntracker/51.md · tracker/30.md · tracker/04.md · native/sky.metal · native/atmosphere.metal · native/pipeline.metal · native/sky_cache.h · tools/vulkan_shaders.py · benchmarks/sky/README.md · design/validation.md T08",
+  "id" : "51-aurora",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-30",
+    "task-04",
+    "P0",
+    "W4",
+    "W6",
+    "T08",
+    "visual-effects",
+    "Metal",
+    "Vulkan"
+  ],
+  "parentID" : "51",
+  "status" : "todo",
+  "title" : "Render animated northern and southern lights over Earth",
+  "updatedAt" : "2026-12-27T07:11:36.064Z"
+}
