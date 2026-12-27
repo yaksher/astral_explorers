@@ -666,11 +666,11 @@ impl FlightCamera {
         } else if let Some(eva) = f.eva()
             && matches!(eva.motion, Motion::Jetpack | Motion::Falling)
             && let Some(suit) = f.suit()
-            && suit.in_atmosphere()
+            && (suit.in_atmosphere() || crew_scene::tumble(suit) > 0.)
             && (eva.motion == Motion::Jetpack || f.under_canopy())
         {
-            // The capsule may tumble or break up. Hold a local horizon
-            // and track the risers as the canopy fills above the pilot.
+            // Keep the horizon stable when the pilot tumbles away from a
+            // spinning capsule. In air, track the risers as the wing fills.
             let up = suit.up();
             let right = if f.under_canopy() && eva.canopy.heading != Vec3::ZERO {
                 eva.canopy.heading.cross(up).normalized()

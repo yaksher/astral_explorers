@@ -96,7 +96,8 @@ use Gait::*;
 pub(crate) enum Support {
     Plane,
     Rail,
-    Free,
+    /// Airborne, from steady flight (0) to frantic recovery (1).
+    Free(f64),
     Harness(Canopy),
 }
 
@@ -249,6 +250,10 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
     let t = TAU * time;
     let breath = t.sin();
     let twice = (2. * t).cos();
+    let flail = match support {
+        Support::Free(amount) => amount,
+        _ => 0.,
+    };
     // Fold through both girdles, keeping the skull free to look ahead.
     let (height, back, lean, pitch, sway, twist) = match (gait, support) {
         (Idle, Support::Harness(c)) => (
@@ -262,10 +267,10 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
         (Idle, _) => (
             0.301 + 0.003 * breath,
             -0.045,
-            0.11,
-            0.09 + 0.026 * breath,
+            0.11 + 0.10 * flail * (6. * t).sin(),
+            0.09 + 0.026 * breath - 0.08 * flail * (6. * t - 0.6).sin(),
             0.011 * breath,
-            0.045 * breath,
+            0.045 * breath + 0.16 * flail * (7. * t).cos(),
         ),
         (Walk, _) => (
             0.291 - 0.012 * twice,
@@ -310,7 +315,7 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
     let gaze = if let Support::Harness(c) = support {
         -0.38 * c.turn + 0.09 * (t - 0.4).sin()
     } else if gait == Idle {
-        0.23 * (t - 0.4).sin()
+        0.23 * (t - 0.4).sin() + 0.19 * flail * (5. * t - 0.3).sin()
     } else {
         -0.035 * breath
     };
@@ -381,7 +386,7 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
                     PELVIS,
                     hip.at(P(0.156 * side, 0.156, -0.006)),
                     if matches!(gait, Idle | Walk) {
-                        P(0.96 * side, 0.23, -0.88)
+                        P(0.96 * side, 0.23 - 0.70 * flail, -0.88)
                     } else {
                         P(1.13 * side, 0.13, -0.35)
                     },
@@ -419,7 +424,7 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
                 Joint { origin, ..end }
                     .turn(Vec3::Z, if pair == Hind { 0. } else { -side * 1.32 })
                     .turn(Vec3::X, if pair == Reach { -1.42 } else { 0.31 })
-            } else if support == Support::Free {
+            } else if let Support::Free(amount) = support {
                 // Draw up the feet and use the balancing arms to steady
                 // the suit. The upper gloves stay clear of the visor.
                 let origin = match pair {
@@ -427,9 +432,39 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
                     Brace => P(0.425 * side, 0.224 + 0.04 * side * breath, 0.198),
                     Reach => P(0.446 * side, 0.63 + 0.05 * side, 0.231 + 0.04 * breath),
                 };
-                Joint { origin, ..end }
+                let mut palm = Joint { origin, ..end }
                     .turn(Vec3::Z, if pair == Hind { 0. } else { -side * 0.96 })
-                    .turn(Vec3::X, if pair == Reach { -0.57 } else { 0.22 })
+                    .turn(Vec3::X, if pair == Reach { -0.57 } else { 0.22 });
+                if amount > 0. {
+                    // Separate the kicks, low sculls and overhead reaches.
+                    // Uneven beats vary each stroke but loop on the same
+                    // four-second clock as the breathing animation.
+                    let beats = match pair {
+                        Hind => 11.,
+                        Brace => 7.,
+                        Reach => 9.,
+                    };
+                    let angle = beats * t + side * 1.26 + 0.58 * (3. * t + side).sin();
+                    let (up, across) = angle.sin_cos();
+                    let sweep = match pair {
+                        Hind => P(side * 0.109, -0.20 + 0.096 * up, 0.037 + 0.221 * across),
+                        Brace => P(
+                            side * (0.35 + 0.10 * across),
+                            -0.20 + 0.16 * up,
+                            0.12 - 0.21 * across,
+                        ),
+                        Reach => P(
+                            side * (0.34 + 0.075 * across),
+                            0.12 + 0.175 * up,
+                            0.088 - 0.15 * across,
+                        ),
+                    };
+                    palm.origin = origin + (base + sweep - origin) * amount;
+                    palm = palm
+                        .turn(Vec3::X, amount * (0.61 * up - 0.34 * across))
+                        .turn(Vec3::Z, side * amount * 0.46 * across);
+                }
+                palm
             } else if let Some(step) = step(gait, pair, i == 1, time) {
                 let (travel, lift) = step.path();
                 let (spread, z) = match pair {
@@ -545,7 +580,7 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
                 0.
             } else if matches!(support, Support::Harness(_)) && pair == Reach {
                 if thumb { 1.10 } else { 1.33 }
-            } else if matches!(support, Support::Free | Support::Harness(_)) {
+            } else if matches!(support, Support::Free(_) | Support::Harness(_)) {
                 if pair == Hind {
                     0.14
                 } else {
@@ -571,6 +606,41 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
         }
     }
     Pose { joints }
+}
+
+#[test]
+fn flailing_sweeps_all_six_limbs_without_stretching_or_flipping() {
+    let pose = |t| skeleton(Idle, t, true, Support::Free(1.));
+    let first = pose(0.);
+    let mut last = pose(0.);
+    let mut excursion = [0_f64; 6];
+    for tick in 1..=240 {
+        let sample = pose(tick as f64 / 240.);
+        for (new, old) in sample.joints.iter().zip(&last.joints) {
+            assert!(
+                new.x.dot(old.x) > 0.5 && new.y.dot(old.y) > 0.5,
+                "{}",
+                new.name
+            );
+        }
+        for (n, distance) in excursion.iter_mut().enumerate() {
+            let i = LIMBS + n * 3;
+            let [a, b] = PAIRS[n % 3].lengths();
+            let p = |k: usize| sample.joints[i + k].origin;
+            assert!(((p(0) - p(1)).len() - a).abs() < 1e-9);
+            assert!(((p(1) - p(2)).len() - b).abs() < 1e-9);
+            if PAIRS[n % 3] == Reach {
+                assert!((p(1) - sample.joints[i - 2].origin).len() > 0.16);
+                assert!((p(2) - sample.joints[i - 1].origin).len() > 0.15);
+            }
+            *distance = distance.max((p(2) - first.joints[i + 2].origin).len());
+        }
+        last = sample;
+    }
+    assert!(excursion.iter().all(|&d| d > 0.25), "{excursion:?}");
+    for (a, b) in first.joints.iter().zip(&last.joints) {
+        assert!((a.origin - b.origin).len() < 1e-9);
+    }
 }
 
 #[test]

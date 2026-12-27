@@ -326,6 +326,12 @@ fn locomotion(f: &Flight) -> (Gait, f64) {
         let phase = eva.stride / std::f64::consts::TAU;
         match eva.motion {
             Motion::Climbing | Motion::Gripping => return (Gait::Climb, phase),
+            Motion::Falling if f.status == Status::Pad => {
+                // The launch clock is frozen. A drop from the tower gains
+                // one Earth gravity of downward speed per second.
+                let seconds = -f.suit().unwrap().vertical_speed() / 9.81;
+                return (Gait::Idle, seconds.rem_euclid(4.) / 4.);
+            }
             Motion::Walking | Motion::AccessArm if eva.moving => {
                 let gait = match eva.pace {
                     Pace::Walk => Gait::Walk,
@@ -340,6 +346,32 @@ fn locomotion(f: &Flight) -> (Gait, f64) {
     (Gait::Idle, f.time.rem_euclid(4.) / 4.)
 }
 
+pub(super) fn tumble(suit: &Flight) -> f64 {
+    ((suit.angular_velocity().len() - 2.) / 3.).clamp(0., 1.)
+}
+
+fn support(f: &Flight) -> Support {
+    match f.eva() {
+        Some(eva) if canopy::personal_length(f) > 0. => Support::Harness(eva.canopy),
+        Some(eva) if eva.motion == Motion::Climbing || eva.on_rail() => Support::Rail,
+        Some(eva) if matches!(eva.motion, Motion::Falling | Motion::Jetpack) => {
+            let suit = f.suit().unwrap();
+            // Ordinary running jumps and orbital drift keep the steady pose.
+            // Measure the suit, even if its parent capsule is tumbling.
+            let amount = if f.blacked_out() || f.eva_lost() || eva.thrust != Vec3::ZERO {
+                0.
+            } else if suit.in_atmosphere() {
+                (-suit.vertical_speed() - 6.) / 12.
+            } else {
+                tumble(suit)
+            };
+            let a = amount.clamp(0., 1.);
+            Support::Free(a * a * (3. - 2. * a))
+        }
+        _ => Support::Plane,
+    }
+}
+
 fn character(
     draws: &mut Vec<DebrisDraw>,
     flex: Option<&mut Vec<[f32; 8]>>,
@@ -348,7 +380,11 @@ fn character(
     f: &Flight,
 ) -> Frame {
     let (gait, phase) = locomotion(f);
-    let face = f.pilot_face();
+    let support = support(f);
+    let mut face = f.pilot_face();
+    if matches!(support, Support::Free(amount) if amount > 0.15) {
+        face.expression = Expression::Alarm;
+    }
     let [gx, gy] = face.gaze;
     let (eyes, mouth) = match face.expression {
         Expression::Calm => {
@@ -374,12 +410,6 @@ fn character(
         gx * 0.17,
         if eyes == Look::Curious { 0.06 } else { 0. },
     );
-    let support = match f.eva() {
-        Some(eva) if canopy::personal_length(f) > 0. => Support::Harness(eva.canopy),
-        Some(eva) if eva.motion == Motion::Climbing || eva.on_rail() => Support::Rail,
-        Some(eva) if matches!(eva.motion, Motion::Falling | Motion::Jetpack) => Support::Free,
-        _ => Support::Plane,
-    };
     let pose = vehicle::yaktoron::animate(gait, phase, support, turn, load, flex);
     let costume = &rig.suit;
     stance.draw(draws, &costume.body);
@@ -582,6 +612,75 @@ mod tests {
             }
             assert_eq!(*revision.get_or_insert(model.revision), model.revision);
         }
+    }
+
+    #[test]
+    fn flailing_requires_unpowered_freefall_or_rapid_tumbling() {
+        let craft = Craft::decode("KSP7 0 Aa").unwrap();
+        let mut run = Start::Orbit(Body::Earth).run(&craft).unwrap();
+        let mut coast = run.clone();
+        coast.command(Command::Eva);
+        assert_eq!(support(&coast.sim), Support::Free(0.));
+        run.sim.set_sas(false);
+        run.command(Command::Sticks(astral_explorers::pilot::Sticks {
+            pitch: 1,
+            ..Default::default()
+        }));
+        for _ in 0..300 {
+            run.tick();
+        }
+        run.command(Command::Eva);
+        assert!(run.sim.suit().unwrap().angular_velocity().len() > 5.);
+        assert_eq!(support(&run.sim), Support::Free(1.));
+        let mut camera = FlightCamera::default();
+        let view = |cam: &mut FlightCamera, f: &Flight| {
+            cam.view(
+                rect(0., 0., 1440., 900.),
+                f.display_group().size,
+                f,
+                1. / 60.,
+            )
+        };
+        let before = view(&mut camera, &run.sim);
+        for _ in 0..30 {
+            run.tick();
+        }
+        let after = view(&mut camera, &run.sim);
+        assert!(before.up.dot(after.up) > 0.999);
+        assert!(before.forward.dot(after.forward) > 0.999);
+
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.drop_offshore();
+        f.pos = f.up() * (flight::EARTH_RADIUS + 600.);
+        let fall = |speed: f64| {
+            let mut run = Run::new(f.clone());
+            run.sim.vel = f.body.surface_velocity(f.pos) - f.up() * speed;
+            run.command(Command::Eva);
+            run
+        };
+        assert_eq!(support(&fall(4.).sim), Support::Free(0.));
+        assert!(matches!(support(&fall(12.).sim), Support::Free(a) if a > 0. && a < 1.));
+        let mut run = fall(24.);
+        assert_eq!(support(&run.sim), Support::Free(1.));
+        run.command(Command::SuitSticks(Vec3::Y));
+        run.tick();
+        assert_eq!(support(&run.sim), Support::Free(0.));
+        run.command(Command::SuitSticks(Vec3::ZERO));
+        run.command(Command::SuitChute);
+        for _ in 0..30 {
+            run.tick();
+        }
+        assert!(matches!(support(&run.sim), Support::Harness(_)));
+
+        let mut run = fall(450.);
+        for _ in 0..60 {
+            run.tick();
+            if run.sim.blacked_out() {
+                break;
+            }
+        }
+        assert!(run.sim.blacked_out() && !run.sim.eva_lost());
+        assert_eq!(support(&run.sim), Support::Free(0.));
     }
 
     #[test]
