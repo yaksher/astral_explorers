@@ -2263,6 +2263,8 @@ impl Mission {
             let outside = f.eva().is_some();
             let title = if self.view == View::Map {
                 "MAP CONTROLS"
+            } else if f.under_canopy() {
+                "PARACHUTE CONTROLS"
             } else if outside {
                 "ASTRONAUT CONTROLS"
             } else {
@@ -2291,7 +2293,9 @@ impl Mission {
             let keys: &[(&str, &str)] = if self.view == View::Map {
                 &[
                     ("Drag / arrows", "Orbit the focus"),
-                    if outside {
+                    if f.under_canopy() {
+                        ("A / D, W / S", "Turn, drive / brake")
+                    } else if outside {
                         ("Shift / Ctrl", "Jetpack camera up / down")
                     } else {
                         (throttle, "Throttle up / down")
@@ -2316,6 +2320,18 @@ impl Mission {
                     ("P", if lan { "Return to 1x" } else { "Pause" }),
                     (menu, "Flight menu"),
                 ]
+            } else if f.under_canopy() {
+                &[
+                    ("A / D", "Turn left / right"),
+                    ("W", "Drive forward"),
+                    ("S", "Brake"),
+                    ("Release S", "Recover the glide"),
+                    ("Press S at cue", "Flare before landing"),
+                    ("Drag / C", "Orbit / reset view"),
+                    ("Scroll", "Zoom"),
+                    ("M / P", "Map / pause"),
+                    ("Esc", "Flight menu / reset"),
+                ]
             } else if outside {
                 &[
                     ("W / S", "Camera forward / back"),
@@ -2334,6 +2350,8 @@ impl Mission {
                     ("Space", "Jump / brake jetpack"),
                     ("G", "Grip / release surface"),
                     ("F", "Arm personal parachute"),
+                    ("A / D, W / S", "Chute turn, drive / brake"),
+                    ("Press S at cue", "Flare before landing"),
                     ("Drag / C", "Orbit / reset view"),
                     ("Scroll", "Zoom"),
                     ("M / P", "Map / pause"),

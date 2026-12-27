@@ -28,10 +28,14 @@ impl Inflation {
             Vec3::Z
         };
         let z = across.cross(axis).normalized();
+        self.aligned(anchor, [axis.cross(z), axis, z])
+    }
+
+    fn aligned(self, anchor: Vec3, [x, y, z]: [Vec3; 3]) -> [f32; 12] {
         let mut pose = [0.; 12];
         put(&mut pose, 0, anchor);
-        put(&mut pose, 3, axis.cross(z) * self.radius);
-        put(&mut pose, 6, axis * self.length);
+        put(&mut pose, 3, x * self.radius);
+        put(&mut pose, 6, y * self.length);
         put(&mut pose, 9, z * self.radius);
         pose
     }
@@ -57,13 +61,48 @@ pub(super) fn personal_length(f: &Flight) -> f64 {
     personal(f).map_or(0., |shape| shape.length)
 }
 
-pub(super) fn draw_personal(model: &mut Model, f: &Flight, anchor: Vec3, trail: Vec3) {
+/// The lines initially stream downstream. As the canopy takes the pilot's
+/// weight the load becomes mostly vertical, with a bank into each turn.
+pub(super) fn personal_axis(f: &Flight) -> Vec3 {
+    let (Some(ship), Some(eva)) = (f.suit(), f.eva()) else {
+        return f.up();
+    };
+    let up = ship.up();
+    let c = eva.canopy;
+    let right = c.heading.cross(up);
+    let [left_pull, right_pull] = c.pulls();
+    let glide = up
+        + right * (0.39 * (right_pull - left_pull))
+        + c.heading * (0.06 + 0.13 * c.pitch - 0.20 * c.flare);
+    let opening = f.personal_chute().map_or(0., |p| p.opening);
+    let stream = ship.surface_velocity().normalized() * -1.;
+    let weight = 0.80 * (1. - opening).powi(2);
+    (glide * (1. - weight) + stream * weight).normalized()
+}
+
+/// The Yaktoron's +Z faces the flight heading and +X is the pilot's left.
+pub(super) fn personal_axes(f: &Flight) -> [Vec3; 3] {
+    let ship = f.suit().unwrap_or(f);
+    let y = personal_axis(f);
+    let heading = f.eva().map_or(Vec3::ZERO, |eva| eva.canopy.heading);
+    let mut x = y.cross(heading);
+    if x.len() < 1e-6 {
+        x = y.cross(ship.up().cross(ship.east()));
+    }
+    let x = x.normalized();
+    [x, y, x.cross(y)]
+}
+
+pub(super) fn draw_personal(model: &mut Model, f: &Flight, anchor: Vec3, [x, y, z]: [Vec3; 3]) {
     let Some(shape) = personal(f) else { return };
     retain(model);
+    // A slight spanwise oval distinguishes the steerable canopy. Stretch
+    // and contract by reciprocal factors to preserve the projected area.
+    let span = 1. + 0.13 * (shape.radius / shape.length).powi(2);
     model.draws.push(DebrisDraw {
         first: model.canopy.start,
         count: model.canopy.len() as u32,
-        pose: shape.pose(anchor, trail, Vec3::ZERO),
+        pose: shape.aligned(anchor, [x * span, y, z * span.recip()]),
         flex_start: 0,
         flex_count: 0,
     });

@@ -953,7 +953,7 @@ RUSTC_WRAPPER= cargo test --frozen --no-default-features --lib -- \
 
 Models 435 and 436 allow pilots to leave a flying capsule in atmosphere.
 [KMR v16](FORMAT.md#command-edges) records a personal parachute pull
-as tag 42. [KSS v45](FLIGHT.md#kss-v45) retains the suit and pilot state
+as tag 42. KSS v45 retains the suit and pilot state
 through canopy deployment and blackout.
 
 Against `1b56d017`, the six recordings change only in the format byte,
@@ -968,3 +968,12 @@ RUSTC_WRAPPER= cargo run --frozen --release --no-default-features \
     --example short_hop -- target/mission/short-hop.kmr
 cmp benchmarks/spaceplane/short-hop.kmr target/mission/short-hop.kmr
 ```
+
+## Canopy controls
+
+Models 437 and 438 use the existing [KMR v16 suit inputs](FORMAT.md#command-edges)
+to steer, brake and flare the personal parachute. [KSS v46](FLIGHT.md#kss-v46)
+preserves the canopy state between suspension and resume.
+
+Compared with `36badc21`, all six recordings change only in their model ID
+and checksum. The 22 contact groups and six lunar event ticks match.

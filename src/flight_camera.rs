@@ -616,6 +616,7 @@ impl FlightCamera {
             + f.right().cross(f.direction()) * offset.z;
         let mut near = fit.range;
         let mut suit_view = None;
+        let mut riser_offset = Vec3::ZERO;
         if let Some((point, range)) = self.meteor_subject(f) {
             target = point;
             near = range;
@@ -652,15 +653,23 @@ impl FlightCamera {
             && matches!(eva.motion, Motion::Jetpack | Motion::Falling)
             && let Some(suit) = f.suit()
             && suit.in_atmosphere()
-            && (eva.motion == Motion::Jetpack || canopy::personal_length(f) > 0.)
+            && (eva.motion == Motion::Jetpack || f.under_canopy())
         {
             // The capsule may tumble or break up. Hold a local horizon
             // and track the risers as the canopy fills above the pilot.
-            let right = suit.east();
-            let back = right.cross(suit.up());
+            let up = suit.up();
+            let right = if f.under_canopy() && eva.canopy.heading != Vec3::ZERO {
+                eva.canopy.heading.cross(up).normalized()
+            } else {
+                suit.east()
+            };
+            let back = right.cross(up);
             suit_view = Some(Look { back, right }.orbit(self.orbit.yaw, self.orbit.elevation));
             let length = canopy::personal_length(f);
-            target = suit.pos - f.pos - suit.surface_velocity().normalized() * (0.85 * length);
+            target = suit.pos - f.pos;
+            if length > 0. {
+                riser_offset = canopy::personal_axis(f) * (0.85 * length);
+            }
             near = 4.9 + 2.7 * length;
         } else if let Some(eva) = f.eva()
             && let Some(hatch) = f.suit_axes()
@@ -722,6 +731,11 @@ impl FlightCamera {
             near = near.max(b * 3.1).max(span * (2.24 * aspect).max(0.96));
         }
         self.distance = self.orbit.range(near, dt);
+        if riser_offset != Vec3::ZERO {
+            // Frame the full canopy at normal range. Follow the eased zoom
+            // down the lines to the pilot's hands for close views.
+            target = target + riser_offset * (1.5 * self.distance / near - 0.5).clamp(0., 1.);
+        }
         let primary = f.up() * (f.body.radius() + f.center_altitude());
         let desired = suit_view.unwrap_or_else(|| self.follow(f, dt));
         let look = desired.above_ground(primary + target, f, self.distance);
@@ -892,6 +906,25 @@ mod tests {
         m.advance(0.6);
         draw(&mut m, 0, "CHUTE OPEN");
         assert!(m.camera.distance > close);
+        draw(&mut m, 0, "Brake / flare");
+        // Turning the lens around must leave D tied to the right line.
+        m.camera.orbit.yaw = std::f64::consts::PI;
+        draw_suit(&mut m, &mut frame, b'D' as usize);
+        m.advance(0.65);
+        let f = &m.run.sim;
+        let steering = f.eva().unwrap().canopy;
+        assert!(steering.turn > 0.);
+        let up = f.up();
+        let east = f.east();
+        let world = |v: Vec3| east * v.x + up * v.y + east.cross(up) * v.z;
+        let reverse = m.camera.view(AREA, f.display_group().size, f, 0.);
+        assert!(world(reverse.forward).dot(steering.heading) < -0.9);
+        let follow = FlightCamera::default().view(AREA, f.display_group().size, f, 0.);
+        assert!(world(follow.forward).dot(steering.heading) > 0.9);
+        m.camera.orbit.zoom = 3.;
+        let close = m.camera.view(AREA, f.display_group().size, f, 0.);
+        let aim = world(close.eye + close.forward * m.camera.distance);
+        assert!((aim - (f.suit().unwrap().pos - f.pos)).len() < 1e-5);
     }
 
     #[test]

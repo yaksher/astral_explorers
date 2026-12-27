@@ -5,13 +5,15 @@ use std::ops::Range;
 
 #[path = "yaktoron/study.rs"]
 mod study;
-pub(crate) use study::{Gait, Joint, Look, Support, live::animate, relaxed};
+pub(crate) use study::{Gait, Joint, Look, Support, live::animate, relaxed, toggle};
 
 type Span = Range<u32>;
 pub struct Rig {
     pub suit: study::live::Costume,
     pub pack: Span,
     pub harness: Span,
+    pub brake_line: Span,
+    pub handle: Span,
     pub tower: Span,
     pub jet: Span,
     pub bridge: Span,
@@ -26,6 +28,9 @@ const SEAL: u32 = 0x202739ff;
 const LIGHT: u32 = 0x73f9efff;
 /// The canopy's single line joins the split risers above both antennae.
 pub const YOKE: V = [0., 1.32, -0.12];
+pub fn pulley(side: f32) -> V {
+    [side * 0.425, 0.77, -0.096]
+}
 // Helmet lamps supply soft fill for the face, even in orbital shadow.
 const VISOR_LIGHT: u32 = 0x4000_0002;
 
@@ -108,20 +113,16 @@ impl Builder<'_> {
 
     fn harness(&mut self) {
         for side in [-1., 1.] {
-            let glove = study::toggle(f64::from(side));
-            let grip = [glove.x as f32, glove.y as f32, glove.z as f32];
+            // The main load bypasses the steering toggles. These dark
+            // webbing straps stay taut even with both brake lines released.
             let eye = [side * 0.144, 0.187, -0.242];
-            let top = [side * 0.40, 0.77, -0.22];
-            self.tube(eye, grip, 0.016, SEAL);
-            self.tube(grip, top, 0.015, GOLD);
+            let shoulder = [side * 0.376, 0.365, -0.251];
+            let top = pulley(side);
+            self.tube(eye, shoulder, 0.016, SEAL);
+            self.tube(shoulder, top, 0.014, SEAL);
+            self.oval(shoulder, [0.022; 3], STEEL);
             self.tube(top, YOKE, 0.011, HULL);
-            self.tube(
-                add(grip, [0., -0.048, 0.]),
-                add(grip, [0., 0.076, 0.]),
-                0.023,
-                IRON,
-            );
-            self.oval(top, [0.023; 3], GOLD);
+            self.oval(top, [0.028; 3], GOLD);
         }
         self.oval(YOKE, [0.039; 3], STEEL);
     }
@@ -220,6 +221,13 @@ pub fn build(out: &mut Mesh, inset: f32, friendship: bool) -> Rig {
         suit,
         pack: part(|b| b.propulsion_pack()),
         harness: part(|b| b.harness()),
+        brake_line: part(|b| b.tube([0.; 3], [0., 1., 0.], 0.011, GOLD)),
+        handle: part(|b| {
+            b.tube([0., -0.07, 0.], [0., 0.07, 0.], 0.021, IRON);
+            for side in [-1., 1.] {
+                b.oval([0., 0.074 * side, 0.], [0.029, 0.017, 0.029], GOLD);
+            }
+        }),
         jet: part(|b| {
             let ring = |depth, radius, color| (depth, radius, 0., TAU, color);
             let bloom = ring(-0.079, 0.026, 0x83d8ffd0);

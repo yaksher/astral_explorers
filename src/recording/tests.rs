@@ -1178,4 +1178,29 @@ fn astronaut_armed_bailout_replays_and_restores_during_inflation() {
     same(s.run(), saved.run());
     same(s.run(), replayed.run());
     assert!(saved.run().sim.personal_chute().unwrap().opening > opening);
+
+    // Save on the downstroke, with a turn in progress. Releasing the
+    // controls on suspend must preserve the heading and spent flare.
+    s.command(Command::SuitSticks(Vec3::new(-1., 0., 1.)));
+    for _ in 0..340 {
+        s.tick();
+    }
+    s.command(Command::SuitSticks(Vec3::new(-1., 0., -1.)));
+    for _ in 0..22 {
+        s.tick();
+    }
+    let controls = s.run().sim.eva().unwrap().canopy;
+    assert!(controls.turn < -0.9 && controls.flare > 0.5);
+    s.command(Command::Suspend(true));
+    let mut saved = Session::from_snapshot(&s.snapshot().unwrap()).unwrap();
+    let mut replayed = restore(&s);
+    for session in [&mut s, &mut saved, &mut replayed] {
+        assert_eq!(session.run().sim.eva().unwrap().canopy, controls);
+        session.command(Command::Suspend(false));
+        for _ in 0..45 {
+            session.tick();
+        }
+    }
+    same(s.run(), saved.run());
+    same(s.run(), replayed.run());
 }

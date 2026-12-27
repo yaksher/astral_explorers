@@ -2,7 +2,7 @@
 //! Build the rig once per mesh generation and draw the glass last.
 use super::*;
 use astral_explorers::craft::Spec;
-use flight::astronaut::{Expression, Motion, Pace};
+use flight::astronaut::{Canopy, Expression, Motion, Pace};
 use std::ops::Range;
 use vehicle::yaktoron::{Gait, Joint, Look, Support};
 
@@ -107,24 +107,32 @@ pub(super) fn portrait(g: &mut Canvas, bounds: Rect, f: &Flight) {
     });
 }
 
-// Rotate from the local vertical to the line of tension. A minimum rotation
-// keeps the harness facing the same way as a fast horizontal exit slows.
-fn hanging_axes(ship: &Flight) -> [Vec3; 3] {
-    let up = ship.up();
-    let wind = ship.surface_velocity() * -1.;
-    let y = if wind.len() > 0.1 {
-        wind.normalized()
-    } else {
-        up
-    };
-    let axis = up.cross(y);
-    let right = if axis.len() > 1e-8 {
-        ship.east()
-            .rotated(axis.normalized(), axis.len().atan2(up.dot(y)))
-    } else {
-        ship.east()
-    };
-    [right, y, right.cross(y)]
+fn draw_harness(
+    draws: &mut Vec<DebrisDraw>,
+    rig: &vehicle::yaktoron::Rig,
+    pack: Frame,
+    c: Canopy,
+) -> Vec3 {
+    pack.draw(draws, &rig.harness);
+    for side in [-1., 1.] {
+        let glove = pack.at(vehicle::yaktoron::toggle(side, c)).origin;
+        let [x, y, z] = vehicle::yaktoron::pulley(side as f32).map(f64::from);
+        let line = pack.at(Vec3::new(x, y, z)).origin - glove;
+        let y = line.normalized();
+        let x = y.cross(pack.z).normalized();
+        let handle = Frame {
+            origin: glove,
+            x,
+            y,
+            z: x.cross(y),
+        };
+        handle.draw(draws, &rig.handle);
+        handle
+            .scaled(1., line.len(), 1.)
+            .draw(draws, &rig.brake_line);
+    }
+    let [x, y, z] = vehicle::yaktoron::YOKE.map(f64::from);
+    pack.at(Vec3::new(x, y, z)).origin
 }
 
 pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
@@ -151,7 +159,7 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
     let stance = if suspended {
         // Hang the suit by the harness, keeping the centre of mass on the
         // simulation trajectory while the opening canopy turns into the wind.
-        let [x, y, z] = hanging_axes(ship);
+        let [x, y, z] = canopy::personal_axes(f);
         Frame {
             origin: offset(ship.pos - y * flight::astronaut::half_height()),
             x: local(x),
@@ -178,9 +186,8 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
     };
     let pack = character(&mut model.draws, Some(&mut model.flex), rig, stance, f);
     if suspended {
-        pack.draw(&mut model.draws, &rig.harness);
-        let [x, y, z] = vehicle::yaktoron::YOKE.map(f64::from);
-        canopy::draw_personal(model, f, pack.at(Vec3::new(x, y, z)).origin, stance.y);
+        let anchor = draw_harness(&mut model.draws, rig, pack, eva.canopy);
+        canopy::draw_personal(model, f, anchor, [stance.x, stance.y, stance.z]);
     }
 }
 
@@ -353,7 +360,7 @@ fn character(
         if eyes == Look::Curious { 0.06 } else { 0. },
     );
     let support = match f.eva() {
-        Some(_) if canopy::personal_length(f) > 0. => Support::Harness,
+        Some(eva) if canopy::personal_length(f) > 0. => Support::Harness(eva.canopy),
         Some(eva) if eva.motion == Motion::Climbing || eva.on_rail() => Support::Rail,
         Some(eva) if matches!(eva.motion, Motion::Falling | Motion::Jetpack) => Support::Free,
         _ => Support::Plane,
@@ -381,8 +388,8 @@ fn character(
         matches!(eva.motion, Motion::Jetpack | Motion::Falling) && eva.thrust.len() > 0.01
     }) && let Some(suit) = f.suit()
     {
-        let [x, y, z] = if support == Support::Harness {
-            hanging_axes(suit)
+        let [x, y, z] = if matches!(support, Support::Harness(_)) {
+            canopy::personal_axes(f)
         } else {
             [suit.right(), suit.direction(), eva.facing]
         };
@@ -480,6 +487,9 @@ mod tests {
         let mut model = Model::default();
         let mut revision = None;
         for remote in [false, true] {
+            if remote {
+                run.command(Command::SuitSticks(Vec3::X));
+            }
             for _ in 0..30 {
                 run.tick();
             }
@@ -502,6 +512,28 @@ mod tests {
             assert!(item(&rig.ladder).is_none());
             let harness = item(&rig.harness).unwrap().pose;
             let chute = item(&model.canopy).unwrap().pose;
+            let controls = f.eva().unwrap().canopy;
+            let lines: Vec<_> = model
+                .draws
+                .iter()
+                .filter(|d| d.first == rig.brake_line.start)
+                .collect();
+            assert_eq!(lines.len(), 2);
+            for (side, line) in [-1., 1.].into_iter().zip(lines) {
+                let grip = vehicle::yaktoron::toggle(side, controls);
+                let [x, y, z] = vehicle::yaktoron::pulley(side as f32).map(f64::from);
+                let pulley = Vec3::new(x, y, z);
+                for i in 0..3 {
+                    let at = |p: Vec3| {
+                        harness[i]
+                            + p.x as f32 * harness[i + 3]
+                            + p.y as f32 * harness[i + 6]
+                            + p.z as f32 * harness[i + 9]
+                    };
+                    assert!((line.pose[i] - at(grip)).abs() < 1e-5);
+                    assert!((line.pose[i] + line.pose[i + 6] - at(pulley)).abs() < 1e-5);
+                }
+            }
             let point = Vec3::new(chute[0].into(), chute[1].into(), chute[2].into());
             assert!(point.len() < 20. && cam.visible(point, 0.1, 1340., 850.));
             let [x, y, z] = vehicle::yaktoron::YOKE;
@@ -515,8 +547,11 @@ mod tests {
             let axis = east * f64::from(chute[6])
                 + up * f64::from(chute[7])
                 + east.cross(up) * f64::from(chute[8]);
-            let wind = f.suit().unwrap().surface_velocity().normalized() * -1.;
-            assert!((axis - wind * canopy::personal_length(f)).len() < 1e-5);
+            assert!((axis - canopy::personal_axis(f) * canopy::personal_length(f)).len() < 1e-5);
+            if remote {
+                let right = controls.heading.cross(f.suit().unwrap().up());
+                assert!(controls.turn > 0.9 && axis.dot(right) > 0.);
+            }
             assert_eq!(*revision.get_or_insert(model.revision), model.revision);
         }
     }

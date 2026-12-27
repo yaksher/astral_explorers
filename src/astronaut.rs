@@ -1,6 +1,9 @@
 //! One pilot assigned to a physical command pod. The hatch, ladder, camera
 //! and suit all use the same deformed part pose at the committed flight time.
 use super::*;
+#[path = "astronaut/canopy.rs"]
+mod canopy;
+pub use canopy::Canopy;
 #[path = "astronaut/grip.rs"]
 mod grip;
 #[path = "astronaut/surface.rs"]
@@ -64,6 +67,7 @@ impl Pace {
 pub struct Eva {
     pub motion: Motion,
     pub pace: Pace,
+    pub canopy: Canopy,
     support: Option<surface::Kind>,
     /// Boot or surface contact position and velocity in Earth inertial coordinates.
     pub feet: Vec3,
@@ -106,7 +110,12 @@ impl Flight {
     pub fn pilot_face(&self) -> Face {
         use Expression::*;
         let vehicle = self.suit().unwrap_or(self);
-        let steering = vehicle.attitude.axes;
+        let steering = if let Some(eva) = self.eva().filter(|e| e.canopy.heading != Vec3::ZERO) {
+            // Look into a turn, then down at the landing spot during the flare.
+            Vec3::new(-eva.canopy.flare, 0., eva.canopy.turn)
+        } else {
+            vehicle.attitude.axes
+        };
         let expression = if self.blacked_out() {
             Blackout
         } else if vehicle.status == Status::Crashed
@@ -363,6 +372,7 @@ impl Flight {
         let mut controller = Eva {
             motion,
             pace: Pace::Trot,
+            canopy: Canopy::default(),
             support: None,
             feet,
             velocity: hatch.velocity + spin.cross(feet - hatch.sill) + push,
@@ -437,7 +447,9 @@ impl Flight {
     }
 
     pub(crate) fn brake_suit(&mut self) {
-        if let Some(suit) = &mut self.crew.outside {
+        if !self.under_canopy()
+            && let Some(suit) = &mut self.crew.outside
+        {
             suit.braking = true;
         }
     }
@@ -480,17 +492,27 @@ impl Flight {
         if eva.motion == Motion::Jetpack {
             // Compute the relative command at a single epoch, before either
             // spacecraft advances. A held input overrides the braking servo.
+            let open = self.under_canopy();
             let suit = &mut self.companions[0];
-            let dv = eva.velocity - hatch.velocity;
-            if input != Vec3::ZERO {
-                eva.braking = false;
-            }
-            eva.thrust = if eva.braking {
-                eva.braking = dv.len() > 2. * CONTROL_DT;
-                dv * (-2. / dv.len().max(2. * CONTROL_DT))
+            if open {
+                let mut trim = eva.steer_canopy(suit, input, CONTROL_DT);
+                trim.lift_axis = suit.attitude.basis.local(trim.lift_axis);
+                suit.airframe.canopy_trim = Some(trim);
             } else {
-                (hatch.right * input.x + hatch.up * input.y + hatch.out * input.z).normalized() * 2.
-            };
+                suit.airframe.canopy_trim = None;
+                eva.canopy = Canopy::default();
+                let dv = eva.velocity - hatch.velocity;
+                if input != Vec3::ZERO {
+                    eva.braking = false;
+                }
+                eva.thrust = if eva.braking {
+                    eva.braking = dv.len() > 2. * CONTROL_DT;
+                    dv * (-2. / dv.len().max(2. * CONTROL_DT))
+                } else {
+                    (hatch.right * input.x + hatch.up * input.y + hatch.out * input.z).normalized()
+                        * 2.
+                };
+            }
             suit.pack_force = eva.thrust * suit.mass();
             self.step(CONTROL_DT);
             let suit = &self.companions[0];
@@ -502,7 +524,11 @@ impl Flight {
             let spin = suit.attitude.basis.world(suit.angular_velocity());
             eva.feet = suit.pos - up * half_height();
             eva.velocity = suit.vel - spin.cross(up * half_height());
-            eva.facing = suit.right().cross(up);
+            eva.facing = if open {
+                eva.canopy.heading
+            } else {
+                suit.right().cross(up)
+            };
             eva.moving = eva.thrust != Vec3::ZERO;
             if suit.status == Status::Landed {
                 self.touch_down(&mut eva);
@@ -523,6 +549,9 @@ impl Flight {
                 ship.time = self.time;
                 eva.place(ship, up, spin);
             }
+        }
+        if !self.personal_chute().is_some_and(|p| p.opening > 0.) {
+            eva.canopy = Canopy::default();
         }
         if !self.eva_controllable() {
             eva.braking = false;

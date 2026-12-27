@@ -144,3 +144,101 @@ fn astronaut_uses_the_pack_after_releasing_a_high_handhold() {
     assert_eq!(f.personal_chute().unwrap().opening, 1.);
     assert!((-6.2..-5.).contains(&f.suit().unwrap().vertical_speed()));
 }
+
+fn deployed() -> Run {
+    let mut r = escape(160., 24.);
+    r.command(Command::SuitChute);
+    for _ in 0..480 {
+        r.tick();
+    }
+    assert!(r.sim.under_canopy());
+    assert_eq!(r.sim.personal_chute().unwrap().opening, 1.);
+    r
+}
+
+#[test]
+fn astronaut_steers_using_the_loaded_lines_without_jet_thrust() {
+    let baseline = deployed();
+    let forward = baseline.sim.eva().unwrap().canopy.heading;
+    let right = forward.cross(baseline.sim.suit().unwrap().up());
+    let mut drive = baseline.clone();
+    drive.command(Command::SuitSticks(Vec3::Z));
+    for _ in 0..120 {
+        drive.tick();
+    }
+    assert!(
+        drive.sim.suit().unwrap().horizontal_speed()
+            > baseline.sim.suit().unwrap().horizontal_speed() + 2.
+    );
+    for side in [-1., 1.] {
+        let mut r = baseline.clone();
+        r.command(Command::SuitSticks(Vec3::new(side, 1., 0.)));
+        r.command(Command::BrakeSuit);
+        for _ in 0..60 {
+            r.tick();
+        }
+        let s = r.sim.suit().unwrap();
+        let e = r.sim.eva().unwrap();
+        let [l, p] = e.canopy.pulls();
+        assert!((p - l) * side > 0.8);
+        assert!(e.canopy.heading.dot(right) * side > 0.8);
+        assert!(s.surface_velocity().dot(right) * side > 1.);
+        assert_eq!(s.pack_force, Vec3::ZERO);
+        assert_eq!(e.thrust, Vec3::ZERO);
+        assert!(s.attitude.aero_force.dot(s.surface_velocity()) < 0.);
+    }
+}
+
+#[test]
+fn astronaut_flare_timing_reduces_touchdown_speed() {
+    let baseline = deployed();
+    let land = |height: f64| {
+        let mut r = baseline.clone();
+        let mut pulled = false;
+        for _ in 0..1500 {
+            if !pulled && r.sim.suit().unwrap().altitude() <= height {
+                r.command(Command::SuitSticks(Vec3::Z * -1.));
+                pulled = true;
+            }
+            r.tick();
+            if r.sim.eva_lost() || r.sim.eva().unwrap().motion == Motion::Walking {
+                break;
+            }
+        }
+        let speed = r.sim.suit().unwrap().touchdown_speed;
+        assert_eq!(
+            r.sim.eva().unwrap().motion,
+            Motion::Walking,
+            "{height} m, hit at {speed}"
+        );
+        assert!(!r.sim.under_canopy());
+        assert_eq!(r.sim.eva().unwrap().canopy, Canopy::default());
+        speed
+    };
+    let coast = land(-10.);
+    let early = land(22.);
+    let flare = land(5.);
+    eprintln!("Landing speeds in m/s, neutral {coast:.2}, early {early:.2}, timed {flare:.2}");
+    assert!(flare < 0.85 * coast && flare < 0.85 * early);
+}
+
+#[test]
+fn astronaut_blackout_releases_the_lines_and_cannot_queue_a_flare() {
+    let mut r = deployed();
+    r.command(Command::SuitSticks(Vec3::X));
+    for _ in 0..30 {
+        r.tick();
+    }
+    let suit = &mut r.sim.companions[0];
+    suit.crew.advance(25., 1.);
+    r.tick();
+    assert!(r.sim.blacked_out());
+    r.command(Command::SuitSticks(Vec3::Z * -1.));
+    for _ in 0..36 {
+        r.tick();
+    }
+    let c = r.sim.eva().unwrap().canopy;
+    assert_eq!(c.pulls(), [0.25; 2]);
+    assert_eq!(c.flare, 0.);
+    assert!(r.sim.under_canopy() && r.sim.blacked_out());
+}

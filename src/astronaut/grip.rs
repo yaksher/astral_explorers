@@ -196,6 +196,7 @@ impl Flight {
             suit_descent(local, self.body.rotation().carry(up, -self.time), depth)
         });
         suit.pack_force = Vec3::ZERO;
+        suit.airframe.canopy_trim = None;
         suit.ground.release();
         suit.recovery.collapse();
         self.crew.supported = Some(Box::new(suit));
@@ -311,9 +312,13 @@ impl Flight {
                 &suit.terrain,
                 dt,
             );
-            let area = Part::suit().spec().chute_area * suit.chute_opening(0).powi(2);
-            let density = air_density(suit.body, suit.center_altitude());
-            force = force - velocity * (0.5 * density * velocity.len() * area / suit.mass());
+            if suit.chute_opening(0) > 0. {
+                let trim = eva.steer_canopy(suit, input, dt);
+                let area = Part::suit().spec().chute_area * suit.chute_opening(0).powi(2);
+                let density = air_density(suit.body, suit.center_altitude());
+                force = trim.force(velocity, 0.5 * density * velocity.len() * area)
+                    * suit.mass().recip();
+            }
         }
         let g = force.len() / G0;
         suit.load_g = g;
@@ -360,7 +365,11 @@ impl Flight {
             eva.thrust = Vec3::ZERO;
             next = Vec3::ZERO;
         }
-        let forward = tangent(up, carry(eva.facing), right);
+        let forward = if eva.canopy.heading == Vec3::ZERO {
+            tangent(up, carry(eva.facing), right)
+        } else {
+            eva.canopy.heading
+        };
         self.on_ground(
             eva,
             Anchor {

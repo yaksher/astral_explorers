@@ -15,7 +15,7 @@ in the flight directory. Formation, slow and fast approaches share the
 rendezvous slot. Docking and station docking have their own slots.
 **Revert to VAB** leaves the current bay design and the previously
 parked world intact.
-The **Home** manual slot lives in `Flight/v44/model435` under the game’s data
+The **Home** manual slot lives in `Flight/v44/model437` under the game’s data
 directory. On macOS this is `~/Library/Application Support/Astral Explorers`.
 On iOS the game uses the app container’s Application Support directory
 under `Astral Explorers`. Both flight and world slots use the current
@@ -26,7 +26,7 @@ disk. Use **New World** to create a slot for the current model.
 
 **New World** publishes an empty world before opening the space center.
 **Load World** lists worlds with a checkpoint for the current model.
-**Home** uses `World/v28/model435`. Other worlds use a `world-<name>`
+**Home** uses `World/v28/model437`. Other worlds use a `world-<name>`
 subdirectory in each of the world and manual flight directories. For
 example, the world **Horizon** keeps its fleet and its manual save in
 separate `world-Horizon` folders. A failed load keeps the active
@@ -69,7 +69,7 @@ storage thread handles file I/O, validates the snapshot and starts the
 replacement flight writer on load. The main thread installs the new
 mission at a frame boundary.
 
-A [KSS v45 snapshot](../../src/recording/snapshot.rs) captures the fleet,
+A [KSS v46 snapshot](../../src/recording/snapshot.rs) captures the fleet,
 debris, terrain edits, mission clock, warp setting, pilot and vessel roster.
 It preserves solver state, gimbal and hinge angles, damage, stores, sleeping pilot programs and any
 EVA in progress. Each craft retains its automatic speed reference between
@@ -104,7 +104,7 @@ preceding bytes ends the file.
   by two blobs in order, the KSS snapshot and the display. Each blob starts
   with its own little-endian u32 byte count.
 
-### KSS v45
+### KSS v46
 
 An [EVA pilot](../../src/astronaut.rs) keeps the current motion, stride
 phase, pace, position, velocity and facing. While gripping, the saved
@@ -113,9 +113,13 @@ with no surface selected holds the hatch rail. The supported suit retains
 its orientation, including on a ceiling. Suspending the flight clears the
 [movement input](FORMAT.md#command-edges) and resets the requested pace to
 trot. The snapshot retains the pilot's last gait until the next tick.
-On resume the pilot keeps the grip until released. During atmospheric EVA,
-the snapshot also preserves the personal parachute, suit heating and the
-pilot’s blackout state.
+On resume the pilot keeps the grip until released.
+
+During atmospheric EVA the snapshot preserves suit heating, pilot blackout
+and personal parachute deployment. The [canopy controller](../../src/astronaut/canopy.rs)
+retains heading, turn, pitch, flare strength and how much of the flare
+is still available. The simulation recomputes the aerodynamic forces on
+the next tick.
 
 The snapshot preserves [individual part settings](FORMAT.md#command-edges)
 including engine roles, thrust and steering limits and fuel flow priorities.
@@ -132,8 +136,8 @@ Each aerodynamic side stores forward and reverse wake thresholds and two directi
 
 | Field | Encoding |
 |---|---|
-| Magic and version | Four bytes `KSS\x2d` |
-| Simulation model | Little-endian u32, [model ID](FORMAT.md#layout) 435 for stock or 436 with imported hardware |
+| Magic and version | Four bytes `KSS\x2e` |
+| Simulation model | Little-endian u32, [model ID](FORMAT.md#layout) 437 for stock or 438 with imported hardware |
 | Catalogue stamp | Little-endian u32, stock manifest CRC-32 combined by XOR with the local manifest CRC-32 if imported parts are in use |
 | Practice design | Little-endian u32 byte count followed by UTF-8 craft text up to 512 KiB. Practice flights retain the launch design. Other flights use zero bytes. |
 | Suspended state | `(Run, Vec<Vessel>)` encoded with bincode 1.3 `DefaultOptions::new()`, little-endian with variable-length integers |

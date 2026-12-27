@@ -118,6 +118,53 @@ fn recovery(g: &mut Canvas, f: &Flight, enabled: bool) -> bool {
     false
 }
 
+// Prompt a little earlier on a fast approach. Use terrain clearance so
+// landing on a plateau gets the same cue as a sea-level approach.
+fn flare_due(clearance: f64, vertical_speed: f64) -> bool {
+    vertical_speed < 0. && clearance <= 5_f64.max(-0.85 * vertical_speed)
+}
+
+fn canopy_controls(g: &mut Canvas, r: Rect, f: &Flight, clearance: f64, paused: bool) {
+    let suit = f.suit().unwrap();
+    let controls = f.eva().unwrap().canopy;
+    let (action, color) = if paused {
+        ("P    Resume", WHITE)
+    } else if controls.flare > 0.05 {
+        ("Flaring", MINT)
+    } else if controls.pitch < -0.1 {
+        ("Braking    Release S to reset flare", AMBER)
+    } else if !controls.flare_ready() {
+        ("Recovering glide", SILVER)
+    } else if flare_due(clearance, suit.vertical_speed()) {
+        ("Press S    Flare now", AMBER)
+    } else if controls.pitch > 0.1 {
+        ("Driving forward", WHITE)
+    } else if controls.turn < -0.1 {
+        ("Turning left", WHITE)
+    } else if controls.turn > 0.1 {
+        ("Turning right", WHITE)
+    } else {
+        ("Gliding", WHITE)
+    };
+    g.txt(r.x + 22., r.y + 20., 16., color, BOLD, action);
+    g.right(
+        r.right() - 22.,
+        r.y + 21.,
+        14.,
+        MINT,
+        MONO,
+        format_args!("Ground speed  {:.1} m/s", suit.horizontal_speed()),
+    );
+    g.center(
+        r.cx(),
+        r.y + 61.,
+        13.,
+        SILVER,
+        NORMAL,
+        "A / D  Turn        W  Drive        S  Brake / flare near ground",
+    );
+}
+
 pub(super) fn outside(g: &mut Canvas, mission: &mut Mission) {
     let f = &mission.run.sim;
     let paused = mission.paused();
@@ -145,6 +192,7 @@ pub(super) fn outside(g: &mut Canvas, mission: &mut Mission) {
     let hatch = f.hatch().filter(|_| f.status != Status::Crashed);
     let speed = hatch.map_or(0., |h| (eva.velocity - h.velocity).len());
     let airborne = matches!(eva.motion, Motion::Jetpack | Motion::Falling);
+    let canopy = f.under_canopy();
     let blackout = f.blacked_out();
     let mode = match eva.motion {
         Motion::Walking | Motion::AccessArm if eva.moving => match eva.pace {
@@ -155,9 +203,7 @@ pub(super) fn outside(g: &mut Canvas, mission: &mut Mission) {
         Motion::AccessArm => "ACCESS ARM",
         Motion::Walking => "ON FOOT",
         Motion::Climbing => "LADDER",
-        Motion::Jetpack | Motion::Falling if f.personal_chute().is_some_and(|p| p.opening > 0.) => {
-            "PARACHUTE"
-        }
+        Motion::Jetpack | Motion::Falling if canopy => "PARACHUTE",
         Motion::Jetpack => "JETPACK",
         Motion::Gripping if eva.on_rail() => "HANDRAIL",
         Motion::Gripping => "CLIMBING",
@@ -176,14 +222,18 @@ pub(super) fn outside(g: &mut Canvas, mission: &mut Mission) {
         format_args!("EVA    /    {mode}"),
     );
     g.txt(113., 34., 17., WHITE, BOLD, PILOT);
-    if let Some(suit) = f.suit().filter(|s| airborne && s.in_atmosphere()) {
+    let descent = f
+        .suit()
+        .filter(|s| airborne && (canopy || s.in_atmosphere()));
+    let clearance = descent.map_or(0., Flight::altitude);
+    if let Some(suit) = descent {
         g.txt(
             113.,
             59.,
             12.,
             MINT,
             MONO,
-            format_args!("{:.0} m AGL", suit.altitude()),
+            format_args!("{clearance:.0} m AGL"),
         );
         g.txt(
             113.,
@@ -211,6 +261,10 @@ pub(super) fn outside(g: &mut Canvas, mission: &mut Mission) {
     g.rounded(r, 9., 0x10171ef6);
     g.rounded(r.inset(2.), 8., 0x222f3bff);
     g.rounded(rect(r.x + 9., r.y + 9., r.w - 18., 40.), 5., NIGHT);
+    if canopy && !blackout {
+        canopy_controls(g, r, f, clearance, paused);
+        return;
+    }
     let delta = hatch.map_or(flight::Vec3::ZERO, |h| h.sill - eva.feet);
     let steer = axes.map_or("", |axes| {
         let course = axes.course(delta);
@@ -243,11 +297,6 @@ pub(super) fn outside(g: &mut Canvas, mission: &mut Mission) {
             Motion::Walking if hatch.is_none() => ("WASD", "Explore on foot"),
             Motion::Walking => (steer, "Approach hull to climb"),
             Motion::Climbing => ("W / S", "Climb up / down"),
-            Motion::Jetpack | Motion::Falling
-                if f.personal_chute().is_some_and(|p| p.opening > 0.) =>
-            {
-                ("", "Under canopy")
-            }
             Motion::Jetpack if hatch.is_none() => ("WASD", "Fly jetpack"),
             Motion::Jetpack if speed > BOARD_SPEED => ("Space", "Match hatch velocity"),
             Motion::Jetpack => (steer, "Fly toward the hatch"),
@@ -333,4 +382,14 @@ pub(super) fn outside(g: &mut Canvas, mission: &mut Mission) {
     if arm {
         mission.command(Command::SuitChute);
     }
+}
+
+#[test]
+fn astronaut_flare_prompt_accounts_for_clearance_and_sink_rate() {
+    assert!(flare_due(4.9, -4.));
+    assert!(!flare_due(5.1, -4.));
+    assert!(flare_due(8., -10.));
+    assert!(!flare_due(9., -10.));
+    assert!(!flare_due(1., 0.));
+    assert!(!flare_due(1., 1.));
 }

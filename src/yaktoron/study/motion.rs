@@ -1,6 +1,6 @@
 //! Metres in the support frame. The soles touch y=0, travel is along +Z.
 //! A wall or overhang only changes the orientation of the whole frame.
-use astral_explorers::flight::Vec3;
+use astral_explorers::flight::{Vec3, astronaut::Canopy};
 use std::f64::consts::TAU;
 
 const P: fn(f64, f64, f64) -> Vec3 = Vec3::new;
@@ -97,12 +97,19 @@ pub(crate) enum Support {
     Plane,
     Rail,
     Free,
-    Harness,
+    Harness(Canopy),
 }
 
-/// Toggle position relative to each side of the upper pack.
-pub(crate) fn toggle(side: f64) -> Vec3 {
-    P(side * 0.37, 0.38, -0.20)
+/// The two steering toggles arc out around the visor and down to the
+/// waist. Keep the full stroke inside the upper pair's reach.
+pub(crate) fn toggle(side: f64, canopy: Canopy) -> Vec3 {
+    let [left, right] = canopy.pulls();
+    let pull = if side > 0. { left } else { right };
+    P(
+        side * (0.423 + 0.20 * pull * (1. - pull) - 0.023 * pull),
+        0.464 - 0.435 * pull,
+        -0.027 + 0.148 * pull,
+    )
 }
 
 #[cfg(test)]
@@ -243,8 +250,16 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
     let breath = t.sin();
     let twice = (2. * t).cos();
     // Fold through both girdles, keeping the skull free to look ahead.
-    let (height, back, lean, pitch, sway, twist) = match gait {
-        Idle => (
+    let (height, back, lean, pitch, sway, twist) = match (gait, support) {
+        (Idle, Support::Harness(c)) => (
+            0.301 + 0.003 * breath,
+            -0.045,
+            0.06 + 0.16 * c.pitch - 0.12 * c.flare,
+            0.04 + 0.08 * c.pitch - 0.09 * c.flare + 0.02 * breath,
+            0.008 * breath - 0.036 * c.turn,
+            0.025 * breath - 0.07 * c.turn,
+        ),
+        (Idle, _) => (
             0.301 + 0.003 * breath,
             -0.045,
             0.11,
@@ -252,7 +267,7 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
             0.011 * breath,
             0.045 * breath,
         ),
-        Walk => (
+        (Walk, _) => (
             0.291 - 0.012 * twice,
             -0.060,
             0.19,
@@ -260,7 +275,7 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
             0.026 * breath,
             0.092 * t.cos(),
         ),
-        Trot => (
+        (Trot, _) => (
             0.251 + 0.020 * twice,
             -0.119,
             0.71,
@@ -268,7 +283,7 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
             0.015 * breath,
             0.125 * t.cos(),
         ),
-        Gallop => (
+        (Gallop, _) => (
             0.223 + 0.045 * (t + 1.83).cos(),
             -0.175 + 0.02 * breath,
             1.14 - 0.13 * breath,
@@ -276,7 +291,7 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
             0.012 * breath,
             0.057 * t.cos(),
         ),
-        Climb => (
+        (Climb, _) => (
             0.185,
             -0.197,
             1.25,
@@ -292,7 +307,9 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
         .turn(Vec3::X, pitch)
         .turn(Vec3::Y, twist);
     let neck = chest.at(P(0., 0.244, 0.003));
-    let gaze = if gait == Idle {
+    let gaze = if let Support::Harness(c) = support {
+        -0.38 * c.turn + 0.09 * (t - 0.4).sin()
+    } else if gait == Idle {
         0.23 * (t - 0.4).sin()
     } else {
         -0.035 * breath
@@ -383,13 +400,21 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
             };
             let root = Joint::new(name, Some(parent), base);
             let end = Joint::new(tip, Some(joints.len() + 1), Vec3::ZERO);
-            let goal = if support == Support::Harness {
-                // Keep both upper palms on the risers while the lower arms
-                // balance the dangling feet independently of chest sway.
+            let goal = if let Support::Harness(c) = support {
+                // Raise the outside balancing arm in a turn. A flare
+                // brings both boots below the hips for first contact.
                 let origin = match pair {
-                    Hind => P(0.117 * side, 0.109, 0.141 + 0.035 * side * breath),
-                    Brace => P(0.258 * side, 0.242, 0.226 - 0.019 * side * breath),
-                    Reach => chest.at(toggle(side)),
+                    Hind => P(
+                        (0.117 + 0.024 * c.flare) * side,
+                        0.131 - 0.068 * c.flare,
+                        0.146 - 0.08 * c.flare + 0.035 * side * breath * (1. - c.flare),
+                    ),
+                    Brace => P(
+                        side * (0.335 + 0.096 * c.turn.abs() + 0.053 * c.flare) + 0.05 * c.turn,
+                        0.227 + 0.126 * side * c.turn + 0.053 * c.flare,
+                        0.181 - 0.048 * c.pitch + 0.041 * c.flare - 0.019 * side * breath,
+                    ),
+                    Reach => chest.at(toggle(side, c)),
                 };
                 Joint { origin, ..end }
                     .turn(Vec3::Z, if pair == Hind { 0. } else { -side * 1.32 })
@@ -518,9 +543,9 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
             };
             let amount = if !articulate {
                 0.
-            } else if support == Support::Harness && pair == Reach {
+            } else if matches!(support, Support::Harness(_)) && pair == Reach {
                 if thumb { 1.10 } else { 1.33 }
-            } else if matches!(support, Support::Free | Support::Harness) {
+            } else if matches!(support, Support::Free | Support::Harness(_)) {
                 if pair == Hind {
                     0.14
                 } else {
@@ -550,12 +575,36 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
 
 #[test]
 fn parachute_toggles_stay_in_both_upper_hands() {
+    let mut c = Canopy::default();
     for frame in 0..=60 {
-        let pose = skeleton(Idle, frame as f64 / 60., true, Support::Harness);
+        let phase = frame as f64 / 60.;
+        c.turn = 2. * phase - 1.;
+        c.pitch = (TAU * phase).sin();
+        c.flare = (TAU * phase).cos().max(0.);
+        let pose = skeleton(Idle, phase, true, Support::Harness(c));
         for (side, hand) in [(-1., "Hand.L"), (1., "Hand.R")] {
             let glove = pose.joints.iter().find(|j| j.name == hand).unwrap();
-            assert!((glove.origin - pose.joints[CHEST].at(toggle(side))).len() < 1e-9);
+            assert!((glove.origin - pose.joints[CHEST].at(toggle(side, c))).len() < 1e-9);
         }
+    }
+}
+
+#[test]
+fn parachute_turn_raises_the_outside_palm_and_flare_lowers_both_boots() {
+    let mut c = Canopy::default();
+    c.turn = 1.;
+    let pose = skeleton(Idle, 0., true, Support::Harness(c));
+    let [right, left] = [0, 1]
+        .map(|side| [0, 1, 2].map(|pair| pose.joints[LIMBS + 9 * side + 3 * pair + 2].origin));
+    assert!(left[2].y > right[2].y + 0.32);
+    assert!(left[1].y > right[1].y + 0.20);
+    c.turn = 0.;
+    c.pitch = -1.;
+    c.flare = 1.;
+    let pose = skeleton(Idle, 0., true, Support::Harness(c));
+    for side in 0..2 {
+        let foot = pose.joints[LIMBS + 9 * side + 2];
+        assert!((foot.origin.y - Hind.height()).abs() < 1e-6);
     }
 }
 

@@ -634,7 +634,7 @@ impl Mission {
                 self.command(Command::Board);
                 return;
             }
-            if space {
+            if space && !self.run.sim.under_canopy() {
                 match eva.motion {
                     Motion::Jetpack => self.command(Command::BrakeSuit),
                     Motion::Walking | Motion::AccessArm if g.hit(b' ') => {
@@ -817,6 +817,12 @@ impl Mission {
             Self::suit_keys(g, eva.motion)
         };
         let f = &self.run.sim;
+        if f.under_canopy() {
+            // Steering lines move relative to the pilot even when the
+            // camera orbits. Neither modifier fires the pack in the harness.
+            self.set_suit_input(Vec3::new(raw.x, 0., raw.z), pace);
+            return pilot_view;
+        }
         if raw != Vec3::ZERO || !pilot_view {
             let dt = if pilot_view {
                 f64::from(g.i.dt.clamp(0., 0.1))
@@ -1082,6 +1088,36 @@ fn astronaut_ground_modifiers_release_on_pause_focus_loss_and_suspend() {
     replay.command(Command::SuitPace(Pace::Walk));
     m.publish_replay(&replay);
     assert_eq!(controls(&mut m, &sprint), Pace::Walk);
+}
+
+#[test]
+fn astronaut_chute_uses_independent_lines_and_ignores_jetpack_controls() {
+    let craft = astral_explorers::craft::Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut m = Mission::from_run(Start::Splash.run(&craft).unwrap());
+    let f = &mut m.run.sim;
+    f.pos = f.up() * (astral_explorers::flight::EARTH_RADIUS + 600.);
+    f.vel = f.body.surface_velocity(f.pos) - f.up() * 18.;
+    m.command(Command::Eva);
+    m.command(Command::SuitChute);
+    m.advance(0.5);
+    assert!(m.run.sim.under_canopy());
+    let mut frame = platform::Frame::default();
+    for (turn, pitch, modifier, expected) in [
+        (b'D', b'W', platform::SHIFT, Vec3::new(1., 0., 1.)),
+        (b'A', b'S', platform::CONTROL, Vec3::new(-1., 0., -1.)),
+    ] {
+        let mut input = platform::test_input();
+        input.keys[turn as usize] = 1;
+        input.keys[pitch as usize] = 1;
+        input.keys[modifier] = 1;
+        input.hits[b' ' as usize] = 1;
+        let g = Canvas::new(&mut frame, &input);
+        m.keys(&g);
+        m.suit_controls(&g);
+        assert_eq!(m.suit_sticks, expected);
+        m.advance(1. / 60.);
+        assert_eq!(m.run.sim.eva().unwrap().thrust, Vec3::ZERO);
+    }
 }
 
 #[test]
