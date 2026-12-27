@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-cd31c7bc-54b",
   "createdAt" : "2026-12-27T08:32:54.864Z",
   "dependencies" : [
     "33-model-flight",
@@ -23,5 +24,5 @@
   "parentID" : "51-forest",
   "status" : "inProgress",
   "title" : "Version and validate saved trunk contacts after forest qualification",
-  "updatedAt" : "2026-12-27T09:38:35.085Z"
+  "updatedAt" : "2026-12-27T09:38:56.243Z"
 }
