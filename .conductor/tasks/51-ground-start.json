@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-27T09:46:18.514Z",
+  "dependencies" : [
+    "51-forest-camera"
+  ],
+  "details" : "The 51-forest-camera 12 m chase diagnostic on a real 160-grid flight budget showed black ground beneath visible trees and capsule. Low + Short first shows ground on callback 2, litter on 3 and settled geometry counts at 5. Ultra + Long first shows ground on 22 and reaches settled counts on 46. Repeat at the same pose with camera patch accepted, identify whether the immediate gap is culling, depth, shading, coarse geometry or refinement order. Test cold spawn, a rapid cut, adjacent tiles, clearing and crater at this stand and a normal launch, orbit return and landing view. Keep deliberately exhausted zero-budget controls separate.\n\nTry a bounded terrain fix that makes the near surface visible on the first regular-budget draw with no holes or clipping, prioritizing local and visible ancestors if supported. Preserve the total budget, seams, terrain edits, shared candidate order, stable collision cues and progressive convergence. Do not conceal gaps with invented terrain, adjust cameras, change physics or conceal hazards. Verify cold and settled images and ordered final buffers against scalar controls, stable LOD and updates through edits and interrupted transitions, close and distant manual and adaptive views. Measure time to visible and settled ground, grid work, cumulative CPU, memory, uploads, GPU, ordinary frame p95/p99, and hitches. Coordinate GPU with M6-fps-recheck and keep competing experimental renderer changes out. Keep trial separate unless visual and functional tests pass and cost is justified.\n\nsrc/landscape.rs · src/trees.rs · benchmarks/frame/forest/camera/ · tracker/51.md · tracker/30.md · tracker/04.md · tracker/23.md · tracker/M6.md · design/validation.md",
+  "id" : "51-ground-start",
+  "labels" : [
+    "M6",
+    "task-51",
+    "task-30",
+    "task-04",
+    "task-23",
+    "task-M6",
+    "W6",
+    "T08",
+    "P1"
+  ],
+  "parentID" : "51-forest",
+  "status" : "todo",
+  "title" : "Show terrain under the player from the first cold chase frames",
+  "updatedAt" : "2026-12-27T09:46:18.515Z"
+}
