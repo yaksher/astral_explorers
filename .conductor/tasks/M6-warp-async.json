@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-40782fc8-a4f",
   "createdAt" : "2026-12-27T09:01:17.859Z",
   "dependencies" : [
     "M6-warp-render"
@@ -22,5 +23,5 @@
   "parentID" : "M6",
   "status" : "inProgress",
   "title" : "Measure independent WARP publication and rendering under reader stalls",
-  "updatedAt" : "2026-12-27T09:01:17.860Z"
+  "updatedAt" : "2026-12-27T09:01:37.077Z"
 }
