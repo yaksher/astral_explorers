@@ -12,7 +12,7 @@
     "W6",
     "P1"
   ],
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Clean verified Rust artifacts in the remaining idle render and replay worktrees",
-  "updatedAt" : "2026-12-27T08:11:52.608Z"
+  "updatedAt" : "2026-12-27T08:12:36.477Z"
 }
