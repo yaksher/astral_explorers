@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-40782fc8-a4f",
   "createdAt" : "2026-12-27T09:45:16.467Z",
   "dependencies" : [
     "30-fps-recovery",
@@ -20,5 +21,5 @@
   "parentID" : "30-video",
   "status" : "inProgress",
   "title" : "Recheck the corrected camera and recovery logic on matched Metal captures",
-  "updatedAt" : "2026-12-27T09:45:16.468Z"
+  "updatedAt" : "2026-12-27T09:45:36.034Z"
 }
