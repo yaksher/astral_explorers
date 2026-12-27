@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-b2bea79d-d82",
   "createdAt" : "2026-12-27T09:46:18.514Z",
   "dependencies" : [
     "51-forest-camera"
@@ -19,5 +20,5 @@
   "parentID" : "51-forest",
   "status" : "inProgress",
   "title" : "Show terrain under the player from the first cold chase frames",
-  "updatedAt" : "2026-12-27T09:48:56.832Z"
+  "updatedAt" : "2026-12-27T09:49:03.191Z"
 }
