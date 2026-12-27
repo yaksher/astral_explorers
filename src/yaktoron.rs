@@ -11,6 +11,7 @@ type Span = Range<u32>;
 pub struct Rig {
     pub suit: study::live::Costume,
     pub pack: Span,
+    pub harness: Span,
     pub tower: Span,
     pub jet: Span,
     pub bridge: Span,
@@ -23,6 +24,8 @@ pub struct Rig {
 
 const SEAL: u32 = 0x202739ff;
 const LIGHT: u32 = 0x73f9efff;
+/// The canopy's single line joins the split risers above both antennae.
+pub const YOKE: V = [0., 1.32, -0.12];
 // Helmet lamps supply soft fill for the face, even in orbital shadow.
 const VISOR_LIGHT: u32 = 0x4000_0002;
 
@@ -70,6 +73,8 @@ impl Builder<'_> {
         // pack. Keep the recorder, both flag panels and the waist free.
         let origin = self.origin;
         for side in [-1., 1.] {
+            // Two orange release eyes flank the recorder, clear of the jets.
+            self.box_at([side * 0.144, 0.187, -0.242], [0.046, 0.05, 0.06], GOLD);
             self.origin = add(origin, [side * 0.211, 0.074, -0.226]);
             self.block(0., 0., 0., [0.106, 0.159, 0.133], IRON);
             self.block(0., -0.029, 0., [0.099, 0.072, 0.142], HULL);
@@ -99,6 +104,26 @@ impl Builder<'_> {
                 }
             }
         }
+    }
+
+    fn harness(&mut self) {
+        for side in [-1., 1.] {
+            let glove = study::toggle(f64::from(side));
+            let grip = [glove.x as f32, glove.y as f32, glove.z as f32];
+            let eye = [side * 0.144, 0.187, -0.242];
+            let top = [side * 0.40, 0.77, -0.22];
+            self.tube(eye, grip, 0.016, SEAL);
+            self.tube(grip, top, 0.015, GOLD);
+            self.tube(top, YOKE, 0.011, HULL);
+            self.tube(
+                add(grip, [0., -0.048, 0.]),
+                add(grip, [0., 0.076, 0.]),
+                0.023,
+                IRON,
+            );
+            self.oval(top, [0.023; 3], GOLD);
+        }
+        self.oval(YOKE, [0.039; 3], STEEL);
     }
 
     fn bridge(&mut self) {
@@ -194,6 +219,7 @@ pub fn build(out: &mut Mesh, inset: f32, friendship: bool) -> Rig {
     Rig {
         suit,
         pack: part(|b| b.propulsion_pack()),
+        harness: part(|b| b.harness()),
         jet: part(|b| {
             let ring = |depth, radius, color| (depth, radius, 0., TAU, color);
             let bloom = ring(-0.079, 0.026, 0x83d8ffd0);

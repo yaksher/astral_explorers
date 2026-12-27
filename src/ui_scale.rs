@@ -276,10 +276,10 @@ mod tests {
             ));
             game.mission().run.sim.set_throttle(1.);
             click(&mut game, &mut frame, "EVA");
-            assert!(game.mission().run.sim.eva().is_none());
-            game.mission().run.sim.set_throttle(0.);
-            click(&mut game, &mut frame, "EVA");
             assert!(game.mission().run.sim.eva().is_some());
+            assert_eq!(game.mission().run.sim.throttle, 0.);
+            click(&mut game, &mut frame, "F    ARM CHUTE");
+            assert!(game.mission().run.sim.personal_chute().unwrap().armed);
         }
     }
 

@@ -37,6 +37,38 @@ impl Inflation {
     }
 }
 
+fn retain(model: &mut Model) {
+    if model.canopy.is_empty() {
+        model.canopy = vehicle::canopy(&mut model.mesh);
+        model.revision += 1;
+    }
+}
+
+fn personal(f: &Flight) -> Option<Inflation> {
+    let pack = f.personal_chute()?;
+    if f.eva_lost() || pack.opening <= 0. {
+        return None;
+    }
+    let suit = f.suit()?.display_group().instances.first()?;
+    Some(Inflation::new(suit.part.spec().chute_area, pack.opening))
+}
+
+pub(super) fn personal_length(f: &Flight) -> f64 {
+    personal(f).map_or(0., |shape| shape.length)
+}
+
+pub(super) fn draw_personal(model: &mut Model, f: &Flight, anchor: Vec3, trail: Vec3) {
+    let Some(shape) = personal(f) else { return };
+    retain(model);
+    model.draws.push(DebrisDraw {
+        first: model.canopy.start,
+        count: model.canopy.len() as u32,
+        pose: shape.pose(anchor, trail, Vec3::ZERO),
+        flex_start: 0,
+        flex_count: 0,
+    });
+}
+
 /// Return the maximum reach of the cloth and lines from the craft origin.
 pub(super) fn draw(
     model: &mut Model,
@@ -58,10 +90,7 @@ pub(super) fn draw(
     if count == 0 {
         return 0.;
     }
-    if model.canopy.is_empty() {
-        model.canopy = vehicle::canopy(&mut model.mesh);
-        model.revision += 1;
-    }
+    retain(model);
 
     // The co-rotating atmosphere's velocity is inertial. Put the relative
     // wind, the deformed mounts and the camera in one local tangent frame.
@@ -81,7 +110,7 @@ pub(super) fn draw(
 
     // A small capsule's normal framing crops out a full-size canopy.
     // Keep manual modes unchanged and retain the player's zoom in Auto.
-    if let Some(camera) = camera.filter(|c| c.mode == Follow::Auto) {
+    if let Some(camera) = camera.filter(|c| c.mode == Follow::Auto && f.eva().is_none()) {
         let h = f64::from(group.size.height());
         let scale = ((h + 2.35 * length) / h.max(9.)).max(1.);
         let target = cam.eye + cam.forward * camera.distance + trail * (0.87 * length);

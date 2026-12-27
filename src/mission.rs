@@ -623,7 +623,13 @@ impl Mission {
             && self.view == View::Pilot
             && !self.replaying
             && let Some(eva) = self.run.sim.eva()
+            && !self.run.sim.blacked_out()
+            && !self.run.sim.eva_lost()
         {
+            if g.hit(b'F') && matches!(eva.motion, Motion::Jetpack | Motion::Falling) {
+                self.command(Command::SuitChute);
+                return;
+            }
             if g.hit(b'B') {
                 self.command(Command::Board);
                 return;
@@ -801,7 +807,11 @@ impl Mission {
             let cycle = g.hit(b'V') || g.clicked(instruments::camera_key(g.w));
             self.camera.update(g, cycle, self.flight_control_pressed(g));
         }
-        let (raw, pace) = if self.paused() || self.replaying {
+        let (raw, pace) = if self.paused()
+            || self.replaying
+            || self.run.sim.blacked_out()
+            || self.run.sim.eva_lost()
+        {
             (Vec3::ZERO, Pace::Trot)
         } else {
             Self::suit_keys(g, eva.motion)

@@ -1,5 +1,5 @@
 //! Live flight sessions save their suspended state directly. Debugging and
-//! tests may opt into KMR v15 recording to reproduce a flight from launch
+//! tests may opt into KMR v16 recording to reproduce a flight from launch
 //! and the exact commands consumed by the 60 Hz writer.
 //!
 //! This is an input recording. A replay never applies recorded impacts
@@ -20,13 +20,13 @@ pub use world::{Edit, Vessel, cull_indices};
 #[cfg(test)]
 mod tests;
 
-const TAG: &[u8; 4] = b"KMR\x0f";
+const TAG: &[u8; 4] = b"KMR\x10";
 const UNITS: &[u8; 12] = b"m |kg|s |rad";
 const RATE: u32 = 60;
 // Increment both for shared physics or control changes.
 /// Also namespaces desktop save families so incompatible checkpoints stay intact.
-pub const STOCK_MODEL: u32 = 433;
-pub(crate) const IMPORTED_MODEL: u32 = 434;
+pub const STOCK_MODEL: u32 = 435;
+pub(crate) const IMPORTED_MODEL: u32 = 436;
 const MAX_TICKS: u32 = RATE * 60 * 60 * 24;
 const MAX_DESIGN: usize = Craft::MAX_SAVE_BYTES;
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -581,6 +581,7 @@ pub(crate) fn write_input(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
             | Command::SuitSticks(_)
             | Command::SuitPace(_)
             | Command::Jump
+            | Command::SuitChute
     ) {
         return Err(Error::Command);
     }

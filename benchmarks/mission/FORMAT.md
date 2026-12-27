@@ -1,4 +1,4 @@
-# KMR v15 flight recordings
+# KMR v16 flight recordings
 
 Use `Session::recorded(craft, start)` to capture a flight from launch for
 debugging or testing. `Session::new` and `Session::from_snapshot` leave
@@ -25,9 +25,9 @@ padding. The whole file is limited to 64 MiB.
 
 | Field | Type | Content |
 |---|---|---|
-| Magic and version | 4 bytes | `KMR\x0f` |
+| Magic and version | 4 bytes | `KMR\x10` |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 433 for native parts only, model 434 when either vehicle uses imported hardware. Both share terrain excavation across the fleet and use JunoCam stereo heights on Ganymede. |
+| Rate, model | 2 × u32 | 60 Hz. Model 435 for native parts only, model 436 when either vehicle uses imported hardware. Both share terrain excavation across the fleet and use JunoCam stereo heights on Ganymede. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres, KSP16 with an axial root index, KSP17 with custom airfoils, KSP18 with ailerons, KSP19 with configurable fuselages, KSP20 with deployable fairings), each at most 512 KiB. Empty target for solo flight |
@@ -74,7 +74,7 @@ velocity changes use the same inertial axes as the simulation.
 | 29–31 | Select craft, delete craft, delete debris | u32 index in the corresponding list |
 | 32 | Cull debris | u32 count to keep, oldest-first flag |
 | 33 | Reduce manual physics warp due to load | u8 index from 0 to 3 on the physics ladder |
-| 34 | Resolved suit input | Vector in hatch or grip axes with squared length at most 3, plus rounding tolerance |
+| 34 | Resolved suit input | Vector in hatch, local or grip axes with squared length at most 3, plus rounding tolerance |
 | 35 | Docking port | u8 intent, 0 close, 1 arm, 2 release. Capture is a simulation event. |
 | 36 | Fire | One shot along the bore of each ready cannon |
 | 37 | Robotic joint | u32 permanent hardware ID (set bit 31 for Pivot pitch) then u8 goal, 0 to 100 percent or 255 to brake |
@@ -82,6 +82,7 @@ velocity changes use the same inertial axes as the simulation.
 | 39 | Part control | u32 permanent hardware ID, u8 action and one value byte as defined below |
 | 40 | Suit pace (`SuitPace`) | u8 selector, 0 walk, 1 trot, 2 gallop. Other values are invalid. |
 | 41 | Jump (`Command::Jump`) | No payload |
+| 42 | Pull the personal parachute (`Command::SuitChute`) | No payload |
 
 For tag 39 the [flight writer](../../src/flight/part_control.rs) resolves the
 hardware ID on the current craft at dispatch. If the part has separated,
@@ -120,7 +121,8 @@ During EVA, tag 20 supplies X, Y and Z from digital yaw, throttle and
 pitch respectively. Tag 34 supplies those axes directly. The most recent
 of the two commands applies. For walking and jetpack flight the desktop
 resolves camera motion into right, up and outward axes at the hatch.
-The ladder uses Y.
+When the hatch is lost, the suit uses local east and up to orient those axes.
+Only the launch pad provides an automatic ladder. It uses Y.
 
 Tag 26 catches a reachable handrail, hull, building or steep terrain.
 The simulation selects the support at the recorded tick. While gripping,
@@ -136,6 +138,10 @@ Replay uses these commands to reconstruct stride and support changes.
 Tag 41 starts a jump. In midair the pack uses the same X and Z axes as
 walking. Y controls vertical thrust, with **Shift** for up and **Ctrl**
 for down. Pressing **G** sends tag 26 to catch a surface within reach.
+
+Tag 42 arms the personal parachute while the pilot is airborne. The
+simulation determines when the canopy opens. An attempt to pull the
+chute during blackout has no effect, even after the pilot wakes up.
 
 Hold selectors 0 through 11 are inertial, stability, maneuver,
 target, anti-target, prograde, retrograde, normal, anti-normal,

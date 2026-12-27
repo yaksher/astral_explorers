@@ -303,7 +303,8 @@ impl Member {
             dry: v.dry(),
             inv_force,
             inv_moment: inv_force / bore,
-            pod: spec.crew > 0,
+            // The suit also carries a pilot, but grants no vehicle authority.
+            pod: spec.crew > 0 || v.part == Part::suit(),
             own: if v.part.natural() {
                 Tensor::spheroid(axis, radius, 0.5 * f64::from(v.height()))
             } else if let Some((_, tensor)) = taper {

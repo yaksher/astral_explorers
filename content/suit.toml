@@ -10,4 +10,8 @@ height = 1.36
 width = 0.76
 dry = 80
 impact = 1200
-heat_limit = 420
+# No heat shield. The personal canopy and pack are included in dry mass.
+heat_limit = 380
+chute_area = 36
+deploy_altitude = 1500
+min_pressure = 0.04

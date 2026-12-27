@@ -94,7 +94,7 @@ impl SuitAxes {
         if f.eva().is_some_and(|eva| eva.motion == Motion::Gripping) {
             return Vec3::new(sticks.x, 0., sticks.z);
         }
-        let Some(hatch) = f.hatch() else {
+        let Some(hatch) = f.suit_axes() else {
             return Vec3::ZERO;
         };
         let travel = self.right * sticks.x + self.forward * sticks.z;
@@ -136,8 +136,11 @@ impl Camera {
             });
         }
         // Preserve the movement heading when the camera looks straight down.
-        let right = if self.right.x.hypot(self.right.z) > 1e-6 {
-            world(Vec3::new(self.right.x, 0., self.right.z)).normalized()
+        let up = f.suit()?.up();
+        let right = world(self.right);
+        let horizontal = right - up * right.dot(up);
+        let right = if horizontal.len() > 1e-6 {
+            horizontal.normalized()
         } else {
             world(self.forward).cross(up).normalized()
         };
@@ -646,12 +649,26 @@ impl FlightCamera {
                 };
             near = 4.2;
         } else if let Some(eva) = f.eva()
-            && let Some(hatch) = f.hatch()
+            && matches!(eva.motion, Motion::Jetpack | Motion::Falling)
+            && let Some(suit) = f.suit()
+            && suit.in_atmosphere()
+            && (eva.motion == Motion::Jetpack || canopy::personal_length(f) > 0.)
+        {
+            // The capsule may tumble or break up. Hold a local horizon
+            // and track the risers as the canopy fills above the pilot.
+            let right = suit.east();
+            let back = right.cross(suit.up());
+            suit_view = Some(Look { back, right }.orbit(self.orbit.yaw, self.orbit.elevation));
+            let length = canopy::personal_length(f);
+            target = suit.pos - f.pos - suit.surface_velocity().normalized() * (0.85 * length);
+            near = 4.9 + 2.7 * length;
+        } else if let Some(eva) = f.eva()
+            && let Some(hatch) = f.suit_axes()
         {
             let (right, back) = if eva.motion == Motion::Jetpack {
                 (hatch.right, hatch.out)
             } else {
-                hatch.surface_axes(f.up())
+                hatch.surface_axes(f.suit().unwrap().up())
             };
             let arm = eva.motion == Motion::AccessArm;
             let delta = hatch.sill - eva.feet;
@@ -844,6 +861,37 @@ mod tests {
         let finish = mission.run.sim.eva().unwrap().feet;
         assert!((finish - halfway).dot(right) < -0.9);
         assert!((finish - halfway).dot(out).abs() < 1e-6);
+    }
+
+    #[test]
+    fn astronaut_camera_tracks_a_personal_chute_armed_in_flight() {
+        let mut m = suit_mission(Departure::Splash);
+        let f = &mut m.run.sim;
+        let up = f.up();
+        f.pos = up * (flight::EARTH_RADIUS + 600.);
+        f.vel = f.body.surface_velocity(f.pos) - up * 18.;
+        m.run.command(Command::Eva);
+        let mut frame = Frame::default();
+        let mut draw = |mission: &mut Mission, hit: u8, label: &str| {
+            let mut input = test_input();
+            input.hits[hit as usize] = 1;
+            let mut g = Canvas::new(&mut frame, &input);
+            mission.draw(&mut g, 0., &mut None, &mut CloudQuality::default());
+            let labels = &g.f.texts[..g.text_count];
+            assert!(labels.iter().any(|t| t.text.contains(label)), "{label}");
+            assert!(labels.iter().any(|t| t.text.contains("m AGL")));
+        };
+        draw(&mut m, 0, "ARM CHUTE");
+        let close = m.camera.distance;
+        draw(&mut m, b'P', "CHUTE PACKED");
+        draw(&mut m, b'F', "CHUTE PACKED");
+        assert!(!m.run.sim.personal_chute().unwrap().armed);
+        draw(&mut m, b'P', "ARM CHUTE");
+        draw(&mut m, b'F', "CHUTE");
+        assert!(m.run.sim.personal_chute().unwrap().armed);
+        m.advance(0.6);
+        draw(&mut m, 0, "CHUTE OPEN");
+        assert!(m.camera.distance > close);
     }
 
     #[test]

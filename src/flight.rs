@@ -1031,7 +1031,24 @@ reuse_clone!(Crew {
 
 impl Crew {
     fn advance(&mut self, g: f64, dt: f64) {
-        let g = if self.outside.is_some() { 0. } else { g };
+        if let Some(eva) = &self.outside {
+            // A free pilot receives the suit's loads. Only a handhold
+            // transmits the capsule's acceleration to an outside pilot.
+            if matches!(
+                eva.motion,
+                astronaut::Motion::Jetpack | astronaut::Motion::Falling
+            ) {
+                return;
+            }
+            if !eva.rides_hull() {
+                self.expose(0., dt);
+                return;
+            }
+        }
+        self.expose(g, dt);
+    }
+
+    fn expose(&mut self, g: f64, dt: f64) {
         if g > SAFE_G {
             // One second at 10 g over the sustained limit fills the meter.
             self.strain = (self.strain + dt * ((g - SAFE_G) * 0.1).powi(2)).min(1.);

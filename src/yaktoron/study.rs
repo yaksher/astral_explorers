@@ -7,7 +7,7 @@ pub(super) mod live;
 pub(crate) use face::{Look, relaxed};
 #[cfg(test)]
 use motion::{CLIPS, pose};
-pub(crate) use motion::{Gait, Support};
+pub(crate) use motion::{Gait, Support, toggle};
 
 #[path = "study/body.rs"]
 mod body;

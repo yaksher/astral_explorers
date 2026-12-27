@@ -129,6 +129,7 @@ pub enum Command {
     Board,
     Eva,
     BrakeSuit,
+    SuitChute,
     Grip,
     Jump,
     /// Explicit intent makes retries harmless across a change of topology.
@@ -474,6 +475,13 @@ impl Run {
         use Command::*;
         if self.sim.eva().is_some() {
             match command {
+                // Keep pause and save controls alive while the pilot is unconscious.
+                _ if !self.sim.eva_controllable()
+                    && !matches!(command, Suspend(_) | Pause | Terrain(_)) =>
+                {
+                    return;
+                }
+                SuitChute if !self.paused() => return self.sim.pull_chute(),
                 Board if !self.paused() && self.sim.can_board() => {
                     self.sim.board();
                     self.sticks = Default::default();
@@ -584,7 +592,7 @@ impl Run {
                     self.sim.disembark(false);
                 }
             }
-            Board | BrakeSuit | Grip | Jump => {}
+            Board | BrakeSuit | Grip | Jump | SuitChute => {}
             _ if self.paused() || !self.sim.has_control() => return,
             Throttle(0.) => {
                 self.cancel_node(WarpStop::Pilot);
@@ -683,7 +691,7 @@ impl Run {
     }
 
     pub fn running(&self) -> bool {
-        if !self.sim.companions.is_empty() || self.time_selected() {
+        if self.sim.eva().is_some() || !self.sim.companions.is_empty() || self.time_selected() {
             return !self.paused();
         }
         !self.paused()
@@ -771,6 +779,11 @@ impl Run {
             }
         }
         if self.sim.eva().is_some() {
+            if !self.sim.eva_controllable() {
+                self.suit_sticks = None;
+                self.sticks = Default::default();
+                self.suit_pace = Pace::Trot;
+            }
             let s = self.sticks;
             self.sim.suit_pace(self.suit_pace);
             self.sim.step_suit(

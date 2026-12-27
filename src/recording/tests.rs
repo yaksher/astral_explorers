@@ -541,8 +541,9 @@ fn all_commands_have_bounded_unambiguous_records() {
         },
         SuitPace(crate::flight::astronaut::Pace::Gallop),
         Jump,
+        SuitChute,
     ];
-    for (tag, cmd) in (0..=26).chain(33..=41).zip(&commands) {
+    for (tag, cmd) in (0..=26).chain(33..=42).zip(&commands) {
         let mut raw = Vec::new();
         command::encode(&mut raw, cmd).unwrap();
         assert_eq!(raw[0], tag);
@@ -583,6 +584,8 @@ fn all_commands_have_bounded_unambiguous_records() {
     assert!(write_input(&mut Vec::new(), &Jump).is_err());
     assert!(read_input(&[40, 0]).is_err());
     assert!(read_input(&[41]).is_err());
+    assert!(write_input(&mut Vec::new(), &SuitChute).is_err());
+    assert!(read_input(&[42]).is_err());
     assert!(command::decode(&mut Reader(&[40, 3])).is_err());
 }
 
@@ -1139,4 +1142,40 @@ fn astronaut_running_jump_carries_momentum_and_cannot_double_jump() {
         assert!(range > last + 0.3, "{range} vs {last}");
         last = range;
     }
+}
+
+#[test]
+fn astronaut_armed_bailout_replays_and_restores_during_inflation() {
+    let mut s = Session::recorded(Craft::default(), Start::Pad).unwrap();
+    s.command(Command::Stage);
+    for _ in 0..240 {
+        s.tick();
+    }
+    assert!(s.run().sim.under_thrust() && s.run().sim.altitude() > 100.);
+    s.command(Command::Eva);
+    // The throttle closes but already lit solid boosters keep burning.
+    assert_eq!(s.run().sim.throttle, 0.);
+    assert!(s.run().sim.eva().is_some());
+    s.command(Command::SuitChute);
+    for _ in 0..1200 {
+        s.tick();
+        if s.run().sim.personal_chute().unwrap().opening > 0.1 {
+            break;
+        }
+    }
+    let opening = s.run().sim.personal_chute().unwrap().opening;
+    assert!((0.1..1.).contains(&opening));
+    s.command(Command::Suspend(true));
+    let mut saved = Session::from_snapshot(&s.snapshot().unwrap()).unwrap();
+    let mut replayed = restore(&s);
+    for session in [&mut s, &mut saved, &mut replayed] {
+        assert_eq!(session.run().sim.personal_chute().unwrap().opening, opening);
+        session.command(Command::Suspend(false));
+        for _ in 0..30 {
+            session.tick();
+        }
+    }
+    same(s.run(), saved.run());
+    same(s.run(), replayed.run());
+    assert!(saved.run().sim.personal_chute().unwrap().opening > opening);
 }

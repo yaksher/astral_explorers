@@ -459,6 +459,7 @@ impl Mission {
 
     pub(super) fn over_flight_controls(&self, g: &Canvas) -> bool {
         g.over(rect(0., 0., 260., 82.))
+            || self.run.sim.eva().is_some() && g.over(crew::chute_key())
             || g.over(rect(g.w - 264., 0., 264., 52.))
             || g.over(camera_key(g.w))
             || self.hud.over_forces(g, &self.run.sim)
@@ -1053,7 +1054,9 @@ impl Mission {
                     return Action::Return;
                 }
             } else {
-                let hint = if self.run.sim.eva().is_some() {
+                let hint = if self.run.sim.eva_lost() {
+                    "Pilot lost. Revert to retry the flight."
+                } else if self.run.sim.eva().is_some() {
                     "Board before returning to the space center"
                 } else {
                     "Finish contact before returning to the center"
@@ -2318,11 +2321,19 @@ impl Mission {
                     ("W / S", "Camera forward / back"),
                     ("A / D", "Camera left / right"),
                     ("B", "Board at the hatch"),
-                    ("Ctrl", "Climb down at the hatch"),
-                    ("Shift", "Climb up at ladder"),
+                    ("Shift / Ctrl", "Pad ladder up / down"),
+                    (
+                        if cfg!(target_os = "macos") {
+                            "Shift / Option"
+                        } else {
+                            "Shift / Alt"
+                        },
+                        "Sprint / walk",
+                    ),
                     ("Shift / Ctrl", "Jetpack camera up / down"),
-                    ("Space", "Match hatch velocity"),
-                    ("G", "Grip / release handrail"),
+                    ("Space", "Jump / brake jetpack"),
+                    ("G", "Grip / release surface"),
+                    ("F", "Arm personal parachute"),
                     ("Drag / C", "Orbit / reset view"),
                     ("Scroll", "Zoom"),
                     ("M / P", "Map / pause"),
@@ -2419,7 +2430,7 @@ impl Mission {
     }
     pub(super) fn draw_instruments(&mut self, g: &mut Canvas) -> Action {
         if self.run.sim.eva().is_some() {
-            crew::outside(g, &self.run.sim, self.paused(), self.suit_axes);
+            crew::outside(g, self);
             self.toolbar(g);
             return self.overlay(g);
         }

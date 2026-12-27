@@ -431,6 +431,7 @@ fn main() -> Result<(), &'static str> {
                     | "flight"
                     | "map"
                     | "chute"
+                    | "bailout"
                     | "entry"
                     | "transonic"
                     | "range"
@@ -602,7 +603,7 @@ fn main() -> Result<(), &'static str> {
             }
             if matches!(
                 mode.as_str(),
-                "pad" | "runway" | "orbit" | "entry" | "chute" | "transonic" | "flight"
+                "pad" | "runway" | "orbit" | "entry" | "chute" | "bailout" | "transonic" | "flight"
             ) {
                 let mut remaining = Vec::new();
                 while let Some(arg) = args.next() {
@@ -691,7 +692,7 @@ fn main() -> Result<(), &'static str> {
                     }
                     _ if drop_test => Some(Craft::decode("KSP7 0 AaBa")?),
                     "chute" => Some(Craft::decode(include_str!("../examples/friendship.craft"))?),
-                    "entry" | "transonic" | "splash" => {
+                    "entry" | "transonic" | "splash" | "bailout" => {
                         let mut craft = Craft::empty();
                         craft.insert(Part::FriendshipCommand, 0)?;
                         Some(craft)
@@ -880,7 +881,7 @@ fn main() -> Result<(), &'static str> {
                     } else if mode == "broadside" {
                         m.run.sim.broadside_test();
                         m.camera.set_view("auto", 1.86)?;
-                    } else if matches!(mode.as_str(), "entry" | "transonic" | "chute")
+                    } else if matches!(mode.as_str(), "entry" | "transonic" | "chute" | "bailout")
                         || drop_test
                         || (mode == "range" && range_air)
                     {
@@ -893,6 +894,7 @@ fn main() -> Result<(), &'static str> {
                                 f.stage();
                                 (EARTH_RADIUS + 480., 0., -90.)
                             }
+                            "bailout" => (EARTH_RADIUS + 480., 10., -24.),
                             "scrape" => (f.pos.y + 0.07, 25., -1.2),
                             "crash" => (f.pos.y + 1.5, 3., -34.),
                             "crumple" => (f.pos.y + 0.002, 0., -20.),
@@ -908,6 +910,13 @@ fn main() -> Result<(), &'static str> {
                         f.vel = f.body.surface_velocity(f.pos) + wind;
                         if mode == "entry" {
                             f.set_hold(astral_explorers::flight::Hold::Retrograde);
+                        } else if mode == "bailout" {
+                            use astral_explorers::pilot::Command;
+                            if !f.eva_available() {
+                                return Err("Bailout requires a crewed capsule");
+                            }
+                            m.run.command(Command::Eva);
+                            m.run.command(Command::SuitChute);
                         }
                     }
                     if mode == "range" {
@@ -968,7 +977,7 @@ fn main() -> Result<(), &'static str> {
                             "arm" | "runway" => 4.,
                             "meteors" => 8.,
                             "asteroids" => 1.,
-                            "chute" => 8.,
+                            "chute" | "bailout" => 8.,
                             "crash" | "scrape" => 0.2,
                             "crumple" => 0.35,
                             "broadside" => 10.,
@@ -992,7 +1001,7 @@ fn main() -> Result<(), &'static str> {
                     while m.run.sim.time < stop
                         && m.run.running()
                         && (drop_test
-                            || mode == "meteors"
+                            || matches!(mode.as_str(), "meteors" | "bailout")
                             || (mode == "range" && range_charge)
                             || m.run.sim.status == Status::Flying)
                     {
@@ -1206,7 +1215,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [terrain BODY [LAT EAST [LIGHT [ZOOM]]]|main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--dock|--station]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX|--welds|--struts]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--debug|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [terrain BODY [LAT EAST [LIGHT [ZOOM]]]|main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--dock|--station]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX|--welds|--struts]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--debug|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|bailout [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

@@ -1696,8 +1696,8 @@ fn draw_pilot(
     }
     if !f.pressure_loss() {
         fairing_scene::draw(&mut g.f.model, &cam, f, local);
-        crew_scene::draw(&mut g.f.model, &cam, f);
     }
+    crew_scene::draw(&mut g.f.model, &cam, f);
     s[12] = (radial.len() - f.body.radius()).max(0.1) as f32;
     s[10] = f32::from(crate::landscape::terrain_key(f.body));
     s[14..18].copy_from_slice(&f.fin_angles());

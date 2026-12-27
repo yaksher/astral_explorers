@@ -63,6 +63,10 @@ impl Anchor {
 }
 
 impl Eva {
+    pub(in crate::flight) fn rides_hull(&self) -> bool {
+        self.motion == Motion::Gripping && matches!(self.support, None | Some(Kind::Hull))
+    }
+
     pub fn on_rail(&self) -> bool {
         self.motion == Motion::Gripping && self.support.is_none()
     }
@@ -79,12 +83,21 @@ impl Eva {
 impl Flight {
     fn grip_target(&self) -> Option<(Option<Kind>, Anchor)> {
         let eva = self.eva()?;
-        let hatch = self.hatch()?;
-        if eva.motion == Motion::Gripping {
+        if !self.eva_controllable()
+            || eva.motion == Motion::Gripping
+            || self.personal_chute().is_some_and(|p| p.opening > 0.)
+        {
             return None;
         }
         let free = eva.motion == Motion::Jetpack;
-        if free && self.can_board() {
+        // A running jump or a low-gravity boost can reach a high rail
+        // without a ladder. Hold the rail before trying to board.
+        if let Some(hatch) = self.hatch()
+            && self.status != Status::Crashed
+            && (free || eva.motion == Motion::Falling)
+            && (eva.feet - hatch.sill).len() <= REACH
+            && (eva.velocity - hatch.velocity).len() <= CATCH_SPEED
+        {
             return Some((None, Anchor::rail(hatch)));
         }
         let suit = self.suit()?;
@@ -131,13 +144,10 @@ impl Flight {
             return;
         };
         if eva.motion == Motion::Gripping {
-            eva.support = None;
-            if self.status == Status::Flying {
-                self.insert_ship_slot(1);
-                let suit = self.crew.supported.take().unwrap();
-                self.companions.push((*suit).into());
-                eva.motion = Motion::Jetpack;
+            if self.status == Status::Flying && eva.rides_hull() {
+                self.release_hull(&mut eva);
             } else {
+                eva.support = None;
                 self.let_go(&mut eva);
             }
         } else if let Some((kind, anchor)) = self.grip_target() {
@@ -152,6 +162,16 @@ impl Flight {
         self.crew.outside = Some(eva);
     }
 
+    fn release_hull(&mut self, eva: &mut Eva) {
+        self.insert_ship_slot(1);
+        let mut suit = self.crew.supported.take().unwrap();
+        suit.crew.strain = self.crew.strain;
+        suit.crew.blackout = self.crew.blackout;
+        self.companions.push((*suit).into());
+        eva.support = None;
+        eva.motion = Motion::Jetpack;
+    }
+
     fn on_ground(&mut self, eva: &mut Eva, anchor: Anchor, velocity: Vec3) {
         let center = self.body.center(self.time);
         eva.feet = anchor.point;
@@ -160,6 +180,38 @@ impl Flight {
         let suit = self.crew.supported.as_mut().unwrap();
         suit.time = self.time;
         eva.place(suit, anchor.normal, self.body.rotation().spin());
+    }
+
+    /// A surviving free suit becomes a surface walker. Keep its thermal
+    /// state, spent pack and crew strain when leaving the encounter solver.
+    pub(super) fn touch_down(&mut self, eva: &mut Eva) {
+        let mut suit = self.take_free_suit();
+        let up = suit.up();
+        let forward = tangent(up, eva.facing, suit.east());
+        let center = suit.body.position(self.time);
+        let terrain = suit.body.radius() + self.terrain.height(suit.body, up, self.time);
+        let above = suit.pos + up * half_height();
+        let depth = ((above - center).len() - terrain).max(0.);
+        let drop = site_feet(self, above).map_or(depth, |local| {
+            suit_descent(local, self.body.rotation().carry(up, -self.time), depth)
+        });
+        suit.pack_force = Vec3::ZERO;
+        suit.ground.release();
+        suit.recovery.collapse();
+        self.crew.supported = Some(Box::new(suit));
+        eva.motion = Motion::Walking;
+        eva.thrust = Vec3::ZERO;
+        eva.moving = false;
+        eva.braking = false;
+        self.on_ground(
+            eva,
+            Anchor {
+                point: above - up * drop,
+                normal: up,
+                forward,
+            },
+            Vec3::ZERO,
+        );
     }
 
     // Land on the first ledge below, or descend under local gravity. The
@@ -174,15 +226,12 @@ impl Flight {
         let mut point = eva.feet + side * 0.49 - up * clearance;
         eva.motion = Motion::Falling;
         eva.moving = false;
-        if let Some(hatch) = self.hatch()
+        if self.status == Status::Pad
+            && let Some(hatch) = self.hatch()
             && (eva.feet - hatch.sill).len() < REACH
         {
             point = hatch.sill;
-            eva.motion = if self.status == Status::Pad {
-                Motion::AccessArm
-            } else {
-                Motion::Climbing
-            };
+            eva.motion = Motion::AccessArm;
         }
         self.on_ground(
             eva,
@@ -248,7 +297,28 @@ impl Flight {
         } else {
             (right * input.x + out * input.z + up * input.y).normalized() * 2.
         };
-        let acceleration = eva.thrust - up * (self.body.mu() / r.dot(r));
+        // A jump or a release from a building stays in the rotating frame
+        // (even on the frozen pad). Use the same pack and deployment limits
+        // as a bailout, with its force applied to the local trajectory.
+        let suit = self.crew.supported.as_mut().unwrap();
+        let mut force = eva.thrust;
+        if suit.parachute(0).is_some_and(|p| p.armed && !p.spent) {
+            let arc = suit.arc();
+            suit.recovery.advance(
+                &suit.ground.hulls[0],
+                suit.thermal.failed(),
+                arc,
+                &suit.terrain,
+                dt,
+            );
+            let area = Part::suit().spec().chute_area * suit.chute_opening(0).powi(2);
+            let density = air_density(suit.body, suit.center_altitude());
+            force = force - velocity * (0.5 * density * velocity.len() * area / suit.mass());
+        }
+        let g = force.len() / G0;
+        suit.load_g = g;
+        self.crew.expose(g, dt);
+        let acceleration = force - up * (self.body.mu() / r.dot(r));
         let mut next = velocity + acceleration * dt;
         let displacement = (velocity + next) * (0.5 * dt);
         let mut point = center + (r + displacement);
@@ -284,6 +354,7 @@ impl Flight {
             landed = Some(Motion::Walking);
         }
         if let Some(motion) = landed {
+            self.crew.supported.as_mut().unwrap().recovery.collapse();
             eva.motion = motion;
             eva.moving = false;
             eva.thrust = Vec3::ZERO;
@@ -332,8 +403,12 @@ impl Flight {
                 }
             }
         };
-        if self.status == Status::Flying {
+        if eva.rides_hull() && matches!(self.status, Status::Flying | Status::Crashed) {
             self.crew.supported.as_mut().unwrap().step_to(self.time);
+            if self.status == Status::Crashed || self.hatch().is_none() {
+                self.release_hull(eva);
+                return;
+            }
         }
         let mut velocity = Vec3::ZERO;
         eva.moving = false;
@@ -395,7 +470,7 @@ impl Flight {
     /// the pilot's own tangent momentum in the constraint.
     fn attach(&mut self, eva: &mut Eva, anchor: Anchor, travel: Vec3) {
         use crate::inertia::Tensor;
-        if self.status != Status::Flying {
+        if self.status != Status::Flying || !eva.rides_hull() {
             self.on_ground(eva, anchor, travel);
             return;
         }

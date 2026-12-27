@@ -97,6 +97,12 @@ pub(crate) enum Support {
     Plane,
     Rail,
     Free,
+    Harness,
+}
+
+/// Toggle position relative to each side of the upper pack.
+pub(crate) fn toggle(side: f64) -> Vec3 {
+    P(side * 0.37, 0.38, -0.20)
 }
 
 #[cfg(test)]
@@ -377,7 +383,18 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
             };
             let root = Joint::new(name, Some(parent), base);
             let end = Joint::new(tip, Some(joints.len() + 1), Vec3::ZERO);
-            let goal = if support == Support::Free {
+            let goal = if support == Support::Harness {
+                // Keep both upper palms on the risers while the lower arms
+                // balance the dangling feet independently of chest sway.
+                let origin = match pair {
+                    Hind => P(0.117 * side, 0.109, 0.141 + 0.035 * side * breath),
+                    Brace => P(0.258 * side, 0.242, 0.226 - 0.019 * side * breath),
+                    Reach => chest.at(toggle(side)),
+                };
+                Joint { origin, ..end }
+                    .turn(Vec3::Z, if pair == Hind { 0. } else { -side * 1.32 })
+                    .turn(Vec3::X, if pair == Reach { -1.42 } else { 0.31 })
+            } else if support == Support::Free {
                 // Draw up the feet and use the balancing arms to steady
                 // the suit. The upper gloves stay clear of the visor.
                 let origin = match pair {
@@ -501,7 +518,9 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
             };
             let amount = if !articulate {
                 0.
-            } else if support == Support::Free {
+            } else if support == Support::Harness && pair == Reach {
+                if thumb { 1.10 } else { 1.33 }
+            } else if matches!(support, Support::Free | Support::Harness) {
                 if pair == Hind {
                     0.14
                 } else {
@@ -527,6 +546,17 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
         }
     }
     Pose { joints }
+}
+
+#[test]
+fn parachute_toggles_stay_in_both_upper_hands() {
+    for frame in 0..=60 {
+        let pose = skeleton(Idle, frame as f64 / 60., true, Support::Harness);
+        for (side, hand) in [(-1., "Hand.L"), (1., "Hand.R")] {
+            let glove = pose.joints.iter().find(|j| j.name == hand).unwrap();
+            assert!((glove.origin - pose.joints[CHEST].at(toggle(side))).len() < 1e-9);
+        }
+    }
 }
 
 #[test]

@@ -67,6 +67,9 @@ fn retain_rig(model: &mut Model, inset: impl FnOnce() -> f32) {
 }
 
 pub(super) fn portrait(g: &mut Canvas, bounds: Rect, f: &Flight) {
+    if f.eva_lost() {
+        return;
+    }
     let points = [bounds.x, bounds.y, bounds.w, bounds.h].map(|v| v * g.scale);
     if points[0] < 0.
         || points[1] < 0.
@@ -104,16 +107,93 @@ pub(super) fn portrait(g: &mut Canvas, bounds: Rect, f: &Flight) {
     });
 }
 
+// Rotate from the local vertical to the line of tension. A minimum rotation
+// keeps the harness facing the same way as a fast horizontal exit slows.
+fn hanging_axes(ship: &Flight) -> [Vec3; 3] {
+    let up = ship.up();
+    let wind = ship.surface_velocity() * -1.;
+    let y = if wind.len() > 0.1 {
+        wind.normalized()
+    } else {
+        up
+    };
+    let axis = up.cross(y);
+    let right = if axis.len() > 1e-8 {
+        ship.east()
+            .rotated(axis.normalized(), axis.len().atan2(up.dot(y)))
+    } else {
+        ship.east()
+    };
+    [right, y, right.cross(y)]
+}
+
 pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
-    let Some(hatch) = f.hatch() else { return };
-    let pod = f.display_group().instances[hatch.slot].part;
+    if f.eva_lost() {
+        return;
+    }
     let up = f.up();
     let east = f.east();
     let south = east.cross(up);
     let local = |v: Vec3| Vec3::new(v.dot(east), v.dot(up), v.dot(south));
+    if !f.pressure_loss()
+        && let Some(hatch) = f.hatch()
+    {
+        draw_cabin(model, cam, f, hatch, local);
+    }
+    let (Some(eva), Some(ship)) = (f.eva(), f.suit()) else {
+        return;
+    };
+    // Even after destruction of the capsule the suit has a complete pose.
+    retain_rig(model, || 0.);
+    let rig = model.rig.as_ref().unwrap();
     let offset = |world| local(world - f.pos) - cam.eye;
+    let suspended = canopy::personal_length(f) > 0.;
+    let stance = if suspended {
+        // Hang the suit by the harness, keeping the centre of mass on the
+        // simulation trajectory while the opening canopy turns into the wind.
+        let [x, y, z] = hanging_axes(ship);
+        Frame {
+            origin: offset(ship.pos - y * flight::astronaut::half_height()),
+            x: local(x),
+            y: local(y),
+            z: local(z),
+        }
+    } else if eva.motion == Motion::Climbing || eva.on_rail() {
+        // Climbing clips are authored on a horizontal contact plane,
+        // moving along +Z. Turn that plane onto the ladder. Centre the
+        // pads on the near face of its rails, above the boot reference.
+        Frame {
+            origin: offset(eva.feet + eva.facing * 0.225 + ship.direction() * 0.43),
+            x: local(ship.right()),
+            y: local(eva.facing * -1.),
+            z: local(ship.direction()),
+        }
+    } else {
+        Frame {
+            origin: offset(eva.feet),
+            x: local(ship.right()),
+            y: local(ship.direction()),
+            z: local(eva.facing),
+        }
+    };
+    let pack = character(&mut model.draws, Some(&mut model.flex), rig, stance, f);
+    if suspended {
+        pack.draw(&mut model.draws, &rig.harness);
+        let [x, y, z] = vehicle::yaktoron::YOKE.map(f64::from);
+        canopy::draw_personal(model, f, pack.at(Vec3::new(x, y, z)).origin, stance.y);
+    }
+}
+
+fn draw_cabin(
+    model: &mut Model,
+    cam: &Camera,
+    f: &Flight,
+    hatch: flight::astronaut::Hatch,
+    local: impl Fn(Vec3) -> Vec3,
+) {
+    let pod = f.display_group().instances[hatch.slot].part;
     let sill = Frame {
-        origin: offset(hatch.sill),
+        origin: local(hatch.sill - f.pos) - cam.eye,
         x: local(hatch.right),
         y: local(hatch.up),
         z: local(hatch.out),
@@ -155,32 +235,28 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
     // Lower the seat with the header. Keep the pilot and EVA rig at
     // their usual proportions even when the opening has shortened.
     let drop = (shoulder - 1.31) * (1. - scale);
-    let mut stance = if model.friendship_window {
+    let stance = if model.friendship_window {
         crown.at(pos(0., -1.994, 0.216)).scaled(0.86, 0.86, 0.86)
     } else {
         cabin.at(pos(0., -2.835 - drop, 0.395))
     };
-    if let Some(eva) = outside {
-        let ship = f.suit().unwrap();
-        let (side, out) = hatch.surface_axes(up);
+    if outside.is_some() {
+        let (side, out) = hatch.surface_axes(f.up());
         let rail = Frame {
             origin: sill.origin,
             x: local(side),
             y: Vec3::Y,
             z: local(out),
         };
-        let access = if matches!(f.status, Status::Pad | Status::Landed) {
-            rail
-        } else {
-            sill
-        };
+        let access = if f.status == Status::Pad { rail } else { sill };
         access.draw(draws, &rig.rail);
         access
             .scaled(1., 1., hatch.stand_off + 0.125)
             .draw(draws, &rig.step);
         if f.status == Status::Pad {
             rail.draw(draws, &rig.bridge);
-            let height = (f.ladder_length(hatch) - 0.17).max(0.);
+            let length = f.ladder_length(hatch);
+            let height = (length - 0.17).max(0.);
             let sections = (height / 1.6).ceil().clamp(1., 128.) as usize;
             let step = height / sections as f64;
             for i in 0..sections {
@@ -188,9 +264,6 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
                     .scaled(1., step, 1.)
                     .draw(draws, &rig.tower);
             }
-        }
-        if matches!(f.status, Status::Pad | Status::Landed) {
-            let length = f.ladder_length(hatch);
             let count = length.ceil().clamp(1., 128.) as usize;
             let h = length / count as f64;
             for i in 0..count {
@@ -199,27 +272,8 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
                     .draw(draws, &rig.ladder);
             }
         }
-        stance = if eva.motion == Motion::Climbing || eva.on_rail() {
-            // Climbing clips are authored on a horizontal contact plane,
-            // moving along +Z. Turn that plane onto the ladder. Centre the
-            // pads on the near face of its rails, above the boot reference.
-            Frame {
-                origin: offset(eva.feet + eva.facing * 0.225 + ship.direction() * 0.43),
-                x: local(ship.right()),
-                y: local(eva.facing * -1.),
-                z: local(ship.direction()),
-            }
-        } else {
-            Frame {
-                origin: offset(eva.feet),
-                x: local(ship.right()),
-                y: local(ship.direction()),
-                z: local(eva.facing),
-            }
-        };
-    }
-    character(draws, Some(&mut model.flex), rig, stance, f);
-    if outside.is_none() {
+    } else {
+        character(draws, Some(&mut model.flex), rig, stance, f);
         window.draw(draws, &rig.pane);
     }
 }
@@ -270,7 +324,7 @@ fn character(
     rig: &vehicle::yaktoron::Rig,
     stance: Frame,
     f: &Flight,
-) {
+) -> Frame {
     let (gait, phase) = locomotion(f);
     let face = f.pilot_face();
     let [gx, gy] = face.gaze;
@@ -292,13 +346,14 @@ fn character(
         }
     };
     let eyes = if face.blink { Look::Blink } else { eyes };
-    let load = (f.load_g * 0.04).clamp(0., 0.56);
+    let load = (f.suit().unwrap_or(f).load_g * 0.04).clamp(0., 0.56);
     let turn = Vec3::new(
         -0.105 * gy + 0.16 * load,
         gx * 0.17,
         if eyes == Look::Curious { 0.06 } else { 0. },
     );
     let support = match f.eva() {
+        Some(_) if canopy::personal_length(f) > 0. => Support::Harness,
         Some(eva) if eva.motion == Motion::Climbing || eva.on_rail() => Support::Rail,
         Some(eva) if matches!(eva.motion, Motion::Falling | Motion::Jetpack) => Support::Free,
         _ => Support::Plane,
@@ -326,17 +381,19 @@ fn character(
         matches!(eva.motion, Motion::Jetpack | Motion::Falling) && eva.thrust.len() > 0.01
     }) && let Some(suit) = f.suit()
     {
-        let thrust = Vec3::new(
-            eva.thrust.dot(suit.right()),
-            eva.thrust.dot(suit.direction()),
-            eva.thrust.dot(eva.facing),
-        );
+        let [x, y, z] = if support == Support::Harness {
+            hanging_axes(suit)
+        } else {
+            [suit.right(), suit.direction(), eva.facing]
+        };
+        let thrust = Vec3::new(eva.thrust.dot(x), eva.thrust.dot(y), eva.thrust.dot(z));
         pack_jets(draws, &rig.jet, pack, thrust);
     }
     for (stem, span) in antennae.into_iter().zip(&costume.cover) {
         stem.draw(draws, span);
     }
     head.draw(draws, &costume.visor);
+    pack
 }
 
 #[cfg(test)]
@@ -409,6 +466,59 @@ mod tests {
         assert!(!has(&frame.portrait_draws, &rig.jet));
         assert_ne!(frame.portrait_draws, seated);
         assert_eq!(frame.model.revision, revision);
+    }
+
+    #[test]
+    fn personal_chute_follows_the_suit_and_reuses_the_canopy_mesh() {
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
+        f.drop_offshore();
+        f.pos = f.up() * (flight::EARTH_RADIUS + 600.);
+        f.vel = f.body.surface_velocity(f.pos) - f.up() * 24.;
+        let mut run = Run::new(f);
+        run.command(Command::Eva);
+        run.command(Command::SuitChute);
+        let mut model = Model::default();
+        let mut revision = None;
+        for remote in [false, true] {
+            for _ in 0..30 {
+                run.tick();
+            }
+            let f = &mut run.sim;
+            if remote {
+                // A faraway capsule must not move either end of the lines.
+                f.pos = f.pos + f.east() * 35_000.;
+            }
+            assert!(canopy::personal_length(f) > 0.);
+            let cam = FlightCamera::default().view(
+                rect(0., 0., 1340., 850.),
+                f.display_group().size,
+                f,
+                0.,
+            );
+            model.draws.clear();
+            draw(&mut model, &cam, f);
+            let rig = model.rig.as_ref().unwrap();
+            let item = |span: &Range<u32>| model.draws.iter().find(|d| d.first == span.start);
+            assert!(item(&rig.ladder).is_none());
+            let harness = item(&rig.harness).unwrap().pose;
+            let chute = item(&model.canopy).unwrap().pose;
+            let point = Vec3::new(chute[0].into(), chute[1].into(), chute[2].into());
+            assert!(point.len() < 20. && cam.visible(point, 0.1, 1340., 850.));
+            let [x, y, z] = vehicle::yaktoron::YOKE;
+            for i in 0..3 {
+                let hook =
+                    harness[i] + x * harness[i + 3] + y * harness[i + 6] + z * harness[i + 9];
+                assert!((chute[i] - hook).abs() < 1e-5);
+            }
+            let up = f.up();
+            let east = f.east();
+            let axis = east * f64::from(chute[6])
+                + up * f64::from(chute[7])
+                + east.cross(up) * f64::from(chute[8]);
+            let wind = f.suit().unwrap().surface_velocity().normalized() * -1.;
+            assert!((axis - wind * canopy::personal_length(f)).len() < 1e-5);
+            assert_eq!(*revision.get_or_insert(model.revision), model.revision);
+        }
     }
 
     #[test]
