@@ -817,7 +817,46 @@ impl Terrain {
     }
 
     pub(super) fn edited_floor(&self, body: Body, unit: Vec3, base: f64) -> f64 {
-        let (depth, _) = self.relief(body, unit, 0.);
+        use std::cell::RefCell;
+        use std::sync::Weak;
+
+        // A sweep revisits its ends and all four stencil points on each
+        // retry. A weak handle keeps a snapshot address unambiguous even
+        // when Arc::make_mut extends a stroke without adding a record.
+        struct Entry {
+            snapshot: Weak<Journal>,
+            body: Body,
+            bits: [u64; 3],
+            depth: f64,
+        }
+        const N: usize = 256;
+        thread_local! {
+            static CACHE: RefCell<[Option<Entry>; N]> =
+                const { RefCell::new([const { None }; N]) };
+        }
+        let Some(journal) = self.0.as_ref() else {
+            return body.limit_height(base);
+        };
+        let bits = [unit.x, unit.y, unit.z].map(f64::to_bits);
+        let key = bits[0] ^ bits[1].rotate_left(22) ^ bits[2].rotate_left(43);
+        let i = (key ^ (key >> 24) ^ (key >> 48)) as usize & (N - 1);
+        let depth = CACHE.with_borrow_mut(|cache| {
+            if let Some(entry) = &cache[i]
+                && entry.snapshot.as_ptr() == Arc::as_ptr(journal)
+                && entry.body == body
+                && entry.bits == bits
+            {
+                return entry.depth;
+            }
+            let (depth, _) = self.relief(body, unit, 0.);
+            cache[i] = Some(Entry {
+                snapshot: Arc::downgrade(journal),
+                body,
+                bits,
+                depth,
+            });
+            depth
+        });
         body.limit_height(base - depth)
     }
 

@@ -320,3 +320,27 @@ fn dense_cells_match_full_scans_even_after_a_late_extension() {
         }
     }
 }
+
+#[test]
+fn repeated_contact_samples_follow_extensions_and_different_edit_branches() {
+    let body = Body::Earth;
+    let at = |x| fixed(body, x, 20.);
+    let floor = |t: &Terrain| t.fixed_levels(body, at(16.)).floor;
+    let mut terrain = Terrain::default();
+    terrain.trough(body, at(10.), at(12.), 1., 0.1).unwrap();
+    // Even with a single strong owner, extending changes the answer
+    // while retaining the record count and every query coordinate.
+    assert_eq!(floor(&terrain), 0.);
+    terrain.trough(body, at(12.), at(18.), 1., 0.1).unwrap();
+    assert_eq!(terrain.revision(), 1);
+    let depth = floor(&terrain);
+    assert!(depth < 0.);
+    let mut branch = terrain.clone();
+    branch.crater(body, at(16.), 1.).unwrap();
+    terrain.crater(body, at(20.), 1.).unwrap();
+    assert_eq!(branch.revision(), terrain.revision());
+    for _ in 0..2 {
+        assert!(floor(&branch) < depth);
+        assert_eq!(floor(&terrain), depth);
+    }
+}
