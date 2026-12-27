@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-f13b048c-4fb",
   "createdAt" : "2026-12-27T08:07:41.030Z",
   "dependencies" : [
     "11",
@@ -24,5 +25,5 @@
   ],
   "status" : "inProgress",
   "title" : "Compare current rigid and deformable contact methods on matched spacecraft cases",
-  "updatedAt" : "2026-12-27T08:07:41.031Z"
+  "updatedAt" : "2026-12-27T08:08:32.911Z"
 }
