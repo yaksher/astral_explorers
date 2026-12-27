@@ -18,7 +18,7 @@
     "P2",
     "performance"
   ],
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Measure repeated trajectory sampling during actual map drawing and cursor picks",
-  "updatedAt" : "2026-12-27T08:17:37.614Z"
+  "updatedAt" : "2026-12-27T08:17:49.341Z"
 }
