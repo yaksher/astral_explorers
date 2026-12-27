@@ -18,7 +18,7 @@
     "P2"
   ],
   "parentID" : "51-ios-metal",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Compile the neutral sky and cloud probe with device and simulator SDKs",
-  "updatedAt" : "2026-12-27T11:18:40.058Z"
+  "updatedAt" : "2026-12-27T11:24:27.721Z"
 }
