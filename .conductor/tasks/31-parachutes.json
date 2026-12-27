@@ -1,7 +1,7 @@
 {
   "id": "31-parachutes",
   "title": "Restore Cirrus and Nimbus to the assembly catalogue",
-  "details": "Return the top and side parachutes to the playable Utility tab in both hangars. Find should match all three ringsails and both restored packs by parachute or chute, with existing names and category filters intact. Check selection, staging, recovery and stock replay compatibility. Record checks in tracker/31.md#parachutes-in-the-parts-picker and link from tracker/13.md. See design/validation.md T03.",
+  "details": "Return the top and side parachutes to the playable Utility tab in both hangars. Find should match all three ringsails and both restored packs by parachute or chute, with existing names and category filters intact. Check selection, staging, recovery and stock replay compatibility. Record checks in tracker/31.md#parachutes-in-the-parts-picker and link from tracker/13.md. See design/validation.md T03. Implemented in 508dec44. The 230 desktop and six library tests passed. Metal captures show all five packs in both hangars. All six lunar event ticks match. Two unrelated hardware research coverage failures also occur with the previous catalogue.",
   "labels": [
     "M3",
     "task-31",
@@ -13,7 +13,7 @@
   "dependencies": [
     "13-catalogue"
   ],
-  "status": "inProgress",
+  "status": "review",
   "createdAt": "2026-12-27T16:39:35.154Z",
-  "updatedAt": "2026-12-27T16:39:35.154Z"
+  "updatedAt": "2026-12-27T16:47:48.974Z"
 }
