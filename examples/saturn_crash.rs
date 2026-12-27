@@ -27,6 +27,30 @@ fn projected_hits_do_not_consume_thousands_of_trials() {
     assert!(flight.debris().len() > 20);
 }
 
+#[test]
+fn destroyed_shells_do_not_trap_the_payload_in_a_solid_fairing() {
+    let craft = Craft::lunar();
+    let mut flight = Flight::try_new(&craft).unwrap();
+    parked(&mut flight, &craft, 250.).unwrap();
+    assert!(flight.ships().all(Flight::has_fairing));
+    flight.step(DT);
+    for ship in flight.ships() {
+        assert_eq!(ship.fairing_release().unwrap().pieces(), 4);
+        assert!(!ship.has_fairing());
+    }
+    assert!(flight.debris().len() >= 2);
+    assert!(
+        flight
+            .debris()
+            .iter()
+            .flat_map(|d| d.instances())
+            .all(|v| v.fairing.is_none())
+    );
+    // Count narrow-phase searches, independent of the host's wall clock.
+    // The first tick used 5,661 when both payloads were embedded.
+    assert!(flight.encounters.casts < 2000);
+}
+
 fn parked(flight: &mut Flight, craft: &Craft, speed: f64) -> Result<(), &'static str> {
     // Release the first stack onto the deck before adding the incoming ship.
     flight.set_autopilot(false);

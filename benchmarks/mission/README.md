@@ -927,3 +927,5 @@ Models 421 and 422 handle [ground corrections in an overlapping stack](../../tra
 Models 423 and 424 apply [ground firmness](../../tracker/20.md#ground-firmness) to hull strikes on Earth. The stock tapes retain their controls.
 
 Models 425 and 426 [batch skid strokes and select terrain contact by energy](../../tracker/23.md#saturn-v-ground-impacts). They also refine repeated ground probes and projected encounters. The terrain journal remains TER v7.
+
+Models 427 and 428 [release destroyed fairing panels during hardware collisions](../../tracker/23.md#saturn-v-against-a-parked-saturn-v). All six recordings change only in model and checksum.

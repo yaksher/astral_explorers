@@ -1628,6 +1628,15 @@ impl Flight {
         ) {
             self.layout.routing.crush(ruptured);
             self.apply_wear();
+            // All contact arms still belonged to the closed shell during
+            // impulse delivery. Once destroyed, its exterior must not
+            // survive as a solid volume around the released payload.
+            if let Some(slot) = rows.iter().map(|r| r.slot).find(|&slot| {
+                self.impact_damage().get(slot) == Some(&100)
+                    && self.display_group().instances[slot].fairing.is_some()
+            }) {
+                self.shed_shell(slot);
+            }
         }
     }
 
