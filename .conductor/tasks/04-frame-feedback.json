@@ -16,7 +16,7 @@
     "performance"
   ],
   "parentID" : "30-video",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Collect bounded asynchronous timing signals for adaptive rendering",
-  "updatedAt" : "2026-12-27T08:10:59.614Z"
+  "updatedAt" : "2026-12-27T08:14:23.541Z"
 }
