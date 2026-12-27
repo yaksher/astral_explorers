@@ -921,3 +921,5 @@ for the active-source cases, including a save and resume during exposure.
 Compare with `08ef6c2`. The five recordings change only in their catalogue stamp and final checksum. All 22 contact groups match. `cargo test --frozen --lib t06_charge_replay` also restores a new design with a running countdown.
 
 Models 411 and 412 share terrain excavation across the fleet. TER v7 records troughs with two endpoints. All six stock recordings change only in model number and checksum.
+
+Models 421 and 422 handle [ground corrections in an overlapping stack](../../tracker/23.md#saturn-v-ground-impacts). The six stock tapes change only in model and checksum.
