@@ -1413,6 +1413,7 @@ impl Debris {
                 &mut self.attitude,
                 self.props,
                 contact::Surface {
+                    terrain,
                     wheel_brake: false,
                     rover: None,
                     end_gap,

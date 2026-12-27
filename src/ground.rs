@@ -1586,6 +1586,7 @@ impl Flight {
                     &mut self.attitude,
                     props,
                     contact::Surface {
+                        terrain: &self.terrain,
                         wheel_brake: self.throttle <= 0.,
                         rover: rover.as_ref(),
                         end_gap: None,
