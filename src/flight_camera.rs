@@ -354,6 +354,20 @@ impl FlightCamera {
     pub fn cancel_drag(&mut self) {
         self.orbit.release();
     }
+    /// A brief kick and a slow pull back from the suit. Leave the saved
+    /// camera, the player's zoom and the simulation clock alone.
+    pub(crate) fn loss_shot(&self, age: f32) -> Self {
+        let mut shot = self.clone();
+        let t = f64::from(age);
+        let ease = 1. - (-1.3 * t).exp();
+        let kick = (43. * t).sin() * (-10. * t).exp();
+        shot.orbit.zoom = (1.12 - 0.48 * ease + 0.08 * kick) as f32;
+        shot.orbit.displayed = None;
+        shot.orbit.pan = [0.; 2];
+        shot.orbit.elevation = self.orbit.elevation.clamp(0.1, 0.6) + 0.30 * ease + 0.05 * kick;
+        shot.orbit.yaw += 0.22 * ease + 0.045 * kick;
+        shot
+    }
     pub(crate) fn touch_pinch(&mut self, pinch: f32) {
         // Drop the mirrored one-finger orbit even on the frame the second
         // finger lands. Apply the same range limits and easing as wheel zoom.

@@ -36,6 +36,7 @@ impl Mission {
         while player.tick() < tick {
             let flying = player.run().sim.status == astral_explorers::flight::Status::Flying;
             player.advance().map_err(|_| "Flight replay failed")?;
+            m.observe_replay_loss(&player.run().sim);
             if flying {
                 m.chart.record(&player.run().sim);
                 m.effects.observe(&player.run().sim);

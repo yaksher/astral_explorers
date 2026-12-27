@@ -16,6 +16,8 @@ use astral_explorers::{
     recording::{Session, Start},
 };
 use std::{sync::Arc, time::Instant};
+#[path = "eva_loss.rs"]
+mod eva_loss;
 #[path = "flight_touch.rs"]
 mod flight_touch;
 #[path = "instruments.rs"]
@@ -124,6 +126,7 @@ pub struct Mission {
     pub(crate) camera: FlightCamera,
     pub(crate) free_cam: crate::free_cam::FreeCam,
     pub(crate) effects: spatial::Effects,
+    loss: Option<eva_loss::Loss>,
     pub(crate) chart: Chart,
     burn_vector: Option<Vec3>,
     pending_ticks: f64,
@@ -228,6 +231,7 @@ impl Mission {
     fn from_run(run: Run) -> Self {
         let eva = run.sim.eva();
         Self {
+            loss: eva_loss::Loss::restored(&run.sim),
             suit_pace: run.suit_pace(),
             suit_gripped: eva.is_some_and(|eva| eva.motion == Motion::Gripping),
             translation_keys: run.sim.uses_translation_keys(),
@@ -572,6 +576,12 @@ impl Mission {
             }
             return;
         }
+        if !self.menu && self.run.sim.eva_lost() {
+            if g.hit(27) || g.hit(13) || g.hit(b'R') && !self.translation_keys {
+                self.set_menu(true);
+            }
+            return;
+        }
         if self.free_cam.enabled() && !self.menu {
             if self.free_cam.menu_requested(g) {
                 self.set_menu(true);
@@ -870,6 +880,12 @@ impl Mission {
             self.advance_with_stats(g.i.dt.clamp(0., 0.1) as f64, frame_stats.as_mut());
         }
         let viewport = rect(0., 0., g.w, g.h);
+        if !self.run.sim.eva_lost() {
+            self.loss = None;
+        } else if !self.menu {
+            self.draw_loss(g, viewport, time);
+            return Action::Stay;
+        }
         let group = self.run.sim.display_group();
         self.effects.begin(
             &self.run,

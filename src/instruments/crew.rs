@@ -169,25 +169,6 @@ pub(super) fn outside(g: &mut Canvas, mission: &mut Mission) {
     let f = &mission.run.sim;
     let paused = mission.paused();
     let axes = mission.suit_axes;
-    if f.eva_lost() {
-        let cause = if f.suit().is_some_and(|s| s.overheated(0)) {
-            "Suit burned up"
-        } else {
-            "Fatal impact"
-        };
-        let r = rect(g.w * 0.5 - 214., g.h - 116., 428., 78.);
-        panel(g, r);
-        g.center(
-            r.cx(),
-            r.y + 14.,
-            17.,
-            RED,
-            BOLD,
-            format_args!("Pilot lost    /    {cause}"),
-        );
-        g.center(r.cx(), r.y + 45., 13., SILVER, NORMAL, "Esc    Flight menu");
-        return;
-    }
     let eva = f.eva().unwrap();
     let hatch = f.hatch().filter(|_| f.status != Status::Crashed);
     let speed = hatch.map_or(0., |h| (eva.velocity - h.velocity).len());
