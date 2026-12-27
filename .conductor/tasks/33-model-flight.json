@@ -9,7 +9,7 @@
     "11",
     "41-shore"
   ],
-  "details" : "Publish the next pair of simulation model IDs once for the integrated, reviewed changes to pilot power handling, mirrored wall fittings, generated fairing launch validity, splashdown drag, shoreline immersion, polar ground contact and powered encounter timing. Include any additional accepted physics semantics in this batch in a single documented revision. Keep stock and imported IDs distinct and sequential from the latest baseline. Increment save format versions only on a format change. No backwards-compatibility work.\n\nFrom an integrated tree, regenerate the five mission recordings and the stock short hop in fresh output paths. Check old-model rejection, inspect command, event and payload differences, compare chronological contacts and pre-event restores across worker settings, verify the guided lunar landing and runway outcome. Investigate any unexpected divergence before updating expected outputs. Update the affected model paths, replay notes and task logs atomically.\n\ntracker/33.md · tracker/23.md · tracker/43.md · tracker/13.md · tracker/31.md · tracker/41.md · tracker/15.md · tracker/11.md · tracker/22.md · src/recording.rs · benchmarks/mission/FORMAT.md · benchmarks/mission/FLIGHT.md · benchmarks/mission/README.md · benchmarks/spaceplane/README.md · design/validation.md T09",
+  "details" : "Publish the next pair of simulation model IDs once for the integrated, reviewed changes to pilot power handling, mirrored wall fittings, generated fairing launch validity, splashdown drag, shoreline immersion, polar ground contact, powered encounters and grazing contacts caused by airborne vibration. Include any additional accepted physics semantics in this batch in a single documented revision. Keep stock and imported IDs distinct and sequential from the latest baseline. Increment save format versions only on a format change. No backwards-compatibility work.\n\nFrom an integrated tree, regenerate the five mission recordings and the stock short hop in fresh output paths. Check old-model rejection, inspect command, event and payload differences, compare chronological contacts and pre-event restores across worker settings, verify the guided lunar landing and runway outcome. Investigate any unexpected divergence before updating expected outputs. Update the affected model paths, replay notes and task logs atomically.\n\ntracker/33.md · tracker/23.md · tracker/43.md · tracker/13.md · tracker/31.md · tracker/41.md · tracker/15.md · tracker/11.md · tracker/22.md · src/recording.rs · benchmarks/mission/FORMAT.md · benchmarks/mission/FLIGHT.md · benchmarks/mission/README.md · benchmarks/spaceplane/README.md · design/validation.md T09",
   "id" : "33-model-flight",
   "labels" : [
     "M3",
@@ -30,5 +30,5 @@
   "parentID" : "33",
   "status" : "todo",
   "title" : "Version the combined pilot and structural physics changes and verify mission replays",
-  "updatedAt" : "2026-12-27T07:34:16.831Z"
+  "updatedAt" : "2026-12-27T07:42:05.612Z"
 }
