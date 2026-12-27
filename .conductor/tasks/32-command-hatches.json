@@ -1,11 +1,12 @@
 {
   "id": "32-command-hatches",
   "title": "Provide boarding and EVA hatches on every crewed command module",
-  "details": "Give each crewed command module a visible entrance and a matching boarding and EVA point. Check stock rocket pods and aircraft cockpits, pad access and orbital egress and reboarding. Record verification in tracker/32.md#command-module-hatches with rendering and replay links in tracker/30.md and tracker/33.md.",
+  "details": "Show a closed hatch in the bay and a matching boarding and EVA point on every crewed command module. Check all stock rocket pods and aircraft cockpits on the pad and in orbit, plus the Swift runway hatch and guided lunar landing. See tracker/32.md#command-module-hatches, tracker/30.md, tracker/31.md, tracker/33.md and benchmarks/mission/README.md#command-module-hatches.\n\nVerified at da419129. The headless suite passed 1,179 checks and the desktop scene and UI filters passed 125. Metal showed each hatch closed and open, and the Swift runway frame replay matched byte for byte. All six recordings, 22 contact groups and six lunar event ticks matched the reference checks under the new model. The shared-checkout desktop run passed 754 tests with 55 ignored and one failure in a concurrent parachute-picker test.",
   "labels": [
     "M3",
     "task-32",
     "task-30",
+    "task-31",
     "task-33",
     "W5",
     "W6",
@@ -13,7 +14,7 @@
     "T09"
   ],
   "dependencies": [],
-  "status": "inProgress",
+  "status": "review",
   "createdAt": "2026-12-27T16:30:27.836Z",
-  "updatedAt": "2026-12-27T16:30:27.836Z"
+  "updatedAt": "2026-12-27T16:44:13.354Z"
 }
