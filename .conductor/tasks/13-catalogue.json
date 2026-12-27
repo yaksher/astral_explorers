@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Use the remaining comparisons in the parts survey to test whether alternatives change the design. Cover small satellites, lunar vehicles, probes, rendezvous and aircraft with the existing examples where possible.\n\nHold payload and mission fixed. Record installed mass, fit, balance, deployment and gimbal clearance, feed routes and measured flight outcomes. Identify which choices have a distinct use and which comparisons still lack usable parts.\n\ntracker/13.md#real-world-parts-selection · design/parts.md#try-to-remove-a-part",
+  "id" : "13-catalogue",
+  "labels" : [
+    "M1",
+    "task-13",
+    "task-31",
+    "W5",
+    "W1"
+  ],
+  "parentID" : "13",
+  "status" : "todo",
+  "title" : "Compare installed hardware choices at a fixed payload",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

@@ -2,7 +2,7 @@
 
 [Architecture](../ARCHITECTURE.md) · [Positions](coordinates.md) · [Simulation rules](simulation.md) · [Implementation plan](../WORK_PLAN.md)
 
-**These are test specifications.** No game benchmark has run. The confirmed scale, full-panel frame rate, collision eligibility and scope are in the [brief](../README.md). Percentiles, stress cases, safety margins and implementation cutoffs below are starting engineering decisions. Freeze a version of the scene and the tolerances before comparing implementations.
+**These are test specifications.** See the [task logs](../tracker/README.md#tasks) for measured results and [Conductor tickets](../tracker/README.md#find-work) for remaining checks. The confirmed scale, full-panel frame rate, collision eligibility and scope are in the [brief](../README.md). Percentiles, stress cases, safety margins and implementation cutoffs below are starting engineering decisions. Freeze a version of the scene and the tolerances before comparing implementations.
 
 ## Frame budget
 
@@ -100,7 +100,7 @@ On the reference Mac with native Metal, render an asymmetric 64² RGBA8 triangle
 
 At full panel resolution test ascent, horizon, sunset, eclipse, a 1 cm local movement with the camera and subject together at planetary distance, a patch boundary and a camera cut. Compare fixed-exposure reference rays before temporal processing. Target ≤1 pixel geometric jump and p95 absolute sky luminance error ≤0.25 stops on a declared mask with a fixed dark floor. Check color and exposure separately. Force capacity four with five visible instances, then one in the next frame. No omissions, stale draws or partial stale buffer updates across two in-flight frames.
 
-**Future Vulkan qualification.** If scheduled, replay these inputs through native Vulkan on a discrete x86-64 PC. Record the GPU, feature set, driver, display and OS. Repeat the layout, pixel, synchronization and presentation checks, including a 3456 × 2234 offscreen render and a supported native display resolution. This is outside the MVP exit criteria.
+**[Vulkan qualification](../.conductor/tasks/04.json).** Replay these inputs through native Vulkan on a discrete x86-64 PC. Record the GPU, feature set, driver, display and OS. Repeat the layout, pixel, synchronization and presentation checks, including a 3456 × 2234 offscreen render and a supported native display resolution. This is outside the MVP exit criteria.
 
 ### T09 · Replay, transactions and live changes
 

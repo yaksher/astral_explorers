@@ -1,0 +1,18 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Extend the existing gear and hinge checks to generated geometry, panels and moving payloads inside fairings. Derive sockets, collision shapes, welds and staging clearances from the same geometry. Keep feed edges independent.\n\nExercise blocked guides, intentional gaps and a stage plane through edits, undo, reload and release. Compare the T03–T04 topology, exact mass and inertia with independent references. Reject stale weld previews and check for agreement with flight.\n\ntracker/13.md#evidence-and-gaps · src/gear_sweep.rs · design/validation.md (T03, T04)",
+  "id" : "13",
+  "labels" : [
+    "M1",
+    "task-13",
+    "W5",
+    "T03",
+    "T04"
+  ],
+  "status" : "todo",
+  "title" : "Keep generated parts, welds and moving clearances consistent",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

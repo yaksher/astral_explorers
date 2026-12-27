@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Move beyond the static offscreen Metal and MoltenVK comparison. Measure interactive chart motion, zoom and weather-phase changes on Metal and native Vulkan hardware.\n\nCompare cached and forced recomputation through camera cuts and changing cloud presets. Check Moon, Mars, Earth Off, active Earth clouds and development shader controls. Record image agreement, dispatch counts, presentation and GPU time by device.\n\ntracker/51.md#static-chart-weather-cache · benchmarks/sky/qualification/weather-cache/README.md",
+  "id" : "51-weather",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-04",
+    "W6",
+    "W4",
+    "performance"
+  ],
+  "parentID" : "51",
+  "status" : "todo",
+  "title" : "Time moving charts and zoom with weather caching",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

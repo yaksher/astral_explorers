@@ -1,0 +1,17 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+    "13"
+  ],
+  "details" : "Follow loads through crush, permanent set, seizure and rupture outside the gentle head-on case. Compare the finite pulse and coupled response with an unreduced transient reference. Include changed payloads and redundant paths.\n\nVary pulse duration, member order and load location. Report local reactions, bulk motion, momentum and energy through failure. Check free fall, localized loading, the first jam and the failed seam against T03 independently of the solver.\n\ntracker/14.md#evidence-and-gaps · src/transient.rs · design/validation.md (T03)",
+  "id" : "14",
+  "labels" : [
+    "M1",
+    "task-14",
+    "W1",
+    "T03"
+  ],
+  "status" : "todo",
+  "title" : "Validate structural failure under coupled impact loads",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

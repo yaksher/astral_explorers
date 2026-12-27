@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Profile ticks 32 and 33 of saturn_crash parked 500 181 after parallel debris advancement. Measure the cost of repeated trials and refinements while preserving chronological contact and terrain publication.\n\nRepeat the quiet release runs with parked 250 181 and fly 120 1200 controls. Compare non-timing CSV fields and --trace output across 1, 2, 4 and 5 physics threads. Report untraced wall time, peak and ticks above 16.67 ms alongside mission replay results.\n\ntracker/23.md#parallel-debris-advancement · examples/saturn_crash.rs",
+  "id" : "23-crash",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-20",
+    "W3",
+    "W6",
+    "performance"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Reduce the two remaining 500 m/s Saturn V crash overruns",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

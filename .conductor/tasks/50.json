@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+    "23"
+  ],
+  "details" : "Take the impaired loopback route to 2–4 real clients, including mixed platforms. Record build and catalogue compatibility. Run the forecast, unexpected burn and rendezvous under one warp clock, with one consensual dock and one split.\n\nExercise 20, 80, 180 and 500 ms one-way delay, jitter, loss, duplication, reordering, disconnect and rejoin. Reject stale leases and converge at the host event cursor. Report bounded prediction or snapshot recovery, correction error, warp wait, bytes per peer, replay cost and synchronization time.\n\ntracker/50.md#evidence-and-gaps · benchmarks/lan/README.md · design/validation.md (T10)",
+  "id" : "50",
+  "labels" : [
+    "M5",
+    "task-50",
+    "task-32",
+    "task-43",
+    "W3",
+    "W6",
+    "T10",
+    "hardware"
+  ],
+  "status" : "todo",
+  "title" : "Qualify cooperative flight across physical networks and platforms",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

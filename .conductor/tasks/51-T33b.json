@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Integrate the calibrated relative-height grid into the terrain atlas. Retain the existing published local models wherever present. Keep matched JunoCam samples distinct from interpolated infill in the data and source display.\n\nReproduce the 18,792 supported cells from 51-T33. Check overlap precedence, coverage, registration and seams, then compare atlas samples with rendered terrain and ground contact in flight. Record the build and any unsupported areas.\n\ntracker/51.md#ganymede-stereo-height-checks · content/terrain/ganymede.md#recover-relative-relief",
+  "id" : "51-T33b",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-15",
+    "W6",
+    "W4",
+    "terrain"
+  ],
+  "parentID" : "51",
+  "status" : "inProgress",
+  "title" : "Bring supported JunoCam relief into flight on Ganymede",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Investigate the p99 regression after rebasing frame loads. Reproduce the 36,710–38,000 tick window and the later transfer control on their recorded builds. Align equivalent events if the current trajectory has shifted. Preserve the physical correction.\n\nCompare rejected snapshots, copied fragments, atmospheric steps and pair searches. Time separate uninstrumented paired runs, including whole-flight and encounter controls. Confirm replay and report paired p95 and p99 intervals against the performance gates.\n\ntracker/23.md#lunar-coast-trials-after-rebasing-frame-loads · benchmarks/mission/README.md#lunar-coast-windows",
+  "id" : "23-coast",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-21",
+    "task-33",
+    "W3",
+    "W6",
+    "performance"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Reduce repeated debris trials in the lunar coast",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

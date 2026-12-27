@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Take the development host from simulator and callback checks to signed device builds on supported hardware. Use the mobile build recipe and record device, OS, GPU, scale and orientation.\n\nCheck small-screen layout, safe areas, multitasking, keyboard and pointer, assembly gestures, pinch zoom, joystick plus throttle, cancellation and resume. Test audio interruptions, LAN permissions, background sessions, bundled assets and save paths. Report device performance and remaining failures. Use 51-ios-metal for the separate shader probe.\n\ntracker/04.md#ios-and-ipados-native-host · README.md#ios--ipados-development-build-experimental · tracker/31.md#touch-construction-and-camera-controls · tracker/32.md#ios-flight-joystick",
+  "id" : "04-mobile",
+  "labels" : [
+    "M0",
+    "task-04",
+    "task-31",
+    "task-32",
+    "task-50",
+    "task-51",
+    "W6",
+    "W5",
+    "iOS",
+    "hardware"
+  ],
+  "status" : "todo",
+  "title" : "Qualify the game on physical iPhones and iPads",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

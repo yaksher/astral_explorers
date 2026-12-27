@@ -8,13 +8,13 @@
 
 ## Find remaining work
 
-Use [WORK_PLAN.md](WORK_PLAN.md) for priorities, milestone order, task IDs, dependencies and exit checks. Read **Current priority** first. The MVP covers a single craft from assembly through landing on Lune. The M0–M6 backlog also includes later work such as intercraft physics and multiplayer.
+Read **Current priority** in [WORK_PLAN.md](WORK_PLAN.md) first. It defines the M0–M6 milestones, work-plan IDs, dependencies and exit checks. Keep the single-craft lunar mission playable while expanding the prototype.
 
-Use the [task index](tracker/README.md) to find the relevant files, such as [task 32](tracker/32.md) for pilot controls, trajectory planning and warp. Read each task’s queue, evidence and gaps alongside the code, its work-plan exit check and the [validation criteria](design/validation.md).
+[Conductor tickets](.conductor/tasks/) are the source of truth for outstanding work. [Find a ready ticket](tracker/README.md#find-work), then read the affected [task logs](tracker/README.md#tasks), code, work-plan exit check and [validation criteria](design/validation.md).
 
-- Mark the slice **Active** in the lead task’s queue before starting. Add a `## Queue` section when needed. Use the [queue search](tracker/README.md#find-work) to see work across tasks.
-- Keep status, queue entries and verification in the affected `tracker/<ID>.md` files. Leave the shared index unchanged for routine updates.
-- In the same commit as the feature or fix, record a reproducible check, the observed result and remaining gaps. For shared work, write the result once and link to it from the other affected tasks. Close completed queue entries and mark a task **Verified** only when its whole exit check passes.
+- Create or update one [ticket](tracker/README.md#ticket-format) per slice in `.conductor/tasks/<id>.json`. Use the milestone and `task-<ID>` labels, include every affected task, and state the scope, acceptance checks and evidence paths in `details`. Use `parentID` for grouping and `dependencies` for prerequisites.
+- In Conductor use `project_tasks` to find ready tickets and save edits. It commits them separately on the primary checkout. When every dependency is `done`, move the ticket from `todo` to `inProgress` before starting. Record blockers with `blocked`, submit finished work for `review` and mark it `done` once accepted. Keep closed tickets for their IDs and links.
+- In the feature or fix commit, [record verification](tracker/README.md#record-progress) in `tracker/<ID>.md` with the ticket ID, reproducible check, observed result and remaining gaps. Write shared evidence once and link to it from the other affected logs. Mark a work-plan task **Verified** only when its whole exit check passes. Put new work in Conductor and leave the shared index unchanged for routine updates.
 
 [research/tasks.md](research/tasks.md) records the original literature review assignments. For the findings behind a decision, use the [physics synthesis](research/P-INDEX.md) or [language synthesis](research/L-INDEX.md).
 

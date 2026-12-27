@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Extend the switched-normal inclusion check to the instant of first contact. Exercise grazing debris over single and overlapping crater rims and troughs on either side of the polar basis change.\n\nCompare hit time, clearance and normal to independent fine sampling and refinement. Check a near miss, translated rotating support, reload and bounded retries. Retain the T07 equator, pole, ridge and lift-off controls. Record any unresolved interval.\n\ntracker/15.md#collision-search-over-troughs-and-craters · benchmarks/terrain/skid-stall.md · design/validation.md (T07)",
+  "id" : "15",
+  "labels" : [
+    "M1",
+    "task-15",
+    "task-20",
+    "task-23",
+    "W4",
+    "T07"
+  ],
+  "status" : "todo",
+  "title" : "Check terrain contact timing at the polar basis switch",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Repeat the headless and paced controls with full rendering. Fly one 500-part craft with ten nearby 50-part ships and 1,000 distant coasters through transfer, launch and staging, low flight, rendezvous and recovery. Include offscreen targets.\n\nVerify inputs, active counts, contacts and accepted state with and without presentation. At 1× include both physics steps, worker waits, retries, fallback and publication. Report p95/p99 against 5/7 ms physics and 14/16 ms GPU, p95 other CPU against 4 ms and complete frame deadlines.\n\ntracker/M6.md#evidence-and-gaps · benchmarks/encounters/fleet-60hz.md · design/validation.md#frame-budget",
+  "id" : "M6-fleet",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "task-23",
+    "task-30",
+    "W6",
+    "W3",
+    "FLEET",
+    "performance"
+  ],
+  "status" : "todo",
+  "title" : "Measure FLEET with full-panel rendering and live publication",
+  "updatedAt" : "2026-12-27T06:46:02.545Z"
+}

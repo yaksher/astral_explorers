@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+    "11"
+  ],
+  "details" : "Extend the 1,000-coaster WARP runs through publication, a changed target path, first contact and recovery. Include disjoint and intersecting shells and a remote crossing.\n\nCompare 1×, 20× and direct seek against independent small cases. Check event order, stale clearance invalidation and a stop at the certified frontier on budget exhaustion. Report full-frame costs, throughput, invalidations and avoided tests. A clean skip must avoid all-pairs refinement and nominal tick iteration.\n\ntracker/12.md#warp-after-a-target-reverses-course · tracker/23.md#large-vehicle-fleet · design/validation.md (T02, WARP)",
+  "id" : "12",
+  "labels" : [
+    "M1",
+    "task-12",
+    "task-23",
+    "task-M6",
+    "W3",
+    "W2",
+    "T02",
+    "WARP"
+  ],
+  "status" : "todo",
+  "title" : "Measure warp through course changes and encounter recovery",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

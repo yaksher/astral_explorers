@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Extend the 2,000-active-part run through a clear recovery tail with live publication and display. Retain dense overlap, loaded separation, controller activity, debris and support changes. Include the worst simultaneous wake or rebake.\n\nCheck state, contacts and cuts against restored traces. Record worst frame, peak storage, debt and time to clear it under the 5 ms allowance and at 60 Hz. Account for any unresolved backlog or slowdown without skipping authoritative work.\n\ntracker/M6.md#evidence-and-gaps · tracker/23.md#burst-with-2000-active-parts · design/validation.md#frame-budget",
+  "id" : "M6-burst",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "task-20",
+    "task-21",
+    "task-23",
+    "W6",
+    "W2",
+    "BURST",
+    "performance"
+  ],
+  "status" : "todo",
+  "title" : "Measure BURST through publication and full recovery",
+  "updatedAt" : "2026-12-27T06:46:02.545Z"
+}

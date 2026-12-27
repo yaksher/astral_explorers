@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Revisit the earlier unbraced Survey Plane failure after the released-wing and fin fixes. The historical case pitched at 55 m/s, shed a panel and stopped advancing the debris clock at 9.267 s.\n\nReconstruct the old conditions or retain the smallest equivalent trace. Check bounded rotation, first terrain contact and forward progress with the clock assertion enabled. Report whether the original failure still reproduces and replay the current stock short hop as a control.\n\ntracker/15.md#survey-strip · tracker/21.md#stable-flight-for-a-released-wing · tracker/22.md#check-the-captured-fin-instability",
+  "id" : "15-wing",
+  "labels" : [
+    "M1",
+    "task-15",
+    "task-21",
+    "task-22",
+    "W4",
+    "W1",
+    "regression"
+  ],
+  "parentID" : "15",
+  "status" : "todo",
+  "title" : "Replay the detached wing at extreme spin",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

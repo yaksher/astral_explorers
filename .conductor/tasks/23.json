@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+    "12",
+    "20",
+    "21"
+  ],
+  "details" : "Repeat the T01a translations, common motion and recentering controls through active ascent, staging, patched coasts and both encounter branches. Preserve the guided lunar mission as the regression.\n\nReplay identical accepted inputs with varied presentation schedules, 1, 2, 4 and 8 workers and restores before each event. Compare transformed positions, relative velocities and momenta at common epochs, plus ordered payloads and one group per actual encounter. Save the first divergence and its smallest trace.\n\ntracker/23.md#evidence-and-gaps · benchmarks/mission/README.md · design/validation.md (T01a, T09)",
+  "id" : "23",
+  "labels" : [
+    "M2",
+    "task-23",
+    "W3",
+    "W6",
+    "T01a"
+  ],
+  "status" : "todo",
+  "title" : "Verify frame invariance across the complete mission replay",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

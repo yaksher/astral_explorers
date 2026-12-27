@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Compare full wake evaluation with excluding distant wakes in forecasts for small hypersonic craft. Use forecast_perf with --recording benchmarks/mission/impact.kmr and four launch and orbit controls starting at 0, 45, 295 and 540 seconds.\n\nUse --trace to compare each forecast knot, patch, maneuver and impact against the reference. Check that the real flight is unchanged. Time without tracing, report paired cost and accuracy, and retain the full calculation if exclusion fails the comparison.\n\ntracker/23.md#evidence-and-gaps · benchmarks/frame/README.md#atmospheric-forecasts · examples/forecast_perf.rs",
+  "id" : "23-wakes",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-30",
+    "task-32",
+    "task-42",
+    "W3",
+    "W4",
+    "W5",
+    "performance"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Measure distant wake exclusion in hypersonic forecasts",
+  "updatedAt" : "2026-12-27T06:46:02.545Z"
+}

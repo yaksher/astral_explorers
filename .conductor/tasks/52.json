@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+    "33"
+  ],
+  "details" : "Repeat the fixed-clock thermal experiment during a live flight with rendering and physical rebakes. Include build, signing, warmup and recovery. Keep checkpoint restart as the baseline.\n\nInject bad layout, unit, symbol and generation, late callbacks, active jobs and outstanding draws. Verify rollback, event continuity and retired resources over 100 edits. Keep swaps only with ≥20% p95 improvement to first correct frame, p99 publication pause ≤16.67 ms and no release dispatch.\n\ntracker/52.md#thermal-batch-replacement-52-p1 · benchmarks/restart/thermal/README.md · design/validation.md (T09)",
+  "id" : "52",
+  "labels" : [
+    "M5",
+    "task-52",
+    "task-33",
+    "W6",
+    "W5",
+    "T09"
+  ],
+  "status" : "todo",
+  "title" : "Compare live physics replacement with restart in advancing flight",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

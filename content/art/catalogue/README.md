@@ -1,6 +1,6 @@
 # Catalogue exterior art coverage
 
-Original mildly stylized, normalized decorative game artwork for all catalogue IDs. These are art assets and visual references only, not functional or physically calibrated hardware models. The original authored mesh is retained for each item. The [playable catalogue guide](../CATALOGUE_PREVIEW.md#playable-catalogue-and-rigid-hull-art) explains the stock mappings, and [task 30-P1](../../../tracker/30.md#queue) tracks circular seam deformation.
+Original mildly stylized, normalized decorative game artwork for all catalogue IDs. These are art assets and visual references only, not functional or physically calibrated hardware models. The original authored mesh is retained for each item. The [playable catalogue guide](../CATALOGUE_PREVIEW.md#playable-catalogue-and-rigid-hull-art) explains the stock mappings, and [task 30-P1](../../../tracker/30.md#matching-bevels-in-the-live-renderer-30-p1) records the circular seam deformation checks.
 
 **92 records covered:** 84 new unique mesh/texture pairs, 2 existing stage-shell assets reused, and 6 pack records referencing existing artwork without a functional arrangement. The nine original reserve records now have picker entries.
 

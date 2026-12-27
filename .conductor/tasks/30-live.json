@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+    "30-suit"
+  ],
+  "details" : "Evaluate the suited rig in live EVA and the crew portrait. Check expression timing and transitions between gaits under player control, including the limits of grip and gravity during climbing.\n\nVerify planted contacts, boarding and camera behavior during transitions. Measure live rendering cost with and without the new rig and document which poses and surface conditions are supported.\n\ntracker/30.md#yaktoron-body-and-gait-study · tracker/30.md#yaktoron-expressions-and-coordinated-gaze",
+  "id" : "30-live",
+  "labels" : [
+    "M3",
+    "task-30",
+    "task-32",
+    "W6",
+    "W5",
+    "art"
+  ],
+  "status" : "todo",
+  "title" : "Check the Yaktoron movement study in play",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

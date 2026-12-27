@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Run the SDL 3.4.22 checks with MSVC on Windows and native Vulkan on a discrete x86-64 GPU. The Linux software run, Windows GNU cross-build and MoltenVK replay cover different paths.\n\nRecord OS, loaded libraries, GPU, driver, feature set and display. Check layout, guards, BGRA orientation, 1× and 4× capture and replay, synchronization, 3456 × 2234 offscreen and native presentation. Exercise resize, real focus changes, relative pointer release, minimize and restore, audio and frame timing. List any untested combinations.\n\ntracker/04.md#linuxwindows-vulkan-port · native/vulkan/README.md#reproduce-on-linux-and-windows · design/validation.md (T08)",
+  "id" : "04",
+  "labels" : [
+    "M0",
+    "task-04",
+    "W6",
+    "W5",
+    "T08",
+    "Vulkan",
+    "hardware",
+    "easy",
+    "Astra-6.2"
+  ],
+  "status" : "todo",
+  "title" : "Complete native Vulkan qualification on Windows and a discrete GPU",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

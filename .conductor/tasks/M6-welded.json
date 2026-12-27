@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Compare the scalar solve with fixed work blocks, SIMD and parallel reductions inside a single connected craft. Use canonical IDs and merge order across worker counts. Include one 4,096-edge cycle and 128 cycles of 32 edges.\n\nCompare residuals, event and failure order, jams, momentum and energy with an independent reference. Measure worker tails, recentering and precision fallback in FLEET and BURST. Apply the paired p95 gain and p99 stress gates before adopting a faster path.\n\ntracker/M6.md#evidence-and-gaps · ARCHITECTURE.md#storage-and-parallel-execution · design/validation.md#when-to-adopt-a-faster-path",
+  "id" : "M6-welded",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "task-14",
+    "task-21",
+    "task-23",
+    "W1",
+    "W6",
+    "performance"
+  ],
+  "parentID" : "M6",
+  "status" : "todo",
+  "title" : "Benchmark parallel work inside one large welded assembly",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

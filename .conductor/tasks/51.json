@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+    "33"
+  ],
+  "details" : "Extend the mapped eclipse cases to live flight, including overlapping partial silhouettes. Compare ascent, horizon, sunset, eclipse, patch boundaries, camera cuts and centimetre motion at 3456 × 2234 on Metal. Keep the CPU terrain query authoritative.\n\nCompare fixed-exposure rays before temporal processing on a declared mask and dark floor. Require geometric jumps ≤1 pixel and p95 absolute sky luminance error ≤0.25 stops. Check color and exposure separately. Record layouts, replay, physical presentation and frame cost.\n\ntracker/51.md#evidence-and-gaps · benchmarks/sky/eclipse.md · design/validation.md (T08)",
+  "id" : "51",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-30",
+    "W6",
+    "W4",
+    "T08",
+    "Metal"
+  ],
+  "status" : "todo",
+  "title" : "Qualify flight eclipses, sky exposure and terrain seams",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

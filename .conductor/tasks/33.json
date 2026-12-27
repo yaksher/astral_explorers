@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+    "23",
+    "31",
+    "23-presentation"
+  ],
+  "details" : "Extend live asset replacement to physical rebakes. Publish one validated revision across mass and inertia, resource and load graphs, exposure, contacts, support, terrain, forecasts and replay. Retire old work before it can write into the new scene.\n\nCompare live edits with clean checkpoint restarts on the mission, hit and miss branches. Inject invalid data and late jobs, retain the last good scene on failure and verify state, cursor, first correct frame and subsequent events. Report memory over repeated edits. Package the M3 walkthrough, build recipe, replays, portable frame, Metal checks and full-panel timings from 23-presentation.\n\ntracker/33.md#evidence-and-gaps · tracker/33.md#first-mission-from-a-clean-checkout · design/validation.md (T09)",
+  "id" : "33",
+  "labels" : [
+    "M3",
+    "task-33",
+    "W6",
+    "W4",
+    "T09"
+  ],
+  "status" : "todo",
+  "title" : "Replace physical part data coherently during flight",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}
