@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-27T09:29:58.688Z",
+  "dependencies" : [
+    "30-video-detail",
+    "51-forest-density"
+  ],
+  "details" : "The 51-forest-cost camera reversal on 604a0444 at 12 m places the eye inside an adjacent crown. The intact-12 image is almost solid green. Restore a useful view for that shot, continuous approach, turn, and retreat. Restrict the effect to foliage obstructing the external chase camera. Keep nearby trunks and hazards legible. Preserve the single opaque collision trunk at cell 836 slot 1 and do not hide whole nearby trees, modify collision sites or change the physical camera to evade a fixture. Keep the distant canopy, brown litter, cockpit, ordinary ground, free/map and other scenes unchanged outside the demonstrated problem. No saved preferences, new game state, or model edits.\n\nReproduce the exact 160→12→160 m view with exhausted streaming budgets, low and high detail reaches and after excavation. Compare before/after images with player or target visibility, one retained trunk, no duplicates or foliage popping. Verify Metal and Vulkan behavior, recorded replay, stable commands, edited terrain, memory, draw and GPU cost on the affected and ordinary views. Include repeated cuts and bounded fallback. Share the capture recipe with the forest owner.\n\nsrc/trees.rs · native/trees.metal · tools/vulkan_shaders.py · benchmarks/frame/forest/ · tracker/51.md · tracker/30.md · tracker/04.md · tracker/20.md · design/validation.md",
+  "id" : "51-forest-camera",
+  "labels" : [
+    "M6",
+    "task-51",
+    "task-30",
+    "task-04",
+    "task-20",
+    "W6",
+    "P1",
+    "T08"
+  ],
+  "parentID" : "51-forest",
+  "status" : "inProgress",
+  "title" : "Keep the chase view usable inside a forest canopy",
+  "updatedAt" : "2026-12-27T09:29:58.689Z"
+}
