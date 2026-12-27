@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-8d79b2db-f8d",
   "createdAt" : "2026-12-27T09:39:43.121Z",
   "dependencies" : [
     "30-fps-recovery",
@@ -20,5 +21,5 @@
   "parentID" : "30-video",
   "status" : "inProgress",
   "title" : "Distinguish camera stops from the cost of a graphics change",
-  "updatedAt" : "2026-12-27T09:45:16.467Z"
+  "updatedAt" : "2026-12-27T09:45:35.867Z"
 }
