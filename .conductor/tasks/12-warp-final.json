@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-27T07:56:01.757Z",
+  "dependencies" : [
+    "11",
+    "12-warp-trace"
+  ],
+  "details" : "Exercise the 1,000-coaster WARP recovery fixture from 50b0e57c with the accepted 49b13d2d sweep. Compare ordered events, stale-clearance invalidation, certified frontier stops, retries and recovery with the independent references for 1×, 20× and direct seeks. Verify publication through the real worker mailbox and account for both steps, retries, queue and writer time per accepted frame. Report avoided work, throughput and all unmeasured frame components explicitly. Use the existing opt-in FLEET adapter 4da03ec7 where helpful. No production scheduling or physics changes unless a separately reviewed counterexample warrants them.\n\ntracker/12.md · tracker/11.md · tracker/23.md · benchmarks/encounters/warp-recovery.md · src/warp_fixture.rs · src/physics_worker.rs · design/validation.md T02 and WARP",
+  "id" : "12-warp-final",
+  "labels" : [
+    "M1",
+    "task-12",
+    "task-11",
+    "task-23",
+    "P1",
+    "W3",
+    "T02",
+    "performance"
+  ],
+  "parentID" : "12",
+  "status" : "todo",
+  "title" : "Verify the final encounter sweep through WARP publication and recovery",
+  "updatedAt" : "2026-12-27T07:56:01.758Z"
+}
