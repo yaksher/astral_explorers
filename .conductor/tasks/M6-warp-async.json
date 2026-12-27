@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-27T09:01:17.859Z",
+  "dependencies" : [
+    "M6-warp-render"
+  ],
+  "details" : "Use 3c822759 as the serial control. Its callbacks send one command then wait on the worker, so its wall lag cannot establish simulation debt under actual asynchronous rendering. Exercise the flight worker at native 60 Hz with rendering independently scheduled and a deliberately stalled reader. Keep rendering nonblocking with a bounded queue and the existing latest-state exchange. Use real command edges, writer-side receipt/event accounting, monotone published generations and a final drain. Preserve contact payloads and final state across regular, slow and held/resumed readers through disjoint, remote, ordered and limited frontier cases. Compare a rate change and cancellation with an outstanding view. Record control to acceptance, publication to acquisition, queue depth, wall debt and recovery, coalesced publications, retained memory, draw/GPU p95/p99, all >33.33 ms, first divergence and limitations. Keep actual presentation separate under 23-presentation. Retain raw evidence and reproducible fixture, no production edits.\n\nbenchmarks/encounters/warp-render/ · src/physics_worker.rs · src/fleet_profile.rs · tracker/12.md · tracker/M6.md · tracker/23.md · design/validation.md",
+  "id" : "M6-warp-async",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "task-12",
+    "task-23",
+    "task-04",
+    "task-30",
+    "W3",
+    "W6",
+    "P1",
+    "T08",
+    "WARP",
+    "performance"
+  ],
+  "parentID" : "M6",
+  "status" : "inProgress",
+  "title" : "Measure independent WARP publication and rendering under reader stalls",
+  "updatedAt" : "2026-12-27T09:01:17.860Z"
+}

@@ -6,7 +6,7 @@
     "M6-fleet-host",
     "04-frame-feedback"
   ],
-  "details" : "Extend the headless frame accounting in d1d59551 to the full renderer with skipped or delayed publications. Use the FLEET adapter where applicable. Compare the disjoint and changed-path 1,000-ship cases through hit and recovery, including a long seek. Measure accepted intervals, preserved ordered hits, queue debt, simulation and render costs, GPU time, actual presentation and skipped frames. Keep latest-frame delivery distinct from exact physics event delivery and report host and hardware limitations.\n\nbenchmarks/encounters/warp-recovery.md · benchmarks/encounters/fleet-60hz.md · tracker/12.md · tracker/23.md · tracker/M6.md · design/validation.md\n\nUse b6ae2c1b (including its documented source combination), 4da03ec7 and 400d0483. Compare regular, intentionally held and recovered mailbox reads. Record skip accounting against writer ticks, latest state, exact event stream, command latency through rate drop or cancel and frontier publication. Distinguish offscreen renders from confirmed display timings, and keep any unsupported hardware evidence open.",
+  "details" : "Extend the headless frame accounting in d1d59551 to the full renderer with skipped or delayed publications. Use the FLEET adapter where applicable. Compare the disjoint and changed-path 1,000-ship cases through hit and recovery, including a long seek. Measure accepted intervals, preserved ordered hits, queue debt, simulation and render costs, GPU time, actual presentation and skipped frames. Keep latest-frame delivery distinct from exact physics event delivery and report host and hardware limitations.\n\nbenchmarks/encounters/warp-recovery.md · benchmarks/encounters/fleet-60hz.md · tracker/12.md · tracker/23.md · tracker/M6.md · design/validation.md\n\nUse b6ae2c1b (including its documented source combination), 4da03ec7 and 400d0483. Compare regular, intentionally held and recovered mailbox reads. Record skip accounting against writer ticks, latest state, exact event stream, command latency through rate drop or cancel and frontier publication. Distinguish offscreen renders from confirmed display timings, and keep any unsupported hardware evidence open.\n\nAccepted offscreen and packet work at 3c822759. Verified identical physical histories across 1,040 rows, the first 20 views coalesced on each held schedule and two serial Metal completions over 33.33 ms. The GPU p95 range was 3.635–9.622 ms. Command pacing, rendering and GPU completion are serialized, with one outstanding command. Actual presentation remains explicitly open under 23-presentation, and M6-warp-async covers decoupling, coalesced views and queue latency. See benchmarks/encounters/warp-render/README.md.",
   "id" : "M6-warp-render",
   "labels" : [
     "M6",
@@ -22,7 +22,7 @@
     "performance"
   ],
   "parentID" : "M6",
-  "status" : "review",
-  "title" : "Measure WARP frames with a delayed reader and full-panel presentation",
-  "updatedAt" : "2026-12-27T09:00:08.683Z"
+  "status" : "done",
+  "title" : "Measure WARP frames with a delayed reader and full-panel offscreen rendering",
+  "updatedAt" : "2026-12-27T09:01:17.859Z"
 }

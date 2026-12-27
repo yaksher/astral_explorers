@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Repeat the serial and paced mission windows on a visible M3 Max panel at 3456 × 2234. Compare with a deliberately occluded window. The archived gaps alone cannot establish the cause.\n\nPair identical clock and event traces. Capture visibility, submission, GPU completion, callback, presentation and simulation debt separately. Attribute late landing frames where possible, measure recovery and report sustained 60 Hz misses and all intervals over 33.33 ms.\n\ntracker/23.md#presentation-visibility-and-landing-deadlines · benchmarks/mission/FRAMES.md · design/validation.md (frame budget)",
+  "details" : "Repeat the serial and paced mission windows on a visible M3 Max panel at 3456 × 2234. Compare with a deliberately occluded window. The archived gaps alone cannot establish the cause.\n\nPair identical clock and event traces. Capture visibility, submission, GPU completion, callback, presentation and simulation debt separately. Attribute late landing frames where possible, measure recovery and report sustained 60 Hz misses and all intervals over 33.33 ms.\n\ntracker/23.md#presentation-visibility-and-landing-deadlines · benchmarks/mission/FRAMES.md · design/validation.md (frame budget)\n\nInclude the visible WARP run from M6-warp-render and M6-warp-async. All 520 full-panel offscreen samples had zero presentation timestamps, so the offscreen archive cannot establish displayed cadence. Use the 3c822759 renderer cases, both schedules and the asynchronous reader, record visible epoch, skipped views, lag and missed presentations against valid nonzero timestamps, preserving exact accepted events. Report workload and refresh separately from 23-deadlines landing results. See benchmarks/encounters/warp-render/README.md and tracker/M6.md.",
   "id" : "23-presentation",
   "labels" : [
     "M2",
@@ -19,5 +19,5 @@
   "parentID" : "23",
   "status" : "todo",
   "title" : "Measure visible landing stalls and sustained presentation",
-  "updatedAt" : "2026-12-27T06:42:19.595Z"
+  "updatedAt" : "2026-12-27T09:01:17.859Z"
 }

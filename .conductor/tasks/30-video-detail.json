@@ -6,7 +6,7 @@
     "51-tree-sites",
     "33-video-mac"
   ],
-  "details" : "Extend the manual controls with independent crater and terrain edit detail distance, terrain LOD transition scale and tree mesh/sprite reach. Use smooth transitions, invalidate stale visual caches and preserve near-field landing cues, edited heights and collidable trunk visibility at all settings. Preserve map and track meaning, existing manual presets and physical terrain and contact. Measure per-level draw, CPU and GPU cost including high crater counts, dense sites, zoom reversal and boundary crossings. Test settings persistence and effective overrides.\n\nsrc/graphics.rs · src/terrain_quality.rs · src/landscape.rs DamageDetail · src/trees.rs · native/terrain.metal · tracker/30.md · tracker/51.md · design/validation.md\n\nUse the integrated graphics settings branch through 7a468d79. When adding fields, update the interrupted settings byte checks, standalone scripts and versioned record size as needed. Preserve the shared publisher.",
+  "details" : "Extend the manual controls with independent crater and terrain edit detail distance, terrain LOD transition scale and tree mesh/sprite reach. Use smooth transitions, invalidate stale visual caches and preserve near-field landing cues, edited heights and collidable trunk visibility at all settings. Preserve map and track meaning, existing manual presets and physical terrain and contact. Measure per-level draw, CPU and GPU cost including high crater counts, dense sites, zoom reversal and boundary crossings. Test settings persistence and effective overrides.\n\nsrc/graphics.rs · src/terrain_quality.rs · src/landscape.rs DamageDetail · src/trees.rs · native/terrain.metal · tracker/30.md · tracker/51.md · design/validation.md\n\nUse the integrated graphics settings branch through 7a468d79. When adding fields, update the interrupted settings byte checks, standalone scripts and versioned record size as needed. Preserve the shared publisher.\n\nAccepted f426eb44, following merge dfae0ad2 of 5e855f48 and bd2883b9. The cold cut, Low and Short terrain at 160 m preserves a single opaque trunk in cell 836 slot 1 with zero grid budget. Metal GPU median on the wet view was 5.09/5.22/5.22 ms for 45/103/213 models. Avoid inferring a general frame rate gain from the draw counts. See benchmarks/frame/terrain-detail/README.md. The original impact study uses unstreamed development frames, with 30-impact-stream covering release flight work.",
   "id" : "30-video-detail",
   "labels" : [
     "M3",
@@ -20,7 +20,7 @@
     "performance"
   ],
   "parentID" : "30-video",
-  "status" : "review",
+  "status" : "done",
   "title" : "Expose crater draw distance, terrain transitions and vegetation detail",
-  "updatedAt" : "2026-12-27T08:59:27.499Z"
+  "updatedAt" : "2026-12-27T09:01:17.859Z"
 }
