@@ -1,7 +1,7 @@
 {
   "id": "32-airborne-hatch",
   "title": "Clear wings and fuselages during airborne EVA",
-  "details": "Reproduce the suit striking the Survey Plane and Sonic Jet after atmospheric exit. Verify that a pilot leaving a forward or port-side hatch clears the aircraft, can arm and open the personal chute, and survives a descent from a recoverable starting condition. Keep the capsule, vacuum, and replay checks running. Record evidence in tracker/32.md#airborne-egress-from-winged-craft and tracker/33.md.",
+  "details": "Reproduce the suit striking the Survey Plane and Sonic Jet after atmospheric exit. Verify that a pilot leaving a forward or port-side hatch clears the aircraft, can arm and open the personal chute, and survives a descent from a recoverable starting condition. Keep the capsule, vacuum, and replay checks running. Record evidence in tracker/32.md#airborne-egress-from-winged-craft and tracker/33.md.\n\nCancelled after the user confirmed that contact with the aircraft during airborne EVA is expected.",
   "labels": [
     "M3",
     "task-32",
@@ -12,7 +12,7 @@
   ],
   "dependencies": [],
   "parentID": "32-eva-recovery",
-  "status": "inProgress",
+  "status": "cancelled",
   "createdAt": "2026-12-27T16:46:56.614Z",
-  "updatedAt": "2026-12-27T16:46:56.614Z"
+  "updatedAt": "2026-12-27T16:47:45.515Z"
 }
