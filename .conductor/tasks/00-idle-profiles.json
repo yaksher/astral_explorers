@@ -4,7 +4,7 @@
   "dependencies" : [
     "00-build-cleanup"
   ],
-  "details" : "Follow the same audited rules as 00-build-cleanup on the separately approved idle worktrees only. Retain unique output, captures and logs. Include safely identified Cargo play and nested profile artifacts when generated, unused and reproducible. Skip ambiguous files, active processes or unmerged source, never remove branches or worktree registrations. Report before/after bytes without code edits.\n\nAGENTS.md · Cargo.toml · .gitignore · tracker/00.md",
+  "details" : "Verified all seven additional idle, registered, clean worktrees. The second pass removed 1,369 regenerated Cargo files (6,872,080,354 logical bytes). An independent no-follow count found 6,990,654,487 regular-file bytes remaining, down from 13,862,734,841. The volume free-space delta at deletion was +89,911,296 bytes. No attribution of physical space from file lengths. Across both passes 9,005 generated files totaling 22,625,583,114 logical bytes were removed from 22 worktrees. The primary checkout, branches and registrations were preserved, along with mixed outputs, logs, captures, and the top-level tools. No changes to source.\n\nAGENTS.md · .gitignore · Cargo.toml · tracker/00.md · 00-build-cleanup",
   "id" : "00-idle-profiles",
   "labels" : [
     "M0",
@@ -12,7 +12,7 @@
     "W6",
     "P1"
   ],
-  "status" : "review",
+  "status" : "done",
   "title" : "Clean verified Rust artifacts in the remaining idle render and replay worktrees",
-  "updatedAt" : "2026-12-27T08:12:36.477Z"
+  "updatedAt" : "2026-12-27T08:13:16.042Z"
 }
