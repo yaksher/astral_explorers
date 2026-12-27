@@ -322,23 +322,26 @@ def patch_projected(km, heights, coverage, x0, y0, dx, dy, radius, lat0, lon0, r
     heights.flat[cells], coverage.flat[cells] = region, support
 
 
-def iapetus_patch(known):
-    # Keep the real support mask untouched. Limit extrapolation to ten
-    # cells, well clear of the poles and antimeridian in this survey.
+STEREO_RADIUS = {"iapetus": 10, "ganymede": 6}
+
+
+def stereo_patch(known, radius):
+    # Leave the measurement mask untouched. Both surveys are confined
+    # to mid-latitudes, away from the antimeridian and poles.
     patch = known.copy()
-    for _ in range(10):
+    for _ in range(radius):
         patch |= (np.roll(patch, 1, 0) | np.roll(patch, -1, 0)
                   | np.roll(patch, 1, 1) | np.roll(patch, -1, 1))
     return patch
 
 
-def iapetus_fill(stereo, known, background):
+def stereo_fill(stereo, known, background, radius):
     """Relax gaps toward the stereo constraints and a distant photo boundary."""
-    patch = iapetus_patch(known)
+    patch = stereo_patch(known, radius)
     y, x = np.where(patch & ~known)
     if (np.any((y == 0) | (y == len(patch) - 1))
             or np.any((x == 0) | (x == patch.shape[1] - 1))):
-        raise ValueError("Iapetus stereo patch reaches the map boundary")
+        raise ValueError("Stereo patch reaches the map boundary")
     z = np.where(known, stereo, background).astype(float)
     # Jacobi relaxation. Weight the shorter east-west interval by its
     # inverse squared length. Each update reads only the previous pass.
@@ -369,8 +372,33 @@ def iapetus_background(photo):
 def iapetus_dem(photo, area):
     background = iapetus_background(photo)
     with np.load(ROOT / "content/terrain/iapetus-stereo.npz") as data:
-        h, mask = iapetus_fill(data["heights_m"], data["support"] > 0, background)
+        h, mask = stereo_fill(data["heights_m"], data["support"] > 0, background,
+                              STEREO_RADIUS["iapetus"])
     return h, np.where(mask, 1., area)
+
+
+def regional_weights(world, cache, fetch):
+    """Track the share of the local models independently of the photo mask."""
+    width = PHOTOS[world].width
+    zero = np.zeros((width // 2, width))
+    return regional_patches(world, zero.copy(), zero, cache, fetch)[1]
+
+
+def ganymede_dem(photo, photo_area, cache, fetch):
+    # The local models have relative heights. Anchor them to the same
+    # datum as before, even where JunoCam also saw the ground.
+    h, area = regional_patches("ganymede", photo.copy(), photo_area.copy(), cache, fetch)
+    local = regional_weights("ganymede", cache, fetch)
+    with np.load(ROOT / "content/terrain/ganymede-stereo.npz") as data:
+        stereo, mask = stereo_fill(data["heights_m"], data["support"] > 0, photo,
+                                   STEREO_RADIUS["ganymede"])
+    # The weighted old height consists of the local model contribution
+    # and (1-local)*photo*photo_area. Replace only that second term,
+    # including any unsupported part now spanned by the stereo patch.
+    delta = stereo[mask] - photo[mask] * photo_area[mask]
+    h[mask] = h[mask] * area[mask] + (1 - local[mask]) * delta
+    area[mask] = 1.
+    return h, area
 
 
 def bake(world, cache, fetch):
@@ -382,6 +410,8 @@ def bake(world, cache, fetch):
     heights, area = mosaic(source_path(cache, spec.url, spec.sha256, fetch), spec)
     if world == "iapetus":
         return iapetus_dem(heights, area)
+    if world == "ganymede":
+        return ganymede_dem(heights, area, cache, fetch)
     if world in ("miranda", "titania", "triton"):
         return blend(*survey(world, cache, fetch, spec.width), heights, area)
     if world == "io":

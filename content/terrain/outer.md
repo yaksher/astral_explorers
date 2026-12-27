@@ -24,7 +24,8 @@ for file in target/outer-check/*.dem; do cmp "$file" "content/terrain/$(basename
 The first command downloads missing inputs to `target/terrain-outer`. Omit
 `--fetch` for an offline rebuild. The script verifies the SHA-256 of all 24
 external inputs, including the requested range of the Io archive, before
-decoding each file. It also reads the checked-in [stereo grid](iapetus-stereo.npz).
+decoding each file. It also reads the checked-in stereo grids for [Iapetus](iapetus-stereo.npz)
+and [Ganymede](ganymede-stereo.npz).
 Allow 1.35 GB for sources. The ten pyramids occupy about 16 MB.
 The game needs only the pyramids. Retain the credits below with derivatives.
 The ASU Io archive page does not specify a separate open license for the
@@ -110,6 +111,11 @@ beyond the label's 68° W boundary at high latitudes and reaches about
 affect 19,656 atlas cells on Ganymede and 453 on Callisto before polar
 filtering. Their area-weighted contributions are 4.43% and 0.09% of
 each sphere, respectively.
+
+On Ganymede the game also uses [JunoCam stereo](ganymede.md#in-the-game)
+from the June 2021 flyby. The original regional terrain models retain
+their weights where the surveys overlap. Direct JunoCam matches add
+4.744% by area and interpolation adds another 2.155%.
 
 Three grids are omitted. Tindr's instrument identifies Callisto while
 its map label uses Ganymede and its radius. The Hathor–Teshub GeoTIFF

@@ -931,3 +931,5 @@ Models 425 and 426 [batch skid strokes and select terrain contact by energy](../
 Models 427 and 428 [release destroyed fairing panels during hardware collisions](../../tracker/23.md#saturn-v-against-a-parked-saturn-v). All six recordings change only in model and checksum.
 
 Models 429 and 430 [stop rejected fleet sweeps at the first interruption](../../tracker/23.md#ground-retries-in-a-fleet). The new trial endpoints can affect the breakup sequence. The stock recordings retain their controls.
+
+Models 431 and 432 use [JunoCam stereo heights on Ganymede](../../tracker/51.md#ganymede-in-flight) for both contact and rendering. The six KMR v14 recordings retain the model 429 commands and differ only in model number and checksum.

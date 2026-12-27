@@ -3,14 +3,15 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 import numpy as np
 from PIL import Image
 
 from atlas import HEADER
-from outer import (CRATER_CUBES, ISIS_NULL, PHOTOS, ROOT, TITAN_MISSING,
-                   iapetus_fill, patch_europa, patch_projected, titan_nodes)
+from outer import (ISIS_NULL, PHOTOS, ROOT, TITAN_MISSING, ganymede_dem, insert_local,
+                   patch_europa, patch_projected, stereo_fill, titan_nodes)
 
 
 def read_atlas(world):
@@ -58,7 +59,7 @@ class OuterTerrain(unittest.TestCase):
         known = mask & ~hole
         stereo = np.where(known, (cols - 64) * 50. - 3000, 0.)
         background = np.full_like(stereo, 1200)
-        z, patch = iapetus_fill(stereo, known, background)
+        z, patch = stereo_fill(stereo, known, background, 10)
         np.testing.assert_equal(z[known], stereo[known])
         np.testing.assert_allclose(z[hole], (cols[hole] - 64) * 50. - 3000, atol=.01)
         self.assertFalse(known[hole].any())
@@ -67,6 +68,29 @@ class OuterTerrain(unittest.TestCase):
         self.assertTrue(patch[32, 83])
         np.testing.assert_equal(z[~patch], background[~patch])
         self.assertTrue(np.all(np.diff(z[32, 73:85]) > 0))
+
+    def test_ganymede_stereo_replaces_only_the_unmapped_share(self):
+        with np.load(ROOT / "content/terrain/ganymede-stereo.npz") as data:
+            sites = np.flatnonzero(data["support"])[:4]
+            stereo = data["heights_m"].astype(float)
+        photo = np.full_like(stereo, 300.)
+        coverage = np.ones_like(photo)
+        coverage.flat[sites] = [1., .25, .25, 0.]
+
+        def patches(world, heights, area, cache, fetch):
+            h, a = heights.flat[sites], area.flat[sites]
+            insert_local(h, a, np.array([100., -50., -50., 0.]), np.array([1., .5, .5, 0.]))
+            insert_local(h, a, np.array([0., 20., -20., 0.]), np.array([0., .5, .5, 0.]))
+            heights.flat[sites], area.flat[sites] = h, a
+            return heights, area
+
+        # The two half-covered sites retain the original local datums
+        # (300 m, then 220 m). JunoCam supplies the remaining quarter.
+        with patch("outer.regional_patches", side_effect=patches):
+            result, support = ganymede_dem(photo, coverage, None, False)
+        expected = [400., 180., 140., 0.] + np.array([0., .25, .25, 1.]) * stereo.flat[sites]
+        np.testing.assert_allclose(result.flat[sites], expected)
+        np.testing.assert_array_equal(support.flat[sites], 1.)
 
     def test_relative_stereo_registration(self):
         # A two-cell strip with an arbitrary vertical datum, straddling
@@ -111,6 +135,7 @@ class OuterTerrain(unittest.TestCase):
             "europa": [(2.6, 178.1, 225, 245), (-25.2, 88.9, 110, 125),
                        (8.96, 85.96, -45, -32), (31.11, -143.26, 160, 171)],
             "ganymede": [
+                (11.074, -27.246, -1320, -1200), (1.582, -.176, 3680, 3900),
                 (-14.59, 40.25, 195, 210), (-15.64, 13.89, 32, 43),
                 (-17.5, 167.9, -540, -520), (61.9, -11.8, -250, -230),
                 (63.5, -62.7, 550, 575), (13.2, 156.5, 5, 19),
@@ -141,7 +166,8 @@ class OuterTerrain(unittest.TestCase):
     def test_photo_coverage_and_amplitude(self):
         # Area on the sphere after tapering survey boundaries.
         fractions = {"miranda": 0.4052, "titania": 0.3178, "triton": 0.6589}
-        limits = {"miranda": 4000, "titania": 7000, "triton": 850, "iapetus": 15400}
+        limits = {"miranda": 4000, "titania": 7000, "triton": 850, "iapetus": 15400,
+                  "ganymede": 4000, "callisto": 2500}
         for world, spec in PHOTOS.items():
             with self.subTest(world=world):
                 heights, area = read_atlas(world)
@@ -154,7 +180,7 @@ class OuterTerrain(unittest.TestCase):
                     self.assertTrue((heights[0] == 0).all())
                     self.assertTrue((area[-1] == 1).all())
                 if world not in ("io", "europa"):
-                    limit = 2500 if world in CRATER_CUBES else limits.get(world, spec.amplitude_m)
+                    limit = limits.get(world, spec.amplitude_m)
                     self.assertLessEqual(np.max(np.abs(heights)), limit)
                     self.assertGreater(heights.std(), 10)
 

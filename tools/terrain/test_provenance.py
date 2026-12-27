@@ -74,7 +74,7 @@ class Provenance(unittest.TestCase):
                 if info.comment != dem_hash.encode("ascii"):
                     raise ValueError(f"{name}: provenance does not match DEM")
                 data = archive.read(info)
-                count = 2 if name in ("iapetus", "titan") else 1
+                count = {"iapetus": 2, "titan": 2, "ganymede": 3}.get(name, 1)
                 if len(data) != count * length:
                     raise ValueError(f"{name}: incorrect provenance length")
                 planes = [grids(data[i * length:(i + 1) * length], width)
@@ -140,6 +140,33 @@ class Provenance(unittest.TestCase):
                                     / weights.reshape(-1, 2).sum(axis=1))
                         # Each level is rounded separately to the nearest byte.
                         self.assertLessEqual(np.max(abs(grid.mean(axis=1) - expected)), 1.00001)
+
+    def test_ganymede_stereo_replaces_only_the_photo_share(self):
+        width, scale, _, heights, planes = self.planes["ganymede"]
+        local, direct, infill = planes
+        with np.load(ROOT / "ganymede-stereo.npz") as source:
+            known = source["support"] > 0
+            stereo = source["heights_m"].astype(float)
+        self.assertEqual(known.shape, (width // 2, width))
+        patch = np.zeros_like(known)
+        for dy in range(-6, 7):
+            for dx in range(-6 + abs(dy), 7 - abs(dy)):
+                patch |= np.roll(known, (dy, dx), axis=(0, 1))
+        self.assertEqual(patch.sum(), 27294)
+        for observed, expected in ((direct, known), (infill, patch & ~known)):
+            for i, upper in enumerate(mips(expected.astype(float))):
+                # A pre-existing model can only decrease the stereo share.
+                self.assertTrue(np.all(observed[i] <= 255 * upper + .50001))
+                lower = 255 * upper - local[i].astype(float)
+                self.assertTrue(np.all(observed[i] >= lower - 2.00001))
+        self.assertAlmostEqual(100 * area_mean(direct[0] / 255), 4.744, places=2)
+        self.assertAlmostEqual(100 * area_mean(infill[0] / 255), 2.155, places=2)
+        # Check the interior of the stereo footprint before the shader adds detail.
+        pure = (next(mips(known.astype(float))) > 1 - 1e-9) & (local[0] == 0)
+        pure &= ~np.roll(local[0] > 0, 1, 1) & ~np.roll(local[0] > 0, -1, 1)
+        self.assertGreater(pure.sum(), 10000)
+        fixed = next(mips(stereo))
+        self.assertLessEqual(np.max(abs(heights[pure] - fixed[pure])), scale / 2 + 1e-8)
 
     def test_iapetus_stereo_matches_checked_in_grid(self):
         width, scale, _, heights, planes = self.planes["iapetus"]
