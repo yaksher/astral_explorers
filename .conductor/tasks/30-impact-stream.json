@@ -4,7 +4,7 @@
   "dependencies" : [
     "15-cache"
   ],
-  "details" : "Reproduce the 1,024-impact terrain sequence in 5e855f48, including the 450 m reversal that submits 3,966 patches and takes 110–112 ms in the unstreamed development measurement at all three reaches. Compare matched release builds on full resolution and real flight streaming with the 160-grid budget, including settled holds, empty and sparse controls, near and high altitude, edit invalidation, camera cut, repeated zoom, Short/Normal/Long edits and separate LOD steps. Distinguish time per drawn frame from time and frames to converge. The original fixed GPU sample was taken at 1,800 m. Do not extrapolate it to the close pass.\n\nIsolate damage-region scans for split and morph, candidate preparation, new patch generation, cache trim and packing with separate counters and uninstrumented timings. If material, prototype a conservative local candidate or reuse optimization in the disposable experiment, preserving bounds, edge agreement, ordered vertex and instance bytes, near-field physical cues, edit response and memory limits. Report misses, first exact divergence, work, p50/p95/p99, worst and >16.67/33.33 ms, allocation and retained memory. Provide actionable results to the FPS owner about which setting helps. No production changes in this ticket. Retain a bounded repro and raw data.\n\nbenchmarks/frame/terrain-detail/ · examples/terrain_lod/detail_study.rs · src/landscape.rs · tracker/30.md · tracker/51.md · tracker/M6.md · design/validation.md",
+  "details" : "Reproduce the 1,024-impact terrain sequence in 5e855f48, including the 450 m reversal that submits 3,966 patches and takes 110–112 ms in the unstreamed development measurement at all three reaches. Compare matched release builds on full resolution and real flight streaming with the 160-grid budget, including settled holds, empty and sparse controls, near and high altitude, edit invalidation, camera cut, repeated zoom, Short/Normal/Long edits and separate LOD steps. Distinguish time per drawn frame from time and frames to converge. The original fixed GPU sample was taken at 1,800 m. Do not extrapolate it to the close pass.\n\nIsolate damage-region scans for split and morph, candidate preparation, new patch generation, cache trim and packing with separate counters and uninstrumented timings. If material, prototype a conservative local candidate or reuse optimization in the disposable experiment, preserving bounds, edge agreement, ordered vertex and instance bytes, near-field physical cues, edit response and memory limits. Report misses, first exact divergence, work, p50/p95/p99, worst and >16.67/33.33 ms, allocation and retained memory. Provide actionable results to the FPS owner about which setting helps. No production changes in this ticket. Retain a bounded repro and raw data.\n\nbenchmarks/frame/terrain-detail/ · examples/terrain_lod/detail_study.rs · src/landscape.rs · tracker/30.md · tracker/51.md · tracker/M6.md · design/validation.md\n\nAccepted 00f14d4f as a benchmark. Independently verified 13,430 archived callbacks with unchanged counts and completion flags at 1,343 positions and the reported p95 values. Short LOD at 450 m gives 7.12 ms versus Normal 22.19 ms, while Short edits gives 21.64 ms. The ordered-group prototype gives 14.13 ms on the same Normal trace. No adoption on this five-block CPU pilot. Follow up in 30-impact-groups.",
   "id" : "30-impact-stream",
   "labels" : [
     "M3",
@@ -19,7 +19,7 @@
     "performance"
   ],
   "parentID" : "30-video",
-  "status" : "review",
+  "status" : "done",
   "title" : "Profile and reduce terrain work during flight over a dense impact field",
-  "updatedAt" : "2026-12-27T09:07:34.602Z"
+  "updatedAt" : "2026-12-27T09:09:57.083Z"
 }
