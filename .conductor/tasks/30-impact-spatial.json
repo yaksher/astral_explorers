@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-dac7da2c-e4a",
   "createdAt" : "2026-12-27T09:29:58.688Z",
   "dependencies" : [
     "30-impact-groups"
@@ -19,5 +20,5 @@
   "parentID" : "30-video",
   "status" : "inProgress",
   "title" : "Skip distant crater detail regardless of edit order",
-  "updatedAt" : "2026-12-27T09:33:22.216Z"
+  "updatedAt" : "2026-12-27T09:35:20.273Z"
 }
