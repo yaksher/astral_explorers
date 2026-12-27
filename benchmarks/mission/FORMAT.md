@@ -27,7 +27,7 @@ padding. The whole file is limited to 64 MiB.
 |---|---|---|
 | Magic and version | 4 bytes | ASCII KMR followed by byte 13 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 417 for native parts only, model 418 when either vehicle uses imported hardware. Both share terrain excavation across the fleet. |
+| Rate, model | 2 × u32 | 60 Hz. Model 419 for native parts only, model 420 when either vehicle uses imported hardware. Both share terrain excavation across the fleet. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres, KSP16 with an axial root index, KSP17 with custom airfoils, KSP18 with ailerons, KSP19 with configurable fuselages, KSP20 with deployable fairings), each at most 512 KiB. Empty target for solo flight |
@@ -68,17 +68,19 @@ velocity changes use the same inertial axes as the simulation.
 | 20 | Sticks | Seven signed bytes in −1, 0, 1 for pitch, yaw, roll, throttle and translation X, Y, Z followed by two signed bytes in −127 to 127 for proportional yaw and pitch |
 | 21 | Terrain | Complete TER v7 blob with its ordered excavations, including tag 2 troughs with a second endpoint of three f64 values |
 | 22 | Pilot program | u64 expected topology revision and UTF-8 source blob up to 8,192 bytes |
-| 23–26 | Board, exit for EVA, brake suit, grip or release rail | None |
+| 23–26 | Board, exit for EVA, brake suit, grip or release a surface or rail | None |
 | 27 | Name the initial vessel | Printable ASCII title blob, 1–48 bytes |
 | 28 | Launch into the current world | Title blob, craft design blob, u32 model, u32 catalogue stamp, u8 orbit body (255 for pad, 254 for runway; no boarding on the runway), boarding flag |
 | 29–31 | Select craft, delete craft, delete debris | u32 index in the corresponding list |
 | 32 | Cull debris | u32 count to keep, oldest-first flag |
 | 33 | Reduce manual physics warp due to load | u8 index from 0 to 3 on the physics ladder |
+| 34 | Resolved suit input | Vector with squared length at most 3, plus rounding tolerance |
 | 35 | Docking port | u8 intent, 0 close, 1 arm, 2 release. Capture is a simulation event. |
 | 36 | Fire | One shot along the bore of each ready cannon |
 | 37 | Robotic joint | u32 permanent hardware ID (set bit 31 for Pivot pitch) then u8 goal, 0 to 100 percent or 255 to brake |
 | 38 | Jettison payload fairing | No payload |
-| 34 | Camera-relative suit input | Vector of resolved hatch-local axes with squared length at most 3, plus rounding tolerance |
+| 39 | Suit pace (`SuitPace`) | u8 selector, 0 walk, 1 trot, 2 gallop. Other values are invalid. |
+| 40 | Jump (`Command::Jump`) | No payload |
 
 On each flight tick, divide each proportional axis by 127, add it to the
 matching digital axis and clamp the result to [−1, 1]. Positive yaw turns
@@ -100,12 +102,26 @@ Each new design checks its own catalogue and model before replay.
 
 Start 6 places a pilot on the access arm when the design has an eligible
 command pod. The walk uses control ticks while mission time stays at zero.
-During EVA, tag 20 maps yaw to right, pitch to outward and throttle to up.
-Tag 34 replaces that input with resolved hatch-local right, up and outward
-axes. The desktop resolves them from the camera when it dispatches the
-command. The same inputs move a supported suit on the ground or ladder.
-A free suit joins the shared spacecraft simulation and leaves it on grip
-or boarding. Replaying those edges reconstructs both bodies.
+During EVA, tag 20 supplies X, Y and Z from digital yaw, throttle and
+pitch respectively. Tag 34 supplies those axes directly. The most recent
+of the two commands applies. For walking and jetpack flight the desktop
+resolves camera motion into right, up and outward axes at the hatch.
+The ladder uses Y.
+
+Tag 26 catches a reachable handrail, hull, building or steep terrain.
+The simulation selects the support at the recorded tick. While gripping,
+X moves sideways and Z moves toward the pilot's head along the surface.
+The pilot carries these axes around edges, independent of camera rotation.
+Y has no effect. The next grip command releases the hold. A free suit joins
+the shared spacecraft simulation and leaves it on grip or boarding.
+
+Tag 39 sets the pace on foot and while gripping, independently of direction.
+Trot is the default. Suspension clears the held axes and restores trot.
+Replay uses these commands to reconstruct stride and support changes.
+
+Tag 40 starts a jump. In midair the pack uses the same X and Z axes as
+walking. Y controls vertical thrust, with **Shift** for up and **Ctrl**
+for down. Pressing **G** sends tag 26 to catch a surface within reach.
 
 Hold selectors 0 through 11 are inertial, stability, maneuver,
 target, anti-target, prograde, retrograde, normal, anti-normal,

@@ -3,7 +3,7 @@ use super::*;
 use crate::spatial::SuitAxes;
 use flight::{
     Flight,
-    astronaut::{BOARD_SPEED, Motion, PILOT, REACH},
+    astronaut::{BOARD_SPEED, Motion, PILOT, Pace, REACH},
 };
 
 // Keep the controls in place when telemetry or warnings expand above them.
@@ -89,11 +89,18 @@ pub(super) fn outside(g: &mut Canvas, f: &Flight, paused: bool, axes: Option<Sui
     let distance = (eva.feet - hatch.sill).len();
     let speed = (eva.velocity - hatch.velocity).len();
     let mode = match eva.motion {
+        Motion::Walking | Motion::AccessArm if eva.moving => match eva.pace {
+            Pace::Walk => "WALK",
+            Pace::Trot => "TROT",
+            Pace::Gallop => "GALLOP",
+        },
         Motion::AccessArm => "ACCESS ARM",
         Motion::Walking => "ON FOOT",
-        Motion::Climbing => "CLIMBING",
+        Motion::Climbing => "LADDER",
         Motion::Jetpack => "JETPACK",
-        Motion::Gripping => "HANDRAIL",
+        Motion::Gripping if eva.on_rail() => "HANDRAIL",
+        Motion::Gripping => "CLIMBING",
+        Motion::Falling => "AIRBORNE",
     };
     panel(g, rect(-6., -8., 277., 105.));
     let portrait = rect(7., 6., 94., 83.);
@@ -133,7 +140,8 @@ pub(super) fn outside(g: &mut Canvas, f: &Flight, paused: bool, axes: Option<Sui
         .unwrap();
         if axis >= 0. { positive } else { negative }
     });
-    let ready = f.can_board();
+    let ready = eva.motion != Motion::Falling && f.can_board();
+    let grip = !paused && eva.motion != Motion::Gripping && f.can_grip();
     let (key, action) = if paused {
         ("P", "Resume")
     } else if ready {
@@ -144,11 +152,13 @@ pub(super) fn outside(g: &mut Canvas, f: &Flight, paused: bool, axes: Option<Sui
             Motion::Walking if delta.cross(f.up()).len() <= REACH => {
                 ("Shift", "Climb to the hatch")
             }
-            Motion::Walking => (steer, "Walk toward the ladder"),
-            Motion::Climbing => ("Shift / Ctrl", "Climb up / down"),
+            Motion::Walking => (steer, "Return to the ladder"),
+            Motion::Climbing => ("W / S", "Climb up / down"),
             Motion::Jetpack if speed > BOARD_SPEED => ("Space", "Match hatch velocity"),
             Motion::Jetpack => (steer, "Fly toward the hatch"),
-            Motion::Gripping => ("G", "Release grip"),
+            Motion::Gripping => ("A / D", "Traverse sideways"),
+            Motion::Falling if grip => ("G", "Catch surface"),
+            Motion::Falling => ("Shift", "Boost upward"),
         }
     };
     g.txt(
@@ -168,14 +178,38 @@ pub(super) fn outside(g: &mut Canvas, f: &Flight, paused: bool, axes: Option<Sui
         format_args!("Hatch  {distance:.1} m"),
     );
     let keys = match eva.motion {
-        Motion::Jetpack => {
-            "WASD   Move     Shift / Ctrl   Up / down     Space   Brake     G   Grip"
+        Motion::Jetpack => "WASD  Move      Shift / Ctrl  Up / down      Space  Brake",
+        Motion::Gripping if cfg!(target_os = "macos") => {
+            "WASD  Climb     Shift  Fast     Option  Slow     G  Release     C  Center"
         }
-        Motion::Gripping => "G   Release grip     /     Drag to look around",
-        Motion::AccessArm => {
-            "WASD   Walk     /     Ctrl   Climb down at hatch     /     Drag   Look"
+        Motion::Gripping => {
+            "WASD  Climb     Shift  Fast     Alt  Slow     G  Release     C  Center"
         }
-        _ => "WASD   Walk     /     Shift / Ctrl   Climb     /     Drag   Look",
+        Motion::Climbing => "W / S  Climb     Shift / Ctrl  Up / down",
+        Motion::Falling => "WASD  Steer     Shift / Ctrl  Up / down",
+        Motion::AccessArm | Motion::Walking if cfg!(target_os = "macos") => {
+            "WASD  Trot    Shift  Gallop    Option  Walk    Space  Jump"
+        }
+        Motion::AccessArm | Motion::Walking => {
+            "WASD  Trot    Shift  Gallop    Alt  Walk    Space  Jump"
+        }
     };
-    g.center(r.cx(), r.y + 61., 13., SILVER, NORMAL, keys);
+    let ladder = if eva.motion == Motion::AccessArm && ready {
+        "     Ctrl  Descend"
+    } else {
+        ""
+    };
+    let grab = if grip && eva.motion != Motion::Falling {
+        "     G  Grip"
+    } else {
+        ""
+    };
+    g.center(
+        r.cx(),
+        r.y + 61.,
+        13.,
+        SILVER,
+        NORMAL,
+        format_args!("{keys}{ladder}{grab}"),
+    );
 }

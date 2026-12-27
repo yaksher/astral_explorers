@@ -7,7 +7,7 @@ pub mod multiplayer;
 mod warp_budget;
 use crate::{
     control,
-    flight::{Collision, Flight, Hold, Status, TIME_WARP_RATES, Vec3},
+    flight::{Collision, Flight, Hold, Status, TIME_WARP_RATES, Vec3, astronaut::Pace},
 };
 pub use flight_program::Computer;
 use std::time::Duration;
@@ -123,12 +123,14 @@ pub enum Command {
         code: std::sync::Arc<control::program::Program>,
     },
     Sticks(Sticks),
-    /// Camera input resolved into the current hatch frame by the desktop.
+    /// Resolved into hatch axes or the current climbing plane by the desktop.
     SuitSticks(Vec3),
+    SuitPace(Pace),
     Board,
     Eva,
     BrakeSuit,
     Grip,
+    Jump,
     /// Explicit intent makes retries harmless across a change of topology.
     Dock(crate::flight::DockState),
     Fire,
@@ -215,6 +217,8 @@ pub struct Run {
     #[serde(skip)]
     suit_sticks: Option<Vec3>,
     #[serde(skip)]
+    suit_pace: Pace,
+    #[serde(skip)]
     pub timing: Timing,
 }
 
@@ -235,6 +239,7 @@ impl Clone for Run {
         self.suspended = other.suspended;
         self.sticks = other.sticks;
         self.suit_sticks = other.suit_sticks;
+        self.suit_pace = other.suit_pace;
         self.timing = other.timing;
     }
 }
@@ -268,6 +273,7 @@ impl Run {
             suspended: false,
             sticks: Sticks::default(),
             suit_sticks: None,
+            suit_pace: Pace::Trot,
             timing: Timing::default(),
         }
     }
@@ -280,6 +286,12 @@ impl Run {
         self.paused = false;
         self.sticks = Sticks::default();
         self.suit_sticks = None;
+        self.suit_pace = Pace::Trot;
+    }
+
+    /// Held modifier. The last completed step keeps its own gait while paused.
+    pub fn suit_pace(&self) -> Pace {
+        self.suit_pace
     }
 
     pub fn warp(&self) -> Warp {
@@ -462,10 +474,16 @@ impl Run {
                     self.sim.board();
                     self.sticks = Default::default();
                     self.suit_sticks = None;
+                    self.suit_pace = Pace::Trot;
                     return;
                 }
                 BrakeSuit if !self.paused() => return self.sim.brake_suit(),
+                Jump if !self.paused() => return self.sim.jump(),
                 Grip if !self.paused() => return self.sim.grip(),
+                SuitPace(pace) if !self.suspended => {
+                    self.suit_pace = pace;
+                    return;
+                }
                 SuitSticks(input) => {
                     if !self.suspended && valid_suit_sticks(input) {
                         self.suit_sticks = Some(input);
@@ -498,6 +516,7 @@ impl Run {
                 if on {
                     self.sticks = Default::default();
                     self.suit_sticks = None;
+                    self.suit_pace = Pace::Trot;
                     self.sim.steer(0., 0., 0.);
                     self.sim.translate(Vec3::ZERO);
                 }
@@ -551,7 +570,7 @@ impl Run {
                     self.sim.translate(Vec3::ZERO);
                 }
             }
-            SuitSticks(_) => {}
+            SuitSticks(_) | SuitPace(_) => {}
             Eva => {
                 if !self.paused() && self.sim.eva_available() {
                     self.computer.cancel(&mut self.sim);
@@ -561,7 +580,7 @@ impl Run {
                     self.sim.disembark(false);
                 }
             }
-            Board | BrakeSuit | Grip => {}
+            Board | BrakeSuit | Grip | Jump => {}
             _ if self.paused() || !self.sim.has_control() => return,
             Throttle(0.) => {
                 self.cancel_node(WarpStop::Pilot);
@@ -733,6 +752,7 @@ impl Run {
         }
         if self.sim.eva().is_some() {
             let s = self.sticks;
+            self.sim.suit_pace(self.suit_pace);
             self.sim.step_suit(
                 self.suit_sticks
                     .unwrap_or_else(|| Vec3::new(s.yaw.into(), s.throttle.into(), s.pitch.into())),

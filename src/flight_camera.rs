@@ -89,6 +89,11 @@ pub(crate) struct SuitAxes {
 
 impl SuitAxes {
     pub(crate) fn hatch_sticks(self, f: &Flight, sticks: Vec3) -> Vec3 {
+        // The grip solver carries this tangent frame around corners. Keep
+        // W toward the head even while the player orbits the camera.
+        if f.eva().is_some_and(|eva| eva.motion == Motion::Gripping) {
+            return Vec3::new(sticks.x, 0., sticks.z);
+        }
         let Some(hatch) = f.hatch() else {
             return Vec3::ZERO;
         };
@@ -310,6 +315,14 @@ fn ease(t: f64) -> f64 {
 }
 
 impl FlightCamera {
+    pub(crate) fn center_grip(&mut self) {
+        let home = FlightOrbit::default();
+        self.orbit.yaw = home.yaw;
+        self.orbit.elevation = home.elevation;
+        self.orbit.pan = home.pan;
+        self.cancel_drag();
+    }
+
     pub fn set_view(&mut self, name: &str, zoom: f64) -> Result<(), &'static str> {
         self.mode = match name {
             "auto" => Follow::Auto,
@@ -604,24 +617,56 @@ impl FlightCamera {
             target = point;
             near = range;
         } else if let Some(eva) = f.eva()
+            && eva.motion == Motion::Gripping
+            && let Some(suit) = f.suit()
             && let Some(hatch) = f.hatch()
         {
-            let (right, back) = if matches!(eva.motion, Motion::Jetpack | Motion::Gripping) {
+            // The rail is upright until the first step onto the hull.
+            // On the surface +Z runs toward the head, so screen right
+            // when looking down +Z is the model's negative X axis.
+            let (normal, forward, right) = if eva.on_rail() {
+                (hatch.out, hatch.up, hatch.right)
+            } else {
+                (suit.direction(), eva.facing, suit.right() * -1.)
+            };
+            let frame = Look {
+                back: forward * -1.,
+                right,
+            };
+            let pitch = (self.orbit.elevation + 0.6).clamp(0.22, MAX_PITCH);
+            self.orbit.elevation = pitch - 0.6;
+            // A slight shoulder view reveals the handholds beside the pack.
+            let yaw = self.orbit.yaw + 0.16;
+            suit_view = Some(frame.orbit(yaw, pitch));
+            target = eva.feet - f.pos
+                + if eva.on_rail() {
+                    forward * 0.71
+                } else {
+                    normal * 0.42 + forward * 0.15
+                };
+            near = 4.2;
+        } else if let Some(eva) = f.eva()
+            && let Some(hatch) = f.hatch()
+        {
+            let (right, back) = if eva.motion == Motion::Jetpack {
                 (hatch.right, hatch.out)
             } else {
                 hatch.surface_axes(f.up())
             };
             let arm = eva.motion == Motion::AccessArm;
-            let free = eva.motion == Motion::Jetpack;
             let delta = hatch.sill - eva.feet;
-            let yaw = if arm {
-                0.
-            } else if free {
-                0.23
-            } else {
-                0.41
+            let (yaw, pitch) = match eva.motion {
+                // Look from beside and just below the ladder, clear of the
+                // truss directly in front of the hatch on the launch pad.
+                Motion::Climbing => (1.73, -0.31),
+                Motion::AccessArm => (0., 0.),
+                Motion::Jetpack => (0.23, 0.),
+                _ => (0.41, 0.),
             };
-            let look = Look { back, right }.orbit(self.orbit.yaw + yaw, self.orbit.elevation);
+            let look = Look { back, right }.orbit(
+                self.orbit.yaw + yaw,
+                (self.orbit.elevation + pitch).clamp(MIN_PITCH, MAX_PITCH),
+            );
             target = eva.feet - f.pos + back.cross(right) * 0.71;
             if arm {
                 target = target + delta * 0.42;
@@ -828,6 +873,53 @@ mod tests {
         mission.release_controls();
         mission.advance(1. / 60.);
         assert_eq!(mission.run.sim.eva().unwrap().thrust, Vec3::ZERO);
+    }
+
+    #[test]
+    fn astronaut_camera_aligns_on_grip_and_preserves_strafing_while_orbiting() {
+        let mut mission = suit_mission(Departure::Orbit(Body::Earth));
+        let mut frame = Frame::default();
+        mission.run.command(Command::Eva);
+        mission.camera.orbit.yaw = -1.4;
+        mission.camera.orbit.pan = [0.25, -0.14];
+        let mut draw = |key: u8, mission: &mut Mission, label: &str| {
+            let mut input = test_input();
+            input.keys[key as usize] = 1;
+            input.hits[key as usize] = 1;
+            let mut g = Canvas::new(&mut frame, &input);
+            mission.draw(&mut g, 0., &mut None, &mut CloudQuality::default());
+            assert!(
+                g.f.texts[..g.text_count]
+                    .iter()
+                    .any(|t| t.text.contains(label)),
+                "{label}"
+            );
+        };
+        draw(0, &mut mission, "G  Grip");
+        draw(b'G', &mut mission, "HANDRAIL");
+        assert!(mission.run.sim.eva().unwrap().on_rail());
+        assert_eq!(mission.camera.orbit.pan, [0.; 2]);
+        draw(b'W', &mut mission, "CLIMBING");
+        let f = &mission.run.sim;
+        let eva = f.eva().unwrap();
+        assert_eq!(eva.motion, Motion::Gripping);
+        assert!(!eva.on_rail());
+        let suit = f.suit().unwrap();
+        let world = |v: Vec3| f.east() * v.x + f.up() * v.y + f.east().cross(f.up()) * v.z;
+        let view = mission.camera.view(AREA, f.display_group().size, f, 0.);
+        assert!(world(view.forward).dot(eva.facing) > 0.6);
+        assert!(world(view.up).dot(eva.facing) > 0.6);
+        assert!(world(view.right).dot(suit.right()) < -0.87);
+        mission.camera.orbit.elevation = MIN_PITCH;
+        mission.camera.orbit.yaw += std::f64::consts::PI;
+        let reverse = mission.camera.view(AREA, f.display_group().size, f, 0.);
+        assert!(world(reverse.forward).dot(suit.direction()) < -0.2);
+        let axes = reverse.suit_axes(f).unwrap();
+        assert_eq!(axes.hatch_sticks(f, Vec3::X), Vec3::X);
+        assert_eq!(axes.hatch_sticks(f, Vec3::Z), Vec3::Z);
+        draw(b'D', &mut mission, "G  Release");
+        assert!(mission.camera.orbit.yaw > 3.);
+        draw(b'G', &mut mission, "JETPACK");
     }
 
     fn parking() -> Flight {

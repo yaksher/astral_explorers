@@ -624,8 +624,10 @@ impl Session {
                 | Command::Board
                 | Command::Eva
                 | Command::BrakeSuit
+                | Command::Jump
                 | Command::Grip
                 | Command::SuitSticks(_)
+                | Command::SuitPace(_)
                 | Command::Suspend(_)
                 | Command::Terrain(_) => return false,
                 Command::Program { revision, .. } => {

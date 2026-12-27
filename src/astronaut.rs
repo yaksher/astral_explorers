@@ -1,6 +1,10 @@
 //! One pilot assigned to a physical command pod. The hatch, ladder, camera
 //! and suit all use the same deformed part pose at the committed flight time.
 use super::*;
+#[path = "astronaut/grip.rs"]
+mod grip;
+#[path = "astronaut/surface.rs"]
+mod surface;
 
 pub const PILOT: &str = "Jedidiah Yakman";
 pub const ARM_LENGTH: f64 = 6.5;
@@ -8,6 +12,7 @@ pub const ARM_WIDTH: f64 = 1.8;
 pub const REACH: f64 = 0.78;
 pub const BOARD_SPEED: f64 = 2.5;
 const WALK_TURN_RATE: f64 = 1.5 * TAU;
+const CLIMB_STRIDE: f64 = 0.39;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Expression {
@@ -33,12 +38,34 @@ pub enum Motion {
     Walking,
     Jetpack,
     Gripping,
+    Falling,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Pace {
+    Walk,
+    #[default]
+    Trot,
+    Gallop,
+}
+
+impl Pace {
+    // Metres per cycle and seconds per cycle, from the six-limb rig.
+    fn cycle(self) -> (f64, f64) {
+        match self {
+            Self::Walk => (0.66, 0.86),
+            Self::Trot => (0.96, 0.96 / 1.85),
+            Self::Gallop => (1.39, 0.39),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Eva {
     pub motion: Motion,
-    /// Boot position and velocity in Earth inertial coordinates.
+    pub pace: Pace,
+    support: Option<surface::Kind>,
+    /// Boot or surface contact position and velocity in Earth inertial coordinates.
     pub feet: Vec3,
     pub velocity: Vec3,
     pub facing: Vec3,
@@ -158,7 +185,8 @@ impl Flight {
             return false;
         };
         let delta = suit.feet - hatch.sill;
-        self.status != Status::Crashed
+        suit.motion != Motion::Falling
+            && self.status != Status::Crashed
             && delta.len() <= REACH
             && delta.dot(hatch.out) > -0.55
             && (suit.velocity - hatch.velocity).len() <= BOARD_SPEED
@@ -265,6 +293,8 @@ impl Flight {
         suit.neutralize();
         let mut controller = Eva {
             motion,
+            pace: Pace::Trot,
+            support: None,
             feet,
             velocity: hatch.velocity + spin.cross(feet - hatch.sill),
             facing: out
@@ -343,68 +373,10 @@ impl Flight {
         }
     }
 
-    pub(crate) fn grip(&mut self) {
-        if self.eva().is_some_and(|e| e.motion == Motion::Gripping) {
-            let ship = self.crew.supported.take().unwrap();
-            self.insert_ship_slot(1);
-            self.companions.push((*ship).into());
-            self.crew.outside.as_mut().unwrap().motion = Motion::Jetpack;
-        } else if self.eva().is_some_and(|e| e.motion == Motion::Jetpack) && self.can_board() {
-            let ship = self.take_free_suit();
-            self.crew.supported = Some(Box::new(ship));
-            let mut eva = self.crew.outside.unwrap();
-            self.hold_rail(self.hatch().unwrap(), &mut eva);
-            self.crew.outside = Some(eva);
+    pub(crate) fn suit_pace(&mut self, pace: Pace) {
+        if let Some(eva) = &mut self.crew.outside {
+            eva.pace = pace;
         }
-    }
-
-    /// Lock the two independently advanced bodies to the handrail. An
-    /// inelastic catch removes relative motion, preserving the system's
-    /// mass centre, bulk velocity and angular momentum about that centre.
-    fn hold_rail(&mut self, hatch: Hatch, eva: &mut Eva) {
-        use crate::inertia::Tensor;
-
-        let mass = self.mass();
-        let suit = self.crew.supported.as_mut().unwrap();
-        let q = suit.mass() / (mass + suit.mass());
-        let reduced = mass * q;
-        let r = suit.pos - self.pos;
-        let dv = suit.vel - self.vel;
-        let total = self.attitude.momentum + suit.angular_momentum() + r.cross(dv) * reduced;
-
-        let arm = hatch.sill - self.pos + hatch.up * half_height();
-        let held = rotation::Basis {
-            nose: hatch.up,
-            right: hatch.right * -1.,
-        };
-        let world_inertia = |inertia: Tensor, frame: rotation::Basis| {
-            Tensor::symmetric(|w| frame.world(inertia.apply(frame.local(w))))
-        };
-        let basis = self.attitude.basis;
-        let body = self.airframe.properties(&self.stages).inertia.body;
-        let ship = world_inertia(body, basis);
-        let mut inertia = ship;
-        inertia.accumulate(
-            world_inertia(suit.airframe.properties(&suit.stages).inertia.body, held),
-            1.,
-        );
-        inertia.accumulate(Tensor::shift(arm), reduced);
-        let spin = inertia.inverse().apply(total);
-        let sill = hatch.sill - self.pos;
-        self.pos = self.pos + (r - arm) * q;
-        self.vel = self.vel + (dv - spin.cross(arm)) * q;
-        self.attitude.momentum = ship.apply(spin);
-        self.coast = None;
-        suit.coast = None;
-        suit.pack_force = Vec3::ZERO;
-        eva.feet = self.pos + sill;
-        eva.velocity = self.vel + spin.cross(sill);
-        eva.facing = hatch.out * -1.;
-        eva.motion = Motion::Gripping;
-        eva.thrust = Vec3::ZERO;
-        eva.moving = false;
-        eva.braking = false;
-        eva.place(suit, hatch.up, spin);
     }
 
     /// Height available for the deployable ladder below the hatch.
@@ -457,11 +429,13 @@ impl Flight {
             eva.facing = suit.right().cross(up);
             eva.moving = eva.thrust != Vec3::ZERO;
         } else {
+            let previous = (self.pos, self.attitude.basis);
             self.step(CONTROL_DT);
             let Some(hatch) = self.hatch() else { return };
             if eva.motion == Motion::Gripping {
-                self.crew.supported.as_mut().unwrap().step_to(self.time);
-                self.hold_rail(hatch, &mut eva);
+                self.clamber(&mut eva, hatch, previous, start, input);
+            } else if eva.motion == Motion::Falling {
+                self.airborne(&mut eva, hatch, start, input);
             } else {
                 let spin = self.attitude.basis.world(self.angular_velocity());
                 eva.walk(self, hatch, self.time - start, input);
@@ -558,7 +532,8 @@ impl Eva {
         let carried = center.r + f.body.rotation().carry(old, elapsed);
         let delta = carried - hatch.sill;
         let (x, z) = (delta.dot(right), delta.dot(out));
-        let step = (right * input.x + out * input.z).normalized() * (1.85 * dt);
+        let (cycle, seconds) = self.pace.cycle();
+        let step = (right * input.x + out * input.z).normalized() * (cycle / seconds * dt);
         let near = x.hypot(z) <= REACH;
         if near
             && (self.motion == Motion::AccessArm && input.y < 0.
@@ -566,6 +541,7 @@ impl Eva {
         {
             self.motion = Motion::Climbing;
         }
+        let ladder = self.motion == Motion::Climbing;
         self.feet = match self.motion {
             Motion::AccessArm => {
                 let edge = ARM_WIDTH * 0.5 - 0.32;
@@ -598,7 +574,7 @@ impl Eva {
                     + normal * (f.body.radius() + f.terrain.height(f.body, normal, f.time));
                 walking_surface(f, carried, center.r + radial, floor)
             }
-            Motion::Jetpack | Motion::Gripping => unreachable!(),
+            Motion::Jetpack | Motion::Gripping | Motion::Falling => unreachable!(),
         };
         let travel = self.feet - carried;
         self.velocity =
@@ -623,7 +599,12 @@ impl Eva {
                 }
             }
         };
-        self.stride = (self.stride + travel.len() * TAU / 0.96).rem_euclid(TAU);
+        let cycles = if ladder {
+            travel.dot(up) / CLIMB_STRIDE
+        } else {
+            travel.len() / cycle
+        };
+        self.stride = (self.stride + cycles * TAU).rem_euclid(TAU);
     }
 }
 
@@ -845,6 +826,23 @@ mod tests {
         }
         assert_eq!(f.eva().unwrap().motion, Motion::Walking);
         assert!((f.ladder_length(f.hatch().unwrap()) - length).abs() < 1e-4);
+        let mut leap = f.clone();
+        leap.jump();
+        for _ in 0..30 {
+            leap.step_suit(Vec3::ZERO);
+        }
+        let mut boost = leap.clone();
+        for _ in 0..120 {
+            boost.step_suit(Vec3::Y);
+            leap.step_suit(Vec3::ZERO);
+        }
+        assert_eq!(boost.eva().unwrap().motion, Motion::Falling);
+        assert!((boost.eva().unwrap().thrust.len() - 2.).abs() < 1e-8);
+        assert!((boost.eva().unwrap().feet - leap.eva().unwrap().feet).dot(f.up()) > 3.9);
+        for _ in 0..90 {
+            leap.step_suit(Vec3::ZERO);
+        }
+        assert_eq!(leap.eva().unwrap().motion, Motion::Walking);
         for _ in 0..50 {
             f.step_suit(Vec3::Z);
         }

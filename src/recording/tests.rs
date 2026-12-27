@@ -534,8 +534,11 @@ fn all_commands_have_bounded_unambiguous_records() {
             id: 318,
             goal: Some(70),
         },
+        Jettison,
+        SuitPace(crate::flight::astronaut::Pace::Gallop),
+        Jump,
     ];
-    for (tag, cmd) in (0..=26).chain([33, 34, 35, 36, 37]).zip(&commands) {
+    for (tag, cmd) in (0..=26).chain(33..=40).zip(&commands) {
         let mut raw = Vec::new();
         command::encode(&mut raw, cmd).unwrap();
         assert_eq!(raw[0], tag);
@@ -571,6 +574,8 @@ fn all_commands_have_bounded_unambiguous_records() {
     assert!(command::encode(&mut Vec::new(), &SuitSticks(Vec3::new(f64::NAN, 0., 0.))).is_err());
     assert!(command::encode(&mut Vec::new(), &SuitSticks(Vec3::Y * 2.)).is_err());
     assert!(write_input(&mut Vec::new(), &SuitSticks(Vec3::ZERO)).is_err());
+    assert!(write_input(&mut Vec::new(), &SuitPace(Default::default())).is_err());
+    assert!(command::decode(&mut Reader(&[39, 3])).is_err());
 }
 
 #[test]
@@ -957,5 +962,98 @@ fn fairing_during_powered_ascent_survives_replay_and_snapshot() {
             };
             assert_eq!(panel(s), panel(&live));
         }
+    }
+}
+
+#[test]
+fn astronaut_pace_stride_and_grip_replay_and_resume() {
+    use crate::flight::astronaut::{Motion, Pace};
+    let mut s = Session::recorded(target(), Start::Boarding).unwrap();
+    s.command(Command::SuitSticks(Vec3::Z * -1.));
+    for (pace, distance, period) in [
+        (Pace::Walk, 0.66, 0.86),
+        (Pace::Trot, 0.96, 0.96 / 1.85),
+        (Pace::Gallop, 1.39, 0.39),
+    ] {
+        let start = *s.run().sim.eva().unwrap();
+        s.command(Command::SuitPace(pace));
+        for _ in 0..30 {
+            s.tick();
+        }
+        let end = s.run().sim.eva().unwrap();
+        assert_eq!(end.pace, pace);
+        assert!(((end.feet - start.feet).len() - distance * 0.5 / period).abs() < 1e-6);
+        let phase = start.stride + std::f64::consts::TAU * 0.5 / period;
+        assert!((end.stride - phase.rem_euclid(std::f64::consts::TAU)).abs() < 1e-6);
+        restore(&s);
+    }
+
+    let mut s = Session::recorded(target(), Start::Orbit(Body::Earth)).unwrap();
+    s.command(Command::Eva);
+    s.command(Command::Grip);
+    s.command(Command::SuitPace(Pace::Gallop));
+    s.command(Command::SuitSticks(Vec3::X));
+    for _ in 0..110 {
+        s.tick();
+    }
+    let f = &s.run().sim;
+    assert_eq!(f.eva().unwrap().motion, Motion::Gripping);
+    assert!(!f.eva().unwrap().on_rail() && !f.can_board());
+    let mut live = restore(&s);
+    live.command(Command::Suspend(true));
+    assert_eq!(live.run().suit_pace(), Pace::Trot);
+    assert_eq!(live.run().sim.eva().unwrap().pace, Pace::Gallop);
+    let mut copy = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+    for s in [&mut live, &mut copy] {
+        s.command(Command::Suspend(false));
+        s.tick();
+        assert!(!s.run().sim.eva().unwrap().moving);
+        s.command(Command::SuitSticks(Vec3::Z));
+        for _ in 0..20 {
+            s.tick();
+        }
+        s.command(Command::Grip);
+        s.tick();
+        assert_eq!(s.run().sim.eva().unwrap().motion, Motion::Jetpack);
+    }
+    same(live.run(), copy.run());
+}
+
+#[test]
+fn astronaut_running_jump_carries_momentum_and_cannot_double_jump() {
+    use crate::flight::astronaut::{Motion, Pace};
+    let mut last = 0.;
+    for pace in [Pace::Walk, Pace::Trot, Pace::Gallop] {
+        let mut s = Session::recorded(target(), Start::Pad).unwrap();
+        s.command(Command::Eva);
+        s.command(Command::SuitSticks(Vec3::Y * (-1.)));
+        for _ in 0..160 {
+            s.tick();
+        }
+        s.command(Command::SuitPace(pace));
+        s.command(Command::SuitSticks(Vec3::X));
+        for _ in 0..60 {
+            s.tick();
+        }
+        let start = s.run().sim.eva().unwrap().feet;
+        s.command(Command::Jump);
+        let launch = *s.run().sim.eva().unwrap();
+        assert_eq!(launch.motion, Motion::Falling);
+        s.command(Command::Jump);
+        assert_eq!(*s.run().sim.eva().unwrap(), launch);
+        s.command(Command::SuitSticks(Vec3::ZERO));
+        for _ in 0..10 {
+            s.tick();
+        }
+        assert!((s.run().sim.eva().unwrap().feet - start).y > 0.30);
+        let mut s = restore(&s);
+        for _ in 0..70 {
+            s.tick();
+        }
+        let eva = s.run().sim.eva().unwrap();
+        assert_eq!(eva.motion, Motion::Walking);
+        let range = (eva.feet - start).x;
+        assert!(range > last + 0.3, "{range} vs {last}");
+        last = range;
     }
 }
