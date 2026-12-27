@@ -21,7 +21,7 @@
     "W1",
     "W2"
   ],
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Test the strongest rigid or deformable solver idea against the live contact solver",
-  "updatedAt" : "2026-12-27T08:17:37.613Z"
+  "updatedAt" : "2026-12-27T08:30:16.420Z"
 }
