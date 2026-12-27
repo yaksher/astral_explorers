@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-27T10:48:02.892Z",
+  "dependencies" : [
+    "30-cloud-retry",
+    "30-paced-recovery",
+    "30-flight-video",
+    "51-ground-flight"
+  ],
+  "details" : "Port only the isolated retry from 6b07b638 to a minimal reviewable runtime change in the assigned FPS branch. Use the accepted 279aa26a combined renderer as the comparison base, including dfebe4d2's single consumption of the trial reference. Keep the port isolated from 51-ground-bundle and from both app paths until reviewed. Preserve manual tiers, Off, normal promotions, cut/hidden/reset behavior, scalar edits, eye-distance attribution, terrain streaming, physics and existing defaults. Exclude the paced patch from 2a3472c0, motion heuristics, general lookahead and periodic blind probes.\n\nWhen a High to Balanced cloud trial fails to improve elapsed cost by 4%, allow one Fast trial only for continued overload with two distinct fresh expensive GPU completions in that generation. Preserve the High undo slot. A failed Fast trial must restore High directly. Expire interrupted trials within 50 callbacks. Cover pending and accepted retry paths, transitions, observation starvation, changed view or settings, paused/hidden, host limits, refinement and simulation stalls. Check eligible atmosphere and quality and that the prior failure cannot leak across trials or views. Protect ordinary promotion after observable headroom. Document the remaining camera-stop confound, failed promotion with hidden headroom and quality cost. Distinguish actual continuous macOS Metal from the paced profile and Vulkan's available feedback.\n\nInclude permanent tests for 30/60/120, duplicate, stale, sparse, missing or cheap completions, no-gain and successful cycles and manual ceiling. Require unchanged opt-out, CPU-bound, non-atmospheric and capped behavior and no new waits or allocations. Replay the ten prior controller input streams and verify any difference against the studied patch. Check focused production tests, strict lint, formatting and Vulkan build. After 51-ground-bundle releases the device, run a short coordinated offscreen paired confirmation on the actual combined renderer with ground correction. Use a sustained held 450 m/120 pair and moving, transonic, close forest and CPU impact controls. Check settings, status, misses, tails, signed shadows, protected tree and state equivalence. Separate pre-switch and settled draw costs and paired input differences. Do not claim visible cadence, general speedup or causal improvements on unmatched feedback. Keep work and evidence in your tree. Send runtime and verification tips for review before any integration.\n\nsrc/target_fps.rs · src/target_fps/tests.rs · src/platform/frame_feedback.rs · benchmarks/frame/target-fps/cloud-flight/ · tracker/30.md · tracker/04.md · tracker/51.md · tracker/M6.md · design/validation.md",
+  "id" : "30-cloud-flight",
+  "labels" : [
+    "M3",
+    "task-30",
+    "task-04",
+    "task-51",
+    "task-M6",
+    "W6",
+    "T08",
+    "P1",
+    "performance"
+  ],
+  "parentID" : "30-video",
+  "status" : "inProgress",
+  "title" : "Allow one corroborated Fast cloud trial after an ineffective Balanced trial",
+  "updatedAt" : "2026-12-27T10:48:02.893Z"
+}
