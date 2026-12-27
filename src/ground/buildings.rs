@@ -130,14 +130,6 @@ impl Block {
             && d.z.abs() <= self.half.z + radius
     }
 
-    fn reaches(&self, hull: Path, padding: f64) -> bool {
-        self.overlaps(
-            hull.center - self.path.center + hull.piece.bounds().0,
-            hull.piece.half_extents(),
-            padding,
-        )
-    }
-
     fn overlaps(&self, d: Vec3, half: Vec3, padding: f64) -> bool {
         let size = self.half + half;
         d.x.abs() <= size.x + padding
@@ -208,7 +200,40 @@ pub(in crate::flight) struct BuildingPoint {
     pub penetration: f64,
 }
 
+// A single pose can overlap many facility blocks. Transform each
+// member just once, retaining wall-first visitation and tie breaking.
+struct Placed {
+    index: usize,
+    piece: Piece,
+    offset: Vec3,
+    half: Vec3,
+}
+
+impl Placed {
+    fn reaches(&self, block: &Block, pos: Vec3, pad: f64) -> bool {
+        block.overlaps(pos - block.path.center + self.offset, self.half, pad)
+    }
+}
+
 impl Hull {
+    fn placed_hull(&self, axes: Basis, center: Vec3, gear: GearView<'_>) -> Vec<Placed> {
+        let mut placed = Vec::with_capacity(self.solids().len());
+        for (index, solid) in self.solids().iter().enumerate() {
+            let gear = gear.at(solid.slot);
+            if solid.leg() && gear == Gear::Missing {
+                continue;
+            }
+            let piece = self.site_piece(solid, axes, center, gear);
+            placed.push(Placed {
+                index,
+                piece,
+                offset: piece.bounds().0,
+                half: piece.half_extents(),
+            });
+        }
+        placed
+    }
+
     fn site_piece(&self, solid: &contact::Solid, basis: Basis, center: Vec3, gear: Gear) -> Piece {
         self.member_piece(solid, gear)
             .deformed(self.pose(solid.slot))
@@ -236,20 +261,16 @@ impl Hull {
         }
         let axes = fixed_basis(basis, time);
         let (offset, half) = self.enclosure(axes, center);
+        let mut placed = None;
         for (id, block) in blocks {
             if !block.overlaps(local - block.path.center + offset, half, margin) {
                 continue;
             }
-            for (index, solid) in self.solids().iter().enumerate() {
-                let gear = gear.at(solid.slot);
-                if solid.leg() && gear == Gear::Missing {
-                    continue;
+            let pieces = placed.get_or_insert_with(|| self.placed_hull(axes, center, gear));
+            for p in pieces.iter() {
+                if p.reaches(block, local, margin) {
+                    visit(id, p.index, axes, block.path, path(local, p.piece));
                 }
-                let moving = path(local, self.site_piece(solid, axes, center, gear));
-                if !block.reaches(moving, margin) {
-                    continue;
-                }
-                visit(id, index, axes, block.path, moving);
             }
         }
     }
@@ -397,6 +418,7 @@ impl Sweep<'_> {
         // only returns an epoch. The manifold still visits the baked
         // site order and retains every simultaneous witness.
         let prior = self.hull.first_wall(start.time);
+        let mut placed = None;
         for (id, block) in prior
             .into_iter()
             .map(|i| (i, &SITE.blocks[i]))
@@ -406,16 +428,17 @@ impl Sweep<'_> {
             if !block.overlaps(origin - block.path.center + offset, half, pad) {
                 continue;
             }
-            for (index, solid) in self.hull.solids().iter().enumerate() {
+            let pieces =
+                placed.get_or_insert_with(|| self.hull.placed_hull(axes, self.center, self.gear));
+            for p in pieces.iter() {
+                if !p.reaches(block, origin, pad) {
+                    continue;
+                }
+                let index = p.index;
+                let solid = &self.hull.solids()[index];
                 let gear = self.gear.at(solid.slot);
-                if solid.leg() && gear == Gear::Missing {
-                    continue;
-                }
-                let initial = self.hull.site_piece(solid, axes, self.center, gear);
+                let initial = p.piece;
                 let moving = path(origin, initial);
-                if !block.reaches(moving, pad) {
-                    continue;
-                }
                 let wall_span = |n: Vec3, room: f64| {
                     let chord_limit = |arc: Arc, finish: Vec3| {
                         let dt = arc.time - start.time;
@@ -617,4 +640,45 @@ fn t07_overhanging_arm_rotates_past_a_wall_edge() {
     let t = span(arm);
     assert!(t > 0. && t < dt);
     assert!((4. * t).tan() - arm.center.y <= MAX_INWARD);
+}
+
+#[test]
+fn tower_keeps_wall_first_pairs_when_a_stack_spans_multiple_decks() {
+    let f = Flight::try_new(&Craft::lunar()).unwrap();
+    let s = f.sweep(f.airframe.properties(&f.stages), None);
+    let [x, _, z] = crate::facilities::TOWER;
+    let pos = site_world(Vec3::new(x.into(), 41., z.into()), f.time);
+    let mut pairs = Vec::new();
+    s.hull.site_pairs(
+        (f.body, pos, f.time),
+        f.attitude.basis,
+        s.center,
+        s.gear,
+        contact::SKIN,
+        |id, index, _, _, moving| pairs.push((id, index, moving.piece)),
+    );
+
+    // Compare against a fresh transformation for each block, including
+    // both the original member index and the order of simultaneous hits.
+    let axes = fixed_basis(f.attitude.basis, f.time);
+    let local = site_position(pos, f.time);
+    let mut direct = Vec::new();
+    for (id, block) in SITE.blocks.iter().enumerate() {
+        for (index, solid) in s.hull.solids().iter().enumerate() {
+            let gear = s.gear.at(solid.slot);
+            if solid.leg() && gear == Gear::Missing {
+                continue;
+            }
+            let p = s.hull.site_piece(solid, axes, s.center, gear);
+            if block.overlaps(
+                local - block.path.center + p.bounds().0,
+                p.half_extents(),
+                contact::SKIN,
+            ) {
+                direct.push((id, index, p));
+            }
+        }
+    }
+    assert!(direct.windows(2).any(|w| w[0].0 != w[1].0));
+    assert_eq!(pairs, direct);
 }
