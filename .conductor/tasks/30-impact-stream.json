@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-dac7da2c-e4a",
   "createdAt" : "2026-12-27T08:52:19.554Z",
   "dependencies" : [
     "15-cache"
@@ -20,5 +21,5 @@
   "parentID" : "30-video",
   "status" : "inProgress",
   "title" : "Profile and reduce terrain work during flight over a dense impact field",
-  "updatedAt" : "2026-12-27T08:52:19.555Z"
+  "updatedAt" : "2026-12-27T08:52:30.768Z"
 }
