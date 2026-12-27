@@ -1,0 +1,29 @@
+{
+  "assignee" : "worker-40782fc8-a4f",
+  "createdAt" : "2026-12-27T10:29:20.437Z",
+  "dependencies" : [
+    "23-deadlines",
+    "M6-warp-render",
+    "M6-warp-async"
+  ],
+  "details" : "The current WARP reporters explicitly expect zero presentation timestamps. Prepare offline validation for the separate visible session in 23-presentation, keeping existing offscreen proofs reproducible. Use the matched archived serial and async WARP runs at 3c822759 and a1f9746e, including early drain, and the landing coverage/deadline analysis at e46a078f. No live window, display changes, fresh profiling, game changes or claim of visible qualification.\n\nProvide a runnable preflight and mode-aware join across case, process, measured draw, reader generation, accepted writer tick, visible epoch and event cursor, including repeated views, skipped publications, receipt versus display of commands, limited frontier and ordered impacts. Preserve final drain and check exact payloads. Use a common monotonic epoch for command-to-display timing only where established. Metal presented_ms and Rust sent_ns have separate origins. Reject ambiguous latency in unanchored traces. Separate presentation gaps, missing or occluded timestamps, debt, recovery and completion times. Do not count missing presentation as a hit or extrapolate sustained 60 Hz from short traces.\n\nDry-run the four cases for regular and held serial and regular, slow and held async readers. Include tests for labelled synthetic visible/covered times, exact thresholds, missing/zero/duplicate/reordered samples, invalid joins, skipped generations, stale or mismatched events, trailing drains, incomplete comparisons and all-zero archived negative controls. Specify how an explicit future visible collector could implement slow and held scheduling and the clock anchor, isolating any recipe from runtime code. Record requirements still open for the actual paired hardware session.\n\nbenchmarks/encounters/warp-render/presentation/ · benchmarks/mission/FRAMES.md · tracker/23.md · tracker/12.md · tracker/M6.md · design/validation.md",
+  "id" : "23-warp-display",
+  "labels" : [
+    "M6",
+    "task-23",
+    "task-04",
+    "task-12",
+    "task-30",
+    "task-M6",
+    "W3",
+    "W6",
+    "P1",
+    "WARP",
+    "Metal",
+    "performance"
+  ],
+  "parentID" : "23-presentation",
+  "status" : "done",
+  "title" : "Prepare visible WARP presentation accounting and reject incomplete measurements",
+  "updatedAt" : "2026-12-27T10:46:11.775Z"
+}

@@ -1,0 +1,28 @@
+{
+  "assignee" : "worker-482ead4d-155",
+  "createdAt" : "2026-12-27T11:25:12.913Z",
+  "dependencies" : [
+    "20-tree-region",
+    "23-debris-batches"
+  ],
+  "details" : "Using the frozen 20-tree-region stream archive and disposable model 435 4ba78336 exports, keep the split primary, 64 empty keys, seam fallback, order, exact region bounds and snapshot rules. Compare against the split layout with up to 16 occupied LRU entries sharing up to 200 trunk records, looking up the requested exact region before retiring the old primary. I independently replayed exact lengths. At four workers occupied rebuilds should change 13,642→6,970 parked500, 4,814→3,524 parked250 and 12,376→6,530 fly, generated roots 194,356→72,998 / 24,057→16,826 / 659,770→186,189. Check the 34 adverse flight ticks and keep 760/761 in view. These are counterfactual counts. Runtime speed depends on lookup, capacity, movement, eviction and compaction costs. No production edits, changed physics, scheduling, fixed geographic assumptions or weakening of controls.\n\nCheck offline and count-only parity first. Limit actual extra retained backing capacity + metadata to ≤52,504 bytes per participating worker, including reference-count headers and tables. Keep the primary comparable to stock, separate active held iterators and transient allocations. Preserve immutable nested iterators and the weak snapshot, stale replacement, active-reader and restore rules. Confirm same-stream occupied and empty counts, costs for compaction, allocation, generated geometry, filter tests, slot probes and spare storage. Require original complete ordered candidate and result parity on real sequences, seam, edit+restore, oversize and nested cases. Repeat stock full-state/contact/terrain digests at 1/4 and the crash cases at 2/5, both pulse guards and targeted tests. Stop on any unresolved mismatch.\n\nIf viable, pre-register one small randomized uninstrumented three-arm pilot with fresh processes (stock / split / shared). Keep the same primary pooled warm p95, separate per-workload results, p99, cold starts, maxima, stalls, paired totals and adverse controls as 20-tree-region. Account for all seven cases and complete crash ticks. No tuning isolated samples, extra timing series or activation. Keep the three representative crashes and 10% / 5% criteria unchanged. Consult the board and reserve an idle time before measurements. A small pilot can recommend or reject a larger qualification, it cannot authorize adoption.\n\nbenchmarks/encounters/crash-sweep/tree-budget/ · benchmarks/encounters/crash-sweep/tree-region/ · src/ground/trunks.rs · tracker/20.md · tracker/23.md · tracker/51.md · design/validation.md",
+  "id" : "20-tree-budget",
+  "labels" : [
+    "M1",
+    "task-20",
+    "task-23",
+    "task-15",
+    "task-51",
+    "task-11",
+    "W2",
+    "W3",
+    "P1",
+    "T02",
+    "T07",
+    "performance"
+  ],
+  "parentID" : "23-crash",
+  "status" : "inProgress",
+  "title" : "Test one shared storage budget for occupied tree regions in crash and flight workloads",
+  "updatedAt" : "2026-12-27T11:26:19.804Z"
+}

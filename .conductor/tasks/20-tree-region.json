@@ -1,0 +1,29 @@
+{
+  "assignee" : "worker-482ead4d-155",
+  "createdAt" : "2026-12-27T11:11:46.776Z",
+  "dependencies" : [
+    "20-tree-windows",
+    "20-tree-history",
+    "23-ground-patch"
+  ],
+  "details" : "Use separate 4ba78336 model 435 benchmark exports. The seven extra windows at 8c1c79cf saved 8.56% warm p95 on the three crash cases. Of 176,625 parked 250 builds, 129,322 were empty. Flight 760/761 rebuilt 142/99 oversized lists, while unlimited-size entries displaced 12,676 useful hits elsewhere in flight. Measure the reuse distance by exact region, generation and occupancy on the same 1/4-worker streams, separate compulsory, capacity and invalidation misses. Test a bounded split between empty region keys with no candidate storage and occupied keys. Use the same or smaller total secondary memory cap as 8c1c79cf (52,504 bytes per participating worker including metadata). Explore spare capacity or a separate size class only where supported by the counts. Check lookup, eviction, allocation, scan and rebuild costs without per-block clock calls. Choose at most one layout for a short pilot after the shadow comparison. Keep all code in benchmark overlays, no runtime changes or adoption.\n\nPreserve the stock last-window hit rule, exact single-face grid key, seam fallback, weak snapshot identity, order, shapes, reach, AABB filtering and immutable nested iterators. No fixed geography exclusions, scheduling, physics, orbit, placement or recording changes. Require complete ordered prefilter and filtered parity, cold and nested reader, eviction, same-revision edit and restore, dense and sparse, crater, seam and active-snapshot controls, both damaged pulses and stock tree tests. Verify all seven trajectories against 4ba78336 at 1/4 workers plus 2/5 crash digests. Track retained and transient bytes. Stop on discrepancies.\n\nIf credible, coordinate one short randomized fresh-process pilot with the other timing owners. Compare stock, the seven-entry baseline and candidate, uninstrumented. Fix the primary population before timing as the three stock crash workloads. Report each individually and their pooled warm p95, p99, totals, maxima and hitches, separate first ticks and other four controls. Include parked ticks 32 and 87 and flight 759–762. Do not promote on pooled cheap scenes, hit counts or a five-block pilot. No long-run qualification without review.\n\nbenchmarks/encounters/crash-sweep/tree-region/ · benchmarks/encounters/crash-sweep/tree-windows/ · src/ground/trunks.rs · tracker/20.md · tracker/23.md · tracker/51.md · design/validation.md",
+  "id" : "20-tree-region",
+  "labels" : [
+    "M1",
+    "task-20",
+    "task-23",
+    "task-15",
+    "task-51",
+    "task-11",
+    "W2",
+    "W3",
+    "P1",
+    "T02",
+    "T07",
+    "performance"
+  ],
+  "parentID" : "23-crash",
+  "status" : "done",
+  "title" : "Separate empty and occupied tree search regions under a fixed memory budget",
+  "updatedAt" : "2026-12-27T11:26:19.660Z"
+}

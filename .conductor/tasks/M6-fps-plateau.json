@@ -1,0 +1,24 @@
+{
+  "assignee" : "worker-40782fc8-a4f",
+  "createdAt" : "2026-12-27T10:02:38.190Z",
+  "dependencies" : [
+    "M6-fps-recheck"
+  ],
+  "details" : "Independently test only the isolated, single cloud retry diagnostic from the 30-fps-attribution owner on fdf1d5b9. At a fixed 450 m view, fixed High and Balanced cost about 8.54 ms on the GPU while Fast costs 6.43 ms. Auto currently stays High after rejecting Balanced. The alternative 62 instead of 192 missed intervals comes from substituting a fixed Fast trace and requires a closed-loop test. The previous motion-sensitive prototype in 79354036 failed transonic flight and remains excluded.\n\nUse the unchanged 79354036 observer on both arms. Capture a short paired offscreen Metal comparison at 120 FPS for the held view, moving view and transonic controls, and a no-benefit control with a flat response or a CPU bound where available. Keep source builds separate, pin the diagnostic and verify actual emitted feedback and clock decisions. Check final physics, matched phase counts, interventions, rollback, quality, missed intervals, p95/p99 and GPU receipts. Confirm no costly new oscillation or missed-trial regressions. Separate naturally falling elapsed time during the camera stop from GPU savings. Treat a single pair as directional only. No live presentation or shipping edits. Coordinate GPU time after 51-ground-start with 30-flight-video. Supply the results to 30-fps-attribution and /main.\n\nbenchmarks/frame/fps-validation/plateau/ · tracker/M6.md · tracker/30.md · tracker/04.md · tracker/51.md · design/validation.md\n\nFor the initial paired results separate cold from post-switch held costs and report the six extra crash misses by epoch/settings. Where existing binaries and a spare slot permit, check those two scenes once more with reversed process order. Report arms separately and retain the one-pair observations. No full gate or runtime change.\n\nAccepted 3f258fde for pilot evidence only. Regenerated both metal.csv and phases.csv pairs from all 2,304 measured callbacks and 288 GPU receipts. Verified 1,030 synthetic observations and matched lunar outcomes. Held 192→62 misses in both orders, interval p95 9.644→7.358 and 9.349→7.075 ms for draws 62–191, trading High clouds for Fast. Worst ten intervals were all on 4–13 before the first arm difference at 61. Whole p95 increased in both held pairs. Moving and transonic settings matched. Crash misses 13→19 then 13→13, hitches always 29–41 before any quality change. Fast rolled back on flat and missing signals at 75 and 100. See benchmarks/frame/fps-validation/plateau/README.md. 30-cloud-retry covers longer-term behavior. No runtime adoption or display conclusion.",
+  "id" : "M6-fps-plateau",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "task-30",
+    "task-04",
+    "task-51",
+    "W6",
+    "P1",
+    "T08",
+    "performance"
+  ],
+  "parentID" : "30-video",
+  "status" : "done",
+  "title" : "Measure one reversible cloud retry in held and moving Metal views",
+  "updatedAt" : "2026-12-27T10:14:14.781Z"
+}

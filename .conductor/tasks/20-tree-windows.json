@@ -1,0 +1,27 @@
+{
+  "assignee" : "worker-482ead4d-155",
+  "createdAt" : "2026-12-27T10:51:58.560Z",
+  "dependencies" : [
+    "20-tree-clearance"
+  ],
+  "details" : "In 726be96a the parked 250 trajectory had 317,664 spatial-only misses versus 413 involving a journal change. Tick 87 had 8,029 spatial rebuilds for 15,804 calls without an edit. Fly tick 760 rebuilt 586 nonempty windows and tested 755,988 entries for 35,193 results. Sampling a clock around each candidate badly distorts these numbers. Check whether keeping a few recent bounded windows per active worker, including empty and occupied results, recovers enough wall time to matter. Use independent model 435 exports of 4ba78336 and keep the candidate entirely under the benchmark. No special launch mask, changed physics, disabled collisions, changed placement, orbital, version, scheduling or recording changes.\n\nFirst collect a low-overhead count-only control, assess actual reuse distance and extra filtering on 1 and 4 workers. Compare a small bounded set of sizes with a shadow or offline replay. Select at most one useful configuration for a pilot. Keep a fast path for the last hit and a strict cap on extra retained candidate capacity and metadata per worker. Preserve weak journal identity, no strong readers, immutable iterators through nested queries, eviction and last-owner edits. Preserve the exact original reach test and ordered narrow filter, including when a larger existing window would return extra roots or change work. Check cold and warm queries, e.g. face and tile seams, varied heights, width and order of nested casts, dense wet stands, removal and equal-revision restores, load and reload, moving high-rate objects and active reader overlap. Compare complete ordered ID/shape results directly against the original on real hot sequences and the independent audit. Stop on any unexplained mismatch.\n\nUse the same seven trajectories, compare ordered physical, event, terrain and contact digests exactly at 1 and 4 workers, plus 2/5 crash controls when viable. Verify the two damaged pulse guards and tree/ground regressions. If a plausible benefit survives, run one coordinated small paired, alternating fresh-process uninstrumented pilot, distinguish cold from warm p50/p95/p99/worst, hitches, paired totals, per-case query overhead, allocations and retained/transient bytes vs stock. Check tree-sensitive flight ticks 759–762 separately. Do not infer elapsed gains from summed CPU. Include downsides, avoid longer qualification without review. Preserve 726be96a and keep this separate from 20-tree-history and 23-ground-patch.\n\nbenchmarks/encounters/crash-sweep/tree-windows/ · src/ground/trunks.rs · tracker/20.md · tracker/23.md · tracker/51.md · design/validation.md",
+  "id" : "20-tree-windows",
+  "labels" : [
+    "M1",
+    "task-20",
+    "task-23",
+    "task-15",
+    "task-51",
+    "task-11",
+    "W2",
+    "W3",
+    "P1",
+    "T02",
+    "T07",
+    "performance"
+  ],
+  "parentID" : "23-crash",
+  "status" : "done",
+  "title" : "Test bounded reuse of nearby tree searches across interleaved debris",
+  "updatedAt" : "2026-12-27T11:11:46.776Z"
+}

@@ -1,0 +1,31 @@
+{
+  "assignee" : "worker-0cfca606-267",
+  "createdAt" : "2026-12-27T10:57:06.961Z",
+  "dependencies" : [
+    "23-ground-patch",
+    "20-tree-clearance",
+    "23-crash-retries"
+  ],
+  "details" : "Determine whether reducing waiting and uneven work on ordinary complete batches could move current 4ba78336 parked 250 warm physics p95 by 10%. The 8b8723a5 controls took 1643, 1246, 1210, 1200 ms in ticks 48–88 at 1/2/4/5 workers with 10,701 trials. The earlier a087f0c1 control over that span reports 10,486 full-end accepts. Confirm controls and identify the actual batches. Separate uninterrupted calls of debris_parallel::advance from whole-fleet accepted endpoints, early bailouts, replay and suffix restoration, refinement and rejected trials. Preserve earliest serial stop, order of both Newest and Oldest, every participating and bystander step, all terrain/fragment/event publication, T02 and clocks. No runtime changes or rollout. Keep the single stock tree window. This is independent of 20-tree-windows, 20-tree-history and the earlier held stop-hint and ship-overlap experiments.\n\nMeasure on disposable exports. Capture aligned scope enter/leave, first/last work, lock attempts/claim, piece service including piece ID and role, worker and pool participation with low-distortion preallocated buffers. Bound observation overhead via a no-counter or outer-clock control and separate per-piece diagnostics, avoiding per-root clocks. Identify startup, idle gaps, claim contention, late joins and imbalanced piece costs on the critical path. Bound tree-related effects separately, using counts or sparse measurements. Do not add overlapping time or confuse worker CPU and wall elapsed. For eligible completed batches compare makespan with max(longest service, summed service / participating capacity). Consider observed and prior-only cost-based packing in offline replay with no knowledge of future stops. An optimistic lower bound is not a feasible schedule. Attribute overlap or uncertainty explicitly. Reprice each complete stock tick and recompute whole-run warm p95/p99, maxima, hitches and the savings per eligible batch required to meet the gate using 8b8723a5 and 726be96a control timings as separate checks. Verify non-time outputs and full trace/payload across 1/2/4/5 workers on parked 250/500 and fly, plus interrupted batch and damaged-pulse controls. Include 500 ticks 32–37 and a flight control. No new quiet qualification or paired adoption runs. Stop at the measured ceiling and send any plausible next mechanism for separate review. Keep compact reproducible evidence, control commands and raw data needed for audit. Coordinate timing with the active tree and graphics owners.\n\nbenchmarks/encounters/crash-sweep/debris-batches/ · src/debris_parallel.rs · src/debris.rs · src/intercraft.rs · tracker/23.md · tracker/11.md · tracker/20.md · design/validation.md",
+  "id" : "23-debris-batches",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-11",
+    "task-20",
+    "task-15",
+    "task-33",
+    "W2",
+    "W3",
+    "T02",
+    "T05",
+    "T07",
+    "T09",
+    "P1",
+    "performance"
+  ],
+  "parentID" : "23-crash",
+  "status" : "done",
+  "title" : "Measure the critical path of complete debris batches in the parked crash",
+  "updatedAt" : "2026-12-27T11:18:31.267Z"
+}

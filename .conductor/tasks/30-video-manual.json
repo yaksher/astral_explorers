@@ -1,0 +1,22 @@
+{
+  "assignee" : "worker-b2bea79d-d82",
+  "createdAt" : "2026-12-27T08:10:59.613Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Implement usable shadow quality choices with a genuine cost/quality difference, including Off, a reduced mode and the current default. Label the actual affected shadows precisely. Keep clouds, terrain, heat and UI scale reachable from the main and paused menus, including small screens and higher UI scale. Save user choices consistently with local preferences, handle invalid choices and capture overrides, expose reset/defaults. Keep effective runtime choices distinct from saved preferences for adaptive control. Verify replay, pause, menu persistence, changing quality without a restart and both renderers, preserving unchanged defaults. Measure the draw or shader work and images for each level, including map and space-center controls.\n\nsrc/graphics.rs · src/pause.rs · src/main_menu.rs · src/spatial.rs · native/terrain.metal · tracker/30.md · tracker/04.md · README.md · design/validation.md T08",
+  "id" : "30-video-manual",
+  "labels" : [
+    "M3",
+    "task-30",
+    "task-04",
+    "task-51",
+    "W6",
+    "P1",
+    "T08"
+  ],
+  "parentID" : "30-video",
+  "status" : "done",
+  "title" : "Add manual shadow quality and an extensible graphics menu",
+  "updatedAt" : "2026-12-27T08:26:11.876Z"
+}

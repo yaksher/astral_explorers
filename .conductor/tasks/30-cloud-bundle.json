@@ -1,0 +1,28 @@
+{
+  "assignee" : "worker-cd31c7bc-54b",
+  "createdAt" : "2026-12-27T11:03:12.520Z",
+  "dependencies" : [
+    "30-cloud-flight",
+    "51-ground-bundle"
+  ],
+  "details" : "Starting with the accepted final 51-ground-bundle branch, merge the approved isolated FPS branch through ff306b855754f007e707d01809427d8d45cf2514, retaining all newly accepted integration checks, the 7bf24c23 captures and the earlier benchmark evidence. The only new runtime delta versus 279aa26a must be the cloud retry from ec7d9d7a. Confirm this by source comparison including native host, content, models and recordings. Exclude the paced patch, motion heuristics and all experimental collision or spatial-index paths. Keep Target Off by default. Update the existing player-facing graphics instructions with the manual ceiling, how to enable the target and what the cloud trial changes. Do not promise display timing or a guaranteed FPS.\n\nBuild a separate arm64 play-profile macOS app at target/adaptive-flight-app/Astral Explorers.app, using the original stock resources and ad hoc signature. Preserve the entire two prior app and capture paths under target/flight-video and target/ground-flight-app. Use existing build outputs if safe. Audit signature, resources and executable hash, relative paths from outside the checkout, guided lunar mission, standard full-panel capture and unchanged control geometry/materials on first and warmed ground draws. Check the actual opt-in and Off paths including manual settings ceilings, shadows, pause/reload and cuts, persistence, absence of GPU receipts and capped targets. Reuse the committed new and old feedback logs to confirm settings and status agree with the port (including the 192-miss adverse history and 4ba78336 baseline) and preserve paired states and contacts. Confirm canonical recordings and six flight inputs unchanged. Run the relevant tests, strict Clippy and formatting. No additional performance series or visible app session. Record build, commands, tests, exact artifact location and remaining limitations. Send the build hash and tip to /main. Preserve both existing app directories, the new app and evidence on cleanup.\n\nREADME.md · src/target_fps.rs · benchmarks/frame/target-fps/cloud-flight/ · benchmarks/frame/target-fps/flight/ · tracker/30.md · tracker/04.md · tracker/51.md · tracker/M6.md · design/validation.md",
+  "id" : "30-cloud-bundle",
+  "labels" : [
+    "M6",
+    "task-30",
+    "task-04",
+    "task-51",
+    "task-33",
+    "task-12",
+    "task-23",
+    "task-M6",
+    "W6",
+    "P1",
+    "T08",
+    "T09"
+  ],
+  "parentID" : "30-video",
+  "status" : "done",
+  "title" : "Integrate the bounded cloud retry into the verified flight build and package opt-in graphics",
+  "updatedAt" : "2026-12-27T11:18:31.267Z"
+}

@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-71eafd76-56a",
   "createdAt" : "2026-12-27T07:06:26.960Z",
   "dependencies" : [
     "42-wind-state"
@@ -18,7 +19,7 @@
     "T07"
   ],
   "parentID" : "42-wind",
-  "status" : "todo",
+  "status" : "done",
   "title" : "Expose wind controls and distinguish airspeed from ground speed",
-  "updatedAt" : "2026-12-27T07:06:26.961Z"
+  "updatedAt" : "2026-12-27T08:20:53.362Z"
 }

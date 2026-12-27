@@ -1,0 +1,25 @@
+{
+  "assignee" : "worker-707aa013-4e0",
+  "createdAt" : "2026-12-27T08:07:41.030Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Review the Principia KSP mod from primary sources, cite specific revisions or links and separate already implemented techniques from genuinely missing changes. Examine precision over large epochs, bounded prediction and cancellation, and tolerance-based trajectory sampling or reuse. Compare current coasts and forecasts on matched long and short arcs including a maneuver editing burst, large offsets and encounter boundaries. Implement at least one small reproducible independent or opt-in experiment on a measured gap, with work, timing, allocation and numerical error. Recommend adopt, defer or reject based on evidence and costs. Leave orbital dynamics, event authority and release behavior untouched. No n-body implementation.\n\nresearch/reports/P3.md · research/ · src/prediction.rs · benchmarks/mission/ · tracker/10.md · tracker/12.md · tracker/23.md · design/coordinates.md · design/validation.md T01",
+  "id" : "10-principia",
+  "labels" : [
+    "M1",
+    "task-10",
+    "task-12",
+    "task-23",
+    "task-30",
+    "W3",
+    "P1",
+    "T01",
+    "T01a",
+    "performance",
+    "research"
+  ],
+  "status" : "done",
+  "title" : "Test Principia’s prediction and numerical stability techniques against existing coasts",
+  "updatedAt" : "2026-12-27T08:17:37.613Z"
+}

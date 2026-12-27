@@ -1,0 +1,26 @@
+{
+  "assignee" : "worker-dac7da2c-e4a",
+  "createdAt" : "2026-12-27T09:09:57.083Z",
+  "dependencies" : [
+    "30-impact-stream",
+    "30-video-detail"
+  ],
+  "details" : "On f426eb44, test the region grouping from 00f14d4f under production rendering conditions. Reuse the exact conservative bound, keep ordered results and the cheap small-list path. Cover realistic mixed histories, reordered and scattered fields, manual excavation, troughs, dense 1,024 and a stress case, empty and sparse scenes, near and distant flight, the forest and low-detail chase cue, split and morph seams, reach changes, clock and cut recovery. Include repeated edits and same-revision replacement. Verify against all-region scalar decisions, ordered terrain and tree bytes, fixed quality reference images, physical terrain invariance and exact completion. Time actual frame generation and full-panel GPU including fallback, cache churn, memory, uploads and misses, report active frames and time to converge. Follow design/validation.md performance adoption criteria with paired process blocks, warm frames, confidence bounds and tail controls. Use a short integrated pilot to stop an unpromising path early. Only if supported by the gates, submit a separate focused runtime change for the measured target with tests and original fallback. Otherwise retain a benchmark-only result. Keep adaptive control and forest collision work separate.\n\nsrc/landscape.rs · benchmarks/frame/impact-stream/ · tracker/30.md · tracker/51.md · tracker/M6.md · tracker/04.md · design/validation.md\n\nAccepted 7d0333eb as a negative benchmark result. Verified 1,664 diagnostic rows, 1,184 native rows, 12 full-panel RGBA8 pairs and recalculated the frame percentiles. 832 streamed comparisons, 621 completed frames and 64 all-region checkpoints matched. Ordered, permuted and mixed 1,024-edit p95 changes were −20.8%, −2.6% and −3.8% and permuted p99 rose 7.8%. All took 36 cold callbacks to full detail. Single shared-host process pair per case. Keep the scalar runtime. See benchmarks/frame/impact-groups/README.md and 30-impact-spatial.",
+  "id" : "30-impact-groups",
+  "labels" : [
+    "M3",
+    "task-30",
+    "task-51",
+    "task-04",
+    "task-15",
+    "task-M6",
+    "T08",
+    "performance",
+    "P1",
+    "W6"
+  ],
+  "parentID" : "30-video",
+  "status" : "done",
+  "title" : "Qualify faster crater selection on complete flight frames and mixed edit histories",
+  "updatedAt" : "2026-12-27T09:33:22.216Z"
+}

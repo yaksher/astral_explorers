@@ -1,0 +1,36 @@
+{
+  "assignee" : "worker-cd31c7bc-54b",
+  "createdAt" : "2026-12-27T09:22:24.111Z",
+  "dependencies" : [
+    "33-tree-state",
+    "30-target-fps",
+    "30-impact-groups",
+    "M6-fps-validation",
+    "51-aurora-checks",
+    "30-fps-recovery",
+    "51-forest-camera",
+    "20-tree-cache"
+  ],
+  "details" : "Combine the accepted 33-tree-state flight branch with the manual and adaptive graphics branch at 57b266e6 or its accepted follow-up. Preserve the reviewed base histories, wind and warp controls, model identifiers, licensed stock assets, forest controls and both graphics menus. Keep benchmark-only patches, rejected scheduling trials and held crash overlap out of shipping code. Include runtime terrain grouping only if separately accepted. Resolve conflicts on the integration branch without overriding primary ticket state. Keep implementation merges distinct from validation evidence.\n\nProduce one reproducible playable build. Check the desktop and headless builds, supported renderer checks, default manual visuals, opt-in and disabling through both menus, persistence and interrupted settings writes, signed shadow rendering and the cell 836 protected trunk during cuts, editing and zoom. Verify identical saved and replayed contact outcomes under manual and adaptive quality, 1M× node save/resume, 100,000× legacy controls, the five canonical mission replays and stock short hop, guided lunar landing, focused regression tests, formatting and strict lint. Track real performance separately from completion of these functional checks. Record tested build ID, reproducible launch and remaining platform gaps.\n\nREADME.md · tracker/30.md · tracker/33.md · tracker/51.md · tracker/12.md · tracker/M6.md · benchmarks/frame/target-fps/ · benchmarks/mission/\n\nThe accepted aurora runtime 49328a01 and fixture f3b4f098 are separate from 57b266e6. Include them in the combined graphics build. Preserve both the adaptive host feedback and aurora texture format, sky-cache invalidation and Vulkan translation. Verify night polar motion with clouds off and on, plus daylight, replay and ordinary flight. Exercise fixed and target FPS with the same camera looking at edited terrain while craft altitude differs. See benchmarks/sky/qualification/aurora/README.md.\n\nUse the reviewed recovery update after independent M6-fps-validation on 57b266e6. Recheck any device or pacing failures against the final controller. Exercise sustained load, jitter, a changed bottleneck and recovery without a camera cut. Record active quality, missed deadlines and simulation equality.\n\nInclude the accepted 51-forest-camera correction. Inspect the actual 12 m chase view during the 160→12→160 m reversal, in addition to counting models. Preserve the 160 m protected trunk and ordinary foliage. Keep 30-impact-spatial experiments out unless separately accepted.\n\nInclude the accepted 20-tree-cache ownership fix if absent from 33-tree-state. Confirm the same dense slot after a shallow dry excavation at its lowered location as well as full removal after an impact. The post-merge controller should classify the 1,800 m impact view by the camera even when the craft is low.\n\nCheck the outcome of 30-fps-attribution at integration. Include any separately reviewed controller change or record the unresolved camera-stop limitation. Leave experimental work out.\n\nUse the accepted 51-runway-clear placement fix from 33-tree-state and verify the entire run of the stock civilian flight. Check 51-ground-start for a reviewed fix to the dark ground during cold chase entry under the production grid budget. If still open, document the observed delay separately from foliage visibility.\n\nMerge the accepted b5143cfc chase correction. Its new draw_flight_system chase argument also needs to be supplied by the fdf1d5b9 landscape test and other callers added later. Preserve camera-classification reuse and test it through both chase and independent camera paths. Keep both crater index pilots out.\n\nUse 9e7a5a0b (861cd2eb implementation) for the weak cache on the combined branch. Confirm the weak identity test and all contact witnesses still pass against the final runway placement and saved tags. Re-evaluate any post-merge timing separately from correctness, in particular mixed edit and shared-reader cost.\n\nAccepted flight input 9ad18dd2 includes the runway correction via ce7c8349 and models 435/436. Use fdf1d5b9 for the current adaptive controller. 79354036 independently confirms the camera fix and rejects the experimental motion-based attribution policy. Check for the supplemental runway evidence naming ce7c8349. Retain a runnable desktop executable with launch and build directions.",
+  "id" : "30-flight-video",
+  "labels" : [
+    "M6",
+    "task-04",
+    "task-11",
+    "task-12",
+    "task-20",
+    "task-23",
+    "task-30",
+    "task-33",
+    "task-42",
+    "task-51",
+    "task-M6",
+    "W6",
+    "P0",
+    "T09"
+  ],
+  "parentID" : "30-video",
+  "status" : "done",
+  "title" : "Verify flight, tree contacts and adaptive video together on one playable branch",
+  "updatedAt" : "2026-12-27T10:27:43.187Z"
+}

@@ -1,0 +1,29 @@
+{
+  "assignee" : "worker-ece1411b-c58",
+  "createdAt" : "2026-12-27T10:51:58.560Z",
+  "dependencies" : [
+    "20-tree-clearance",
+    "11-support-order"
+  ],
+  "details" : "Diagnose two open questions in 726be96a with a small deterministic offline replay. Use 4ba78336 and 7f4df450 in isolated matching exports and the exact stock saturn_crash fixtures. Confirm the earlier stock and current digests, then use the tree-disabled and diagnostic u16 facility serialization controls only for attribution. Keep them out of runtime and performance comparisons. For parked 500 compare the first residual difference at tick 78 component by component with exact bytes / floating bits, including transient load, debris, impulses, terrain and facility geometry. Distinguish serialization-only effects from physical differences and find the first responsible branch, testing the facility swept bounds and retry precedence changes if relevant. Check whether it persists through the remainder, the physical magnitude and any effect on accepted chronology. No accommodation of old saves.\n\nFor parked 250 tick 163 distinguish the first attempted trunk impulse at 2.738314869 s from the first accepted impulse. Preserve the accepted trial lineage in the observer across hull rebuild, splits and retries, without logging a discarded trial as a strike or changing solver state. Identify key, epoch, accepted piece and any resulting fragments or cuts. Compare with the later retained contact at 2.764233500 s and the parked 500 and fly controls. Where appropriate check timing and distance against T02, separating those from existing intercraft limitations. Verify observers against the original outputs and across 1/4 workers. Use matched profiles and independent Cargo artifacts to exclude stale builds. No performance series and no shared timing slot required. No production, serialization, version, tape, scheduler or orbital changes. If a real defect emerges, send a focused reproducer to /main before considering any fix.\n\nbenchmarks/encounters/crash-sweep/tree-history/ · benchmarks/encounters/crash-sweep/tree-clearance/ · examples/saturn_crash.rs · src/ground/buildings.rs · src/contact.rs · tracker/20.md · tracker/11.md · tracker/23.md · tracker/33.md · design/validation.md",
+  "id" : "20-tree-history",
+  "labels" : [
+    "M1",
+    "task-20",
+    "task-11",
+    "task-23",
+    "task-33",
+    "task-15",
+    "W2",
+    "W3",
+    "T02",
+    "T05",
+    "T07",
+    "T09",
+    "P1"
+  ],
+  "parentID" : "23-crash",
+  "status" : "done",
+  "title" : "Identify the parked tick 78 difference and the first accepted trunk load through fragmentation",
+  "updatedAt" : "2026-12-27T11:07:18.443Z"
+}

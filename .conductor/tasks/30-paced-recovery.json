@@ -1,0 +1,23 @@
+{
+  "assignee" : "worker-8d79b2db-f8d",
+  "createdAt" : "2026-12-27T10:22:01.278Z",
+  "dependencies" : [
+    "30-cloud-retry"
+  ],
+  "details" : "Reproduce the 30-cloud-retry promotion.csv cases on the accepted combined controller and the independent one-retry candidate. With pacing at the requested rate, a failed promotion at 218–243 can inhibit all subsequent recovery even when fresh completed GPU durations drop substantially after input 960. Distinguish an unobservable change only in the unselected tier from a measurable gain at the active tier. An unchanged wall interval can be caused by display pacing. Do not infer spare GPU time from that interval alone.\n\nTest a bounded reversible promotion only after sustained, material new evidence from distinct current-generation completed GPU samples versus the same active tier at the last failed promotion. No new synchronization, periodic blind quality probes or extra native collection. Keep earlier safeguards for display cap below target, simulation overload, host waits, stream changes, paused/hidden, manual settings, camera cuts and opt-out. Require rollback on an expensive higher tier and bounded trials under steady, noisy or alternating costs. Preserve prior unpaced and interval-only recovery. Test GPU timing absent, stale, duplicate, sparse and delayed, at 30/60/120, through several load cycles. Keep a flat unobservable-control case. Compare misses, interventions, CPU and memory and time below the manual setting across otherwise matched runs. Reuse recorded clocks where meaningful and identify synthetic timelines. Keep a focused isolated patch with reproducible tests. No shipping or device runs until separate review.\n\nbenchmarks/frame/target-fps/paced-recovery/ · src/target_fps.rs · tracker/30.md · tracker/04.md · tracker/51.md · tracker/M6.md · design/validation.md",
+  "id" : "30-paced-recovery",
+  "labels" : [
+    "M6",
+    "task-30",
+    "task-04",
+    "task-51",
+    "task-M6",
+    "W6",
+    "T08",
+    "P1"
+  ],
+  "parentID" : "30-video",
+  "status" : "done",
+  "title" : "Restore adaptive quality after a failed promotion when pacing masks later headroom",
+  "updatedAt" : "2026-12-27T10:46:11.775Z"
+}

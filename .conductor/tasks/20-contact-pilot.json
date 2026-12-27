@@ -1,0 +1,28 @@
+{
+  "assignee" : "worker-f13b048c-4fb",
+  "createdAt" : "2026-12-27T08:07:41.030Z",
+  "dependencies" : [
+    "20-methods",
+    "11-sweep-drift",
+    "20-interior"
+  ],
+  "details" : "Prototype the most promising distinct technique from 20-methods after the contact investigation. Compare unchanged controls and an explicitly documented small non-orbital model variant if useful. Check event order, peak loads, break and jam times, clearance, separation, conservation and replay against an independent refined reference. Publish accuracy versus time, memory, work and tails. Prefer ≥10% representative p95 gain with ≤5% stress p99 regression per enabled target. If it fails, record the counterexample and next measured bottleneck. No orbital changes.\n\nbenchmarks/encounters/methods/ · tracker/14.md · tracker/20.md · tracker/21.md · tracker/23.md · design/validation.md\n\nFirst profile repeated rigid terms in the contact-space matrix during active set changes and clipped mode refits, per 47990fd3. Use the 257 pressure case and current crash controls. Count distinct and rebuilt terms, then test caching only if cost share is material. Preserve mode slopes, arithmetic order and energy checks. Stable proxy compaction regressed both parked controls in 12e983b4 and stays out of the shipping path.",
+  "id" : "20-contact-pilot",
+  "labels" : [
+    "M2",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T03",
+    "T04",
+    "T05",
+    "P1",
+    "performance",
+    "W1",
+    "W2"
+  ],
+  "status" : "done",
+  "title" : "Test the strongest rigid or deformable solver idea against the live contact solver",
+  "updatedAt" : "2026-12-27T08:43:48.073Z"
+}

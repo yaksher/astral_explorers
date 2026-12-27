@@ -1,0 +1,24 @@
+{
+  "assignee" : "worker-ece1411b-c58",
+  "createdAt" : "2026-12-27T08:29:38.732Z",
+  "dependencies" : [
+    "11-sweep-drift"
+  ],
+  "details" : "Use SWEEP=pulse-trace at bc6e50e5. Both builds delivered the 14/19 start 3.611 µs late after the 14/15 pulse at 0.771268098264 s. A second 14/15 start appears about 1.23 µs later under localized refinement. Reconstruct the short interval in an automated regression, isolate the source of the first error, and fix it with bounded local work for the affected motion. Verify the validity of any rejection for driven deformation even where endpoint poses look separated. Never special-case a fixture time or silently exhaust the budget. Preserve orbital motion.\n\nIndependently check separation, time within 1 µs and 1 mm, arrival order, repeat impulses, rebound energy, material-step convergence and no fabricated contact. Recheck powered/turning 678 cases, recent pressure clearance and near miss, parked 250/500, fly 120, lunar and runway, 1/2/4/5 workers, release p95/p99 and worst stalls. Record any changed semantics before the coordinated model refresh. Keep unresolved cases explicit and provide a minimal reproducer if any remain.\n\nsrc/intercraft.rs · src/swing.rs · src/drag_pass.rs · tracker/11.md · tracker/14.md · tracker/20.md · tracker/23.md · tracker/33.md · benchmarks/encounters/crash-sweep/ · design/validation.md T02 T05\n\nAccepted 7b6a21b9 on bc6e50e5 for correctness. Both arrivals agree within 5 ns and 7 nm across six subdivisions. Each solve balances energy within 0.001 J with no repeated positive restitution. The three-fragment file hash was verified, as were all 30 paired timing blocks. On the shared M3 Max parked 250 p99 increased 3.59% [0.92, 6.34], tick 45 increased 26.30%, and stalls over 33.33 ms went from two to three. This does not establish the performance gate. See benchmarks/encounters/crash-sweep/pulse.md and follow-up 11-airborne-cost and 23-crash-retries.",
+  "id" : "11-damaged-pulse",
+  "labels" : [
+    "M1",
+    "task-11",
+    "task-20",
+    "task-14",
+    "task-23",
+    "task-33",
+    "T02",
+    "T05",
+    "W2",
+    "P0"
+  ],
+  "status" : "done",
+  "title" : "Resolve the late damaged fitting strike and secondary contact in parked 250",
+  "updatedAt" : "2026-12-27T09:03:58.358Z"
+}

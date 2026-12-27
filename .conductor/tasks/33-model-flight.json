@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-cd31c7bc-54b",
   "createdAt" : "2026-12-27T07:09:49.278Z",
   "dependencies" : [
     "43-power",
@@ -8,9 +9,12 @@
     "15-polar",
     "11",
     "41-shore",
-    "42-wind-state"
+    "42-wind-state",
+    "11-sweep-drift",
+    "12-million",
+    "11-damaged-pulse"
   ],
-  "details" : "Publish the next pair of simulation model IDs once for the integrated, reviewed changes to wind state, pilot power handling, mirrored wall fittings, generated fairing launch validity, splashdown drag, shoreline immersion, polar ground contact, powered encounters and grazing contacts caused by airborne vibration. Include any additional accepted physics semantics in this batch in a single documented revision. Keep stock and imported IDs distinct and sequential from the latest baseline. Increment save format versions only on a format change. No backwards-compatibility work.\n\nFrom an integrated tree, regenerate the five mission recordings and the stock short hop in fresh output paths. Check old-model rejection, inspect command, event and payload differences, compare chronological contacts and pre-event restores across worker settings, verify the guided lunar landing and runway outcome. Investigate any unexpected divergence before updating expected outputs. Update the affected model paths, replay notes and task logs atomically.\n\ntracker/33.md · tracker/42.md · tracker/23.md · tracker/43.md · tracker/13.md · tracker/31.md · tracker/41.md · tracker/15.md · tracker/11.md · tracker/22.md · src/recording.rs · benchmarks/mission/FORMAT.md · benchmarks/mission/FLIGHT.md · benchmarks/mission/README.md · benchmarks/spaceplane/README.md · design/validation.md T09",
+  "details" : "Publish the next pair of simulation model IDs once for the integrated, reviewed changes to wind state, pilot power handling, mirrored wall fittings, generated fairing launch validity, splashdown drag, shoreline immersion, polar ground contact, powered encounters and grazing contacts caused by airborne vibration. Include any additional accepted physics semantics in this batch in a single documented revision. Keep stock and imported IDs distinct and sequential from the latest baseline. Increment save format versions only on a format change. No backwards-compatibility work.\n\nFrom an integrated tree, regenerate the five mission recordings and the stock short hop in fresh output paths. Check old-model rejection, inspect command, event and payload differences, compare chronological contacts and pre-event restores across worker settings, verify the guided lunar landing and runway outcome. Investigate any unexpected divergence before updating expected outputs. Update the affected model paths, replay notes and task logs atomically.\n\ntracker/33.md · tracker/42.md · tracker/23.md · tracker/43.md · tracker/13.md · tracker/31.md · tracker/41.md · tracker/15.md · tracker/11.md · tracker/22.md · src/recording.rs · benchmarks/mission/FORMAT.md · benchmarks/mission/FLIGHT.md · benchmarks/mission/README.md · benchmarks/spaceplane/README.md · design/validation.md T09\n\nInclude the selectable million-fold warp band and any accepted encounter follow-up. Inspect the change from 22 to 5 contact groups observed after 49b13d2d in bb8719cc before replacing fixtures.\n\nRetain explicit 100,000× (index 7) control tapes as intended. Check new 1,000,000× (index 8) commands and automatic node requests over 1,000×, including a save and resume before node arrival. The new cap can change the control tick at which the node stops without changing the command byte layout.\n\nTake the wind work through b30316d4, including the player controls on top of 4691c9ef. Preserve wind save and LAN versions, the new cockpit readings and the separate warp controls. Verify Scenarios, New World, restart, save/load and minimum and maximum UI scale in the integrated desktop tree.\n\nInclude 137a037b and 04d5277e for warp, and bc6e50e5 plus the accepted damaged-pulse fix. The supported pressure retry correction changes fly tick 633 and parked 250 after tick 85. Verify the missed secondary contact and any further event differences before refreshing the recordings.\n\nKeep the unqualified tree contact layout out of this earlier flight model. Tree contact state has its own integration ticket after forest validation.\n\nIntegration base 2079d19a. Preserve the reviewed branches through edd5cd02, 1f248cf0, 6fd1008c, 85645045, e214f18f, 6dc83c78, 7b6a21b9, b30316d4 and 04d5277e. KSS 44, KMR 15, KMW 28, KFS 44, AEL 15 and ALC 8 are already assigned in 4691c9ef. Publish distinct stock and imported model IDs 433 and 434 for this combination. The corrected 250 differs first at tick 45 on the 26th contact start, and at tick 180 totals 616 starts and 677 terrain edits in the isolated test. Check the two t02_damaged_pulse regressions in the integrated tree including the binary three-fragment input. Keep the suspended crash-overlap implementation, trees and unaccepted experimental optimizations out.\n\nAccepted 7f4df450 on d2d78cd5. All nine reviewed tips preserved, models 433/434, KMR 15, KSS/KFS 44, KMW 28, AEL 15 and ALC 8. Independently verified all six recordings against fresh output and CRCs, five unchanged mission command streams beyond the calm wind header, six lunar event ticks through 123469 and exact agreement with bb8719cc's five contact groups. Landed at 0.349581 m/s with 8.5398% fuel. The Dove pitch release moved by one tick with the mirrored fittings. Shoreline stepping changes rollout and the parked 250 and fly histories. Integrated parked 250 ends at 702 starts and 777 edits. Removing both water changes recovered the pinned 616/677 trace. The two original pulse tests pass, and the separate pinned 48 onset does not occur on this trajectory. Tests include 80 playbacks, 112 clones, 2,688 serialized restores, 1,215 library passes (113 ignored), 45 desktop cases, 4 LAN loopback and 2 synthetic import checks. No crash overlap or trees in this model. See tracker/33.md#flight-models-433-and-434.",
   "id" : "33-model-flight",
   "labels" : [
     "M3",
@@ -27,10 +31,11 @@
     "task-41",
     "task-15",
     "task-11",
-    "task-42"
+    "task-42",
+    "task-12"
   ],
   "parentID" : "33",
-  "status" : "todo",
+  "status" : "done",
   "title" : "Version the combined pilot and structural physics changes and verify mission replays",
-  "updatedAt" : "2026-12-27T07:46:59.752Z"
+  "updatedAt" : "2026-12-27T09:20:46.227Z"
 }

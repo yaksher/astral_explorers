@@ -1,0 +1,30 @@
+{
+  "assignee" : "worker-482ead4d-155",
+  "createdAt" : "2026-12-27T10:33:55.892Z",
+  "dependencies" : [
+    "20-tree-cache",
+    "51-runway-clear",
+    "30-flight-video",
+    "23-entry-cost"
+  ],
+  "details" : "Profile the current combined 4ba78336 model 435, with the accepted weak terrain identity and final grass mask. Is the single-window tree query repeatedly rebuilding empty regions when active debris is spread over the launch area? Measure trunk searches, window hits, causes of refresh, sparse/dense site visits, rejected sites, tested and returned candidates, cache bytes and CPU costs in actual parked 500/250 and fly 120 trajectories, plus runway, edited ground, high-pass and a real dense tree collision. Identify the maximum savings in the hot ticks. Keep this separate from 23-ground-patch, which owns Location::patch. Compare within identical current software. No disabled-collision performance claim.\n\nOnly if the avoidable cost is material, test an isolated early exclusion for queries wholly inside areas already guaranteed clear by terrain::trees::developed. Use the shared authoritative mask and conservatively bound the whole query in the generator's body-fixed reference sphere, including actual trunk support extent, possible lean, local altitude and ray direction, body rotation, swept extent, rounding and edge margin. If uncertain fall back to the original query. No shortcuts based only on the center, low-density labels or journal length. No vegetation, collision shape, placement, view, orbital or model changes. Keep all facilities, trees at boundaries and near-wall results exact. Test opposing hemisphere, changed elevation, ground edits and restoration, highest rates, alternate threads, equal-revision edits, original wet stand, near-misses and runway shoulders. Require exhaustive or independently sampled ordered results and exact state/terrain/contact parity. Stop early on a negligible ceiling, otherwise use short paired uninstrumented control runs, report cold/warm p95/p99, all hitches and adverse costs. Coordinate timings with 23-ground-patch and 51-ground-flight. No full performance gate or production activation.\n\nbenchmarks/encounters/crash-sweep/tree-clearance/ · src/ground/trunks.rs · src/terrain/trees.rs · tracker/20.md · tracker/23.md · tracker/51.md · design/validation.md",
+  "id" : "20-tree-clearance",
+  "labels" : [
+    "M1",
+    "task-20",
+    "task-23",
+    "task-51",
+    "task-15",
+    "task-11",
+    "W2",
+    "W3",
+    "P1",
+    "T02",
+    "T07",
+    "performance"
+  ],
+  "parentID" : "23-crash",
+  "status" : "done",
+  "title" : "Measure empty trunk searches during stock crashes and airfield departures",
+  "updatedAt" : "2026-12-27T10:51:58.561Z"
+}

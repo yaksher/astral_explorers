@@ -1,0 +1,24 @@
+{
+  "assignee" : "worker-a5c1bb66-77e",
+  "createdAt" : "2026-12-27T08:10:59.613Z",
+  "dependencies" : [
+    "51-tree-sites"
+  ],
+  "details" : "Use shared stable sites for much denser clusters in selected wet forest biomes. Increase capacity beyond the existing scatter grid where needed. Measure trees per hectare and canopy coverage before and after, keep variation and recognizable clearings. Blend a brown soil or litter floor beneath dense canopy to natural grass along edges, preserving distant green canopy as meshes and sprites fade. Respect water, scars, developed areas, ice and treeline. Check silhouettes at ground level, from above, at transitions and on the map, including camera cuts, low/high presets, Metal and Vulkan. Measure generation, upload, GPU, memory and tails. Use bounded streaming and culling, never prune physical sites with visual settings.\n\nsrc/trees.rs · src/landscape.rs · native/terrain.metal · native/trees.metal · tracker/30.md · tracker/51.md · examples/terrain_lod.rs · benchmarks/frame/\n\nAccepted e9fe0bf2 and bd2883b9. Physical sites and visuals are ready for combined checks. Fixed-view Metal GPU p95 from both 120-frame archives is 2.391583 → 2.653209 ms. See benchmarks/frame/forest/README.md. 30-video-detail owns the pulled-back local visibility check, and 51-forest-cost owns the combined draw and contact qualification.",
+  "id" : "51-forest-density",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-30",
+    "task-15",
+    "W6",
+    "W4",
+    "T08",
+    "P1",
+    "performance"
+  ],
+  "parentID" : "51-forest",
+  "status" : "done",
+  "title" : "Create much denser stands and brown forest floors without losing distant canopy",
+  "updatedAt" : "2026-12-27T08:47:45.434Z"
+}

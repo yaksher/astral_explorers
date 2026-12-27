@@ -1,0 +1,24 @@
+{
+  "assignee" : "worker-ece1411b-c58",
+  "createdAt" : "2026-12-27T10:08:02.953Z",
+  "dependencies" : [
+    "11-clearance-replay"
+  ],
+  "details" : "Use the disjoint, reversed-pair reproduction from 11-clearance-replay. A short retry and immediate support can return different first decisions even with the competing-pair guard disabled. First distinguish a harmless provisional scheduling choice from an observable difference. Trace through the same accepted physical frontier with original IDs fixed. Check whether final clock, support, losses, restitution, hits, forecasts or terrain differ. Cover empty, one and many disjoint loads, true competing arrivals and a late pair, reversed enumeration and the production order on both 7b6a21b9 and the accepted model 435 path. Retain the frozen 14/15 entries as controls. Include a no-guard reference and separate the existing behavior from the rejected airborne optimization.\n\nIf there is a physical discrepancy, test a bounded deterministic resolution in isolation. Count visits and avoid the former 1,089 visits for 33 pairs. Compare committed chronology, fresh hits, angular and normal impulse, frames and 1/2/4/5 worker traces under both T02 limits and T05. No orbit, shared version, replay asset or shipping changes. Record no change if outcomes already match. This ticket owns the pair-order experiment only. 23-entry-cost owns the separate cost breakdown.\n\nbenchmarks/encounters/crash-sweep/support-order/ · src/intercraft.rs · tracker/11.md · tracker/20.md · tracker/23.md · tracker/33.md · design/validation.md\n\nThe matched recipes and results are in 7259e4ad, benchmarks/encounters/crash-sweep/entry/qualification.md. Use separate export roots and separate build targets. The reference 435 model is 9ad18dd2.",
+  "id" : "11-support-order",
+  "labels" : [
+    "M1",
+    "task-11",
+    "task-20",
+    "task-23",
+    "task-33",
+    "W2",
+    "W3",
+    "P1",
+    "T02",
+    "T05"
+  ],
+  "status" : "done",
+  "title" : "Check short contact retries against simultaneous support in either pair order",
+  "updatedAt" : "2026-12-27T10:27:43.187Z"
+}

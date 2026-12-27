@@ -1,0 +1,24 @@
+{
+  "assignee" : "worker-ece1411b-c58",
+  "createdAt" : "2026-12-27T08:07:41.030Z",
+  "dependencies" : [
+    "11"
+  ],
+  "details" : "Reproduce the changes between the pre-11 reference and 49b13d2d using bb8719cc evidence. Investigate the first divergent contact in parked 250, fly 120 and lunar replay (22 groups became 5), including simultaneous ties, repeated restitution, chatter and unresolved retries. Isolate correctness from a change in a chaotic later state using independent refinement. Add small regressions. Test a targeted improvement to reduce needless trials or contact churn, including a small non-orbital adjustment if well supported. Protect the 678 powered, vibration and rotation cases, loaded contacts, parked 500, guided lunar mission, cross-thread replay and all orbital paths. Publish counted work, paired release costs and any semantic differences. Do not update goldens to bless unexplained behavior.\n\nsrc/intercraft.rs · src/swing.rs · src/drag_pass.rs · benchmarks/encounters/crash-sweep/ · tracker/11.md · tracker/20.md · tracker/23.md · design/validation.md",
+  "id" : "11-sweep-drift",
+  "labels" : [
+    "M1",
+    "task-11",
+    "task-20",
+    "task-23",
+    "task-33",
+    "T02",
+    "T05",
+    "W2",
+    "P0",
+    "performance"
+  ],
+  "status" : "done",
+  "title" : "Explain the changed contact sequences and reduce the 20,397 casts on fly tick 633",
+  "updatedAt" : "2026-12-27T08:29:38.732Z"
+}

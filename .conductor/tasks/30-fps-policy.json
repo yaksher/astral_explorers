@@ -1,0 +1,23 @@
+{
+  "assignee" : "worker-8d79b2db-f8d",
+  "createdAt" : "2026-12-27T08:10:59.613Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Build an offline comparison in an isolated benchmark directory. Compare fixed controls, a bounded ordered quality ladder with hysteresis, and sparse bottleneck-aware decisions on identical GPU-, terrain-, physics-, cap- and streaming-limited traces. Include 30 and 60 fps and a high refresh target, short spikes, sustained overload, recovery, cuts, hidden or paused frames, delayed/missing samples and impossible targets. Test for oscillation, restoration and respecting manual ceilings. Report frame misses, quality, recovery time, switch counts, stats CPU and memory costs. Separate measured data from modeled counterfactual savings and recommend the cheapest effective signal set. Avoid new GPU synchronization.\n\nbenchmarks/frame/ · benchmarks/mission/visible.csv.gz · benchmarks/mission/covered.csv.gz · benchmarks/spaceplane/hotpaths/window.csv · tracker/04.md · tracker/30.md · design/validation.md",
+  "id" : "30-fps-policy",
+  "labels" : [
+    "M3",
+    "task-30",
+    "task-04",
+    "task-51",
+    "task-23",
+    "W6",
+    "P1",
+    "performance"
+  ],
+  "parentID" : "30-video",
+  "status" : "done",
+  "title" : "Compare low-overhead frame rate control with cost-aware quality changes",
+  "updatedAt" : "2026-12-27T08:14:16.515Z"
+}

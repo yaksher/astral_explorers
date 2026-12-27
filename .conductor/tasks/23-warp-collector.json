@@ -1,0 +1,27 @@
+{
+  "assignee" : "worker-40782fc8-a4f",
+  "createdAt" : "2026-12-27T10:48:02.892Z",
+  "dependencies" : [
+    "23-warp-display"
+  ],
+  "details" : "Prepare the missing capture side of d26103b2 in the isolated benchmark tree. Use the exact archived WARP physics/render cases and implement compilation and dry-run tests without launching a window or taking the GPU. Use a benchmark-only source overlay or separate harness, no edits to distributed native or Rust runtime, assets, recordings or primary. Keep existing archive reporters and preflight working. No changes to time warp behavior, accepted states or orbital motion.\n\nProvide explicit opt-in instructions for a later operator-run visible and covered session on hardware. Attach stable per-process and per-draw state tokens before submission, join presentation and completion callbacks without assuming their arrival order, distinguish command receipt, view, presentation and drain, record true serial/async generations, signed native/Rust clock brackets and measured origin, account for missing or occluded drawables, and avoid an indefinite wait. Preserve the serial regular/held and async regular/slow/held policy semantics with the event loop and async writer free to advance. Compile the actual host capture path and exercise the same scheduling, join and serialization code using fake callbacks and deterministic time, including missing, duplicate, reordered, skipped generations and early drain, out-of-bracket clocks and incomplete coverage. Ensure all synthetic or archive inputs still fail strict visible qualification. Verify prior WARP and landing checks. Report exactly what remains hardware-only including real clock validity, callback delivery, visibility transitions and sustained pacing. No visible session, app launch, new device timings or display changes in this task.\n\nbenchmarks/encounters/warp-render/presentation/ · benchmarks/mission/FRAMES.md · tracker/23.md · tracker/04.md · tracker/12.md · tracker/M6.md · design/validation.md",
+  "id" : "23-warp-collector",
+  "labels" : [
+    "M6",
+    "task-23",
+    "task-04",
+    "task-12",
+    "task-30",
+    "task-M6",
+    "W3",
+    "W6",
+    "T08",
+    "P1",
+    "WARP",
+    "Metal"
+  ],
+  "parentID" : "23-presentation",
+  "status" : "done",
+  "title" : "Implement a benchmark-only WARP presentation collector and test its accounting offline",
+  "updatedAt" : "2026-12-27T11:11:46.776Z"
+}

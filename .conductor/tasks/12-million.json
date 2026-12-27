@@ -1,0 +1,30 @@
+{
+  "assignee" : "worker-8f467cba-4c5",
+  "createdAt" : "2026-12-27T08:07:41.030Z",
+  "dependencies" : [
+    "11"
+  ],
+  "details" : "Add a ninth selectable time-warp rate of 1,000,000×. Extend all per-body altitude bands monotonically with a documented rationale, preserving every existing band and the 16× physics ladder. Verify real keyboard, HUD, map, direct target and node controls including fit and stop reasons, governor backoff and recovery, index round-trip and host/client agreement. Keep the analytical patched conic and on-rails ephemerides intact. Preserve all steering, thrust, docking, terrain, atmosphere, encounter, remote fleet, contact and load guards. Check 1,000,000/60 s against partitioned advances on long harmless and eventful trajectories, plus a parked control. Exercise save, replay and mission, report requested versus achieved warp and CPU cost. Flag model/format needs for the coordinated integration. Deliver usable code, tests and updated player instructions.\n\nREADME.md · src/flight.rs · src/system.rs · src/pilot.rs · src/mission.rs · tracker/12.md · tracker/10.md · tracker/23.md · design/validation.md T01, T02, WARP",
+  "id" : "12-million",
+  "labels" : [
+    "M1",
+    "task-12",
+    "task-10",
+    "task-23",
+    "task-30",
+    "task-32",
+    "task-33",
+    "task-50",
+    "W3",
+    "W6",
+    "P0",
+    "T01",
+    "T02",
+    "T09",
+    "T10",
+    "WARP"
+  ],
+  "status" : "done",
+  "title" : "Raise selectable time warp to 1,000,000× on safe coasts and while parked",
+  "updatedAt" : "2026-12-27T08:29:38.732Z"
+}
