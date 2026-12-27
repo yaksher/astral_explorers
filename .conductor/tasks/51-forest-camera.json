@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-b2bea79d-d82",
   "createdAt" : "2026-12-27T09:29:58.688Z",
   "dependencies" : [
     "30-video-detail",
@@ -19,5 +20,5 @@
   "parentID" : "51-forest",
   "status" : "inProgress",
   "title" : "Keep the chase view usable inside a forest canopy",
-  "updatedAt" : "2026-12-27T09:29:58.689Z"
+  "updatedAt" : "2026-12-27T09:30:10.793Z"
 }
