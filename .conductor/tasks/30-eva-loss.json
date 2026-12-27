@@ -1,7 +1,7 @@
 {
   "id": "30-eva-loss",
   "title": "Show and sound the loss of a Yaktoron on EVA",
-  "details": "Give fatal suit loss an original animated WASTED title and synchronized audio. Check impact and burnup, no false alarms on blackout or capsule loss, single playback, menu access and replays. See tracker/30.md#eva-loss for evidence.",
+  "details": "Give fatal suit loss an original animated PASTED title and synchronized audio. Check impact and burnup, no false alarms on blackout or capsule loss, single playback, menu access and replays. See tracker/30.md#eva-loss for evidence.",
   "labels": [
     "M3",
     "task-30",
@@ -14,5 +14,5 @@
   "parentID": "32-canopy",
   "status": "inProgress",
   "createdAt": "2026-12-27T15:21:31.899Z",
-  "updatedAt": "2026-12-27T15:21:31.899Z"
+  "updatedAt": "2026-12-27T15:26:24.268Z"
 }
