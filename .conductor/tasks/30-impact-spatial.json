@@ -4,7 +4,7 @@
   "dependencies" : [
     "30-impact-groups"
   ],
-  "details" : "Follow up 30-impact-groups using identical fixed cameras and mixed/permuted journals. Batching 16 consecutive regions left 14.94M of 15.63M visits at 450 m when the 1,024 locations were permuted. Try a spatially coherent broad phase over renderer-only footprints after the existing snapshot merge. Keep authoring and physical journal order, first-center grouping, precise scalar LOD, seam decisions, edit extents and fallback intact. Consider a compact spatial permutation or conservative hierarchy with original indices. Include build and query cost, changes at the same revision, a new edit on every frame, large troughs and radius outliers, and a cheap empty and sparse path. Avoid changing authoritative terrain, snapshots or adaptive settings.\n\nProve exact ordered terrain, tree, and morph output under interrupted work, dynamic edits, cuts and stable holds. Compare visits, memory, total CPU through convergence, GPU and full-frame p95/p99 with the same 30-impact-groups matrix. Stop timing early if the pilot misses correctness or representative gains. Keep benchmark-only unless a separate implementation meets design/validation.md gates with supported paired evidence. Coordinate shared host timings.\n\nsrc/landscape.rs · benchmarks/frame/impact-groups/ · tracker/30.md · tracker/51.md · tracker/04.md · tracker/M6.md · design/validation.md",
+  "details" : "Follow up 30-impact-groups using identical fixed cameras and mixed/permuted journals. Batching 16 consecutive regions left 14.94M of 15.63M visits at 450 m when the 1,024 locations were permuted. Try a spatially coherent broad phase over renderer-only footprints after the existing snapshot merge. Keep authoring and physical journal order, first-center grouping, precise scalar LOD, seam decisions, edit extents and fallback intact. Consider a compact spatial permutation or conservative hierarchy with original indices. Include build and query cost, changes at the same revision, a new edit on every frame, large troughs and radius outliers, and a cheap empty and sparse path. Avoid changing authoritative terrain, snapshots or adaptive settings.\n\nProve exact ordered terrain, tree, and morph output under interrupted work, dynamic edits, cuts and stable holds. Compare visits, memory, total CPU through convergence, GPU and full-frame p95/p99 with the same 30-impact-groups matrix. Stop timing early if the pilot misses correctness or representative gains. Keep benchmark-only unless a separate implementation meets design/validation.md gates with supported paired evidence. Coordinate shared host timings.\n\nsrc/landscape.rs · benchmarks/frame/impact-groups/ · tracker/30.md · tracker/51.md · tracker/04.md · tracker/M6.md · design/validation.md\n\nAccepted the negative pilot 3c5b1a6b. Rechecked 2,080 diagnostic and 1,480 native rows, 176 supplementary rows and 14 matched image pairs. 1,040 exact, 734 complete and 80 scalar checks. Permuted p95 improved 5.54%, mixed regressed 0.70%, and the 4,096 stress case improved 40.75% but gained additional 16.67 ms misses. The mixed settled queries made 18.725M tree node checks and 35,152 full fallbacks. One process pair per case, no adoption or performance claim. Keep scalar rendering and current FPS cost assumptions. See benchmarks/frame/impact-spatial/README.md.",
   "id" : "30-impact-spatial",
   "labels" : [
     "M6",
@@ -18,7 +18,7 @@
     "performance"
   ],
   "parentID" : "30-video",
-  "status" : "review",
+  "status" : "done",
   "title" : "Skip distant crater detail regardless of edit order",
-  "updatedAt" : "2026-12-27T09:47:32.383Z"
+  "updatedAt" : "2026-12-27T09:48:56.832Z"
 }
