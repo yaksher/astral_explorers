@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-27T07:54:34.656Z",
+  "dependencies" : [
+    "04-preview"
+  ],
+  "details" : "In 05b67d88 the direct renderer still exceeded 16.67 ms on 12/12 last-page and 7/12 first-page draws. Isolate the work from the 27 visible tile construction attempts using the existing offscreen fixture. Attribute elapsed callback time to artwork reads, texture preparation, rasterization and other work. Distinguish new pages from revisits, record retained bytes and preserve the existing packet, pixel and malformed-art controls. Keep measurement separate from production changes and live presentation claims.\n\nbenchmarks/editor-preview-cold/README.md · benchmarks/editor-preview-cold/desktop.py · tracker/04.md · tracker/31.md · design/validation.md T08",
+  "id" : "04-preview-pages",
+  "labels" : [
+    "M0",
+    "task-04",
+    "task-31",
+    "P2",
+    "W6",
+    "W5",
+    "T08",
+    "performance"
+  ],
+  "status" : "todo",
+  "title" : "Identify the remaining catalogue page-change stalls",
+  "updatedAt" : "2026-12-27T07:54:34.657Z"
+}
