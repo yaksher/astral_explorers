@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-3b42edb0-6de",
   "createdAt" : "2026-12-27T07:06:26.959Z",
   "dependencies" : [
 
@@ -18,5 +19,5 @@
   "parentID" : "15",
   "status" : "inProgress",
   "title" : "Resolve grazing terrain contact across the polar sampling switch",
-  "updatedAt" : "2026-12-27T07:07:28.193Z"
+  "updatedAt" : "2026-12-27T07:07:53.409Z"
 }
