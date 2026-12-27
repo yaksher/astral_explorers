@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-71eafd76-56a",
   "createdAt" : "2026-12-27T07:06:26.959Z",
   "dependencies" : [
     "42-wind-flight"
@@ -20,5 +21,5 @@
   "parentID" : "42-wind",
   "status" : "inProgress",
   "title" : "Keep wind settings consistent across worlds, recordings and LAN clients",
-  "updatedAt" : "2026-12-27T07:49:11.565Z"
+  "updatedAt" : "2026-12-27T07:50:19.869Z"
 }
