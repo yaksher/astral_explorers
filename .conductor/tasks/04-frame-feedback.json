@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-8d79b2db-f8d",
   "createdAt" : "2026-12-27T08:10:59.613Z",
   "dependencies" : [
     "30-fps-policy"
@@ -18,5 +19,5 @@
   "parentID" : "30-video",
   "status" : "inProgress",
   "title" : "Collect bounded asynchronous timing signals for adaptive rendering",
-  "updatedAt" : "2026-12-27T08:14:23.541Z"
+  "updatedAt" : "2026-12-27T08:14:42.322Z"
 }
