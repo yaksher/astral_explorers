@@ -12,7 +12,7 @@
     "W6",
     "P0"
   ],
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Reclaim duplicate Rust build outputs from idle Conductor worktrees",
-  "updatedAt" : "2026-12-27T08:08:28.292Z"
+  "updatedAt" : "2026-12-27T08:10:29.185Z"
 }
