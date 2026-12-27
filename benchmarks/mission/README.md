@@ -985,3 +985,11 @@ canopy. The [KMR v16 commands](FORMAT.md#command-edges) and [KSS v46
 layout](FLIGHT.md#kss-v46) are unchanged. Compared with `be7121ad`, the
 six regenerated recordings differ only in model ID and checksum. All
 22 contact groups and six lunar event ticks match.
+
+## Command-module hatches
+
+Models 441 and 442 use the [hatch mounts](../../src/craft/hatch.rs) for the
+boarding approach, suit exit pose and handrail grip. Regenerating the five
+mission references with `mission_replay --record-only` and the runway reference
+with `short_hop` changed the model word and checksum in each recording. All 22
+contact groups and six lunar event ticks match.

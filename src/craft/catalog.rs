@@ -164,6 +164,7 @@ presets! {
     Elbow = 450,
     Ram = 451,
     DoveFrontCabin = 605,
+    AtrFrontCabin = 607,
     AtlasNose = 650,
     ElectronNose = 651,
     LunarDescentPlatformTank = 693,
@@ -309,8 +310,11 @@ impl Part {
         self.spec().chute_area > 0.
     }
     pub fn command(self) -> bool {
-        let s = self.spec();
-        s.probe || (s.crew > 0 && !s.cabin)
+        self.spec().probe || self.crewed_command()
+    }
+    pub fn crewed_command(self) -> bool {
+        let spec = self.spec();
+        spec.crew > 0 && !spec.cabin
     }
     pub fn radial_module(self) -> bool {
         matches!(self.spec().profile, Module { radial: true })

@@ -14,6 +14,8 @@ mod fairing;
 pub use fairing::Fairing;
 mod floating;
 pub mod graph;
+mod hatch;
+pub use hatch::{HatchMount, HatchPanel};
 pub(crate) mod routing;
 mod save;
 mod sequence;

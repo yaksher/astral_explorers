@@ -309,6 +309,7 @@ pub fn build(out: &mut Mesh, inset: f32, friendship: bool) -> Rig {
                     (1.707, 0.908, -FRAC_PI_4, FRAC_PI_2, 0x539fc727),
                     10,
                 );
+                b.block(0., 1.60, 0.888, [0.20, 0.035, 0.05], GOLD);
                 return;
             }
             let inset = inset / Spec::POD_SCALE;

@@ -266,7 +266,7 @@ pub(super) fn outside(g: &mut Canvas, mission: &mut Mission) {
     } else if blackout {
         ("", "Blackout    /    Controls locked")
     } else if ready {
-        ("B", "Board capsule")
+        ("B", "Board")
     } else {
         match eva.motion {
             Motion::AccessArm => (steer, "Walk to the hatch"),

@@ -19,6 +19,9 @@ pub(crate) use assembly_mesh::AssemblyCache;
 pub use fairing_mesh::fairing_panel;
 #[path = "folded_art.rs"]
 mod folded_art;
+#[path = "hatch_mesh.rs"]
+mod hatch_mesh;
+pub(crate) use hatch_mesh::append_hatches;
 #[path = "imported_mesh.rs"]
 mod imported;
 pub(crate) use imported::{open_regular, render_thumbnail, render_visual_thumbnail, visual_mesh};

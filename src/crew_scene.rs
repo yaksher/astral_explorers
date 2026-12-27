@@ -1,7 +1,7 @@
 //! Keep the walking surface, skinned suit and helmet in one camera-relative frame.
 //! Build the rig once per mesh generation and draw the glass last.
 use super::*;
-use astral_explorers::craft::Spec;
+use astral_explorers::craft::{Part, Spec};
 use flight::astronaut::{Canopy, Expression, Motion, Pace};
 use std::ops::Range;
 use vehicle::yaktoron::{Gait, Joint, Look, Support};
@@ -213,7 +213,7 @@ fn draw_cabin(
     hatch: flight::astronaut::Hatch,
     local: impl Fn(Vec3) -> Vec3,
 ) {
-    let pod = f.display_group().instances[hatch.slot].part;
+    let pod = f.display_group().instances[hatch.slot];
     let sill = Frame {
         origin: local(hatch.sill - f.pos) - cam.eye,
         x: local(hatch.right),
@@ -221,7 +221,8 @@ fn draw_cabin(
         z: local(hatch.out),
     };
     let outside = f.eva();
-    if outside.is_none() && !pod.pod() && !model.friendship_window {
+    let glazed = pod.part == Part::Capsule || model.friendship_window;
+    if outside.is_none() && !glazed {
         return;
     }
     let fold = f.part_crush().get(hatch.slot).copied().unwrap_or_default();
@@ -230,38 +231,6 @@ fn draw_cabin(
     let rig = model.rig.as_ref().unwrap();
     let draws = &mut model.draws;
     let pos = Vec3::new;
-    // The window and seated pilot share the pod template. The exterior
-    // suit and ladder keep their own dimensions when the hatch extends.
-    let sx = f64::from(Spec::POD_SCALE);
-    let sy = f64::from(Spec::POD_HEIGHT_SCALE);
-    let crown = sill.at(pos(
-        0.,
-        f64::from(pod.spec().height * 0.84),
-        -f64::from(pod.spec().width * 0.5 - inset) - hatch.stand_off,
-    ));
-    let cabin = crown.scaled(sx, sy, sx);
-    let scale = f64::from(vehicle::cabin_scale(fold, pod.spec().crush_depth));
-    let shoulder = f64::from(Spec::POD_TEMPLATE[14][0]);
-    let window = if model.friendship_window {
-        crown.draw(draws, &rig.surround);
-        crown
-    } else {
-        cabin
-            .at(pos(0., -shoulder * (1. - scale), 0.))
-            .scaled(1., scale, 1.)
-    };
-    if outside.is_none() && sill.origin.len() > 450. {
-        window.draw(draws, &rig.pane);
-        return;
-    }
-    // Lower the seat with the header. Keep the pilot and EVA rig at
-    // their usual proportions even when the opening has shortened.
-    let drop = (shoulder - 1.31) * (1. - scale);
-    let stance = if model.friendship_window {
-        crown.at(pos(0., -1.994, 0.216)).scaled(0.86, 0.86, 0.86)
-    } else {
-        cabin.at(pos(0., -2.835 - drop, 0.395))
-    };
     if outside.is_some() {
         let (side, out) = hatch.surface_axes(f.up());
         let rail = Frame {
@@ -294,10 +263,45 @@ fn draw_cabin(
                     .draw(draws, &rig.ladder);
             }
         }
-    } else {
-        character(draws, Some(&mut model.flex), rig, stance, f);
-        window.draw(draws, &rig.pane);
     }
+    if !glazed {
+        return;
+    }
+
+    // Seat and glazing are authored relative to the top of the cabin.
+    let [_, y, z] = pod.boarding_hatch().unwrap().threshold;
+    let crown = sill.at(pos(
+        0.,
+        -f64::from(y),
+        f64::from(inset - z) - hatch.stand_off,
+    ));
+    let sx = f64::from(Spec::POD_SCALE);
+    let sy = f64::from(Spec::POD_HEIGHT_SCALE);
+    let cabin = crown.scaled(sx, sy, sx);
+    let scale = f64::from(vehicle::cabin_scale(fold, pod.part.spec().crush_depth));
+    let shoulder = f64::from(Spec::POD_TEMPLATE[14][0]);
+    let window = if model.friendship_window {
+        crown.draw(draws, &rig.surround);
+        crown
+    } else {
+        cabin
+            .at(pos(0., -shoulder * (1. - scale), 0.))
+            .scaled(1., scale, 1.)
+    };
+    if outside.is_some() {
+        return;
+    }
+    if sill.origin.len() <= 450. {
+        // Lower the seat with the header. Keep the pilot at normal proportions.
+        let drop = (shoulder - 1.31) * (1. - scale);
+        let stance = if model.friendship_window {
+            crown.at(pos(0., -1.994, 0.216)).scaled(0.86, 0.86, 0.86)
+        } else {
+            cabin.at(pos(0., -2.835 - drop, 0.395))
+        };
+        character(draws, Some(&mut model.flex), rig, stance, f);
+    }
+    window.draw(draws, &rig.pane);
 }
 
 fn pack_jets(draws: &mut Vec<DebrisDraw>, jet: &Range<u32>, torso: Frame, thrust: Vec3) {

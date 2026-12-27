@@ -137,7 +137,7 @@ Each aerodynamic side stores forward and reverse wake thresholds and two directi
 | Field | Encoding |
 |---|---|
 | Magic and version | Four bytes `KSS\x2e` |
-| Simulation model | Little-endian u32, [model ID](FORMAT.md#layout) 439 for stock or 440 with imported hardware |
+| Simulation model | Little-endian u32, [model ID](FORMAT.md#layout) 441 for stock or 442 with imported hardware |
 | Catalogue stamp | Little-endian u32, stock manifest CRC-32 combined by XOR with the local manifest CRC-32 if imported parts are in use |
 | Practice design | Little-endian u32 byte count followed by UTF-8 craft text up to 512 KiB. Practice flights retain the launch design. Other flights use zero bytes. |
 | Suspended state | `(Run, Vec<Vessel>)` encoded with bincode 1.3 `DefaultOptions::new()`, little-endian with variable-length integers |

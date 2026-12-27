@@ -1233,10 +1233,10 @@ impl Flight {
         let airframe = Airframe::new(&report);
         let has_gear = report.instances().iter().any(|p| p.part.deployable_gear());
         let structure = Structure::new(craft, &report);
-        let pod = report.instances().iter().position(|v| {
-            let spec = v.part.spec();
-            spec.crew > 0 && !spec.cabin
-        });
+        let pod = report
+            .instances()
+            .iter()
+            .position(|v| v.part.crewed_command());
         let mut flight = Self {
             ground: Ground::new(&report, &structure),
             terrain: Terrain::default(),

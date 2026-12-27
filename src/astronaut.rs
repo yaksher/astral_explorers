@@ -14,6 +14,7 @@ pub const ARM_LENGTH: f64 = 6.5;
 pub const ARM_WIDTH: f64 = 1.8;
 pub const REACH: f64 = 0.78;
 pub const BOARD_SPEED: f64 = 2.5;
+const BOOT_CLEARANCE: f32 = 0.49;
 const WALK_TURN_RATE: f64 = 1.5 * TAU;
 const CLIMB_STRIDE: f64 = 0.39;
 
@@ -157,7 +158,7 @@ impl Flight {
     pub fn hatch(&self) -> Option<Hatch> {
         let slot = self.pilot_slot()?;
         let pod = self.display_group().instances[slot];
-        let spec = pod.part.spec();
+        let hatch = pod.boarding_hatch()?;
         let mount = pod.transform();
         let pose = self
             .part_poses()
@@ -174,22 +175,20 @@ impl Flight {
             .iter()
             .filter(|part| part.column == pod.column)
             .map(|part| part.width())
-            .fold(spec.width, f32::max);
-        let stand_off = 0.49 + (width - spec.width) * 0.5;
-        let foot = mount.point([
-            fold.inset[0],
-            -spec.height * 0.84,
-            fold.inset[1] + (spec.width * 0.5 + stand_off - fold.radial()),
-        ]);
+            .fold(pod.width(), f32::max);
+        let stand_off = BOOT_CLEARANCE + (0.5 * width - hatch.sill_radius()).max(0.);
+        let threshold = hatch.deformed_threshold(fold);
+        let feet = std::array::from_fn(|i| threshold[i] + hatch.out[i] * stand_off);
+        let foot = mount.point(feet);
         let offset = self.model_tip_offset() + world(pose.point(vector(foot)));
         Some(Hatch {
             slot,
             sill: self.pos + offset,
             stand_off: stand_off.into(),
             velocity: self.vel + world(self.angular_velocity()).cross(offset),
-            right: axis([1., 0., 0.]),
-            up: axis([0., 1., 0.]),
-            out: axis([0., 0., 1.]),
+            right: axis(hatch.right),
+            up: axis(hatch.up),
+            out: axis(hatch.out),
         })
     }
 
@@ -682,9 +681,11 @@ impl Eva {
                 if matches!(f.status, Status::Pad | Status::Landed) && f.pilot_slot().is_some() {
                     let axis = f.up();
                     let horizontal = radial - axis * radial.dot(axis);
-                    let pod = f.display_group().instances[hatch.slot].part;
-                    let radius = f64::from(pod.spec().width + Part::suit().spec().width) * 0.5;
-                    let clearance = radius + hatch.stand_off - 0.49;
+                    let pod = f.display_group().instances[hatch.slot];
+                    let radius = pod.boarding_hatch().unwrap().sill_radius();
+                    let clearance =
+                        f64::from(radius + 0.5 * Part::suit().spec().width - BOOT_CLEARANCE)
+                            + hatch.stand_off;
                     if horizontal.len() < clearance {
                         radial = radial + horizontal.normalized() * (clearance - horizontal.len());
                     }

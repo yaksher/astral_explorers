@@ -149,7 +149,7 @@ A small leak whistles through the puncture. A larger flow adds a lower, uneven r
 
 Jedidiah is a purple Yaktoron with three eyes, two antennae and four arms. His live portrait shows the suited pilot you see in the Aster and Friendship 7 windows and on EVA. The flexible antenna covers leave the sensory tips unshielded. Replace [the YEx flag](content/art/yex-flag.png) with a 2:1 PNG and restart to change the chest and pack patches.
 
-- **Boarding**. Select **Manual boarding** below **Launch** in the bay to start outside. Press **B** at the hatch to board. Click **EVA** to step outside.
+- **Boarding**. Every crewed command module has a hatch. Capsules use forward hatches and Swift, Dove and ATR cockpits use port-side doors. Select **Manual boarding** below **Launch** in the bay to start outside. Press **B** at the assigned module's hatch to board. Click **EVA** to step outside through the same hatch.
 - **On foot**. Use **WASD** to trot on the lower arms and feet. Hold **Shift** while moving to gallop on all six limbs, or **Option** (**Alt**) to walk slowly.
 - **Jump** with **Space**. A running start carries you farther and higher. In midair, hold **Shift** for upward jet thrust or **Ctrl** for downward thrust. Use **WASD** with the jets to steer. Release to coast. Press **G** to catch a reachable surface.
 - **Uncontrolled flight**. A conscious pilot waves all four arms and kicks during a fast unpowered descent in air or a rapid tumble in vacuum. The camera holds the horizon during a tumble. The pilot steadies when firing the pack or taking hold of the wing.

@@ -717,18 +717,18 @@ impl FlightCamera {
             && let Some(hatch) = f.hatch()
         {
             use astral_explorers::craft::Spec;
-            let pod = f.display_group().instances[hatch.slot].part;
-            let (sx, sy) = if pod.pod() {
-                (
-                    f64::from(Spec::POD_SCALE),
-                    f64::from(Spec::POD_HEIGHT_SCALE),
-                )
+            let pod = f.display_group().instances[hatch.slot];
+            let panel = pod.boarding_hatch().unwrap().panel;
+            if pod.part.pod() {
+                target = hatch.sill - f.pos + hatch.up * f64::from(1.20 * Spec::POD_HEIGHT_SCALE)
+                    - hatch.out * (hatch.stand_off + f64::from(0.705 * Spec::POD_SCALE));
+                near = f64::from(3.6 * Spec::POD_HEIGHT_SCALE);
             } else {
-                (1., 1.)
-            };
-            target = hatch.sill - f.pos + hatch.up * (0.98 * sy)
-                - hatch.out * (hatch.stand_off + 0.71 * sx);
-            near = 3.6 * sy;
+                let mid = 0.6 * panel.height;
+                target = hatch.sill - f.pos + hatch.up * f64::from(mid)
+                    - hatch.out * (hatch.stand_off - f64::from(panel.depth(mid)));
+                near = 3.6;
+            }
         } else if self.mode.resolve(f) == Follow::Pair
             && let Some(other) = f.target_sample()
             && let Some(b) = f.target_radius()

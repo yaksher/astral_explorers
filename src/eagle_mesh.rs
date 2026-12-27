@@ -21,7 +21,7 @@ fn section(d: f32, x: f32, z: f32, cut: f32) -> [V; 8] {
 }
 
 impl Builder<'_> {
-    fn facet(&mut self, [a, b, c]: [V; 3], color: u32) {
+    pub(super) fn facet(&mut self, [a, b, c]: [V; 3], color: u32) {
         let n = unit(cross(sub(b, a), sub(c, a)));
         let i = self.out.vertices.len() as u32;
         for p in [a, b, c] {
@@ -160,13 +160,7 @@ impl Builder<'_> {
                 STEEL,
             );
         }
-        // Forward hatch and the porch above the descent ladder.
-        self.box_at([0., -2.91, 1.54], [0.93, 0.86, 0.10], INK);
-        self.box_at([0., -2.91, 1.60], [0.81, 0.74, 0.05], PANEL);
-        self.box_at([0.23, -2.90, 1.66], [0.20, 0.058, 0.08], BLACK);
-        for offset in [-0.23, 0.23] {
-            self.box_at([-0.40, -2.91 + offset, 1.64], [0.14, 0.081, 0.08], IRON);
-        }
+        // Porch below the forward hatch, above the descent ladder.
         self.box_at([0., -3.44, 1.68], [1.06, 0.09, 0.66], STEEL);
         self.box_at([0., -3.54, 1.54], [0.86, 0.11, 0.74], FOIL);
         for sign in [-1., 1.] {

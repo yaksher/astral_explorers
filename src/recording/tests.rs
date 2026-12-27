@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
     control::program::Program,
+    craft::Part,
     flight::{Body, Hold, Vec3},
     pilot::{Computer, MapAction, Sticks, Warp, WarpMode},
     terrain::Terrain,
@@ -939,6 +940,68 @@ fn astronaut_orbit_jetpack_braking_pause_and_return() {
 }
 
 #[test]
+fn astronaut_boards_and_exits_every_crewed_command_module() {
+    use crate::craft::parts;
+    use crate::flight::astronaut::Motion;
+
+    for part in parts()
+        .iter()
+        .copied()
+        .chain([Part::Capsule])
+        .filter(|p| p.crewed_command())
+    {
+        let name = &part.spec().name;
+        let mut craft = Craft::empty();
+        craft.insert(part, 0).unwrap();
+        let mut pad = Session::recorded(craft.clone(), Start::Boarding).unwrap();
+        assert_eq!(
+            pad.run().sim.eva().unwrap().motion,
+            Motion::AccessArm,
+            "{name}"
+        );
+        assert!(!pad.run().sim.can_board(), "{name}");
+        move_pilot(&mut pad, -1, 0, 0, 200);
+        assert!(pad.run().sim.can_board(), "{name}");
+        pad.command(Command::Board);
+        assert!(pad.run().sim.has_control(), "{name}");
+        pad.command(Command::Eva);
+        assert!(pad.run().sim.can_board(), "{name}");
+        pad.command(Command::Board);
+        assert!(pad.run().sim.eva().is_none(), "{name}");
+        restore(&pad);
+
+        let mut orbit = Session::recorded(craft, Start::Orbit(Body::Earth)).unwrap();
+        let mass = orbit.run().sim.mass();
+        orbit.command(Command::Eva);
+        assert_eq!(
+            orbit.run().sim.eva().unwrap().motion,
+            Motion::Jetpack,
+            "{name}"
+        );
+        assert_eq!(
+            orbit.run().sim.mass() + orbit.run().sim.suit().unwrap().mass(),
+            mass,
+            "{name}"
+        );
+        // Drift briefly to expose a spawn point that overlaps the hull.
+        for _ in 0..15 {
+            orbit.tick();
+        }
+        assert!(orbit.run().sim.can_board(), "{name}");
+        orbit.command(Command::Grip);
+        assert!(orbit.run().sim.eva().unwrap().on_rail(), "{name}");
+        let mut orbit = restore(&orbit);
+        orbit.command(Command::Board);
+        assert!(
+            orbit.run().sim.has_control() && orbit.run().sim.eva().is_none(),
+            "{name}"
+        );
+        assert_eq!(orbit.run().sim.mass(), mass, "{name}");
+        restore(&orbit);
+    }
+}
+
+#[test]
 fn astronaut_absent_on_uncrewed_rigs() {
     let mut probe = Session::new(Craft::decode("KSP7 0 PaBaDa").unwrap(), Start::Boarding).unwrap();
     probe.command(Command::Eva);
@@ -950,6 +1013,11 @@ fn astronaut_absent_on_uncrewed_rigs() {
     assert!(s.run().sim.has_control());
     s.command(Command::Stage);
     assert!(s.run().running());
+
+    let mut cabin = Craft::empty();
+    cabin.insert(Part::Cabin, 0).unwrap();
+    let cabin = Session::new(cabin, Start::Boarding).unwrap();
+    assert!(!cabin.run().sim.eva_available() && cabin.run().sim.hatch().is_none());
 }
 
 #[test]

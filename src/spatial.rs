@@ -6,7 +6,7 @@ use crate::{
     vehicle::{self, Brace, Mesh, Vertex},
 };
 use astral_explorers::{
-    craft::{Craft, Group, Instance, Profile, Report, Spec, StackSize},
+    craft::{Craft, Group, Instance, Part, Profile, Report, Spec, StackSize},
     flight::{self, Body, Debris, Flight, Gear, PartCrush, Status, Vec3},
 };
 use std::f32::consts::TAU;
@@ -85,13 +85,14 @@ enum SiteView {
     },
 }
 
-#[derive(Default, PartialEq)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct Configuration {
     assembly: bool,
     deployed: bool,
     deck: bool,
     site: SiteView,
     cockpit: Option<usize>,
+    eva: bool,
 }
 
 impl Configuration {
@@ -101,7 +102,7 @@ impl Configuration {
             deployed,
             deck: true,
             site: SiteView::None,
-            cockpit: None,
+            ..Self::default()
         }
     }
 }
@@ -570,9 +571,18 @@ impl Model {
         self.entry_wakes.clear();
         self.flex.clear();
         self.active_flex = 0;
+        let mut cached = self.configuration;
+        if self.friendship_window
+            || cached
+                .cockpit
+                .is_none_or(|slot| self.instances[slot].part == Part::Capsule)
+        {
+            // Glazing is drawn from its retained span in both EVA states.
+            cached.eva = configuration.eva;
+        }
         if self.track.take().is_none()
             && self.revision != 0
-            && self.configuration == configuration
+            && cached == configuration
             && if configuration.assembly {
                 self.instances.len() == instances.len()
                     && self
@@ -610,6 +620,7 @@ impl Model {
             deck,
             site,
             cockpit,
+            eva,
         } = configuration;
         self.configuration = configuration;
         self.last_pick = None;
@@ -675,6 +686,16 @@ impl Model {
         } else {
             vehicle::append_jet_mounts(&mut self.mesh, 0..self.pick_count, instances);
         }
+        let glazed =
+            cockpit.filter(|&slot| self.friendship_window || instances[slot].part == Part::Capsule);
+        vehicle::append_hatches(
+            &mut self.mesh,
+            instances,
+            damage,
+            folds,
+            cockpit.filter(|_| eva),
+            glazed,
+        );
         if !assembly {
             vehicle::append_drive_heads(&mut self.mesh, instances);
         }
@@ -744,6 +765,14 @@ impl Model {
                     d.instances(),
                 );
             }
+            vehicle::append_hatches(
+                &mut self.mesh,
+                d.instances(),
+                d.impact_damage(),
+                d.part_crush(),
+                None,
+                None,
+            );
             cached.count = self.mesh.indices.len() as u32 - cached.first;
             previous = Some((cached, [added[0] - before[0], added[1] - before[1]]));
         }
@@ -807,6 +836,7 @@ impl Model {
                     SiteView::None
                 },
                 cockpit: f.pilot_slot(),
+                eva: f.eva().is_some(),
             },
             (f.impact_damage(), f.part_crush()),
             f.debris().iter().chain(&peers),
@@ -2510,23 +2540,49 @@ mod tests {
     }
 
     #[test]
-    fn a_crewed_module_keeps_its_exterior_in_flight() {
+    fn command_hatches_open_over_the_exterior_and_keep_physical_triangles() {
         let mut model = Model::default();
-        for id in [752, 753, 754] {
-            let instance = Instance {
-                part: Part::from_code(id).unwrap(),
-                ..Craft::lunar().check().instances()[0]
-            };
-            let configuration = Configuration {
-                cockpit: Some(0),
+        for part in astral_explorers::craft::parts()
+            .iter()
+            .copied()
+            .chain([Part::Capsule])
+            .filter(|p| p.crewed_command())
+        {
+            let mut craft = Craft::empty();
+            craft.insert(part, 0).unwrap();
+            let instance = craft.check().instances()[0];
+            let name = &part.spec().name;
+            let bay = Configuration {
+                assembly: true,
                 ..Configuration::default()
             };
-            model.update(&[instance], [], configuration, (&[0], &[]), []);
-            // Eagle uses its own geometry in both the pick and draw passes.
-            let native = instance.part == Part::EagleCommand;
-            assert_eq!(model.pick_indices.is_empty(), native);
-            assert_eq!(model.hardware_triangles() == model.mesh.indices, native);
-            assert!(!model.mesh.indices.is_empty());
+            model.update(&[instance], [], bay, (&[0], &[]), []);
+            // The closed door is the last piece of the bay mesh. Its final
+            // fixture projects just outside the shared hatch mount.
+            let last = model.mesh.vertices[*model.mesh.indices.last().unwrap() as usize];
+            let hatch = instance.boarding_hatch().unwrap();
+            let threshold = instance.point(hatch.threshold);
+            let along = |axis| {
+                instance
+                    .direction(axis)
+                    .into_iter()
+                    .zip(last.pos)
+                    .zip(threshold)
+                    .map(|((u, p), sill)| u * (p - sill))
+                    .sum::<f32>()
+            };
+            let reach = along(hatch.out) - hatch.panel.depth(along(hatch.up));
+            assert!((0.10..0.18).contains(&reach), "{name} {reach}");
+            let bay_hull = model.hardware_triangles().to_vec();
+            let configuration = |eva| Configuration {
+                cockpit: Some(0),
+                eva,
+                ..Configuration::default()
+            };
+            model.update(&[instance], [], configuration(false), (&[0], &[]), []);
+            let hardware = model.hardware_triangles().to_vec();
+            let closed = model.mesh.indices.len();
+            let revision = model.revision;
             assert!(
                 model
                     .mesh
@@ -2534,6 +2590,14 @@ mod tests {
                     .iter()
                     .all(|i| model.mesh.vertices[*i as usize].slot == 0)
             );
+            model.update(&[instance], [], configuration(true), (&[0], &[]), []);
+            assert_eq!(model.hardware_triangles(), hardware, "{name}");
+            if part != Part::Capsule && !model.friendship_window {
+                assert_eq!(hardware, bay_hull, "{name}");
+                assert!(model.mesh.indices.len() > closed, "{name}");
+            } else {
+                assert_eq!(model.revision, revision, "{name}");
+            }
         }
     }
 
