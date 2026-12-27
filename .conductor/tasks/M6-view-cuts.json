@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-ebb9e62e-570",
   "createdAt" : "2026-12-27T07:06:26.959Z",
   "dependencies" : [
 
@@ -22,5 +23,5 @@
   "parentID" : "M6-view",
   "status" : "inProgress",
   "title" : "Check VIEW population turnover and overflow across camera cuts",
-  "updatedAt" : "2026-12-27T07:18:19.445Z"
+  "updatedAt" : "2026-12-27T07:18:34.458Z"
 }
