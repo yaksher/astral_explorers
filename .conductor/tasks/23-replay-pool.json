@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-cd31c7bc-54b",
   "createdAt" : "2026-12-27T07:06:26.959Z",
   "dependencies" : [
 
@@ -18,5 +19,5 @@
   "parentID" : "23",
   "status" : "inProgress",
   "title" : "Verify serialized event restores across actual physics worker counts",
-  "updatedAt" : "2026-12-27T07:07:28.193Z"
+  "updatedAt" : "2026-12-27T07:07:58.004Z"
 }
