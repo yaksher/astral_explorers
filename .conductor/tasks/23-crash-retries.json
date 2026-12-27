@@ -20,7 +20,7 @@
     "performance"
   ],
   "parentID" : "23-crash",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Reduce discarded fleet advances and copies on crash ticks 32 and 33",
-  "updatedAt" : "2026-12-27T09:04:23.450Z"
+  "updatedAt" : "2026-12-27T09:21:58.805Z"
 }
