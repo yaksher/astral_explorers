@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-7712e63b-7a4",
   "createdAt" : "2026-12-27T07:56:01.757Z",
   "dependencies" : [
     "11",
@@ -19,5 +20,5 @@
   "parentID" : "12",
   "status" : "inProgress",
   "title" : "Verify the final encounter sweep through WARP publication and recovery",
-  "updatedAt" : "2026-12-27T07:57:45.527Z"
+  "updatedAt" : "2026-12-27T07:57:57.521Z"
 }
