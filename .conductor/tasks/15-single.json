@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-27T07:46:59.751Z",
+  "dependencies" : [
+    "15-polar"
+  ],
+  "details" : "Complete the single-edit arm of ticket 15. Extend 15-polar’s overlapping cut oracle with one crater and one isolated trough separately. Check first arrival, graze and miss on either side of the stencil switch, rotating support and journal reload. Compare time, separation and normal to the independent reference, bound retries and report any unresolved cases. Keep the existing overlap matrix. Test scope only unless a counterexample requires a separate fix.\n\nsrc/ground/polar_tests.rs · tracker/15.md · tracker/20.md · tracker/23.md · design/validation.md T07",
+  "id" : "15-single",
+  "labels" : [
+    "M1",
+    "task-15",
+    "task-20",
+    "task-23",
+    "T07",
+    "P1",
+    "W4"
+  ],
+  "parentID" : "15",
+  "status" : "todo",
+  "title" : "Verify first contact over one isolated polar crater or groove",
+  "updatedAt" : "2026-12-27T07:46:59.752Z"
+}
