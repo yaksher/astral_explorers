@@ -1,0 +1,27 @@
+{
+  "createdAt" : "2026-12-27T08:32:54.864Z",
+  "dependencies" : [
+    "33-model-flight",
+    "51-forest-cost"
+  ],
+  "details" : "Integrate accepted tree contact and final density on top of 33-model-flight. Hull.points includes serialized BuildingPair. Width or tag changes require sequential version increments for affected saves and wire formats. Audit snapshot KSS, flight KFS, world KMW, LAN ALC/AEL and KMR separately. Preserve the layout version of any unaffected format. Update stock/imported simulation models as needed and reject incompatible inputs before publication. No migration or legacy decoding.\n\nConfirm loaded facility, trunk and mixed contact state survives reload and LAN join, repair and journal replay with no spurious wake, loss or second bounce. Exercise tile edges, dense slot 256, removed trees, invalid and out-of-range IDs, history replacement at the same revision, headless and minimum graphics. Compare deterministic contact payloads and forecasts across thread counts. Inspect changes before refreshing the recorded fixtures, including all five mission inputs, stock short hop, chronological contacts and guided landing. Document identifiers, limitations and evidence.\n\nsrc/contact.rs · src/ground/buildings.rs · src/recording.rs · src/recording/snapshot.rs · src/world.rs · src/flight_save.rs · src/lan/ · tracker/33.md · tracker/20.md · tracker/51.md · tracker/15.md · tracker/23.md · tracker/50.md · benchmarks/mission/FORMAT.md · design/validation.md T09–T10",
+  "id" : "33-tree-state",
+  "labels" : [
+    "M3",
+    "task-33",
+    "task-20",
+    "task-51",
+    "task-15",
+    "task-23",
+    "task-50",
+    "W6",
+    "W2",
+    "T09",
+    "T10",
+    "P1"
+  ],
+  "parentID" : "51-forest",
+  "status" : "todo",
+  "title" : "Version and validate saved trunk contacts after forest qualification",
+  "updatedAt" : "2026-12-27T08:32:54.865Z"
+}

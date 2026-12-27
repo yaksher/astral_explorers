@@ -5,7 +5,7 @@
     "51-tree-sites",
     "42-wind-state"
   ],
-  "details" : "Build a body-fixed spatial query over the stable tree sites. Test simple trunk capsules or tapered cylinders against actual posed vehicle parts, wings and detached hardware. Include high-speed thin hits, glancing contact, spin, rest/wake, terrain edits and tree removal, a two-tree crossing, tile seams, near misses and 1× versus warp. Include the rotating support velocity and avoid repeated restitution. Preserve airfield clearances. Check closest visible trunk alignment at all settings and with no camera, deterministic reload and replay. Benchmark empty sky, sparse ground, dense forest, fast traversal and debris versus no trees. Avoid global per-tick tree enumeration. Coordinate semantic model IDs before integration.\n\nsrc/ground.rs · src/debris.rs · src/trees.rs · src/terrain.rs · tracker/15.md · tracker/20.md · tracker/23.md · tracker/51.md · design/simulation.md · design/validation.md",
+  "details" : "Build a body-fixed spatial query over the stable tree sites. Test simple trunk capsules or tapered cylinders against actual posed vehicle parts, wings and detached hardware. Include high-speed thin hits, glancing contact, spin, rest/wake, terrain edits and tree removal, a two-tree crossing, tile seams, near misses and 1× versus warp. Include the rotating support velocity and avoid repeated restitution. Preserve airfield clearances. Check closest visible trunk alignment at all settings and with no camera, deterministic reload and replay. Benchmark empty sky, sparse ground, dense forest, fast traversal and debris versus no trees. Avoid global per-tick tree enumeration. Coordinate semantic model IDs before integration.\n\nsrc/ground.rs · src/debris.rs · src/trees.rs · src/terrain.rs · tracker/15.md · tracker/20.md · tracker/23.md · tracker/51.md · design/simulation.md · design/validation.md\n\nContact identity must cover stable (face, level-12 tile x and y, cell 0..1023, slot 0..256) without collisions or truncation. Keep building and tree support disjoint and check indices before accessing SITE.blocks. Test a loaded manifold, mixed support, invalid tags and stale site removal. Report serialized changes to 33-tree-state. Do not activate on the shared save model until versioned.",
   "id" : "20-tree-contact",
   "labels" : [
     "M2",
@@ -20,10 +20,12 @@
     "T05",
     "T07",
     "P1",
-    "performance"
+    "performance",
+    "task-50",
+    "T09"
   ],
   "parentID" : "51-forest",
   "status" : "inProgress",
   "title" : "Collide vehicles and debris with nearby tree trunks through swept motion",
-  "updatedAt" : "2026-12-27T08:30:19.920Z"
+  "updatedAt" : "2026-12-27T08:32:54.864Z"
 }
