@@ -110,14 +110,29 @@ impl Terrain {
     }
 
     pub(crate) fn fixed_levels(&self, body: Body, fixed: Vec3) -> Levels {
-        if body == Body::Earth && self.flat_apron(fixed, 0.) {
-            return Levels {
-                height: 0.,
-                floor: 0.,
+        if body == Body::Earth {
+            // A new cut changes the relief, but the underlying height
+            // field still uses the same cached lattice as unedited land.
+            let base = if Self::on_apron(fixed, 0.) {
+                if !self.apron_edited() {
+                    return Levels {
+                        height: 0.,
+                        floor: 0.,
+                    };
+                }
+                0.
+            } else {
+                let natural = vale::levels(fixed);
+                if self.revision() == 0 {
+                    return natural;
+                }
+                natural.floor
             };
-        }
-        if body == Body::Earth && self.revision() == 0 {
-            return vale::levels(fixed);
+            let floor = self.edited_floor(body, fixed, base);
+            return Levels {
+                height: floor.max(0.),
+                floor,
+            };
         }
         let s = self.point(body, fixed);
         Levels {
@@ -131,10 +146,12 @@ impl Terrain {
     // so the full field also rules out water. Check the entire edited
     // region, including a cut with its center outside the apron.
     pub(crate) fn flat_apron(&self, fixed: Vec3, guard: f64) -> bool {
+        Self::on_apron(fixed, guard) && !self.apron_edited()
+    }
+
+    fn on_apron(fixed: Vec3, guard: f64) -> bool {
         let d = fixed - Vec3::Y;
-        guard < APRON
-            && d.dot(d) < ((APRON - guard) / Body::Earth.radius()).powi(2)
-            && !self.apron_edited()
+        guard < APRON && d.dot(d) < ((APRON - guard) / Body::Earth.radius()).powi(2)
     }
 
     pub fn survey(&self, body: Body, up: Vec3, time: f64) -> Survey {
@@ -167,7 +184,7 @@ impl Terrain {
         if body == Body::Earth && self.revision() == 0 {
             return vale::normal(up, ground, time, east, north);
         }
-        let sample = |p: Vec3| self.surface(body, p.normalized(), time).floor(body);
+        let sample = |p: Vec3| self.levels(body, p.normalized(), time).floor;
         let slope = |dir| (sample(ground + dir) - sample(ground - dir)) * 0.5;
         (up - east * slope(east) - north * slope(north)).normalized()
     }

@@ -31,7 +31,7 @@ impl Terrain {
         self.grid_slope(body, fixed, reach, |bucket, cuts| {
             let mut sum = 0.;
             let mut trough = 0_f64;
-            for &id in &bucket.ids {
+            for id in bucket.candidates(p, reach) {
                 let cut = cuts[id as usize];
                 if !cut.may_reach(p, reach) {
                     continue;
@@ -81,7 +81,7 @@ impl Terrain {
         let (low, high) = body.terrain_bounds();
         let h = self.fixed_levels(body, fixed).floor;
         // The natural floor and the edited result are clamped separately.
-        let base = super::super::point(body, fixed).floor(body);
+        let base = Terrain::default().fixed_levels(body, fixed).floor;
         let margin = grade * (travel + 2.);
         if h.min(base) - low <= margin || high - h.max(base) <= margin {
             return None;
@@ -110,7 +110,8 @@ impl Terrain {
             let mut lip = [Maximum::default(); 5];
             let mut sum = 0.;
             let mut trough = 0_f64;
-            for &id in &bucket.ids {
+            // Cover the offset probes and their projected travel.
+            for id in bucket.candidates(p, span + 2.) {
                 let cut = cuts[id as usize];
                 if !cut.may_reach(p, travel + 2.) {
                     continue;

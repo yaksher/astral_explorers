@@ -16,6 +16,7 @@ const RECORD: usize = 2 + 5 * size_of::<f64>();
 const ENDPOINT: usize = 3 * size_of::<f64>();
 const MAX_SPAN: f64 = 64.;
 const MERGE_SPAN: f64 = 24.;
+const MERGE_WINDOW: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EditError {
@@ -265,10 +266,82 @@ fn cell(body: Body, p: Vec3, size: f64) -> [i32; 4] {
 #[derive(Default, Debug, Clone)]
 struct Bucket {
     ids: Vec<u16>,
+    blocks: Vec<Bounds>,
     slope: f64,
     depth: f64,
     trough_slope: f64,
     trough_depth: f64,
+}
+
+// Seal runs of adjacent cuts once they can no longer be extended.
+// Their footprints often cover only a few metres of the 64 m cell.
+const RUN: usize = 8;
+
+#[derive(Debug, Clone)]
+struct Bounds {
+    lo: Vec3,
+    hi: Vec3,
+}
+impl Bounds {
+    fn new(cuts: impl Iterator<Item = Cut>) -> Self {
+        let inf = f64::INFINITY;
+        let mut lo = Vec3::new(inf, inf, inf);
+        let mut hi = Vec3::new(-inf, -inf, -inf);
+        for cut in cuts {
+            let end = match cut.profile {
+                Profile::Trough(end) => end,
+                _ => cut.center,
+            };
+            // Cover the 10 cm pad in Cut::may_reach plus roundoff.
+            let r = cut.extent() + 0.101;
+            for p in [cut.center, end] {
+                lo.x = lo.x.min(p.x - r);
+                lo.y = lo.y.min(p.y - r);
+                lo.z = lo.z.min(p.z - r);
+                hi.x = hi.x.max(p.x + r);
+                hi.y = hi.y.max(p.y + r);
+                hi.z = hi.z.max(p.z + r);
+            }
+        }
+        Self { lo, hi }
+    }
+    fn touches(&self, lo: Vec3, hi: Vec3) -> bool {
+        self.lo.x <= hi.x
+            && self.hi.x >= lo.x
+            && self.lo.z <= hi.z
+            && self.hi.z >= lo.z
+            && self.lo.y <= hi.y
+            && self.hi.y >= lo.y
+    }
+}
+
+impl Bucket {
+    fn push(&mut self, cuts: &[Cut]) {
+        self.ids.push(cuts.len() as u16);
+        // The last MERGE_WINDOW records in this bucket include every
+        // stroke in the journal that can still be extended.
+        let start = self.blocks.len() * RUN;
+        if self.ids.len() == start + MERGE_WINDOW + RUN {
+            self.blocks.push(Bounds::new(
+                self.ids[start..start + RUN]
+                    .iter()
+                    .map(|&i| cuts[i as usize]),
+            ));
+        }
+    }
+
+    fn candidates(&self, p: Vec3, reach: f64) -> impl Iterator<Item = u16> + '_ {
+        let d = Vec3::new(reach, reach, reach);
+        let (lo, hi) = (p - d, p + d);
+        let (sealed, tail) = self.ids.split_at(self.blocks.len() * RUN);
+        self.blocks
+            .iter()
+            .zip(sealed.chunks_exact(RUN))
+            .filter(move |(b, _)| b.touches(lo, hi))
+            .flat_map(|(_, ids)| ids)
+            .chain(tail)
+            .copied()
+    }
 }
 
 #[derive(Default, Debug, Clone)]
@@ -294,7 +367,7 @@ impl Journal {
         self.grids
             .iter()
             .filter_map(move |g| g.cells.get(&cell(body, p, g.size)))
-            .flat_map(|bucket| bucket.ids.iter().copied())
+            .flat_map(move |b| b.candidates(p, 0.))
     }
 
     fn push(&mut self, cut: Cut) {
@@ -335,7 +408,7 @@ impl Journal {
             for j in y..=v {
                 for k in z..=w {
                     let cell = grid.cells.entry([body, i, j, k]).or_default();
-                    cell.ids.push(self.cuts.len() as u16);
+                    cell.push(&self.cuts);
                     // Manual: |smooth'| <= 1.5 / 0.75, |q'| <= 2 / radius.
                     // Impact: |bowl'| < 1.55 and |rim'| <= 0.28 * 1.5 / 0.32.
                     // Trough: maxima preserve the slope bound for each
@@ -567,7 +640,7 @@ impl Terrain {
         }
         // The latest contacts may interleave as several pieces slide at
         // once. Bound the search independently of the journal length.
-        for (i, &old) in self.cuts().iter().enumerate().rev().take(16) {
+        for (i, &old) in self.cuts().iter().enumerate().rev().take(MERGE_WINDOW) {
             let Some(merged) = old.extend(cut) else {
                 continue;
             };
@@ -708,17 +781,25 @@ impl Terrain {
         self.edited(body, unit, 0., super::point(body, unit))
     }
 
-    fn edited(&self, body: Body, unit: Vec3, spacing: f64, base: Surface) -> Surface {
+    fn relief(&self, body: Body, unit: Vec3, spacing: f64) -> (f64, f64) {
         let Some(journal) = &self.0 else {
-            return base;
+            return (0., 0.);
         };
         let p = unit * body.radius();
         let mut relief = Relief::default();
         for i in journal.nearby(body, p) {
             journal.cuts[i as usize].sample(p, spacing, &mut relief);
         }
-        let depth = relief.depth + (relief.bed - relief.lip);
-        let scar = relief.scar;
+        (relief.depth + (relief.bed - relief.lip), relief.scar)
+    }
+
+    pub(super) fn edited_floor(&self, body: Body, unit: Vec3, base: f64) -> f64 {
+        let (depth, _) = self.relief(body, unit, 0.);
+        body.limit_height(base - depth)
+    }
+
+    fn edited(&self, body: Body, unit: Vec3, spacing: f64, base: Surface) -> Surface {
+        let (depth, scar) = self.relief(body, unit, spacing);
         if depth == 0. && scar == 0. {
             return base;
         }
