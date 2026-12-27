@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T11:18:31.267Z",
+  "dependencies" : [
+    "51-ios-probe-build"
+  ],
+  "details" : "Pending access to supported, paired, development-enabled hardware and approval to install a developer diagnostic. USB discovery alone does not verify eligibility. No iPhone or iPad was available in the physical-device Xcode inventory at preflight. Use the prepared standalone probe on Apple4-or-newer iPhone and iPad separately. Record device class, OS, SDK and GPU capabilities, required libraries and asset hashes, atmosphere, aurora, cloud, volume, mip and cube-map readbacks, reversed-depth marker at supported MSAA settings, orientation, safe areas, background/foreground and resize, presentation and actual peak memory. Audit timing and capture any T08 coverage gaps. Leave the game bundle separate.\n\nbenchmarks/sky/qualification/ios-neutral-metal/README.md · tracker/51.md · tracker/04.md · design/validation.md",
+  "id" : "51-ios-probe-device",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-04",
+    "W4",
+    "W6",
+    "T08",
+    "iOS",
+    "hardware"
+  ],
+  "parentID" : "51-ios-metal",
+  "status" : "blocked",
+  "title" : "Check neutral sky and cloud fields on development-enabled iPhone and iPad hardware",
+  "updatedAt" : "2026-12-27T11:18:31.268Z"
+}

@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-27T11:18:31.267Z",
+  "dependencies" : [
+    "51-aurora-checks"
+  ],
+  "details" : "The standalone diagnostic was previously source-checked. Test the device and simulator build path separately on the installed Xcode, without a physical device or GUI. Use the neutral atmospheric, cloud and sky resources matching 879fab77 including the aurora changes. Confirm game shader sources and diagnostic inputs correspond to the shipped branch. Keep changes local to the benchmark and related trackers. Do not edit the production game, host or shaders, use any account, signing identity, profile or device identifiers, open a simulator, install software, request downloads, pair, launch a window or access the phone.\n\nProduce a reproducible build and check of the standalone probe (probe.m plus generated probe shader) for arm64 iphoneos and iphonesimulator with the game's supported deployment target. Verify platform, architecture, entry points, formats, bounds and downstream link requirements. Use the installed offline Metal compiler and metallib when usable, otherwise report the exact toolchain limit and verify the available Objective-C compile/link and on-device source-loading path separately. Check current 16 B/texel aurora allocation, simulator fallback assumptions, negative cases for stale sources, wrong platform or missing resources as appropriate. Fix concrete diagnostic-only defects with tests and keep the verification command self-contained. Distinguish actual compilations from source checks and runtime behavior. Record remaining physical iPhone/iPad steps under 51-ios-metal. No GPU timing or hardware claims. Limit CPU use around the tree pilot.\n\nbenchmarks/sky/qualification/ios-neutral-metal/ · tracker/51.md · tracker/04.md · design/validation.md",
+  "id" : "51-ios-probe-build",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-04",
+    "W4",
+    "W6",
+    "T08",
+    "iOS",
+    "Metal",
+    "P2"
+  ],
+  "parentID" : "51-ios-metal",
+  "status" : "inProgress",
+  "title" : "Compile the neutral sky and cloud probe with device and simulator SDKs",
+  "updatedAt" : "2026-12-27T11:18:31.268Z"
+}
