@@ -660,8 +660,11 @@ fn damage_footprints(
 struct DamageDetail {
     minimum: f64,
     regions: Vec<Region>,
+    // Reused for the 81 post evaluations on a single mixed leaf.
+    nearby: Vec<Region>,
 }
 
+#[derive(Clone, Copy)]
 struct Region {
     center: Vec3,
     extent: f64,
@@ -678,9 +681,19 @@ impl DamageDetail {
         if self.regions.is_empty() {
             return base;
         }
+        self.lod_over(&self.regions, point, base, padding)
+    }
+
+    // A mixed leaf uses only its candidate regions. Preserve the base
+    // floor even when none of them can reach this particular patch.
+    fn post_lod(&self, point: Vec3, base: f64) -> f64 {
+        self.lod_over(&self.nearby, point, base, 0.)
+    }
+
+    fn lod_over(&self, regions: &[Region], point: Vec3, base: f64, padding: f64) -> f64 {
         let base = base.max(self.minimum);
         let mut lod = base;
-        for region in &self.regions {
+        for region in regions {
             let target = region.resolution.max(base * region.scale);
             if target >= lod {
                 continue;
@@ -693,6 +706,17 @@ impl DamageDetail {
             }
         }
         lod
+    }
+
+    // On a mixed patch, retain only the regions that can improve on
+    // its upper bound at a post. Expand the reach by the patch radius
+    // to cover every post, with a margin for unit vector rounding.
+    fn prepare_leaf(&mut self, center: Vec3, pad: f64, limit: f64) {
+        self.nearby.clear();
+        self.nearby.extend(self.regions.iter().copied().filter(|r| {
+            let d = center - r.center;
+            d.dot(d) <= (limit + pad + r.extent - r.resolution).max(0.).powi(2)
+        }));
     }
 }
 
@@ -1086,8 +1110,8 @@ impl Observer<'_> {
         }
         if !self.damage.regions.is_empty() {
             lod = Pair([
-                self.damage.lod(a, lod.0[0], 0.),
-                self.damage.lod(b, lod.0[1], 0.),
+                self.damage.post_lod(a, lod.0[0]),
+                self.damage.post_lod(b, lod.0[1]),
             ]);
         }
         let values = ((lod * Pair::splat(inverse_size) - Pair::splat(MORPH_START))
@@ -1279,7 +1303,7 @@ impl Observer<'_> {
     }
 
     fn visit<const PREPARED: bool>(
-        &self,
+        &mut self,
         cache: &mut TileCache<Patch>,
         frame: u64,
         tile: Tile,
@@ -1371,16 +1395,19 @@ impl Observer<'_> {
                 // its value at the minimum permitted facing and far range.
                 upper = upper.max(hi * (self.projection / self.min_facing.sqrt()).min(0.65));
             }
-            if morph(upper.max(self.damage.minimum)) <= 0. {
+            // The result is monotone in the base LOD and in distance
+            // to each mark. Shrink the reach of every mark by the patch
+            // radius for an upper bound, expand it for a lower bound.
+            let pad = size * std::f64::consts::FRAC_1_SQRT_2 + 32. * f64::EPSILON;
+            let limit = self.damage.lod(patch.center, upper, -pad);
+            if morph(limit) <= 0. {
                 Some(0.)
-            } else if morph(self.damage.lod(
-                patch.center,
-                self.radial_lod(lo),
-                size * std::f64::consts::FRAC_1_SQRT_2,
-            )) >= 1.
-            {
+            } else if morph(self.damage.lod(patch.center, self.radial_lod(lo), pad)) >= 1. {
                 Some(1.)
             } else {
+                if !self.damage.regions.is_empty() {
+                    self.damage.prepare_leaf(patch.center, pad, limit);
+                }
                 None
             }
         });
@@ -1440,7 +1467,7 @@ impl Observer<'_> {
                     *value = self.lod_pair(a, b, inverse_size);
                 }
                 for (&dir, value) in last.iter().zip(tail) {
-                    *value = morph(self.lod(dir));
+                    *value = morph(self.damage.post_lod(dir, self.base_lod(dir)));
                 }
                 let mut snapped = [[None; N / 2 + 1]; N / 2 + 1];
                 out.extend(patch.points.iter().enumerate().map(|(i, &point)| {
@@ -1519,7 +1546,7 @@ mod tests {
                 let height = terrain.sample(body, center, 0.).height;
                 let eye = center * ((1. + altitude) * body.radius() + height);
                 let right = center.cross(Vec3::Z).normalized();
-                let observer = Observer {
+                let mut observer = Observer {
                     damage: Default::default(),
                     samples: Default::default(),
                     terrain: &terrain,
@@ -2494,6 +2521,49 @@ mod tests {
                     "{body:?} at {degrees}° ({count} vs {previous})"
                 );
                 previous = count;
+            }
+        }
+    }
+
+    #[test]
+    fn scattered_damage_preserves_all_post_lods_with_fewer_candidates() {
+        let size = 8. / Body::Earth.radius();
+        let pad = size * std::f64::consts::FRAC_1_SQRT_2 + 32. * f64::EPSILON;
+        let point = |x, z| Vec3::new(x * size, 1., z * size).normalized();
+        let mut damage = DamageDetail {
+            minimum: 3. * size,
+            ..Default::default()
+        };
+        for x in -8..=8 {
+            for z in -8..=8 {
+                damage.regions.push(Region {
+                    center: point(f64::from(x), f64::from(z)),
+                    extent: size * 0.2,
+                    resolution: size * if x == z { 0.5 } else { 1. },
+                    scale: if z < 0 { 0.75 } else { 0.25 },
+                });
+            }
+        }
+        // Move across a cluster, its edge, then beyond the last mark.
+        for x in [0., 7.9, 21.] {
+            let center = point(x, 0.);
+            let upper = damage.lod(center, 5. * size, -pad);
+            let lower = damage.lod(center, 2. * size, pad);
+            damage.prepare_leaf(center, pad, upper);
+            assert!(damage.nearby.len() < damage.regions.len() / 4);
+            assert_eq!(damage.nearby.is_empty(), x == 21.);
+            for i in 0..=N {
+                for j in 0..=N {
+                    let p = point(x + i as f64 / N as f64 - 0.5, j as f64 / N as f64 - 0.5);
+                    for base in [2., 3.5, 5.] {
+                        let expected = damage.lod(p, base * size, 0.);
+                        assert!((lower..=upper).contains(&expected));
+                        assert_eq!(
+                            damage.post_lod(p, base * size).to_bits(),
+                            expected.to_bits()
+                        );
+                    }
+                }
             }
         }
     }
