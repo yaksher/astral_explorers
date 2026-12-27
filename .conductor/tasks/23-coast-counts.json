@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-158d5441-5ed",
   "createdAt" : "2026-12-27T07:06:26.960Z",
   "dependencies" : [
 
@@ -18,5 +19,5 @@
   "parentID" : "23-coast",
   "status" : "inProgress",
   "title" : "Rebuild lunar coast work counters for the parallel debris solver",
-  "updatedAt" : "2026-12-27T07:07:28.193Z"
+  "updatedAt" : "2026-12-27T07:07:48.812Z"
 }
