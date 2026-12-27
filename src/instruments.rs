@@ -460,6 +460,7 @@ impl Mission {
     pub(super) fn over_flight_controls(&self, g: &Canvas) -> bool {
         g.over(rect(0., 0., 260., 82.))
             || self.run.sim.eva().is_some() && g.over(crew::chute_key())
+            || self.run.sim.under_canopy() && g.over(rect(0., 146., 271., 50.))
             || g.over(rect(g.w - 264., 0., 264., 52.))
             || g.over(camera_key(g.w))
             || self.hud.over_forces(g, &self.run.sim)
@@ -567,7 +568,12 @@ impl Mission {
             MONO,
             format_args!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60),
         );
-        let strip = rect(56., 39., 194., 36.);
+        self.warp_strip(g, false);
+    }
+
+    fn warp_strip(&mut self, g: &mut Canvas, gliding: bool) {
+        let y = if gliding { 153. } else { 39. };
+        let strip = rect(56., y, 194., 36.);
         let cell =
             |mode: WarpMode| ((g.mx - strip.x) / strip.w * mode.rates().len() as f32) as usize;
         if g.clicked(strip) {
@@ -581,27 +587,27 @@ impl Mission {
         let rate = if self.paused() { 0. } else { effective_rate };
         let show_limit =
             effective_rate < rates[index] || mode == WarpMode::Time && self.run.sim.under_thrust();
-        let (limit, reason) = if hovered.is_some() || show_limit {
+        let (limit, reason) = if hovered.is_some() || show_limit || gliding {
             self.brief()
                 .map_or_else(|| self.run.warp_limit(mode), |b| (b.limit.0, b.limit.1))
         } else {
             (f64::INFINITY, "")
         };
-        well(g, rect(179., 7., 70., 29.));
-        g.center(
-            214.,
-            12.,
-            15.,
-            if rate < rates[index] { AMBER } else { MINT },
-            MONO,
-            format_args!("{rate:.0}x"),
-        );
-        let label = match mode {
-            WarpMode::Physics => "PHYSICS",
-            WarpMode::Time => "TIME",
-        };
-        g.center(30., 44., 10., SILVER, BOLD, label);
-        g.center(30., 57., 10., SILVER, BOLD, "WARP");
+        let show_limit = show_limit || gliding && limit == 1.;
+        let color = if rate < rates[index] { AMBER } else { MINT };
+        if gliding {
+            panel(g, rect(-7., y - 7., 278., 50.));
+            g.center(30., y + 2., 14., color, MONO, format_args!("{rate:.0}x"));
+        } else {
+            well(g, rect(179., 7., 70., 29.));
+            g.center(214., 12., 15., color, MONO, format_args!("{rate:.0}x"));
+            let label = match mode {
+                WarpMode::Physics => "PHYSICS",
+                WarpMode::Time => "TIME",
+            };
+            g.center(30., y + 5., 10., SILVER, BOLD, label);
+        }
+        g.center(30., y + 18., 10., SILVER, BOLD, "WARP");
         bevel(g, strip, 5., NIGHT, 0x14202aff);
         let width = strip.w / rates.len() as f32;
         for (i, &speed) in rates.iter().enumerate() {
@@ -613,10 +619,10 @@ impl Mission {
             } else {
                 0x8296a6ff
             };
-            let a = (x - 7., 43.);
-            let b = (x + 8., 51.);
-            let d = (x - 7., 59.);
-            let apex = (x - 3., 51.);
+            let a = (x - 7., y + 4.);
+            let b = (x + 8., y + 12.);
+            let d = (x - 7., y + 20.);
+            let apex = (x - 3., y + 12.);
             g.triangle(a, b, apex, mix(c, WHITE, 0.32));
             g.triangle(b, d, apex, mix(c, NIGHT, 0.34));
             g.triangle(d, a, apex, c);
@@ -625,7 +631,7 @@ impl Mission {
             } else {
                 (speed, "")
             };
-            g.center(x, 60., 9., c, MONO, format_args!("{number:.0}{suffix}"));
+            g.center(x, y + 21., 9., c, MONO, format_args!("{number:.0}{suffix}"));
         }
         let stopped = self.run.warp_stop();
         let countdown = self.run.sim.charge_remaining();
@@ -637,13 +643,13 @@ impl Mission {
             } else {
                 reason
             };
-            g.rounded(rect(9., 82., 244., 19.), 4., 0x101719ed);
+            g.rounded(rect(9., y + 43., 244., 19.), 4., 0x101719ed);
             if let Some(i) = hovered {
                 let speed = rates[i];
                 if speed > limit {
                     g.center(
                         131.,
-                        84.,
+                        y + 45.,
                         12.,
                         AMBER,
                         NORMAL,
@@ -652,26 +658,28 @@ impl Mission {
                 } else {
                     g.center(
                         131.,
-                        84.,
+                        y + 45.,
                         12.,
                         WHITE,
                         NORMAL,
                         format_args!("Select {speed:.0}x"),
                     );
                 }
+            } else if gliding && show_limit {
+                g.center(131., y + 45., 12., AMBER, NORMAL, reason);
             } else if let Some(left) = countdown {
                 g.center(
                     131.,
-                    84.,
+                    y + 45.,
                     12.,
                     AMBER,
                     MONO,
                     format_args!("BURST IN  {left:.2} s"),
                 );
             } else if let Some(stop) = stopped {
-                g.center(131., 84., 12., AMBER, NORMAL, warp_message(stop));
+                g.center(131., y + 45., 12., AMBER, NORMAL, warp_message(stop));
             } else {
-                g.center(131., 84., 12., AMBER, NORMAL, reason);
+                g.center(131., y + 45., 12., AMBER, NORMAL, reason);
             }
         }
     }
@@ -2327,6 +2335,7 @@ impl Mission {
                     ("S", "Brake"),
                     ("Release S", "Recover the glide"),
                     ("Press S at cue", "Flare before landing"),
+                    (", / .", "Warp down / up"),
                     ("Drag / C", "Orbit / reset view"),
                     ("Scroll", "Zoom"),
                     ("M / P", "Map / pause"),
@@ -2449,6 +2458,9 @@ impl Mission {
     pub(super) fn draw_instruments(&mut self, g: &mut Canvas) -> Action {
         if self.run.sim.eva().is_some() {
             crew::outside(g, self);
+            if self.run.sim.under_canopy() && !self.run.sim.eva_lost() {
+                self.warp_strip(g, true);
+            }
             self.toolbar(g);
             return self.overlay(g);
         }
@@ -2486,6 +2498,47 @@ impl Mission {
         self.toolbar(g);
         self.overlay(g)
     }
+}
+
+#[test]
+fn astronaut_glide_warp_clock_and_keys_follow_the_suit() {
+    use crate::platform::{Frame, test_input};
+    use astral_explorers::{craft::Craft, recording::Start};
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut m = Mission::from_run(Start::Splash.run(&craft).unwrap());
+    let f = &mut m.run.sim;
+    let up = f.up();
+    f.pos = up * (flight::EARTH_RADIUS + 160.);
+    f.vel = f.body.surface_velocity(f.pos) - up * 24.;
+    m.command(Command::Eva);
+    m.command(Command::SuitChute);
+    m.advance(8.);
+    let mut frame = Frame::default();
+    let mut input = test_input();
+    for (key, rate) in [(b'.', 2.), (b'.', 4.), (b',', 2.), (b',', 1.)] {
+        input.hits[key as usize] = 1;
+        m.keys(&Canvas::new(&mut frame, &input));
+        input.hits[key as usize] = 0;
+        assert_eq!(m.warp_rate(), rate);
+    }
+    input.mx = 225.;
+    input.my = 170.;
+    input.pressed = true;
+    let mut g = Canvas::new(&mut frame, &input);
+    assert!(m.flight_control_pressed(&g));
+    m.draw_instruments(&mut g);
+    assert_eq!(m.warp_rate(), 16.);
+    assert!(g.f.texts[..g.text_count].iter().any(|t| t.text == "16x"));
+    m.advance(2.);
+    assert_eq!(m.warp_rate(), 1.);
+    let input = test_input();
+    let mut g = Canvas::new(&mut frame, &input);
+    m.draw_instruments(&mut g);
+    assert!(
+        g.f.texts[..g.text_count]
+            .iter()
+            .any(|t| t.text == "Landing approach")
+    );
 }
 
 #[test]

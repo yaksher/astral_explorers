@@ -1,5 +1,5 @@
 use super::*;
-use crate::pilot::{Command, Run};
+use crate::pilot::{Command, Run, Warp, WarpMode};
 
 fn escape(height: f64, speed: f64) -> Run {
     let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
@@ -143,6 +143,14 @@ fn astronaut_uses_the_pack_after_releasing_a_high_handhold() {
     assert_eq!(f.eva().unwrap().motion, Motion::Falling);
     assert_eq!(f.personal_chute().unwrap().opening, 1.);
     assert!((-6.2..-5.).contains(&f.suit().unwrap().vertical_speed()));
+    let mut r = Run::new(f);
+    r.command(Command::Select(WarpMode::Physics, 3));
+    assert_eq!(r.warp_rate(), 8.);
+    let altitude = r.sim.suit().unwrap().altitude();
+    r.tick();
+    assert!(r.sim.suit().unwrap().altitude() < altitude - 0.5);
+    r.command(Command::CancelWarp);
+    assert_eq!(r.warp(), Warp::REALTIME);
 }
 
 fn deployed() -> Run {
@@ -154,6 +162,70 @@ fn deployed() -> Run {
     assert!(r.sim.under_canopy());
     assert_eq!(r.sim.personal_chute().unwrap().opening, 1.);
     r
+}
+
+#[test]
+fn astronaut_glide_warp_uses_the_same_steps_and_stops_for_the_flare() {
+    let mut r = deployed();
+    assert_eq!(r.sim.status, Status::Crashed);
+    r.command(Command::SuitSticks(Vec3::X));
+    let mut normal = r.clone();
+    r.command(Command::Select(WarpMode::Physics, 4));
+    assert_eq!(r.warp_rate(), 16.);
+    r.tick();
+    for _ in 0..16 {
+        normal.tick();
+    }
+    assert_eq!(normal.sim.time, r.sim.time);
+    assert_eq!(normal.sim.eva(), r.sim.eva());
+    assert_eq!(normal.sim.suit().unwrap().pos, r.sim.suit().unwrap().pos);
+    r.command(Command::SuitSticks(Vec3::ZERO));
+    for _ in 0..100 {
+        if r.tick() {
+            break;
+        }
+    }
+    assert_eq!(r.warp(), Warp::REALTIME);
+    let suit = r.sim.suit().unwrap();
+    assert!((3.9..=4.).contains(&(suit.altitude() / -suit.vertical_speed())));
+    r.command(Command::Select(WarpMode::Physics, 4));
+    assert_eq!(r.warp(), Warp::REALTIME);
+    for _ in 0..360 {
+        if r.sim.suit().unwrap().altitude() <= 5. {
+            r.command(Command::SuitSticks(Vec3::Z * -1.));
+        }
+        r.tick();
+        if !r.sim.under_canopy() {
+            break;
+        }
+    }
+    assert_eq!(r.sim.eva().unwrap().motion, Motion::Walking);
+    assert!(r.sim.suit().unwrap().touchdown_speed < 5.);
+    assert_eq!(r.warp(), Warp::REALTIME);
+}
+
+#[test]
+fn astronaut_glide_warp_requires_a_conscious_pilot_and_an_open_wing() {
+    let up = || Command::WarpStep {
+        up: true,
+        physics: false,
+    };
+    let mut fall = escape(160., 24.);
+    fall.command(up());
+    assert_eq!(fall.warp(), Warp::REALTIME);
+    let mut r = deployed();
+    r.command(Command::Select(WarpMode::Time, 5));
+    assert_eq!(r.warp(), Warp::REALTIME);
+    r.command(Command::Select(WarpMode::Physics, 4));
+    r.command(Command::ReducePhysics(0));
+    assert_eq!(r.warp(), Warp::REALTIME);
+    r.command(up());
+    assert_eq!(r.warp_rate(), 2.);
+    r.sim.companions[0].crew.advance(25., 1.);
+    assert!(r.tick());
+    assert!(r.sim.blacked_out());
+    r.command(up());
+    assert_eq!(r.warp(), Warp::REALTIME);
 }
 
 #[test]

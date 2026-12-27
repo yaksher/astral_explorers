@@ -1191,12 +1191,14 @@ fn astronaut_armed_bailout_replays_and_restores_during_inflation() {
     }
     let controls = s.run().sim.eva().unwrap().canopy;
     assert!(controls.turn < -0.9 && controls.flare > 0.5);
+    s.command(Command::Select(WarpMode::Physics, 1));
     s.command(Command::Suspend(true));
     let mut saved = Session::from_snapshot(&s.snapshot().unwrap()).unwrap();
     let mut replayed = restore(&s);
     for session in [&mut s, &mut saved, &mut replayed] {
         assert_eq!(session.run().sim.eva().unwrap().canopy, controls);
         session.command(Command::Suspend(false));
+        assert_eq!(session.run().warp_rate(), 2.);
         for _ in 0..45 {
             session.tick();
         }

@@ -27,7 +27,7 @@ padding. The whole file is limited to 64 MiB.
 |---|---|---|
 | Magic and version | 4 bytes | `KMR\x10` |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 437 for native parts only, model 438 when either vehicle uses imported hardware. Both share terrain excavation across the fleet and use JunoCam stereo heights on Ganymede. |
+| Rate, model | 2 × u32 | 60 Hz. Model 439 for native parts only, model 440 when either vehicle uses imported hardware. Both share terrain excavation across the fleet and use JunoCam stereo heights on Ganymede. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres, KSP16 with an axial root index, KSP17 with custom airfoils, KSP18 with ailerons, KSP19 with configurable fuselages, KSP20 with deployable fairings), each at most 512 KiB. Empty target for solo flight |
@@ -146,7 +146,9 @@ chute during blackout has no effect, even after the pilot wakes up.
 With the canopy open, tag 34 carries direct line controls independent of
 the camera. Positive X turns right (**D**) and negative X turns left (**A**).
 Positive Z drives forward (**W**). Negative Z brakes or flares (**S**).
-The canopy ignores Y.
+The canopy ignores Y. During a glide, the ordinary warp commands select
+physics rates up to 16×. Each 60 Hz writer tick advances the selected number
+of ordinary suit steps. Check the pilot and approach limits after each step.
 
 Hold selectors 0 through 11 are inertial, stability, maneuver,
 target, anti-target, prograde, retrograde, normal, anti-normal,

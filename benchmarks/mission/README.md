@@ -977,3 +977,11 @@ preserves the canopy state between suspension and resume.
 
 Compared with `36badc21`, all six recordings change only in their model ID
 and checksum. The 22 contact groups and six lunar event ticks match.
+
+## Glide warp
+
+Models 439 and 440 accept physics warp while a pilot is descending under
+canopy. The [KMR v16 commands](FORMAT.md#command-edges) and [KSS v46
+layout](FLIGHT.md#kss-v46) are unchanged. Compared with `be7121ad`, the
+six regenerated recordings differ only in model ID and checksum. All
+22 contact groups and six lunar event ticks match.

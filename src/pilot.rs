@@ -340,7 +340,7 @@ impl Run {
     }
     fn default_warp_mode(&self) -> WarpMode {
         // Keep the cockpit on the physics ladder while everyone is clamped.
-        if self.all_clamped() && !self.time_selected() {
+        if self.sim.under_canopy() || self.all_clamped() && !self.time_selected() {
             WarpMode::Physics
         } else {
             self.tracking_mode()
@@ -390,7 +390,9 @@ impl Run {
         true
     }
     fn limiting_ship(&self, mode: WarpMode) -> (f64, &'static str, usize) {
-        let formation = !self.sim.companions.is_empty();
+        // A pilot descending from a handhold uses a supported suit, even
+        // while the launch vehicle itself is still clamped to the pad.
+        let formation = !self.sim.companions.is_empty() || self.sim.eva().is_some();
         self.sim
             .ships()
             .enumerate()
@@ -407,8 +409,20 @@ impl Run {
 
     pub fn warp_limit(&self, mode: WarpMode) -> (f64, &'static str) {
         if self.sim.eva().is_some() {
-            (1., "Astronaut outside")
-        } else if self.computer.sampling() {
+            if mode != WarpMode::Physics || !self.sim.under_canopy() {
+                return (1., "Astronaut outside");
+            }
+            if !self.sim.eva_controllable() {
+                return (1., "Pilot incapacitated");
+            }
+            // Give the pilot time at 1× to line up and flare. Use the
+            // suit's ground clearance even after the capsule has crashed.
+            let suit = self.sim.suit().unwrap();
+            if suit.altitude() <= 20_f64.max(-4. * suit.vertical_speed()) {
+                return (1., "Landing approach");
+            }
+        }
+        if self.computer.sampling() {
             (1., "Flight program")
         } else {
             let (rate, reason, _) = self.limiting_ship(mode);
@@ -483,6 +497,7 @@ impl Run {
                 }
                 SuitChute if !self.paused() => return self.sim.pull_chute(),
                 Board if !self.paused() && self.sim.can_board() => {
+                    self.end_warp(WarpStop::Pilot);
                     self.sim.board();
                     self.sticks = Default::default();
                     self.suit_sticks = None;
@@ -502,6 +517,8 @@ impl Run {
                     }
                     return;
                 }
+                WarpStep { .. } | Select(WarpMode::Physics, _) | CancelWarp | ReducePhysics(_)
+                    if self.warp_limit(WarpMode::Physics).0 > 1. => {}
                 Sticks(_) | Suspend(_) | Pause | Terrain(_) => {}
                 _ => return,
             }
@@ -786,10 +803,24 @@ impl Run {
             }
             let s = self.sticks;
             self.sim.suit_pace(self.suit_pace);
-            self.sim.step_suit(
-                self.suit_sticks
-                    .unwrap_or_else(|| Vec3::new(s.yaw.into(), s.throttle.into(), s.pitch.into())),
-            );
+            let input = self
+                .suit_sticks
+                .unwrap_or_else(|| Vec3::new(s.yaw.into(), s.throttle.into(), s.pitch.into()));
+            // Each accelerated step is a normal 60 Hz suit and fleet step.
+            // Stop the batch as soon as the wing, pilot or approach requires it.
+            let warping = self.warp.manual_physics().is_some();
+            let steps = if warping {
+                self.warp_rate() as usize
+            } else {
+                1
+            };
+            for _ in 0..steps {
+                self.sim.step_suit(input);
+                if warping && self.warp_limit(WarpMode::Physics).0 == 1. {
+                    self.warp = Warp::REALTIME;
+                    return true;
+                }
+            }
             return false;
         }
         // A pilot command can cancel warp here. Only relax catch-up
