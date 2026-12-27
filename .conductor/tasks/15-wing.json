@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Revisit the earlier unbraced Survey Plane failure after the released-wing and fin fixes. The historical case pitched at 55 m/s, shed a panel and stopped advancing the debris clock at 9.267 s.\n\nReconstruct the old conditions or retain the smallest equivalent trace. Check bounded rotation, first terrain contact and forward progress with the clock assertion enabled. Report whether the original failure still reproduces and replay the current stock short hop as a control.\n\ntracker/15.md#survey-strip · tracker/21.md#stable-flight-for-a-released-wing · tracker/22.md#check-the-captured-fin-instability",
+  "details" : "Revisit the earlier unbraced Survey Plane failure after the released-wing and fin fixes. The historical case pitched at 55 m/s, shed a panel and stopped advancing the debris clock at 9.267 s.\n\nReconstruct the old conditions or retain the smallest equivalent trace. Check bounded rotation, first terrain contact and forward progress with the clock assertion enabled. Report whether the original failure still reproduces and replay the current stock short hop as a control.\n\ntracker/15.md#survey-strip · tracker/21.md#stable-flight-for-a-released-wing · tracker/22.md#check-the-captured-fin-instability\n\nBlocked during the historical replay test. The worker stopped with a content review flag and a pending continuation. Test changes remain uncommitted in wt-35b9c472-a96. Preserve this work for the original worker and confirm the queued turn can proceed before resuming. No result or accepted fix yet.",
   "id" : "15-wing",
   "labels" : [
     "M1",
@@ -16,7 +16,7 @@
     "regression"
   ],
   "parentID" : "15",
-  "status" : "inProgress",
+  "status" : "blocked",
   "title" : "Replay the detached wing at extreme spin",
-  "updatedAt" : "2026-12-27T07:18:34.823Z"
+  "updatedAt" : "2026-12-27T07:25:30.197Z"
 }
