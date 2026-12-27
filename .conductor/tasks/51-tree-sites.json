@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-a5c1bb66-77e",
   "createdAt" : "2026-12-27T08:10:59.613Z",
   "dependencies" : [
 
@@ -19,5 +20,5 @@
   "parentID" : "51-forest",
   "status" : "inProgress",
   "title" : "Share stable tree sites between headless physics and the renderer",
-  "updatedAt" : "2026-12-27T08:10:59.614Z"
+  "updatedAt" : "2026-12-27T08:11:56.277Z"
 }
