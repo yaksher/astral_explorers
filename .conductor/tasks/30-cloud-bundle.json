@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-cd31c7bc-54b",
   "createdAt" : "2026-12-27T11:03:12.520Z",
   "dependencies" : [
     "30-cloud-flight",
@@ -23,5 +24,5 @@
   "parentID" : "30-video",
   "status" : "inProgress",
   "title" : "Integrate the bounded cloud retry into the verified flight build and package opt-in graphics",
-  "updatedAt" : "2026-12-27T11:04:20.079Z"
+  "updatedAt" : "2026-12-27T11:04:26.204Z"
 }
