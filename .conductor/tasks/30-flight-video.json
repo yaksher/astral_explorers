@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-cd31c7bc-54b",
   "createdAt" : "2026-12-27T09:22:24.111Z",
   "dependencies" : [
     "33-tree-state",
@@ -31,5 +32,5 @@
   "parentID" : "30-video",
   "status" : "inProgress",
   "title" : "Verify flight, tree contacts and adaptive video together on one playable branch",
-  "updatedAt" : "2026-12-27T10:01:55.306Z"
+  "updatedAt" : "2026-12-27T10:01:55.467Z"
 }
