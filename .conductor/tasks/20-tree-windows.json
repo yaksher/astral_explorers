@@ -21,7 +21,7 @@
     "performance"
   ],
   "parentID" : "23-crash",
-  "status" : "review",
+  "status" : "done",
   "title" : "Test bounded reuse of nearby tree searches across interleaved debris",
-  "updatedAt" : "2026-12-27T11:07:39.434Z"
+  "updatedAt" : "2026-12-27T11:11:46.776Z"
 }
