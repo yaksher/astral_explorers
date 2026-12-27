@@ -2416,6 +2416,13 @@ impl Flight {
         }
     }
     fn advance_to(&mut self, target: f64, warp_band: Option<usize>) {
+        if let Some(pool) = debris::workers(&self.debris) {
+            pool.install(|| self.advance_interval(target, warp_band));
+        } else {
+            self.advance_interval(target, warp_band);
+        }
+    }
+    fn advance_interval(&mut self, target: f64, warp_band: Option<usize>) {
         self.encounters = EncounterStats::default();
         self.contacts.starts.clear();
         if !target.is_finite() || target <= self.time || self.waiting_on_pad() {

@@ -3829,7 +3829,7 @@ impl Workspace {
                 debug_assert!(sweep || !self.participants.contains(0));
                 trial.probe_floor(world, &self.participants)?
             } else {
-                trial.advance_debris(until)
+                trial.advance_debris(until, Some(world))
             };
             let Some(earlier) = earlier else { break };
             if earlier == world.time {
@@ -5173,6 +5173,63 @@ mod tests {
         probe.time = CONTROL_DT;
         assert_eq!(probe.probe_floor(&f, &Slots::all(2)), Err(hit));
         assert_eq!(probe.terrain.revision(), 0);
+    }
+
+    #[test]
+    fn interrupted_fragment_batches_match_serial_order_in_both_directions() {
+        let mut start = dry_tank_above_apron(160.);
+        start.companions.push(start.clone_vehicle().into());
+        let first = 1 + start.companions.len();
+        let tank = start.debris[0].clone();
+        // Two tied impacts, then a later one, with clear pieces on either
+        // side. The reverse probe stops at the later one. The forward
+        // pass must shorten the target for everything after the first hit.
+        start.debris.resize(16, tank);
+        for (i, piece) in start.debris.iter_mut().enumerate() {
+            piece.pos.y += match i {
+                3 | 4 => 0.,
+                11 => 0.02,
+                _ => 10.,
+            };
+        }
+        let participants = Slots::all(start.body_count());
+        let trial = |probe: bool| {
+            let mut trial = start.clone();
+            trial.companions.clear();
+            trial.time = CONTROL_DT;
+            let stop = if probe {
+                trial.probe_floor(&start, &participants)
+            } else {
+                Ok(trial.advance_debris(CONTROL_DT, Some(&start)))
+            };
+            (stop, trial.debris)
+        };
+        for probe in [false, true] {
+            let (stop, expected) = trial(probe);
+            if probe {
+                assert_eq!(stop, Err(expected[11].time));
+                assert_eq!(expected[4].time, start.time);
+                assert_eq!(expected[12].time, CONTROL_DT);
+            } else {
+                assert_eq!(stop, Ok(Some(expected[3].time)));
+                assert!(expected[3].time < CONTROL_DT);
+                assert_eq!(expected[15].time, expected[3].time);
+            }
+            if let Some(pool) = debris::workers(&start.debris) {
+                for _ in 0..4 {
+                    let (cut, found) = pool.install(|| trial(probe));
+                    assert_eq!(cut, stop);
+                    for (i, (a, b)) in expected.iter().zip(&found).enumerate() {
+                        assert!(
+                            bincode::serialize(a).unwrap() == bincode::serialize(b).unwrap(),
+                            "probe {probe} body {}",
+                            first + i
+                        );
+                        assert_eq!(a.earthworks.len(), b.earthworks.len());
+                    }
+                }
+            }
+        }
     }
 
     #[test]

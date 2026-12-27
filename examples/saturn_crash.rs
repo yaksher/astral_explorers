@@ -1,14 +1,33 @@
 //! Time Saturn V crashes at 60 Hz. CSV goes to stdout and the summary to stderr.
 //! cargo run --release --no-default-features --example saturn_crash -- fly 120 1200
 //! cargo run --release --no-default-features --example saturn_crash -- parked 250 180
+//! Put --trace first to compare per-tick state across ASTRAL_PHYSICS_THREADS settings.
+#[path = "common/crash_trace.rs"]
+mod crash_trace;
 use astral_explorers::{
     craft::Craft,
     flight::{Body, Flight, Site, Status},
 };
-use std::{env, time::Instant};
+use std::{
+    env,
+    hash::{DefaultHasher, Hash, Hasher},
+    time::Instant,
+};
 
 const DT: f64 = 1. / 60.;
-const USAGE: &str = "Use fly PITCH_TICK TICKS or parked SPEED_M_S TICKS";
+const USAGE: &str = "Use [--trace] fly PITCH_TICK TICKS or [--trace] parked SPEED_M_S TICKS";
+
+fn digest(flight: &Flight) -> u64 {
+    let mut hash = DefaultHasher::new();
+    // A ship's saved state includes its debris. Companions and terrain
+    // are stored separately. Include transient contact starts as well.
+    for ship in flight.ships() {
+        bincode::serialize(ship).unwrap().hash(&mut hash);
+        crash_trace::digest(ship).hash(&mut hash);
+    }
+    flight.terrain().encode().hash(&mut hash);
+    hash.finish()
+}
 
 #[test]
 fn projected_hits_do_not_consume_thousands_of_trials() {
@@ -73,7 +92,9 @@ fn parked(flight: &mut Flight, craft: &Craft, speed: f64) -> Result<(), &'static
 }
 
 fn main() -> Result<(), &'static str> {
-    let args = env::args().skip(1).collect::<Vec<_>>();
+    let mut args = env::args().skip(1).peekable();
+    let trace = args.next_if(|s| s == "--trace").is_some();
+    let args = args.collect::<Vec<_>>();
     let [mode, value, count] = args.as_slice() else {
         return Err(USAGE);
     };
@@ -110,9 +131,13 @@ fn main() -> Result<(), &'static str> {
     let mut peak = 0.;
     let mut worst = 0;
     let mut slow = 0;
-    println!(
-        "tick,time_s,step_ms,trials,refinements,casts,coupled_steps,batches,debris,edits,hits,parts_lost,altitude_m,surface_m_s,status"
-    );
+    if trace {
+        println!("tick,state");
+    } else {
+        println!(
+            "tick,time_s,step_ms,trials,refinements,casts,coupled_steps,batches,debris,edits,hits,parts_lost,altitude_m,surface_m_s,status"
+        );
+    }
     for tick in 0..ticks {
         if pitch == Some(tick) {
             flight.steer(1., 0., 0.);
@@ -137,6 +162,10 @@ fn main() -> Result<(), &'static str> {
         }
         if ms > DT * 1000. {
             slow += 1;
+        }
+        if trace {
+            println!("{tick},{:016x}", digest(&flight));
+            continue;
         }
         println!(
             "{tick},{:.9},{ms:.4},{},{},{},{},{},{},{},{},{},{:.3},{:.3},{:?}",

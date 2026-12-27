@@ -763,6 +763,8 @@ The [restart check](benchmarks/restart/README.md) also runs under `make headless
 
 The [mission replay](benchmarks/mission/README.md) checks a guided landing, formation flight, two impacts and an avoidance burn. Run `cargo run --frozen --release --no-default-features --example mission_replay -- target/mission` to record and replay all five cases across four display schedules and one to eight workers. Add `--cpu` on macOS, Linux or Windows to write per-tick elapsed and thread CPU times. To record a [KMR command stream](benchmarks/mission/FORMAT.md) for a test or debugging session, start with `Session::recorded`. Ordinary flights use `Session::new`.
 
+Large breakups use up to four physics threads by default. Set `ASTRAL_PHYSICS_THREADS=1` to run serially or choose a different maximum up to the available CPU count. The pool is shared across flights. Compare [Saturn V crashes](tracker/23.md#parallel-debris-advancement) with `cargo run --frozen --release --no-default-features --example saturn_crash -- parked 500 181`. Use wall time for parallel runs. A calling thread's CPU clock excludes work on other threads. Add `--trace` before `parked` to compare per-tick state with the same binary.
+
 ## Edit Metal shaders during play
 
 From the repository root, start a development build with
