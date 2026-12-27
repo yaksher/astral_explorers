@@ -4,7 +4,7 @@
   "dependencies" : [
     "M6-warp-render"
   ],
-  "details" : "Use 3c822759 as the serial control. Its callbacks send one command then wait on the worker, so its wall lag cannot establish simulation debt under actual asynchronous rendering. Exercise the flight worker at native 60 Hz with rendering independently scheduled and a deliberately stalled reader. Keep rendering nonblocking with a bounded queue and the existing latest-state exchange. Use real command edges, writer-side receipt/event accounting, monotone published generations and a final drain. Preserve contact payloads and final state across regular, slow and held/resumed readers through disjoint, remote, ordered and limited frontier cases. Compare a rate change and cancellation with an outstanding view. Record control to acceptance, publication to acquisition, queue depth, wall debt and recovery, coalesced publications, retained memory, draw/GPU p95/p99, all >33.33 ms, first divergence and limitations. Keep actual presentation separate under 23-presentation. Retain raw evidence and reproducible fixture, no production edits.\n\nbenchmarks/encounters/warp-render/ · src/physics_worker.rs · src/fleet_profile.rs · tracker/12.md · tracker/M6.md · tracker/23.md · design/validation.md",
+  "details" : "Use 3c822759 as the serial control. Its callbacks send one command then wait on the worker, so its wall lag cannot establish simulation debt under actual asynchronous rendering. Exercise the flight worker at native 60 Hz with rendering independently scheduled and a deliberately stalled reader. Keep rendering nonblocking with a bounded queue and the existing latest-state exchange. Use real command edges, writer-side receipt/event accounting, monotone published generations and a final drain. Preserve contact payloads and final state across regular, slow and held/resumed readers through disjoint, remote, ordered and limited frontier cases. Compare a rate change and cancellation with an outstanding view. Record control to acceptance, publication to acquisition, queue depth, wall debt and recovery, coalesced publications, retained memory, draw/GPU p95/p99, all >33.33 ms, first divergence and limitations. Keep actual presentation separate under 23-presentation. Retain raw evidence and reproducible fixture, no production edits.\n\nbenchmarks/encounters/warp-render/ · src/physics_worker.rs · src/fleet_profile.rs · tracker/12.md · tracker/M6.md · tracker/23.md · design/validation.md\n\nAccepted a1f9746e over 3c822759. Rechecked the archive, early drain and three corrupted inputs. Twelve runs preserved 780 ticks, 789 advances and all ordered collision payloads in 804 publications. The two-draw shutdown recovered both impacts across 63 skipped generations. Only the disjoint seek accumulated one tick of debt, cleared on tick 3. Held cancellation was published at 33.550 ms and the next eligible view arrived at 352.535 ms during an intentional 350 ms reader stall. Active full-panel Metal completion p95 was 4.223–12.953 ms, with 13.562 ms worst overall. This is an independent offscreen fixture on a shared host with scripted command boundaries. No production change or displayed-frame claim. Visible cadence and command latency remain in 23-presentation. See benchmarks/encounters/warp-render/async/README.md.",
   "id" : "M6-warp-async",
   "labels" : [
     "M6",
@@ -21,7 +21,7 @@
     "performance"
   ],
   "parentID" : "M6",
-  "status" : "review",
+  "status" : "done",
   "title" : "Measure independent WARP publication and rendering under reader stalls",
-  "updatedAt" : "2026-12-27T09:16:13.080Z"
+  "updatedAt" : "2026-12-27T09:16:51.276Z"
 }
