@@ -18,7 +18,7 @@
     "T07"
   ],
   "parentID" : "42-wind",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Expose wind controls and distinguish airspeed from ground speed",
-  "updatedAt" : "2026-12-27T07:06:26.961Z"
+  "updatedAt" : "2026-12-27T08:11:06.981Z"
 }
