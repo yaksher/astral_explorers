@@ -3,7 +3,7 @@
   "dependencies" : [
     "11-clearance-replay"
   ],
-  "details" : "Use only the isolated correction and accepted measurements from 11-clearance-replay. On 7b6a21b9 parked 250 tick 49 the corrected trajectory took about 43.05 ms versus 26.79 ms, over 33.33 ms on 60/60 trials versus 1/60. Separately, 7f4df450 parked 500 p99 rose 10.20%, with eight stalls versus two. Do not assume identical timing causes on the two histories.\n\nOn matched incoming states measure the work in evaluation of each side, short-step requests, accepted steps, repeated whole-fleet trials, terrain rebuilds and other dominant stages. Separate direct validation cost from propagated changes after the first corrected strike using control/candidate crossovers at the same writer boundary. Account for wake, pressure and terrain histories and prove instrumentation parity. Use representative integrated 250, 500 and fly controls and quantify any work that can safely be avoided. Check for changed input before treating any repeated start or target as redundant. Use existing timing archives before new probes. Keep tests short and coordinate with other timed jobs. No runtime, recording, orbit, model or pair scheduling changes. Report the most promising bounded optimization, its cost ceiling and risks. This work stays independent of 11-support-order and held overlap scheduling.\n\nbenchmarks/encounters/crash-sweep/entry-cost/ · tracker/23.md · tracker/11.md · tracker/20.md · tracker/33.md · design/validation.md",
+  "details" : "Use only the isolated correction and accepted measurements from 11-clearance-replay. On 7b6a21b9 parked 250 tick 49 the corrected trajectory took about 43.05 ms versus 26.79 ms, over 33.33 ms on 60/60 trials versus 1/60. Separately, 7f4df450 parked 500 p99 rose 10.20%, with eight stalls versus two. Do not assume identical timing causes on the two histories.\n\nOn matched incoming states measure the work in evaluation of each side, short-step requests, accepted steps, repeated whole-fleet trials, terrain rebuilds and other dominant stages. Separate direct validation cost from propagated changes after the first corrected strike using control/candidate crossovers at the same writer boundary. Account for wake, pressure and terrain histories and prove instrumentation parity. Use representative integrated 250, 500 and fly controls and quantify any work that can safely be avoided. Check for changed input before treating any repeated start or target as redundant. Use existing timing archives before new probes. Keep tests short and coordinate with other timed jobs. No runtime, recording, orbit, model or pair scheduling changes. Report the most promising bounded optimization, its cost ceiling and risks. This work stays independent of 11-support-order and held overlap scheduling.\n\nbenchmarks/encounters/crash-sweep/entry-cost/ · tracker/23.md · tracker/11.md · tracker/20.md · tracker/33.md · design/validation.md\n\nThe matched recipes and results are in 7259e4ad, benchmarks/encounters/crash-sweep/entry/qualification.md. Use separate export roots and separate build targets. The reference 435 model is 9ad18dd2.",
   "id" : "23-entry-cost",
   "labels" : [
     "M6",
@@ -18,7 +18,7 @@
     "performance"
   ],
   "parentID" : "23-crash",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Separate damaged-entry retry costs from the resulting wreck trajectory",
-  "updatedAt" : "2026-12-27T10:08:02.954Z"
+  "updatedAt" : "2026-12-27T10:11:17.395Z"
 }
