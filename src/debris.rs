@@ -1344,8 +1344,8 @@ impl Debris {
             // Recheck clearance for a slow rigid contact after recession.
             let measured = measured.filter(|_| ablation == 0.);
             let settled = self.contact(&mut arc, dt, terrain, applied, measured);
-            // Only an unpublished sweep of an inert singleton can stop
-            // here. Keep the original chord through the first discontinuity.
+            // Only an unpublished sweep can stop here. Keep the
+            // original chord through the first discontinuity.
             // At the actual target the ordinary settling rule still applies.
             if let Some(limit) = floor_limit
                 && arc.time < target
@@ -1576,17 +1576,38 @@ impl Flight {
         &self.debris
     }
 
-    // Advance ordinary pieces in roster order, as in advance_pieces.
-    // Ok(Some(t)) retries the whole trial at an earlier absolute time.
-    // A ground impulse or an early stop in a singleton probe rejects
-    // the sweep instead. Err gives its shorter duration.
+    // Ok(Some(t)) retries the private fleet at an earlier absolute time.
+    // Err(dt) rejects the sweep and requests a shorter candidate window.
+    // Only Ok(None) has advanced the entire roster to the trial endpoint.
     pub(super) fn probe_floor(
         &mut self,
         start: &Flight,
         participants: &Slots,
     ) -> Result<Option<f64>, f64> {
-        debug_assert!(self.companions.is_empty() && !self.has_docks());
+        debug_assert!(!self.has_docks());
         debug_assert_eq!(self.debris.len(), start.debris.len());
+        if !start.companions.is_empty() {
+            // Two breaking ships can shed several loaded assemblies at
+            // once. Test the newest ones first and abandon the prediction
+            // on the first interruption. A retry from the common start
+            // still checks every earlier arrival before publication.
+            // A quiet suffix may be missing from this private snapshot.
+            let first = 1 + start.companions.len();
+            for (i, piece) in self.debris.iter_mut().enumerate().rev() {
+                let paired = participants.contains(first + i);
+                piece.step_piece(self.time, &self.terrain, None, paired.then_some(self.time));
+                if piece.time < self.time {
+                    if paired && piece.ground_onset() > start.time {
+                        return Err(piece.time - start.time);
+                    }
+                    return Ok(Some(piece.time));
+                }
+            }
+            self.finish_pieces();
+            return Ok(None);
+        }
+        // With one pilot keep the original roster order for parts
+        // that can interrupt through fracture or fuel release.
         let paired = |i: usize| participants.contains(1 + i);
         // Classify against the original state in both passes. A tank
         // emptied during the first pass must not join the second one.
@@ -1638,15 +1659,16 @@ impl Flight {
     // No survivor may run past another body's first break. Return the
     // earlier endpoint for a retry on the unpublished world.
     pub(super) fn advance_pieces(&mut self, warp: Option<usize>) -> Option<f64> {
-        self.advance_pieces_with(warp, None, None)
+        let until = self.advance_companions(warp, None, None);
+        self.advance_debris(until)
     }
 
-    pub(super) fn advance_pieces_with(
+    pub(super) fn advance_companions(
         &mut self,
         warp: Option<usize>,
         mut sweep: Option<(&Slots, &mut f64)>,
         rebound: Option<[usize; 2]>,
-    ) -> Option<f64> {
+    ) -> f64 {
         let mut earliest = self.time;
         for (i, ship) in self.companions.iter_mut().enumerate() {
             if rebound.is_some_and(|pair| pair.contains(&(i + 1))) {
@@ -1661,6 +1683,10 @@ impl Flight {
             }
             earliest = earliest.min(ship.time);
         }
+        earliest
+    }
+
+    pub(super) fn advance_debris(&mut self, mut earliest: f64) -> Option<f64> {
         for piece in &mut self.debris {
             piece.step_to(earliest, &self.terrain);
             earliest = earliest.min(piece.time);

@@ -3813,22 +3813,23 @@ impl Workspace {
         };
         let sweep = common.is_some();
         loop {
+            let until = trial.advance_companions(
+                warp,
+                common.as_deref_mut().map(|end| (&self.participants, end)),
+                rebound.take(),
+            );
             let earlier = if probe_floor
+                && until == trial.time
                 && trial.time > world.time
                 && trial.debris.len() == world.debris.len()
-                && world.companions.is_empty()
                 && !trial.has_docks()
             {
-                // A participating pilot already stopped at its first
-                // ground impulse in advance_loaded.
+                // The pilot and participating companions already stopped
+                // at their first ground impulse in advance_loaded.
                 debug_assert!(sweep || !self.participants.contains(0));
                 trial.probe_floor(world, &self.participants)?
             } else {
-                trial.advance_pieces_with(
-                    warp,
-                    common.as_deref_mut().map(|end| (&self.participants, end)),
-                    rebound.take(),
-                )
+                trial.advance_debris(until)
             };
             let Some(earlier) = earlier else { break };
             if earlier == world.time {
@@ -5175,6 +5176,37 @@ mod tests {
     }
 
     #[test]
+    fn fleet_probe_rechecks_an_earlier_strike_before_publishing() {
+        let mut f = dry_tank_above_apron(160.);
+        let mut later = f.debris[0].clone();
+        later.pos.y += 0.02;
+        f.debris.push(later);
+        f.companions.push(f.clone_vehicle().into());
+        let mut trial = f.clone();
+        // A quiet companion omitted from the trial still occupies an ID.
+        trial.companions.clear();
+        trial.time = CONTROL_DT;
+        let participants = Slots::one(3);
+        let stop = trial.probe_floor(&f, &participants).unwrap_err();
+        assert!((0.00028..0.00029).contains(&stop));
+        assert_eq!(trial.debris[0].time, f.time);
+        assert_eq!(f.terrain.revision(), 0);
+
+        // The skipped fragment arrives first. Retrying at the proposed
+        // limit must still stop for its crater before accepting either.
+        trial.clone_from(&f);
+        trial.time = stop;
+        let first = trial.probe_floor(&f, &participants).unwrap().unwrap();
+        assert!((0.00015..0.00016).contains(&first));
+        let mut workspace = Workspace::default();
+        workspace.forward(&mut f, VehicleStep::Free(first), None);
+        assert_eq!(f.time, first);
+        assert!(f.ships().all(|s| s.time == first));
+        assert!(f.debris.iter().all(|d| d.time == first));
+        assert!(f.earthworks_pending());
+    }
+
+    #[test]
     fn t05_dry_debris_stops_a_sweep_without_a_new_ground_impulse_onset() {
         let ring = Craft::decode("KSP7 0 ~0197a").unwrap();
         let mut f = part_above_apron(&ring, 0., 0.);
@@ -5302,10 +5334,19 @@ mod tests {
         let mut short = compact.motion_snapshot(&fleet, &step, None, 0);
         assert!(short.companions.is_empty());
         compact.participants = Slots::all(fleet.body_count());
+        // An ordinary trial completes the chord and the shape search
+        // rejects it. The retry can now reject that same chord earlier.
         compact
-            .advance_trial(&fleet, &mut short, step, None, true)
+            .advance_trial(&fleet, &mut short, step, None, false)
             .unwrap();
         assert_eq!(compact.first(&fleet, &short, span, false), Err(earlier));
+        let mut until = span;
+        let step = VehicleStep::Sweep(&mut until);
+        let mut short = compact.motion_snapshot(&fleet, &step, None, 0);
+        assert_eq!(
+            compact.advance_trial(&fleet, &mut short, step, None, true),
+            Err(earlier)
+        );
         assert_eq!(
             compact.refine_ground(&fleet, &mut short, earlier),
             w.refine_ground(&both, &mut trial.clone(), earlier)

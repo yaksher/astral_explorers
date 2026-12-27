@@ -929,3 +929,5 @@ Models 423 and 424 apply [ground firmness](../../tracker/20.md#ground-firmness) 
 Models 425 and 426 [batch skid strokes and select terrain contact by energy](../../tracker/23.md#saturn-v-ground-impacts). They also refine repeated ground probes and projected encounters. The terrain journal remains TER v7.
 
 Models 427 and 428 [release destroyed fairing panels during hardware collisions](../../tracker/23.md#saturn-v-against-a-parked-saturn-v). All six recordings change only in model and checksum.
+
+Models 429 and 430 [stop rejected fleet sweeps at the first interruption](../../tracker/23.md#ground-retries-in-a-fleet). The new trial endpoints can affect the breakup sequence. The stock recordings retain their controls.
