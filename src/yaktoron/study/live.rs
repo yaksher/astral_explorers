@@ -6,7 +6,7 @@ use astral_explorers::render::{ALBEDO_BYTES, MemberPose};
 use motion::{CHEST, FEELER, HEAD};
 use std::sync::OnceLock;
 
-const BLEND: u32 = 0x4000_0004;
+pub(in crate::vehicle::yaktoron) const BLEND: u32 = 0x4000_0004;
 const LOOKS: usize = face::SHAPES.len() + 1;
 
 pub(crate) struct Costume {

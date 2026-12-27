@@ -59,8 +59,8 @@ impl Canopy {
         self.heading = forward.rotated(up, yaw);
     }
 
-    /// Model a vented round canopy. Opening the rear vents trades drag for
-    /// drive. Differential line travel banks the lift vector into the turn.
+    /// Releasing both brakes trades drag for forward speed. Differential
+    /// line travel banks the lift vector into the turn.
     fn trim(self, up: Vec3, opening: f64) -> CanopyTrim {
         let [left, right] = self.pulls();
         let turn = right - left;

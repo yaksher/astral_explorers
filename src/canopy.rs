@@ -1,7 +1,8 @@
-//! Active parachutes share one local-space mesh. Inflation and the
-//! changing airstream update draw poses, leaving the vehicle buffer alone.
+//! Retain a round parachute for vehicles and a ram-air wing for EVA.
+//! Inflation and the changing airstream only update draw poses.
 use super::*;
 use std::f64::consts::PI;
+use vehicle::yaktoron::paraglider;
 
 #[derive(Clone, Copy)]
 struct Inflation {
@@ -93,19 +94,29 @@ pub(super) fn personal_axes(f: &Flight) -> [Vec3; 3] {
     [x, y, x.cross(y)]
 }
 
-pub(super) fn draw_personal(model: &mut Model, f: &Flight, anchor: Vec3, [x, y, z]: [Vec3; 3]) {
-    let Some(shape) = personal(f) else { return };
-    retain(model);
-    // A slight spanwise oval distinguishes the steerable canopy. Stretch
-    // and contract by reciprocal factors to preserve the projected area.
-    let span = 1. + 0.13 * (shape.radius / shape.length).powi(2);
+/// Return the two lower line junctions so each riser meets its own fan
+/// throughout inflation, even as the pilot leans in the harness.
+pub(super) fn draw_personal(
+    model: &mut Model,
+    f: &Flight,
+    anchor: Vec3,
+    axes: [Vec3; 3],
+) -> [Vec3; 2] {
+    let shape = personal(f).unwrap();
+    let rig = model.rig.as_mut().unwrap();
+    if rig.wing.is_empty() {
+        rig.wing = paraglider::build(&mut model.mesh);
+        model.revision += 1;
+    }
+    let members = paraglider::pose(&mut model.flex, f.eva().unwrap().canopy.pulls());
     model.draws.push(DebrisDraw {
-        first: model.canopy.start,
-        count: model.canopy.len() as u32,
-        pose: shape.aligned(anchor, [x * span, y, z * span.recip()]),
-        flex_start: 0,
-        flex_count: 0,
+        first: rig.wing.start,
+        count: rig.wing.len() as u32,
+        pose: shape.aligned(anchor, axes),
+        flex_start: members.start,
+        flex_count: members.len() as u32,
     });
+    [-1., 1.].map(|side| anchor + axes[0] * (side * shape.radius * f64::from(paraglider::RISER)))
 }
 
 /// Return the maximum reach of the cloth and lines from the craft origin.

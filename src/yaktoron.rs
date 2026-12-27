@@ -8,10 +8,15 @@ mod study;
 pub(crate) use study::{Gait, Joint, Look, Support, live::animate, relaxed, toggle};
 
 type Span = Range<u32>;
+#[path = "yaktoron/paraglider.rs"]
+pub(crate) mod paraglider;
+
 pub struct Rig {
     pub suit: study::live::Costume,
     pub pack: Span,
     pub harness: Span,
+    pub riser: Span,
+    pub wing: Span,
     pub brake_line: Span,
     pub handle: Span,
     pub tower: Span,
@@ -26,7 +31,7 @@ pub struct Rig {
 
 const SEAL: u32 = 0x202739ff;
 const LIGHT: u32 = 0x73f9efff;
-/// The canopy's single line joins the split risers above both antennae.
+/// Centre between the left and right line groups, above both antennae.
 pub const YOKE: V = [0., 1.32, -0.12];
 pub fn pulley(side: f32) -> V {
     [side * 0.425, 0.77, -0.096]
@@ -121,10 +126,8 @@ impl Builder<'_> {
             self.tube(eye, shoulder, 0.016, SEAL);
             self.tube(shoulder, top, 0.014, SEAL);
             self.oval(shoulder, [0.022; 3], STEEL);
-            self.tube(top, YOKE, 0.011, HULL);
             self.oval(top, [0.028; 3], GOLD);
         }
-        self.oval(YOKE, [0.039; 3], STEEL);
     }
 
     fn bridge(&mut self) {
@@ -221,6 +224,8 @@ pub fn build(out: &mut Mesh, inset: f32, friendship: bool) -> Rig {
         suit,
         pack: part(|b| b.propulsion_pack()),
         harness: part(|b| b.harness()),
+        riser: part(|b| b.tube([0.; 3], [0., 1., 0.], 0.013, HULL)),
+        wing: 0..0,
         brake_line: part(|b| b.tube([0.; 3], [0., 1., 0.], 0.011, GOLD)),
         handle: part(|b| {
             b.tube([0., -0.07, 0.], [0., 0.07, 0.], 0.021, IRON);

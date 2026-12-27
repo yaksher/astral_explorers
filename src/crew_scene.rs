@@ -112,27 +112,34 @@ fn draw_harness(
     rig: &vehicle::yaktoron::Rig,
     pack: Frame,
     c: Canopy,
-) -> Vec3 {
+    junctions: [Vec3; 2],
+) {
     pack.draw(draws, &rig.harness);
-    for side in [-1., 1.] {
+    for (side, junction) in [-1., 1.].into_iter().zip(junctions) {
         let glove = pack.at(vehicle::yaktoron::toggle(side, c)).origin;
         let [x, y, z] = vehicle::yaktoron::pulley(side as f32).map(f64::from);
-        let line = pack.at(Vec3::new(x, y, z)).origin - glove;
-        let y = line.normalized();
-        let x = y.cross(pack.z).normalized();
-        let handle = Frame {
-            origin: glove,
-            x,
-            y,
-            z: x.cross(y),
+        let pulley = pack.at(Vec3::new(x, y, z)).origin;
+        let along = |origin: Vec3, line: Vec3| {
+            let y = line.normalized();
+            let x = y.cross(pack.z).normalized();
+            Frame {
+                origin,
+                x,
+                y,
+                z: x.cross(y),
+            }
         };
+        let line = pulley - glove;
+        let handle = along(glove, line);
         handle.draw(draws, &rig.handle);
         handle
             .scaled(1., line.len(), 1.)
             .draw(draws, &rig.brake_line);
+        let strap = junction - pulley;
+        along(pulley, strap)
+            .scaled(1., strap.len(), 1.)
+            .draw(draws, &rig.riser);
     }
-    let [x, y, z] = vehicle::yaktoron::YOKE.map(f64::from);
-    pack.at(Vec3::new(x, y, z)).origin
 }
 
 pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
@@ -186,8 +193,16 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
     };
     let pack = character(&mut model.draws, Some(&mut model.flex), rig, stance, f);
     if suspended {
-        let anchor = draw_harness(&mut model.draws, rig, pack, eva.canopy);
-        canopy::draw_personal(model, f, anchor, [stance.x, stance.y, stance.z]);
+        let [x, y, z] = vehicle::yaktoron::YOKE.map(f64::from);
+        let anchor = pack.at(Vec3::new(x, y, z)).origin;
+        let junctions = canopy::draw_personal(model, f, anchor, [stance.x, stance.y, stance.z]);
+        draw_harness(
+            &mut model.draws,
+            model.rig.as_ref().unwrap(),
+            pack,
+            eva.canopy,
+            junctions,
+        );
     }
 }
 
@@ -476,7 +491,7 @@ mod tests {
     }
 
     #[test]
-    fn personal_chute_follows_the_suit_and_reuses_the_canopy_mesh() {
+    fn personal_chute_follows_the_suit_and_reuses_the_wing_mesh() {
         let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
         f.drop_offshore();
         f.pos = f.up() * (flight::EARTH_RADIUS + 600.);
@@ -511,7 +526,16 @@ mod tests {
             let item = |span: &Range<u32>| model.draws.iter().find(|d| d.first == span.start);
             assert!(item(&rig.ladder).is_none());
             let harness = item(&rig.harness).unwrap().pose;
-            let chute = item(&model.canopy).unwrap().pose;
+            assert!(model.canopy.is_empty());
+            let wing = item(&rig.wing).unwrap();
+            assert_eq!(wing.flex_count, 4);
+            let chute = wing.pose;
+            let risers = model
+                .draws
+                .iter()
+                .filter(|d| d.first == rig.riser.start)
+                .collect::<Vec<_>>();
+            assert_eq!(risers.len(), 2);
             let controls = f.eva().unwrap().canopy;
             let lines: Vec<_> = model
                 .draws
@@ -519,7 +543,7 @@ mod tests {
                 .filter(|d| d.first == rig.brake_line.start)
                 .collect();
             assert_eq!(lines.len(), 2);
-            for (side, line) in [-1., 1.].into_iter().zip(lines) {
+            for ((side, line), riser) in [-1., 1.].into_iter().zip(lines).zip(risers) {
                 let grip = vehicle::yaktoron::toggle(side, controls);
                 let [x, y, z] = vehicle::yaktoron::pulley(side as f32).map(f64::from);
                 let pulley = Vec3::new(x, y, z);
@@ -532,6 +556,10 @@ mod tests {
                     };
                     assert!((line.pose[i] - at(grip)).abs() < 1e-5);
                     assert!((line.pose[i] + line.pose[i + 6] - at(pulley)).abs() < 1e-5);
+                    let ring = chute[i]
+                        + side as f32 * vehicle::yaktoron::paraglider::RISER * chute[i + 3];
+                    assert!((riser.pose[i] - at(pulley)).abs() < 1e-5);
+                    assert!((riser.pose[i] + riser.pose[i + 6] - ring).abs() < 1e-5);
                 }
             }
             let point = Vec3::new(chute[0].into(), chute[1].into(), chute[2].into());
