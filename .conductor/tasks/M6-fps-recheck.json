@@ -5,7 +5,7 @@
     "30-fps-recovery",
     "M6-fps-validation"
   ],
-  "details" : "Use c1c223e6 and its archive to compare fdf1d5b9, including a1640eaf, to the pinned 57b266e6. Verify the instrumentation uses the production controller’s corrected hints instead of recomputing the old craft height bit or feeding it from the old archive. Include the original paired views at 450 m and 1,800 m over both low and high craft, 60 and 120 FPS, plus the cloud and protected trunk controls, and device view movement paired with matched held poses. Include the 450 m 120 Hz High/Balanced/Fast contrast. Distinguish device GPU and callback from wall-only changes and pacing. Replay feedback for reproducibility, check states, and compare overhead and deadlines with fixed and adaptive. Keep baseline results intact. Supply attribution owner comparable raw rows. Coordinate one short GPU pilot after current users and preserve evidence. No live display takeover, shipping changes or claiming visible cadence.\n\nbenchmarks/frame/fps-validation/ · tracker/M6.md · tracker/30.md · tracker/04.md · tracker/51.md",
+  "details" : "Use c1c223e6 and its archive to compare fdf1d5b9, including a1640eaf, to the pinned 57b266e6. Verify the instrumentation uses the production controller’s corrected hints instead of recomputing the old craft height bit or feeding it from the old archive. Include the original paired views at 450 m and 1,800 m over both low and high craft, 60 and 120 FPS, plus the cloud and protected trunk controls, and device view movement paired with matched held poses. Include the 450 m 120 Hz High/Balanced/Fast contrast. Distinguish device GPU and callback from wall-only changes and pacing. Replay feedback for reproducibility, check states, and compare overhead and deadlines with fixed and adaptive. Keep baseline results intact. Supply attribution owner comparable raw rows. Coordinate one short GPU pilot after current users and preserve evidence. No live display takeover, shipping changes or claiming visible cadence.\n\nbenchmarks/frame/fps-validation/ · tracker/M6.md · tracker/30.md · tracker/04.md · tracker/51.md\n\nAccepted 79354036 as offscreen evidence. Recomputed the three published CSVs from the raw archives and passed three report rejection tests. The 7,128 corrected Metal draws on fdf1d5b9 confirm both camera heights across craft heights. Three separate prototype runs add 576 draws. At 120 FPS moving 450 m misses went from 63 to 100, held 192 to 63 and transonic 66 to 192. Confirmed 83 motion flips, longest stable run seven draws, all 192 transonic draws High. Reject the prototype. The fixed cloud tiers show a real later Fast saving. 30-fps-attribution retains the diagnostic work. No display pacing or general overhead guarantee. See benchmarks/frame/fps-validation/recheck/README.md.",
   "id" : "M6-fps-recheck",
   "labels" : [
     "M6",
@@ -19,7 +19,7 @@
     "performance"
   ],
   "parentID" : "30-video",
-  "status" : "review",
+  "status" : "done",
   "title" : "Recheck the corrected camera and recovery logic on matched Metal captures",
-  "updatedAt" : "2026-12-27T09:57:55.357Z"
+  "updatedAt" : "2026-12-27T10:01:23.153Z"
 }
