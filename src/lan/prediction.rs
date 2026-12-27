@@ -74,6 +74,7 @@ pub(super) fn speculative(order: &Order) -> bool {
                     | Command::Dock(_)
                     | Command::Fire
                     | Command::Joint { .. }
+                    | Command::Part { .. }
                     | Command::Program { .. }
             )
     )

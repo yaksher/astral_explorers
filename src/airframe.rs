@@ -2,7 +2,7 @@
 //! Positions are in body axes (+Y toward the nose), measured from the tip.
 use crate::{
     craft::{Hardware, Instance, Part, Report, Slots, Spec},
-    flight::{Gear, PartCrush, PartPose, Stage, Vec3},
+    flight::{Gear, PartCrush, PartPose, Stage, Vec3, gear::GearView},
     inertia::{Inertia, Tensor},
     thermal::windward,
 };
@@ -169,6 +169,13 @@ pub struct Flow {
 pub(crate) struct Steering {
     axis: Option<Vec3>,
     angles: [f64; 4],
+}
+
+/// Per-copy overrides of the installed nozzle cone and the normal hinge throw.
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub(crate) struct SteeringLimits {
+    pub gimbal: Option<u8>,
+    pub authority: Option<u8>,
 }
 
 /// Travel about each physical hinge after mixing pitch, yaw and roll.
@@ -470,6 +477,7 @@ impl FinCondition {
 
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Fins {
+    throw: f64,
     angles: [f64; 4],
     #[serde(skip)]
     targets: Option<[f64; 4]>,
@@ -489,6 +497,7 @@ impl Fins {
         let a = (right + front) * FRAC_1_SQRT_2;
         let b = (right - front) * FRAC_1_SQRT_2;
         Self {
+            throw: MAX_THROW,
             locked: false,
             lost: [0; 4],
             angles: [0.; 4],
@@ -511,7 +520,7 @@ impl Fins {
         if self.locked || self.lost[i] == u8::MAX {
             (0., 0.)
         } else {
-            let target = Self::angle(self.radial[i], hinges.command);
+            let target = self.angle(self.radial[i], hinges.command);
             (hinges.approach(self.angles[i], target), target)
         }
     }
@@ -519,8 +528,8 @@ impl Fins {
     // Positive hinge rotation about R sends the leading edge toward R × Y.
     // The resulting normal force in forward flight gives a moment along
     // arm.y * R - radius * Y. The tail's arm.y is negative.
-    fn angle(radial: Vec3, command: Vec3) -> f64 {
-        -MAX_THROW * (radial.dot(command) + command.y).clamp(-1., 1.)
+    fn angle(&self, radial: Vec3, command: Vec3) -> f64 {
+        -self.throw * (radial.dot(command) + command.y).clamp(-1., 1.)
     }
 }
 
@@ -620,9 +629,10 @@ impl Airframe {
             for (i, instance) in group.iter().enumerate() {
                 let part = instance.part;
                 let spec = instance.hardware();
-                let angle = instance.gimbal_degrees();
-                if angle > 0. {
-                    gimbals.push((i, angle.to_radians().sin()));
+                // A zero limiter can be raised later. Retain its bearing so
+                // reducing a moving nozzle to zero still uses the slew rate.
+                if spec.gimbal_degrees > 0. {
+                    gimbals.push((i, instance.gimbal_degrees().to_radians().sin()));
                 }
                 // The propeller disk transmits shaft power. Only the
                 // cowling obstructs the airflow and seals its stack face.
@@ -888,6 +898,7 @@ impl Airframe {
             && fins.site == i
         {
             *fins = Fins {
+                throw: fins.throw,
                 locked: fins.locked,
                 lost: fins.lost,
                 angles: fins.angles,
@@ -1195,6 +1206,30 @@ impl Airframe {
         stalled & panels::PANEL_STALL != 0 && self.has_panels(row)
     }
 
+    /// Changing a limit alters the next demand, never the accepted pose.
+    pub(crate) fn set_steering_limits(
+        &mut self,
+        row: usize,
+        limits: impl Fn(usize) -> SteeringLimits,
+    ) {
+        let stack = &mut self.stacks[row];
+        for (slot, sine) in &mut stack.gimbals {
+            if let Some(percent) = limits(*slot).gimbal {
+                let spec = stack.sites[*slot].part.spec();
+                *sine = spec.limited_gimbal_degrees(percent).to_radians().sin();
+            }
+        }
+        let throw = |slot| MAX_THROW * (f64::from(limits(slot).authority.unwrap_or(100)) / 100.);
+        for panel in &mut stack.panels {
+            if panel.movable {
+                panel.throw = throw(panel.site);
+            }
+        }
+        if let Some(fins) = &mut stack.fins {
+            fins.throw = throw(fins.site);
+        }
+    }
+
     // A cut can rearrange physical slots. Carry over only the surviving
     // hinges and nozzles using the same persistent IDs as contact damage.
     pub fn steering(
@@ -1373,10 +1408,10 @@ impl Airframe {
     /// Inlining through the shoulder and fin loops lets force-only
     /// trajectory samples discard moments, heat and member writes.
     #[inline(always)]
-    pub fn loads(
+    pub fn loads<'a>(
         &self,
         props: Properties,
-        gear: Gear,
+        gear: impl Into<GearView<'a>>,
         flow: Flow,
         mut parts: Option<Readings<'_>>,
     ) -> Loads {
@@ -1384,7 +1419,7 @@ impl Airframe {
             return Loads::default();
         }
         let stack = &self.stacks[props.stack];
-        let mut result = self.body_loads(props, gear, flow, parts.as_mut());
+        let mut result = self.body_loads(props, gear.into(), flow, parts.as_mut());
         for panel in &stack.panels {
             if stack.sites[panel.site].covered {
                 continue;
@@ -1414,7 +1449,7 @@ impl Airframe {
     fn body_loads(
         &self,
         props: Properties,
-        gear: Gear,
+        gears: GearView<'_>,
         flow: Flow,
         mut parts: Option<&mut Readings<'_>>,
     ) -> Loads {
@@ -1428,7 +1463,8 @@ impl Airframe {
         let mut result = Loads::default();
         let stack = &self.stacks[props.stack];
         let half_rho = 0.5 * density;
-        let extension = gear.fraction();
+        let common = gears.summary();
+        let extension = common.fraction();
         // A frozen sweep or a nonrotating flight state has one local
         // velocity for all body faces, including wake centroids.
         let uniform = omega == Vec3::ZERO;
@@ -1447,6 +1483,12 @@ impl Airframe {
                 continue;
             }
             let arm = site.center - props.center;
+            let (gear, extension) = if site.gear_area > 0. && gears.mixed() {
+                let gear = gears.at(i);
+                (gear, gear.fraction())
+            } else {
+                (common, extension)
+            };
             // A recessed wheel can have no exposed area. Check the
             // current end discs too, since deformation can open a seam.
             if site.side == 0.
@@ -1943,6 +1985,54 @@ mod tests {
     }
 
     #[test]
+    fn t07_swift_gear_drag_and_heat_follow_the_selected_pair() {
+        let craft = Craft::decode(include_str!("../examples/sonic-jet.craft")).unwrap();
+        let mut f = crate::flight::Flight::try_new(&craft).unwrap();
+        let wheels: Vec<_> = f
+            .display_group()
+            .instances
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| (p.part == Part::SwiftGear).then_some(i))
+            .collect();
+        let [nose, left, right] = wheels[..] else {
+            panic!("expected tricycle gear")
+        };
+        f.command_gear(Some(left));
+        f.step(2.4);
+        assert_eq!(f.part_gear(left), Gear::Deployed);
+        assert_eq!(f.part_gear(right), Gear::Deployed);
+        assert_eq!(f.part_gear(nose), Gear::Stowed);
+        let frame = Airframe::new(&craft.check());
+        let props = frame.properties(f.stages());
+        let count = frame.stacks[props.stack].sites.len();
+        let mut sites = vec![Loads::default(); count];
+        let mut watts = vec![0.; count];
+        frame.loads(
+            props,
+            f.gears(),
+            Flow {
+                velocity: Vec3::Y * 300.,
+                omega: Vec3::ZERO,
+                density: 1.,
+                inverse_sound: 1. / 300.,
+                fins: Default::default(),
+            },
+            Some(Readings {
+                entry: None,
+                sites: &mut sites,
+                watts: &mut watts,
+                stalled: &mut 0,
+            }),
+        );
+        assert_eq!(sites[nose].force, Vec3::ZERO);
+        assert_eq!(watts[nose], 0.);
+        assert!(sites[left].force.y < 0. && watts[left] > 0.);
+        assert_eq!(sites[left].force, sites[right].force);
+        assert_eq!(watts[left], watts[right]);
+    }
+
+    #[test]
     fn t07_swift_gear_only_adds_drag_and_heat_while_exposed() {
         let craft = Craft::decode(include_str!("../examples/sonic-jet.craft")).unwrap();
         let report = craft.check();
@@ -1965,7 +2055,7 @@ mod tests {
                 inverse_sound: 1. / 300.,
                 fins: Default::default(),
             };
-            let sample = |gear| {
+            let sample = |gear: Gear| {
                 // Wind reuses buffers from the preceding sample.
                 let stale = Loads {
                     force: Vec3::X,

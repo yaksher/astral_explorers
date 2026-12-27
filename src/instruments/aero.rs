@@ -89,7 +89,7 @@ pub(super) fn draw(
             }
         }
         for (slot, load) in sample.loads().enumerate() {
-            let offset = crate::spatial::wheel_offset(&group.instances[slot], f.gear());
+            let offset = crate::spatial::wheel_offset(&group.instances[slot], f.part_gear(slot));
             let center = if offset == Vec3::ZERO {
                 load.center
             } else {

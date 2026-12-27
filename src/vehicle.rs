@@ -51,7 +51,7 @@ const HULL: u32 = 0xebece6ff;
 const STRUT: u32 = 1 << 22;
 const SOLE: u32 = 1 << 23;
 const ENGINE_FIN: u32 = 1 << 27;
-// Bits 0..20 select a secondary pose for a rotor, aileron or bell.
+// Bits 0..20 select a secondary pose for a leg, rotor, aileron or bell.
 pub const GIMBAL: u32 = 1 << 21;
 pub const MOVING_FITTINGS: u32 = STRUT | ENGINE_FIN | GIMBAL;
 const PANEL: u32 = 0xcbd1d2ff;
@@ -1445,7 +1445,15 @@ impl Builder<'_> {
         self.block(0., 0.09, 0., [0.28, 0.04, 0.036], GOLD);
     }
 
-    fn legs(&mut self, part: Part, r: f32, h: f32, deployed: bool, destroyed: bool) {
+    fn legs(
+        &mut self,
+        part: Part,
+        r: f32,
+        h: f32,
+        deployed: bool,
+        destroyed: bool,
+        poses: Option<usize>,
+    ) {
         self.lathe(&[
             (0., 0., INK),
             (0., r - 0.022, STEEL),
@@ -1547,6 +1555,12 @@ impl Builder<'_> {
             let leg = &mut self.out.vertices[pivot..];
             assert!(leg.len() <= 256 && self.part & 0xff00 == 0);
             for (offset, v) in leg.iter_mut().enumerate().skip(2) {
+                if let Some(first) = poses {
+                    // Separate rigid poses keep the sole level while the
+                    // strut turns, even if a different ring is retracting.
+                    v.part |= GIMBAL | (first + 2 * j + usize::from(offset >= sole)) as u32;
+                    continue;
+                }
                 v.part |= STRUT | ((offset as u32) << 8);
                 if offset >= sole {
                     v.part |= SOLE;
@@ -2269,6 +2283,32 @@ pub fn build(
     )
 }
 
+pub(crate) fn build_flight(
+    out: &mut Mesh,
+    instances: &[Instance],
+    damage: &[u8],
+    folds: &[PartCrush],
+    cockpit: Option<usize>,
+) {
+    out.vertices.clear();
+    out.indices.clear();
+    generate(
+        out,
+        instances,
+        false,
+        (damage, folds),
+        Hull::Flight(cockpit),
+        None,
+    )
+}
+
+/// A single ring uses the shared header stroke. Multiple rings get
+/// independent fitting poses ahead of the optional rotors and bells.
+pub(crate) fn leg_pose_count(instances: &[Instance]) -> usize {
+    let rings = instances.iter().filter(|v| v.part.gear()).count();
+    if rings > 1 { rings * 8 } else { 0 }
+}
+
 #[path = "strut_mesh.rs"]
 mod strut;
 pub use strut::{Brace, append_strut};
@@ -2501,6 +2541,7 @@ pub fn canopy(out: &mut Mesh) -> std::ops::Range<u32> {
 // uses the passive pose layout. No cockpit, fin hinges or bell controls.
 enum Hull {
     Primary(Option<usize>),
+    Flight(Option<usize>),
     Detached,
 }
 
@@ -2512,9 +2553,10 @@ fn generate(
     hull: Hull,
     mut assembly: Option<&mut AssemblyCache>,
 ) {
-    let (primary, cockpit) = match hull {
-        Hull::Primary(slot) => (true, slot),
-        Hull::Detached => (false, None),
+    let (primary, cockpit, legs) = match hull {
+        Hull::Primary(slot) => (true, slot, 0),
+        Hull::Flight(slot) => (true, slot, leg_pose_count(instances)),
+        Hull::Detached => (false, None, leg_pose_count(instances)),
     };
     if primary {
         out.gimbals.clear();
@@ -2548,10 +2590,11 @@ fn generate(
     // Symmetry copies share a pick ID, but damage follows the physical slot.
     debug_assert!(folds.is_empty() || folds.len() == instances.len());
     debug_assert!(damage.is_empty() || damage.len() == instances.len());
-    // Flight appends rotors, ailerons and bells in that order. The tunnel
+    // Flight appends legs, rotors, ailerons and bells in order. The tunnel
     // only needs ailerons. Detached hulls keep their trailing edges neutral.
     let live = !damage.is_empty();
-    let mut rotor = instances.len();
+    let mut ring = instances.len();
+    let mut rotor = ring + legs;
     let mut flap = rotor;
     let mut flaps = 0;
     if live && primary {
@@ -2721,7 +2764,10 @@ fn generate(
                 b.origin = [fold.inset[0], 0., fold.inset[1]];
                 b.pressed_skin(start, fold, h);
             }
-            Profile::Legs => b.legs(part, r, h, deployed, destroyed),
+            Profile::Legs => {
+                b.legs(part, r, h, deployed, destroyed, (legs > 0).then_some(ring));
+                ring += 8;
+            }
             Profile::Tank { banded } => {
                 if fold.section != ShellSection::Whole {
                     b.origin = [fold.inset[0], 0., fold.inset[1]];

@@ -494,6 +494,7 @@ struct Initial {
     props: crate::airframe::Properties,
     center: Vec3,
     gear: Gear,
+    gear_groups: gear::GearGroups,
     mass: f64,
     active: bool,
 }
@@ -507,6 +508,7 @@ impl Initial {
             props,
             center,
             gear: f.gear,
+            gear_groups: f.gear_groups.clone(),
             mass: f.mass(),
             active: f.status == Status::Flying && !f.grounded() && f.immersion().is_none(),
         };
@@ -527,13 +529,13 @@ impl Initial {
             terrain,
             self.center,
             attitude,
-            self.gear,
+            self.gear_groups.view(self.gear),
             self.props.inertia,
             None,
         );
         let idle = Burn {
             fluid: FluidForce::Sample,
-            air: attitude.air(airframe, self.props, self.gear),
+            air: attitude.air(airframe, self.props, self.gear_groups.view(self.gear)),
             force: 0.,
             direction: Vec3::ZERO,
             mass: self.mass,
@@ -746,7 +748,7 @@ mod tests {
             let props = f.airframe.properties(&f.stages);
             let sweep = f.sweep(props, None);
             let idle = Burn {
-                air: f.attitude.air(&f.airframe, props, f.gear),
+                air: f.attitude.air(&f.airframe, props, f.gears()),
                 fluid: FluidForce::Sample,
                 direction: Vec3::ZERO,
                 force: 0.,

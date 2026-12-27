@@ -86,14 +86,16 @@ pub(super) fn nearest(f: &Flight, world: Vec3, kind: Kind, range: f64) -> Option
                 return None;
             }
             let probe = basis.local(offset) + center;
+            let gears = f.gears();
             let pieces = hull.solids().iter().filter_map(|solid| {
-                if solid.leg() && f.gear == Gear::Missing {
+                let gear = gears.at(solid.slot);
+                if solid.leg() && gear == Gear::Missing {
                     return None;
                 }
                 // Flexure can carry the entire part outside its rest bounds.
                 // Test the posed sphere before rotating any feature axes.
                 let pose = hull.pose(solid.slot);
-                let piece = hull.member_piece(solid, f.gear);
+                let piece = hull.member_piece(solid, gear);
                 let (at, radius) = piece.bounds();
                 let delta = probe - pose.point(at);
                 (delta.dot(delta) <= (radius + range).powi(2)).then(|| piece.deformed(pose))
@@ -173,6 +175,33 @@ mod tests {
             f.gear = Gear::Missing;
             assert!(nearest(&f, point, Kind::Hull, 0.21).is_none());
         }
+    }
+
+    #[test]
+    fn grip_follows_independently_deployed_landing_rings() {
+        let craft = Craft::decode("KSP7 0 AaCaBaBaCaDa").unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.command_gear(Some(4));
+        f.step(gear::SECONDS);
+        assert_eq!(f.part_gear(1), Gear::Stowed);
+        assert_eq!(f.part_gear(4), Gear::Deployed);
+
+        let (hull, _) = f.geometry(f.airframe.properties(&f.stages));
+        let deployed_sole = |slot| {
+            let leg = hull
+                .solids()
+                .iter()
+                .find(|s| s.slot == slot && s.leg())
+                .unwrap();
+            let (hinge, axis, radial) = hull.gear_frame(leg).unwrap();
+            let sole = hinge + radial * gear::DEPLOYED_RADIUS
+                - axis * (gear::FOOT_DEPTH - gear::HINGE_DEPTH);
+            f.pos + f.model_tip_offset() + f.attitude.basis.world(hull.pose(slot).point(sole))
+        };
+        let down = f.direction() * -1.;
+        check(&f, Kind::Hull, deployed_sole(4), down);
+        let probe = deployed_sole(1) + down * 0.2;
+        assert!(nearest(&f, probe, Kind::Hull, 0.21).is_none());
     }
 
     #[test]

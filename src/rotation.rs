@@ -20,18 +20,10 @@ impl Flight {
     /// Read a live movable nozzle. A stage change or a restored snapshot
     /// has no command sample until the next accepted steering step.
     pub fn gimbal_reading(&self, slot: usize) -> Option<GimbalReading> {
-        if !self.attitude.targets_committed
-            || self.status == Status::Pad
-            || self.display_group().instances.get(slot)?.gimbal_degrees() <= 0.
-            || self.jammed(slot)
-            || self.overheated(slot)
-            || self
-                .impact_damage()
-                .get(slot)
-                .is_some_and(|&loss| loss >= 100)
-        {
+        if !self.attitude.targets_committed || self.status == Status::Pad {
             return None;
         }
+        self.gimbal_limit(slot)?;
         let (_, neutral) = self.airframe.nozzle(self.stages.len() - 1, slot);
         let direction = |axes: &[(usize, Vec3)]| {
             axes.binary_search_by_key(&slot, |&(i, _)| i)
@@ -341,7 +333,7 @@ impl Attitude {
 pub(super) struct Air<'a> {
     frame: &'a Airframe,
     props: Properties,
-    gear: Gear,
+    gear: gear::GearView<'a>,
     basis: Basis,
     omega: Vec3,
     pub fins: Hinges,
@@ -444,11 +436,16 @@ impl Attitude {
     pub fn omega(&self, i: Inertia) -> Vec3 {
         self.basis.omega(self.momentum, i)
     }
-    pub fn air<'a>(&self, frame: &'a Airframe, props: Properties, gear: Gear) -> Air<'a> {
+    pub fn air<'a>(
+        &self,
+        frame: &'a Airframe,
+        props: Properties,
+        gear: impl Into<gear::GearView<'a>>,
+    ) -> Air<'a> {
         Air {
             frame,
             props,
-            gear,
+            gear: gear.into(),
             basis: self.basis,
             omega: self.omega(props.inertia),
             fins: Hinges::default(),

@@ -639,7 +639,7 @@ impl Session {
                         self.next_round();
                     }
                 }
-                Command::Stage if topology && ship_on_pad => {
+                Command::Stage | Command::Part { .. } if topology && ship_on_pad => {
                     self.control(id, |run| run.command(cmd));
                     if self.world().ship(self.seats[id].ship).unwrap().status != Status::Pad {
                         self.run.end_warp(WarpStop::Liftoff);

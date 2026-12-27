@@ -69,6 +69,10 @@ pub struct JointReading {
 }
 
 impl JointReading {
+    pub fn part_id(self) -> usize {
+        self.id & !PITCH
+    }
+
     pub fn label(self) -> &'static str {
         match self.part {
             Part::Turret if self.id & PITCH != 0 => "Pitch",
@@ -343,12 +347,15 @@ impl Flight {
         if SCREEN && solids.len() >= 24 && (step.ids.len() >= 3 || carries_ring()) {
             obstacles.reserve(solids.len());
             for b in fixed() {
-                let (center, radius) = step.path(hull, self.gear, b, false).piece.bounds();
+                let (center, radius) = step
+                    .path(hull, self.gears().at(b.slot), b, false)
+                    .piece
+                    .bounds();
                 obstacles.push((center, radius, b));
             }
         }
         for a in solids.iter().filter(|s| on(s)) {
-            let p = step.path(hull, self.gear, a, true);
+            let p = step.path(hull, self.gears().at(a.slot), a, true);
             // Only fittings in reach need the projection along the
             // mounting axis. Reuse it for the rest of this piece.
             let mut limit = None;
@@ -365,7 +372,7 @@ impl Flight {
                 if b.slot == step.base && a.slot == step.head && hull.shaft(a) {
                     return true;
                 }
-                let q = step.path(hull, self.gear, b, false);
+                let q = step.path(hull, self.gears().at(b.slot), b, false);
                 if SCREEN && obstacles.is_empty() && !nearby(q.piece.bounds()) {
                     return true;
                 }
@@ -523,7 +530,7 @@ impl Flight {
             &self.terrain,
             center,
             &attitude,
-            self.gear,
+            self.gears(),
             props.inertia,
             None,
         );

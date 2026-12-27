@@ -132,10 +132,19 @@ impl Flight {
     }
     pub fn arms_chutes(&self, row: usize) -> bool {
         let group = self.group(row);
-        group
-            .instances
-            .iter()
-            .any(|v| v.part.chute() && group.actions.contains(&v.index))
+        group.instances.iter().enumerate().any(|(slot, v)| {
+            v.part.chute()
+                && group.actions.contains(&v.index)
+                && self
+                    .recovery
+                    .get(self.ground.hulls[row].id(slot))
+                    .is_some_and(|p| !p.armed && !p.spent)
+        })
+    }
+    pub(super) fn arm_pack(&mut self, id: usize) {
+        if let Some((_, p)) = self.recovery.0.iter_mut().find(|(j, _)| *j == id) {
+            p.armed = true;
+        }
     }
     pub(super) fn arm_chutes(&mut self, row: usize) {
         if self.recovery.0.is_empty() {
@@ -145,10 +154,7 @@ impl Flight {
         for i in 0..self.display_group().instances.len() {
             let v = self.display_group().instances[i];
             if v.part.chute() && self.group(row).actions.contains(&v.index) {
-                let id = self.hardware_id(i);
-                if let Some((_, p)) = self.recovery.0.iter_mut().find(|(j, _)| *j == id) {
-                    p.armed = true;
-                }
+                self.arm_pack(self.hardware_id(i));
             }
         }
     }

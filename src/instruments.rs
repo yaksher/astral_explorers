@@ -1535,7 +1535,7 @@ impl Mission {
             let index = count - i - 1;
             let group = f.group(index);
             let ink = if i == 0 { AMBER } else { MUTED };
-            let amount = stage.fuel_fraction(group.stage.fuel) as f32;
+            let amount = stage.remaining_fraction() as f32;
             if i == 0 {
                 g.fill(rect(0., y + 4., 3., 34.), ink);
             }
@@ -1572,7 +1572,7 @@ impl Mission {
             }
             let tank = rect(34., y + 8., 119., 9.);
             g.fill(tank, NIGHT);
-            if group.stage.fuel > 0. {
+            if stage.fuel > 0. || group.stage.fuel > 0. {
                 let color = if amount < 0.1 { AMBER } else { 0x82d65bff };
                 g.gradient(
                     rect(tank.x + 1., tank.y + 1., (tank.w - 2.) * amount, 7.),

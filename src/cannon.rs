@@ -44,6 +44,10 @@ impl Flight {
     }
 
     pub(crate) fn fire_cannons(&mut self) -> bool {
+        self.fire_selected(None)
+    }
+
+    pub(in crate::flight) fn fire_selected(&mut self, selected: Option<usize>) -> bool {
         if !matches!(self.ammunition(), Some((_, true))) {
             return false;
         }
@@ -53,7 +57,7 @@ impl Flight {
         let first = self.body_count();
         let mut barrels = vec![];
         for (slot, v) in self.display_group().instances.iter().enumerate() {
-            if !v.part.cannon() {
+            if !v.part.cannon() || selected.is_some_and(|i| i != slot) {
                 continue;
             }
             let id = initial.hull.id(slot);

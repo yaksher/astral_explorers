@@ -4,7 +4,8 @@
 use super::{
     Attitude, Body, Deflection, Gear, LAND_HORIZONTAL, LAND_VERTICAL, PartPose, State, Vec3,
     gear::{
-        DEPLOYED_DEPTH, DEPLOYED_RADIUS, HINGE_DEPTH, LegPose, Linkage, SOLE_DROP, SOLE_HEIGHT,
+        DEPLOYED_DEPTH, DEPLOYED_RADIUS, GearGroups, GearView, HINGE_DEPTH, LegPose, Linkage,
+        SOLE_DROP, SOLE_HEIGHT,
     },
     impulse::{Field, Motion, friction, normal_step},
     rotation::Basis,
@@ -136,6 +137,7 @@ pub(super) struct Surface<'a> {
     pub crush: &'a mut Crush,
     pub pulses: &'a mut [super::Impact],
     pub gear: &'a mut Gear,
+    pub groups: &'a mut GearGroups,
     pub applied: Vec3,
     pub field: Field<'a>,
 }
@@ -538,16 +540,25 @@ impl Shape {
         body: Body,
         origin: Vec3,
         center: Vec3,
-        gear: Gear,
+        gear: GearView<'_>,
         poses: &[PartPose],
         mut accept: impl FnMut(Vec3, Vec3, &Feature, Vec3),
     ) {
         let limit_sq = (body.radius() + SKIN).powi(2);
-        let leg_pose = gear.pose();
+        let common = gear.summary().pose();
         for feature in &self.features {
-            if feature.gear.is_some() && gear == Gear::Missing {
-                continue;
-            }
+            let leg_pose = if feature.gear.is_some() {
+                if gear.summary() == Gear::Missing {
+                    continue;
+                }
+                if gear.mixed() {
+                    gear.at(feature.part).pose()
+                } else {
+                    common
+                }
+            } else {
+                common
+            };
             let (feature, frame) = self.posed(feature, poses, leg_pose);
             let first = feature.nearest(origin, &frame);
             let p = origin + first;
@@ -1999,7 +2010,7 @@ impl Hull {
         (a, from, x): (GroundPatch, Vec3, Basis),
         (b, to, y): (GroundPatch, Vec3, Basis),
         center: Vec3,
-        gear: Gear,
+        gear: GearView<'_>,
         band: f64,
         sag: f64,
     ) -> bool {
@@ -2008,6 +2019,7 @@ impl Hull {
         let r = a.body.radius();
         let mut found = false;
         for f in &self.shape.features {
+            let gear = gear.at(f.part);
             if f.gear.is_some() && gear == Gear::Missing {
                 continue;
             }
@@ -2036,7 +2048,7 @@ impl Hull {
         (a, from, x): (GroundPatch, Vec3, Basis),
         (b, to, y): (GroundPatch, Vec3, Basis),
         center: Vec3,
-        gear: Gear,
+        gear: GearView<'_>,
         room: f64,
     ) -> bool {
         let start = x.local(from - a.offset) - center;
@@ -2078,15 +2090,16 @@ impl Hull {
     // Folding moves the mass centre within the assembly. A neighbouring
     // fitting can then lie below the pad even when the struck wall is
     // separating. Remove that overlap at the fold, without another impulse.
-    pub(super) fn support_fold(
+    pub(super) fn support_fold<'a>(
         &mut self,
         patch: GroundPatch,
         arc: &super::Arc,
         basis: Basis,
         center: Vec3,
-        gear: Gear,
+        gear: impl Into<GearView<'a>>,
         folding: bool,
     ) -> Vec3 {
+        let gear = gear.into();
         let Some(approach) = self.fold_center else {
             return Vec3::ZERO;
         };
@@ -2113,7 +2126,7 @@ impl Hull {
         pos: Vec3,
         basis: Basis,
         center: Vec3,
-        gear: Gear,
+        gear: GearView<'_>,
     ) -> bool {
         let deck = GroundPatch::level(Body::Earth);
         if self.clearance(deck, pos, basis, center, gear).abs() > RESPONSE_GAP {
@@ -2132,17 +2145,18 @@ impl Hull {
         supported(arms.iter().copied(), basis.local(pos.normalized()))
     }
 
-    pub fn clearance(
+    pub fn clearance<'a>(
         &self,
         patch: GroundPatch,
         pos: Vec3,
         basis: Basis,
         center: Vec3,
-        gear: Gear,
+        gear: impl Into<GearView<'a>>,
     ) -> f64 {
+        let gear = gear.into();
         let origin = basis.local(pos - patch.offset) - center;
         let mut nearest = f64::INFINITY;
-        let leg_pose = gear.pose();
+        let common = gear.summary().pose();
         let mut ring = (usize::MAX, Vec3::ZERO);
         // For a local point p, dropping |p|² from |origin + p|² gives a
         // lower bound. Allow for roundoff and the same flex displacement
@@ -2157,10 +2171,15 @@ impl Hull {
             let i = feature.part;
             let mut at = feature.at;
             if let Some(leg) = feature.gear {
-                if gear == Gear::Missing {
+                if gear.summary() == Gear::Missing {
                     continue;
                 }
-                at = at + leg.shift(self.shape.frames[i], leg_pose);
+                let pose = if gear.mixed() {
+                    gear.at(i).pose()
+                } else {
+                    common
+                };
+                at = at + leg.shift(self.shape.frames[i], pose);
             }
             let pose = self.poses.get(i);
             if let Some(m) = pose {
@@ -2197,32 +2216,37 @@ impl Hull {
         pos: Vec3,
         basis: Basis,
         center: Vec3,
-        initial: Gear,
+        initial: GearView<'_>,
         dt: f64,
-    ) -> (Gear, f64) {
+    ) -> (f64, f64) {
         let clearance = |gear| self.clearance(patch, pos, basis, center, gear);
         let end = initial.after(dt);
         let gap = clearance(end);
-        if gap >= 0. || end == initial {
-            return (end, gap);
+        if gap >= 0. || !initial.summary().moving() {
+            return (dt, gap);
         }
         let floor = clearance(initial).min(0.);
         // Close the final latch within the same tolerance as a
         // planted sole. Otherwise arbitrarily small remaining travel
         // can be cancelled at every step by the free fall of the body.
-        if gap >= floor || (end == Gear::Deployed && gap + SKIN >= floor) {
-            return (end, gap);
+        if gap >= floor || (end.summary() == Gear::Deployed && gap + SKIN >= floor) {
+            return (dt, gap);
         }
         // Ignore the bell and all other fixed supports in the root
         // search. Their gap can be identically equal to the floor.
         let origin = basis.local(pos - patch.offset) - center;
-        let feet = |gear: Gear| {
-            let pose = gear.pose();
+        let feet = |gear: GearView<'_>| {
+            let common = gear.summary().pose();
             let mut nearest = f64::INFINITY;
             for site in &self.shape.features {
-                if site.gear.is_none() {
+                if site.gear.is_none() || initial.mixed() && !initial.at(site.part).moving() {
                     continue;
                 }
+                let pose = if gear.mixed() {
+                    gear.at(site.part).pose()
+                } else {
+                    common
+                };
                 let (p, frame) = self.shape.posed(site, &self.poses, pose);
                 let r = origin + p.nearest(origin, &frame);
                 nearest = nearest.min(r.dot(r));
@@ -2232,14 +2256,14 @@ impl Hull {
         let (mut lo, mut hi) = (0., dt);
         let (mut a, mut b) = (feet(initial), gap - floor);
         if a <= 1e-9 {
-            return (initial, floor);
+            return (0., floor);
         }
         for _ in 0..20 {
             let t = lo + (hi - lo) * (a / (a - b)).clamp(0.01, 0.99);
             let at = initial.after(t);
             let d = feet(at);
             if d.abs() < 1e-8 {
-                return (at, floor + d.min(0.));
+                return (t, floor + d.min(0.));
             }
             if d < 0. {
                 hi = t;
@@ -2250,20 +2274,21 @@ impl Hull {
             }
         }
         let last = initial.after(lo);
-        (last, clearance(last))
+        (lo, clearance(last))
     }
 
     /// Reuse the actual terrain footprint for additional reactions
     /// caused by contact between bodies at the same epoch.
-    pub fn footprint(
+    pub fn footprint<'a>(
         &self,
         arc: super::Arc,
         terrain: &crate::terrain::Terrain,
         basis: Basis,
         center: Vec3,
-        gear: Gear,
+        gear: impl Into<GearView<'a>>,
         mut accept: impl FnMut(usize, Vec3, Vec3, Vec3),
     ) {
+        let gear = gear.into();
         let Some(patch) = arc.contact_patch(self.radius(center), terrain) else {
             return;
         };
@@ -2311,6 +2336,7 @@ impl Hull {
             loss,
             crush,
             gear: actuator,
+            groups,
             applied,
             field,
             pulses,
@@ -2320,32 +2346,37 @@ impl Hull {
         let previous = self.stamp.take();
         let basis = attitude.basis;
         let body = patch.body;
-        let (stroke, gap) = if let Some(gap) = end_gap {
+        let view = groups.view(*actuator);
+        let (advance, gap) = if let Some(gap) = end_gap {
             debug_assert!(!actuator.requested());
             debug_assert_eq!(
                 gap,
-                self.clearance(patch, local.r, basis, props.center, *actuator)
+                self.clearance(patch, local.r, basis, props.center, view)
             );
-            (*actuator, gap)
+            (0., gap)
         } else {
-            self.stroke(patch, local.r, basis, props.center, *actuator, dt)
+            self.stroke(patch, local.r, basis, props.center, view, dt)
         };
+        groups.advance(actuator, advance);
+        let stroke = *actuator;
         // Re-evaluate a stalled command at every accepted interval so
         // the motor can resume as soon as the load comes off.
         let gear = stroke.with_speed(1.);
         let link_scale = if gear.moving() { self.link_scale() } else { 1. };
-        *actuator = gear;
-        let buildings = self.buildings(body, local.r, time, basis, props.center, gear);
+        let buildings = self.buildings(body, local.r, time, basis, props.center, groups.view(gear));
         if buildings.is_empty() && gap > RESPONSE_GAP && !self.carrying_load(time - dt, gap) {
             // A short loss of contact on an elastic frame must not
             // accelerate the feet away from a descending vehicle.
-            if gap < 0.01 {
-                *actuator = if gear.extending() {
+            groups.map(actuator, |stroke| {
+                let gear = stroke.with_speed(1.);
+                if gap >= 0.01 {
+                    gear
+                } else if gear.extending() {
                     stroke
                 } else {
                     gear.loaded(body.mu() / local.r.dot(local.r), link_scale)
-                };
-            }
+                }
+            });
             self.points.clear();
             return Contact::default();
         }
@@ -2390,15 +2421,19 @@ impl Hull {
         } else {
             false
         };
-        let returning = gear.moving() && !gear.extending();
         // Under load the return stroke lowers the bell gently. Once
         // the last foot clears, the actuator regains free travel.
-        let gear = if loaded && stroke.stalled() {
-            *actuator = stroke;
-            stroke
-        } else {
-            gear.loaded(body.mu() / local.r.dot(local.r), link_scale)
-        };
+        groups.map(actuator, |stroke| {
+            if loaded && stroke.stalled() {
+                stroke
+            } else {
+                stroke
+                    .with_speed(1.)
+                    .loaded(body.mu() / local.r.dot(local.r), link_scale)
+            }
+        });
+        let gear = *actuator;
+        let view = groups.view(gear);
         let stamp = Stamp {
             time,
             dt,
@@ -2412,6 +2447,7 @@ impl Hull {
         let ratio = previous.filter(|_| reuse).map_or(0., |last| dt / last.dt);
         let mut count = 0;
         let mut slow = true;
+        let mut driven = false;
         let mut add =
             |arm: Vec3, normal: Vec3, slot: usize, foot: bool, drive, building, fin, radius| {
                 let axis = motion.mode.axis(field.at(slot, arm + props.center));
@@ -2444,13 +2480,13 @@ impl Hull {
                     self.shape
                         .yield_fin(&self.poses, &mut next, fin, &motion, crush);
                 }
-                if gear.moving() && foot {
+                if foot && view.at(slot).moving() {
+                    driven = true;
                     // The return shoes slide outward. A locked foot
                     // would lever the vehicle over on its opposite leg.
-                    if returning {
+                    if !view.at(slot).extending() {
                         next.grip = 0.15;
                     }
-                    *actuator = gear;
                 }
                 let incoming = motion.at(arm, axis) + drive;
                 slow &= incoming.dot(incoming) < 0.25;
@@ -2480,7 +2516,7 @@ impl Hull {
             patch.body,
             origin,
             props.center,
-            gear,
+            view,
             &self.poses,
             |arm, n, feature, drive| {
                 add(
@@ -2508,6 +2544,9 @@ impl Hull {
             );
         }
         reuse &= slow && count == self.points.len() && count > 0;
+        if !driven && gear.moving() {
+            groups.map(actuator, |g| g.with_speed(1.));
+        }
         self.points.truncate(count);
         if let Some(drive) = rover {
             steer_treads(&mut self.points, drive);
@@ -2523,7 +2562,7 @@ impl Hull {
         let mut drive_scale = 1.;
         if brake {
             drive_scale = 0.;
-            *actuator = gear.with_speed(0.);
+            groups.map(actuator, |g| g.with_speed(0.));
             motion = before.support(&mut self.points, props.mass, false, 0.);
         } else {
             motion = before.support(&mut self.points, props.mass, reuse || seeded, 1.);
@@ -2541,11 +2580,11 @@ impl Hull {
                 if speed > 0. && rate * speed < threshold * dt {
                     drive_scale = 0.;
                     motion = before.support(&mut self.points, props.mass, false, 0.);
-                    *actuator = gear.with_speed(0.);
+                    groups.map(actuator, |g| g.with_speed(0.));
                 } else {
                     drive_scale = speed;
                     motion = limited;
-                    *actuator = gear.reduced(speed);
+                    groups.map(actuator, |g| g.reduced(speed));
                 }
             }
         }
@@ -2766,7 +2805,8 @@ impl Hull {
                     let tilt = basis.world(motion.inv_i.apply(total.torque)) * (0.5 * dt);
                     let next = basis.turn(tilt);
                     let at = predicted + drift;
-                    let clearance = self.clearance(patch, at, next, props.center, gear);
+                    let clearance =
+                        self.clearance(patch, at, next, props.center, groups.view(*actuator));
                     local.r = at - (at - patch.offset).normalized() * (clearance - 1e-9).min(0.);
                     attitude.basis = next;
                 }
@@ -3233,6 +3273,61 @@ mod tests {
         f.toggle_gear();
         f.step(1.3);
         assert_eq!(f.gear(), Gear::Deployed);
+    }
+
+    #[test]
+    fn independent_swift_gear_leaves_only_deployed_wheels_in_contact() {
+        let craft = Craft::decode(include_str!("../examples/sonic-jet.craft")).unwrap();
+        let mut f = super::super::Flight::runway(&craft).unwrap();
+        let wheels: Vec<_> = f
+            .display_group()
+            .instances
+            .iter()
+            .enumerate()
+            .filter_map(|(i, v)| (v.part == Part::SwiftGear).then_some(i))
+            .collect();
+        let [nose, left, right] = wheels[..] else {
+            panic!("expected tricycle gear")
+        };
+        f.command_gear(Some(nose));
+        let (hull, center) = f.geometry(f.airframe.properties(&f.stages));
+        let mut arc = f.arc();
+        arc.local.r = arc.local.r - f.up() * 0.0021;
+        for dt in [0., 1.2, 2.4] {
+            let view = f.gears().after(dt);
+            let mut contacts = Vec::new();
+            hull.footprint(
+                arc,
+                &f.terrain,
+                f.attitude.basis,
+                center,
+                view,
+                |slot, _, _, _| {
+                    contacts.push(slot);
+                },
+            );
+            assert_eq!(contacts.contains(&nose), dt == 0.);
+            assert!(contacts.contains(&left) && contacts.contains(&right));
+            assert_eq!(view.at(left), Gear::Deployed);
+            assert_eq!(view.at(right), Gear::Deployed);
+            assert!(
+                hull.clearance(
+                    GroundPatch::level(Body::Earth),
+                    arc.local.r,
+                    f.attitude.basis,
+                    center,
+                    view
+                )
+                .abs()
+                    < 0.0002
+            );
+        }
+        // A trial cannot commit any travel.
+        assert_eq!(f.part_gear(nose).fraction(), 1.);
+        f.step(0.1);
+        assert!(f.part_gear(nose).fraction() < 1.);
+        assert_eq!(f.part_gear(left), Gear::Deployed);
+        assert_eq!(f.part_gear(right), Gear::Deployed);
     }
 
     #[test]
@@ -3926,6 +4021,7 @@ mod tests {
                     crush: &mut Crush::default(),
                     pulses: &mut [],
                     gear: &mut Gear::Deployed,
+                    groups: &mut GearGroups::default(),
                     applied: Vec3::ZERO,
                     field: Field::default(),
                 },
@@ -3972,6 +4068,7 @@ mod tests {
                 crush: &mut Crush::default(),
                 pulses: &mut [],
                 gear: &mut Gear::Deployed,
+                groups: &mut GearGroups::default(),
                 applied: Vec3::ZERO,
                 field: Field::default(),
             },
@@ -4006,6 +4103,7 @@ mod tests {
                         crush: &mut Crush::default(),
                         pulses: &mut [],
                         gear: &mut Gear::Deployed,
+                        groups: &mut GearGroups::default(),
                         applied: Vec3::ZERO,
                         field: Field::default()
                     },
@@ -4045,6 +4143,7 @@ mod tests {
                 crush: &mut Crush::default(),
                 pulses: &mut [],
                 gear: &mut Gear::Deployed,
+                groups: &mut GearGroups::default(),
                 applied: Vec3::ZERO,
                 field: Field::default(),
             },
@@ -4094,6 +4193,7 @@ mod tests {
                 crush: &mut Crush::default(),
                 pulses: &mut [],
                 gear: &mut Gear::Deployed,
+                groups: &mut GearGroups::default(),
                 applied: Vec3::ZERO,
                 field: Field::default(),
             },
@@ -4122,6 +4222,7 @@ mod tests {
                 crush: &mut Crush::default(),
                 pulses: &mut [],
                 gear: &mut Gear::Deployed,
+                groups: &mut GearGroups::default(),
                 applied: Vec3::ZERO,
                 field: Field::default(),
             },

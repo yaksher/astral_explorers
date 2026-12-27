@@ -100,7 +100,7 @@ impl Readings {
             } else if prop.is_some() && f.pressure_atm() == 0. {
                 ("ATMOSPHERE ONLY", AMBER)
             } else if on_pad || !supply.enabled {
-                ("STAGED", SILVER)
+                (if on_pad { "STAGED" } else { "INACTIVE" }, SILVER)
             } else if s.airbreathing && prop.is_none() && supply.intake == 0. {
                 ("NO INTAKE AIR", AMBER)
             } else if ion && supply.amounts[2] == 0. {
@@ -230,11 +230,13 @@ impl Readings {
                 thrust / rated.max(1e-9),
                 MINT,
             );
-            self.line(
-                "Thrust limit",
-                format_args!("{:.0}%", supply.limiter * 100.),
-                WHITE,
-            );
+            if supply.solid {
+                self.line(
+                    "Thrust limit",
+                    format_args!("{:.0}%", supply.limiter * 100.),
+                    WHITE,
+                );
+            }
             self.line("Specific impulse", format_args!("{isp:.1} s"), WHITE);
             let flow = thrust / (isp * flight::G0).max(1e-9);
             if let Some(mixture) = mixture {
@@ -286,21 +288,14 @@ impl Readings {
                     );
                 }
             }
-            if !supply.solid {
-                self.line(
-                    "Flow priority",
-                    format_args!("{:+}", supply.priority),
-                    SILVER,
-                );
-            }
             if leak > 0. {
                 self.line("Fuel leak", format_args!("{leak:.2} kg/s"), RED);
             }
         }
         if v.part.deployable_gear() {
-            let gear = f.gear();
+            let gear = f.part_gear(i);
             let text = match gear {
-                _ if f.gear_jammed() => "Jammed",
+                _ if f.part_gear_jammed(i) => "Jammed",
                 _ if gear.blocked() => "Blocked",
                 _ if gear.stalled() => "Stalled",
                 Gear::Stowed => "Stowed",
@@ -677,6 +672,8 @@ fn caravan_readout_tracks_shaft_power_thrust_and_fuel() {
         pinned: false,
         bounds: rect(450., 120., WIDTH, 340.),
         data: Readings::default(),
+        controls: Controls::default(),
+        first: 0,
     };
     let value = |data: &Readings, label| {
         data.rows

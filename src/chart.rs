@@ -214,7 +214,8 @@ impl Chart {
             self.partner_source = None;
             self.dirty = true;
         }
-        let refresh = self.forecast_source != Some(source)
+        let refresh = self.coast.gear_changed(f.gears())
+            || self.forecast_source != Some(source)
             || self.dirty
             || self.coast.expired(f.sample(), f.coast_epoch().is_some());
         if !refresh {
@@ -287,7 +288,8 @@ impl Chart {
                 t.coast_epoch(),
                 t.grounded(),
             );
-            if self.partner_source != Some(source)
+            if self.partner.gear_changed(t.gears())
+                || self.partner_source != Some(source)
                 || self
                     .partner
                     .expired(t.sample(), t.coast_epoch().is_some() || t.grounded())
@@ -298,7 +300,8 @@ impl Chart {
             self.partner.layout(frame);
         } else if let Some(t) = f.target() {
             let source = (t.instances().len(), t.gear(), t.coast_epoch(), t.parked());
-            if self.partner_source != Some(source)
+            if self.partner.gear_changed(t.gears())
+                || self.partner_source != Some(source)
                 || self
                     .partner
                     .expired(t.sample(), t.coast_epoch().is_some() || t.parked())

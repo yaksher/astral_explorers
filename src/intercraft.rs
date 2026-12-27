@@ -106,6 +106,7 @@ pub(super) struct View<'a> {
     pub vel: Vec3,
     pub spin: Vec3,
     pub gear: Gear,
+    pub gears: gear::GearView<'a>,
     pub body: Body,
     pub rest: bool,
     pub thrust: f64,
@@ -149,6 +150,10 @@ impl ContactFeature {
     fn crushed(self) -> bool {
         self.owner & 1 != 0
     }
+
+    fn slot(self) -> usize {
+        self.owner >> 1
+    }
 }
 
 impl View<'_> {
@@ -189,7 +194,7 @@ impl View<'_> {
         self.basis.world(self.hull.drive(
             feature.index(),
             self.props.center + self.basis.local(arm),
-            self.gear,
+            self.gears.at(feature.slot()),
         ))
     }
 
@@ -247,12 +252,13 @@ impl View<'_> {
     // hint when a cut, failed fitting or missing leg changed the feature.
     fn contact_piece(&self, feature: ContactFeature) -> Option<(Path, usize)> {
         let solid = self.hull.solids().get(feature.index())?;
+        let gear = self.gears.at(solid.slot);
         if self.contact_feature(feature.index(), solid.slot) != feature
-            || (solid.leg() && self.gear == Gear::Missing)
+            || (solid.leg() && gear == Gear::Missing)
         {
             return None;
         }
-        let shape = self.hull.member_piece(solid, self.gear);
+        let shape = self.hull.member_piece(solid, gear);
         let pose = self.hull.pose(solid.slot);
         Some((
             Path {
@@ -547,6 +553,7 @@ impl Flight {
             vel: self.vel,
             body: self.body,
             gear: self.gear,
+            gears: self.gears(),
             spin: if self.grounded() {
                 self.body.rotation().spin()
             } else {
@@ -2138,22 +2145,27 @@ impl Workspace {
         let mut flex_jump = 0_f64;
         let index = self.solids.len();
         let mut extent = Vec3::ZERO;
-        let stroke = if dt > 0. && (old.gear.requested() || old.gear.blocked()) {
-            old.gear.through(new.gear, dt)
-        } else {
-            Gear::Missing
-        };
         for (index, s) in old.hull.solids().iter().enumerate() {
-            if s.leg() && old.gear == Gear::Missing {
+            let gear = if s.leg() {
+                old.gears.at(s.slot)
+            } else {
+                Gear::Missing
+            };
+            if s.leg() && gear == Gear::Missing {
                 continue;
             }
+            let stroke = if dt > 0. && (gear.requested() || gear.blocked()) {
+                gear.through(new.gears.at(s.slot), dt)
+            } else {
+                Gear::Missing
+            };
             let old_pose = old.hull.pose(s.slot);
             let final_pose = if collapse.is_some() {
                 new.hull.before_fold(old.hull, s.slot)
             } else {
                 new.hull.pose(s.slot)
             };
-            let shape = old.hull.member_piece(s, old.gear);
+            let shape = old.hull.member_piece(s, gear);
             if turn > 0. {
                 let (p, r) = shape.bounds();
                 let reach = (old_pose.point(p) - old.hull.member(s.slot).1).len()
@@ -2183,7 +2195,7 @@ impl Workspace {
                 velocity,
                 spin,
             };
-            let swinging = s.leg() && stroke.requested();
+            let swinging = stroke.requested();
             if initial != final_pose || swinging {
                 // Transport the exact end center of this piece, including
                 // internal motion around an off-center fitting. The small
@@ -3065,7 +3077,7 @@ impl Workspace {
                 &world.terrain,
                 view.basis,
                 view.props.center,
-                view.gear,
+                view.gears,
                 |slot, arm, n, drive| {
                     if self.motion.len() == ground {
                         // Ground velocities are expressed about this
@@ -3558,13 +3570,13 @@ impl Workspace {
             {
                 let gap = view
                     .hull
-                    .clearance(patch, arc.local.r, view.basis, center, view.gear);
+                    .clearance(patch, arc.local.r, view.basis, center, view.gears);
                 if gap < MAX_SHIFT {
                     limit(patch.tangent(arc.local.r).0, gap);
                 }
             }
             view.hull
-                .wall_limits(arc, view.basis, center, view.gear, MAX_SHIFT, limit);
+                .wall_limits(arc, view.basis, center, view.gears, MAX_SHIFT, limit);
         }
         iterate::<true>(&mut self.contacts, &mut self.motion, 12, &mut self.accounts);
         separation::preserve_spin(world, &self.contacts, mutual, &mut self.motion);

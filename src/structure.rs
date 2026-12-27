@@ -1732,6 +1732,11 @@ impl Release {
 }
 
 impl Structure {
+    pub(crate) fn duplicate_last_stage(&mut self) {
+        let stacks = std::sync::Arc::make_mut(&mut self.stacks);
+        stacks.push(stacks.last().unwrap().clone());
+    }
+
     pub fn remove_stage(&mut self, row: usize) {
         let stacks = std::sync::Arc::make_mut(&mut self.stacks);
         stacks.remove(row);
@@ -1771,6 +1776,44 @@ impl Structure {
             } else {
                 joint.parent
             })
+    }
+
+    /// Open the selected fitting and any breakaway braces spanning it.
+    /// Other separators on the same stage stay latched, even when they
+    /// leave with the selected branch. Return the original recoil socket.
+    pub fn manual_release(&self, row: usize, slot: usize) -> Option<(Release, usize)> {
+        let stack = &self.stacks[row];
+        let id = stack.members.get(slot)?.id;
+        let joint = stack.joints.iter().find(|j| j.id == id)?;
+        joint.release?;
+        if self.damage[id] >= 1. || self.jammed(row, slot) {
+            return None;
+        }
+        let [host, _] = joint.installed_slots();
+        let brace = |j: &Joint| j.strut_length > 0. && j.release.is_some();
+        let mut cuts = Release::partition(stack, &self.history, |j| j.id == id || brace(j));
+        let branch = cuts.components().iter().find(|m| m.contains(slot))?;
+        if branch.contains(host) {
+            return None;
+        }
+        if stack.joints.iter().any(brace) {
+            // Reconnect braces on each side. Only crossing links give up
+            // their stored energy. A previous fracture can leave a member
+            // hanging solely from a brace on the selected branch.
+            cuts = Release::partition(stack, &self.history, |j| {
+                j.id == id || brace(j) && branch.contains(j.parent) != branch.contains(j.child)
+            });
+            for future in &self.stacks[..row] {
+                let lost = |i: usize| cuts.lost.contains(future.members[i].id);
+                let projected =
+                    Release::partition(future, &self.history, |j| lost(j.parent) != lost(j.child));
+                if projected.lost.iter().any(|i| !cuts.lost.contains(i)) {
+                    return None;
+                }
+            }
+        }
+        cuts.energy += stack.unseat(&self.pose, cuts.components());
+        Some((cuts, host))
     }
 
     pub fn failed_release(&mut self, row: usize) -> Release {
