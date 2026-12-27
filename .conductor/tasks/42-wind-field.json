@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-71eafd76-56a",
   "createdAt" : "2026-12-27T07:06:26.959Z",
   "dependencies" : [
 
@@ -17,5 +18,5 @@
   "parentID" : "42-wind",
   "status" : "inProgress",
   "title" : "Define a deterministic, body-relative wind field and calm control",
-  "updatedAt" : "2026-12-27T07:07:28.193Z"
+  "updatedAt" : "2026-12-27T07:07:44.759Z"
 }
