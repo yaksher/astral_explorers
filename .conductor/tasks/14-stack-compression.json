@@ -1,0 +1,20 @@
+{
+  "id": "14-stack-compression",
+  "title": "Raise the adjustable separator's axial compression rating",
+  "details": "Increase the vertical stack separator's baseline axial compressive yield by 400%. Verify both faces, reinforcement scaling, tensile and shear limits, and stock mission recordings. Record evidence in tracker/14.md#stack-separator-compression and link affected task logs. See design/validation.md T03 and T09.",
+  "labels": [
+    "M1",
+    "task-13",
+    "task-14",
+    "task-23",
+    "task-33",
+    "task-50",
+    "T03",
+    "T09"
+  ],
+  "parentID": "14",
+  "dependencies": [],
+  "status": "inProgress",
+  "createdAt": "2026-12-27T17:21:47.203Z",
+  "updatedAt": "2026-12-27T17:21:47.203Z"
+}
