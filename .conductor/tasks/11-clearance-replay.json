@@ -16,10 +16,10 @@
     "W2",
     "W3",
     "T02",
-    "T05"
+    "T05",
+    "performance"
   ],
-  "parentID" : "11",
   "status" : "todo",
   "title" : "Validate faster flex clearance against the parked contact and integrated shoreline flight",
-  "updatedAt" : "2026-12-27T09:24:38.084Z"
+  "updatedAt" : "2026-12-27T09:24:53.462Z"
 }
