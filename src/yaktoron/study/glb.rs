@@ -4,14 +4,7 @@ use serde_json::{Value, json};
 use std::io::{self, Write};
 use std::path::Path;
 
-#[derive(Default)]
-pub(super) struct Outfit {
-    pub shell: Mesh,
-    pub glass: Mesh,
-    pub radomes: Mesh,
-    pub flag: Mesh,
-    pub uv: Vec<[f32; 2]>,
-}
+use super::{rotation, suit::Outfit};
 
 pub(super) struct Model<'a> {
     pub body: &'a Mesh,
@@ -47,23 +40,6 @@ fn flag_requires_a_landscape_two_to_one_png() {
 
 fn xyz(v: Vec3) -> [f32; 3] {
     [v.x as f32, v.y as f32, v.z as f32]
-}
-
-// Recover XYZW from the three basis columns. Pick a well-conditioned component
-// before normalizing so a half-turn (zero W) works too.
-fn rotation(x: Vec3, y: Vec3, z: Vec3) -> [f32; 4] {
-    let trace = x.x + y.y + z.z;
-    let q = if trace > 0. {
-        [y.z - z.y, z.x - x.z, x.y - y.x, 1. + trace]
-    } else if x.x > y.y && x.x > z.z {
-        [1. + x.x - y.y - z.z, x.y + y.x, x.z + z.x, y.z - z.y]
-    } else if y.y > z.z {
-        [x.y + y.x, 1. + y.y - x.x - z.z, y.z + z.y, z.x - x.z]
-    } else {
-        [x.z + z.x, y.z + z.y, 1. + z.z - x.x - y.y, x.y - y.x]
-    };
-    let length = q.iter().map(|v| v * v).sum::<f64>().sqrt();
-    q.map(|v| (v / length) as f32)
 }
 
 fn local(pose: &Pose, index: usize) -> ([f32; 3], [f32; 4]) {

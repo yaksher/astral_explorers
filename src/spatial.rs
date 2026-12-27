@@ -114,6 +114,7 @@ pub struct Model {
     canopy: std::ops::Range<u32>,
     petals: fairing_scene::Panels,
     rig: Option<vehicle::yaktoron::Rig>,
+    friendship_window: bool,
     debris: Vec<DebrisMesh>,
     peers: Vec<Debris>,
     pub draws: Vec<DebrisDraw>,
@@ -550,6 +551,7 @@ impl Model {
         self.canopy = 0..0;
         self.petals.clear();
         self.rig = None;
+        self.friendship_window = false;
         self.revision += 1;
         let primary = HullArt::new(instances, damage, folds, site);
         let mut added = [0; 2];
@@ -591,6 +593,12 @@ impl Model {
                 &self.pick_indices[..self.pick_count],
                 &mut added,
             );
+            // Only the visible cabin needs an opening. Retain the
+            // original pressure shell for picking and strut attachments.
+            if let Some(slot) = cockpit {
+                self.friendship_window =
+                    vehicle::yaktoron::open_friendship(&mut self.mesh, instances[slot], slot);
+            }
             self.mesh
                 .indices
                 .extend_from_slice(&self.pick_indices[self.pick_count..]);
@@ -2743,10 +2751,10 @@ mod tests {
             let model = &frame.model;
             let rig = model.rig.as_ref().unwrap();
             let count = |start| model.draws.iter().filter(|d| d.first == start).count();
-            assert_eq!(count(rig.glove.start), 2);
-            assert_eq!(count(rig.knuckle.start), 2);
-            assert_eq!(count(rig.antenna.start), 2);
-            assert_eq!(count(rig.boot.start), 2);
+            assert_eq!(count(rig.suit.body.start), 1);
+            for stem in &rig.suit.antenna {
+                assert_eq!(count(stem.start), 1);
+            }
             assert_eq!(count(rig.bridge.start), usize::from(f.eva().is_some()));
             assert_eq!(count(rig.pane.start), usize::from(f.eva().is_none()));
             assert!(
@@ -2756,12 +2764,16 @@ mod tests {
                     .all(|d| d.pose.iter().all(|x| x.is_finite())
                         && (d.first + d.count) as usize <= model.mesh.indices.len())
             );
-            model
+            let body = model
                 .draws
                 .iter()
-                .find(|d| d.first == rig.knuckle.start)
-                .unwrap()
-                .pose
+                .find(|d| d.first == rig.suit.body.start)
+                .unwrap();
+            let start = body.flex_start as usize;
+            let bones = &model.flex[start + 1..start + body.flex_count as usize];
+            // Two girdles, head, feelers, six three-bone limbs and 24 digits.
+            assert_eq!(bones.len(), 5 + 6 * 3 + 24);
+            [10, 13, 19, 22].map(|hand| bones[hand])
         };
         let rest = draw(&run.sim, &mut frame);
         let revision = frame.model.revision;
@@ -2833,7 +2845,7 @@ mod tests {
         );
         assert_eq!(
             (piece.first + piece.count) as usize,
-            frame.model.rig.as_ref().unwrap().body.start as usize
+            frame.model.rig.as_ref().unwrap().suit.body.start as usize
         );
         assert_eq!(piece.pose, frame.scene[56..68]);
         let plumes = streams(&f);

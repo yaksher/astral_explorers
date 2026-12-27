@@ -1,5 +1,6 @@
 //! All platform pointers stay inside this module. AppKit drives the event loop on
 //! the main thread. Metal copies our slices synchronously before returning.
+mod flag;
 #[path = "glyph_layout.rs"]
 mod glyph_layout;
 #[path = "local_lights.rs"]
@@ -9,6 +10,7 @@ use astral_explorers::render::{
     Draw, Effect, Glyph, Header, Portrait, RecordedFrame, THUMBNAIL_BYTES, Thumbnail,
 };
 pub use astral_explorers::render::{Scene, Shape as Vertex};
+pub(crate) use flag::yex_flag;
 use glyph_layout::GlyphLayout;
 use std::{
     ffi::{CString, c_char, c_void},

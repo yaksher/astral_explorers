@@ -1,7 +1,6 @@
 //! YEx field suit. Garments share the body's bone weights. Only the
 //! uncovered head and antennae need their skin underneath the hardware.
 use super::body::{ANTENNA, fade, limb_profile, mix, sample};
-use super::glb::Outfit;
 use super::motion::{CHEST, FEELER, HEAD, LIMBS, PAIRS, PELVIS, Pair};
 use super::{Joint, Mesh, Pose, Vec3, Vertex};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -16,6 +15,15 @@ const BLUE: Vec3 = Vec3::new(0.018, 0.218, 0.416);
 const JADE: Vec3 = Vec3::new(0.034, 0.768, 0.740);
 const ORANGE: Vec3 = Vec3::new(1., 0.17, 0.024);
 const AMBER: Vec3 = Vec3::new(1., 0.54, 0.07);
+
+#[derive(Default)]
+pub(super) struct Outfit {
+    pub shell: Mesh,
+    pub glass: Mesh,
+    pub radomes: Mesh,
+    pub flag: Mesh,
+    pub uv: Vec<[f32; 2]>,
+}
 
 // A mounting point on one bone. Local +Z is the face of an instrument.
 #[derive(Clone, Copy)]
@@ -86,8 +94,17 @@ impl Mount {
     }
 }
 
-pub(super) fn build(rest: &Pose) -> Outfit {
-    let mut suit = Outfit::default();
+pub(super) fn build(rest: &Pose, live: bool) -> Outfit {
+    let surface = || Mesh {
+        live,
+        ..Default::default()
+    };
+    let mut suit = Outfit {
+        shell: surface(),
+        glass: surface(),
+        radomes: surface(),
+        ..Default::default()
+    };
     let mount = |i| Mount(i, rest.joints[i]);
     helmet(&mut suit, mount(HEAD));
     torso(&mut suit.shell, rest);

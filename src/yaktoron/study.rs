@@ -1,11 +1,19 @@
-//! Offline skinned character and facial animation study.
+//! Shared sculpt, skeletal animation and expression shapes for the game and glTF exports.
 use astral_explorers::flight::Vec3;
-use motion::{CLIPS, Gait, Joint, Pose, pose};
+pub(crate) use motion::Joint;
+use motion::Pose;
+#[path = "study/live.rs"]
+pub(super) mod live;
+pub(crate) use face::{Look, relaxed};
+#[cfg(test)]
+use motion::{CLIPS, pose};
+pub(crate) use motion::{Gait, Support};
 
 #[path = "study/body.rs"]
 mod body;
 #[path = "study/face.rs"]
 mod face;
+#[cfg(test)]
 #[path = "study/glb.rs"]
 mod glb;
 #[path = "study/motion.rs"]
@@ -23,8 +31,26 @@ struct Vertex {
 
 #[derive(Default)]
 struct Mesh {
+    live: bool,
     vertices: Vec<Vertex>,
     indices: Vec<u32>,
+}
+
+// Recover XYZW from the three basis columns. Pick a well-conditioned component
+// before normalizing so a half-turn (zero W) works too.
+fn rotation(x: Vec3, y: Vec3, z: Vec3) -> [f32; 4] {
+    let trace = x.x + y.y + z.z;
+    let q = if trace > 0. {
+        [y.z - z.y, z.x - x.z, x.y - y.x, 1. + trace]
+    } else if x.x > y.y && x.x > z.z {
+        [1. + x.x - y.y - z.z, x.y + y.x, x.z + z.x, y.z - z.y]
+    } else if y.y > z.z {
+        [x.y + y.x, 1. + y.y - x.x - z.z, y.z + z.y, z.x - x.z]
+    } else {
+        [x.z + z.x, y.z + z.y, 1. + z.z - x.x - y.y, x.y - y.x]
+    };
+    let length = q.iter().map(|v| v * v).sum::<f64>().sqrt();
+    q.map(|v| (v / length) as f32)
 }
 
 #[test]
@@ -39,9 +65,10 @@ fn export_yaktoron_suit() -> std::io::Result<()> {
     export(true)
 }
 
+#[cfg(test)]
 fn export(suited: bool) -> std::io::Result<()> {
     let rest = motion::bind();
-    let outfit = suited.then(|| suit::build(&rest));
+    let outfit = suited.then(|| suit::build(&rest, false));
     let mesh = if suited {
         let mut skin = Mesh::default();
         skin.head(&rest);
@@ -108,6 +135,7 @@ fn export(suited: bool) -> std::io::Result<()> {
 
 // A runner looks ahead. On the wall the eyes search above the current
 // grip, widening as each upper hand reaches for the next hold.
+#[cfg(test)]
 fn in_motion(gait: Gait, phase: f64) -> Vec<f32> {
     use Gait::*;
     use face::Look::*;
@@ -135,7 +163,7 @@ fn weighted_skin_clears_the_support_surface() {
 #[test]
 fn suit_clears_the_support_surface() {
     let rest = motion::bind();
-    let outfit = suit::build(&rest);
+    let outfit = suit::build(&rest, false);
     for mesh in [&outfit.shell, &outfit.glass, &outfit.radomes, &outfit.flag] {
         check_surface(&rest, mesh, true);
     }
@@ -147,6 +175,7 @@ fn suit_clears_the_support_surface() {
     }
 }
 
+#[cfg(test)]
 fn check_surface(rest: &Pose, mesh: &Mesh, suited: bool) {
     let mut weighted = vec![false; rest.joints.len()];
     assert!(mesh.indices.len().is_multiple_of(3));

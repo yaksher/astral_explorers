@@ -12,8 +12,10 @@ pub(super) const LIMBS: usize = 5;
 pub(super) const DIGITS: usize = LIMBS + 18;
 
 #[derive(Clone, Copy)]
-pub(super) struct Joint {
+pub(crate) struct Joint {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub name: &'static str,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub parent: Option<usize>,
     pub origin: Vec3,
     pub x: Vec3,
@@ -79,7 +81,7 @@ impl Pair {
 pub(super) const PAIRS: [Pair; 3] = [Hind, Brace, Reach];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum Gait {
+pub(crate) enum Gait {
     Idle,
     Walk,
     Trot,
@@ -88,6 +90,16 @@ pub(super) enum Gait {
 }
 use Gait::*;
 
+/// The six limbs retain their lengths on a plane, a narrow ladder or
+/// in free flight. Only the placement of the IK goals changes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Support {
+    Plane,
+    Rail,
+    Free,
+}
+
+#[cfg(test)]
 pub(super) const CLIPS: [(Gait, &str, f64); 5] = [
     (Idle, "Idle", 4.),
     (Walk, "Walk", 0.86),
@@ -213,13 +225,14 @@ const NAMES: [[[&str; 3]; 3]; 2] = [
 // Keep the fingers unfolded in the bind mesh. Each clip can oppose the
 // thumb, curl the fingers independently and spread them flat for support.
 pub(super) fn bind() -> Pose {
-    skeleton(Idle, 0., false)
+    skeleton(Idle, 0., false, Support::Plane)
 }
 
+#[cfg(test)]
 pub(super) fn pose(gait: Gait, time: f64) -> Pose {
-    skeleton(gait, time, true)
+    skeleton(gait, time, true, Support::Plane)
 }
-fn skeleton(gait: Gait, time: f64, articulate: bool) -> Pose {
+pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support) -> Pose {
     let t = TAU * time;
     let breath = t.sin();
     let twice = (2. * t).cos();
@@ -364,7 +377,18 @@ fn skeleton(gait: Gait, time: f64, articulate: bool) -> Pose {
             };
             let root = Joint::new(name, Some(parent), base);
             let end = Joint::new(tip, Some(joints.len() + 1), Vec3::ZERO);
-            let goal = if let Some(step) = step(gait, pair, i == 1, time) {
+            let goal = if support == Support::Free {
+                // Draw up the feet and use the balancing arms to steady
+                // the suit. The upper gloves stay clear of the visor.
+                let origin = match pair {
+                    Hind => P(0.142 * side, 0.112, 0.059 + 0.062 * side),
+                    Brace => P(0.425 * side, 0.224 + 0.04 * side * breath, 0.198),
+                    Reach => P(0.446 * side, 0.63 + 0.05 * side, 0.231 + 0.04 * breath),
+                };
+                Joint { origin, ..end }
+                    .turn(Vec3::Z, if pair == Hind { 0. } else { -side * 0.96 })
+                    .turn(Vec3::X, if pair == Reach { -0.57 } else { 0.22 })
+            } else if let Some(step) = step(gait, pair, i == 1, time) {
                 let (travel, lift) = step.path();
                 let (spread, z) = match pair {
                     Hind => match gait {
@@ -388,6 +412,17 @@ fn skeleton(gait: Gait, time: f64, articulate: bool) -> Pose {
                             (0.212, 0.301)
                         }
                     }
+                };
+                let spread = if support == Support::Rail {
+                    // Reach in separate lanes on either side of the
+                    // centreline of the 64 cm-wide handrails.
+                    match pair {
+                        Hind => 0.257,
+                        Brace => 0.345,
+                        Reach => 0.304,
+                    }
+                } else {
+                    spread
                 };
                 let y = pair.height();
                 let point = P(
@@ -449,7 +484,7 @@ fn skeleton(gait: Gait, time: f64, articulate: bool) -> Pose {
         let side = if n >= 3 { 1. } else { -1. };
         let index = LIMBS + n * 3 + 2;
         let palm = joints[index];
-        let support = step(gait, pair, n >= 3, time);
+        let contact = step(gait, pair, n >= 3, time);
         for (d, name) in names.into_iter().enumerate() {
             let thumb = d == 3;
             let local = if thumb {
@@ -466,7 +501,13 @@ fn skeleton(gait: Gait, time: f64, articulate: bool) -> Pose {
             };
             let amount = if !articulate {
                 0.
-            } else if let Some(s) = support {
+            } else if support == Support::Free {
+                if pair == Hind {
+                    0.14
+                } else {
+                    0.29 + 0.06 * breath
+                }
+            } else if let Some(s) = contact {
                 s.path().1 * if gait == Climb { -0.26 } else { 0.23 }
             } else {
                 let curl = match gait {

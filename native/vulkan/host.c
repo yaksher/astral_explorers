@@ -46,6 +46,21 @@
 #endif
 #include "device_report.h"
 
+bool kl_flag_png(const uint8_t *bytes, size_t length, uint8_t *out, uint32_t width, uint32_t height) {
+    png_image im={0};
+    im.version=PNG_IMAGE_VERSION;
+    if(!png_image_begin_read_from_memory(&im,bytes,length))return false;
+    im.format=PNG_FORMAT_RGBA;
+    bool ok=im.width==width && im.height==height &&
+        png_image_finish_read(&im,NULL,out,0,NULL);
+    png_image_free(&im);
+    if(ok) {
+        for(size_t i=0;i<(size_t)width*height*4;i+=4)
+            for(int c=0;c<3;c++)out[i+c]=(out[i+c]*out[i+3]+127)/255;
+    }
+    return ok;
+}
+
 void kl_frame_worker(void) {
 #ifdef __APPLE__
     (void)pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE,0);

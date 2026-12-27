@@ -1,6 +1,8 @@
 //! Continuous profiles and two-bone skin weights. The mesh is built once
 //! in the relaxed pose. No frame-specific geometry is baked into a clip.
-use super::motion::{CHEST, DIGITS, FEELER, HEAD, LIMBS, PAIRS, PELVIS, Pair};
+#[cfg(test)]
+use super::motion::{CHEST, PAIRS, PELVIS};
+use super::motion::{DIGITS, FEELER, HEAD, LIMBS, Pair};
 use super::{Mesh, Pose, Vec3, Vertex};
 use std::f64::consts::{PI, TAU};
 
@@ -164,6 +166,25 @@ impl Mesh {
         poles: [bool; 2],
         point: impl Fn(f64, f64) -> Vertex,
     ) {
+        // Keep authored gasket and bevel rows intact. Long sweeps and
+        // small curved parts need fewer samples at gameplay distances.
+        let (rows, sides) = if self.live {
+            let rows = if rows >= 24 {
+                (rows * 3 / 5).max(16)
+            } else {
+                rows
+            };
+            let sides = if sides >= 24 {
+                sides / 2
+            } else if sides == 20 && rows == 8 {
+                20
+            } else {
+                sides.min(12)
+            };
+            (rows, sides)
+        } else {
+            (rows, sides)
+        };
         let start = self.indices.len();
         let base = self.vertices.len();
         let mut offsets = Vec::with_capacity(rows + 1);
@@ -208,6 +229,7 @@ impl Mesh {
         }
     }
 
+    #[cfg(test)]
     fn trunk(&mut self, rest: &Pose) {
         let pelvis = rest.joints[PELVIS];
         let chest = rest.joints[CHEST];
@@ -313,6 +335,7 @@ impl Mesh {
         }
     }
 
+    #[cfg(test)]
     fn limb(&mut self, rest: &Pose, base: usize, pair: Pair) {
         let [arm, fore] = pair.lengths();
         let a = rest.joints[base];
@@ -449,6 +472,7 @@ impl Mesh {
     }
 }
 
+#[cfg(test)]
 pub(super) fn build(rest: &Pose) -> Mesh {
     let mut mesh = Mesh::default();
     mesh.trunk(rest);

@@ -1,8 +1,10 @@
 //! All three eyes share a point of attention. The crown eye can acquire
 //! a new target before the lower pair converge and the head follows.
 use super::body::skull;
-use super::motion::{FEELER, HEAD};
-use super::{Joint, Mesh, Pose, Vec3, Vertex};
+use super::motion::HEAD;
+use super::{Joint, Mesh, Vec3, Vertex};
+#[cfg(test)]
+use super::{Pose, motion::FEELER};
 use std::f64::consts::{PI, TAU};
 
 const P: fn(f64, f64, f64) -> Vec3 = Vec3::new;
@@ -19,7 +21,7 @@ fn mix(a: Vec3, b: Vec3, f: f64) -> Vec3 {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub(super) enum Look {
+pub(crate) enum Look {
     Rest,
     Notice,
     Curious,
@@ -109,6 +111,13 @@ struct Face {
 }
 impl Face {
     fn patch(&mut self, nx: usize, ny: usize, sample: impl Fn(f64, f64) -> (Vec3, Vec3)) {
+        // Preserve each numbered iris/lip band and the curved eyelid
+        // edge while economising on circumferential detail in the game.
+        let nx = if self.mesh.live {
+            (nx / 3 * 2).max(12)
+        } else {
+            nx
+        };
         let start = self.mesh.vertices.len();
         for j in 0..=ny {
             for i in 0..=nx {
@@ -393,17 +402,27 @@ impl Face {
     }
 }
 
+#[cfg(test)]
 pub(super) fn build(head: Joint, look: Look) -> Mesh {
+    features(head, look, false).0
+}
+
+// Store the eyelids separately so a blink never resets the mouth.
+pub(super) fn features(head: Joint, look: Look, live: bool) -> (Mesh, usize) {
     let mut face = Face {
-        mesh: Mesh::default(),
+        mesh: Mesh {
+            live,
+            ..Default::default()
+        },
         head,
     };
     for side in [-1., 0., 1.] {
         face.eye(side, look.eye(side));
     }
+    let eyes = face.mesh.indices.len();
     face.nose();
     face.mouth(look);
-    face.mesh
+    (face.mesh, eyes)
 }
 
 // Pauses are intentional. A small lead lets the player see which eye
@@ -431,7 +450,7 @@ const SEQUENCE: &[(f64, Look)] = &[
     (8., Rest),
 ];
 
-pub(super) fn performance(seconds: f64) -> Vec<f32> {
+fn beat(seconds: f64) -> (Look, Look, f32) {
     let i = SEQUENCE
         .partition_point(|&(t, _)| t < seconds)
         .clamp(1, SEQUENCE.len() - 1);
@@ -439,6 +458,17 @@ pub(super) fn performance(seconds: f64) -> Vec<f32> {
     let (b, to) = SEQUENCE[i];
     let u = ((seconds - a) / (b - a)).clamp(0., 1.);
     let f = (u * u * (3. - 2. * u)) as f32;
+    (from, to, f)
+}
+
+pub(crate) fn relaxed(seconds: f64) -> Look {
+    let (from, to, f) = beat(seconds);
+    if f < 0.5 { from } else { to }
+}
+
+#[cfg(test)]
+pub(super) fn performance(seconds: f64) -> Vec<f32> {
+    let (from, to, f) = beat(seconds);
     SHAPES
         .iter()
         .map(|&(_, look)| {
@@ -447,6 +477,7 @@ pub(super) fn performance(seconds: f64) -> Vec<f32> {
         .collect()
 }
 
+#[cfg(test)]
 pub(super) const PORTRAITS: [(&str, f64); 4] = [
     ("Curious", 1.7),
     ("Focused", 3.5),
@@ -454,6 +485,7 @@ pub(super) const PORTRAITS: [(&str, f64); 4] = [
     ("Wink", 6.4),
 ];
 
+#[cfg(test)]
 pub(super) fn direct(pose: &mut Pose, seconds: f64) {
     let weights = performance((seconds - 0.10).max(0.));
     let strength = |look| {

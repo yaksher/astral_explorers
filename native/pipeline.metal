@@ -202,6 +202,17 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint instance [[instance
         MemberPose m=members[poseSlot+1u];
         p=memberRotate(p,m.rotation)+m.shift.xyz;
         n=memberRotate(n,m.rotation);
+        // Crew fabric bends continuously across two bones. Only the
+        // garment tag interprets the unused selection word as a blend.
+        if(v.part==0x40000004u) {
+            uint joint=v.logical&65535u;
+            if(joint<count) {
+                MemberPose other=members[joint+1u];
+                float weight=float(v.logical>>16)*(1.f/65535.f);
+                p=mix(p,memberRotate(v.pos,other.rotation)+other.shift.xyz,weight);
+                n=mix(n,memberRotate(v.normal,other.rotation),weight);
+            }
+        }
         float code=fract(tag);
         heat.y=step(.5f,code);
         heat.x=32768.f*(code-.5f*heat.y);
