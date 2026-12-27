@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-27T10:02:38.190Z",
+  "dependencies" : [
+    "M6-fps-recheck"
+  ],
+  "details" : "Independently test only the isolated, single cloud retry diagnostic from the 30-fps-attribution owner on fdf1d5b9. At a fixed 450 m view, fixed High and Balanced cost about 8.54 ms on the GPU while Fast costs 6.43 ms. Auto currently stays High after rejecting Balanced. The alternative 62 instead of 192 missed intervals comes from substituting a fixed Fast trace and requires a closed-loop test. The previous motion-sensitive prototype in 79354036 failed transonic flight and remains excluded.\n\nUse the unchanged 79354036 observer on both arms. Capture a short paired offscreen Metal comparison at 120 FPS for the held view, moving view and transonic controls, and a no-benefit control with a flat response or a CPU bound where available. Keep source builds separate, pin the diagnostic and verify actual emitted feedback and clock decisions. Check final physics, matched phase counts, interventions, rollback, quality, missed intervals, p95/p99 and GPU receipts. Confirm no costly new oscillation or missed-trial regressions. Separate naturally falling elapsed time during the camera stop from GPU savings. Treat a single pair as directional only. No live presentation or shipping edits. Coordinate GPU time after 51-ground-start with 30-flight-video. Supply the results to 30-fps-attribution and /main.\n\nbenchmarks/frame/fps-validation/plateau/ · tracker/M6.md · tracker/30.md · tracker/04.md · tracker/51.md · design/validation.md",
+  "id" : "M6-fps-plateau",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "task-30",
+    "task-04",
+    "task-51",
+    "W6",
+    "P1",
+    "T08",
+    "performance"
+  ],
+  "parentID" : "30-video",
+  "status" : "inProgress",
+  "title" : "Measure one reversible cloud retry in held and moving Metal views",
+  "updatedAt" : "2026-12-27T10:02:38.191Z"
+}
