@@ -17,7 +17,7 @@
     "P1"
   ],
   "parentID" : "33-storage",
-  "status" : "review",
+  "status" : "done",
   "title" : "Keep interrupted preference writes covered after sharing graphics storage",
-  "updatedAt" : "2026-12-27T08:29:10.941Z"
+  "updatedAt" : "2026-12-27T08:29:38.732Z"
 }

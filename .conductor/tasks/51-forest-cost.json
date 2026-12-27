@@ -2,9 +2,10 @@
   "createdAt" : "2026-12-27T08:10:59.613Z",
   "dependencies" : [
     "51-forest-density",
-    "20-tree-contact"
+    "20-tree-contact",
+    "30-video-detail"
   ],
-  "details" : "Compare matched old-density and dense passes with tree collision independently on/off in a test fixture. Fly through a clearing, hit a stand with debris, skim, land, edit a crater and zoom to orbit. Record active candidates, CPU query, draw, upload, GPU, memory, streaming, p95/p99 and hitches including all >33 ms intervals. Verify stable trunk contacts under different rendering settings, no invisible near hazards and no changes to guided flight. Select density and distances from measured costs, preserve substantial dense regions and brown floors. Record residual limits explicitly.\n\nbenchmarks/frame/ · examples/terrain_lod.rs · tracker/51.md · tracker/20.md · tracker/23.md · tracker/M6.md · design/validation.md",
+  "details" : "Compare matched old-density and dense passes with tree collision independently on/off in a test fixture. Fly through a clearing, hit a stand with debris, skim, land, edit a crater and zoom to orbit. Record active candidates, CPU query, draw, upload, GPU, memory, streaming, p95/p99 and hitches including all >33 ms intervals. Verify stable trunk contacts under different rendering settings, no invisible near hazards and no changes to guided flight. Select density and distances from measured costs, preserve substantial dense regions and brown floors. Record residual limits explicitly.\n\nbenchmarks/frame/ · examples/terrain_lod.rs · tracker/51.md · tracker/20.md · tracker/23.md · tracker/M6.md · design/validation.md\n\nUse the actual tree reach and terrain detail controls to check nearby visibility, collisions and performance. Keep physical tree sites independent from drawing choices.",
   "id" : "51-forest-cost",
   "labels" : [
     "M5",
@@ -22,5 +23,5 @@
   "parentID" : "51-forest",
   "status" : "todo",
   "title" : "Qualify combined dense forest rendering and collision performance",
-  "updatedAt" : "2026-12-27T08:10:59.614Z"
+  "updatedAt" : "2026-12-27T08:29:38.732Z"
 }

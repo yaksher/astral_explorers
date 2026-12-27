@@ -2,9 +2,10 @@
   "createdAt" : "2026-12-27T08:10:59.613Z",
   "dependencies" : [
     "30-video-manual",
-    "51-tree-sites"
+    "51-tree-sites",
+    "33-video-mac"
   ],
-  "details" : "Extend the manual controls with independent crater and terrain edit detail distance, terrain LOD transition scale and tree mesh/sprite reach. Use smooth transitions, invalidate stale visual caches and preserve near-field landing cues, edited heights and collidable trunk visibility at all settings. Preserve map and track meaning, existing manual presets and physical terrain and contact. Measure per-level draw, CPU and GPU cost including high crater counts, dense sites, zoom reversal and boundary crossings. Test settings persistence and effective overrides.\n\nsrc/graphics.rs · src/terrain_quality.rs · src/landscape.rs DamageDetail · src/trees.rs · native/terrain.metal · tracker/30.md · tracker/51.md · design/validation.md",
+  "details" : "Extend the manual controls with independent crater and terrain edit detail distance, terrain LOD transition scale and tree mesh/sprite reach. Use smooth transitions, invalidate stale visual caches and preserve near-field landing cues, edited heights and collidable trunk visibility at all settings. Preserve map and track meaning, existing manual presets and physical terrain and contact. Measure per-level draw, CPU and GPU cost including high crater counts, dense sites, zoom reversal and boundary crossings. Test settings persistence and effective overrides.\n\nsrc/graphics.rs · src/terrain_quality.rs · src/landscape.rs DamageDetail · src/trees.rs · native/terrain.metal · tracker/30.md · tracker/51.md · design/validation.md\n\nUse the integrated graphics settings branch through 7a468d79. When adding fields, update the interrupted settings byte checks, standalone scripts and versioned record size as needed. Preserve the shared publisher.",
   "id" : "30-video-detail",
   "labels" : [
     "M3",
@@ -20,5 +21,5 @@
   "parentID" : "30-video",
   "status" : "todo",
   "title" : "Expose crater draw distance, terrain transitions and vegetation detail",
-  "updatedAt" : "2026-12-27T08:10:59.614Z"
+  "updatedAt" : "2026-12-27T08:29:38.732Z"
 }
