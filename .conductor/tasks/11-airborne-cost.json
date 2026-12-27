@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-27T08:20:53.362Z",
+  "dependencies" : [
+    "11-sweep-drift"
+  ],
+  "details" : "Profile the parked 250 slowdown on the accepted 11-sweep-drift revision against 49b13d2d and the pre-11 history. The initial pilot reported about 1.5 s versus 0.27 s, with 256 or more steps per tick across 46–87. Attribute the controlling pairs and reasons, then test a bounded local refinement or conservative per-pair clearance estimate. Keep a reference and test where that bound fails. Do not blanket-disable driven flex. Keep orbital physics unchanged. Own collision refinement only. Coordinate intercraft.rs with 23-crash-retries, which owns speculative scheduling.\n\nCheck the powered, vibrating and turning cases, squeeze/release, crash fly 633, parked 500, a refined first contact and later lunar contacts, replay at 1/2/4/5 threads, guided flight and pre-event restores. Separate counter-only from physical differences. Report substeps, retries, casts, CPU and uninstrumented paired p95, p99 and maximum stalls, with controls. Prefer a material gain under validation gates. If physics changes are justified, document them and coordinate a model revision before activation. Keep a negative result and its evidence if the tradeoff fails.\n\nsrc/intercraft.rs · src/drag_pass.rs · src/swing.rs · tracker/11.md · tracker/20.md · tracker/23.md · tracker/33.md · benchmarks/encounters/ · design/validation.md",
+  "id" : "11-airborne-cost",
+  "labels" : [
+    "M1",
+    "task-11",
+    "task-20",
+    "task-23",
+    "task-33",
+    "T02",
+    "T05",
+    "W2",
+    "P0",
+    "performance"
+  ],
+  "status" : "todo",
+  "title" : "Reduce excessive airborne refinement after a parked impact",
+  "updatedAt" : "2026-12-27T08:20:53.363Z"
+}

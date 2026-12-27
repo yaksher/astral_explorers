@@ -3,7 +3,7 @@
   "dependencies" : [
     "11-sweep-drift"
   ],
-  "details" : "On the corrected sweep, compare a cheap conservative precheck, shorter prediction horizon or lazy fragment snapshots against the measured reference. Earlier traces discarded 100/177 and 79/147 trial windows. Do not apply speculative results after a changed event or skip the earliest crossing. Separate work-count diagnostics from uninstrumented comparisons. Report step, copy and retry counts, worker CPU, p95/p99 and worst stalls for all three controls. Check physical payloads across 1/2/4/5 threads, guided flight and restore. Retain a small model change only for material gains with independent physical justification and coordinated recording IDs. Orbital motion stays fixed.\n\nsrc/intercraft.rs · src/debris_parallel.rs · benchmarks/encounters/crash.md · tracker/20.md · tracker/23.md · design/validation.md",
+  "details" : "On the corrected sweep, compare a cheap conservative precheck, shorter prediction horizon or lazy fragment snapshots against the measured reference. Earlier traces discarded 100/177 and 79/147 trial windows. Do not apply speculative results after a changed event or skip the earliest crossing. Separate work-count diagnostics from uninstrumented comparisons. Report step, copy and retry counts, worker CPU, p95/p99 and worst stalls for all three controls. Check physical payloads across 1/2/4/5 threads, guided flight and restore. Retain a small model change only for material gains with independent physical justification and coordinated recording IDs. Orbital motion stays fixed.\n\nsrc/intercraft.rs · src/debris_parallel.rs · benchmarks/encounters/crash.md · tracker/20.md · tracker/23.md · design/validation.md\n\nRestrict this experiment to the scheduling and cost of superseded speculative work. Use the same corrected reference as 11-airborne-cost and keep its physical sweep experiments separate. Confirm ownership of overlapping intercraft.rs before integrating either change.",
   "id" : "23-crash-retries",
   "labels" : [
     "M2",
@@ -20,5 +20,5 @@
   "parentID" : "23-crash",
   "status" : "todo",
   "title" : "Reduce discarded fleet advances and copies on crash ticks 32 and 33",
-  "updatedAt" : "2026-12-27T08:07:41.031Z"
+  "updatedAt" : "2026-12-27T08:20:53.362Z"
 }
