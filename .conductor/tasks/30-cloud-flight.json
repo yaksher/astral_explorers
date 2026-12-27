@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-8d79b2db-f8d",
   "createdAt" : "2026-12-27T10:48:02.892Z",
   "dependencies" : [
     "30-cloud-retry",
@@ -22,5 +23,5 @@
   "parentID" : "30-video",
   "status" : "inProgress",
   "title" : "Allow one corroborated Fast cloud trial after an ineffective Balanced trial",
-  "updatedAt" : "2026-12-27T10:48:02.893Z"
+  "updatedAt" : "2026-12-27T10:48:10.453Z"
 }
