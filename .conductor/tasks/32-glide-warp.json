@@ -1,0 +1,17 @@
+{
+  "id": "32-glide-warp",
+  "title": "Enable time warp on a settled personal canopy",
+  "details": "Advance the gliding suit on the physics clock with warp controls. Verify the rate, fixed steps and automatic return to normal speed for landing. See tracker/32.md#glide-warp for evidence.",
+  "labels": [
+    "M3",
+    "task-32",
+    "W3",
+    "W5",
+    "T06"
+  ],
+  "dependencies": [],
+  "parentID": "32-canopy",
+  "status": "inProgress",
+  "createdAt": "2026-12-27T15:21:31.899Z",
+  "updatedAt": "2026-12-27T15:21:31.899Z"
+}
