@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-7712e63b-7a4",
   "createdAt" : "2026-12-27T08:07:41.030Z",
   "dependencies" : [
     "12-million",
@@ -26,5 +27,5 @@
   ],
   "status" : "inProgress",
   "title" : "Validate interplanetary transfers and intervening events at maximum warp",
-  "updatedAt" : "2026-12-27T08:30:16.420Z"
+  "updatedAt" : "2026-12-27T08:30:16.691Z"
 }
