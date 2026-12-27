@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0cfca606-267",
   "createdAt" : "2026-12-27T08:07:41.030Z",
   "dependencies" : [
     "11-sweep-drift",
@@ -21,5 +22,5 @@
   "parentID" : "23-crash",
   "status" : "inProgress",
   "title" : "Reduce discarded fleet advances and copies on crash ticks 32 and 33",
-  "updatedAt" : "2026-12-27T09:03:58.358Z"
+  "updatedAt" : "2026-12-27T09:04:23.450Z"
 }
