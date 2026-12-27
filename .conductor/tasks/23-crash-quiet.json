@@ -17,7 +17,7 @@
     "performance"
   ],
   "parentID" : "23-crash",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Verify crash timing and outliers with the accepted encounter sweep on a quiet host",
-  "updatedAt" : "2026-12-27T07:54:34.657Z"
+  "updatedAt" : "2026-12-27T07:57:45.527Z"
 }
