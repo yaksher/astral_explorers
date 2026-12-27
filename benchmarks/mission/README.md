@@ -997,7 +997,14 @@ contact groups and six lunar event ticks match.
 ## Adjustable stack separators
 
 Models 443 and 444 store the ring diameter, charge and reinforcement in
-[KSP21 designs](FORMAT.md#layout) and [KSS v47 snapshots](FLIGHT.md#kss-v47).
+[KSP21 designs](FORMAT.md#layout) and KSS v47 snapshots.
 Compared with model 441, the five mission recordings and runway hop change
 only in the model ID, catalogue stamp and checksum. All 22 contact groups
 and six lunar event ticks match.
+
+## Stack separator compression
+
+Models 445 and 446 raise the compression rating on both axial faces of the
+adjustable separator. The six regenerated stock recordings differ from
+model 443 only in model ID and checksum. All 22 contact groups and all six
+lunar event ticks match. The runway hop replay also passes.

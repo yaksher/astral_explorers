@@ -348,6 +348,7 @@ struct Joint {
     reversed: bool,
     // Full-bore stack connections carry load like the adjacent shell.
     continuous: bool,
+    stack_separator: bool,
     reseated: bool,
     child: usize,
     parent: usize,
@@ -456,10 +457,18 @@ impl Joint {
             ]
         } else {
             // A small fitting loads local patches around its footprint.
+            // The ring carries five times the axial compression at the
+            // same utilization. The installed load is negative in compression.
+            let mut rated_load = load;
+            if self.stack_separator {
+                let axial = self.normal.dot(load.force);
+                rated_load.force = load.force - self.normal * (0.8 * axial.min(0.));
+            }
+            let force2 = rated_load.force.dot(rated_load.force);
             let patch =
                 |m: Vec3| (force2 + 2. * (m.dot(m) / self.limits.lever.powi(2))) * self.wall_scale;
             [
-                fitting_ratio_squared(self.normal, self.inv_force, self.inv_moment, load),
+                fitting_ratio_squared(self.normal, self.inv_force, self.inv_moment, rated_load),
                 patch(ma),
                 patch(mb),
             ]
@@ -589,6 +598,8 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             id: child,
             reversed: false,
             continuous,
+            stack_separator: axial
+                && (part == Part::StackSeparator || parts[parent].part == Part::StackSeparator),
             reseated: false,
             child,
             parent,
@@ -2478,6 +2489,45 @@ mod tests {
         // Both sockets are too small for the enlarged ring's reinforcement.
         for (fitting, wall, _) in ratings(3., 175) {
             assert!((fitting - 1.).abs() < 1e-12 && (wall - 1.).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn stack_separator_carries_five_times_the_axial_compression() {
+        for percent in [50, 100, 200] {
+            let craft = Craft::decode(&format!("KSP21 0 0 Fa~0305a[2.5:20:{percent}]Fa")).unwrap();
+            let report = craft.check();
+            let frame = Structure::new(&craft, &report);
+            let stack = frame.stacks.last().unwrap();
+            assert_eq!(stack.joints.len(), 2);
+            for mut joint in stack.joints.iter().copied() {
+                let (fitting, wall) = yield_forces(joint.limits.lever, false);
+                let strength = f64::from(percent) / 100.;
+                let ratio = |j: &Joint, force| {
+                    let load = Loads {
+                        force,
+                        torque: Vec3::ZERO,
+                    };
+                    j.ratios_squared(j.installed_load(load), &stack.members)
+                        .map(f64::sqrt)
+                };
+                let reference = [1., fitting / wall];
+                for (actual, expected) in ratio(&joint, joint.normal * (fitting * strength))
+                    .into_iter()
+                    .zip(reference)
+                {
+                    assert!((actual - expected).abs() < 1e-12);
+                }
+                let compression = joint.normal * (-5. * fitting * strength);
+                for (actual, expected) in ratio(&joint, compression).into_iter().zip(reference) {
+                    assert!((actual - expected).abs() < 1e-12);
+                }
+                let shear = Vec3::X * fitting * strength;
+                assert!((ratio(&joint, shear)[0] - 3_f64.sqrt()).abs() < 1e-12);
+                let installed = ratio(&joint, compression);
+                joint.reversed = true;
+                assert_eq!(ratio(&joint, compression * -1.), installed);
+            }
         }
     }
 

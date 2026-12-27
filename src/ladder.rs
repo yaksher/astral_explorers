@@ -29,6 +29,7 @@ fn ladder() -> Stack {
             id,
             reversed: false,
             continuous: false,
+            stack_separator: false,
             reseated: false,
             child,
             parent,

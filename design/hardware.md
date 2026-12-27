@@ -27,7 +27,9 @@ A buried rocket engine between a larger circular support and a matching separati
 
 The [adjustable ring](../src/craft/separator.rs) is 0.20 m tall. Its single diameter ranges from 0.20 to 15 m. It starts at 1.25 m and fits a flush socket on placement. When inserting between two different sizes, the upper socket takes priority. The slider snaps to either face. Moving a configured ring keeps the chosen size.
 
-The standard 40 kg fitting includes 20 g of charge. The band mass scales with circumference. **Reinforcement** scales 65% of that mass, the ring's stiffness and its wall rating from 50% to 200%. The two fittings gain the selected rating independently where the adjoining socket spans the ring. A narrower socket keeps its ordinary rating. Impact capacity follows band mass.
+The standard 40 kg fitting includes 20 g of charge. The band mass scales with circumference. **Reinforcement** scales 65% of that mass, the ring's stiffness and its wall rating from 50% to 200%. The two fittings gain the selected rating independently where the adjoining socket spans the ring. A narrower socket uses the baseline for that bore. Impact capacity follows band mass.
+
+The adjustable ring's axial compressive yield is five times the ordinary fitting rating at the same bore. At 2.5 m and 100% reinforcement, either matching face yields at 3.75 MN in pure compression and 0.75 MN in pure tension. Reinforcement multiplies both ratings on matching faces.
 
 **Explosive charge** ranges from 0 to 500 g. The game assigns 100 J per gram for axial separation. The gold stripe turns white at zero, when the joint still opens but supplies no impulse. Staging and manual release use the same [ejection solver](../src/ejection.rs). It reserves 0.25% at each fitting for structural response and applies opposing impulses at the same point. Spent material stays with the discarded ring. The charge has no separate blast or timer.
 

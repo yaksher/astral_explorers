@@ -43,6 +43,7 @@ pub(super) fn attach(order: &mut Vec<Joint>, struts: &[Strut], parts: &[Instance
             id: order.len() + 1,
             reversed: false,
             continuous: false,
+            stack_separator: false,
             reseated: false,
             child,
             parent,
