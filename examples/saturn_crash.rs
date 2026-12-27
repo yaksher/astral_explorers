@@ -10,6 +10,23 @@ use std::{env, time::Instant};
 const DT: f64 = 1. / 60.;
 const USAGE: &str = "Use fly PITCH_TICK TICKS or parked SPEED_M_S TICKS";
 
+#[test]
+fn projected_hits_do_not_consume_thousands_of_trials() {
+    let craft = Craft::lunar();
+    let mut flight = Flight::try_new(&craft).unwrap();
+    parked(&mut flight, &craft, 160.).unwrap();
+    for tick in 0..=100 {
+        let before = flight.time;
+        flight.step(DT);
+        assert!(flight.time > before);
+        // Check solver work independently of machine speed. At tick
+        // 100 a projected hit repeatedly vanished on the shorter cast.
+        assert!(flight.encounters.trials < 512, "tick {tick}");
+    }
+    assert!(flight.terrain().revision() > 0);
+    assert!(flight.debris().len() > 20);
+}
+
 fn parked(flight: &mut Flight, craft: &Craft, speed: f64) -> Result<(), &'static str> {
     // Release the first stack onto the deck before adding the incoming ship.
     flight.set_autopilot(false);

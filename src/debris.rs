@@ -599,6 +599,9 @@ impl Debris {
     pub fn center_of_mass(&self) -> Vec3 {
         self.props.center
     }
+    pub(super) fn high_energy(&self, arc: Arc) -> bool {
+        arc.high_energy(self.props.mass, &self.attitude, self.props.inertia)
+    }
     pub fn mass(&self) -> f64 {
         self.props.mass
     }
@@ -1073,6 +1076,7 @@ impl Debris {
         let burning = self.open_releases();
         while arc.time < target {
             let start = arc.time;
+            let terrain = terrain.for_contact(self.high_energy(arc));
             self.recovery.sync(&self.hull, &mut self.airframe, 0);
             let mut air =
                 self.attitude
@@ -1349,7 +1353,7 @@ impl Debris {
             {
                 break;
             }
-            if !self.earthworks.is_empty()
+            if ground_damage::interrupts(&self.earthworks, target - self.time > CONTROL_DT + 1e-9)
                 || self.failed()
                 || (arc.time < target && self.open_releases() > burning)
             {

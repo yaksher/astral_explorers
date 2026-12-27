@@ -355,6 +355,10 @@ struct Grid {
 #[derive(Default, Debug, Clone)]
 struct Journal {
     cuts: Vec<Cut>,
+    // Created on the first skid. This second index contains every
+    // excavation except troughs, so it never has a child of its own.
+    // Extending a stroke leaves it shared across terrain snapshots.
+    substrate: Option<Terrain>,
     grids: Vec<Grid>,
     apron_edited: bool,
     manual_shores: Vec<u16>,
@@ -372,6 +376,15 @@ impl Journal {
 
     fn push(&mut self, cut: Cut) {
         debug_assert!(self.cuts.len() < MAX_CUTS && MAX_CUTS <= u16::MAX as usize);
+        if matches!(cut.profile, Profile::Trough(_)) {
+            if self.substrate.is_none() {
+                self.substrate = Some(Terrain(
+                    (!self.cuts.is_empty()).then(|| Arc::new(self.clone())),
+                ));
+            }
+        } else if let Some(terrain) = &mut self.substrate {
+            Arc::make_mut(terrain.0.get_or_insert_with(Arc::default)).push(cut);
+        }
         // A zero-depth record in a file is inert, just as in a live stroke.
         if cut.depth == 0. {
             self.cuts.push(cut);
@@ -509,6 +522,16 @@ impl MeshSampler<'_> {
 
 impl Terrain {
     pub const MAX_SAVE_BYTES: usize = 8 + MAX_CUTS * (RECORD + ENDPOINT);
+
+    /// High-energy motion uses the ground underneath shallow skid marks.
+    /// Both views retain manual excavations, impact bowls and their rims.
+    pub(crate) fn for_contact(&self, high_energy: bool) -> &Self {
+        if high_energy && let Some(t) = self.0.as_ref().and_then(|j| j.substrate.as_ref()) {
+            t
+        } else {
+            self
+        }
+    }
 
     fn cuts(&self) -> &[Cut] {
         self.0.as_ref().map_or(&[], |journal| &journal.cuts)

@@ -86,7 +86,12 @@ impl Terrain {
         if h.min(base) - low <= margin || high - h.max(base) <= margin {
             return None;
         }
-        let water = !solid && body.has_ocean() && h.abs() <= grade * travel + 1e-6;
+        let water_margin = grade * travel + 1e-6;
+        if !solid && body.has_ocean() && h < -water_margin {
+            // Water entry uses the level surface throughout this chord.
+            return Some(0.);
+        }
+        let water = !solid && body.has_ocean() && h.abs() <= water_margin;
         let apron = body == Body::Earth && (p - Vec3::Y * r).len() + travel < super::APRON;
         if water && !apron {
             return None;
@@ -124,7 +129,16 @@ impl Terrain {
                         continue;
                     }
                     if i == 0 && water {
-                        return f64::INFINITY;
+                        // On the apron the unedited floor is exactly zero.
+                        // An outer bank or rim can only raise it. Retain
+                        // the rate bound if any depression can reach it.
+                        let bed = match cut.profile {
+                            Profile::Manual | Profile::Impact => width,
+                            Profile::Trough(_) => 0.75 * width,
+                        };
+                        if d2 <= (bed + span).powi(2) {
+                            return f64::INFINITY;
+                        }
                     }
                     // Bounds on the radial and tangential second derivatives.
                     // For cubic smoothstep |s''| <= 6. Manual cuts use

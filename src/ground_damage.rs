@@ -131,6 +131,13 @@ pub(super) enum Mark {
     },
 }
 
+// Sliding can leave many millimetre-long strokes during one accepted
+// control tick. Keep them with the private trial and publish together.
+// A crater or a longer warp must still synchronize the fleet immediately.
+pub(super) fn interrupts(marks: &[Mark], long: bool) -> bool {
+    !marks.is_empty() && (long || marks.iter().any(|m| matches!(m, Mark::Crater(..))))
+}
+
 impl Mark {
     pub(super) fn apply(self, terrain: &mut Terrain) {
         match self {
@@ -204,9 +211,16 @@ pub(super) fn explosion(
 
 impl Flight {
     pub(super) fn earthworks_pending(&self) -> bool {
-        !self.earthworks.is_empty()
-            || self.companions.iter().any(|c| !c.earthworks.is_empty())
-            || self.debris.iter().any(|d| !d.earthworks.is_empty())
+        self.earthworks_interrupt(true)
+    }
+
+    pub(super) fn earthworks_interrupt(&self, long: bool) -> bool {
+        interrupts(&self.earthworks, long)
+            || self
+                .companions
+                .iter()
+                .any(|c| interrupts(&c.earthworks, long))
+            || self.debris.iter().any(|d| interrupts(&d.earthworks, long))
     }
 
     /// Commit in stable roster order, after all independent sweeps agree
@@ -325,6 +339,31 @@ mod tests {
             .unwrap();
         let fixed = f.body.rotation().carry(event.pos.normalized(), -event.time);
         assert!(f.terrain.fixed_levels(f.body, fixed).floor < -0.01);
+    }
+
+    #[test]
+    fn skids_wait_for_the_shared_tick_but_craters_and_long_steps_interrupt() {
+        let mut f = Flight::try_new(&Craft::lunar()).unwrap();
+        let skid = Mark::Trough {
+            body: Body::Earth,
+            start: site(0.).normalized(),
+            end: (site(0.) + Vec3::X).normalized(),
+            radius: 0.5,
+            depth: 0.05,
+        };
+        f.earthworks.push(skid);
+        assert!(!f.earthworks_interrupt(false));
+        assert!(f.earthworks_interrupt(true));
+        assert_eq!(f.terrain.revision(), 0);
+        assert!(f.resolve_earthworks());
+        assert_eq!(f.terrain.revision(), 1);
+        assert_eq!(f.terrain.for_contact(true).revision(), 0);
+        f.earthworks
+            .extend([skid, Mark::Crater(Body::Earth, Vec3::Y, 2.)]);
+        assert!(f.earthworks_interrupt(false));
+        assert!(f.resolve_earthworks());
+        assert_eq!(f.terrain.for_contact(true).revision(), 1);
+        assert!(!f.earthworks_pending());
     }
 
     #[test]

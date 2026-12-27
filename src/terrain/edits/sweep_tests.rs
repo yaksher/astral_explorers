@@ -5,6 +5,30 @@ fn fixed(body: Body, x: f64, z: f64) -> Vec3 {
 }
 
 #[test]
+fn fast_contact_keeps_craters_and_cuts_across_extensions_and_reload() {
+    let body = Body::Earth;
+    let at = |x| fixed(body, x, 30.);
+    let mut t = Terrain::default();
+    t.excavate(body, at(30.), 5., 0.5).unwrap();
+    let mut expected = t.clone();
+    t.trough(body, at(24.), at(30.), 0.75, 0.12).unwrap();
+    let first = t.clone();
+    t.trough(body, at(30.), at(36.), 0.75, 0.12).unwrap();
+    assert!(t.for_contact(true).same_snapshot(first.for_contact(true)));
+    assert!(t.sample(body, at(35.), 0.).scar > 0.);
+    for surface in [&mut t, &mut expected] {
+        surface.crater(body, at(36.), 2.).unwrap();
+    }
+    for terrain in [&t, &Terrain::decode(&t.encode()).unwrap()] {
+        assert_eq!(terrain.for_contact(true).encode(), expected.encode());
+        assert_eq!(terrain.for_contact(false).encode(), t.encode());
+        assert!(terrain.for_contact(true).sweep_slope(body, at(36.), 0.) > 0.);
+        assert!(terrain.for_contact(false).fixed_levels(body, at(30.)).floor < -0.6);
+    }
+    assert_eq!(first.for_contact(true).revision(), 1);
+}
+
+#[test]
 fn edited_contact_levels_and_normals_match_the_full_surface() {
     let body = Body::Earth;
     let mut terrain = Terrain::default();
@@ -70,6 +94,10 @@ fn sweep_bend_requires_a_consistent_bed_and_water_surface() {
     assert!(floor(&right, lip - travel) < 0. && floor(&right, lip + travel) > 0.);
     assert!(bend(&right, lip, true).is_some());
     assert_eq!(bend(&right, lip, false), None);
+    // Outside the bed, crossing the edge of a raised bank cannot
+    // create water. Deep inside, only the flat water surface matters.
+    assert!(bend(&right, 0.65, false).is_some());
+    assert_eq!(bend(&both, 0., false), Some(0.));
 }
 
 #[test]

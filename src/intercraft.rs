@@ -4029,7 +4029,7 @@ impl Workspace {
             // another sweep can carry a new source past its neighbours.
             if (world.time != began || world.collision_count != initial_hits)
                 && (world.rock_event_pending()
-                    || world.earthworks_pending()
+                    || world.earthworks_interrupt(long)
                     || world.rupture_count() > burning
                     || (long && world.time > began && world.collision_count != initial_hits))
             {
@@ -4160,6 +4160,7 @@ impl Workspace {
             let mut next_phase = Phase::Free;
             let mut grow_from_prefix = false;
             let mut short_pair = None;
+            let mut prefix_floor = FLEX_INTERVAL;
             if self.pairs.is_empty() {
                 if local
                     || !self
@@ -4340,6 +4341,15 @@ impl Workspace {
                                         if c.reached(pair, projected) {
                                             return true;
                                         }
+                                        // A ground correction at the trial end
+                                        // can predict a hit that vanishes on
+                                        // replay. After repeated misses bisect
+                                        // even a sub-microsecond trial. Keeping
+                                        // that floor can repeat a picosecond
+                                        // prefix thousands of times.
+                                        if projected && !pushed {
+                                            prefix_floor = prefix_floor.min(0.5 * dt);
+                                        }
                                         grow_from_prefix |= pushed;
                                         false
                                     });
@@ -4431,7 +4441,7 @@ impl Workspace {
                 && advanced > 0.
                 && advanced < SMALL;
             limit = if grow_from_prefix && advanced * 2. < MIN_CHORD {
-                (advanced * 2.).max(FLEX_INTERVAL)
+                (advanced * 2.).max(prefix_floor)
             } else if tiny && short {
                 (advanced * 4.).max(SMALL)
             } else if advanced < SHORT_IMPACT && !self.pairs.is_empty() {
@@ -5049,7 +5059,7 @@ mod tests {
             let mut end = start.clone();
             end.time += dt;
             end.pos = end.pos - Vec3::Y * (speed * dt + 1e-8);
-            end.contact_step(dt, Vec3::ZERO);
+            end.contact_step(dt, Vec3::ZERO, false);
             let mut w = Workspace::default();
             w.reset_proxies(&start);
             w.proxy(0, &start, &end, dt);
