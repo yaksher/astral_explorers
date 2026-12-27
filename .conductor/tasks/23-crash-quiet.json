@@ -2,9 +2,10 @@
   "assignee" : "worker-0cfca606-267",
   "createdAt" : "2026-12-27T07:54:34.656Z",
   "dependencies" : [
-    "11"
+    "11",
+    "11-sweep-drift"
   ],
-  "details" : "Use 96fd410e and the accepted ticket 11 sweep in a disposable integrated tree, with be77bdff detached-wing controls. Compare identical integrated sources with and without the crash overlap. Verify chronological traces, contact and terrain payloads at 1/2/4/5 threads, baseline mission and both wing replays. Coordinate a genuinely isolated run before collecting paired untraced parked 500/250 and fly 120 controls. Keep both previous shared series. Report paired p95 and p99 intervals, ticks 32/33, maximum, 16.67 ms overruns, and all >33.33 ms incidents. Investigate the 5 to 11 rise and 109.48 ms maximum, retain explicit uncertainty where attribution fails, and reassess activation against design/validation.md. No new timing claim from a contended run.\n\nbenchmarks/encounters/crash.md · benchmarks/encounters/crash_pairs.py · tracker/23.md · tracker/11.md · tracker/20.md · tracker/15.md · design/validation.md T02, T07 and faster-path gates",
+  "details" : "Use 96fd410e and the accepted ticket 11 sweep in a disposable integrated tree, with be77bdff detached-wing controls. Compare identical integrated sources with and without the crash overlap. Verify chronological traces, contact and terrain payloads at 1/2/4/5 threads, baseline mission and both wing replays. Coordinate a genuinely isolated run before collecting paired untraced parked 500/250 and fly 120 controls. Keep both previous shared series. Report paired p95 and p99 intervals, ticks 32/33, maximum, 16.67 ms overruns, and all >33.33 ms incidents. Investigate the 5 to 11 rise and 109.48 ms maximum, retain explicit uncertainty where attribution fails, and reassess activation against design/validation.md. No new timing claim from a contended run.\n\nbenchmarks/encounters/crash.md · benchmarks/encounters/crash_pairs.py · tracker/23.md · tracker/11.md · tracker/20.md · tracker/15.md · design/validation.md T02, T07 and faster-path gates\n\nAt bb8719cc the integrated comparison matched 1,562 ticks across both arms at 1/2/4/5 threads. The 08:05 UTC quiet preflight failed due to background indexing (105–111% of a CPU). No timing pairs collected. Quiet-host access and the 11-sweep-drift investigation remain open. Keep the older adverse stalls visible and recheck controls against the resulting sweep before timing or activating the optimization.",
   "id" : "23-crash-quiet",
   "labels" : [
     "M2",
@@ -18,7 +19,7 @@
     "performance"
   ],
   "parentID" : "23-crash",
-  "status" : "review",
+  "status" : "blocked",
   "title" : "Verify crash timing and outliers with the accepted encounter sweep on a quiet host",
-  "updatedAt" : "2026-12-27T08:06:00.034Z"
+  "updatedAt" : "2026-12-27T08:07:41.031Z"
 }

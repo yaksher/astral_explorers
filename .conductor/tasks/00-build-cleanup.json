@@ -1,0 +1,17 @@
+{
+  "createdAt" : "2026-12-27T08:07:41.030Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Remove reproducible Cargo build artifacts only inside explicitly listed, confirmed idle and clean Conductor worktrees. Inventory before and after, skip ambiguous directories, symlinks, active jobs, custom data or user content. Preserve branches, worktree registrations, unmerged changes, benchmark evidence and captures. Do not touch primary, temporary worktrees belonging to other tools or global cargo caches. Report logical size reduction, free space and skipped items directly to Conductor. Housekeeping only, no source edits.\n\nAGENTS.md · .gitignore · Cargo.toml · tracker/00.md",
+  "id" : "00-build-cleanup",
+  "labels" : [
+    "M0",
+    "task-00",
+    "W6",
+    "P0"
+  ],
+  "status" : "inProgress",
+  "title" : "Reclaim duplicate Rust build outputs from idle Conductor worktrees",
+  "updatedAt" : "2026-12-27T08:07:41.031Z"
+}

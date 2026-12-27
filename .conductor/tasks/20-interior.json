@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T08:07:41.030Z",
+  "dependencies" : [
+    "11"
+  ],
+  "details" : "Current range trimming keeps every interior proxy between the first and last possible candidates. Measure stable compaction, a small mask or indexed traversal on interleaved 500×50 and 500×500, sparse, clustered, dense and tiny cases. Compare ordered surviving pair IDs, bounds, capacity exhaustion and allocations against exhaustive and current paths. Repeat on representative crash/fly and wreck traces with immutable inputs, realistic common velocities and rotation. Keep the fast small-list path. Publish paired p95/p99 including scratch and fallback. Only retain production changes supported by the gates. Avoid altering contact policy or orbits.\n\nsrc/sweep_bounds.rs · src/intercraft.rs · benchmarks/encounters/ · tracker/20.md · tracker/23.md · design/validation.md",
+  "id" : "20-interior",
+  "labels" : [
+    "M2",
+    "task-11",
+    "task-20",
+    "task-23",
+    "P1",
+    "W2",
+    "T02",
+    "T05",
+    "performance"
+  ],
+  "status" : "inProgress",
+  "title" : "Test stable filtering of interleaved collision candidates",
+  "updatedAt" : "2026-12-27T08:07:41.031Z"
+}

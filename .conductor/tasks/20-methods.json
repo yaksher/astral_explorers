@@ -1,0 +1,28 @@
+{
+  "createdAt" : "2026-12-27T08:07:41.030Z",
+  "dependencies" : [
+    "11",
+    "14-transient"
+  ],
+  "details" : "Build on P1/P2 using cited primary literature and versioned engine sources. Compare a modern rigid engine such as Jolt, and deformable methods such as C-IPC, VBD or AVBD, with our pipeline. Run matched thin/rotating strikes, a sustained contact and a flexible or loaded impact on real reference implementations where practical. Otherwise implement small transparent reference kernels and identify limitations explicitly. Vary timestep, speed, stiffness and load. Compare detection and time error, penetration, impulses, energy, work and timing with precision and hardware disclosed. Distinguish kernel evidence, external engine results and published figures. Rank candidate changes by likely end-to-end benefit, error, and implementation cost. Preserve conics, authority, failure ordering and replay. No shipping dependencies.\n\nresearch/reports/P1.md · research/reports/P2.md · research/ · benchmarks/encounters/methods/ · tracker/20.md · tracker/21.md · design/validation.md",
+  "id" : "20-methods",
+  "labels" : [
+    "M2",
+    "task-11",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "W1",
+    "W2",
+    "T02",
+    "T03",
+    "T05",
+    "P1",
+    "research",
+    "performance"
+  ],
+  "status" : "inProgress",
+  "title" : "Compare current rigid and deformable contact methods on matched spacecraft cases",
+  "updatedAt" : "2026-12-27T08:07:41.031Z"
+}
