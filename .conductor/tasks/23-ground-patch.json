@@ -23,7 +23,7 @@
     "performance"
   ],
   "parentID" : "23-crash",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Measure exact terrain patch reuse across fragment retries",
-  "updatedAt" : "2026-12-27T10:34:04.970Z"
+  "updatedAt" : "2026-12-27T10:53:22.544Z"
 }
