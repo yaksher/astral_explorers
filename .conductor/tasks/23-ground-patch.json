@@ -1,0 +1,28 @@
+{
+  "createdAt" : "2026-12-27T10:33:55.892Z",
+  "dependencies" : [
+    "23-entry-cost",
+    "30-flight-video",
+    "11-support-order"
+  ],
+  "details" : "Use model 435 on the combined 4ba78336 branch in clean disposable exports. a087f0c1 shows that source 7f4df450's later parked 500 stalls had zero side samples. Fleet advancement dominates. Repeated rejected ground probes start at the same epoch with different targets. Match the actual current controls first. Measure Location::patch work by role, worker and tick at parked 500 ticks 26 and 32–37, parked 250 hot windows, and fly 120 including tick 633. Check how often levels, body rotation and normal stencils repeat verbatim despite the existing point and edited-floor caches. Bound avoidable critical-path and total CPU work, including lookup and cache maintenance. Do not equate aggregate worker CPU with wall time.\n\nTry a bounded per-thread exact reuse table in a benchmark-only patch if warranted. Require the selected terrain's weak snapshot identity, exact body, local position bits and epoch. Cache only immutable terrain answers. Rerun range, ocean/solid and bed selection correctly with cold out-of-range fallback. Never reuse pose-dependent clearance, endpoint, hull, trunk, motion, impulse or material state. Shadow recompute all hits first, including answers after cache wrap, equal-length edits and restores, substrate changes, shoreline, poles, terrain cells, top-of-range, sea versus submerged bed and active readers. No retained strong journal, unsafe code or global cross-thread locks. Count bytes per worker, evictions and memory held across edits.\n\nRequire exact non-timing, state, load, terrain and event parity across current 1/2/4/5-worker controls. Preserve both damaged-pulse tests, documented 14/15 failure separately, original sorted pairs, T02/T05 and mission/tape/restore controls. If even free hits cannot plausibly meet representative 10% p95 improvement, stop after the measured ceiling. Otherwise coordinate a small paired uninstrumented headless pilot with p95/p99/max and every >33.33 ms tick. No full qualification without review. Keep any separate corrected history clearly labeled, exclude all held optimization arms. Do not change production, models, tapes or orbital motion.\n\nbenchmarks/encounters/crash-sweep/ground-patch/ · src/ground.rs · src/terrain/edits.rs · tracker/23.md · tracker/20.md · tracker/11.md · design/validation.md",
+  "id" : "23-ground-patch",
+  "labels" : [
+    "M1",
+    "task-23",
+    "task-20",
+    "task-11",
+    "task-15",
+    "task-33",
+    "W2",
+    "W3",
+    "P1",
+    "T02",
+    "T05",
+    "performance"
+  ],
+  "parentID" : "23-crash",
+  "status" : "inProgress",
+  "title" : "Measure exact terrain patch reuse across fragment retries",
+  "updatedAt" : "2026-12-27T10:33:55.893Z"
+}

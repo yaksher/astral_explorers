@@ -19,7 +19,7 @@
     "performance"
   ],
   "parentID" : "23-crash",
-  "status" : "review",
+  "status" : "done",
   "title" : "Separate damaged-entry retry costs from the resulting wreck trajectory",
-  "updatedAt" : "2026-12-27T10:31:35.968Z"
+  "updatedAt" : "2026-12-27T10:33:55.892Z"
 }
