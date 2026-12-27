@@ -35,9 +35,30 @@ pub use sweep::LiftSweep;
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Airframe {
     stacks: Vec<Stack>,
+    // Derived by the EVA controller each tick. Ordinary recovery hardware
+    // has no steering lines and keeps the existing drag law.
+    #[serde(skip)]
+    pub(crate) canopy_trim: Option<CanopyTrim>,
 }
 
-reuse_clone!(Airframe { stacks });
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CanopyTrim {
+    pub drag: f64,
+    pub lift_axis: Vec3,
+}
+
+impl CanopyTrim {
+    /// The lift component is orthogonal to the airflow, so steering cannot
+    /// add energy. The pressure and inflated area scale both components.
+    pub fn force(self, v: Vec3, half_rho_speed_area: f64) -> Vec3 {
+        (self.lift_axis.cross(v) - v * self.drag) * half_rho_speed_area
+    }
+}
+
+reuse_clone!(Airframe {
+    stacks,
+    canopy_trim
+});
 
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct Properties {
@@ -613,6 +634,7 @@ impl Airframe {
     fn bake<'a>(groups: impl ExactSizeIterator<Item = &'a [Instance]>) -> Self {
         let mut frame = Self {
             stacks: Vec::with_capacity(groups.len()),
+            canopy_trim: None,
         };
         for group in groups {
             let mut sites = Vec::<Site>::with_capacity(group.len());
@@ -1350,7 +1372,10 @@ impl Airframe {
     }
 
     pub fn pressure_bound(&self, props: Properties) -> f64 {
-        self.stacks[props.stack].pressure_bound
+        let bound = self.stacks[props.stack].pressure_bound;
+        self.canopy_trim.map_or(bound, |trim| {
+            bound * trim.drag.hypot(trim.lift_axis.len()).max(1.)
+        })
     }
 
     pub fn can_interpolate_drag(&self, props: Properties) -> bool {
@@ -1572,7 +1597,13 @@ impl Airframe {
             };
             // The line pulls against the local airflow. Fabric drag is
             // independent of body shielding and does not heat the pack.
-            let total = force + v * (-half_rho * speed * site.canopy);
+            let total = if site.canopy > 0.
+                && let Some(trim) = self.canopy_trim
+            {
+                force + trim.force(v, half_rho * speed * site.canopy)
+            } else {
+                force + v * (-half_rho * speed * site.canopy)
+            };
             result.apply(arm, total);
             result.torque = result.torque + moment;
             if let Some(out) = &mut parts {

@@ -1,0 +1,20 @@
+{
+  "id": "32-eva-recovery",
+  "title": "Recover Yaktorons by personal parachute during atmospheric EVA",
+  "details": "Enable airborne egress, personal canopy, suit thermal loss and crew blackout. Reserve automatic ladders for the pad. Check descent, chute opening and landing, heat vs capsule, G lockout, grip and boarding, UI and replay. See design/validation.md T06 and tracker/32.md#atmospheric-eva-and-personal-parachutes with tracker/22.md, tracker/30.md, tracker/33.md and tracker/42.md.\n\nVerified at 6dc67320. See tracker/32.md#atmospheric-eva-and-personal-parachutes for flight tests and the two native captures. Reference checks are in benchmarks/mission/README.md#atmospheric-eva.",
+  "labels": [
+    "M3",
+    "task-32",
+    "task-22",
+    "task-30",
+    "task-33",
+    "task-42",
+    "W5",
+    "W6",
+    "T06"
+  ],
+  "dependencies": [],
+  "status": "review",
+  "createdAt": "2026-12-27T14:39:47.845Z",
+  "updatedAt": "2026-12-27T14:54:02.421Z"
+}

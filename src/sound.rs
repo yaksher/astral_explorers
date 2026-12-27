@@ -17,6 +17,7 @@ use aviation::{Drive, Tone};
 use rocket::Rocket;
 
 const RATE: usize = 48_000;
+const LOSS: usize = 5;
 
 /// Accumulate power so opposing sources can share one voice without cancelling.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -94,6 +95,18 @@ pub struct Mix {
     pub explosion: Channel,
     pub clang: Channel,
     pub rumble: Channel,
+    pub loss: Channel,
+}
+
+impl Mix {
+    /// Replace the flight mix while the EVA loss screen is up. Submit the
+    /// cue once and let device time carry the tail through later frames.
+    pub fn eva_loss(&mut self, first_frame: bool) {
+        *self = Self::default();
+        if first_frame {
+            self.loss.add(1., 0., false);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -101,7 +114,7 @@ struct Controls {
     rocket: AtomicU64,
     steady: [AtomicU64; 7],
     aviation: [AtomicU64; 2],
-    hits: [AtomicU64; 5],
+    hits: [AtomicU64; LOSS + 1],
     updated: AtomicBool,
     stop: AtomicBool,
 }
@@ -121,7 +134,7 @@ impl Controls {
         for (slot, hit) in
             self.hits
                 .iter()
-                .zip([m.impact, m.fracture, m.explosion, m.clang, m.rumble])
+                .zip([m.impact, m.fracture, m.explosion, m.clang, m.rumble, m.loss])
         {
             if hit.power > 0. {
                 slot.fetch_max(hit.word(), Ordering::Relaxed);
@@ -396,6 +409,29 @@ impl Burst {
                     * rise
                     * (0.94 + 19. * surge)
             }
+            LOSS => {
+                // A pressure hit on the flash, then a lower thump when
+                // the title lands. Radio static fades through the ringing.
+                let t = self.age as f32 / RATE as f32;
+                let decay = (1. - t / 1.4).max(0.);
+                finished = decay == 0.;
+                let slam = if t >= 0.2 { (1.2 - t).max(0.) } else { 0. };
+                let hit = slam.powi(5) * ((t - 0.2) * 500.).clamp(0., 1.);
+                let hz = 39. + 86. * decay.powi(20) + 107. * self.crack + 81. * slam.powi(29);
+                self.phase += std::f32::consts::TAU * hz / RATE as f32;
+                let punch = 0.66 * self.phase.sin() + 0.26 * (self.phase * 2.).sin();
+                let bass = follow(&mut self.low, white, 0.019);
+                let deep = follow(&mut self.wash[0], bass, 0.003);
+                let air = follow(&mut self.wash[1], white, 0.33);
+                let hiss = air - follow(&mut self.wash[2], air, 0.09);
+                let ring = self.ring.strike(hiss, 1.961 - 0.039 * decay);
+                let squelch = (1. - decay.powi(8)).powi(4);
+                let radio = 0.51 * hiss * squelch + 0.005 * ring;
+                0.48 * white * self.crack
+                    + (punch + 2.8 * (bass - deep)) * (decay.powi(17) + hit)
+                    + 0.84 * hiss * hit.powi(8)
+                    + radio * decay.powi(2)
+            }
             _ => unreachable!(),
         };
         if self.stopping {
@@ -416,7 +452,7 @@ struct Mixer {
     rocket: Rocket,
     drives: [Drive; 2],
     /// Three overlapping voices per transient type.
-    bursts: [[Burst; 3]; 5],
+    bursts: [[Burst; 3]; LOSS + 1],
     stale: usize,
 }
 
@@ -435,7 +471,15 @@ impl Mixer {
 
     fn fill(&mut self, output: &mut [[f32; 2]]) {
         let ctl = &self.controls;
-        let muted = ctl.stop.swap(false, Ordering::Acquire);
+        let stopped = ctl.stop.swap(false, Ordering::Acquire);
+        let hits = ctl
+            .hits
+            .each_ref()
+            .map(|slot| slot.swap(0, Ordering::Relaxed));
+        // Give the loss cue priority over queued impacts in this buffer
+        // and fade any blast still ringing out from the last one.
+        let loss = hits[LOSS] != 0;
+        let muted = stopped || loss;
         const STALL: usize = RATE / 4;
         if muted {
             // Stay muted across buffers until the next live mix. A zero
@@ -455,9 +499,8 @@ impl Mixer {
             self.stale += output.len();
             target = std::array::from_fn(|i| Level::read(ctl.steady[i].load(Ordering::Relaxed)));
         }
-        for (slot, voices) in ctl.hits.iter().zip(&mut self.bursts) {
-            let hit = slot.swap(0, Ordering::Relaxed);
-            if hit != 0 {
+        for (kind, (hit, voices)) in hits.into_iter().zip(&mut self.bursts).enumerate() {
+            if hit != 0 && (!loss || kind == LOSS) {
                 let quietest = voices
                     .iter_mut()
                     .min_by(|a, b| a.body.total_cmp(&b.body))
@@ -984,6 +1027,39 @@ mod tests {
         assert_eq!(listen(&mut mixer, 1), 0.);
         mixer.controls.update(mix);
         assert!(listen(&mut mixer, 40) > 0.05);
+        mixer.controls.stop();
+        listen(&mut mixer, 12);
+        assert_eq!(listen(&mut mixer, 1), 0.);
+    }
+
+    #[test]
+    fn eva_loss_preempts_flight_sounds_once_and_obeys_mute() {
+        let mut mixer = Mixer::new(Arc::default());
+        let mut mix = Mix::default();
+        mix.rumble.add(1., -1., false);
+        mixer.controls.update(mix);
+        listen(&mut mixer, 10);
+        mix.explosion.add(1., 0., false);
+        mixer.controls.update(mix);
+        mix.eva_loss(true);
+        mixer.controls.update(mix);
+        mix.eva_loss(false);
+        assert_eq!(mix, Mix::default());
+        mixer.controls.update(mix);
+        let hit = listen(&mut mixer, 20);
+        assert!(hit > 0.12);
+        assert!(mixer.bursts[..LOSS].iter().flatten().all(|v| v.body == 0.));
+        let gap = listen(&mut mixer, 17);
+        let title = listen(&mut mixer, 20);
+        assert!(title > 2. * gap);
+        let tail = listen(&mut mixer, 125);
+        assert!((0.01..hit).contains(&tail));
+        listen(&mut mixer, 90);
+        assert_eq!(listen(&mut mixer, 1), 0.);
+
+        mix.eva_loss(true);
+        mixer.controls.update(mix);
+        assert!(listen(&mut mixer, 1) > 0.);
         mixer.controls.stop();
         listen(&mut mixer, 12);
         assert_eq!(listen(&mut mixer, 1), 0.);

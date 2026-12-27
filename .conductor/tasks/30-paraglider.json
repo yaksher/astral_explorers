@@ -1,0 +1,17 @@
+{
+  "id": "30-paraglider",
+  "title": "Render the personal canopy as a ram-air paraglider",
+  "details": "Model the arched wing, inflated cells and load lines. Check deployment, turn and flare in the renderer and verify that spacecraft keep their existing canopy. See tracker/30.md#ram-air-paraglider for evidence. 4e6a3414. Verified cells, risers, independent brakes and round capsule canopies. Inspected Metal glide, bank and flare captures.",
+  "labels": [
+    "M3",
+    "task-30",
+    "task-32",
+    "W6",
+    "T08"
+  ],
+  "dependencies": [],
+  "parentID": "32-canopy",
+  "status": "review",
+  "createdAt": "2026-12-27T15:21:31.899Z",
+  "updatedAt": "2026-12-27T15:33:32.520Z"
+}

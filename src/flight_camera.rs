@@ -89,7 +89,12 @@ pub(crate) struct SuitAxes {
 
 impl SuitAxes {
     pub(crate) fn hatch_sticks(self, f: &Flight, sticks: Vec3) -> Vec3 {
-        let Some(hatch) = f.hatch() else {
+        // The grip solver carries this tangent frame around corners. Keep
+        // W toward the head even while the player orbits the camera.
+        if f.eva().is_some_and(|eva| eva.motion == Motion::Gripping) {
+            return Vec3::new(sticks.x, 0., sticks.z);
+        }
+        let Some(hatch) = f.suit_axes() else {
             return Vec3::ZERO;
         };
         let travel = self.right * sticks.x + self.forward * sticks.z;
@@ -131,8 +136,11 @@ impl Camera {
             });
         }
         // Preserve the movement heading when the camera looks straight down.
-        let right = if self.right.x.hypot(self.right.z) > 1e-6 {
-            world(Vec3::new(self.right.x, 0., self.right.z)).normalized()
+        let up = f.suit()?.up();
+        let right = world(self.right);
+        let horizontal = right - up * right.dot(up);
+        let right = if horizontal.len() > 1e-6 {
+            horizontal.normalized()
         } else {
             world(self.forward).cross(up).normalized()
         };
@@ -310,6 +318,14 @@ fn ease(t: f64) -> f64 {
 }
 
 impl FlightCamera {
+    pub(crate) fn center_grip(&mut self) {
+        let home = FlightOrbit::default();
+        self.orbit.yaw = home.yaw;
+        self.orbit.elevation = home.elevation;
+        self.orbit.pan = home.pan;
+        self.cancel_drag();
+    }
+
     pub fn set_view(&mut self, name: &str, zoom: f64) -> Result<(), &'static str> {
         self.mode = match name {
             "auto" => Follow::Auto,
@@ -337,6 +353,20 @@ impl FlightCamera {
     }
     pub fn cancel_drag(&mut self) {
         self.orbit.release();
+    }
+    /// A brief kick and a slow pull back from the suit. Leave the saved
+    /// camera, the player's zoom and the simulation clock alone.
+    pub(crate) fn loss_shot(&self, age: f32) -> Self {
+        let mut shot = self.clone();
+        let t = f64::from(age);
+        let ease = 1. - (-1.3 * t).exp();
+        let kick = (43. * t).sin() * (-10. * t).exp();
+        shot.orbit.zoom = (1.12 - 0.48 * ease + 0.08 * kick) as f32;
+        shot.orbit.displayed = None;
+        shot.orbit.pan = [0.; 2];
+        shot.orbit.elevation = self.orbit.elevation.clamp(0.1, 0.6) + 0.30 * ease + 0.05 * kick;
+        shot.orbit.yaw += 0.22 * ease + 0.045 * kick;
+        shot
     }
     pub(crate) fn touch_pinch(&mut self, pinch: f32) {
         // Drop the mirrored one-finger orbit even on the frame the second
@@ -600,28 +630,83 @@ impl FlightCamera {
             + f.right().cross(f.direction()) * offset.z;
         let mut near = fit.range;
         let mut suit_view = None;
+        let mut riser_offset = Vec3::ZERO;
         if let Some((point, range)) = self.meteor_subject(f) {
             target = point;
             near = range;
         } else if let Some(eva) = f.eva()
+            && eva.motion == Motion::Gripping
+            && let Some(suit) = f.suit()
             && let Some(hatch) = f.hatch()
         {
-            let (right, back) = if matches!(eva.motion, Motion::Jetpack | Motion::Gripping) {
+            // The rail is upright until the first step onto the hull.
+            // On the surface +Z runs toward the head, so screen right
+            // when looking down +Z is the model's negative X axis.
+            let (normal, forward, right) = if eva.on_rail() {
+                (hatch.out, hatch.up, hatch.right)
+            } else {
+                (suit.direction(), eva.facing, suit.right() * -1.)
+            };
+            let frame = Look {
+                back: forward * -1.,
+                right,
+            };
+            let pitch = (self.orbit.elevation + 0.6).clamp(0.22, MAX_PITCH);
+            self.orbit.elevation = pitch - 0.6;
+            // A slight shoulder view reveals the handholds beside the pack.
+            let yaw = self.orbit.yaw + 0.16;
+            suit_view = Some(frame.orbit(yaw, pitch));
+            target = eva.feet - f.pos
+                + if eva.on_rail() {
+                    forward * 0.71
+                } else {
+                    normal * 0.42 + forward * 0.15
+                };
+            near = 4.2;
+        } else if let Some(eva) = f.eva()
+            && matches!(eva.motion, Motion::Jetpack | Motion::Falling)
+            && let Some(suit) = f.suit()
+            && (suit.in_atmosphere() || crew_scene::tumble(suit) > 0.)
+            && (eva.motion == Motion::Jetpack || f.under_canopy())
+        {
+            // Keep the horizon stable when the pilot tumbles away from a
+            // spinning capsule. In air, track the risers as the wing fills.
+            let up = suit.up();
+            let right = if f.under_canopy() && eva.canopy.heading != Vec3::ZERO {
+                eva.canopy.heading.cross(up).normalized()
+            } else {
+                suit.east()
+            };
+            let back = right.cross(up);
+            suit_view = Some(Look { back, right }.orbit(self.orbit.yaw, self.orbit.elevation));
+            let length = canopy::personal_length(f);
+            target = suit.pos - f.pos;
+            if length > 0. {
+                riser_offset = canopy::personal_axis(f) * (0.85 * length);
+            }
+            near = 4.9 + 2.7 * length;
+        } else if let Some(eva) = f.eva()
+            && let Some(hatch) = f.suit_axes()
+        {
+            let (right, back) = if eva.motion == Motion::Jetpack {
                 (hatch.right, hatch.out)
             } else {
-                hatch.surface_axes(f.up())
+                hatch.surface_axes(f.suit().unwrap().up())
             };
             let arm = eva.motion == Motion::AccessArm;
-            let free = eva.motion == Motion::Jetpack;
             let delta = hatch.sill - eva.feet;
-            let yaw = if arm {
-                0.
-            } else if free {
-                0.23
-            } else {
-                0.41
+            let (yaw, pitch) = match eva.motion {
+                // Look from beside and just below the ladder, clear of the
+                // truss directly in front of the hatch on the launch pad.
+                Motion::Climbing => (1.73, -0.31),
+                Motion::AccessArm => (0., 0.),
+                Motion::Jetpack => (0.23, 0.),
+                _ => (0.41, 0.),
             };
-            let look = Look { back, right }.orbit(self.orbit.yaw + yaw, self.orbit.elevation);
+            let look = Look { back, right }.orbit(
+                self.orbit.yaw + yaw,
+                (self.orbit.elevation + pitch).clamp(MIN_PITCH, MAX_PITCH),
+            );
             target = eva.feet - f.pos + back.cross(right) * 0.71;
             if arm {
                 target = target + delta * 0.42;
@@ -660,6 +745,11 @@ impl FlightCamera {
             near = near.max(b * 3.1).max(span * (2.24 * aspect).max(0.96));
         }
         self.distance = self.orbit.range(near, dt);
+        if riser_offset != Vec3::ZERO {
+            // Frame the full canopy at normal range. Follow the eased zoom
+            // down the lines to the pilot's hands for close views.
+            target = target + riser_offset * (1.5 * self.distance / near - 0.5).clamp(0., 1.);
+        }
         let primary = f.up() * (f.body.radius() + f.center_altitude());
         let desired = suit_view.unwrap_or_else(|| self.follow(f, dt));
         let look = desired.above_ground(primary + target, f, self.distance);
@@ -802,6 +892,56 @@ mod tests {
     }
 
     #[test]
+    fn astronaut_camera_tracks_a_personal_chute_armed_in_flight() {
+        let mut m = suit_mission(Departure::Splash);
+        let f = &mut m.run.sim;
+        let up = f.up();
+        f.pos = up * (flight::EARTH_RADIUS + 600.);
+        f.vel = f.body.surface_velocity(f.pos) - up * 18.;
+        m.run.command(Command::Eva);
+        let mut frame = Frame::default();
+        let mut draw = |mission: &mut Mission, hit: u8, label: &str| {
+            let mut input = test_input();
+            input.hits[hit as usize] = 1;
+            let mut g = Canvas::new(&mut frame, &input);
+            mission.draw(&mut g, 0., &mut None, &mut CloudQuality::default());
+            let labels = &g.f.texts[..g.text_count];
+            assert!(labels.iter().any(|t| t.text.contains(label)), "{label}");
+            assert!(labels.iter().any(|t| t.text.contains("m AGL")));
+        };
+        draw(&mut m, 0, "ARM CHUTE");
+        let close = m.camera.distance;
+        draw(&mut m, b'P', "CHUTE PACKED");
+        draw(&mut m, b'F', "CHUTE PACKED");
+        assert!(!m.run.sim.personal_chute().unwrap().armed);
+        draw(&mut m, b'P', "ARM CHUTE");
+        draw(&mut m, b'F', "CHUTE");
+        assert!(m.run.sim.personal_chute().unwrap().armed);
+        m.advance(0.6);
+        draw(&mut m, 0, "CHUTE OPEN");
+        assert!(m.camera.distance > close);
+        draw(&mut m, 0, "Brake / flare");
+        // Turning the lens around must leave D tied to the right line.
+        m.camera.orbit.yaw = std::f64::consts::PI;
+        draw_suit(&mut m, &mut frame, b'D' as usize);
+        m.advance(0.65);
+        let f = &m.run.sim;
+        let steering = f.eva().unwrap().canopy;
+        assert!(steering.turn > 0.);
+        let up = f.up();
+        let east = f.east();
+        let world = |v: Vec3| east * v.x + up * v.y + east.cross(up) * v.z;
+        let reverse = m.camera.view(AREA, f.display_group().size, f, 0.);
+        assert!(world(reverse.forward).dot(steering.heading) < -0.9);
+        let follow = FlightCamera::default().view(AREA, f.display_group().size, f, 0.);
+        assert!(world(follow.forward).dot(steering.heading) > 0.9);
+        m.camera.orbit.zoom = 3.;
+        let close = m.camera.view(AREA, f.display_group().size, f, 0.);
+        let aim = world(close.eye + close.forward * m.camera.distance);
+        assert!((aim - (f.suit().unwrap().pos - f.pos)).len() < 1e-5);
+    }
+
+    #[test]
     fn astronaut_camera_jetpack_follows_the_panned_lens() {
         let mut mission = suit_mission(Departure::Orbit(Body::Earth));
         let mut frame = Frame::default();
@@ -828,6 +968,53 @@ mod tests {
         mission.release_controls();
         mission.advance(1. / 60.);
         assert_eq!(mission.run.sim.eva().unwrap().thrust, Vec3::ZERO);
+    }
+
+    #[test]
+    fn astronaut_camera_aligns_on_grip_and_preserves_strafing_while_orbiting() {
+        let mut mission = suit_mission(Departure::Orbit(Body::Earth));
+        let mut frame = Frame::default();
+        mission.run.command(Command::Eva);
+        mission.camera.orbit.yaw = -1.4;
+        mission.camera.orbit.pan = [0.25, -0.14];
+        let mut draw = |key: u8, mission: &mut Mission, label: &str| {
+            let mut input = test_input();
+            input.keys[key as usize] = 1;
+            input.hits[key as usize] = 1;
+            let mut g = Canvas::new(&mut frame, &input);
+            mission.draw(&mut g, 0., &mut None, &mut CloudQuality::default());
+            assert!(
+                g.f.texts[..g.text_count]
+                    .iter()
+                    .any(|t| t.text.contains(label)),
+                "{label}"
+            );
+        };
+        draw(0, &mut mission, "G  Grip");
+        draw(b'G', &mut mission, "HANDRAIL");
+        assert!(mission.run.sim.eva().unwrap().on_rail());
+        assert_eq!(mission.camera.orbit.pan, [0.; 2]);
+        draw(b'W', &mut mission, "CLIMBING");
+        let f = &mission.run.sim;
+        let eva = f.eva().unwrap();
+        assert_eq!(eva.motion, Motion::Gripping);
+        assert!(!eva.on_rail());
+        let suit = f.suit().unwrap();
+        let world = |v: Vec3| f.east() * v.x + f.up() * v.y + f.east().cross(f.up()) * v.z;
+        let view = mission.camera.view(AREA, f.display_group().size, f, 0.);
+        assert!(world(view.forward).dot(eva.facing) > 0.6);
+        assert!(world(view.up).dot(eva.facing) > 0.6);
+        assert!(world(view.right).dot(suit.right()) < -0.87);
+        mission.camera.orbit.elevation = MIN_PITCH;
+        mission.camera.orbit.yaw += std::f64::consts::PI;
+        let reverse = mission.camera.view(AREA, f.display_group().size, f, 0.);
+        assert!(world(reverse.forward).dot(suit.direction()) < -0.2);
+        let axes = reverse.suit_axes(f).unwrap();
+        assert_eq!(axes.hatch_sticks(f, Vec3::X), Vec3::X);
+        assert_eq!(axes.hatch_sticks(f, Vec3::Z), Vec3::Z);
+        draw(b'D', &mut mission, "G  Release");
+        assert!(mission.camera.orbit.yaw > 3.);
+        draw(b'G', &mut mission, "JETPACK");
     }
 
     fn parking() -> Flight {

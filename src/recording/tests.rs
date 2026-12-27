@@ -539,8 +539,11 @@ fn all_commands_have_bounded_unambiguous_records() {
             id: 318,
             action: crate::flight::PartAction::FlowPriority(-10),
         },
+        SuitPace(crate::flight::astronaut::Pace::Gallop),
+        Jump,
+        SuitChute,
     ];
-    for (tag, cmd) in (0..=26).chain(33..=39).zip(&commands) {
+    for (tag, cmd) in (0..=26).chain(33..=42).zip(&commands) {
         let mut raw = Vec::new();
         command::encode(&mut raw, cmd).unwrap();
         assert_eq!(raw[0], tag);
@@ -577,6 +580,13 @@ fn all_commands_have_bounded_unambiguous_records() {
     assert!(command::encode(&mut Vec::new(), &SuitSticks(Vec3::new(f64::NAN, 0., 0.))).is_err());
     assert!(command::encode(&mut Vec::new(), &SuitSticks(Vec3::Y * 2.)).is_err());
     assert!(write_input(&mut Vec::new(), &SuitSticks(Vec3::ZERO)).is_err());
+    assert!(write_input(&mut Vec::new(), &SuitPace(Default::default())).is_err());
+    assert!(write_input(&mut Vec::new(), &Jump).is_err());
+    assert!(read_input(&[40, 0]).is_err());
+    assert!(read_input(&[41]).is_err());
+    assert!(write_input(&mut Vec::new(), &SuitChute).is_err());
+    assert!(read_input(&[42]).is_err());
+    assert!(command::decode(&mut Reader(&[40, 3])).is_err());
 }
 
 #[test]
@@ -784,6 +794,35 @@ fn move_pilot(s: &mut Session, pitch: i8, yaw: i8, throttle: i8, ticks: usize) {
         s.tick();
     }
     s.command(Command::Sticks(Sticks::default()));
+}
+
+#[test]
+fn astronaut_jump_and_part_setting_share_a_recording_and_snapshot() {
+    use crate::flight::{
+        PartAction,
+        astronaut::{Motion, Pace},
+    };
+    let mut live = Session::recorded(target(), Start::Pad).unwrap();
+    let tank = live.run().sim.part_id(1).unwrap() as u32;
+    live.command(Command::Part {
+        id: tank,
+        action: PartAction::FlowPriority(-7),
+    });
+    live.command(Command::Eva);
+    live.command(Command::SuitPace(Pace::Gallop));
+    move_pilot(&mut live, 1, 0, 0, 5);
+    live.command(Command::Jump);
+    live.command(Command::Suspend(true));
+
+    let replay = restore(&live);
+    let snapshot = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+    for session in [&live, &replay, &snapshot] {
+        let sim = &session.run().sim;
+        assert_eq!(sim.part_supply(1).unwrap().priority, -7);
+        let pilot = sim.eva().unwrap();
+        assert_eq!(pilot.pace, Pace::Gallop);
+        assert_eq!(pilot.motion, Motion::Falling);
+    }
 }
 
 #[test]
@@ -1010,4 +1049,160 @@ fn fairing_during_powered_ascent_survives_replay_and_snapshot() {
             assert_eq!(panel(s), panel(&live));
         }
     }
+}
+
+#[test]
+fn astronaut_pace_stride_and_grip_replay_and_resume() {
+    use crate::flight::astronaut::{Motion, Pace};
+    let mut s = Session::recorded(target(), Start::Boarding).unwrap();
+    s.command(Command::SuitSticks(Vec3::Z * -1.));
+    for (pace, distance, period) in [
+        (Pace::Walk, 0.66, 0.86),
+        (Pace::Trot, 0.96, 0.96 / 1.85),
+        (Pace::Gallop, 1.39, 0.39),
+    ] {
+        let start = *s.run().sim.eva().unwrap();
+        s.command(Command::SuitPace(pace));
+        for _ in 0..30 {
+            s.tick();
+        }
+        let end = s.run().sim.eva().unwrap();
+        assert_eq!(end.pace, pace);
+        assert!(((end.feet - start.feet).len() - distance * 0.5 / period).abs() < 1e-6);
+        let phase = start.stride + std::f64::consts::TAU * 0.5 / period;
+        assert!((end.stride - phase.rem_euclid(std::f64::consts::TAU)).abs() < 1e-6);
+        restore(&s);
+    }
+
+    let mut s = Session::recorded(target(), Start::Orbit(Body::Earth)).unwrap();
+    s.command(Command::Eva);
+    s.command(Command::Grip);
+    s.command(Command::SuitPace(Pace::Gallop));
+    s.command(Command::SuitSticks(Vec3::X));
+    for _ in 0..110 {
+        s.tick();
+    }
+    let f = &s.run().sim;
+    assert_eq!(f.eva().unwrap().motion, Motion::Gripping);
+    assert!(!f.eva().unwrap().on_rail() && !f.can_board());
+    let mut live = restore(&s);
+    live.command(Command::Suspend(true));
+    assert_eq!(live.run().suit_pace(), Pace::Trot);
+    assert_eq!(live.run().sim.eva().unwrap().pace, Pace::Gallop);
+    let mut copy = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+    for s in [&mut live, &mut copy] {
+        s.command(Command::Suspend(false));
+        s.tick();
+        assert!(!s.run().sim.eva().unwrap().moving);
+        s.command(Command::SuitSticks(Vec3::Z));
+        for _ in 0..20 {
+            s.tick();
+        }
+        s.command(Command::Grip);
+        s.tick();
+        assert_eq!(s.run().sim.eva().unwrap().motion, Motion::Jetpack);
+    }
+    same(live.run(), copy.run());
+}
+
+#[test]
+fn astronaut_running_jump_carries_momentum_and_cannot_double_jump() {
+    use crate::flight::astronaut::{Motion, Pace};
+    let mut last = 0.;
+    for pace in [Pace::Walk, Pace::Trot, Pace::Gallop] {
+        let mut s = Session::recorded(target(), Start::Pad).unwrap();
+        s.command(Command::Eva);
+        s.command(Command::SuitSticks(Vec3::Y * (-1.)));
+        for _ in 0..160 {
+            s.tick();
+        }
+        s.command(Command::SuitPace(pace));
+        s.command(Command::SuitSticks(Vec3::X));
+        for _ in 0..60 {
+            s.tick();
+        }
+        let start = s.run().sim.eva().unwrap().feet;
+        s.command(Command::Jump);
+        let launch = *s.run().sim.eva().unwrap();
+        assert_eq!(launch.motion, Motion::Falling);
+        s.command(Command::Jump);
+        assert_eq!(*s.run().sim.eva().unwrap(), launch);
+        s.command(Command::SuitSticks(Vec3::ZERO));
+        for _ in 0..10 {
+            s.tick();
+        }
+        assert!((s.run().sim.eva().unwrap().feet - start).y > 0.30);
+        let mut s = restore(&s);
+        for _ in 0..70 {
+            s.tick();
+        }
+        let eva = s.run().sim.eva().unwrap();
+        assert_eq!(eva.motion, Motion::Walking);
+        let range = (eva.feet - start).x;
+        assert!(range > last + 0.3, "{range} vs {last}");
+        last = range;
+    }
+}
+
+#[test]
+fn astronaut_armed_bailout_replays_and_restores_during_inflation() {
+    let mut s = Session::recorded(Craft::default(), Start::Pad).unwrap();
+    s.command(Command::Stage);
+    for _ in 0..240 {
+        s.tick();
+    }
+    assert!(s.run().sim.under_thrust() && s.run().sim.altitude() > 100.);
+    s.command(Command::Eva);
+    // The throttle closes but already lit solid boosters keep burning.
+    assert_eq!(s.run().sim.throttle, 0.);
+    assert!(s.run().sim.eva().is_some());
+    s.command(Command::SuitChute);
+    for _ in 0..1200 {
+        s.tick();
+        if s.run().sim.personal_chute().unwrap().opening > 0.1 {
+            break;
+        }
+    }
+    let opening = s.run().sim.personal_chute().unwrap().opening;
+    assert!((0.1..1.).contains(&opening));
+    s.command(Command::Suspend(true));
+    let mut saved = Session::from_snapshot(&s.snapshot().unwrap()).unwrap();
+    let mut replayed = restore(&s);
+    for session in [&mut s, &mut saved, &mut replayed] {
+        assert_eq!(session.run().sim.personal_chute().unwrap().opening, opening);
+        session.command(Command::Suspend(false));
+        for _ in 0..30 {
+            session.tick();
+        }
+    }
+    same(s.run(), saved.run());
+    same(s.run(), replayed.run());
+    assert!(saved.run().sim.personal_chute().unwrap().opening > opening);
+
+    // Save on the downstroke, with a turn in progress. Releasing the
+    // controls on suspend must preserve the heading and spent flare.
+    s.command(Command::SuitSticks(Vec3::new(-1., 0., 1.)));
+    for _ in 0..340 {
+        s.tick();
+    }
+    s.command(Command::SuitSticks(Vec3::new(-1., 0., -1.)));
+    for _ in 0..22 {
+        s.tick();
+    }
+    let controls = s.run().sim.eva().unwrap().canopy;
+    assert!(controls.turn < -0.9 && controls.flare > 0.5);
+    s.command(Command::Select(WarpMode::Physics, 1));
+    s.command(Command::Suspend(true));
+    let mut saved = Session::from_snapshot(&s.snapshot().unwrap()).unwrap();
+    let mut replayed = restore(&s);
+    for session in [&mut s, &mut saved, &mut replayed] {
+        assert_eq!(session.run().sim.eva().unwrap().canopy, controls);
+        session.command(Command::Suspend(false));
+        assert_eq!(session.run().warp_rate(), 2.);
+        for _ in 0..45 {
+            session.tick();
+        }
+    }
+    same(s.run(), saved.run());
+    same(s.run(), replayed.run());
 }

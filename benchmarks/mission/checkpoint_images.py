@@ -30,8 +30,8 @@ CASES = {
 
 def recording_ticks(path):
     data = path.read_bytes()
-    if len(data) < 36 or data[:16] != b"KMR\x0em |kg|s |rad":
-        raise ValueError(f"{path}: expected KMR v14 with SI units")
+    if len(data) < 36 or data[:16] != b"KMR\x10m |kg|s |rad":
+        raise ValueError(f"{path}: expected KMR v16 with SI units")
     if zlib.crc32(data[:-4]) != struct.unpack_from("<I", data, len(data)-4)[0]:
         raise ValueError(f"{path}: checksum mismatch")
     rate, = struct.unpack_from("<I", data, 16)

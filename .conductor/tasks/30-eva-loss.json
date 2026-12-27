@@ -1,0 +1,18 @@
+{
+  "id": "30-eva-loss",
+  "title": "Show and sound the loss of a Yaktoron on EVA",
+  "details": "Give fatal suit loss an original animated PASTED title and synchronized audio. Check impact and burnup, no false alarms on blackout or capsule loss, single playback, menu access and replays. See tracker/30.md#eva-loss for evidence. 0a661c69. Verified impact, burnup, single playback, mute, menu and safe exceptions. Hardware audio checks remain optional.",
+  "labels": [
+    "M3",
+    "task-30",
+    "task-32",
+    "W5",
+    "W6",
+    "T08"
+  ],
+  "dependencies": [],
+  "parentID": "32-canopy",
+  "status": "review",
+  "createdAt": "2026-12-27T15:21:31.899Z",
+  "updatedAt": "2026-12-27T15:33:32.520Z"
+}

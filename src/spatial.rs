@@ -115,6 +115,7 @@ pub struct Model {
     canopy: std::ops::Range<u32>,
     petals: fairing_scene::Panels,
     rig: Option<vehicle::yaktoron::Rig>,
+    friendship_window: bool,
     debris: Vec<DebrisMesh>,
     peers: Vec<Debris>,
     pub draws: Vec<DebrisDraw>,
@@ -615,6 +616,7 @@ impl Model {
         self.canopy = 0..0;
         self.petals.clear();
         self.rig = None;
+        self.friendship_window = false;
         self.revision += 1;
         let primary = HullArt::new(instances, damage, folds, site);
         let mut added = [0; 2];
@@ -660,6 +662,12 @@ impl Model {
                 &self.pick_indices[..self.pick_count],
                 &mut added,
             );
+            // Only the visible cabin needs an opening. Retain the
+            // original pressure shell for picking and strut attachments.
+            if let Some(slot) = cockpit {
+                self.friendship_window =
+                    vehicle::yaktoron::open_friendship(&mut self.mesh, instances[slot], slot);
+            }
             self.mesh
                 .indices
                 .extend_from_slice(&self.pick_indices[self.pick_count..]);
@@ -1688,8 +1696,8 @@ fn draw_pilot(
     }
     if !f.pressure_loss() {
         fairing_scene::draw(&mut g.f.model, &cam, f, local);
-        crew_scene::draw(&mut g.f.model, &cam, f);
     }
+    crew_scene::draw(&mut g.f.model, &cam, f);
     s[12] = (radial.len() - f.body.radius()).max(0.1) as f32;
     s[10] = f32::from(crate::landscape::terrain_key(f.body));
     s[14..18].copy_from_slice(&f.fin_angles());
@@ -2702,7 +2710,13 @@ mod tests {
                 let local = view(model, &model.mesh.indices[..model.active_count], i);
                 let peer = view(model, remote, i);
                 assert!(!physical.is_empty() && !peer.is_empty());
-                if damaged && i == tank {
+                if i == crew && model.friendship_window {
+                    // The opening can remove whole triangles from the peer's
+                    // closed skin, but must leave every other face intact.
+                    assert!(!local.is_empty() && local.len() < peer.len());
+                    let mut faces = peer.chunks_exact(3);
+                    assert!(local.chunks_exact(3).all(|face| faces.any(|p| p == face)));
+                } else if damaged && i == tank {
                     assert!(local == physical && peer != local);
                 } else {
                     assert!(
@@ -2715,10 +2729,20 @@ mod tests {
             }
         };
         model.flight(slots, false, &f);
+        // Only the active pilot needs a window cut into the Friendship
+        // artwork. The pressure shell for picking must remain unchanged.
+        assert!(model.friendship_window);
+        let picked = view(&model, model.hardware_triangles(), crew);
         compare(&model, false);
         let rev = model.revision;
         model.flight(slots, false, &f);
         assert_eq!(rev, model.revision);
+
+        // Compare the fitted skins with both window plates in place.
+        model.update(slots, [], Configuration::default(), (&[], &[]), f.debris());
+        assert!(!model.friendship_window);
+        assert!(picked == view(&model, model.hardware_triangles(), crew));
+        compare(&model, false);
         let mut damage = vec![0; slots.len()];
         damage[tank] = 2;
         model.update(
@@ -2813,10 +2837,10 @@ mod tests {
             let model = &frame.model;
             let rig = model.rig.as_ref().unwrap();
             let count = |start| model.draws.iter().filter(|d| d.first == start).count();
-            assert_eq!(count(rig.glove.start), 2);
-            assert_eq!(count(rig.knuckle.start), 2);
-            assert_eq!(count(rig.antenna.start), 2);
-            assert_eq!(count(rig.boot.start), 2);
+            assert_eq!(count(rig.suit.body.start), 1);
+            for stem in &rig.suit.antenna {
+                assert_eq!(count(stem.start), 1);
+            }
             assert_eq!(count(rig.bridge.start), usize::from(f.eva().is_some()));
             assert_eq!(count(rig.pane.start), usize::from(f.eva().is_none()));
             assert!(
@@ -2826,12 +2850,16 @@ mod tests {
                     .all(|d| d.pose.iter().all(|x| x.is_finite())
                         && (d.first + d.count) as usize <= model.mesh.indices.len())
             );
-            model
+            let body = model
                 .draws
                 .iter()
-                .find(|d| d.first == rig.knuckle.start)
-                .unwrap()
-                .pose
+                .find(|d| d.first == rig.suit.body.start)
+                .unwrap();
+            let start = body.flex_start as usize;
+            let bones = &model.flex[start + 1..start + body.flex_count as usize];
+            // Two girdles, head, feelers, six three-bone limbs and 24 digits.
+            assert_eq!(bones.len(), 5 + 6 * 3 + 24);
+            [10, 13, 19, 22].map(|hand| bones[hand])
         };
         let rest = draw(&run.sim, &mut frame);
         let revision = frame.model.revision;
@@ -2903,7 +2931,7 @@ mod tests {
         );
         assert_eq!(
             (piece.first + piece.count) as usize,
-            frame.model.rig.as_ref().unwrap().body.start as usize
+            frame.model.rig.as_ref().unwrap().suit.body.start as usize
         );
         assert_eq!(piece.pose, frame.scene[56..68]);
         let plumes = streams(&f);

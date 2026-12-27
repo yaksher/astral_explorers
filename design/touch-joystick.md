@@ -9,7 +9,7 @@ Moving right commands positive yaw (D). Moving up commands positive pitch
 (S). The adapter quantizes these axes to signed bytes with 127 at full
 deflection. The normal 60 Hz flight writer adds keyboard input and clamps
 each demand. Roll, throttle and translation retain their existing bindings.
-[KMR v14](../benchmarks/mission/FORMAT.md) and [AEL v14](multiplayer.md)
+[KMR v16](../benchmarks/mission/FORMAT.md) and [AEL v14](multiplayer.md)
 carry the same two axis values. The pilot takes back manual control through
 the same command as keyboard steering.
 

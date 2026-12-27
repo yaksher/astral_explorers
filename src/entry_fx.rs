@@ -123,6 +123,23 @@ impl Entry {
         let east = f.east();
         let south = east.cross(up);
         let local = |v: Vec3| Vec3::new(v.dot(east), v.dot(up), v.dot(south));
+        // The skinned pilot has no rigid hull in render_companions.
+        // Use the suit's own committed shock flux and relative wind.
+        if out.len() < MAX_EFFECTS
+            && !f.eva_lost()
+            && let Some(suit) = f.suit()
+            && let Some(heat) = suit.entry_heating()
+            && let Some(trail) = wake(
+                heat,
+                0.,
+                local(suit.pos - f.pos) - cam.eye,
+                local(heat.velocity.normalized()),
+                suit.time,
+                0,
+            )
+        {
+            out.push(trail);
+        }
         let remaining = MAX_EFFECTS.saturating_sub(out.len());
         out.extend(model.entry_wakes.iter().take(remaining).copied());
         // Match the order of the visible hulls retained by Model::flight.

@@ -1,6 +1,13 @@
 //! One pilot assigned to a physical command pod. The hatch, ladder, camera
 //! and suit all use the same deformed part pose at the committed flight time.
 use super::*;
+#[path = "astronaut/canopy.rs"]
+mod canopy;
+pub use canopy::Canopy;
+#[path = "astronaut/grip.rs"]
+mod grip;
+#[path = "astronaut/surface.rs"]
+mod surface;
 
 pub const PILOT: &str = "Jedidiah Yakman";
 pub const ARM_LENGTH: f64 = 6.5;
@@ -8,6 +15,7 @@ pub const ARM_WIDTH: f64 = 1.8;
 pub const REACH: f64 = 0.78;
 pub const BOARD_SPEED: f64 = 2.5;
 const WALK_TURN_RATE: f64 = 1.5 * TAU;
+const CLIMB_STRIDE: f64 = 0.39;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Expression {
@@ -33,12 +41,35 @@ pub enum Motion {
     Walking,
     Jetpack,
     Gripping,
+    Falling,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Pace {
+    Walk,
+    #[default]
+    Trot,
+    Gallop,
+}
+
+impl Pace {
+    // Metres per cycle and seconds per cycle, from the six-limb rig.
+    fn cycle(self) -> (f64, f64) {
+        match self {
+            Self::Walk => (0.66, 0.86),
+            Self::Trot => (0.96, 0.96 / 1.85),
+            Self::Gallop => (1.39, 0.39),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Eva {
     pub motion: Motion,
-    /// Boot position and velocity in Earth inertial coordinates.
+    pub pace: Pace,
+    pub canopy: Canopy,
+    support: Option<surface::Kind>,
+    /// Boot or surface contact position and velocity in Earth inertial coordinates.
     pub feet: Vec3,
     pub velocity: Vec3,
     pub facing: Vec3,
@@ -78,17 +109,26 @@ impl Hatch {
 impl Flight {
     pub fn pilot_face(&self) -> Face {
         use Expression::*;
-        let steering = self.attitude.axes;
+        let vehicle = self.suit().unwrap_or(self);
+        let steering = if let Some(eva) = self.eva().filter(|e| e.canopy.heading != Vec3::ZERO) {
+            // Look into a turn, then down at the landing spot during the flare.
+            Vec3::new(-eva.canopy.flare, 0., eva.canopy.turn)
+        } else {
+            vehicle.attitude.axes
+        };
         let expression = if self.blacked_out() {
             Blackout
-        } else if self.status == Status::Crashed || self.stress.damage > 0.2 || self.load_g > 7. {
+        } else if vehicle.status == Status::Crashed
+            || vehicle.stress.damage > 0.2
+            || vehicle.load_g > 7.
+        {
             Alarm
-        } else if self.load_g >= 3.5 || self.crew_strain() > 0.08 {
+        } else if vehicle.load_g >= 3.5 || self.crew_strain() > 0.08 {
             Strain
-        } else if steering != Vec3::ZERO || self.translation() != Vec3::ZERO {
+        } else if steering != Vec3::ZERO || vehicle.translation() != Vec3::ZERO {
             Focus
-        } else if self.status == Status::Landed
-            || self.under_thrust()
+        } else if vehicle.status == Status::Landed
+            || vehicle.under_thrust()
             || self.eva().is_some_and(|e| e.moving)
         {
             Joy
@@ -158,7 +198,9 @@ impl Flight {
             return false;
         };
         let delta = suit.feet - hatch.sill;
-        self.status != Status::Crashed
+        self.eva_controllable()
+            && suit.motion != Motion::Falling
+            && self.status != Status::Crashed
             && delta.len() <= REACH
             && delta.dot(hatch.out) > -0.55
             && (suit.velocity - hatch.velocity).len() <= BOARD_SPEED
@@ -172,11 +214,9 @@ impl Flight {
                 self.display_group().instances[i].part.spec().dry > Part::suit().spec().dry
             })
             && !self.blacked_out()
-            && !self.under_thrust()
             && match self.status {
-                Status::Pad => true,
+                Status::Pad | Status::Flying => true,
                 Status::Landed => !self.attitude.buoyant_rest(self.mass()),
-                Status::Flying => !self.in_atmosphere(),
                 Status::Crashed => false,
             }
     }
@@ -186,6 +226,64 @@ impl Flight {
     pub fn suit(&self) -> Option<&Flight> {
         self.eva()?;
         self.crew.supported.as_deref().or_else(|| self.ship(1))
+    }
+
+    /// Continue flying and walking after the empty capsule is destroyed.
+    /// Only a real hatch can provide a boarding target or handrail.
+    pub fn suit_axes(&self) -> Option<Hatch> {
+        if self.status != Status::Crashed
+            && let Some(hatch) = self.hatch()
+        {
+            return Some(hatch);
+        }
+        let suit = self.suit()?;
+        let up = suit.up();
+        let right = suit.east();
+        Some(Hatch {
+            slot: 0,
+            sill: suit.pos,
+            stand_off: 0.,
+            velocity: suit.vel - suit.surface_velocity(),
+            right,
+            up,
+            out: right.cross(up),
+        })
+    }
+
+    fn walk_up(&self) -> Vec3 {
+        if matches!(self.status, Status::Pad | Status::Landed) {
+            self.up()
+        } else {
+            self.suit().unwrap().up()
+        }
+    }
+
+    pub fn eva_lost(&self) -> bool {
+        self.suit()
+            .is_some_and(|s| s.status == Status::Crashed || s.overheated(0))
+    }
+
+    pub(crate) fn eva_controllable(&self) -> bool {
+        !self.blacked_out() && !self.eva_lost()
+    }
+
+    pub fn personal_chute(&self) -> Option<Parachute> {
+        self.suit()?.parachute(0)
+    }
+
+    pub(crate) fn pull_chute(&mut self) {
+        if self.eva_controllable()
+            && self
+                .eva()
+                .is_some_and(|e| matches!(e.motion, Motion::Jetpack | Motion::Falling))
+            && self.personal_chute().is_some_and(|p| !p.spent && !p.armed)
+        {
+            if let Some(suit) = self.crew.supported.as_mut() {
+                suit.arm_pack(0);
+            } else {
+                self.companions[0].arm_pack(0);
+            }
+        }
     }
 
     /// Catalogue masses include one suited pilot. Apply the same absolute
@@ -237,15 +335,15 @@ impl Flight {
         let hatch = self.hatch().unwrap();
         let motion = match self.status {
             Status::Pad => Motion::AccessArm,
-            Status::Landed => Motion::Climbing,
+            Status::Landed => Motion::Gripping,
             _ => Motion::Jetpack,
         };
-        let up = if motion == Motion::Jetpack {
+        let up = if motion != Motion::AccessArm {
             hatch.up
         } else {
             self.up()
         };
-        let out = if motion == Motion::Jetpack {
+        let out = if motion != Motion::AccessArm {
             hatch.out
         } else {
             hatch.surface_axes(up).1
@@ -263,12 +361,23 @@ impl Flight {
         suit.ground.release();
         suit.status = Status::Flying;
         suit.neutralize();
+        suit.crew.strain = self.crew.strain;
+        // Push clear of the capsule in air. Include the impulse in the
+        // momentum split below, leaving vacuum hatch transfers unchanged.
+        let push = if motion == Motion::Jetpack && self.in_atmosphere() {
+            out * 1.8
+        } else {
+            Vec3::ZERO
+        };
         let mut controller = Eva {
             motion,
+            pace: Pace::Trot,
+            canopy: Canopy::default(),
+            support: None,
             feet,
-            velocity: hatch.velocity + spin.cross(feet - hatch.sill),
+            velocity: hatch.velocity + spin.cross(feet - hatch.sill) + push,
             facing: out
-                * if walk_up || motion == Motion::Climbing {
+                * if walk_up || motion == Motion::Gripping {
                     -1.
                 } else {
                     1.
@@ -338,77 +447,24 @@ impl Flight {
     }
 
     pub(crate) fn brake_suit(&mut self) {
-        if let Some(suit) = &mut self.crew.outside {
+        if !self.under_canopy()
+            && let Some(suit) = &mut self.crew.outside
+        {
             suit.braking = true;
         }
     }
 
-    pub(crate) fn grip(&mut self) {
-        if self.eva().is_some_and(|e| e.motion == Motion::Gripping) {
-            let ship = self.crew.supported.take().unwrap();
-            self.insert_ship_slot(1);
-            self.companions.push((*ship).into());
-            self.crew.outside.as_mut().unwrap().motion = Motion::Jetpack;
-        } else if self.eva().is_some_and(|e| e.motion == Motion::Jetpack) && self.can_board() {
-            let ship = self.take_free_suit();
-            self.crew.supported = Some(Box::new(ship));
-            let mut eva = self.crew.outside.unwrap();
-            self.hold_rail(self.hatch().unwrap(), &mut eva);
-            self.crew.outside = Some(eva);
+    pub(crate) fn suit_pace(&mut self, pace: Pace) {
+        if let Some(eva) = &mut self.crew.outside {
+            eva.pace = pace;
         }
-    }
-
-    /// Lock the two independently advanced bodies to the handrail. An
-    /// inelastic catch removes relative motion, preserving the system's
-    /// mass centre, bulk velocity and angular momentum about that centre.
-    fn hold_rail(&mut self, hatch: Hatch, eva: &mut Eva) {
-        use crate::inertia::Tensor;
-
-        let mass = self.mass();
-        let suit = self.crew.supported.as_mut().unwrap();
-        let q = suit.mass() / (mass + suit.mass());
-        let reduced = mass * q;
-        let r = suit.pos - self.pos;
-        let dv = suit.vel - self.vel;
-        let total = self.attitude.momentum + suit.angular_momentum() + r.cross(dv) * reduced;
-
-        let arm = hatch.sill - self.pos + hatch.up * half_height();
-        let held = rotation::Basis {
-            nose: hatch.up,
-            right: hatch.right * -1.,
-        };
-        let world_inertia = |inertia: Tensor, frame: rotation::Basis| {
-            Tensor::symmetric(|w| frame.world(inertia.apply(frame.local(w))))
-        };
-        let basis = self.attitude.basis;
-        let body = self.airframe.properties(&self.stages).inertia.body;
-        let ship = world_inertia(body, basis);
-        let mut inertia = ship;
-        inertia.accumulate(
-            world_inertia(suit.airframe.properties(&suit.stages).inertia.body, held),
-            1.,
-        );
-        inertia.accumulate(Tensor::shift(arm), reduced);
-        let spin = inertia.inverse().apply(total);
-        let sill = hatch.sill - self.pos;
-        self.pos = self.pos + (r - arm) * q;
-        self.vel = self.vel + (dv - spin.cross(arm)) * q;
-        self.attitude.momentum = ship.apply(spin);
-        self.coast = None;
-        suit.coast = None;
-        suit.pack_force = Vec3::ZERO;
-        eva.feet = self.pos + sill;
-        eva.velocity = self.vel + spin.cross(sill);
-        eva.facing = hatch.out * -1.;
-        eva.motion = Motion::Gripping;
-        eva.thrust = Vec3::ZERO;
-        eva.moving = false;
-        eva.braking = false;
-        eva.place(suit, hatch.up, spin);
     }
 
     /// Height available for the deployable ladder below the hatch.
     pub fn ladder_length(&self, hatch: Hatch) -> f64 {
+        if self.status != Status::Pad {
+            return 0.;
+        }
         let radial = hatch.sill - self.body.center(self.time).r;
         let length = (radial.len()
             - self.body.radius()
@@ -425,50 +481,84 @@ impl Flight {
 
     pub(crate) fn step_suit(&mut self, input: Vec3) {
         let start = self.time;
-        let Some(hatch) = self.hatch() else {
-            if let Some(suit) = self.companions.first_mut() {
-                suit.pack_force = Vec3::ZERO;
-            }
-            self.step(CONTROL_DT);
-            return;
-        };
+        let hatch = self.suit_axes().expect("EVA frame");
         let mut eva = self.crew.outside.unwrap();
+        let input = if self.eva_controllable() {
+            input
+        } else {
+            eva.braking = false;
+            Vec3::ZERO
+        };
         if eva.motion == Motion::Jetpack {
             // Compute the relative command at a single epoch, before either
             // spacecraft advances. A held input overrides the braking servo.
+            let open = self.under_canopy();
             let suit = &mut self.companions[0];
-            let dv = eva.velocity - hatch.velocity;
-            if input != Vec3::ZERO {
-                eva.braking = false;
-            }
-            eva.thrust = if eva.braking {
-                eva.braking = dv.len() > 2. * CONTROL_DT;
-                dv * (-2. / dv.len().max(2. * CONTROL_DT))
+            if open {
+                let mut trim = eva.steer_canopy(suit, input, CONTROL_DT);
+                trim.lift_axis = suit.attitude.basis.local(trim.lift_axis);
+                suit.airframe.canopy_trim = Some(trim);
             } else {
-                (hatch.right * input.x + hatch.up * input.y + hatch.out * input.z).normalized() * 2.
-            };
+                suit.airframe.canopy_trim = None;
+                eva.canopy = Canopy::default();
+                let dv = eva.velocity - hatch.velocity;
+                if input != Vec3::ZERO {
+                    eva.braking = false;
+                }
+                eva.thrust = if eva.braking {
+                    eva.braking = dv.len() > 2. * CONTROL_DT;
+                    dv * (-2. / dv.len().max(2. * CONTROL_DT))
+                } else {
+                    (hatch.right * input.x + hatch.up * input.y + hatch.out * input.z).normalized()
+                        * 2.
+                };
+            }
             suit.pack_force = eva.thrust * suit.mass();
             self.step(CONTROL_DT);
             let suit = &self.companions[0];
+            // The wearer experiences the suit's structural response, including
+            // the canopy force and impact pulses, independently of the pod.
+            self.crew.strain = suit.crew.strain;
+            self.crew.blackout = suit.crew.blackout;
             let up = suit.direction();
             let spin = suit.attitude.basis.world(suit.angular_velocity());
             eva.feet = suit.pos - up * half_height();
             eva.velocity = suit.vel - spin.cross(up * half_height());
-            eva.facing = suit.right().cross(up);
+            eva.facing = if open {
+                eva.canopy.heading
+            } else {
+                suit.right().cross(up)
+            };
             eva.moving = eva.thrust != Vec3::ZERO;
+            if suit.status == Status::Landed {
+                self.touch_down(&mut eva);
+            }
         } else {
+            let previous = (self.pos, self.attitude.basis);
             self.step(CONTROL_DT);
-            let Some(hatch) = self.hatch() else { return };
+            let hatch = self.suit_axes().expect("supported EVA frame");
             if eva.motion == Motion::Gripping {
-                self.crew.supported.as_mut().unwrap().step_to(self.time);
-                self.hold_rail(hatch, &mut eva);
+                self.clamber(&mut eva, hatch, previous, start, input);
+            } else if eva.motion == Motion::Falling {
+                self.airborne(&mut eva, hatch, start, input);
             } else {
                 let spin = self.attitude.basis.world(self.angular_velocity());
                 eva.walk(self, hatch, self.time - start, input);
-                let up = self.up();
+                let up = self.walk_up();
                 let ship = self.crew.supported.as_mut().unwrap();
                 ship.time = self.time;
                 eva.place(ship, up, spin);
+            }
+        }
+        if !self.personal_chute().is_some_and(|p| p.opening > 0.) {
+            eva.canopy = Canopy::default();
+        }
+        if !self.eva_controllable() {
+            eva.braking = false;
+            eva.thrust = Vec3::ZERO;
+            eva.moving = false;
+            if let Some(suit) = self.companions.first_mut() {
+                suit.pack_force = Vec3::ZERO;
             }
         }
         self.crew.outside = Some(eva);
@@ -551,21 +641,24 @@ impl Eva {
         } else {
             elapsed
         };
-        let up = f.up();
+        let up = f.walk_up();
         let (right, out) = hatch.surface_axes(up);
         let center = f.body.center(f.time);
         let old = self.feet - f.body.center(f.time - elapsed).r;
         let carried = center.r + f.body.rotation().carry(old, elapsed);
         let delta = carried - hatch.sill;
         let (x, z) = (delta.dot(right), delta.dot(out));
-        let step = (right * input.x + out * input.z).normalized() * (1.85 * dt);
+        let (cycle, seconds) = self.pace.cycle();
+        let step = (right * input.x + out * input.z).normalized() * (cycle / seconds * dt);
         let near = x.hypot(z) <= REACH;
-        if near
+        if f.status == Status::Pad
+            && near
             && (self.motion == Motion::AccessArm && input.y < 0.
                 || self.motion == Motion::Walking && input.y > 0.)
         {
             self.motion = Motion::Climbing;
         }
+        let ladder = self.motion == Motion::Climbing;
         self.feet = match self.motion {
             Motion::AccessArm => {
                 let edge = ARM_WIDTH * 0.5 - 0.32;
@@ -586,19 +679,22 @@ impl Eva {
             Motion::Walking => {
                 let mut radial = carried + step - center.r;
                 // Leave room for the boots around the base of the stack.
-                let horizontal = radial - up * radial.dot(up);
-                let pod = f.display_group().instances[hatch.slot].part;
-                let radius = f64::from(pod.spec().width + Part::suit().spec().width) * 0.5;
-                let clearance = radius + hatch.stand_off - 0.49;
-                if horizontal.len() < clearance {
-                    radial = radial + horizontal.normalized() * (clearance - horizontal.len());
+                if matches!(f.status, Status::Pad | Status::Landed) && f.pilot_slot().is_some() {
+                    let axis = f.up();
+                    let horizontal = radial - axis * radial.dot(axis);
+                    let pod = f.display_group().instances[hatch.slot].part;
+                    let radius = f64::from(pod.spec().width + Part::suit().spec().width) * 0.5;
+                    let clearance = radius + hatch.stand_off - 0.49;
+                    if horizontal.len() < clearance {
+                        radial = radial + horizontal.normalized() * (clearance - horizontal.len());
+                    }
                 }
                 let normal = radial.normalized();
                 let floor = center.r
                     + normal * (f.body.radius() + f.terrain.height(f.body, normal, f.time));
                 walking_surface(f, carried, center.r + radial, floor)
             }
-            Motion::Jetpack | Motion::Gripping => unreachable!(),
+            Motion::Jetpack | Motion::Gripping | Motion::Falling => unreachable!(),
         };
         let travel = self.feet - carried;
         self.velocity =
@@ -623,7 +719,12 @@ impl Eva {
                 }
             }
         };
-        self.stride = (self.stride + travel.len() * TAU / 0.96).rem_euclid(TAU);
+        let cycles = if ladder {
+            travel.dot(up) / CLIMB_STRIDE
+        } else {
+            travel.len() / cycle
+        };
+        self.stride = (self.stride + cycles * TAU).rem_euclid(TAU);
     }
 }
 
@@ -680,6 +781,20 @@ mod tests {
         assert!(f.eva().unwrap().feet.z > z + 0.9);
     }
 
+    fn climb_back(f: &mut Flight) {
+        f.step_suit(Vec3::Y);
+        assert_eq!(f.eva().unwrap().motion, Motion::Walking);
+        f.grip();
+        assert_eq!(f.eva().unwrap().motion, Motion::Gripping);
+        for _ in 0..900 {
+            if f.can_board() {
+                return;
+            }
+            f.step_suit(Vec3::Z);
+        }
+        panic!("failed to reach hatch {:?} {:?}", f.eva(), f.hatch());
+    }
+
     #[test]
     fn astronaut_descends_to_the_rotating_vab_roof_and_walks_to_its_edge() {
         let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBaDa").unwrap()).unwrap();
@@ -689,6 +804,9 @@ mod tests {
         f.park_on_hardware();
         f.step(320.);
         f.disembark(false);
+        assert_eq!(f.ladder_length(f.hatch().unwrap()), 0.);
+        assert!(f.eva().unwrap().on_rail());
+        f.grip();
         for _ in 0..220 {
             f.step_suit(Vec3::Y * -1.);
         }
@@ -719,10 +837,7 @@ mod tests {
             }
             f.step_suit(Vec3::Z * -1.);
         }
-        for _ in 0..220 {
-            f.step_suit(Vec3::Y);
-        }
-        assert!(f.can_board());
+        climb_back(&mut f);
     }
 
     // Measure orbital + intrinsic angular momentum about one fixed origin
@@ -837,23 +952,51 @@ mod tests {
         assert_eq!(f.body, Body::Moon);
         assert_eq!(f.status, Status::Landed);
         let mass = f.mass();
-        let length = f.ladder_length(f.hatch().unwrap());
+        assert_eq!(f.ladder_length(f.hatch().unwrap()), 0.);
         f.disembark(false);
-        assert!(f.suit().is_some());
+        assert!(f.eva().unwrap().on_rail());
+        f.grip();
         for _ in 0..700 {
             f.step_suit(Vec3::Y * -1.);
         }
         assert_eq!(f.eva().unwrap().motion, Motion::Walking);
-        assert!((f.ladder_length(f.hatch().unwrap()) - length).abs() < 1e-4);
+
+        let mut leap = f.clone();
+        leap.jump();
+        for _ in 0..30 {
+            leap.step_suit(Vec3::ZERO);
+        }
+        let mut boost = leap.clone();
+        for _ in 0..120 {
+            boost.step_suit(Vec3::Y);
+            leap.step_suit(Vec3::ZERO);
+        }
+        assert_eq!(boost.eva().unwrap().motion, Motion::Falling);
+        assert!((boost.eva().unwrap().thrust.len() - 2.).abs() < 1e-8);
+        assert!((boost.eva().unwrap().feet - leap.eva().unwrap().feet).dot(f.up()) > 3.9);
+        for _ in 0..90 {
+            leap.step_suit(Vec3::ZERO);
+        }
+        assert_eq!(leap.eva().unwrap().motion, Motion::Walking);
         for _ in 0..50 {
             f.step_suit(Vec3::Z);
         }
         for _ in 0..50 {
             f.step_suit(Vec3::Z * -1.);
         }
-        for _ in 0..700 {
+        // Stop the trot before boosting straight up past the wide
+        // descent platform to catch the real handrail on the way past.
+        f.step_suit(Vec3::ZERO);
+        f.jump();
+        for _ in 0..300 {
+            let h = f.hatch().unwrap();
+            if (f.eva().unwrap().feet - h.sill).len() <= REACH {
+                f.grip();
+                break;
+            }
             f.step_suit(Vec3::Y);
         }
+        assert!(f.eva().unwrap().on_rail(), "{:?} {:?}", f.eva(), f.hatch());
         assert!(f.can_board());
         f.board();
         f.step(CONTROL_DT);
@@ -862,3 +1005,7 @@ mod tests {
         assert!(f.has_control());
     }
 }
+
+#[cfg(test)]
+#[path = "astronaut/escape_tests.rs"]
+mod escape_tests;

@@ -4,7 +4,7 @@ use super::{Error, Reader, Result, bytes};
 use crate::{
     control::program::{Program, SOURCE_LIMIT},
     craft::EngineRole,
-    flight::{Hold, PartAction, Vec3},
+    flight::{Hold, PartAction, Vec3, astronaut::Pace},
     pilot::{Command, MapAction, Sticks, WarpMode, valid_suit_sticks},
     terrain::Terrain,
 };
@@ -86,6 +86,9 @@ pub(super) fn encode(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
         Eva => out.push(24),
         BrakeSuit => out.push(25),
         Grip => out.push(26),
+        SuitPace(pace) => out.extend([40, pace as u8]),
+        Jump => out.push(41),
+        SuitChute => out.push(42),
         CancelWarp => out.push(1),
         ResumeNode => out.push(2),
         Pause => out.push(3),
@@ -186,6 +189,14 @@ pub(super) fn decode(r: &mut Reader<'_>) -> Result<Command> {
         24 => Command::Eva,
         25 => Command::BrakeSuit,
         26 => Command::Grip,
+        40 => Command::SuitPace(match r.byte()? {
+            0 => Pace::Walk,
+            1 => Pace::Trot,
+            2 => Pace::Gallop,
+            _ => return Err(Error::Command),
+        }),
+        41 => Command::Jump,
+        42 => Command::SuitChute,
         33 => Command::ReducePhysics(r.byte()? as usize),
         35 => Command::Dock(match r.byte()? {
             0 => crate::flight::DockState::Closed,

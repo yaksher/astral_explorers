@@ -1,0 +1,21 @@
+{
+  "id": "32-canopy",
+  "title": "Steer and flare Yaktoron personal parachutes",
+  "details": "Use the suit controls to steer an open canopy and time a landing flare. Make upper hands pull the lines and lower arms balance the body. Compare descent, turn direction, flare timing and blackout, inspect render poses and verify save and replay. See tracker/32.md#steering-and-flaring-a-personal-parachute and design/validation.md T06. Implemented in f806583f. All 12 simulation and replay checks, 18 desktop checks and 39 benchmark checks passed. In the Earth landing test a pull at 5 m reduced touchdown speed from 5.86 to 4.32 m/s. Inspected turn and flare at default and close range.",
+  "labels": [
+    "M3",
+    "task-32",
+    "task-30",
+    "task-22",
+    "task-42",
+    "task-33",
+    "W5",
+    "W6",
+    "T06"
+  ],
+  "dependencies": [],
+  "parentID": "32-eva-recovery",
+  "status": "review",
+  "createdAt": "2026-12-27T14:55:29.536Z",
+  "updatedAt": "2026-12-27T15:08:22.802Z"
+}

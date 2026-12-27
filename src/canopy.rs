@@ -1,7 +1,8 @@
-//! Active parachutes share one local-space mesh. Inflation and the
-//! changing airstream update draw poses, leaving the vehicle buffer alone.
+//! Retain a round parachute for vehicles and a ram-air wing for EVA.
+//! Inflation and the changing airstream only update draw poses.
 use super::*;
 use std::f64::consts::PI;
+use vehicle::yaktoron::paraglider;
 
 #[derive(Clone, Copy)]
 struct Inflation {
@@ -28,13 +29,94 @@ impl Inflation {
             Vec3::Z
         };
         let z = across.cross(axis).normalized();
+        self.aligned(anchor, [axis.cross(z), axis, z])
+    }
+
+    fn aligned(self, anchor: Vec3, [x, y, z]: [Vec3; 3]) -> [f32; 12] {
         let mut pose = [0.; 12];
         put(&mut pose, 0, anchor);
-        put(&mut pose, 3, axis.cross(z) * self.radius);
-        put(&mut pose, 6, axis * self.length);
+        put(&mut pose, 3, x * self.radius);
+        put(&mut pose, 6, y * self.length);
         put(&mut pose, 9, z * self.radius);
         pose
     }
+}
+
+fn retain(model: &mut Model) {
+    if model.canopy.is_empty() {
+        model.canopy = vehicle::canopy(&mut model.mesh);
+        model.revision += 1;
+    }
+}
+
+fn personal(f: &Flight) -> Option<Inflation> {
+    let pack = f.personal_chute()?;
+    if f.eva_lost() || pack.opening <= 0. {
+        return None;
+    }
+    let suit = f.suit()?.display_group().instances.first()?;
+    Some(Inflation::new(suit.part.spec().chute_area, pack.opening))
+}
+
+pub(super) fn personal_length(f: &Flight) -> f64 {
+    personal(f).map_or(0., |shape| shape.length)
+}
+
+/// The lines initially stream downstream. As the canopy takes the pilot's
+/// weight the load becomes mostly vertical, with a bank into each turn.
+pub(super) fn personal_axis(f: &Flight) -> Vec3 {
+    let (Some(ship), Some(eva)) = (f.suit(), f.eva()) else {
+        return f.up();
+    };
+    let up = ship.up();
+    let c = eva.canopy;
+    let right = c.heading.cross(up);
+    let [left_pull, right_pull] = c.pulls();
+    let glide = up
+        + right * (0.39 * (right_pull - left_pull))
+        + c.heading * (0.06 + 0.13 * c.pitch - 0.20 * c.flare);
+    let opening = f.personal_chute().map_or(0., |p| p.opening);
+    let stream = ship.surface_velocity().normalized() * -1.;
+    let weight = 0.80 * (1. - opening).powi(2);
+    (glide * (1. - weight) + stream * weight).normalized()
+}
+
+/// The Yaktoron's +Z faces the flight heading and +X is the pilot's left.
+pub(super) fn personal_axes(f: &Flight) -> [Vec3; 3] {
+    let ship = f.suit().unwrap_or(f);
+    let y = personal_axis(f);
+    let heading = f.eva().map_or(Vec3::ZERO, |eva| eva.canopy.heading);
+    let mut x = y.cross(heading);
+    if x.len() < 1e-6 {
+        x = y.cross(ship.up().cross(ship.east()));
+    }
+    let x = x.normalized();
+    [x, y, x.cross(y)]
+}
+
+/// Return the two lower line junctions so each riser meets its own fan
+/// throughout inflation, even as the pilot leans in the harness.
+pub(super) fn draw_personal(
+    model: &mut Model,
+    f: &Flight,
+    anchor: Vec3,
+    axes: [Vec3; 3],
+) -> [Vec3; 2] {
+    let shape = personal(f).unwrap();
+    let rig = model.rig.as_mut().unwrap();
+    if rig.wing.is_empty() {
+        rig.wing = paraglider::build(&mut model.mesh);
+        model.revision += 1;
+    }
+    let members = paraglider::pose(&mut model.flex, f.eva().unwrap().canopy.pulls());
+    model.draws.push(DebrisDraw {
+        first: rig.wing.start,
+        count: rig.wing.len() as u32,
+        pose: shape.aligned(anchor, axes),
+        flex_start: members.start,
+        flex_count: members.len() as u32,
+    });
+    [-1., 1.].map(|side| anchor + axes[0] * (side * shape.radius * f64::from(paraglider::RISER)))
 }
 
 /// Return the maximum reach of the cloth and lines from the craft origin.
@@ -58,10 +140,7 @@ pub(super) fn draw(
     if count == 0 {
         return 0.;
     }
-    if model.canopy.is_empty() {
-        model.canopy = vehicle::canopy(&mut model.mesh);
-        model.revision += 1;
-    }
+    retain(model);
 
     // The co-rotating atmosphere's velocity is inertial. Put the relative
     // wind, the deformed mounts and the camera in one local tangent frame.
@@ -81,7 +160,7 @@ pub(super) fn draw(
 
     // A small capsule's normal framing crops out a full-size canopy.
     // Keep manual modes unchanged and retain the player's zoom in Auto.
-    if let Some(camera) = camera.filter(|c| c.mode == Follow::Auto) {
+    if let Some(camera) = camera.filter(|c| c.mode == Follow::Auto && f.eva().is_none()) {
         let h = f64::from(group.size.height());
         let scale = ((h + 2.35 * length) / h.max(9.)).max(1.);
         let target = cam.eye + cam.forward * camera.distance + trail * (0.87 * length);

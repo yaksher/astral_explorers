@@ -9,10 +9,15 @@ use crate::{
 #[cfg(test)]
 use astral_explorers::flight::Flight;
 use astral_explorers::{
-    flight::{Status, Vec3},
+    flight::{
+        Status, Vec3,
+        astronaut::{Motion, Pace},
+    },
     recording::{Session, Start},
 };
 use std::{sync::Arc, time::Instant};
+#[path = "eva_loss.rs"]
+mod eva_loss;
 #[path = "flight_touch.rs"]
 mod flight_touch;
 #[path = "instruments.rs"]
@@ -107,6 +112,8 @@ pub struct Mission {
     sticks: Sticks,
     touch: flight_touch::FlightTouch,
     suit_sticks: Vec3,
+    suit_pace: Pace,
+    suit_gripped: bool,
     suit_axes: Option<spatial::SuitAxes>,
     shift: Shift,
     // Fixed at launch. Losing a jet while holding I must never turn
@@ -119,6 +126,7 @@ pub struct Mission {
     pub(crate) camera: FlightCamera,
     pub(crate) free_cam: crate::free_cam::FreeCam,
     pub(crate) effects: spatial::Effects,
+    loss: Option<eva_loss::Loss>,
     pub(crate) chart: Chart,
     burn_vector: Option<Vec3>,
     pending_ticks: f64,
@@ -221,14 +229,18 @@ impl Mission {
     }
 
     fn from_run(run: Run) -> Self {
+        let eva = run.sim.eva();
         Self {
+            loss: eva_loss::Loss::restored(&run.sim),
+            suit_pace: run.suit_pace(),
+            suit_gripped: eva.is_some_and(|eva| eva.motion == Motion::Gripping),
             translation_keys: run.sim.uses_translation_keys(),
             joint_selection: 0,
             run: Visible::new(run),
             worker: None,
             network: None,
             files: files::Files::new(format!(
-                "Flight/v43/model{}",
+                "Flight/v44/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
             origin: None,
@@ -327,10 +339,7 @@ impl Mission {
         self.touch = Default::default();
         self.hud.dragging = false;
         self.shift = Shift::default();
-        if self.suit_sticks != Vec3::ZERO {
-            self.suit_sticks = Vec3::ZERO;
-            self.command(Command::SuitSticks(Vec3::ZERO));
-        }
+        self.set_suit_input(Vec3::ZERO, Pace::Trot);
         if self.sticks != Sticks::default() {
             self.sticks = Sticks::default();
             self.command(Command::Sticks(self.sticks));
@@ -352,6 +361,7 @@ impl Mission {
         }
         self.sticks = Default::default();
         self.suit_sticks = Vec3::ZERO;
+        self.suit_pace = Pace::Trot;
         self.command(Command::Suspend(open));
         self.camera.cancel_drag();
         self.chart.camera.cancel_drag();
@@ -372,6 +382,7 @@ impl Mission {
     fn toggle_pause(&mut self) {
         self.cancel_touch();
         self.shift = Shift::default();
+        self.set_suit_input(Vec3::ZERO, Pace::Trot);
         self.command(Command::Pause);
     }
     fn warp_selection(&self) -> (WarpMode, usize) {
@@ -565,6 +576,12 @@ impl Mission {
             }
             return;
         }
+        if !self.menu && self.run.sim.eva_lost() {
+            if g.hit(27) || g.hit(13) || g.hit(b'R') && !self.translation_keys {
+                self.set_menu(true);
+            }
+            return;
+        }
         if self.free_cam.enabled() && !self.menu {
             if self.free_cam.menu_requested(g) {
                 self.set_menu(true);
@@ -611,15 +628,32 @@ impl Mission {
             self.toggle_pause();
             return;
         }
-        if !self.paused() && self.network.is_none() && self.view == View::Pilot {
-            if g.hit(b'B') && self.run.sim.eva().is_some() {
+        if !self.paused()
+            && self.network.is_none()
+            && self.view == View::Pilot
+            && !self.replaying
+            && let Some(eva) = self.run.sim.eva()
+            && !self.run.sim.blacked_out()
+            && !self.run.sim.eva_lost()
+        {
+            if g.hit(b'F') && matches!(eva.motion, Motion::Jetpack | Motion::Falling) {
+                self.command(Command::SuitChute);
+                return;
+            }
+            if g.hit(b'B') {
                 self.command(Command::Board);
                 return;
             }
-            if space && self.run.sim.eva().is_some() {
-                self.command(Command::BrakeSuit);
+            if space && !self.run.sim.under_canopy() {
+                match eva.motion {
+                    Motion::Jetpack => self.command(Command::BrakeSuit),
+                    Motion::Walking | Motion::AccessArm if g.hit(b' ') => {
+                        self.command(Command::Jump)
+                    }
+                    _ => {}
+                }
             }
-            if g.hit(b'G') && self.run.sim.eva().is_some() {
+            if g.hit(b'G') {
                 self.command(Command::Grip);
             }
         }
@@ -712,12 +746,70 @@ impl Mission {
         rect(0., 45., g.w, g.h - 175.)
     }
 
+    // Sample changes against the last command sent, not the last published
+    // physics frame. The worker can publish less often than the display.
+    fn set_suit_input(&mut self, sticks: Vec3, pace: Pace) {
+        if self.replaying {
+            return;
+        }
+        if self.suit_pace != pace {
+            self.suit_pace = pace;
+            self.command(Command::SuitPace(pace));
+        }
+        if (self.suit_sticks - sticks).len() > 1e-10 {
+            self.suit_sticks = sticks;
+            self.command(Command::SuitSticks(sticks));
+        }
+    }
+
+    fn suit_keys(g: &Canvas, motion: Motion) -> (Vec3, Pace) {
+        let axis = |positive: bool, negative: bool| f64::from(positive) - f64::from(negative);
+        let shift = g.i.keys[platform::SHIFT] != 0;
+        let ctrl = g.i.keys[platform::CONTROL] != 0;
+        let x = axis(g.held(b'D'), g.held(b'A'));
+        let z = axis(g.held(b'W'), g.held(b'S'));
+        let mut pace = Pace::Trot;
+        let raw = match motion {
+            Motion::Jetpack | Motion::Falling => Vec3::new(x, axis(shift, ctrl), z),
+            Motion::Climbing => Vec3::Y * axis(shift || g.held(b'W'), ctrl || g.held(b'S')),
+            Motion::Walking | Motion::AccessArm | Motion::Gripping => {
+                let moving = x != 0. || z != 0.;
+                if moving {
+                    if g.i.keys[platform::ALT] != 0 {
+                        pace = Pace::Walk;
+                    } else if shift {
+                        pace = Pace::Gallop;
+                    }
+                }
+                // A sprint past the ladder must not latch onto it.
+                let ladder = if motion == Motion::Gripping {
+                    0.
+                } else {
+                    axis(shift && !moving, ctrl)
+                };
+                Vec3::new(x, ladder, z)
+            }
+        };
+        (raw, pace)
+    }
+
     fn suit_controls(&mut self, g: &Canvas) -> bool {
         self.suit_axes = None;
-        if self.run.sim.eva().is_none() || self.menu || self.free_cam.enabled() {
+        let Some(eva) = self.run.sim.eva() else {
             self.suit_sticks = Vec3::ZERO;
+            self.suit_pace = Pace::Trot;
+            self.suit_gripped = false;
+            return false;
+        };
+        if self.menu || self.free_cam.enabled() {
+            self.set_suit_input(Vec3::ZERO, Pace::Trot);
             return false;
         }
+        let gripped = eva.motion == Motion::Gripping;
+        if gripped && !self.suit_gripped {
+            self.camera.center_grip();
+        }
+        self.suit_gripped = gripped;
         self.sticks = Default::default();
         self.shift = Shift::default();
         let pilot_view = self.view == View::Pilot;
@@ -725,20 +817,22 @@ impl Mission {
             let cycle = g.hit(b'V') || g.clicked(instruments::camera_key(g.w));
             self.camera.update(g, cycle, self.flight_control_pressed(g));
         }
-        let axis = |positive: bool, negative: bool| f64::from(positive) - f64::from(negative);
-        let raw = if self.paused() {
-            Vec3::ZERO
+        let (raw, pace) = if self.paused()
+            || self.replaying
+            || self.run.sim.blacked_out()
+            || self.run.sim.eva_lost()
+        {
+            (Vec3::ZERO, Pace::Trot)
         } else {
-            Vec3::new(
-                axis(g.held(b'D'), g.held(b'A')),
-                axis(
-                    g.i.keys[platform::SHIFT] != 0,
-                    g.i.keys[platform::CONTROL] != 0,
-                ),
-                axis(g.held(b'W'), g.held(b'S')),
-            )
+            Self::suit_keys(g, eva.motion)
         };
         let f = &self.run.sim;
+        if f.under_canopy() {
+            // Steering lines move relative to the pilot even when the
+            // camera orbits. Neither modifier fires the pack in the harness.
+            self.set_suit_input(Vec3::new(raw.x, 0., raw.z), pace);
+            return pilot_view;
+        }
         if raw != Vec3::ZERO || !pilot_view {
             let dt = if pilot_view {
                 f64::from(g.i.dt.clamp(0., 0.1))
@@ -750,10 +844,7 @@ impl Mission {
         let sticks = self
             .suit_axes
             .map_or(Vec3::ZERO, |axes| axes.hatch_sticks(f, raw));
-        if !self.replaying && (self.suit_sticks - sticks).len() > 1e-10 {
-            self.suit_sticks = sticks;
-            self.command(Command::SuitSticks(sticks));
-        }
+        self.set_suit_input(sticks, pace);
         pilot_view
     }
 
@@ -789,6 +880,12 @@ impl Mission {
             self.advance_with_stats(g.i.dt.clamp(0., 0.1) as f64, frame_stats.as_mut());
         }
         let viewport = rect(0., 0., g.w, g.h);
+        if !self.run.sim.eva_lost() {
+            self.loss = None;
+        } else if !self.menu {
+            self.draw_loss(g, viewport, time);
+            return Action::Stay;
+        }
         let group = self.run.sim.display_group();
         self.effects.begin(
             &self.run,
@@ -964,6 +1061,128 @@ fn warp_fixture() -> Mission {
     let pod = astral_explorers::craft::Craft::decode("KSP7 0 AaBaDa").unwrap();
     let start = Start::Orbit(astral_explorers::flight::Body::Earth);
     Mission::from_run(start.run(&pod).unwrap())
+}
+
+#[test]
+fn astronaut_ground_modifiers_release_on_pause_focus_loss_and_suspend() {
+    let craft = astral_explorers::craft::Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut m = Mission::from_run(Start::Boarding.run(&craft).unwrap());
+    let mut frame = platform::Frame::default();
+    let mut controls = |m: &mut Mission, keys: &[usize]| {
+        let mut input = platform::test_input();
+        for &key in keys {
+            input.keys[key] = 1;
+        }
+        m.suit_controls(&Canvas::new(&mut frame, &input));
+        m.run.suit_pace()
+    };
+    let forward = b'W' as usize;
+    let sprint = [platform::SHIFT, forward];
+    assert_eq!(controls(&mut m, &[forward]), Pace::Trot);
+    let heading = m.suit_sticks;
+    assert!((heading.len() - 1.).abs() < 1e-10 && heading.y == 0.);
+    assert_eq!(controls(&mut m, &[platform::ALT, forward]), Pace::Walk);
+    assert_eq!(controls(&mut m, &sprint), Pace::Gallop);
+    assert_eq!(m.suit_sticks, heading);
+    m.advance(1. / 60.);
+    m.toggle_pause();
+    assert_eq!(controls(&mut m, &sprint), Pace::Trot);
+    assert_eq!(m.run.sim.eva().unwrap().pace, Pace::Gallop);
+    assert_eq!(m.suit_sticks, Vec3::ZERO);
+    m.toggle_pause();
+    assert_eq!(controls(&mut m, &sprint), Pace::Gallop);
+    m.release_controls();
+    assert_eq!(m.run.suit_pace(), Pace::Trot);
+    assert_eq!(m.suit_sticks, Vec3::ZERO);
+    assert_eq!(controls(&mut m, &sprint), Pace::Gallop);
+    m.set_menu(true);
+    assert_eq!(m.run.suit_pace(), Pace::Trot);
+    m.set_menu(false);
+    assert_eq!(controls(&mut m, &[platform::SHIFT]), Pace::Trot);
+    assert_eq!(m.suit_sticks, Vec3::Y);
+    let mut replay = (*m.run).clone();
+    replay.command(Command::SuitPace(Pace::Walk));
+    m.publish_replay(&replay);
+    assert_eq!(controls(&mut m, &sprint), Pace::Walk);
+}
+
+#[test]
+fn astronaut_chute_uses_independent_lines_and_ignores_jetpack_controls() {
+    let craft = astral_explorers::craft::Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut m = Mission::from_run(Start::Splash.run(&craft).unwrap());
+    let f = &mut m.run.sim;
+    f.pos = f.up() * (astral_explorers::flight::EARTH_RADIUS + 600.);
+    f.vel = f.body.surface_velocity(f.pos) - f.up() * 18.;
+    m.command(Command::Eva);
+    m.command(Command::SuitChute);
+    m.advance(0.5);
+    assert!(m.run.sim.under_canopy());
+    let mut frame = platform::Frame::default();
+    for (turn, pitch, modifier, expected) in [
+        (b'D', b'W', platform::SHIFT, Vec3::new(1., 0., 1.)),
+        (b'A', b'S', platform::CONTROL, Vec3::new(-1., 0., -1.)),
+    ] {
+        let mut input = platform::test_input();
+        input.keys[turn as usize] = 1;
+        input.keys[pitch as usize] = 1;
+        input.keys[modifier] = 1;
+        input.hits[b' ' as usize] = 1;
+        let g = Canvas::new(&mut frame, &input);
+        m.keys(&g);
+        m.suit_controls(&g);
+        assert_eq!(m.suit_sticks, expected);
+        m.advance(1. / 60.);
+        assert_eq!(m.run.sim.eva().unwrap().thrust, Vec3::ZERO);
+    }
+}
+
+#[test]
+fn astronaut_ladder_grip_and_jetpack_have_distinct_vertical_controls() {
+    let mut frame = platform::Frame::default();
+    let mut sample = |motion, key: usize| {
+        let mut input = platform::test_input();
+        input.keys[key] = 1;
+        Mission::suit_keys(&Canvas::new(&mut frame, &input), motion)
+    };
+    for (key, direction) in [(b'W', 1.), (b'S', -1.)] {
+        let key = key as usize;
+        assert_eq!(
+            sample(Motion::Climbing, key),
+            (Vec3::Y * direction, Pace::Trot)
+        );
+        assert_eq!(
+            sample(Motion::Gripping, key),
+            (Vec3::Z * direction, Pace::Trot)
+        );
+        assert_eq!(
+            sample(Motion::Falling, key),
+            (Vec3::Z * direction, Pace::Trot)
+        );
+    }
+    for (key, direction) in [(platform::SHIFT, 1.), (platform::CONTROL, -1.)] {
+        assert_eq!(
+            sample(Motion::Climbing, key),
+            (Vec3::Y * direction, Pace::Trot)
+        );
+        assert_eq!(
+            sample(Motion::Jetpack, key),
+            (Vec3::Y * direction, Pace::Trot)
+        );
+        assert_eq!(
+            sample(Motion::Falling, key),
+            (Vec3::Y * direction, Pace::Trot)
+        );
+        assert_eq!(sample(Motion::Gripping, key), (Vec3::ZERO, Pace::Trot));
+    }
+    for (key, pace) in [(platform::ALT, Pace::Walk), (platform::SHIFT, Pace::Gallop)] {
+        let mut input = platform::test_input();
+        input.keys[key] = 1;
+        input.keys[b'W' as usize] = 1;
+        let g = Canvas::new(&mut frame, &input);
+        for motion in [Motion::Walking, Motion::Gripping] {
+            assert_eq!(Mission::suit_keys(&g, motion), (Vec3::Z, pace));
+        }
+    }
 }
 
 #[test]

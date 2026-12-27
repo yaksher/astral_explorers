@@ -1,7 +1,7 @@
 # Headless mission replay
 
 Run [the five flights](../../examples/mission_replay.rs) from the
-repository root. The output directory receives new [KMR v14](FORMAT.md)
+repository root. The output directory receives new [KMR v16](FORMAT.md)
 recordings. The following commands also compare them with the checked-in
 inputs and compare all contact payloads from the reference run.
 
@@ -933,3 +933,55 @@ Models 427 and 428 [release destroyed fairing panels during hardware collisions]
 Models 429 and 430 [stop rejected fleet sweeps at the first interruption](../../tracker/23.md#ground-retries-in-a-fleet). The new trial endpoints can affect the breakup sequence. The stock recordings retain their controls.
 
 Models 431 and 432 use [JunoCam stereo heights on Ganymede](../../tracker/51.md#ganymede-in-flight) for both contact and rendering. The six KMR v14 recordings retain the model 429 commands and differ only in model number and checksum.
+
+## Part controls and EVA
+
+Models 433 and 434 combine these terrain and collision changes with
+[individual part controls and suit movement](FORMAT.md#command-edges).
+KMR v15 assigns tag 39 to part controls, 40 to suit pace and 41 to jumps.
+KSS v44 preserves part settings and the pilot's grip.
+The five reference missions and the [short hop](../spaceplane/README.md)
+predate those commands. Check their encodings, LAN restrictions and EVA
+replay separately with
+
+```sh
+RUSTC_WRAPPER= cargo test --frozen --no-default-features --lib -- \
+    all_commands_have_bounded_unambiguous_records part_inputs_preserve_hardware_ids astronaut
+```
+
+## Atmospheric EVA
+
+Models 435 and 436 allow pilots to leave a flying capsule in atmosphere.
+[KMR v16](FORMAT.md#command-edges) records a personal parachute pull
+as tag 42. KSS v45 retains the suit and pilot state
+through canopy deployment and blackout.
+
+Against `1b56d017`, the six recordings change only in the format byte,
+model ID and checksum. All 22 contact groups and the six lunar event
+ticks match, including touchdown at tick 123,469.
+
+For a quick check use `--record-only` in the five-flight command above.
+Regenerate and compare the sixth reference flight with
+
+```sh
+RUSTC_WRAPPER= cargo run --frozen --release --no-default-features \
+    --example short_hop -- target/mission/short-hop.kmr
+cmp benchmarks/spaceplane/short-hop.kmr target/mission/short-hop.kmr
+```
+
+## Canopy controls
+
+Models 437 and 438 use the existing [KMR v16 suit inputs](FORMAT.md#command-edges)
+to steer, brake and flare the personal parachute. [KSS v46](FLIGHT.md#kss-v46)
+preserves the canopy state between suspension and resume.
+
+Compared with `36badc21`, all six recordings change only in their model ID
+and checksum. The 22 contact groups and six lunar event ticks match.
+
+## Glide warp
+
+Models 439 and 440 accept physics warp while a pilot is descending under
+canopy. The [KMR v16 commands](FORMAT.md#command-edges) and [KSS v46
+layout](FLIGHT.md#kss-v46) are unchanged. Compared with `be7121ad`, the
+six regenerated recordings differ only in model ID and checksum. All
+22 contact groups and six lunar event ticks match.

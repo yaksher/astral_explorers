@@ -23,6 +23,32 @@
 #include "terrain_maps.h"
 #include "sky_cache.h"
 
+// Decode into the caller's checked, tightly packed top-to-bottom RGBA page.
+bool kl_flag_png(const uint8_t *bytes, size_t length, uint8_t *out, uint32_t width, uint32_t height) {
+    CFDataRef data=CFDataCreateWithBytesNoCopy(NULL,bytes,length,kCFAllocatorNull);
+    if(!data)return false;
+    CGImageSourceRef source=CGImageSourceCreateWithData(data,NULL);
+    CFRelease(data);
+    if(!source)return false;
+    CGImageRef image=CGImageSourceCreateImageAtIndex(source,0,NULL);
+    CFRelease(source);
+    if(!image)return false;
+    bool ok=false;
+    if(CGImageGetWidth(image)==width && CGImageGetHeight(image)==height) {
+        CGColorSpaceRef rgb=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef ctx=CGBitmapContextCreate(out,width,height,8,width*4,rgb,
+            kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+        CGColorSpaceRelease(rgb);
+        if(ctx) {
+            CGContextDrawImage(ctx,CGRectMake(0,0,width,height),image);
+            CGContextRelease(ctx);
+            ok=true;
+        }
+    }
+    CGImageRelease(image);
+    return ok;
+}
+
 #if TARGET_OS_IOS
 // The application-support URL belongs to this app's writable sandbox.
 // It is returned as a NUL-terminated filesystem byte path.
