@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-8d79b2db-f8d",
   "createdAt" : "2026-12-27T09:27:58.841Z",
   "dependencies" : [
     "30-target-fps"
@@ -19,5 +20,5 @@
   "parentID" : "30-video",
   "status" : "inProgress",
   "title" : "Recover quality under jitter and retry when the rendering bottleneck changes",
-  "updatedAt" : "2026-12-27T09:27:58.842Z"
+  "updatedAt" : "2026-12-27T09:28:17.201Z"
 }
