@@ -44,7 +44,7 @@ WORLDS = {
     "Vesta": ("shapes", "Dawn FC2 stereo with about 95% direct coverage"),
     "Io": ("outer", "Galileo and Voyager stereo with limb control and photographic fill"),
     "Europa": ("outer", "Regional stereo with estimated relief from the surface mosaic"),
-    "Ganymede": ("outer", "Local stereo and photoclinometry over photographic estimates"),
+    "Ganymede": ("outer", "Local terrain models, JunoCam stereo, interpolation and photographic estimates"),
     "Callisto": ("outer", "Two crater models over mostly photographic estimates"),
     "Enceladus": ("outer", "Global Cassini ISS stereo relative to the triaxial figure"),
     "Titan": ("outer", "Cassini radar measured 13.7% of the surface, interpolated elsewhere"),

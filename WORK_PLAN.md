@@ -1,10 +1,12 @@
 # Work plan · From review to playable prototype
 
-Use the [task index](tracker/README.md) to find current work, completed slices, verification results and remaining gaps by ID.
+This plan defines scope and exit checks. Use [Conductor tickets](.conductor/tasks/) for outstanding work and the [task logs](tracker/README.md#tasks) for verification by ID.
 
 [Project brief](README.md) · [Architecture](ARCHITECTURE.md) · [Positions](design/coordinates.md) · [Simulation rules](design/simulation.md) · [Test definitions and budgets](design/validation.md)
 
-**Current priority.** Preserve [the single-craft mission](README.md) as an end-to-end regression. Decouple physics from rendering and uncap interactive rendering. Next implement basic intercraft interaction, then full intracraft physics, then improved aerodynamics and heating. Continue down the remaining feature list in dependency order. Update the [affected task files](tracker/README.md#record-progress) as you work. Measure representative workloads throughout, keep hot data contiguous and leave room for SIMD.
+**Current priority.** Preserve [the single-craft mission](README.md) as an end-to-end regression. Keep physics independent of uncapped interactive rendering. Prioritize basic intercraft interaction, then full intracraft physics, then improved aerodynamics and heating. [Find ready tickets](tracker/README.md#find-work) in dependency order and [record verification](tracker/README.md#record-progress) as you work. Measure representative workloads throughout, keep hot data contiguous and leave room for SIMD.
+
+Each [ticket](tracker/README.md#ticket-format) lives in `.conductor/tasks/<id>.json`. The tables below include completed prerequisites. Ticket dependencies name the work that still gates a slice. Search for a label such as `task-23` to include shared work and later follow-ups.
 
 **Platform scope.** Use Rust and Cargo throughout. The original macOS renderer uses Metal; Linux and Windows use the SDL3 Vulkan adapter added in task 04. Keep the simulation headless and replayable frame descriptions independent of the graphics API. Qualify both backends independently.
 
@@ -105,9 +107,9 @@ Run T01–T10 including T01a on the MVP target and all four [scene workloads](de
 
 **Definition of done.** A player can build, diagnose, launch, warp, encounter, land or splash down, use a mechanism and fly with a second pilot on the shared timeline. The test suite passes headless where applicable and on Metal, the M3 Max run meets the full-resolution 60 fps budget, and the largest stress scene has documented bounded behavior. Deliver reproducible build and replay instructions, measured performance distributions, dependency inventory and a list of remaining approximations. Report a missed target explicitly.
 
-## After the MVP · Optional Vulkan renderer
+## After the MVP · Vulkan qualification
 
-If PC rendering is scheduled, consume the saved frame descriptions with native Vulkan. Select bindings and a shader workflow at that point. Implement resource mapping, synchronization, surface handling and presentation inside the new backend. Run the future T08 checks on a real driver before claiming support. Leave simulation, saves and the frame producer unchanged.
+The [SDL3 Vulkan host](native/vulkan/README.md) consumes the shared frame descriptions. [Ticket 04](.conductor/tasks/04.json) covers the remaining native Windows and discrete GPU checks under T08. Keep simulation, saves and the frame producer independent of the renderer.
 
 ## Working conventions
 

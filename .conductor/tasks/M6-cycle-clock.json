@@ -1,0 +1,21 @@
+{
+  "assignee" : "worker-0f15b577-8d8",
+  "createdAt" : "2026-12-27T07:57:45.527Z",
+  "dependencies" : [
+    "M6-cycle"
+  ],
+  "details" : "On the M6-cycle branch (88bc9486), src/cycle.rs re-includes examples/common/thread_clock.rs, already built by src/lib.rs for tests. Use crate::thread_clock in the test benchmark. Keep the measuring loop and production code unchanged. Verify the cycle tests and repeat the strict no-default library test Clippy check that found the duplicate, recording command, results and any independent warnings. Keep separate from 14-transient.\n\nsrc/cycle.rs · src/lib.rs · tracker/M6.md · tracker/14.md · design/validation.md T03",
+  "id" : "M6-cycle-clock",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "task-14",
+    "W1",
+    "T03",
+    "P2"
+  ],
+  "parentID" : "M6-welded",
+  "status" : "review",
+  "title" : "Reuse the test clock in the welded-cycle benchmark",
+  "updatedAt" : "2026-12-27T08:03:49.583Z"
+}

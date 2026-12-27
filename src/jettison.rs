@@ -158,21 +158,28 @@ impl Flight {
         }));
     }
 
-    /// Manual override is independent of activation order. Remove the shell
-    /// from every remaining row before pruning a spent jettison-only row.
+    /// Manual override is independent of activation order.
     pub fn jettison_fairing(&mut self) -> bool {
         if self.status != Status::Flying || self.docked() || !self.has_control() {
             return false;
         }
-        let Some((slot, &base)) = self
+        let Some(slot) = self
             .display_group()
             .instances
             .iter()
-            .enumerate()
-            .find(|(_, v)| v.fairing.is_some())
+            .position(|p| p.fairing.is_some())
         else {
             return false;
         };
+        self.shed_shell(slot);
+        true
+    }
+
+    // A destroyed shell and a commanded release leave the same hardware.
+    // Open all remaining rows before pruning a spent jettison-only row.
+    pub(super) fn shed_shell(&mut self, slot: usize) {
+        let base = self.display_group().instances[slot];
+        let old = self.ground.hulls[self.physical_row()].load_center(slot);
         let id = self.hardware_id(slot);
         let shell = base.fairing.unwrap();
         let before = self.airframe.properties(&self.stages);
@@ -188,8 +195,7 @@ impl Flight {
                 && v.fairing.take().is_some()
             {
                 self.airframe.uncover(row);
-                // Scheduled rows already have the open hull. A manual
-                // override replaces only the still-closed rows.
+                // Scheduled rows already have the open hull.
                 let mut hull = contact::Hull::linked(&g.instances, &self.structure, row);
                 hull.apply_wear(&self.ground.loss, &self.ground.crush);
                 self.ground.hulls[row] = hull;
@@ -209,6 +215,16 @@ impl Flight {
         self.prune_stages();
         self.update_geometry();
         self.stress = self.structure.retained(&self.stages);
+        if self.ground.transmitting {
+            // Bulk motion already includes the strike. Move the internal
+            // couple to the ring centre and leave it only the ring's mass
+            // share of the impulse and energy still travelling in the skin.
+            let new = self.ground.hulls[self.physical_row()].load_center(slot);
+            let pulse = &mut self.ground.pending[slot];
+            let share = ring.dry() / base.dry();
+            pulse.torque = (pulse.torque + (old - new).cross(pulse.force)) * share;
+            self.stress.pulse_loss += pulse.vent(share);
+        }
         let after = self.airframe.properties(&self.stages);
         let shift = after.center - before.center;
         self.pos = self.pos + self.attitude.basis.world(shift);
@@ -220,7 +236,6 @@ impl Flight {
         self.attitude.retain_rate(before.inertia, after.inertia);
         self.topology += 1;
         self.refresh_pressure();
-        true
     }
 }
 
@@ -231,6 +246,64 @@ mod tests {
 
     fn craft() -> Craft {
         Craft::decode(include_str!("../examples/payload-fairing.craft")).unwrap()
+    }
+
+    #[test]
+    fn a_destroyed_fairing_sheds_its_panels_and_only_loads_the_ring_once() {
+        let mut f = Flight::try_new(&craft()).unwrap();
+        f.orbit_test();
+        let slot = 4;
+        let base = f.display_group().instances[slot];
+        let shell = base.fairing.unwrap();
+        let mass = f.mass();
+        let old = f.ground.hulls[f.physical_row()].load_center(slot);
+        let pulse = Impact {
+            force: Vec3::Z * 100.,
+            torque: Vec3::X * 10.,
+            joules: 1_000.,
+        };
+        f.ground.transmitting = true;
+        f.ground.pending[slot] = pulse;
+        let hit = |work| contact::Blow {
+            body: 0,
+            slot,
+            row: 0,
+            spin_cost: 0.,
+            fin: None,
+            arm: Vec3::ZERO,
+            normal: Vec3::Y,
+            push: 100.,
+            wear: (work, work),
+            normal_work: work,
+            joules: work,
+        };
+        let mut trial = contact::FoldTrial::default();
+        let work = base.hardware().impact;
+        f.receive_blows(&mut [hit(work / 2.)], &mut trial);
+        assert!(f.has_fairing());
+        assert!(f.fairing_release().is_none());
+        // A mechanical failure also opens a shell without pilot input.
+        f.status = Status::Crashed;
+        assert!(!f.jettison_fairing());
+        f.receive_blows(&mut [hit(work)], &mut trial);
+        assert_eq!(f.impact_damage()[slot], 100);
+        assert_eq!(f.fairing_release().unwrap().pieces(), shell.pieces());
+        assert!(!f.has_fairing());
+        let ring = f.display_group().instances[slot];
+        assert_eq!(ring.part, Part::Fairing);
+        assert!(ring.fairing.is_none());
+        assert!((mass - f.mass() - shell.shell_mass()).abs() < 1e-8);
+        let share = ring.dry() / base.dry();
+        let kept = f.ground.pending[slot];
+        let new = f.ground.hulls[f.physical_row()].load_center(slot);
+        assert_eq!(kept.force, pulse.force * share);
+        let original = old.cross(pulse.force) + pulse.torque;
+        let remaining = new.cross(kept.force) + kept.torque;
+        assert!((remaining - original * share).len() < 1e-10);
+        assert!((kept.joules + f.stress.pulse_loss - pulse.joules).abs() < 1e-10);
+        let after = f.mass();
+        f.receive_blows(&mut [hit(work)], &mut trial);
+        assert_eq!(f.mass(), after);
     }
 
     #[test]

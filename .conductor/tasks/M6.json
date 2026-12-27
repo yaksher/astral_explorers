@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+    "15",
+    "44",
+    "50",
+    "51",
+    "52",
+    "M6-burst",
+    "M6-fleet",
+    "M6-view"
+  ],
+  "details" : "Run T01–T10 including T01a on the M3 Max with FLEET, BURST, WARP and VIEW. Demonstrate assembly, diagnosis, launch, warp, encounter, landing or splashdown, mechanism use and a second pilot on the same timeline. Use the traces from M6-fleet, M6-burst, M6-view and ticket 12. Include the T07 terrain results from ticket 15.\n\nPublish build and replay instructions, recordings, dependency inventory, approximations and measured CPU, GPU, presentation, debt and memory distributions. At 3456 × 2234 require sustained 60 fps, p99 critical work ≤16.67 ms, ≤1% missed deadlines, stable memory and bounded stress recovery. Flag every interval over 33.33 ms and report missed targets explicitly.\n\ntracker/M6.md#evidence-and-gaps · WORK_PLAN.md (M6) · design/validation.md#frame-budget",
+  "id" : "M6",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "W6",
+    "Metal",
+    "performance"
+  ],
+  "status" : "todo",
+  "title" : "Demonstrate the full prototype at 60 fps and publish the evidence",
+  "updatedAt" : "2026-12-27T06:46:02.545Z"
+}

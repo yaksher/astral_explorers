@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Exercise the full-panel launch and orbital cameras at 2,048 and 65,536 instances with 1%, 50% and 95% visibility. Add streaming bursts, rapid camera cuts and competing compute with the primary FLEET simulation active.\n\nVerify IDs, pixel output and replay across cuts and capacity overflow. Measure direct versus native indirect draws through presentation. Include resource transfers, GPU waits and recovery from immutable inputs when evaluating a filter.\n\ntracker/M6.md#evidence-and-gaps · tracker/23.md#view-visibility-matrix · benchmarks/frame/view.md · design/validation.md#frame-budget",
+  "id" : "M6-view",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "task-04",
+    "task-23",
+    "task-30",
+    "task-51",
+    "W6",
+    "W4",
+    "VIEW",
+    "performance"
+  ],
+  "status" : "todo",
+  "title" : "Run the VIEW visibility matrix alongside FLEET",
+  "updatedAt" : "2026-12-27T06:46:02.545Z"
+}

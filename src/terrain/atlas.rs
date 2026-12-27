@@ -216,6 +216,28 @@ mod tests {
     }
 
     #[test]
+    fn ganymede_stereo_reaches_the_rotating_contact_surface_and_mesh() {
+        let body = Body::Ganymede;
+        let mut terrain = crate::terrain::Terrain::default();
+        for fixed in [site(11.074, -27.246), site(0.527, 1.582)] {
+            // At the native grid spacing weathering and small impacts
+            // have faded out. Contact retains the full local detail.
+            let cell = cell_metres(body);
+            let grid = sample(body, fixed, cell);
+            assert_eq!(terrain.mesh_sample(body, fixed, cell).height, grid.metres);
+            let time = 127_000.;
+            let up = body.rotation().carry(fixed, time);
+            let floor = terrain.mesh_sample(body, fixed, 1.).floor(body);
+            assert!((terrain.height(body, up, time) - floor).abs() < 1e-6);
+            terrain.excavate(body, fixed, 16., 2.).unwrap();
+            let cut = terrain.survey(body, up, time);
+            assert!((cut.surface.floor(body) - (floor - 2.)).abs() < 1e-6);
+            assert_eq!(terrain.mesh_sample(body, fixed, 1.).height, floor - 2.);
+            assert_eq!(sample(body, fixed, cell).metres, grid.metres);
+        }
+    }
+
+    #[test]
     fn every_solid_world_has_one_bounded_pyramid() {
         for body in Body::ALL {
             let Some(map) = atlas(body) else {
@@ -266,6 +288,9 @@ mod tests {
             (Iapetus, 1.2, -95., 6700., 8000.),     // surveyed ridge
             (Iapetus, 0., -130., 12000., 14500.),   // fallback ridge
             (Titan, 79., 112., -1200., -1000.),
+            // JunoCam stereo at the central pit of Tros and the large dome.
+            (Ganymede, 11.074, -27.246, -1360., -1170.),
+            (Ganymede, 0.527, 1.582, 1800., 2300.),
             (Vesta, 0., 0., 26000., 29000.),
             (Mercury, 27.66, 57.37, -5500., -4600.), // Rachmaninoff
         ] {

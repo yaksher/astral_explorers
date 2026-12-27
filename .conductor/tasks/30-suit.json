@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+    "30-face"
+  ],
+  "details" : "Use the player-approved face and proportions from the desktop study. Fit the suit and helmet without disturbing the expressions, limb lengths or planted contacts.\n\nInspect face and lid clearance and all five movement clips, including climb. Check the existing portrait, jetpack, boarding and camera regressions. Record any remaining clipping or animation limits.\n\ntracker/30.md#yaktoron-body-and-gait-study · tracker/32.md#yaktoron-astronauts",
+  "id" : "30-suit",
+  "labels" : [
+    "M3",
+    "task-30",
+    "task-32",
+    "W6",
+    "W5",
+    "art"
+  ],
+  "status" : "todo",
+  "title" : "Fit a suit to the approved Yaktoron body",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

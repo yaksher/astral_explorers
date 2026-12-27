@@ -19,7 +19,7 @@ ARCHIVE = DATA / "provenance.zip"
 SOURCES = {
     "io": ("Stereo model", "Photo estimate"),
     "europa": ("Local terrain models", "Photo estimate"),
-    "ganymede": ("Local terrain models", "Photo estimate"),
+    "ganymede": ("Local terrain models", "JunoCam stereo", "Interpolation", "Photo estimate"),
     "callisto": ("Local terrain models", "Photo estimate"),
     "titan": ("Radar retained", "Radar adjusted", "Radar interpolation"),
     "iapetus": ("Cassini stereo", "Interpolation", "Photo and ridge estimate"),
@@ -69,7 +69,7 @@ def source_planes(name, outer_cache, shape_cache, fetch):
     if name == "iapetus":
         with np.load(DATA / "iapetus-stereo.npz") as src:
             stereo = src["support"] > 0
-        return [stereo, outer.iapetus_patch(stereo) & ~stereo]
+        return [stereo, outer.stereo_patch(stereo, outer.STEREO_RADIUS[name]) & ~stereo]
     width = outer.PHOTOS[name].width
     if name == "io":
         path = source_path(outer_cache, outer.IO_DB, outer.IO_HASH, fetch,
@@ -79,8 +79,13 @@ def source_planes(name, outer_cache, shape_cache, fetch):
         return [taper(outer.survey(name, outer_cache, fetch, width)[1])]
     # Start with zero photo support. Every overlapping local patch
     # contributes its weight and attenuates the previous area by 1 - w.
-    zeros = np.zeros((width // 2, width))
-    return [outer.regional_patches(name, zeros.copy(), zeros, outer_cache, fetch)[1]]
+    local = outer.regional_weights(name, outer_cache, fetch)
+    if name == "ganymede":
+        with np.load(DATA / "ganymede-stereo.npz") as src:
+            stereo = src["support"] > 0
+        gap = outer.stereo_patch(stereo, outer.STEREO_RADIUS[name]) & ~stereo
+        return [local, (1 - local) * stereo, (1 - local) * gap]
+    return [local]
 
 
 def pack(dem, planes):
@@ -138,6 +143,10 @@ def report(archive):
         interpolation = 0.0
         if name == "iapetus":
             interpolation = stats.area_percent(pixels[count:], width)
+        if name == "ganymede":
+            primary += stats.area_percent(pixels[count:2*count], width)
+            label = "Local models and JunoCam stereo"
+            interpolation = stats.area_percent(pixels[2*count:], width)
         if name == "titan":
             primary += stats.area_percent(pixels[count:], width)
             label = "Radar footprint"

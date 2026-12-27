@@ -1,0 +1,23 @@
+{
+  "assignee" : "worker-3ec229d0-c24",
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Extend the stock short hop with reproducible edited designs and headless acceptance before the hardware presentation pass. Preserve the tracked stock recording.\n\nCheck exact craft and commands, lift-off, touchdown, rollout and damage against stock, compare restored flight snapshots and event order and publish evidence and any failures separately from hardware pacing.\n\ntracker/23.md · tracker/31.md · tracker/33.md · examples/short_hop.rs · benchmarks/spaceplane/acceptance.rs · benchmarks/spaceplane/README.md",
+  "id" : "23-runway-edits",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-31",
+    "task-33",
+    "P2",
+    "W5",
+    "W6",
+    "T09"
+  ],
+  "parentID" : "23-runway",
+  "status" : "done",
+  "title" : "Replay edited Survey Plane takeoffs and landings with recorded inputs",
+  "updatedAt" : "2026-12-27T07:49:11.565Z"
+}

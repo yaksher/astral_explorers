@@ -1,0 +1,23 @@
+{
+  "assignee" : "worker-5df7253f-809",
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Check the generated part editing and batch weld path outside the moving fairing slice. Use one common source for socket, shape and stage geometry. Keep resources separate from physical connections.\n\nExercise two columns, intentional guide gaps and a blocked stage across resizing, rotation, undo, slot reuse, reload and cuts. Require stale preview rejection and independent graph counts, mass, center and inertia under T03–T04. Compare with the actual launch layout.\n\ntracker/13.md · tracker/31.md · src/craft/weld.rs · src/craft/graph.rs · src/editor/weld.rs · design/validation.md T03–T04",
+  "id" : "13-generated",
+  "labels" : [
+    "M1",
+    "task-13",
+    "task-31",
+    "P1",
+    "W5",
+    "W1",
+    "T03",
+    "T04"
+  ],
+  "parentID" : "13",
+  "status" : "done",
+  "title" : "Keep generated sockets, welds and staged shapes in agreement after edits",
+  "updatedAt" : "2026-12-27T07:39:42.908Z"
+}

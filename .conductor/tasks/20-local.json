@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+    "11",
+    "12",
+    "13"
+  ],
+  "details" : "Measure the cost and uncertainty of local contact calculations beyond packed manifold hints. Compare a bounded local f32 candidate with wider CPU refinement from original geometry across feature changes.\n\nUse common translations and velocities, two origins, 2 mm clearance, rim slides, walls and carts. Report fallbacks, memory stride, residuals and paired timings. Reject false clears, repeated restitution, lost second hits and changes to authoritative outcomes.\n\ntracker/20.md · tracker/11.md · src/manifold.rs · src/impact_fixture.rs · design/coordinates.md · design/validation.md T01a and T05",
+  "id" : "20-local",
+  "labels" : [
+    "M2",
+    "task-20",
+    "task-11",
+    "P1",
+    "W2",
+    "W3",
+    "T01a",
+    "T05",
+    "performance"
+  ],
+  "parentID" : "20",
+  "status" : "todo",
+  "title" : "Check local contact precision through rim and edge changes",
+  "updatedAt" : "2026-12-27T07:06:26.960Z"
+}

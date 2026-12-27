@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Show the player the Performance clip from target/yaktoron/face.glb at normal and quarter speed before fitting a suit. Use the expression and coordinated gaze study to regenerate the file.\n\nCheck the three-eye gaze sequence, blink, smile, wink, antenna follow-through and lid corners in motion. Record requested changes and obtain player approval of the face and body before closing this review.\n\ntracker/30.md#yaktoron-expressions-and-coordinated-gaze",
+  "id" : "30-face",
+  "labels" : [
+    "M3",
+    "task-30",
+    "W6",
+    "W4",
+    "art",
+    "player-review"
+  ],
+  "status" : "todo",
+  "title" : "Review the animated Yaktoron face with the player",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

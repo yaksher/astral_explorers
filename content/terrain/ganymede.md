@@ -89,3 +89,32 @@ Bin the registered ray midpoints in the 1,024 × 512 grid. Each accepted cell ne
 The [offline tests](../../tools/terrain/test_ganymede.py) evaluate two features withheld from registration and trend fitting. At Tros, median relative heights measured in annuli 40–55 km and 18–30 km from the centre are +480.5 and −484 m. The single cell within 12 km is −1,286 m. The resulting 965 m rim-to-floor depth and additional 802 m pit depth are close to the roughly 1 km and 750 m in [Ravine et al., section 4.2](https://pmc.ncbi.nlm.nih.gov/articles/PMC10078141/). At 16 km per equatorial cell, the pit profile is poorly resolved.
 
 The dome has a median elevation of 2,544 m within 150 km of its centre, compared with 83.5 m at 350–500 km. Its inner 75 km reach 2,993 m at the 90th percentile. The same paper reports a roughly 3 km high dome. These checks establish plausibility at two locations with the same input imagery. In the 146 overlapping cells where [existing local models](outer.md) supply over 80% of the blend, the median absolute difference is 328 m. The median signed offset is +315 m and the correlation is only 0.30. Retain the published models wherever present.
+
+## In the game
+
+The [outer-moon importer](../../tools/terrain/outer.py) puts these relative heights in the same grid that flight, surface contact and the renderer use. We keep every older local terrain model at its original datum. If their combined weight is `w`, a JunoCam match replaces only the `1 − w` share. At 190 matched cells an existing model has some weight. The two sources contribute 4.431% and 4.744% of the globe respectively after blending and rounding. The [source weights](provenance.md) keep them separate.
+
+In holes and along the edges, 60 Jacobi passes interpolate up to six grid steps from the nearest supported cell. The east-west term accounts for the shorter step at high latitudes. Farther away the photo estimate and any procedural fill still apply. Interpolation contributes 2.155% of the grid by area. The filter that maintains physical cell width toward the poles also blends adjoining columns at survey edges. The packed Tros rim, floor and pit are +479, −478 and −1,271 m using the same annuli as above. All heights are relative to the adopted surface. The reconstruction cannot determine the moon’s absolute figure.
+
+### Checking the fill
+
+With the [outer cache](outer.md#rebuild) available, withhold one block in seven outside the older surveys. Median absolute difference from 2,555 withheld cells in 5 × 5 blocks fell from 239 m with the image estimate to 87 m with interpolation. At the 90th percentile the difference fell from 595 m to 271 m. Using 9 × 9 blocks gave 232 m to 101 m at the median and 542 m to 307 m at the 90th percentile over 2,579 cells. These results test gaps inside the footprint. They do not measure errors beyond its perimeter.
+
+```sh
+PYTHONPATH=tools/terrain python3.13 -B - <<'PY'
+import numpy as np
+from outer import ROOT, PHOTOS, mosaic, regional_weights, source_path, stereo_fill
+cache = ROOT / "target/terrain-outer"
+spec = PHOTOS["ganymede"]
+photo, _ = mosaic(source_path(cache, spec.url, spec.sha256, False), spec)
+local = regional_weights("ganymede", cache, False)
+with np.load(ROOT / "content/terrain/ganymede-stereo.npz") as data:
+    z, known = data["heights_m"], data["support"] > 0
+row, col = np.indices(z.shape)
+for size in (5, 9):
+    test = known & ((col//size + 3*(row//size)) % 7 == 0) & (local == 0)
+    filled, _ = stereo_fill(z, known & ~test, photo, 6)
+    for field in (photo, filled):
+        print(size, test.sum(), np.percentile(abs(field[test] - z[test]), [50, 90, 99]).round(1))
+PY
+```

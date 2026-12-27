@@ -1738,6 +1738,20 @@ fn slide_end(a: Path, b: Path, h: Touch, relative: Vec3, dt: f64) -> Option<Touc
     (nearest.penetration <= 0.0005).then_some(nearest)
 }
 
+/// A ground correction can slide a resting pair apart, no matter how
+/// short the trial. For a uniform cast, any separating axis must gain
+/// at least the initial penetration. If rotation can supply less than
+/// half of that, translation along this axis necessarily outpaces any
+/// rotation back into contact. Require a verified gap on the original
+/// side, so crossing a thin piece still triggers refinement.
+fn projected_exit(a: Path, b: Path, first: Touch, bend: f64) -> bool {
+    if first.penetration <= 2. * bend + encounter::TOL {
+        return false;
+    }
+    let (normal, gap) = a.support_plane(b, first.normal);
+    gap > encounter::TOL && normal.dot(first.normal) > 0.
+}
+
 // Below this normal speed a held contact can follow its face to the
 // end of the step. A faster approach needs an immediate impulse.
 const CLOSING: f64 = 0.025;
@@ -2748,14 +2762,36 @@ impl Workspace {
                                 Some(moving) => moving.at(dt),
                                 None => [x.path.at(dt), y.path.at(dt)],
                             };
-                            if let Some((last, gap)) = encounter::support(u, w, 0.)
-                                && gap < -SLOP
-                                && last.normal.dot(first.normal) > 0.
+                            // A ground projection can move a deeply embedded
+                            // piece across the midplane, reversing its nearest
+                            // face even as dt tends to zero. For translation the
+                            // overlap of convex pieces on each axis interpolates
+                            // linearly. Require both depths to cover the entire
+                            // non-linear motion before following a reversed face.
+                            let bend = (x.rotation_speed + y.rotation_speed) * dt + turn + sag;
+                            if let Some((last, final_gap)) = encounter::support(u, w, 0.)
+                                && final_gap < -SLOP
+                                && (last.normal.dot(first.normal) > 0.
+                                    || (one.projected || two.projected)
+                                        && gap.max(final_gap) < -bend)
                             {
                                 if earliest < dt {
                                     continue;
                                 }
                                 Touch { time: dt, ..last }
+                            } else if (one.projected || two.projected)
+                                && links.is_none()
+                                && projected_exit(u, w, first, bend)
+                            {
+                                continue;
+                            } else if (one.projected || two.projected) && !supported {
+                                // The free ground correction may drive a newly
+                                // released piece through its neighbour on every
+                                // positive interval. Solve their current contact
+                                // with the floor, then recast the changed motion.
+                                // As for a closing hit this runs once per epoch.
+                                self.simultaneous(start, end, dt);
+                                return Ok(0.);
                             } else {
                                 unresolved = 0.;
                                 continue;
@@ -3777,22 +3813,23 @@ impl Workspace {
         };
         let sweep = common.is_some();
         loop {
+            let until = trial.advance_companions(
+                warp,
+                common.as_deref_mut().map(|end| (&self.participants, end)),
+                rebound.take(),
+            );
             let earlier = if probe_floor
+                && until == trial.time
                 && trial.time > world.time
                 && trial.debris.len() == world.debris.len()
-                && world.companions.is_empty()
                 && !trial.has_docks()
             {
-                // A participating pilot already stopped at its first
-                // ground impulse in advance_loaded.
+                // The pilot and participating companions already stopped
+                // at their first ground impulse in advance_loaded.
                 debug_assert!(sweep || !self.participants.contains(0));
                 trial.probe_floor(world, &self.participants)?
             } else {
-                trial.advance_pieces_with(
-                    warp,
-                    common.as_deref_mut().map(|end| (&self.participants, end)),
-                    rebound.take(),
-                )
+                trial.advance_debris(until, Some(world))
             };
             let Some(earlier) = earlier else { break };
             if earlier == world.time {
@@ -3993,7 +4030,7 @@ impl Workspace {
             // another sweep can carry a new source past its neighbours.
             if (world.time != began || world.collision_count != initial_hits)
                 && (world.rock_event_pending()
-                    || world.earthworks_pending()
+                    || world.earthworks_interrupt(long)
                     || world.rupture_count() > burning
                     || (long && world.time > began && world.collision_count != initial_hits))
             {
@@ -4124,6 +4161,7 @@ impl Workspace {
             let mut next_phase = Phase::Free;
             let mut grow_from_prefix = false;
             let mut short_pair = None;
+            let mut prefix_floor = FLEX_INTERVAL;
             if self.pairs.is_empty() {
                 if local
                     || !self
@@ -4304,6 +4342,15 @@ impl Workspace {
                                         if c.reached(pair, projected) {
                                             return true;
                                         }
+                                        // A ground correction at the trial end
+                                        // can predict a hit that vanishes on
+                                        // replay. After repeated misses bisect
+                                        // even a sub-microsecond trial. Keeping
+                                        // that floor can repeat a picosecond
+                                        // prefix thousands of times.
+                                        if projected && !pushed {
+                                            prefix_floor = prefix_floor.min(0.5 * dt);
+                                        }
                                         grow_from_prefix |= pushed;
                                         false
                                     });
@@ -4395,7 +4442,7 @@ impl Workspace {
                 && advanced > 0.
                 && advanced < SMALL;
             limit = if grow_from_prefix && advanced * 2. < MIN_CHORD {
-                (advanced * 2.).max(FLEX_INTERVAL)
+                (advanced * 2.).max(prefix_floor)
             } else if tiny && short {
                 (advanced * 4.).max(SMALL)
             } else if advanced < SHORT_IMPACT && !self.pairs.is_empty() {
@@ -4951,6 +4998,56 @@ mod tests {
     }
 
     #[test]
+    fn a_ground_projection_can_slide_a_resting_pair_apart() {
+        let a = Path {
+            center: Vec3::ZERO,
+            velocity: Vec3::ZERO,
+            spin: Vec3::ZERO,
+            piece: encounter::Piece::sphere(Vec3::ZERO, 0.5),
+        };
+        let b = Path {
+            center: Vec3::X * (1. - SLOP),
+            ..a
+        };
+        let (first, _) = encounter::support(a, b, 0.).unwrap();
+        // The chord initially closes on X while the projection along
+        // Y lifts the piece clear. A far-side exit or enough rotation
+        // to close the gap again cannot use this shortcut.
+        let end = Path {
+            center: Vec3::new(0.99, 0.2, 0.),
+            ..b
+        };
+        assert!(projected_exit(a, end, first, 1e-6));
+        assert!(!projected_exit(a, b, first, 1e-6));
+        assert!(!projected_exit(a, end, first, SLOP));
+        let through = Path {
+            center: Vec3::X * -1.1,
+            ..b
+        };
+        assert!(!projected_exit(a, through, first, 1e-6));
+    }
+
+    #[test]
+    fn a_ground_projection_can_reverse_the_nearest_face_of_embedded_debris() {
+        let mut f = Flight::try_new(&Craft::lunar()).unwrap();
+        f.tear_test();
+        let height = f.center_altitude() - f.altitude();
+        f.pos = Vec3::Y * (Body::Earth.radius() + height + 1.);
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 200.;
+        // One piece is projected over two metres out of the ground.
+        // Halving the interval used to repeat that same displacement
+        // down to the last representable clock increment at 0.132586 s.
+        for _ in 0..10 {
+            let target = f.time + CONTROL_DT;
+            f.step(CONTROL_DT);
+            assert_eq!(f.time, target);
+            assert!(!f.encounters.limited);
+            assert!(f.debris().iter().all(|d| d.time == f.time));
+        }
+        assert!(!f.debris().is_empty());
+    }
+
+    #[test]
     fn t05_a_tank_folds_at_touchdown() {
         let dt = 0.001;
         let impact = |craft: &Craft, speed: f64, angle: f64| {
@@ -4963,7 +5060,7 @@ mod tests {
             let mut end = start.clone();
             end.time += dt;
             end.pos = end.pos - Vec3::Y * (speed * dt + 1e-8);
-            end.contact_step(dt, Vec3::ZERO);
+            end.contact_step(dt, Vec3::ZERO, false);
             let mut w = Workspace::default();
             w.reset_proxies(&start);
             w.proxy(0, &start, &end, dt);
@@ -5029,6 +5126,28 @@ mod tests {
     }
 
     #[test]
+    fn a_projection_through_a_neighbour_first_loads_the_floor_and_both_pieces() {
+        let mut f = dry_tank_above_apron(1.);
+        let width = f64::from(f.debris[0].instances()[0].part.spec().width);
+        f.debris[0].pos.y -= 0.026;
+        let mut above = f.debris[0].clone();
+        above.pos.y += width - 0.001;
+        f.debris.push(above);
+
+        let dt = FLEX_INTERVAL * 0.5;
+        let mut w = Workspace::default();
+        w.candidates(&f, dt);
+        let mut trial = w.trial(&f, f.time + dt, None);
+        assert!(trial.collider(1).hull.pushed_since(f.time));
+        // Model a correction large enough to cross the entire upper
+        // piece. The two started in contact with no relative speed.
+        trial.debris[0].pos = trial.debris[1].pos + Vec3::Y * (width + 0.1);
+        assert_eq!(w.first(&f, &trial, dt, false), Ok(0.));
+        assert!(w.contacts.iter().any(|c| c.ids == [1, 2]));
+        assert!(w.first(&f, &trial, dt, true).is_err());
+    }
+
+    #[test]
     fn t05_dry_debris_excavates_during_a_warped_step() {
         let mut f = dry_tank_above_apron(160.);
         let end = 8. * CONTROL_DT;
@@ -5054,6 +5173,94 @@ mod tests {
         probe.time = CONTROL_DT;
         assert_eq!(probe.probe_floor(&f, &Slots::all(2)), Err(hit));
         assert_eq!(probe.terrain.revision(), 0);
+    }
+
+    #[test]
+    fn interrupted_fragment_batches_match_serial_order_in_both_directions() {
+        let mut start = dry_tank_above_apron(160.);
+        start.companions.push(start.clone_vehicle().into());
+        let first = 1 + start.companions.len();
+        let tank = start.debris[0].clone();
+        // Two tied impacts, then a later one, with clear pieces on either
+        // side. The reverse probe stops at the later one. The forward
+        // pass must shorten the target for everything after the first hit.
+        start.debris.resize(16, tank);
+        for (i, piece) in start.debris.iter_mut().enumerate() {
+            piece.pos.y += match i {
+                3 | 4 => 0.,
+                11 => 0.02,
+                _ => 10.,
+            };
+        }
+        let participants = Slots::all(start.body_count());
+        let trial = |probe: bool| {
+            let mut trial = start.clone();
+            trial.companions.clear();
+            trial.time = CONTROL_DT;
+            let stop = if probe {
+                trial.probe_floor(&start, &participants)
+            } else {
+                Ok(trial.advance_debris(CONTROL_DT, Some(&start)))
+            };
+            (stop, trial.debris)
+        };
+        for probe in [false, true] {
+            let (stop, expected) = trial(probe);
+            if probe {
+                assert_eq!(stop, Err(expected[11].time));
+                assert_eq!(expected[4].time, start.time);
+                assert_eq!(expected[12].time, CONTROL_DT);
+            } else {
+                assert_eq!(stop, Ok(Some(expected[3].time)));
+                assert!(expected[3].time < CONTROL_DT);
+                assert_eq!(expected[15].time, expected[3].time);
+            }
+            if let Some(pool) = debris::workers(&start.debris) {
+                for _ in 0..4 {
+                    let (cut, found) = pool.install(|| trial(probe));
+                    assert_eq!(cut, stop);
+                    for (i, (a, b)) in expected.iter().zip(&found).enumerate() {
+                        assert!(
+                            bincode::serialize(a).unwrap() == bincode::serialize(b).unwrap(),
+                            "probe {probe} body {}",
+                            first + i
+                        );
+                        assert_eq!(a.earthworks.len(), b.earthworks.len());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fleet_probe_rechecks_an_earlier_strike_before_publishing() {
+        let mut f = dry_tank_above_apron(160.);
+        let mut later = f.debris[0].clone();
+        later.pos.y += 0.02;
+        f.debris.push(later);
+        f.companions.push(f.clone_vehicle().into());
+        let mut trial = f.clone();
+        // A quiet companion omitted from the trial still occupies an ID.
+        trial.companions.clear();
+        trial.time = CONTROL_DT;
+        let participants = Slots::one(3);
+        let stop = trial.probe_floor(&f, &participants).unwrap_err();
+        assert!((0.00028..0.00029).contains(&stop));
+        assert_eq!(trial.debris[0].time, f.time);
+        assert_eq!(f.terrain.revision(), 0);
+
+        // The skipped fragment arrives first. Retrying at the proposed
+        // limit must still stop for its crater before accepting either.
+        trial.clone_from(&f);
+        trial.time = stop;
+        let first = trial.probe_floor(&f, &participants).unwrap().unwrap();
+        assert!((0.00015..0.00016).contains(&first));
+        let mut workspace = Workspace::default();
+        workspace.forward(&mut f, VehicleStep::Free(first), None);
+        assert_eq!(f.time, first);
+        assert!(f.ships().all(|s| s.time == first));
+        assert!(f.debris.iter().all(|d| d.time == first));
+        assert!(f.earthworks_pending());
     }
 
     #[test]
@@ -5184,10 +5391,19 @@ mod tests {
         let mut short = compact.motion_snapshot(&fleet, &step, None, 0);
         assert!(short.companions.is_empty());
         compact.participants = Slots::all(fleet.body_count());
+        // An ordinary trial completes the chord and the shape search
+        // rejects it. The retry can now reject that same chord earlier.
         compact
-            .advance_trial(&fleet, &mut short, step, None, true)
+            .advance_trial(&fleet, &mut short, step, None, false)
             .unwrap();
         assert_eq!(compact.first(&fleet, &short, span, false), Err(earlier));
+        let mut until = span;
+        let step = VehicleStep::Sweep(&mut until);
+        let mut short = compact.motion_snapshot(&fleet, &step, None, 0);
+        assert_eq!(
+            compact.advance_trial(&fleet, &mut short, step, None, true),
+            Err(earlier)
+        );
         assert_eq!(
             compact.refine_ground(&fleet, &mut short, earlier),
             w.refine_ground(&both, &mut trial.clone(), earlier)

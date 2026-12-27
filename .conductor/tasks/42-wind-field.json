@@ -1,0 +1,22 @@
+{
+  "assignee" : "worker-71eafd76-56a",
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Introduce an inexpensive, independently testable atmospheric velocity query with explicit units, frame, epoch and wind parameters. Start with configurable horizontal wind at a reference location. Specify behavior at poles, seam, altitude boundaries, airless worlds and above atmosphere. Keep support, oceans and inertial velocities separate.\n\nVerify still-air equivalence, east/north and opposite-direction cases, rotating world and translated frame invariance, continuous behavior at seams, finite bounded output and exact zero outside the atmosphere. Measure sample cost. Document user-requested wind separately from deferred dynamic weather in README.md, WORK_PLAN.md and design/simulation.md.\n\ntracker/42.md · tracker/22.md · src/system.rs · design/coordinates.md · design/simulation.md §7 · design/validation.md T07",
+  "id" : "42-wind-field",
+  "labels" : [
+    "M4",
+    "task-42",
+    "task-22",
+    "P1",
+    "W4",
+    "W3",
+    "T07"
+  ],
+  "parentID" : "42-wind",
+  "status" : "done",
+  "title" : "Define a deterministic, body-relative wind field and calm control",
+  "updatedAt" : "2026-12-27T07:17:28.614Z"
+}

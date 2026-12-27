@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Run the filename and UI-scale checks against native Windows and macOS temporary storage. The Linux tests isolate policy and storage code. Verify Windows device aliases, extension and case rules, legal near misses and the macOS controls.\n\nRound-trip designs through the desktop path and verify preference replacement, colliding temporary files, interrupted writes and sync failures. Preserve prior valid records. Report OS, filesystem and untested failure cases.\n\ntracker/33.md#windows-saved-design-filename-validation · tracker/33.md#bounded-ui-scale-preferences · tools/test_saved_filename_policy.py · tools/test_ui_scale_storage.py",
+  "id" : "33-storage",
+  "labels" : [
+    "M3",
+    "task-33",
+    "task-04",
+    "W6",
+    "Windows",
+    "macOS"
+  ],
+  "parentID" : "33",
+  "status" : "todo",
+  "title" : "Exercise saved names and settings on native filesystems",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

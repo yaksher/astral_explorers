@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+    "13",
+    "14",
+    "20"
+  ],
+  "details" : "Extend the live coupled solve beyond isolated nearly parallel caps. Follow changing contacts, finite loads, coincident stage cuts and fragments through spin. Rebuild inertia, motion and remaining loads and invalidate pre-cut work.\n\nCompare peak force and impulse with the independent T04 transient reference, including the loaded cut at 0.25 ms. Check energy sinks, both momenta, event ordering and component IDs in replay and under permutation. Preserve the slower coupled path where deformation remains unresolved.\n\ntracker/21.md#evidence-and-gaps · src/compression.rs · design/validation.md (T04)",
+  "id" : "21",
+  "labels" : [
+    "M2",
+    "task-21",
+    "W1",
+    "W2",
+    "W5",
+    "T04"
+  ],
+  "status" : "todo",
+  "title" : "Couple simultaneous and glancing contacts through loaded cuts",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

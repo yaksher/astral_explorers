@@ -1,0 +1,24 @@
+{
+  "assignee" : "worker-8d79b2db-f8d",
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Add an offline deadline analysis for paired visible and covered runs. Separate actual displayed intervals, unknown or occluded presentations, serial debt and per-stage timings. The current long-gap counter alone cannot establish sustained 60 Hz.\n\nValidate identical clocks and events before comparing, include exact threshold boundaries, missing timestamps, leading/trailing gaps and debt recovery. List all intervals over 33.33 ms and report p99 and the 1% target only with adequate observations. Reproduce archived cases and identify missing measurements for live qualification.\n\ntracker/23.md · tracker/30.md · tracker/M6.md · benchmarks/mission/frames.py · benchmarks/mission/FRAMES.md · design/validation.md frame budget",
+  "id" : "23-deadlines",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-30",
+    "task-M6",
+    "P1",
+    "W6",
+    "W3",
+    "performance",
+    "Metal"
+  ],
+  "parentID" : "23-presentation",
+  "status" : "done",
+  "title" : "Report visible and covered 60 Hz deadlines separately",
+  "updatedAt" : "2026-12-27T07:17:28.614Z"
+}

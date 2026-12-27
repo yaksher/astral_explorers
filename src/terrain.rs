@@ -57,7 +57,7 @@ pub struct Survey {
 }
 
 /// Height includes the ocean. Only the underlying floor supports
-/// contact. Physics does not need the climate or visual material.
+/// contact. Clearance queries need neither climate nor visual material.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Levels {
     pub height: f64,
@@ -75,6 +75,35 @@ impl Terrain {
     /// terrain.metal for the seven aprons, access lanes and service yards.
     pub fn paved(&self, up: Vec3, time: f64) -> bool {
         self.paved_fixed(Body::Earth.rotation().carry(up, -time))
+    }
+
+    /// Fraction of a hull impact's normal work carried by the hull.
+    /// Reuse the solved contact position (primary-relative) and normal
+    /// in inertial axes instead of surveying the floor again at every rim.
+    pub(crate) fn firmness(&self, body: Body, site: Vec3, normal: Vec3, time: f64) -> f64 {
+        if body != Body::Earth {
+            return 1.;
+        }
+        let radius = site.len();
+        let up = site * radius.recip();
+        let fixed = body.rotation().carry(up, -time);
+        if self.paved_fixed(fixed) {
+            return 1.;
+        }
+        // Match terrain.metal's bare rock and highland bands, omitting
+        // the view-dependent detail texture. Ice is also a hard surface.
+        let height = radius - body.radius();
+        let slope = (normal - up).len();
+        let cold = smooth(0.14, 0.95, fixed.z.abs());
+        let exposure = height + 1230. * (slope - 0.15) + 680. * cold;
+        let rock = smooth(0.18, 0.46, slope).max(smooth(790., 2160., exposure));
+        let climate = biome(fixed);
+        let hard = rock.max(smooth(0.865, 0.957, climate));
+        // Sand and wet lowlands yield more readily than dry, rooted soil.
+        let wet = smooth(0.42, 0.56, climate) * (1. - smooth(0., 150., height));
+        let soil =
+            0.45 + 0.30 * smooth(0.05, 0.215, climate) * (1. - wet) * smooth(-1., 0., height);
+        soil + (1. - soil) * hard
     }
 
     pub(crate) fn paved_fixed(&self, fixed: Vec3) -> bool {
@@ -110,14 +139,29 @@ impl Terrain {
     }
 
     pub(crate) fn fixed_levels(&self, body: Body, fixed: Vec3) -> Levels {
-        if body == Body::Earth && self.flat_apron(fixed, 0.) {
-            return Levels {
-                height: 0.,
-                floor: 0.,
+        if body == Body::Earth {
+            // A new cut changes the relief, but the underlying height
+            // field still uses the same cached lattice as unedited land.
+            let base = if Self::on_apron(fixed, 0.) {
+                if !self.apron_edited() {
+                    return Levels {
+                        height: 0.,
+                        floor: 0.,
+                    };
+                }
+                0.
+            } else {
+                let natural = vale::levels(fixed);
+                if self.revision() == 0 {
+                    return natural;
+                }
+                natural.floor
             };
-        }
-        if body == Body::Earth && self.revision() == 0 {
-            return vale::levels(fixed);
+            let floor = self.edited_floor(body, fixed, base);
+            return Levels {
+                height: floor.max(0.),
+                floor,
+            };
         }
         let s = self.point(body, fixed);
         Levels {
@@ -131,10 +175,12 @@ impl Terrain {
     // so the full field also rules out water. Check the entire edited
     // region, including a cut with its center outside the apron.
     pub(crate) fn flat_apron(&self, fixed: Vec3, guard: f64) -> bool {
+        Self::on_apron(fixed, guard) && !self.apron_edited()
+    }
+
+    fn on_apron(fixed: Vec3, guard: f64) -> bool {
         let d = fixed - Vec3::Y;
-        guard < APRON
-            && d.dot(d) < ((APRON - guard) / Body::Earth.radius()).powi(2)
-            && !self.apron_edited()
+        guard < APRON && d.dot(d) < ((APRON - guard) / Body::Earth.radius()).powi(2)
     }
 
     pub fn survey(&self, body: Body, up: Vec3, time: f64) -> Survey {
@@ -167,7 +213,7 @@ impl Terrain {
         if body == Body::Earth && self.revision() == 0 {
             return vale::normal(up, ground, time, east, north);
         }
-        let sample = |p: Vec3| self.surface(body, p.normalized(), time).floor(body);
+        let sample = |p: Vec3| self.levels(body, p.normalized(), time).floor;
         let slope = |dir| (sample(ground + dir) - sample(ground - dir)) * 0.5;
         (up - east * slope(east) - north * slope(north)).normalized()
     }
@@ -582,6 +628,24 @@ fn lune<const LOCAL: bool>(p: Vec3, up: Vec3, spacing: f64) -> Surface {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hull_firmness_tracks_pavement_exposed_rock_and_soft_ground() {
+        let mut terrain = Terrain::default();
+        let body = Body::Earth;
+        let radius = body.radius();
+        let pad = Vec3::Y * radius;
+        let up = (pad + Vec3::X * 40.).normalized();
+        let soil = terrain.firmness(body, up * radius, up, 0.);
+        assert!(soil > 0. && soil < 1.);
+        assert!(terrain.firmness(body, up * (radius - 2.), up, 0.) < soil);
+        assert_eq!(terrain.firmness(body, up * (radius + 3000.), up, 0.), 1.);
+        let slope = up.rotated(Vec3::Z, 0.6);
+        assert_eq!(terrain.firmness(body, up * radius, slope, 0.), 1.);
+        assert_eq!(terrain.firmness(body, pad, Vec3::Y, 0.), 1.);
+        terrain.excavate(body, Vec3::Y, 4., 0.5).unwrap();
+        assert!(terrain.firmness(body, pad, Vec3::Y, 0.) < 1.);
+    }
 
     #[test]
     fn relief_rotates_with_the_body_and_the_pad_stays_level() {

@@ -6,7 +6,7 @@ The game can draw a complete globe even where spacecraft never saw the surface. 
 |---|---|---:|---:|---:|---:|
 | Io | Stereo model | 42.662 | 0.000 | 57.338 | 0.000 |
 | Europa | Local terrain models | 0.085 | 0.000 | 99.210 | 0.705 |
-| Ganymede | Local terrain models | 4.431 | 0.000 | 94.960 | 0.609 |
+| Ganymede | Local models and JunoCam stereo | 9.175 | 2.155 | 88.064 | 0.606 |
 | Callisto | Local terrain models | 0.090 | 0.000 | 98.778 | 1.132 |
 | Titan | Radar footprint | 13.713 | 86.287 | 0.000 | 0.000 |
 | Iapetus | Cassini stereo | 12.270 | 6.939 | 80.789 | 0.002 |
@@ -21,6 +21,7 @@ The game can draw a complete globe even where spacecraft never saw the surface. 
 ## How to interpret a cell
 
 * The [Galilean satellites](outer.md) use stereo, limb control and, in some local terrain models, shape from shading. Europa, Ganymede and Callisto preserve the local relief after tying their relative heights to a reference estimated from the mosaic. At survey edges each new footprint contributes a fraction `w` and scales earlier contributions by `1 − w`.
+* [Ganymede](ganymede.md#in-the-game) retains the original 4.431% share from local terrain models. Stereo matches from JunoCam add 4.744%. Interpolation reaches up to six cells from a match. The atlas displays all three contributions separately.
 * On [Titan](outer.md), the two Cornell grids let us distinguish measured locations from gaps. Of 161,469 original valid posts, 69,948 retain their value and 91,521 have a different value in the published interpolated grid. The median absolute difference across **all valid posts** is 2.39 m and the 90th percentile is 88.01 m. The atlas splits the radar footprint into 9.458% retained and 4.254% adjusted by surface area. Differences include very small adjustments. The missing north pole counts as interpolation. The game uses the authors’ complete grid for heights. These comparisons say nothing about [lake depth](titan.md).
 * On [Iapetus](iapetus.md), the stereo layer counts accepted matches from calibrated Cassini images. Interpolation covers a band up to ten cells away, including holes between matches. The photo estimate also includes the approximated western equatorial ridge.
 * On [Miranda, Titania and Triton](uranian.md) the primary contribution comes from digitized scientific figures, which include stereo and shading results. [Pluto and Charon](shapes.md) use the New Horizons numerical models, including limb control. Tapering a survey edge lowers its contribution.
@@ -38,4 +39,4 @@ python3 -B -m unittest discover -s tools/terrain -p 'test_provenance.py'
 
 [provenance.zip](provenance.zip) contains one `world.weights` member per mixed-source grid. Each member’s comment holds the matching `.dem` SHA-256 digest. These grids are for analysis and the offline atlas. The game never reads the archive.
 
-The first unsigned byte plane holds the primary weight, except on Titan where it holds retained radar. A second plane holds adjusted radar on Titan or interpolation on Iapetus. Planes follow the game’s north-up, east-positive order, from the finest grid through 8 × 4. We apply the same [spherical filters](../../tools/terrain/atlas.py) independently at each level before rounding to 255ths. At a rounding boundary the final stored plane can lose one unit to stay within the total. Subtract the stored planes from packed support to get the photo estimate, or radar interpolation on Titan. Support defaults to 255 when absent. Subtract support from 255 to get the procedural gap.
+The first unsigned byte plane holds the primary weight, except on Titan where it holds retained radar. A second plane holds adjusted radar on Titan, interpolation on Iapetus or JunoCam stereo on Ganymede. A third plane on Ganymede holds interpolation. Planes follow the game’s north-up, east-positive order, from the finest grid through 8 × 4. We apply the same [spherical filters](../../tools/terrain/atlas.py) independently at each level before rounding to 255ths. At a rounding boundary the final stored plane can lose one unit to stay within the total. Subtract the stored planes from packed support to get the photo estimate, or radar interpolation on Titan. Support defaults to 255 when absent. Subtract support from 255 to get the procedural gap.

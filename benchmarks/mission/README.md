@@ -922,9 +922,22 @@ Compare with `08ef6c2`. The five recordings change only in their catalogue stamp
 
 Models 411 and 412 share terrain excavation across the fleet. TER v7 records troughs with two endpoints. All six stock recordings change only in model number and checksum.
 
+Models 421 and 422 handle [ground corrections in an overlapping stack](../../tracker/23.md#saturn-v-ground-impacts). The six stock tapes change only in model and checksum.
+
+Models 423 and 424 apply [ground firmness](../../tracker/20.md#ground-firmness) to hull strikes on Earth. The stock tapes retain their controls.
+
+Models 425 and 426 [batch skid strokes and select terrain contact by energy](../../tracker/23.md#saturn-v-ground-impacts). They also refine repeated ground probes and projected encounters. The terrain journal remains TER v7.
+
+Models 427 and 428 [release destroyed fairing panels during hardware collisions](../../tracker/23.md#saturn-v-against-a-parked-saturn-v). All six recordings change only in model and checksum.
+
+Models 429 and 430 [stop rejected fleet sweeps at the first interruption](../../tracker/23.md#ground-retries-in-a-fleet). The new trial endpoints can affect the breakup sequence. The stock recordings retain their controls.
+
+Models 431 and 432 use [JunoCam stereo heights on Ganymede](../../tracker/51.md#ganymede-in-flight) for both contact and rendering. The six KMR v14 recordings retain the model 429 commands and differ only in model number and checksum.
+
 ## Part controls and EVA
 
-Models 421 and 422 support both [individual part controls and suit movement](FORMAT.md#command-edges).
+Models 433 and 434 combine these terrain and collision changes with
+[individual part controls and suit movement](FORMAT.md#command-edges).
 KMR v15 assigns tag 39 to part controls, 40 to suit pace and 41 to jumps.
 [KSS v44](FLIGHT.md#kss-v44) preserves part settings and the pilot's grip.
 The five reference missions and the [short hop](../spaceplane/README.md)

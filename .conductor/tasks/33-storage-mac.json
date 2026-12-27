@@ -1,0 +1,23 @@
+{
+  "assignee" : "worker-ed7b05d1-04e",
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Isolate the macOS half of the file-policy and replacement checks in fresh temporary storage. Leave Windows qualification to 33-storage.\n\nTest real desktop design paths and settings replacement, case and extension behavior, legal near misses, collisions, interrupted writes and sync failures. Check prior data survives. Report native filesystem, permissions, simulated faults and unsupported cases without touching user saves.\n\ntracker/33.md · tracker/04.md · src/editor/files.rs · tools/test_saved_filename_policy.py · tools/test_ui_scale_storage.py",
+  "id" : "33-storage-mac",
+  "labels" : [
+    "M3",
+    "task-33",
+    "task-04",
+    "P2",
+    "W6",
+    "W5",
+    "macOS",
+    "T09"
+  ],
+  "parentID" : "33-storage",
+  "status" : "done",
+  "title" : "Round-trip designs and preferences on native macOS temporary storage",
+  "updatedAt" : "2026-12-27T07:39:42.908Z"
+}

@@ -1,0 +1,22 @@
+{
+  "assignee" : "worker-c63fc432-de3",
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Store the planned collection schedule independently of completed frame rows for new paired Metal and Vulkan comparisons. A run ending between complete pairs currently looks valid.\n\nReject a missing suffix, a whole missing scene, mismatched order and malformed schedule before statistics. Test interrupted collection, normal and optimized Python, and preserve valid reports on existing archives while clearly identifying their coverage limits.\n\ntracker/M6.md · tracker/04.md · tracker/23.md · benchmarks/frame/compare.py · benchmarks/frame/test_compare.py · tracker/M6.md#paired-frame-timing-input-validation-m6-e3",
+  "id" : "M6-pair-schedule",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "task-04",
+    "task-23",
+    "P2",
+    "W6",
+    "performance"
+  ],
+  "parentID" : "M6",
+  "status" : "done",
+  "title" : "Detect complete missing pairs in archived frame comparisons",
+  "updatedAt" : "2026-12-27T07:39:42.908Z"
+}

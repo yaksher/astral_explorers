@@ -1,0 +1,27 @@
+{
+  "assignee" : "worker-ebb9e62e-570",
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Extend the static visibility matrix to persistent populations, rapid cuts and constrained draw capacity. Produce a repeatable camera sequence and ordered ID and pixel controls independent of FLEET host integration.\n\nCover launch and orbit at both sizes and 1/50/95% visibility. Force capacity four with five visible then one across two in-flight frames. Check no stale or missing draws, complete fallback from immutable input and deterministic replay. Keep GPU presentation and indirect comparisons under M6-view.\n\ntracker/M6.md · tracker/04.md · tracker/23.md · tracker/30.md · tracker/51.md · examples/view_workload.rs · benchmarks/frame/view.md · design/validation.md T08",
+  "id" : "M6-view-cuts",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "task-04",
+    "task-23",
+    "task-30",
+    "task-51",
+    "P1",
+    "W6",
+    "W4",
+    "T08",
+    "VIEW",
+    "performance"
+  ],
+  "parentID" : "M6-view",
+  "status" : "done",
+  "title" : "Check VIEW population turnover and overflow across camera cuts",
+  "updatedAt" : "2026-12-27T07:43:30.754Z"
+}

@@ -1,0 +1,24 @@
+{
+  "assignee" : "worker-6c84ef56-08b",
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+    "51-T33b"
+  ],
+  "details" : "Extend the accepted atlas and mesh-sample checks to the emitted triangle beneath a craft at a direct stereo site and an interpolated or mixed site. Keep the CPU surface authoritative.\n\nCompare near-ground triangles with rotating ground queries after elapsed time, a local edit and reload. Include a patch transition and report peak gap, seams and camera sensitivity against existing near-ground tolerances. Keep any unsupported terrain regions explicit.\n\ntracker/51.md · tracker/15.md · tracker/30.md · src/landscape.rs · src/terrain/atlas.rs · content/terrain/ganymede.md · design/validation.md T07–T08",
+  "id" : "51-ground-mesh",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-15",
+    "task-30",
+    "P2",
+    "W4",
+    "W6",
+    "T07",
+    "T08"
+  ],
+  "parentID" : "51",
+  "status" : "done",
+  "title" : "Check actual Ganymede landing triangles against rotating contact",
+  "updatedAt" : "2026-12-27T07:39:42.908Z"
+}

@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+    "21"
+  ],
+  "details" : "Extend the instantaneous release ledger through later deformation, fragment motion, heat and secondary events. Exercise projectile, thermal, tank and charge cases in air and vacuum with attached, isolated, shielded and severed receivers.\n\nBalance mechanical, stored, thermal and sink totals through the full sequence. Check spent tanks, changing shade and 100 simultaneous events. Require one release per source, no ambient pressure in vacuum, bounded secondary work and identical authoritative results with particles off. Record independent play tests.\n\ntracker/44.md#evidence-and-gaps · benchmarks/encounters/README.md#heat-from-tank-failures · design/validation.md (T06)",
+  "id" : "44",
+  "labels" : [
+    "M4",
+    "task-44",
+    "task-21",
+    "W5",
+    "W1",
+    "W2",
+    "T06"
+  ],
+  "status" : "todo",
+  "title" : "Reconcile energy after damage, separation and secondary releases",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

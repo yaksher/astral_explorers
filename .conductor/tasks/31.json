@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+    "13",
+    "14"
+  ],
+  "details" : "Extend the parametric editor checks beyond gear, wing hinges and one moving drive at a time. Compare simultaneous motion and two-axis mounts with powered flight, including the effect of flex. Identify the obstructing parts and distinguish unresolved travel from a clear stroke.\n\nDemonstrate a missed weld, blocked stage, impending loss of function and alternate load path on two configurable columns and a target. Verify previews after editing, undo, stage changes and reload against actual flight and release geometry.\n\ntracker/31.md#motor-travel-before-launch-31-s9 · WORK_PLAN.md (M3) · design/validation.md (T03, T04)",
+  "id" : "31",
+  "labels" : [
+    "M3",
+    "task-31",
+    "task-13",
+    "task-40",
+    "W5",
+    "W1",
+    "T03",
+    "T04"
+  ],
+  "status" : "todo",
+  "title" : "Show design failures and moving clearances before launch",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

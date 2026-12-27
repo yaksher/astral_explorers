@@ -16,6 +16,7 @@ const RECORD: usize = 2 + 5 * size_of::<f64>();
 const ENDPOINT: usize = 3 * size_of::<f64>();
 const MAX_SPAN: f64 = 64.;
 const MERGE_SPAN: f64 = 24.;
+const MERGE_WINDOW: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EditError {
@@ -265,10 +266,82 @@ fn cell(body: Body, p: Vec3, size: f64) -> [i32; 4] {
 #[derive(Default, Debug, Clone)]
 struct Bucket {
     ids: Vec<u16>,
+    blocks: Vec<Bounds>,
     slope: f64,
     depth: f64,
     trough_slope: f64,
     trough_depth: f64,
+}
+
+// Seal runs of adjacent cuts once they can no longer be extended.
+// Their footprints often cover only a few metres of the 64 m cell.
+const RUN: usize = 8;
+
+#[derive(Debug, Clone)]
+struct Bounds {
+    lo: Vec3,
+    hi: Vec3,
+}
+impl Bounds {
+    fn new(cuts: impl Iterator<Item = Cut>) -> Self {
+        let inf = f64::INFINITY;
+        let mut lo = Vec3::new(inf, inf, inf);
+        let mut hi = Vec3::new(-inf, -inf, -inf);
+        for cut in cuts {
+            let end = match cut.profile {
+                Profile::Trough(end) => end,
+                _ => cut.center,
+            };
+            // Cover the 10 cm pad in Cut::may_reach plus roundoff.
+            let r = cut.extent() + 0.101;
+            for p in [cut.center, end] {
+                lo.x = lo.x.min(p.x - r);
+                lo.y = lo.y.min(p.y - r);
+                lo.z = lo.z.min(p.z - r);
+                hi.x = hi.x.max(p.x + r);
+                hi.y = hi.y.max(p.y + r);
+                hi.z = hi.z.max(p.z + r);
+            }
+        }
+        Self { lo, hi }
+    }
+    fn touches(&self, lo: Vec3, hi: Vec3) -> bool {
+        self.lo.x <= hi.x
+            && self.hi.x >= lo.x
+            && self.lo.z <= hi.z
+            && self.hi.z >= lo.z
+            && self.lo.y <= hi.y
+            && self.hi.y >= lo.y
+    }
+}
+
+impl Bucket {
+    fn push(&mut self, cuts: &[Cut]) {
+        self.ids.push(cuts.len() as u16);
+        // The last MERGE_WINDOW records in this bucket include every
+        // stroke in the journal that can still be extended.
+        let start = self.blocks.len() * RUN;
+        if self.ids.len() == start + MERGE_WINDOW + RUN {
+            self.blocks.push(Bounds::new(
+                self.ids[start..start + RUN]
+                    .iter()
+                    .map(|&i| cuts[i as usize]),
+            ));
+        }
+    }
+
+    fn candidates(&self, p: Vec3, reach: f64) -> impl Iterator<Item = u16> + '_ {
+        let d = Vec3::new(reach, reach, reach);
+        let (lo, hi) = (p - d, p + d);
+        let (sealed, tail) = self.ids.split_at(self.blocks.len() * RUN);
+        self.blocks
+            .iter()
+            .zip(sealed.chunks_exact(RUN))
+            .filter(move |(b, _)| b.touches(lo, hi))
+            .flat_map(|(_, ids)| ids)
+            .chain(tail)
+            .copied()
+    }
 }
 
 #[derive(Default, Debug, Clone)]
@@ -282,6 +355,10 @@ struct Grid {
 #[derive(Default, Debug, Clone)]
 struct Journal {
     cuts: Vec<Cut>,
+    // Created on the first skid. This second index contains every
+    // excavation except troughs, so it never has a child of its own.
+    // Extending a stroke leaves it shared across terrain snapshots.
+    substrate: Option<Terrain>,
     grids: Vec<Grid>,
     apron_edited: bool,
     manual_shores: Vec<u16>,
@@ -294,11 +371,20 @@ impl Journal {
         self.grids
             .iter()
             .filter_map(move |g| g.cells.get(&cell(body, p, g.size)))
-            .flat_map(|bucket| bucket.ids.iter().copied())
+            .flat_map(move |b| b.candidates(p, 0.))
     }
 
     fn push(&mut self, cut: Cut) {
         debug_assert!(self.cuts.len() < MAX_CUTS && MAX_CUTS <= u16::MAX as usize);
+        if matches!(cut.profile, Profile::Trough(_)) {
+            if self.substrate.is_none() {
+                self.substrate = Some(Terrain(
+                    (!self.cuts.is_empty()).then(|| Arc::new(self.clone())),
+                ));
+            }
+        } else if let Some(terrain) = &mut self.substrate {
+            Arc::make_mut(terrain.0.get_or_insert_with(Arc::default)).push(cut);
+        }
         // A zero-depth record in a file is inert, just as in a live stroke.
         if cut.depth == 0. {
             self.cuts.push(cut);
@@ -335,7 +421,7 @@ impl Journal {
             for j in y..=v {
                 for k in z..=w {
                     let cell = grid.cells.entry([body, i, j, k]).or_default();
-                    cell.ids.push(self.cuts.len() as u16);
+                    cell.push(&self.cuts);
                     // Manual: |smooth'| <= 1.5 / 0.75, |q'| <= 2 / radius.
                     // Impact: |bowl'| < 1.55 and |rim'| <= 0.28 * 1.5 / 0.32.
                     // Trough: maxima preserve the slope bound for each
@@ -436,6 +522,16 @@ impl MeshSampler<'_> {
 
 impl Terrain {
     pub const MAX_SAVE_BYTES: usize = 8 + MAX_CUTS * (RECORD + ENDPOINT);
+
+    /// High-energy motion uses the ground underneath shallow skid marks.
+    /// Both views retain manual excavations, impact bowls and their rims.
+    pub(crate) fn for_contact(&self, high_energy: bool) -> &Self {
+        if high_energy && let Some(t) = self.0.as_ref().and_then(|j| j.substrate.as_ref()) {
+            t
+        } else {
+            self
+        }
+    }
 
     fn cuts(&self) -> &[Cut] {
         self.0.as_ref().map_or(&[], |journal| &journal.cuts)
@@ -567,7 +663,7 @@ impl Terrain {
         }
         // The latest contacts may interleave as several pieces slide at
         // once. Bound the search independently of the journal length.
-        for (i, &old) in self.cuts().iter().enumerate().rev().take(16) {
+        for (i, &old) in self.cuts().iter().enumerate().rev().take(MERGE_WINDOW) {
             let Some(merged) = old.extend(cut) else {
                 continue;
             };
@@ -654,6 +750,24 @@ impl Terrain {
             .sum()
     }
 
+    /// Body-fixed bounding balls for damage that needs extra mesh detail.
+    /// Return the body, centre, footprint radius and resolving scale in metres.
+    pub fn damage_regions(&self) -> impl Iterator<Item = (Body, Vec3, f64, f64)> + '_ {
+        self.cuts().iter().filter_map(|cut| {
+            if cut.depth == 0. {
+                return None;
+            }
+            match cut.profile {
+                Profile::Manual => None,
+                Profile::Impact => Some((cut.body, cut.center, cut.extent(), cut.radius)),
+                Profile::Trough(end) => {
+                    let mid = (cut.center + end).normalized() * cut.body.radius();
+                    Some((cut.body, mid, (end - mid).len() + cut.radius, cut.radius))
+                }
+            }
+        })
+    }
+
     /// Maximum extra relief that a finer mesh can expose inside a tile.
     /// The caller supplies a point on its central ray and the distance
     /// between coarse posts on the reference cube in metres.
@@ -690,17 +804,64 @@ impl Terrain {
         self.edited(body, unit, 0., super::point(body, unit))
     }
 
-    fn edited(&self, body: Body, unit: Vec3, spacing: f64, base: Surface) -> Surface {
+    fn relief(&self, body: Body, unit: Vec3, spacing: f64) -> (f64, f64) {
         let Some(journal) = &self.0 else {
-            return base;
+            return (0., 0.);
         };
         let p = unit * body.radius();
         let mut relief = Relief::default();
         for i in journal.nearby(body, p) {
             journal.cuts[i as usize].sample(p, spacing, &mut relief);
         }
-        let depth = relief.depth + (relief.bed - relief.lip);
-        let scar = relief.scar;
+        (relief.depth + (relief.bed - relief.lip), relief.scar)
+    }
+
+    pub(super) fn edited_floor(&self, body: Body, unit: Vec3, base: f64) -> f64 {
+        use std::cell::RefCell;
+        use std::sync::Weak;
+
+        // A sweep revisits its ends and all four stencil points on each
+        // retry. A weak handle keeps a snapshot address unambiguous even
+        // when Arc::make_mut extends a stroke without adding a record.
+        struct Entry {
+            snapshot: Weak<Journal>,
+            body: Body,
+            bits: [u64; 3],
+            depth: f64,
+        }
+        const N: usize = 256;
+        thread_local! {
+            static CACHE: RefCell<[Option<Entry>; N]> =
+                const { RefCell::new([const { None }; N]) };
+        }
+        let Some(journal) = self.0.as_ref() else {
+            return body.limit_height(base);
+        };
+        let bits = [unit.x, unit.y, unit.z].map(f64::to_bits);
+        let key = bits[0] ^ bits[1].rotate_left(22) ^ bits[2].rotate_left(43);
+        let i = (key ^ (key >> 24) ^ (key >> 48)) as usize & (N - 1);
+        let depth = CACHE.with_borrow_mut(|cache| {
+            if let Some(entry) = &cache[i]
+                && entry.snapshot.as_ptr() == Arc::as_ptr(journal)
+                && entry.body == body
+                && entry.bits == bits
+            {
+                return entry.depth;
+            }
+            let (depth, _) = self.relief(body, unit, 0.);
+            cache[i] = Some(Entry {
+                snapshot: Arc::downgrade(journal),
+                body,
+                bits,
+                depth,
+            });
+            depth
+        });
+        body.limit_height(base - depth)
+    }
+
+    fn edited(&self, body: Body, unit: Vec3, spacing: f64, base: Surface) -> Surface {
+        let (depth, scar) = self.relief(body, unit, spacing);
         if depth == 0. && scar == 0. {
             return base;
         }

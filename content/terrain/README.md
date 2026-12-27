@@ -21,7 +21,7 @@ python3 -B tools/terrain/find.py Moon --at -84.225586 69.303844 --max-spacing 5
 | [Ceres, Vesta, Phobos and Deimos](shapes.md) | Dawn terrain models and two triangulated shapes |
 | [Pluto and Charon](shapes.md) | New Horizons stereo and limb maps, with photographic and procedural fill |
 | [Io, Enceladus and Titan](outer.md) | Stereo, limb control and radar, with partial coverage or interpolation on Io and Titan. [Titan's shorelines](titan.md) use Cassini radar polygons. |
-| [Europa, Ganymede and Callisto](outer.md) | Regional stereo and photoclinometry over image-derived relief |
+| [Europa, Ganymede and Callisto](outer.md) | Regional stereo and photoclinometry, including [JunoCam heights on Ganymede](ganymede.md), over image-derived relief |
 | [Miranda, Titania and Triton](uranian.md) | Partial elevation maps digitized from scientific figures, supplemented with imaging |
 | [Iapetus](iapetus.md) | Cassini stereo over 12.27% of the surface, local interpolation, photographic fill and an estimated western ridge |
 

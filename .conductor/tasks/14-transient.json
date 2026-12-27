@@ -1,0 +1,23 @@
+{
+  "assignee" : "worker-0f15b577-8d8",
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+    "13"
+  ],
+  "details" : "Extend the independent transient comparison beyond the existing ladder geometry before changing live fracture. Exercise changed payload and redundant supports at matched impulse with different pulse lengths.\n\nCompare section and support reactions, plastic work, displacement, jam onset, first failed seam, energy and both momenta under loading and order permutations. Include free fall and a localized load, saved failing cases and the T04 loaded cut.\n\ntracker/14.md · tracker/21.md · src/ladder.rs · src/transient.rs · design/validation.md T03–T04",
+  "id" : "14-transient",
+  "labels" : [
+    "M1",
+    "task-14",
+    "task-21",
+    "P1",
+    "W1",
+    "W2",
+    "T03",
+    "T04"
+  ],
+  "parentID" : "14",
+  "status" : "review",
+  "title" : "Check jam and first rupture against an unreduced transient reference",
+  "updatedAt" : "2026-12-27T08:02:24.659Z"
+}

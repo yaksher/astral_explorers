@@ -1,0 +1,25 @@
+{
+  "assignee" : "worker-35f44a24-c43",
+  "createdAt" : "2026-12-27T07:11:36.063Z",
+  "dependencies" : [
+    "51-aurora"
+  ],
+  "details" : "Qualify the new polar lighting in the full-panel workload. Include a deterministic polar camera sequence at both poles, a limb crossing, an overhead view, terrain occlusion, cloud presets, shadow and daylight controls, and a time wrap. Reuse the implementation captures and extend them across supported backends.\n\nCompare cached versus forced recomputation and KFR replay on matching inputs. Check Metal and Vulkan image agreement, cloud-off motion, spatial aliasing and occultation, exposure and unwanted changes outside the effect. Measure CPU and GPU p95/p99 at 3456 × 2234 including polar and ordinary flight, with device and driver identified. Separate native presentation from offscreen or translation-only checks and document any remaining hardware gaps.\n\ntracker/51.md · tracker/04.md · tracker/30.md · tracker/M6.md · benchmarks/sky/README.md · benchmarks/sky/qualification/weather-cache/README.md · benchmarks/frame/README.md · design/validation.md T08 and frame budget",
+  "id" : "51-aurora-checks",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-04",
+    "task-30",
+    "task-M6",
+    "P1",
+    "W6",
+    "W4",
+    "T08",
+    "performance"
+  ],
+  "parentID" : "51",
+  "status" : "inProgress",
+  "title" : "Verify aurora appearance, cache reuse and GPU cost on both renderers",
+  "updatedAt" : "2026-12-27T07:50:20.455Z"
+}

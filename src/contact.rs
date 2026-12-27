@@ -126,6 +126,7 @@ pub(super) fn feedback_slip(
 }
 
 pub(super) struct Surface<'a> {
+    pub terrain: &'a crate::terrain::Terrain,
     /// Exact swept clearance when no contact sites moved after the sweep.
     pub end_gap: Option<f64>,
     /// Idle-throttle toe brakes on fixed runway wheels only.
@@ -2328,6 +2329,7 @@ impl Hull {
         attitude: &mut Attitude,
         props: Properties,
         Surface {
+            terrain,
             end_gap,
             wheel_brake,
             rover,
@@ -2454,10 +2456,23 @@ impl Hull {
                 let mut next = motion.point(arm, normal, slot, foot, axis, drive);
                 next.building = building;
                 next.rim_radius = radius;
+                let frame = self.shape.frames[slot];
+                // Sample only hull strikes above the landing allowance.
+                // Gear, buildings and sustained support keep their own laws.
+                if next.rebound > 0.
+                    && building.is_none()
+                    && !foot
+                    && !frame.kind.spec().runway_wheel
+                    && !frame.kind.natural()
+                {
+                    let site = position + basis.world(arm);
+                    let firmness = terrain.firmness(body, site, basis.world(normal), time);
+                    next.soil_share = 1. - firmness;
+                    next.rebound *= firmness;
+                }
                 if self.damage[slot] == 100 {
                     next.rebound = 0.;
                 }
-                let frame = self.shape.frames[slot];
                 if frame.kind.spec().runway_wheel {
                     let pose = self.poses.get(slot).copied().unwrap_or(PartPose::IDENTITY);
                     let outward = pose.direction(frame.right.cross(frame.axis));
@@ -2646,8 +2661,8 @@ impl Hull {
                     sample = Some((point, frame.kind, slip, closing));
                 }
             }
-            // The rigid motion receives the entire impulse. Only the
-            // normal work spent folding the fin is withheld from the
+            // The rigid motion receives the entire impulse. Soil and
+            // folding fins can absorb normal work before it reaches the
             // casing and its structural pulse. Shear stays on the root.
             let mut transmitted = impulse;
             let mid = (incoming + motion.work_end(point.arm, point.axis)) * 0.5;
@@ -2678,6 +2693,7 @@ impl Hull {
                     }
                     soil.scrape(shear, point.arm, width, travel);
                 }
+                energy -= point.soil_share * normal;
             }
             let damage = &mut loss[frame.id];
             if point.push > 0. && (*damage < 1. || frame.exposed || frame.wall()) {
@@ -2874,6 +2890,8 @@ struct Point {
     // Rebuilt per interval. Warm starts retain only support impulses.
     #[serde(skip)]
     motor: Option<super::rover::Hub>,
+    #[serde(skip)]
+    soil_share: f64,
     // Nonzero only for a circular hull profile against terrain.
     rim_radius: f64,
     grip: f64,
@@ -2957,7 +2975,9 @@ impl Point {
             work += scrape.max(0.) * (1. - LAND_HORIZONTAL.powi(2) / slip2);
         }
         let work = work.min((compression + scrape).max(0.));
-        (work, axial.min(work))
+        let axial = axial.min(work);
+        let absorbed = self.soil_share * axial;
+        (work - absorbed, axial - absorbed)
     }
 }
 
@@ -3090,6 +3110,7 @@ impl Motion {
             tangent_mass,
             roll: Vec3::ZERO,
             motor: None,
+            soil_share: 0.,
             rim_radius: 0.,
             grip: if foot { FOOT_GRIP } else { 0.45 },
             push: 0.,
@@ -3975,6 +3996,59 @@ mod tests {
     }
 
     #[test]
+    fn soil_absorbs_part_of_a_hull_strike_without_losing_the_support_impulse() {
+        let body = Body::Earth;
+        let patch = GroundPatch::level(body);
+        let mut craft = Craft::empty();
+        // A rigid adapter has no folding stroke to absorb the impact.
+        craft.insert(Part::Adapter, 0).unwrap();
+        let report = craft.check();
+        let props = Airframe::new(&report).properties(&report.stages().unwrap());
+        let strike = |time| {
+            let mut hull = Hull::new(report.instances());
+            let mut attitude = Attitude::new(1);
+            attitude.match_surface_spin(body, props.inertia);
+            let floor = Vec3::Y * body.radius();
+            let gap = hull.clearance(patch, floor, attitude.basis, props.center, Gear::Missing);
+            let r = floor - Vec3::Y * (gap + 1e-6);
+            let v = body.surface_velocity(r) - Vec3::Y * 6.;
+            let mut state = State { r, v };
+            let mut loss = [0.];
+            let mut pulses = [super::super::Impact::default()];
+            let hit = hull.solve(
+                patch,
+                &mut state,
+                &mut attitude,
+                props,
+                Surface {
+                    terrain: &crate::terrain::Terrain::default(),
+                    wheel_brake: false,
+                    rover: None,
+                    end_gap: None,
+                    time,
+                    dt: 0.,
+                    loss: &mut loss,
+                    crush: &mut Crush::default(),
+                    pulses: &mut pulses,
+                    gear: &mut Gear::Missing,
+                    groups: &mut GearGroups::default(),
+                    applied: Vec3::ZERO,
+                    field: Field::default(),
+                },
+            );
+            assert!(hit.touching);
+            assert!((attitude.parts[0].force - (state.v - v) * props.mass).len() < 1e-7);
+            (state.v.y, loss[0], pulses[0].joules)
+        };
+        // Let the concrete rotate 40 metres away from the same inertial site.
+        let deck = strike(0.);
+        let soil = strike(40. / (body.radius() * body.angular_speed()));
+        assert!((deck.0 - 0.4).abs() < 1e-5 && (0. ..deck.0).contains(&soil.0));
+        assert!(soil.1 > 0. && soil.1 < deck.1);
+        assert!(soil.2 > 0. && soil.2 < deck.2);
+    }
+
+    #[test]
     fn planted_feet_follow_a_rotating_support_and_release_without_a_kick() {
         let (mut hull, mut attitude, props, mut loss) = lander();
         let planet = Body::Earth;
@@ -4012,6 +4086,7 @@ mod tests {
                 &mut attitude,
                 props,
                 Surface {
+                    terrain: &crate::terrain::Terrain::default(),
                     wheel_brake: false,
                     rover: None,
                     end_gap: None,
@@ -4059,6 +4134,7 @@ mod tests {
             &mut attitude,
             props,
             Surface {
+                terrain: &crate::terrain::Terrain::default(),
                 wheel_brake: false,
                 rover: None,
                 end_gap: None,
@@ -4094,6 +4170,7 @@ mod tests {
                     &mut attitude,
                     props,
                     Surface {
+                        terrain: &crate::terrain::Terrain::default(),
                         wheel_brake: false,
                         rover: None,
                         end_gap: None,
@@ -4134,6 +4211,7 @@ mod tests {
             &mut attitude,
             props,
             Surface {
+                terrain: &crate::terrain::Terrain::default(),
                 wheel_brake: false,
                 rover: None,
                 end_gap: None,
@@ -4184,6 +4262,7 @@ mod tests {
             &mut attitude,
             props,
             Surface {
+                terrain: &crate::terrain::Terrain::default(),
                 wheel_brake: false,
                 rover: None,
                 end_gap: None,
@@ -4213,6 +4292,7 @@ mod tests {
             &mut attitude,
             props,
             Surface {
+                terrain: &crate::terrain::Terrain::default(),
                 wheel_brake: false,
                 rover: None,
                 end_gap: None,

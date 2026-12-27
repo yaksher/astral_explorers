@@ -1,0 +1,23 @@
+{
+  "assignee" : "worker-158d5441-5ed",
+  "createdAt" : "2026-12-27T07:06:26.960Z",
+  "dependencies" : [
+
+  ],
+  "details" : "The archived frame-coasts-work.patch does not apply to the current debris path. Provide reproducible opt-in diagnostics for current builds, keeping the archived comparison usable. Attribute reductions in rejected trials separately from costs of advancing moving parts.\n\nCount snapshots, copied fragments, searches, candidate pairs, atmospheric and total steps. Include parallel workers without double counting. Check matched physical outputs with instrumentation off/on, normal and ≥10-moving-fragment controls, both lunar windows and replay. Keep diagnostic overhead out of timing builds. Establish the current bottleneck for 23-coast.\n\ntracker/23.md · tracker/21.md · tracker/33.md · benchmarks/mission/frame-coasts-work.patch · benchmarks/mission/README.md#lunar-coast-windows · src/debris_parallel.rs",
+  "id" : "23-coast-counts",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-21",
+    "task-33",
+    "P0",
+    "W3",
+    "W6",
+    "performance"
+  ],
+  "parentID" : "23-coast",
+  "status" : "done",
+  "title" : "Rebuild lunar coast work counters for the parallel debris solver",
+  "updatedAt" : "2026-12-27T07:39:42.908Z"
+}

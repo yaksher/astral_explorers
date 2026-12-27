@@ -1,0 +1,19 @@
+{
+  "assignee" : "worker-ece1411b-c58",
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Extend the reversal, drag and vibrating-link fixtures to combined and abrupt force changes, rotating offsets and deforming surfaces. Retain possible brief hits and separate tangencies from crossings.\n\nCompare both movers against independent hit, miss and tangent references at large common offsets and velocities. Enforce the T02 time and distance limits together. A tangent gets no kick and an exhausted search reports unresolved. Repeat across subdivisions and reversed body order.\n\ntracker/11.md#evidence-and-gaps · src/swing.rs · design/validation.md (T01a, T02)",
+  "id" : "11",
+  "labels" : [
+    "M1",
+    "task-11",
+    "W2",
+    "T02",
+    "P0"
+  ],
+  "status" : "done",
+  "title" : "Bound fast sweeps under changing acceleration and vibration",
+  "updatedAt" : "2026-12-27T07:56:01.757Z"
+}

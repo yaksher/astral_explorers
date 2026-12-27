@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Deferred pending evidence of a failure inside a surviving part that local inertial loads and material strength cannot explain. Part and mount overload already use the structural model.\n\nBefore adding a threshold, reproduce the missed failure and compare it with structural damage under the same load. If a separate limit is justified, keep equipment tolerances much higher than crew tolerances and test both sides of the limit. Otherwise document why the existing model suffices.\n\ntracker/14.md#evidence-and-gaps · tracker/22.md · design/validation.md (T03, T06)",
+  "id" : "14-equipment",
+  "labels" : [
+    "M1",
+    "task-14",
+    "task-22",
+    "W1",
+    "W4",
+    "deferred"
+  ],
+  "parentID" : "14",
+  "status" : "blocked",
+  "title" : "Decide whether surviving hardware needs separate acceleration limits",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

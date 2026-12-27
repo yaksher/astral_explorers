@@ -1,0 +1,25 @@
+{
+  "assignee" : "worker-71eafd76-56a",
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+    "42-wind-flight"
+  ],
+  "details" : "Keep authoritative wind parameters in world, scenario, snapshot, input recording and LAN state as applicable. Check all wind inputs before publication and invalidate affected forecasts. Increment changed format versions sequentially and update the recording model as needed. Do not add old-format compatibility.\n\nReproduce calm and crosswind flights through save, load, restart, replay under varied scheduling and local join/resync. Reject invalid or stale inputs without mutation. Verify host and client effective winds agree at shared epochs and independent worlds retain their own settings.\n\ntracker/42.md · tracker/33.md · tracker/50.md · tracker/23.md · src/recording.rs · src/recording/snapshot.rs · design/multiplayer.md · benchmarks/mission/FORMAT.md · design/validation.md T09–T10",
+  "id" : "42-wind-state",
+  "labels" : [
+    "M4",
+    "task-42",
+    "task-33",
+    "task-50",
+    "task-23",
+    "P1",
+    "W6",
+    "W3",
+    "T09",
+    "T10"
+  ],
+  "parentID" : "42-wind",
+  "status" : "inProgress",
+  "title" : "Keep wind settings consistent across worlds, recordings and LAN clients",
+  "updatedAt" : "2026-12-27T07:50:19.869Z"
+}

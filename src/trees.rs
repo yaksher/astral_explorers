@@ -264,6 +264,7 @@ mod tests {
             tint: 135,
         }]);
         let mut observer = Observer {
+            damage: Default::default(),
             samples: Default::default(),
             terrain: &terrain,
             body: Body::Earth,
@@ -309,6 +310,7 @@ mod tests {
             tint: 173,
         }]);
         let mut observer = Observer {
+            damage: Default::default(),
             samples: Default::default(),
             terrain: &terrain,
             body: Body::Earth,

@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Repeat the short hop and the civilian ascent, map, bay and rover profiles with real hardware presentation. Extend the stock controls to edited aircraft and record the exact craft and inputs.\n\nReport liftoff, touchdown, rollout, damage and replay agreement for each design. Compare callback, GPU and displayed frame intervals on a declared host. Keep software readback timing separate and identify the designs actually tested.\n\ntracker/23.md#evidence-and-gaps · benchmarks/spaceplane/README.md#combined-survey-plane-acceptance",
+  "id" : "23-runway",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-04",
+    "task-31",
+    "W3",
+    "W6",
+    "hardware",
+    "performance"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Check runway acceptance and frame pacing beyond the stock pilot",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

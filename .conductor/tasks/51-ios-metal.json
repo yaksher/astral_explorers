@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Complete the separate shader qualification beyond the four host-independent tests. Build the Apple SDK probe for supported Apple4-or-newer devices and distinguish simulator and physical device results.\n\nCheck atmosphere and cloud shaders, cube and volume uploads, mipmaps, static chart fields and the asymmetric reversed-depth marker. Verify readback and presentation, asset loading, resize and memory peaks. Record device, OS, SDK, GPU timings and outstanding T08 gaps.\n\ntracker/51.md#iosipados-neutral-metal-qualification · benchmarks/sky/qualification/ios-neutral-metal/README.md",
+  "id" : "51-ios-metal",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-04",
+    "W6",
+    "W4",
+    "T08",
+    "iOS",
+    "hardware"
+  ],
+  "parentID" : "51",
+  "status" : "todo",
+  "title" : "Run the neutral Metal probe on iPhone and iPad",
+  "updatedAt" : "2026-12-27T06:42:19.595Z"
+}

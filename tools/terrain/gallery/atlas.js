@@ -149,6 +149,7 @@ function drawSources(pixels,start) {
   const labels = data.mask ? [...layers,"Procedural gap"] : layers;
   const gap = [60,68,91], photo = [255,187,100], interpolated = [148,153,250];
   const rgb = [[85,224,204]];
+  if (current.body==="Ganymede") rgb.push([110,172,255],[198,145,246]);
   if (layers.length===3) rgb.push(current.body==="Titan" ? [255,197,105] : interpolated);
   if (layers.length>1) rgb.push(current.body==="Titan" ? interpolated : photo);
   if (data.mask) rgb.push(gap);

@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-27T13:18:09.799Z",
+  "dependencies" : [],
+  "details" : "Keep the astronaut rig, independent gear grips, saved part settings and EVA movement on the same recording model as the updated terrain and debris solver. Verify all six KMR files, the manual Saturn V map burn, desktop inspector, cabins and combined replay and restore.\n\ntracker/33.md#eva-and-individual-part-controls · tracker/30.md#suited-yaktoron-in-flight · tracker/32.md#commands-for-individual-flight-parts · tracker/15.md#collision-search-over-troughs-and-craters · benchmarks/mission/FORMAT.md",
+  "id" : "33-eva-merge",
+  "labels" : [
+    "M3",
+    "task-33",
+    "task-30",
+    "task-32",
+    "task-15",
+    "task-23",
+    "W6",
+    "T09"
+  ],
+  "parentID" : "33",
+  "status" : "review",
+  "title" : "Merge the suited Yaktoron and individual flight controls with the current collision model",
+  "updatedAt" : "2026-12-27T14:34:00.570Z"
+}

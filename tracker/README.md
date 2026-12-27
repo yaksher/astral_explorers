@@ -1,19 +1,55 @@
-# Work tracker
+# Conductor tickets and verification logs
 
 [Work plan](../WORK_PLAN.md) · [Validation criteria](../design/validation.md) · [Playable build](../README.md)
 
-Each task file holds its status, queued work, evidence and verification log. For a change to one task, edit only its file. Update this index when the task list changes.
+[Conductor](../.conductor/tasks/) holds the live backlog. Each ticket describes one piece of work. The [task files](#tasks) record how much of each work-plan exit check has passed. A verified task can have new tickets.
 
 ## Find work
 
-Read **Current priority** in the [work plan](../WORK_PLAN.md), then check the queues for the relevant tasks. Run these commands from the repository root to see the queue and task statuses.
+Read **Current priority** in the [work plan](../WORK_PLAN.md). In Conductor, open **Tickets** (⌘3) and search by ID, milestone or task label. For example, `task-32` finds shared work such as [23-wakes](../.conductor/tasks/23-wakes.json) even though the lead task is 23. Check the evidence and gaps in the affected logs before starting.
+
+In a Conductor session, use `project_tasks` with `list`, `ready` or `show`, or run `"$CONDUCTOR_CTL" tasks --ready`. A ticket is ready when its status is `todo` and every dependency is `done`. A parent groups related work and has no effect on readiness.
+
+Without Conductor, run this from the repository root to see unfinished tickets and their unmet dependencies.
 
 ```sh
-git grep -E '^- \*\*(Active|Next|Deferred)\*\*' -- 'tracker/*.md'
-git grep '^\*\*Status\*\*' -- 'tracker/*.md'
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+tickets = {p.stem: json.loads(p.read_text(encoding="utf-8"))
+           for p in Path(".conductor/tasks").glob("*.json")}
+for key, t in sorted(tickets.items()):
+    state = t["status"]
+    if state in ("done", "cancelled"):
+        continue
+    waiting = [d for d in t["dependencies"] if tickets[d]["status"] != "done"]
+    if state == "todo":
+        state = "waiting for " + ", ".join(waiting) if waiting else "ready"
+    print(key, state, t["title"], sep=" | ")
+PY
 ```
 
-Continue the remaining [work plan](../WORK_PLAN.md) in dependency order. Keep [task 23](23.md) running and benchmark hot loops throughout. Favor contiguous batches that can use SIMD. Online play and Vulkan remain outside the initial mission.
+Keep [task 23](23.md) running and benchmark hot loops throughout. Favor contiguous batches that can use SIMD. Online play and Vulkan remain outside the initial mission.
+
+## Ticket format
+
+Conductor stores one UTF-8 JSON object in `.conductor/tasks/<id>.json` on the primary checkout. Workers in linked worktrees share that store. The app validates the graph, maintains timestamps and commits ticket changes automatically.
+
+In Conductor, use `project_tasks` with action `save` and an `edits` array. Put related changes in one save. The tool takes `parent` for the on-disk `parentID` field. Use `project_dispatch` for assignments.
+
+| Field | Convention |
+|---|---|
+| `id` | A stable string matching the filename stem, unique even when case is ignored. Start with an ASCII letter or digit. Use up to 80 letters, digits, hyphens or underscores. Preserve existing slice IDs such as [51-T33b](../.conductor/tasks/51-T33b.json). |
+| `title`, `details` | Give the ticket a short, single-line title. In the details string include the scope, acceptance checks and repository-relative paths to evidence and specifications. |
+| `status` | One of `todo`, `inProgress`, `blocked`, `review`, `done`, `cancelled`. |
+| `labels` | Array of unique strings. Include the lead milestone (`M0`–`M6`) and a `task-<ID>` label for each affected work-plan task. Use workstream labels such as `W3` and validation IDs such as `T02` when applicable. |
+| `dependencies` | Array of distinct ticket IDs, or `[]`. Each must be `done` before work starts. Already verified prerequisites without tickets stay in the work plan. |
+| `parentID` | Optional ticket ID for grouping. All parent and dependency references must exist and together form an acyclic graph. |
+| `assignee` | Optional Conductor thread ID. Omit when unassigned. |
+| `createdAt`, `updatedAt` | UTC ISO 8601 timestamps with milliseconds, for example `2026-12-27T06:42:19.575Z`. |
+
+For an offline edit, reload the latest file first, preserve `id` and `createdAt`, advance `updatedAt` and commit the JSON. For a new file set both timestamps to the creation time. Compare [a ticket with prerequisites](../.conductor/tasks/20.json) and [a child ticket](../.conductor/tasks/51-T33b.json).
 
 ## Tasks
 
@@ -68,8 +104,10 @@ Continue the remaining [work plan](../WORK_PLAN.md) in dependency order. Keep [t
 
 ## Record progress
 
-Add a `## Queue` section as needed. Start each entry with `- **Active**` for work in progress, `- **Next**` for upcoming work or `- **Deferred**` for postponed work. When a slice is complete, remove its queue entry and any links to it from other queues.
+1. Reuse an existing ticket or create one `todo` ticket for the slice. When ready, move it to `inProgress` before starting. If work stops, set `blocked` and describe what would unblock it. Add `deferred` for deliberately postponed work. Remove that label when resuming.
+2. In the same commit as the feature or fix, add a descriptive heading and ticket ID to the lead task’s verification log. Record the command or procedure, observed result and remaining gaps. Link shared results from the other affected files. Open follow-up tickets for actionable gaps.
+3. Send finished work to `review` and mark it `done` after acceptance. Keep the file so links and dependencies resolve. Use `cancelled` for abandoned work and revisit its dependents. Only `done` releases them.
 
-A task is **Open** until there is verified progress. Use **Partial** when a useful subset works and gaps remain. Mark it **Verified** only when the entire exit check passes and the evidence is linked. The MVP can be playable while expanded checks remain open.
+Keep the work-plan status in `tracker/<ID>.md`. Use **Open** until there is verified progress, **Partial** for a working subset and **Verified** only when the entire exit check passes and the evidence is linked. Run `git grep '^\*\*Status\*\*' -- 'tracker/*.md'` to see these assessments.
 
-Put each check under a descriptive heading in the verification log. Include the command or procedure, what happened and what remains. For shared work, record the details once in the lead task and link to that heading from the other affected tasks. Existing shared entries live under their first listed ID.
+The **Completed slices** sections and [delegation history](DELEGATION.md) preserve earlier work. Links above them identify tickets from the migration. Search Conductor for current work. Update the shared index only when the task list or workflow changes.

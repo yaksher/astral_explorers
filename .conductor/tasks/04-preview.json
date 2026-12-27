@@ -1,0 +1,20 @@
+{
+  "assignee" : "worker-c0467e91-7f0",
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Exercise the direct texture downsampling path in a fresh desktop session with the four neutral artworks from the source-level benchmark.\n\nCompare the first hover, subsequent draws and replay to the previous images. Cover page changes and invalid artwork. Report actual construction and frame timings separately from the isolated CPU result.\n\ntracker/04.md#neutral-catalogue-cold-preview-maps · benchmarks/editor-preview-cold/README.md",
+  "id" : "04-preview",
+  "labels" : [
+    "M0",
+    "task-04",
+    "task-31",
+    "W6",
+    "W5",
+    "T08"
+  ],
+  "status" : "done",
+  "title" : "Check cold catalogue previews in the desktop renderer",
+  "updatedAt" : "2026-12-27T07:54:34.657Z"
+}

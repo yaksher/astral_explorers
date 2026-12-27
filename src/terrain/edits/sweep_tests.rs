@@ -5,6 +5,60 @@ fn fixed(body: Body, x: f64, z: f64) -> Vec3 {
 }
 
 #[test]
+fn fast_contact_keeps_craters_and_cuts_across_extensions_and_reload() {
+    let body = Body::Earth;
+    let at = |x| fixed(body, x, 30.);
+    let mut t = Terrain::default();
+    t.excavate(body, at(30.), 5., 0.5).unwrap();
+    let mut expected = t.clone();
+    t.trough(body, at(24.), at(30.), 0.75, 0.12).unwrap();
+    let first = t.clone();
+    t.trough(body, at(30.), at(36.), 0.75, 0.12).unwrap();
+    assert!(t.for_contact(true).same_snapshot(first.for_contact(true)));
+    assert!(t.sample(body, at(35.), 0.).scar > 0.);
+    for surface in [&mut t, &mut expected] {
+        surface.crater(body, at(36.), 2.).unwrap();
+    }
+    for terrain in [&t, &Terrain::decode(&t.encode()).unwrap()] {
+        assert_eq!(terrain.for_contact(true).encode(), expected.encode());
+        assert_eq!(terrain.for_contact(false).encode(), t.encode());
+        assert!(terrain.for_contact(true).sweep_slope(body, at(36.), 0.) > 0.);
+        assert!(terrain.for_contact(false).fixed_levels(body, at(30.)).floor < -0.6);
+    }
+    assert_eq!(first.for_contact(true).revision(), 1);
+}
+
+#[test]
+fn edited_contact_levels_and_normals_match_the_full_surface() {
+    let body = Body::Earth;
+    let mut terrain = Terrain::default();
+    for x in [35., 300., 6453., 104_120.] {
+        let site = |dx| fixed(body, x + dx, 15.);
+        terrain.crater(body, site(0.), 5.).unwrap();
+        terrain
+            .trough(body, site(-10.), site(5.), 1., 0.14)
+            .unwrap();
+        for i in -48..=48 {
+            let time = 123.5;
+            let up = body.rotation().carry(site(f64::from(i) * 0.25), time);
+            let sample = |u| terrain.surface(body, u, time);
+            let levels = terrain.levels(body, up, time);
+            assert_eq!(levels.height, sample(up).height);
+            assert_eq!(levels.floor, sample(up).floor(body));
+            let ground = up * (body.radius() + levels.floor);
+            let east = up.clockwise().normalized();
+            let north = up.cross(east);
+            let floor = |p: Vec3| sample(p.normalized()).floor(body);
+            let slope = |d| (floor(ground + d) - floor(ground - d)) * 0.5;
+            assert_eq!(
+                terrain.normal(body, up, ground, time),
+                (up - east * slope(east) - north * slope(north)).normalized()
+            );
+        }
+    }
+}
+
+#[test]
 fn sweep_bend_requires_a_consistent_bed_and_water_surface() {
     let body = Body::Earth;
     let at = |x, z| fixed(body, 25. + x, 8. + z);
@@ -40,6 +94,10 @@ fn sweep_bend_requires_a_consistent_bed_and_water_surface() {
     assert!(floor(&right, lip - travel) < 0. && floor(&right, lip + travel) > 0.);
     assert!(bend(&right, lip, true).is_some());
     assert_eq!(bend(&right, lip, false), None);
+    // Outside the bed, crossing the edge of a raised bank cannot
+    // create water. Deep inside, only the flat water surface matters.
+    assert!(bend(&right, 0.65, false).is_some());
+    assert_eq!(bend(&both, 0., false), Some(0.));
 }
 
 #[test]
@@ -194,4 +252,95 @@ fn sweep_combines_overlapping_edits_once_across_cells_and_grid_scales() {
     let expected = 4. * (0.25 / 4. + 0.22 + 0.22 + 0.15);
     assert!((terrain.sweep_slope(body, p, 1.) - expected).abs() < 1e-12);
     assert_eq!(terrain.sweep_slope(Body::Moon, p, 1.), 0.);
+}
+
+#[test]
+fn dense_cells_match_full_scans_even_after_a_late_extension() {
+    for body in [Body::Earth, Body::Deimos] {
+        let at = |x, z| fixed(body, x, z);
+        let mut terrain = Terrain::default();
+        // Interleave many overlapping grooves and additive edits close
+        // to a cell boundary. Extend one across it at the last chance.
+        for i in 0..128 {
+            if i == 32 {
+                terrain
+                    .trough(body, at(58., 8.), at(62., 8.), 0.5, 0.08)
+                    .unwrap();
+                continue;
+            }
+            if i == 48 {
+                let old = terrain.clone();
+                terrain
+                    .trough(body, at(62., 8.), at(78., 8.), 0.5, 0.08)
+                    .unwrap();
+                assert_eq!(old.revision(), terrain.revision());
+                assert_eq!(old.sample(body, at(78., 8.), 0.).scar, 0.);
+                assert!(terrain.sample(body, at(78., 8.), 0.).scar > 0.);
+            }
+            let x = 63. + f64::from(i % 7) * 0.3;
+            let z = 12. + f64::from(i % 11) * 0.15;
+            match i % 5 {
+                0 => terrain.crater(body, at(x, z), 1.5),
+                1 => terrain.excavate(body, at(x, z), 2., 0.05),
+                _ => terrain.trough(body, at(x - 1., z), at(x + 1., z), 0.4, 0.05),
+            }
+            .unwrap();
+        }
+        let mut full = Terrain::decode(&terrain.encode()).unwrap();
+        // Keep the same grid, order and sweep logic, bypassing just the
+        // intra-cell index so every cut in a queried cell gets visited.
+        for grid in &mut std::sync::Arc::make_mut(full.0.as_mut().unwrap()).grids {
+            for bucket in grid.cells.values_mut() {
+                bucket.blocks.clear();
+            }
+        }
+        let count = |t: &Terrain| {
+            t.0.as_ref()
+                .unwrap()
+                .nearby(body, at(78., 8.) * body.radius())
+                .count()
+        };
+        assert!(count(&terrain) < count(&full));
+        for x in [56., 60., 63.99, 64.01, 65., 66., 78.] {
+            for z in [8., 10.75, 11., 12., 13., 14., 15.5] {
+                let p = at(x, z);
+                for travel in [0., 0.001, 0.4, 3.] {
+                    let check = |t: &Terrain| {
+                        let s = t.sample(body, p, travel);
+                        let slope = t.sweep_slope(body, p, travel);
+                        let bend = t.sweep_bend(body, p, travel, 10. + slope, true);
+                        (
+                            [s.height, s.material, s.biome, s.scar, slope].map(f64::to_bits),
+                            bend.map(f64::to_bits),
+                        )
+                    };
+                    assert_eq!(check(&terrain), check(&full));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn repeated_contact_samples_follow_extensions_and_different_edit_branches() {
+    let body = Body::Earth;
+    let at = |x| fixed(body, x, 20.);
+    let floor = |t: &Terrain| t.fixed_levels(body, at(16.)).floor;
+    let mut terrain = Terrain::default();
+    terrain.trough(body, at(10.), at(12.), 1., 0.1).unwrap();
+    // Even with a single strong owner, extending changes the answer
+    // while retaining the record count and every query coordinate.
+    assert_eq!(floor(&terrain), 0.);
+    terrain.trough(body, at(12.), at(18.), 1., 0.1).unwrap();
+    assert_eq!(terrain.revision(), 1);
+    let depth = floor(&terrain);
+    assert!(depth < 0.);
+    let mut branch = terrain.clone();
+    branch.crater(body, at(16.), 1.).unwrap();
+    terrain.crater(body, at(20.), 1.).unwrap();
+    assert_eq!(branch.revision(), terrain.revision());
+    for _ in 0..2 {
+        assert!(floor(&branch) < depth);
+        assert_eq!(floor(&terrain), depth);
+    }
 }

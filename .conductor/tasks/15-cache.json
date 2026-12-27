@@ -1,0 +1,21 @@
+{
+  "assignee" : "worker-dac7da2c-e4a",
+  "createdAt" : "2026-12-27T06:42:19.575Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Use the exact excavation journal as the authority. Compare a derived cache in repeatedly damaged areas with sparse impacts, including the 8,192-impact cases.\n\nMeasure sample cost, footprint and compression, check heights and normals across tile borders and edits, and repeat the byte-for-byte reload tests. Report the break-even point and preserve the exact fallback if a cache cannot match it.\n\ntracker/15.md#concentrated-damage-and-dirty-chunks · benchmarks/terrain/damage.md",
+  "id" : "15-cache",
+  "labels" : [
+    "M1",
+    "task-15",
+    "task-51",
+    "W4",
+    "performance",
+    "P1"
+  ],
+  "parentID" : "15",
+  "status" : "done",
+  "title" : "Evaluate a derived terrain cache for dense damage",
+  "updatedAt" : "2026-12-27T07:34:16.831Z"
+}

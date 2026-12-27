@@ -308,12 +308,35 @@ pub(super) fn terrain_slope(body: Body) -> f64 {
 }
 
 impl Arc {
+    // Choose one surface for the whole trial, including its normal,
+    // water entry and final impulse. Use velocity relative to the ground
+    // so a parked rover does not inherit the planet's rotation.
+    pub(super) fn high_energy(self, mass: f64, attitude: &Attitude, inertia: Inertia) -> bool {
+        const TWICE_THRESHOLD: f64 = 2. * 250_000.;
+        let v = self.local.v - self.body.surface_velocity(self.local.r);
+        let translation = mass * v.dot(v);
+        if translation >= TWICE_THRESHOLD {
+            return true;
+        }
+        // A tumbling stage can have little centre-of-mass motion even
+        // as its rim moves quickly. Subtract the ground's spin as well.
+        let w = attitude.omega(inertia) - attitude.basis.local(self.body.rotation().spin());
+        translation + w.dot(inertia.body.apply(w)) >= TWICE_THRESHOLD
+    }
+
     // A distance bound suffices outside the highest terrain shell. Inside,
     // query the immutable body-fixed terrain at the actual epoch of the arc.
     fn elevation_gap(self, terrain: &Terrain) -> f64 {
         self.local.r.len()
             - self.body.radius()
             - terrain.height(self.body, self.local.r.normalized(), self.time)
+    }
+
+    // On ocean worlds the visible surface is never below sea level.
+    // Inside the requested band we already know that a close sweep is
+    // required. Save the exact floor sample for the contact patch.
+    fn near_sea(self, range: f64) -> bool {
+        self.body.has_ocean() && self.local.r.len() - self.body.radius() <= range
     }
 
     pub(super) fn ground_bound(self, range: f64, terrain: &Terrain) -> f64 {
@@ -391,6 +414,7 @@ pub(super) struct Endpoint {
     pub gap: f64,
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Sweep<'a> {
     hull: &'a Hull,
     terrain: &'a Terrain,
@@ -438,6 +462,13 @@ impl<'a> Sweep<'a> {
             radius: hull.radius(center),
             field: impulse::Field::default(),
         }
+    }
+
+    pub(super) fn for_motion(mut self, start: Arc, mass: f64) -> Self {
+        self.terrain =
+            self.terrain
+                .for_contact(start.high_energy(mass, self.attitude, self.inertia));
+        self
     }
 
     pub(super) fn with_field(mut self, field: impulse::Field<'a>) -> Self {
@@ -517,7 +548,8 @@ impl<'a> Sweep<'a> {
         // limit() approaches the contact zone from outside in a
         // separate step. Distant conics need no terrain evaluation.
         if dt <= 0.
-            || (start.ground_bound(range, self.terrain) > range
+            || (!start.near_sea(range)
+                && start.ground_bound(range, self.terrain) > range
                 && end.ground_bound(range, self.terrain) > range)
         {
             return Ok((end, None));
@@ -603,8 +635,34 @@ impl<'a> Sweep<'a> {
                 if h < dt && start.time + h > start.time {
                     probe = sample(start.time + h)?;
                     gap = self.gap(probe, probe.time - start.time);
-                    if envelope.rate > 0. {
-                        bound = self.envelope(start, probe, true).0;
+                }
+                if envelope.rate > 0. {
+                    // Reuse the first crossing search's midpoint bound.
+                    // Charging the full crater slope here can turn one
+                    // millisecond into thousands of frame solves.
+                    let (local, stencil) = self.envelope(start, probe, true);
+                    bound = local;
+                    if let Some(s) = stencil {
+                        let span = probe.time - start.time;
+                        let time = start.time + 0.5 * span;
+                        let mid = Location {
+                            body: start.body,
+                            time,
+                            r: position(time)?,
+                        };
+                        self.tighten(
+                            &s,
+                            mid,
+                            (time - start.time).max(probe.time - time),
+                            &mut bound,
+                        );
+                        // Include the added curvature in the chord limit.
+                        // The same bound holds on any shorter prefix.
+                        let shorter = (4. * contact::SKIN / bound.curvature).sqrt();
+                        if shorter < 0.5 * span && start.time + shorter > start.time {
+                            probe = sample(start.time + shorter)?;
+                            gap = self.gap(probe, probe.time - start.time);
+                        }
                     }
                 }
                 // The lower chord lies at most e/4 below the lower
@@ -665,7 +723,14 @@ impl<'a> Sweep<'a> {
             }
             return;
         };
-        let grade = terrain_slope(arc.body) + edit.slope;
+        let grade = if arc.body == Body::Earth
+            && (fixed - Vec3::Y).len() * arc.body.radius() + travel + 2. < crate::terrain::APRON
+        {
+            // Only the edits have a slope on the flat launch plateau.
+            edit.slope
+        } else {
+            terrain_slope(arc.body) + edit.slope
+        };
         let bed = self.torque.is_some() && self.attitude.water.is_some();
         if let Some(bend) = self.terrain.sweep_bend(arc.body, fixed, travel, grade, bed) {
             if bend > 0. {
@@ -885,17 +950,19 @@ impl<'a> Sweep<'a> {
         {
             return end;
         }
-        let gap = start.elevation_gap(self.terrain) - reach;
-        if gap > 1. {
-            // Either bound can exclude an interval. Above the peak use
-            // the enclosing sphere. Near the ground also bound rising
-            // relief, including lateral travel on an ascending trajectory.
-            let across = relative.cross(start.local.r.normalized()).len();
-            let closing = radial
-                + (terrain_slope(start.body) + self.terrain.slope(start.body))
-                    * (across + 20. * dt);
-            let approach = (gap / closing).max(shell / radial);
-            return end.min(start.time + approach);
+        if !start.near_sea(reach) {
+            let gap = start.elevation_gap(self.terrain) - reach;
+            if gap > 1. {
+                // Either bound can exclude an interval. Above the peak use
+                // the enclosing sphere. Near the ground also bound rising
+                // relief, including lateral travel on an ascending trajectory.
+                let across = relative.cross(start.local.r.normalized()).len();
+                let closing = radial
+                    + (terrain_slope(start.body) + self.terrain.slope(start.body))
+                        * (across + 20. * dt);
+                let approach = (gap / closing).max(shell / radial);
+                return end.min(start.time + approach);
+            }
         }
         let max_dt = if self.torque.is_some() {
             let rate = self.attitude.omega(self.inertia).len();
@@ -943,19 +1010,32 @@ impl Flight {
             ship.set_terrain(self.terrain.clone());
         }
         let changes = self.terrain.changes_since(&old);
+        let substrate = self
+            .terrain
+            .for_contact(true)
+            .changes_since(old.for_contact(true));
         let time = self.time;
-        let affected = |body: Body, pos: Vec3, radius: f64| {
-            let r = pos - body.center(time).r;
+        let affected = |arc: Arc, high_energy: bool, radius: f64| {
+            let body = arc.body;
+            let r = arc.local.r;
+            let changes = if high_energy { &substrate } else { &changes };
             let reach = radius + 2.;
             let shell = body.radius() + body.terrain_bounds().1 + reach;
             r.dot(r) <= shell * shell
                 && changes.affects(body, body.rotation().carry(r.normalized(), -time), reach)
         };
-        let (hull, center) = self.geometry(self.airframe.properties(&self.stages));
-        let pilot = affected(self.body, self.pos, hull.radius(center));
+        let props = self.airframe.properties(&self.stages);
+        let (hull, center) = self.geometry(props);
+        let arc = self.arc();
+        let pilot = affected(
+            arc,
+            arc.high_energy(props.mass, &self.attitude, props.inertia),
+            hull.radius(center),
+        );
         let mut dirty = pilot;
         for d in &mut self.debris {
-            if !d.destroyed() && affected(d.body, d.pos, d.radius()) {
+            let arc = Arc::new(d.body, time, d.pos, d.vel, None);
+            if !d.destroyed() && affected(arc, d.high_energy(arc), d.radius()) {
                 d.invalidate_support();
                 dirty = true;
             }
@@ -1194,7 +1274,8 @@ impl Flight {
     /// Clearance to the lowest hull or foot. Only resolve the local
     /// slope near the ground, where the contact solver needs it too.
     pub fn altitude(&self) -> f64 {
-        let (hull, center) = self.geometry(self.airframe.properties(&self.stages));
+        let props = self.airframe.properties(&self.stages);
+        let (hull, center) = self.geometry(props);
         let arc = self.arc();
         let clearance = |patch| {
             hull.clearance(
@@ -1205,17 +1286,16 @@ impl Flight {
                 self.gear_groups.view(self.gear),
             )
         };
-        let surface = self
-            .terrain
-            .levels(self.body, arc.local.r.normalized(), self.time);
+        let terrain =
+            self.terrain
+                .for_contact(arc.high_energy(props.mass, &self.attitude, props.inertia));
+        let surface = terrain.levels(self.body, arc.local.r.normalized(), self.time);
         let elevation = surface.height;
         let h = arc.local.r.len() - self.body.radius() - elevation;
-        if h > contact_range(self.body, hull.radius(center), &self.terrain)
-            || surface.floor < elevation
-        {
+        if h > contact_range(self.body, hull.radius(center), terrain) || surface.floor < elevation {
             (clearance(GroundPatch::level(self.body)) - elevation).max(0.)
         } else {
-            clearance(GroundPatch::at(arc.into(), h, &self.terrain)).max(0.)
+            clearance(GroundPatch::at(arc.into(), h, terrain)).max(0.)
         }
     }
 
@@ -1548,6 +1628,15 @@ impl Flight {
         ) {
             self.layout.routing.crush(ruptured);
             self.apply_wear();
+            // All contact arms still belonged to the closed shell during
+            // impulse delivery. Once destroyed, its exterior must not
+            // survive as a solid volume around the released payload.
+            if let Some(slot) = rows.iter().map(|r| r.slot).find(|&slot| {
+                self.impact_damage().get(slot) == Some(&100)
+                    && self.display_group().instances[slot].fairing.is_some()
+            }) {
+                self.shed_shell(slot);
+            }
         }
     }
 
@@ -1573,43 +1662,44 @@ impl Flight {
         }
     }
 
-    pub(super) fn contact_step(&mut self, dt: f64, applied: Vec3) {
+    pub(super) fn contact_step(&mut self, dt: f64, applied: Vec3, high_energy: bool) {
         let props = self.airframe.properties(&self.stages);
         let mut arc = self.arc();
         let rover = self.rover_drive(dt);
         let hull = &mut self.ground.hulls[self.stages.len() - 1];
-        let contact =
-            if let Some(patch) = arc.contact_patch(hull.radius(props.center), &self.terrain) {
-                let hit = hull.solve(
-                    patch,
-                    &mut arc.local,
-                    &mut self.attitude,
-                    props,
-                    contact::Surface {
-                        wheel_brake: self.throttle <= 0.,
-                        rover: rover.as_ref(),
-                        end_gap: None,
-                        time: arc.time,
-                        dt,
-                        loss: &mut self.ground.loss,
-                        crush: &mut self.ground.crush,
-                        pulses: &mut self.ground.pending,
-                        gear: &mut self.gear,
-                        groups: &mut self.gear_groups,
-                        applied,
-                        field: impulse::Field::new(
-                            &self.structure,
-                            self.stages.len() - 1,
-                            &self.stress,
-                        ),
-                    },
-                );
-                hit.touching.then_some((patch, hit))
-            } else {
-                self.gear_groups.advance(&mut self.gear, dt);
-                self.gear_groups.map(&mut self.gear, |g| g.with_speed(1.));
-                None
-            };
+        let terrain = self.terrain.for_contact(high_energy);
+        let contact = if let Some(patch) = arc.contact_patch(hull.radius(props.center), terrain) {
+            let hit = hull.solve(
+                patch,
+                &mut arc.local,
+                &mut self.attitude,
+                props,
+                contact::Surface {
+                    terrain,
+                    wheel_brake: self.throttle <= 0.,
+                    rover: rover.as_ref(),
+                    end_gap: None,
+                    time: arc.time,
+                    dt,
+                    loss: &mut self.ground.loss,
+                    crush: &mut self.ground.crush,
+                    pulses: &mut self.ground.pending,
+                    gear: &mut self.gear,
+                    groups: &mut self.gear_groups,
+                    applied,
+                    field: impulse::Field::new(
+                        &self.structure,
+                        self.stages.len() - 1,
+                        &self.stress,
+                    ),
+                },
+            );
+            hit.touching.then_some((patch, hit))
+        } else {
+            self.gear_groups.advance(&mut self.gear, dt);
+            self.gear_groups.map(&mut self.gear, |g| g.with_speed(1.));
+            None
+        };
         let change = hull.advance_folds(
             &mut self.ground.crush,
             &mut self.ground.loss,
@@ -3013,11 +3103,40 @@ mod tests {
     }
 
     #[test]
+    fn t07_slow_motion_follows_a_skid_that_a_fast_body_crosses() {
+        let body = Body::Earth;
+        let at = |x| Vec3::new(x, body.radius(), 40.);
+        let mut terrain = Terrain::default();
+        terrain.trough(body, at(94.), at(106.), 1., 0.15).unwrap();
+        let f = Flight::try_new(&Craft::lunar()).unwrap();
+        let props = f.airframe.properties(&f.stages);
+        let mut arc = f.arc();
+        arc.local.r = at(100.).normalized() * (body.radius() + 1.);
+        let mut gap = |speed, mass| {
+            arc.local.v = body.surface_velocity(arc.local.r) + Vec3::X * speed;
+            let ground = terrain.for_contact(arc.high_energy(mass, &f.attitude, props.inertia));
+            arc.contact_patch(2., ground)
+                .unwrap()
+                .tangent(arc.local.r)
+                .1
+        };
+        assert!((gap(0., 1000.) - 1.15).abs() < 1e-6);
+        assert!((gap(5., 1000.) - 1.15).abs() < 1e-6);
+        assert!((gap(30., 1000.) - 1.).abs() < 1e-6);
+        assert!((gap(30., 100.) - 1.15).abs() < 1e-6);
+        assert!(terrain.sample(body, arc.local.r.normalized(), 0.).scar > 0.);
+        arc.local.v = body.surface_velocity(arc.local.r);
+        let mut tumbling = f.attitude;
+        tumbling.momentum = tumbling.basis.world(props.inertia.body.apply(Vec3::X));
+        assert!(arc.high_energy(props.mass, &tumbling, props.inertia));
+    }
+
+    #[test]
     fn t07_forecast_keeps_the_first_rim_across_search_retries() {
         let site = Vec3::new(100., EARTH_RADIUS, 21.);
         for (x, gap, speed, first) in [
-            (105.25, 0.024, 1050., 0.001226664),
-            (102.775, 0.008, 555., 0.004236670),
+            (105.25, 0.024, 1050., Some(0.001226664)),
+            (102.775, 0.008, 555., None),
         ] {
             let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBa").unwrap()).unwrap();
             f.launch();
@@ -3032,8 +3151,14 @@ mod tests {
                     .trough(f.body, site, site + Vec3::Z, 0.85, 0.136)
                     .unwrap();
             }
-            f.set_terrain(edits);
+            // A high-energy approach crosses the skid just as it
+            // crosses clean ground, but still hits the impact rim.
             let mut path = Forecast::default();
+            let first = first.unwrap_or_else(|| {
+                f.forecast_into(&mut path, &[]);
+                path.impact.unwrap().time
+            });
+            f.set_terrain(edits);
             // A zero-delta-v node changes the trial length. Both searches
             // must see the same first hit before the craft clears the rim.
             let node = Maneuver {
@@ -3112,7 +3237,7 @@ mod tests {
             at.time == end.time
         };
         assert!(!trial(&f, 0.01, 1e-5));
-        f.contact_step(1e-4, Vec3::ZERO);
+        f.contact_step(1e-4, Vec3::ZERO, false);
         assert!(trial(&f, 0.01, 1e-5));
         assert!(!trial(&f, 20., 1e-5));
         assert!(!trial(&f, 0.01, CONTROL_DT));

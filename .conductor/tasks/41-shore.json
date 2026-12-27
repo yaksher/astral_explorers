@@ -1,0 +1,23 @@
+{
+  "assignee" : "worker-faafc42f-1fc",
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Reproduce the positive center-bed rejection in the flight immersion path over a sloping shore. Retain the existing tangent model and a fast dry exit where the full hull is proven clear.\n\nCross in both directions with a sealed offset volume. Compare displaced volume, centroid, moment, drag and covered share of heat against independent geometry. Include dry, launch apron, wet, detached and restored controls. Check performance of dry rejection and document approximation limits.\n\ntracker/41.md · tracker/15.md · tracker/22.md · tracker/33.md · src/splash.rs · src/displacement.rs · tests/shoreline.rs · design/validation.md T07",
+  "id" : "41-shore",
+  "labels" : [
+    "M4",
+    "task-41",
+    "task-15",
+    "task-22",
+    "task-33",
+    "P1",
+    "W4",
+    "W2",
+    "T07"
+  ],
+  "status" : "done",
+  "title" : "Keep water loads on a wet outrigger as the center moves ashore",
+  "updatedAt" : "2026-12-27T07:49:11.565Z"
+}

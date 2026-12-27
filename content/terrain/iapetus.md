@@ -139,7 +139,7 @@ in the observed area. It cannot establish the depth of unseen basins.
 ```sh
 PYTHONPATH=tools/terrain python3.13 -B - <<'PY'
 import numpy as np
-from outer import ROOT, PHOTOS, iapetus_background, iapetus_fill, mosaic, source_path
+from outer import ROOT, PHOTOS, iapetus_background, stereo_fill, mosaic, source_path
 spec = PHOTOS["iapetus"]
 path = source_path(ROOT / "target/terrain-outer", spec.url, spec.sha256, False)
 guess = iapetus_background(mosaic(path, spec)[0])
@@ -147,7 +147,7 @@ with np.load(ROOT / "content/terrain/iapetus-stereo.npz") as data:
     z, known = data["heights_m"], data["support"] > 0
 row, col = np.indices(z.shape)
 test = known & (row % 23 < 5) & (col % 23 < 5)
-filled, _ = iapetus_fill(z, known & ~test, guess)
+filled, _ = stereo_fill(z, known & ~test, guess, 10)
 print(test.sum(), "hidden posts")
 for field in (guess, filled):
     print(np.percentile(abs(field[test] - z[test]), [50, 90, 99]).round())

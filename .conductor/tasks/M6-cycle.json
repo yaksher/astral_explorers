@@ -1,0 +1,25 @@
+{
+  "assignee" : "worker-0f15b577-8d8",
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Create a reproducible headless benchmark and independent oracle for one 4,096-edge cycle versus 128 disjoint 32-edge cycles. Use separate connected stacks and the actual transient solve. Defer scheduling changes to M6-welded.\n\nCompare canonical IDs, residuals, convergence and iteration caps, reactions, failure order, both momenta and energy against independent results. Include edge permutations and a scale-down control, report release cost and working set. Identify unsupported topologies without silently substituting trees.\n\ntracker/M6.md · tracker/14.md · tracker/21.md · tracker/23.md · src/structure.rs · src/transient.rs · research/P-INDEX.md · design/validation.md faster-path gates",
+  "id" : "M6-cycle",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "task-14",
+    "task-21",
+    "task-23",
+    "P1",
+    "W1",
+    "W6",
+    "performance",
+    "T03"
+  ],
+  "parentID" : "M6-welded",
+  "status" : "done",
+  "title" : "Establish scalar references for one large cycle and many small assemblies",
+  "updatedAt" : "2026-12-27T07:24:15.916Z"
+}

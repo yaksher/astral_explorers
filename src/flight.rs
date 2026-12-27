@@ -772,6 +772,7 @@ impl Arc {
     ) -> Result<Option<Boundary>, InvalidCoast> {
         *endpoint = None;
         let start = *self;
+        let sweep = sweep.for_motion(start, burn.mass);
         let field = start.body.gravity();
         let air = field.in_air(start.local);
         let active = burn.force > 0. || air;
@@ -2162,8 +2163,8 @@ impl Flight {
             return false;
         }
         [a, b].iter().any(|d| {
-            Arc::new(d.body, d.time, d.pos, d.vel, None)
-                .contact_patch(d.radius(), &self.terrain)
+            let arc = Arc::new(d.body, d.time, d.pos, d.vel, None);
+            arc.contact_patch(d.radius(), self.terrain.for_contact(d.high_energy(arc)))
                 .is_some()
         })
     }
@@ -2415,6 +2416,13 @@ impl Flight {
         }
     }
     fn advance_to(&mut self, target: f64, warp_band: Option<usize>) {
+        if let Some(pool) = debris::workers(&self.debris) {
+            pool.install(|| self.advance_interval(target, warp_band));
+        } else {
+            self.advance_interval(target, warp_band);
+        }
+    }
+    fn advance_interval(&mut self, target: f64, warp_band: Option<usize>) {
         self.encounters = EncounterStats::default();
         self.contacts.starts.clear();
         if !target.is_finite() || target <= self.time || self.waiting_on_pad() {
@@ -2528,6 +2536,7 @@ impl Flight {
             VehicleStep::Sweep(end) | VehicleStep::Rebound(end) => (*end, None, Some(end)),
             VehicleStep::Contact(t, load) => (t, Some(load), None),
         };
+        let long = target - self.time > CONTROL_DT + 1e-9;
         // A restrained stack can wait on the rotating apron while another
         // pilot flies. The solo pad clock is still parked in Flight::step.
         if self.status == Status::Pad {
@@ -2661,11 +2670,16 @@ impl Flight {
                 self.attitude
                     .air(&self.airframe, props, self.gear_groups.view(self.gear));
             let old = arc;
+            let high_energy = old.high_energy(mass, &self.attitude, props.inertia);
             control.sweep_nozzles =
                 paired && sweep_end.is_some() && gimbals.capacity != Vec3::ZERO && !old.in_air();
             let (mut torque, max_force_step, axis) = self.attitude.torque(
                 &mut air,
-                (&old, &self.ground.hulls[row], &self.terrain),
+                (
+                    &old,
+                    &self.ground.hulls[row],
+                    self.terrain.for_contact(high_energy),
+                ),
                 &self.thermal,
                 control,
                 force,
@@ -2916,7 +2930,7 @@ impl Flight {
             if self.driving() && self.stress.damage < 1. {
                 self.advance_drives(elapsed);
             }
-            self.contact_step(elapsed, applied);
+            self.contact_step(elapsed, applied, high_energy);
             self.refresh_pressure();
             if self.stress.damage >= 1. {
                 if let Some(end) = sweep_end {
@@ -2944,7 +2958,7 @@ impl Flight {
             if (!lost && self.status == Status::Crashed) || self.ground.stationary().is_some() {
                 break;
             }
-            if !self.earthworks.is_empty()
+            if ground_damage::interrupts(&self.earthworks, long)
                 || bodies != self.debris.len()
                 || (self.time < target
                     && (!burned.is_empty() || self.ground.transmitting)
