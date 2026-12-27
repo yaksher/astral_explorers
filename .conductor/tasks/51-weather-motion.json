@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Create deterministic camera, zoom, phase, preset and cut inputs for cached versus forced recomputation. Keep hardware presentation and native Vulkan timings in 51-weather.\n\nCheck matching outputs and dispatch counts for Moon, Mars, Earth Off and active clouds and a development shader reload. Assert invalidation on edits and retention on eligible frames. Record the tested backend and distinguish offscreen checks from presentation.\n\ntracker/51.md · tracker/04.md · benchmarks/sky/qualification/weather-cache/README.md · native/host.m · native/vulkan/host.c · design/validation.md T08\n\nKeep the sequence and comparison harness in dedicated benchmark files. Distinguish the current phase-independent Earth Off shader from the aurora shader, which depends on phase even with clouds off. Reuse this sequence in 51-aurora-checks for the integrated cache contract.",
+  "details" : "Create deterministic camera, zoom, phase, preset and cut inputs for cached versus forced recomputation. Keep hardware presentation and native Vulkan timings in 51-weather.\n\nCheck matching outputs and dispatch counts for Moon, Mars, Earth Off and active clouds and a development shader reload. Assert invalidation on edits and retention on eligible frames. Record the tested backend and distinguish offscreen checks from presentation.\n\ntracker/51.md · tracker/04.md · benchmarks/sky/qualification/weather-cache/README.md · native/host.m · native/vulkan/host.c · design/validation.md T08\n\nKeep the sequence and comparison harness in dedicated benchmark files. Distinguish the current phase-independent Earth Off shader from the aurora shader, which depends on phase even with clouds off. Reuse this sequence in 51-aurora-checks for the integrated cache contract.\n\nEvidence: benchmarks/sky/qualification/weather-motion/README.md · tracker/51.md#moving-chart-weather-cache · tracker/04.md#checks-in-other-tasks. Commits f837424b and 82766d01. Original and 49328a01 aurora shaders both exercised offscreen on Metal and MoltenVK. Native PC Vulkan, presentation and timings remain with 51-weather.",
   "id" : "51-weather-motion",
   "labels" : [
     "M5",
@@ -17,7 +17,7 @@
     "performance"
   ],
   "parentID" : "51-weather",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Exercise weather caching across a reproducible moving chart sequence",
-  "updatedAt" : "2026-12-27T07:36:31.803Z"
+  "updatedAt" : "2026-12-27T07:50:34.932Z"
 }
