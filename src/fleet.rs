@@ -128,19 +128,6 @@ impl Flight {
         if !self.terrain.has_runway() {
             return Err("Runway closed: ground disturbed");
         }
-        let (c, half) = hull.enclosure(
-            rotation::Basis {
-                right: Vec3::X,
-                nose: Vec3::Y,
-            }
-            .turn(Vec3::X * pitch),
-            center,
-        );
-        if c.x.abs() + half.x > f64::from(crate::facilities::RUNWAY_HALF_WIDTH)
-            || (x + c.y).abs() + half.y > f64::from(crate::facilities::RUNWAY_HALF_LENGTH)
-        {
-            return Err("Aircraft does not fit the runway start");
-        }
         let r = up * EARTH_RADIUS;
         let gap = hull.clearance(
             contact::GroundPatch::level(Body::Earth),

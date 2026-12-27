@@ -402,6 +402,19 @@ mod tests {
     }
 
     #[test]
+    fn runway_accepts_wings_overhanging_the_strip() {
+        let mut craft = Craft::decode(include_str!("../../examples/survey-plane.craft")).unwrap();
+        let index = (0..craft.logical_len())
+            .find(|&i| craft.config(i).and_then(|c| c.wing).is_some())
+            .unwrap();
+        let mut config = craft.config(index).unwrap();
+        // Each wing spans the runway's half-width from its fuselage mount.
+        config.wing.as_mut().unwrap().span_cm = 1200;
+        craft.set_config(index, config).unwrap();
+        Session::recorded(craft, Start::Runway).unwrap();
+    }
+
+    #[test]
     fn survey_runway_start_and_fleet_edit_replay_a_rotating_rolling_aircraft() {
         let craft = Craft::decode(include_str!("../../examples/survey-plane.craft")).unwrap();
         let mut s = Session::recorded(craft.clone(), Start::Runway).unwrap();

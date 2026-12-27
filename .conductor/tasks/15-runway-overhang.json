@@ -1,0 +1,13 @@
+{
+  "id": "15-runway-overhang",
+  "title": "Allow aircraft to overhang the runway at launch",
+  "details": "Remove the aircraft footprint rejection in src/fleet.rs. Check runway launch tests and rebuild the macOS app. Evidence in tracker/15.md.",
+  "labels": [
+    "M1",
+    "task-15"
+  ],
+  "dependencies": [],
+  "createdAt": "2026-12-27T18:05:25.564Z",
+  "status": "review",
+  "updatedAt": "2026-12-27T18:12:32.543Z"
+}
