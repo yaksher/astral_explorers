@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0cfca606-267",
   "createdAt" : "2026-12-27T10:33:55.892Z",
   "dependencies" : [
     "23-entry-cost",
@@ -24,5 +25,5 @@
   "parentID" : "23-crash",
   "status" : "inProgress",
   "title" : "Measure exact terrain patch reuse across fragment retries",
-  "updatedAt" : "2026-12-27T10:33:55.893Z"
+  "updatedAt" : "2026-12-27T10:34:04.970Z"
 }
