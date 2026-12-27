@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-35f44a24-c43",
   "createdAt" : "2026-12-27T11:18:31.267Z",
   "dependencies" : [
     "51-aurora-checks"
@@ -19,5 +20,5 @@
   "parentID" : "51-ios-metal",
   "status" : "inProgress",
   "title" : "Compile the neutral sky and cloud probe with device and simulator SDKs",
-  "updatedAt" : "2026-12-27T11:18:31.268Z"
+  "updatedAt" : "2026-12-27T11:18:40.058Z"
 }
