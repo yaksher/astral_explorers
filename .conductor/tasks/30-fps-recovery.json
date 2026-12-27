@@ -18,7 +18,7 @@
     "performance"
   ],
   "parentID" : "30-video",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Recover quality under jitter and retry when the rendering bottleneck changes",
-  "updatedAt" : "2026-12-27T09:28:17.201Z"
+  "updatedAt" : "2026-12-27T09:43:13.329Z"
 }
