@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-a5c1bb66-77e",
   "createdAt" : "2026-12-27T09:45:16.467Z",
   "dependencies" : [
     "51-forest-cost",
@@ -21,5 +22,5 @@
   "parentID" : "51-forest",
   "status" : "inProgress",
   "title" : "Keep the grass rollout beyond the runway free of trees",
-  "updatedAt" : "2026-12-27T09:45:16.468Z"
+  "updatedAt" : "2026-12-27T09:45:35.693Z"
 }
