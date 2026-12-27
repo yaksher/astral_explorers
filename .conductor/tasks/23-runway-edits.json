@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-3ec229d0-c24",
   "createdAt" : "2026-12-27T07:06:26.959Z",
   "dependencies" : [
 
@@ -18,5 +19,5 @@
   "parentID" : "23-runway",
   "status" : "inProgress",
   "title" : "Replay edited Survey Plane takeoffs and landings with recorded inputs",
-  "updatedAt" : "2026-12-27T07:24:21.850Z"
+  "updatedAt" : "2026-12-27T07:24:37.426Z"
 }
