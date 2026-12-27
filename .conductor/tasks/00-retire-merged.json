@@ -12,7 +12,7 @@
     "P1",
     "W6"
   ],
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Retire clean and idle merged temporary checkouts without deleting branches",
-  "updatedAt" : "2026-12-27T08:49:08.691Z"
+  "updatedAt" : "2026-12-27T08:52:41.528Z"
 }
