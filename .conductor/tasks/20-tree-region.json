@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-482ead4d-155",
   "createdAt" : "2026-12-27T11:11:46.776Z",
   "dependencies" : [
     "20-tree-windows",
@@ -24,5 +25,5 @@
   "parentID" : "23-crash",
   "status" : "inProgress",
   "title" : "Separate empty and occupied tree search regions under a fixed memory budget",
-  "updatedAt" : "2026-12-27T11:11:46.777Z"
+  "updatedAt" : "2026-12-27T11:11:53.012Z"
 }
