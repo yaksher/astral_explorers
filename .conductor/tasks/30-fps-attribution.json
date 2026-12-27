@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-27T09:39:43.121Z",
+  "dependencies" : [
+    "30-fps-recovery",
+    "M6-fps-validation"
+  ],
+  "details" : "On the 450 m impact approach at 120 FPS, the automatic High to Balanced cloud trial started on draw 38. Fixed High wall time fell from 27.452 to 9.300 ms at the camera stop on draw 48. Matched GPU medians were almost unchanged (8.443 vs 8.438, then 8.568 vs 8.558 ms). Fast on draw 63 did improve GPU cost (6.423 vs 8.535 ms). Replay the M6-fps-validation inputs against the accepted recovery and camera fixes first. Separate natural workload changes from actual trial savings. Keep the ability to reach a genuinely useful later quality level, including after a weak first step.\n\nTry a bounded, reversible check if the confound persists. Use comparable camera and workload periods and distinct completed timing samples where available. Preserve interval-only hosts. Avoid unbounded waits, new synchronization or blanket rules for views. Cover steady movement, stops, restart, cuts, streaming, mixed GPU and CPU load, jitter, failed and successful shading changes, caps, and missing, stale or delayed timing. Compare switch counts, settling, reduced quality, p95 and p99, missed intervals and added CPU and memory against the reviewed baseline with matched traces. Recheck manual and opt-out settings and previous recovery tests. Keep experiments isolated if they miss correctness or add unjustified cost. No changes to physics, state formats or recorded events.\n\nsrc/target_fps.rs · benchmarks/frame/target-fps/ · tracker/30.md · tracker/04.md · tracker/51.md · tracker/M6.md · design/validation.md",
+  "id" : "30-fps-attribution",
+  "labels" : [
+    "M6",
+    "task-30",
+    "task-04",
+    "task-51",
+    "task-M6",
+    "performance",
+    "T08",
+    "P1",
+    "W6"
+  ],
+  "parentID" : "30-video",
+  "status" : "todo",
+  "title" : "Distinguish camera stops from the cost of a graphics change",
+  "updatedAt" : "2026-12-27T09:39:43.122Z"
+}
