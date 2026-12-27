@@ -16,7 +16,7 @@
     "P1"
   ],
   "parentID" : "30-video",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Restore adaptive quality after a failed promotion when pacing masks later headroom",
-  "updatedAt" : "2026-12-27T10:22:01.279Z"
+  "updatedAt" : "2026-12-27T10:29:20.437Z"
 }
