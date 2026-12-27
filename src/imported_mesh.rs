@@ -908,6 +908,7 @@ mod tests {
                 tank: None,
                 engine: None,
                 fairing: None,
+                separator: None,
                 gimbal_limit: 100,
                 x: 2.,
                 z: 1.,

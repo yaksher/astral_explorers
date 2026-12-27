@@ -23,6 +23,14 @@ The [Saturn V example](../examples/saturn-v.craft) encloses Eagle and its folded
 
 A buried rocket engine between a larger circular support and a matching separation ring gets a cylindrical shroud. The end faces must meet concentrically and match to the nearest centimetre. On release the sleeve leaves with the ring and the exposed bell uses its own diameter. The extra reinforcement on large shells increases axial capacity with the cube of the bore above 2.5 m diameter. Small fittings on large hosts retain the smaller rating.
 
+## Vertical stack separator
+
+The [adjustable ring](../src/craft/separator.rs) is 0.20 m tall. Its single diameter ranges from 0.20 to 15 m. It starts at 1.25 m and fits a flush socket on placement. When inserting between two different sizes, the upper socket takes priority. The slider snaps to either face. Moving a configured ring keeps the chosen size.
+
+The standard 40 kg fitting includes 20 g of charge. The band mass scales with circumference. **Reinforcement** scales 65% of that mass, the ring's stiffness and its wall rating from 50% to 200%. The two fittings gain the selected rating independently where the adjoining socket spans the ring. A narrower socket keeps its ordinary rating. Impact capacity follows band mass.
+
+**Explosive charge** ranges from 0 to 500 g. The game assigns 100 J per gram for axial separation. The gold stripe turns white at zero, when the joint still opens but supplies no impulse. Staging and manual release use the same [ejection solver](../src/ejection.rs). It reserves 0.25% at each fitting for structural response and applies opposing impulses at the same point. Spent material stays with the discarded ring. The charge has no separate blast or timer.
+
 ## Nose cones and recovery sockets
 
 **Atlas nose** and **Electron nose** in Aerodynamics close the front of a stack. They use the [fairing survey](../research/hardware/catalogue/fittings.toml) envelopes, including the estimate of 2,100 kg for the Atlas cover. Each remains a single closed part. Payloads stack below its base. For a working enclosure use the separate [deployable Fairing](../README.md#protect-a-payload-with-a-fairing).

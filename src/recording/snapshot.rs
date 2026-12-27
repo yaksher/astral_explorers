@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x2e";
+const TAG: &[u8; 4] = b"KSS\x2f";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -104,6 +104,35 @@ mod tests {
     use crate::{
         control::program::Program, craft::Craft, flight::Body, pilot::Command, recording::Start,
     };
+
+    #[test]
+    fn stack_separator_restores_and_replays_the_same_charged_cut() {
+        let design = Craft::decode("KSP21 0 0 AaBa~0305a[1.905:35:145]Ba").unwrap();
+        let mut live = Session::recorded(design, Start::Orbit(Body::Earth)).unwrap();
+        live.command(Command::Suspend(true));
+        let mut restored = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for s in [&mut live, &mut restored] {
+            s.command(Command::Suspend(false));
+            s.command(Command::Stage);
+            s.tick();
+            let debris = s.run.sim.debris();
+            assert_eq!(debris.len(), 1);
+            let ring = debris[0].instances()[0].hardware();
+            assert_eq!(
+                (ring.width, ring.ejection_energy, ring.mount_strength),
+                (1.905, 3500., 1.45)
+            );
+            s.command(Command::Suspend(true));
+        }
+        let expected = live.snapshot().unwrap();
+        assert!(restored.snapshot().unwrap() == expected);
+        let replay =
+            crate::recording::Recording::decode(&live.recording().unwrap().encode().unwrap())
+                .unwrap()
+                .resume()
+                .unwrap();
+        assert!(replay.snapshot().unwrap() == expected);
+    }
 
     #[test]
     fn tapered_tank_walls_resume_and_replay_with_or_without_welds() {

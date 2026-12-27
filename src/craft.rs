@@ -18,6 +18,8 @@ mod hatch;
 pub use hatch::{HatchMount, HatchPanel};
 pub(crate) mod routing;
 mod save;
+mod separator;
+pub use separator::SeparationRing;
 mod sequence;
 #[path = "slots.rs"]
 mod slots;
@@ -178,6 +180,7 @@ pub struct Instance {
     pub tank: Option<TankShape>,
     pub engine: Option<EngineDesign>,
     pub fairing: Option<Fairing>,
+    pub separator: Option<SeparationRing>,
     pub gimbal_limit: u8,
     pub x: f32,
     pub z: f32,
@@ -383,6 +386,7 @@ impl Craft {
                 tank: p.config.tank,
                 engine: p.config.engine,
                 fairing: p.config.fairing,
+                separator: p.config.separator,
                 gimbal_limit: p.config.gimbal_limit,
                 x: 0.,
                 z: 0.,
@@ -455,6 +459,7 @@ impl Craft {
                         tank: None,
                         engine: None,
                         fairing: None,
+                        separator: None,
                         gimbal_limit: 100,
                         x: host.x + s * radius,
                         z: host.z + c * radius,
@@ -516,6 +521,7 @@ impl Craft {
                         tank: p.config.tank,
                         engine: p.config.engine,
                         fairing: p.config.fairing,
+                        separator: p.config.separator,
                         gimbal_limit: p.config.gimbal_limit,
                         x: host.x + s * radius,
                         z: host.z + c * radius,

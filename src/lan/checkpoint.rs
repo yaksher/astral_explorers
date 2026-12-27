@@ -9,7 +9,7 @@ use crate::{
 use bincode::Options;
 use std::io::{self, BufWriter, Write};
 
-const TAG: &[u8; 4] = b"ALC\x07";
+const TAG: &[u8; 4] = b"ALC\x08";
 const HEADER: usize = 13;
 const TRAILER: usize = 4;
 pub(super) const MAX_BYTES: usize = 256 * 1024 * 1024;
@@ -375,6 +375,22 @@ mod tests {
             assert_eq!(session.world().collision_count, 1);
             assert_eq!(hit.time, before.time);
             assert!((hit.impulse - before.impulse).len() > 30.);
+        }
+        assert_same(&restored, &encode(&live).unwrap());
+    }
+
+    #[test]
+    fn t10_checkpoint_preserves_stack_separator_release() {
+        let craft = Craft::decode("KSP21 0 0 AaBa~0305a[1.25:35:145]Ba").unwrap();
+        let mut live = pair(&craft);
+        let mut restored = decode(&encode(&live).unwrap()).unwrap();
+        for session in [&mut live, &mut restored] {
+            assert!(session.submit(0, edge(session, 0, Command::Stage)));
+            session.advance();
+            let debris = session.world().debris();
+            assert_eq!(debris.len(), 1);
+            let ring = debris[0].instances()[0].hardware();
+            assert_eq!((ring.ejection_energy, ring.mount_strength), (3500., 1.45));
         }
         assert_same(&restored, &encode(&live).unwrap());
     }

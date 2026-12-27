@@ -488,7 +488,7 @@ impl Craft {
         next.tilt(selected, tilt)?;
         let mut layout = next.layout();
         if let Placement::Node { index, top } = target
-            && next.fit_node_ends(&layout, &held, self, index + usize::from(!top))
+            && next.fit_node_ends(&layout, &held, self, index + usize::from(!top), source)
         {
             next.refit_links();
             layout = next.layout();
@@ -508,17 +508,21 @@ impl Craft {
         held: &Slots,
         original: &Self,
         slot: usize,
+        source: Source,
     ) -> bool {
         let mut changed = false;
         for (i, &here) in layout.iter().enumerate() {
-            if !(held.contains(here.index)
-                && (here.part.tank() || here.part.adapter() || here.part == Part::NeedleNose))
+            if !held.contains(here.index) {
+                continue;
+            }
+            let new_ring = source == Source::New(Part::StackSeparator);
+            if !(new_ring
+                || here.part.tank()
+                || here.part.adapter()
+                || here.part == Part::NeedleNose)
             {
                 continue;
             }
-            let Some(stock) = TankShape::for_part(here.part) else {
-                continue;
-            };
             let same_column = |v: &Instance| v.column == here.column;
             let above = layout[..i].last().copied().filter(same_column);
             let below = layout.get(i + 1).copied().filter(same_column);
@@ -549,7 +553,18 @@ impl Craft {
             let config = match self.locate(here.index) {
                 Some(Center(i)) => &mut self.stack[i].config,
                 Some(Side(r, i)) => &mut self.rings[r].stack[i].config,
-                _ => unreachable!("axial tank or adapter"),
+                _ => unreachable!("axial part"),
+            };
+            // A new ring has one bore. Prefer the upper socket on insertion,
+            // and preserve the player's chosen size on moves and copies.
+            if new_ring {
+                let ring = config.separator.as_mut().unwrap();
+                changed |= ring.diameter_um != diameter;
+                ring.diameter_um = diameter;
+                continue;
+            }
+            let Some(stock) = TankShape::for_part(here.part) else {
+                continue;
             };
             let previous = config.tank.unwrap_or(stock);
             // Keep both manual tapers and internal joints in copied stacks.

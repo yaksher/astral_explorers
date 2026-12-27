@@ -108,6 +108,7 @@ impl Floating {
                 tank: p.config.tank,
                 engine: p.config.engine,
                 fairing: p.config.fairing,
+                separator: p.config.separator,
                 gimbal_limit: p.config.gimbal_limit,
                 x: 0.,
                 z: 0.,

@@ -493,7 +493,7 @@ fn yield_forces(radius: f64, imported: bool) -> (f64, f64) {
     (600_000. * strength * radius, 1.45e6 * strength * radius)
 }
 
-fn mount_strength(child: &Instance, parent: Part, axial: bool, radius: f64) -> f64 {
+fn mount_strength(child: &Instance, parent: &Instance, axial: bool, radius: f64) -> f64 {
     if !axial {
         // Editable panels share a part handle. The preset supplies the root fitting.
         return child
@@ -502,11 +502,11 @@ fn mount_strength(child: &Instance, parent: Part, axial: bool, radius: f64) -> f
     }
     // Both faces of a separator carry the reinforced ring. A narrow
     // neighbour misses it, and two mating rings use the weaker rating.
-    [child.part, parent]
+    [child, parent]
         .into_iter()
-        .filter(|p| p.separator())
+        .filter(|p| p.part.separator())
         .map(|p| {
-            let ring = p.spec();
+            let ring = p.hardware();
             if radius < 0.5 * f64::from(ring.width) {
                 1.
             } else {
@@ -540,7 +540,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
         // bearing area. The links within the side stack are full bore.
         let full = |p: Part| !p.separator() && !p.gear() && !p.robotic();
         let continuous = axial && full(part) && full(parts[parent].part);
-        let strength = mount_strength(&parts[child], parts[parent].part, axial, radius);
+        let strength = mount_strength(&parts[child], &parts[parent], axial, radius);
         let inv_force = if continuous {
             // A thick shell cannot reinforce a thinner neighbour across a seam.
             wall * parts[child].frame_scale().min(parts[parent].frame_scale())
@@ -2446,6 +2446,39 @@ mod tests {
             powered.parts_lost, coast.parts_lost, coast.last_break
         );
         assert_eq!(coast.last_break, Some(Fracture::Detached(Part::SIITaper)));
+    }
+
+    #[test]
+    fn stack_separator_reinforces_both_mated_faces_and_stiffens_the_ring() {
+        let ratings = |width, pct| {
+            let craft = Craft::decode(&format!("KSP21 0 0 Fa~0305a[{width}:20:{pct}]Fa")).unwrap();
+            let report = craft.check();
+            let couple = Loads {
+                torque: Vec3::Z * 10_000.,
+                ..Default::default()
+            };
+            joints(&craft, &report)
+                .into_iter()
+                .map(|joint| {
+                    let (fitting, wall) = yield_forces(joint.limits.lever, false);
+                    (
+                        joint.inv_force.recip() / fitting,
+                        joint.wall_scale.sqrt().recip() / wall,
+                        joint.shell.displacement(couple).rotation.z,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let stock = ratings(2.5, 100);
+        assert_eq!(stock.len(), 2);
+        for (i, (fitting, wall, tilt)) in ratings(2.5, 175).into_iter().enumerate() {
+            assert!((fitting - 1.75).abs() < 1e-12 && (wall - 1.75).abs() < 1e-12);
+            assert!(tilt < stock[i].2);
+        }
+        // Both sockets are too small for the enlarged ring's reinforcement.
+        for (fitting, wall, _) in ratings(3., 175) {
+            assert!((fitting - 1.).abs() < 1e-12 && (wall - 1.).abs() < 1e-12);
+        }
     }
 
     #[test]

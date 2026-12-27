@@ -27,10 +27,10 @@ padding. The whole file is limited to 64 MiB.
 |---|---|---|
 | Magic and version | 4 bytes | `KMR\x10` |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 441 for native parts only, model 442 when either vehicle uses imported hardware. Both use the same part-specific boarding locations and EVA exit poses. |
+| Rate, model | 2 × u32 | 60 Hz. Model 443 for native parts only, model 444 when either vehicle uses imported hardware. Both include adjustable stack separators. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
-| Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres, KSP16 with an axial root index, KSP17 with custom airfoils, KSP18 with ailerons, KSP19 with configurable fuselages, KSP20 with deployable fairings), each at most 512 KiB. Empty target for solo flight |
+| Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres, KSP16 with an axial root index, KSP17 with custom airfoils, KSP18 with ailerons, KSP19 with configurable fuselages, KSP20 with deployable fairings, KSP21 with stack separator diameter in metres, charge in grams and reinforcement in percent), each at most 512 KiB. Empty target for solo flight |
 | Start | u8 + optional u8 | 0 seated pad, 1 orbit, 2 splash, 3 formation, 4 closing, 5 impact, 6 pad with manual boarding, 7 eastbound runway at idle, 8 armed docking approach, 9 meteor watch, 10 asteroid flyby, 11 powered station rendezvous. Only tag 1 is followed by a [body ID](../../src/system.rs) byte. |
 | Edges | blob | At most 63 MiB less 64 bytes. See below |
 | Checksum | u32 | IEEE CRC-32 over all preceding bytes |

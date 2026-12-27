@@ -4,7 +4,7 @@ mod snap;
 mod travel;
 use super::*;
 use astral_explorers::craft::{
-    Config, Contents, EngineDesign, EngineRole, TankShape, Wing, WingControl,
+    Config, Contents, EngineDesign, EngineRole, SeparationRing, TankShape, Wing, WingControl,
 };
 use astral_explorers::flight::G0;
 use snap::Sockets;
@@ -60,6 +60,9 @@ enum Field {
     TopDiameter,
     BottomDiameter,
     CaseDiameter,
+    RingDiameter,
+    ExplosiveCharge,
+    Reinforcement,
     Height,
     NoseTip,
     NoseCurve,
@@ -74,6 +77,9 @@ use Field::*;
 
 impl Field {
     fn fields(part: Part, config: Config) -> &'static [Self] {
+        if part == Part::StackSeparator {
+            return &[RingDiameter, ExplosiveCharge, Reinforcement];
+        }
         if part == Part::Fairing {
             return &[FairDiameter, Barrel, FairNose, Sides, Ejection];
         }
@@ -145,12 +151,15 @@ impl Field {
     fn dimension(self) -> bool {
         matches!(
             self,
-            TopDiameter | BottomDiameter | CaseDiameter | Height | NoseTip
+            TopDiameter | BottomDiameter | CaseDiameter | RingDiameter | Height | NoseTip
         )
     }
     fn value(self, c: Config, part: Part) -> i32 {
         match self {
             TopDiameter | CaseDiameter | NoseTip => c.tank_shape(part).unwrap().top_um,
+            RingDiameter => c.separator.unwrap().diameter_um,
+            ExplosiveCharge => c.separator.unwrap().charge_g.into(),
+            Reinforcement => c.separator.unwrap().reinforcement_pct.into(),
             NoseCurve => c.tank_shape(part).unwrap().nose_curve.into(),
             Frame => c.tank_shape(part).unwrap().frame_pct.into(),
             BottomDiameter => c.tank_shape(part).unwrap().bottom_um,
@@ -174,7 +183,9 @@ impl Field {
     fn range(self) -> (i32, i32) {
         let bounds = match self {
             Priority => -10..=10,
-            TopDiameter | BottomDiameter | CaseDiameter => TankShape::DIAMETER,
+            TopDiameter | BottomDiameter | CaseDiameter | RingDiameter => TankShape::DIAMETER,
+            ExplosiveCharge => SeparationRing::CHARGE_G,
+            Reinforcement => SeparationRing::REINFORCEMENT,
             Height => TankShape::HEIGHT,
             NoseTip => TankShape::TIP,
             Frame => TankShape::FRAME,
@@ -221,6 +232,9 @@ impl Field {
             RootChord => c.wing.as_mut().unwrap().root_cm = value as u16,
             TipChord => c.wing.as_mut().unwrap().tip_cm = value as u16,
             Sweep => c.wing.as_mut().unwrap().sweep_deg = value as i16,
+            RingDiameter => c.separator.as_mut().unwrap().diameter_um = value,
+            ExplosiveCharge => c.separator.as_mut().unwrap().charge_g = value as u16,
+            Reinforcement => c.separator.as_mut().unwrap().reinforcement_pct = value as u8,
             FairDiameter => c.fairing.as_mut().unwrap().diameter_cm = value as u16,
             Barrel => c.fairing.as_mut().unwrap().barrel_cm = value as u16,
             FairNose => c.fairing.as_mut().unwrap().nose_cm = value as u16,
@@ -797,7 +811,11 @@ impl Editor {
                 .set_config(i, start)
                 .expect("previous part configuration");
             self.remember(previous);
-            if next.wing != start.wing || next.tank != start.tank || next.fairing != start.fairing {
+            if next.wing != start.wing
+                || next.tank != start.tank
+                || next.fairing != start.fairing
+                || next.separator.map(|s| s.diameter_um) != start.separator.map(|s| s.diameter_um)
+            {
                 self.view = self.view.fit(&self.report, self.is_hangar());
             }
         }
@@ -1028,6 +1046,22 @@ impl Editor {
             g.txt(x, r.bottom() - 22., 11., tint, NORMAL, hint);
             return;
         }
+        if let Some(ring) = config.separator {
+            if ring.charge_g == 0 {
+                g.txt(x, r.bottom() - 33., 12., STEEL, BOLD, "Passive release");
+            } else {
+                let energy = config.hardware(part).ejection_energy;
+                g.txt(
+                    x,
+                    r.bottom() - 33.,
+                    12.,
+                    STEEL,
+                    BOLD,
+                    format_args!("Ejection energy  {:.1} kJ", energy * 0.001),
+                );
+            }
+            return;
+        }
         if let Some(wing) = config.wing {
             let unit = if copies > 1 { "m^2 each" } else { "m^2" };
             if g.over(contents_key(r, 2)) {
@@ -1142,6 +1176,9 @@ impl Field {
             }
             BottomDiameter => ("Bottom diameter", MINT, TankShape::metres(value)),
             CaseDiameter => ("Case diameter", MINT, TankShape::metres(value)),
+            RingDiameter => ("Diameter", MINT, TankShape::metres(value)),
+            ExplosiveCharge => ("Explosive charge", AMBER, 0.),
+            Reinforcement => ("Reinforcement", BLUE, 0.),
             Height if part == Part::NeedleNose => ("Length", MINT, TankShape::metres(value)),
             Height => ("Height", MINT, TankShape::metres(value)),
             Fuel if spec.ion_kw > 0. => ("Xenon", MINT, solid),
@@ -1189,6 +1226,8 @@ impl Field {
                 MONO,
                 format_args!("{value} / {} pieces", c.fairing.unwrap().pieces()),
             );
+        } else if self == ExplosiveCharge {
+            g.right(right, y, 13., color, MONO, format_args!("{value} g"));
         } else if self == Ejection {
             g.right(right, y, 13., color, MONO, format_args!("{value}%"));
         } else if self.length() {
@@ -1226,7 +1265,7 @@ impl Field {
                 MONO,
                 format_args!("{:.*} m", precision(value), amount),
             );
-        } else if matches!(self, NoseCurve | Frame) {
+        } else if matches!(self, NoseCurve | Frame | Reinforcement) {
             let hint = if self == NoseCurve {
                 match value {
                     0 => "Cone",
@@ -1372,6 +1411,76 @@ mod tests {
             },
         );
         f
+    }
+
+    #[test]
+    fn stack_separator_edits_snap_to_both_sockets_and_undo_in_both_rooms() {
+        for hangar in [false, true] {
+            let craft = Craft::decode(
+                "KSP21 0 0 Ba[1.25:1.905:2:M:100:0]~0305a[1.25:20:100]Ba[2.5:1.25:2:M:100:0]",
+            )
+            .unwrap();
+            let mut e = Editor::with_design(craft.clone(), "Separation", hangar);
+            // Look squarely at the thin ring between the two wider tanks.
+            e.orbit.yaw = -std::f64::consts::FRAC_PI_2;
+            e.orbit.elevation = 0.;
+            let panel = open(&mut e, 1);
+            let part = Part::StackSeparator;
+            let bar = track(panel, part, 0);
+            let before = e.report.mass;
+            let mut drag = |value, pressed, released| {
+                draw(
+                    &mut e,
+                    Input {
+                        mx: bar.x + bar.w * RingDiameter.position(value),
+                        my: bar.cy(),
+                        pressed,
+                        released,
+                        down: !released,
+                        ..test_input()
+                    },
+                )
+            };
+            let first = drag(1_920_000, true, false);
+            assert!(first.texts.iter().any(|t| t.text == "1.905 m"));
+            drag(2_490_000, false, true);
+            assert_eq!(e.report.instances()[1].width(), 2.5);
+            assert!(e.report.mass > before);
+            assert_eq!(e.undo.len(), 1);
+            let charge = track(panel, part, 1);
+            let frame = click(&mut e, rect(charge.x - 1., charge.y, 2., charge.h));
+            assert!(frame.texts.iter().any(|t| t.text == "Passive release"));
+            click(&mut e, step_key(charge, true));
+            let frame = click(&mut e, step_key(track(panel, part, 2), true));
+            for text in [
+                "Diameter",
+                "Explosive charge",
+                "1 g",
+                "Reinforcement",
+                "101%",
+                "Ejection energy  0.1 kJ",
+            ] {
+                assert!(frame.texts.iter().any(|t| t.text == text), "{text}");
+            }
+            click(&mut e, toggle(panel, true));
+            let config = e.craft.config(1).unwrap();
+            assert!(config.crossfeed);
+            assert_eq!(
+                config.separator,
+                Some(SeparationRing {
+                    diameter_um: 2_500_000,
+                    charge_g: 1,
+                    reinforcement_pct: 101,
+                })
+            );
+            let edited = e.craft.clone();
+            click(&mut e, reset(panel));
+            assert_eq!(e.craft, craft);
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft, edited);
+            hit(&mut e, b'Y');
+            assert_eq!(e.craft, craft);
+        }
     }
 
     #[test]

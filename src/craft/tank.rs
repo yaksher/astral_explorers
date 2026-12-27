@@ -165,6 +165,8 @@ pub struct Hardware {
     pub fuel: f64,
     pub thrust: f64,
     pub impact: f64,
+    pub mount_strength: f32,
+    pub ejection_energy: f64,
     pub crush_depth: f32,
     pub mount_depth: f32,
     pub contents: Contents,
@@ -197,6 +199,8 @@ impl Hardware {
             fuel: s.fuel,
             thrust: s.thrust,
             impact: s.impact,
+            mount_strength: s.mount_strength,
+            ejection_energy: s.ejection_energy,
             crush_depth: s.crush_depth,
             mount_depth: s.mount_depth,
             contents: if s.liquid_only {
@@ -250,7 +254,7 @@ impl Hardware {
         hardware
     }
 
-    fn fit_shroud(&mut self, width: f32) {
+    pub(super) fn set_diameter(&mut self, width: f32) {
         self.width = width;
         self.mount_depth = width;
         self.top_width = width;
@@ -368,7 +372,10 @@ impl Config {
     pub fn hardware(self, part: Part) -> Hardware {
         let mut fitted = Hardware::installed(part, self.tank, self.engine);
         if let Some(fairing) = self.fairing {
-            fitted.fit_shroud(fairing.ring_width());
+            fitted.set_diameter(fairing.ring_width());
+        }
+        if let Some(ring) = self.separator {
+            ring.fit(&mut fitted);
         }
         fitted
     }
@@ -379,6 +386,9 @@ impl Config {
 
 impl Instance {
     pub(crate) fn frame_scale(self) -> f64 {
+        if let Some(ring) = self.separator {
+            return ring.reinforcement();
+        }
         self.tank.map_or(1., |t| f64::from(t.frame_pct) * 0.01)
     }
 
@@ -465,7 +475,10 @@ impl Instance {
             fitted.bottom_width = Spec::PROP_MOUNT;
         }
         if self.sleeved() {
-            fitted.fit_shroud(self.shroud_width);
+            fitted.set_diameter(self.shroud_width);
+        }
+        if let Some(ring) = self.separator {
+            ring.fit(&mut fitted);
         }
         fitted.capped = self.capped;
         fitted.shrouded = self.part.booster() && !self.exposed;

@@ -166,6 +166,7 @@ enum Fit {
         dry: f64,
     },
     Tank(crate::craft::TankShape),
+    Separator(crate::craft::SeparationRing),
     // Avoid integrating a custom bell's mass in every contact iteration.
     Engine {
         height: f32,
@@ -218,6 +219,9 @@ impl Frame {
             return crate::craft::Hardware::new(self.kind, Some(shape));
         }
         let mut hardware = crate::craft::Hardware::new(self.kind, None);
+        if let Fit::Separator(ring) = self.fit {
+            ring.fit(&mut hardware);
+        }
         if let Fit::Fairing { dry, .. } = self.fit {
             hardware.dry = dry;
         }
@@ -694,6 +698,8 @@ impl Hull {
                         offset: shell.mass_shape()[0],
                         dry: v.dry(),
                     }
+                } else if let Some(ring) = v.separator {
+                    Fit::Separator(ring)
                 } else if v.engine.is_some() {
                     Fit::Engine {
                         height: spec.height,
@@ -3207,6 +3213,20 @@ mod tests {
             props,
             [0.; 3],
         )
+    }
+
+    #[test]
+    fn stack_separator_contact_uses_installed_radius_mass_and_impact_budget() {
+        let report = Craft::decode("KSP21 0 0 ~0305a[2.5:125:150]")
+            .unwrap()
+            .check();
+        let hull = Hull::new(report.instances());
+        let fitted = hull.shape.frames[0].hardware();
+        assert_eq!(fitted.width, 2.5);
+        assert_eq!(fitted.dry, report.mass);
+        assert!((fitted.impact - 90_000. * 2. * 1.325).abs() < 1e-8);
+        assert!(!hull.shape.features.is_empty());
+        assert!(hull.shape.features.iter().all(|f| f.radius == 1.25));
     }
 
     #[test]

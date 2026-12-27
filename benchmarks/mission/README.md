@@ -972,7 +972,7 @@ cmp benchmarks/spaceplane/short-hop.kmr target/mission/short-hop.kmr
 ## Canopy controls
 
 Models 437 and 438 use the existing [KMR v16 suit inputs](FORMAT.md#command-edges)
-to steer, brake and flare the personal parachute. [KSS v46](FLIGHT.md#kss-v46)
+to steer, brake and flare the personal parachute. KSS v46
 preserves the canopy state between suspension and resume.
 
 Compared with `36badc21`, all six recordings change only in their model ID
@@ -981,8 +981,8 @@ and checksum. The 22 contact groups and six lunar event ticks match.
 ## Glide warp
 
 Models 439 and 440 accept physics warp while a pilot is descending under
-canopy. The [KMR v16 commands](FORMAT.md#command-edges) and [KSS v46
-layout](FLIGHT.md#kss-v46) are unchanged. Compared with `be7121ad`, the
+canopy. The [KMR v16 commands](FORMAT.md#command-edges) and KSS v46
+layout are unchanged. Compared with `be7121ad`, the
 six regenerated recordings differ only in model ID and checksum. All
 22 contact groups and six lunar event ticks match.
 
@@ -993,3 +993,11 @@ boarding approach, suit exit pose and handrail grip. Regenerating the five
 mission references with `mission_replay --record-only` and the runway reference
 with `short_hop` changed the model word and checksum in each recording. All 22
 contact groups and six lunar event ticks match.
+
+## Adjustable stack separators
+
+Models 443 and 444 store the ring diameter, charge and reinforcement in
+[KSP21 designs](FORMAT.md#layout) and [KSS v47 snapshots](FLIGHT.md#kss-v47).
+Compared with model 441, the five mission recordings and runway hop change
+only in the model ID, catalogue stamp and checksum. All 22 contact groups
+and six lunar event ticks match.

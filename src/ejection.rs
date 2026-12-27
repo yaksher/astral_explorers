@@ -49,7 +49,10 @@ impl Flight {
             for (slot, old) in mask.iter().enumerate() {
                 let piece = self.piece(id);
                 let member = piece.instances[slot];
-                let energy = member.part.spec().ejection_energy;
+                if !member.part.separator() && !member.part.rail() {
+                    continue;
+                }
+                let energy = member.hardware().ejection_energy;
                 if energy == 0. || piece.loss[slot] >= 1. || piece.thermal.failed().contains(slot) {
                     continue;
                 }
@@ -162,6 +165,36 @@ mod tests {
         let part = Part::from_code(b'K'.into()).unwrap();
         craft.attach(part, 1, 90, 0, copies).unwrap();
         craft
+    }
+
+    #[test]
+    fn stack_separator_charge_sets_axial_work_for_staged_and_manual_release() {
+        for manual in [false, true] {
+            for grams in [0, 20, 500] {
+                let design = format!("KSP21 0 0 AaBa~0305a[1.25:{grams}:150]Ba");
+                let mut f = Flight::try_new(&Craft::decode(&design).unwrap()).unwrap();
+                f.orbit_test();
+                let (mass, v) = (f.mass(), f.vel);
+                if manual {
+                    assert!(f.command_part(2, crate::flight::PartAction::Decouple));
+                } else {
+                    assert!(f.stage());
+                }
+                assert_eq!(f.debris.len(), 1);
+                let d = &f.debris[0];
+                assert_eq!(d.instances[0].part, Part::StackSeparator);
+                assert!((f.mass() + d.mass() - mass).abs() < 1e-8);
+                let momentum = (f.vel - v) * f.mass() + (d.vel - v) * d.mass();
+                assert!(momentum.len() < 1e-7);
+                let speed = (f.vel - d.vel).dot(f.direction());
+                let work = 0.5 * f.mass() * d.mass() / mass * speed * speed;
+                assert!((work - f64::from(grams) * 100. * 0.995).abs() < 1e-6);
+                assert_eq!(speed > 1e-9, grams > 0);
+                assert!(!f.command_part(2, crate::flight::PartAction::Decouple));
+                assert!(!f.stage());
+                assert_eq!(f.debris.len(), 1);
+            }
+        }
     }
 
     #[test]

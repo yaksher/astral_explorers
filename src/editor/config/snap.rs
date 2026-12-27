@@ -38,7 +38,7 @@ impl Sockets {
     }
 
     pub(super) fn targets(self, field: Field) -> [Option<i32>; 2] {
-        if field == CaseDiameter {
+        if matches!(field, CaseDiameter | RingDiameter) {
             [
                 self.above,
                 self.below.filter(|fit| Some(*fit) != self.above),

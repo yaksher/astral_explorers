@@ -39,6 +39,7 @@ pub struct Config {
     pub tank: Option<TankShape>,
     pub engine: Option<EngineDesign>,
     pub fairing: Option<Fairing>,
+    pub separator: Option<SeparationRing>,
 }
 
 impl Default for Config {
@@ -56,6 +57,7 @@ impl Default for Config {
             tank: None,
             engine: None,
             fairing: None,
+            separator: None,
         }
     }
 }
@@ -68,6 +70,7 @@ impl Config {
             solid: part.spec().solid,
             wing: Wing::for_preset(part),
             fairing: (part == Part::Fairing).then(Fairing::default),
+            separator: (part == Part::StackSeparator).then(SeparationRing::default),
             role: if part.jet() {
                 EngineRole::Reaction
             } else {
@@ -80,6 +83,8 @@ impl Config {
         let s = part.spec();
         if self.fairing.is_some() != (part == Part::Fairing)
             || self.fairing.is_some_and(|f| !f.valid())
+            || self.separator.is_some() != (part == Part::StackSeparator)
+            || self.separator.is_some_and(|s| !s.valid())
             || self.tank.is_some_and(|t| !t.valid(part))
             || self.engine.is_some_and(|engine| !engine.valid(part))
             || self.wing.is_some() != (part == Part::Wing)
@@ -177,7 +182,11 @@ impl Craft {
             Side(b, i) => &mut self.rings[b].stack[i].config,
         };
         let old = std::mem::replace(dst, config);
-        if config.wing.is_some() || config.tank != old.tank || config.engine != old.engine {
+        if config.wing.is_some()
+            || config.tank != old.tank
+            || config.engine != old.engine
+            || config.separator.map(|s| s.diameter_um) != old.separator.map(|s| s.diameter_um)
+        {
             let validate = || {
                 self.validate_attachments()?;
                 if !self.welds.is_empty() {

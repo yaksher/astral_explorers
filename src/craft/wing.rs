@@ -116,6 +116,9 @@ impl Instance {
         )
     }
     pub fn width(self) -> f32 {
+        if let Some(ring) = self.separator {
+            return ring.diameter();
+        }
         if self.sleeved() {
             return self.shroud_width;
         }
@@ -128,6 +131,9 @@ impl Instance {
         )
     }
     pub fn wall_depth(self) -> f32 {
+        if let Some(ring) = self.separator {
+            return ring.diameter();
+        }
         if self.sleeved() {
             return self.shroud_width;
         }

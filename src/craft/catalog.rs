@@ -188,6 +188,7 @@ presets! {
     SwiftCockpit = 770,
     SwiftGear = 771,
     Fairing = 772,
+    StackSeparator = 773,
     J2Engine = 453,
     DragonDockingPort = 700,
     StationDockingAdapter = 701,

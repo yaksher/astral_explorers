@@ -13,9 +13,10 @@ pub(crate) const PHASES: u16 = 120;
 
 pub(crate) fn civilian(part: Part) -> bool {
     let s = part.spec();
-    // The three stock inline springs release ordinary launch stages or payloads.
-    let launch_spring = s.model.is_empty() && part.separator() && matches!(s.code, 696..=698);
-    (s.ejection_energy == 0. || launch_spring) && s.beam_energy == 0. && s.burst_energy == 0.
+    // These inline fittings release ordinary launch stages or payloads.
+    let stage_ring = part == Part::StackSeparator
+        || s.model.is_empty() && part.separator() && matches!(s.code, 696..=698);
+    (s.ejection_energy == 0. || stage_ring) && s.beam_energy == 0. && s.burst_energy == 0.
 }
 
 // The launcher, stage stack and picker must all show the fitted hardware.
@@ -166,6 +167,7 @@ impl Preview {
             tank: None,
             engine: None,
             fairing: (part == Part::Fairing).then(Default::default),
+            separator: (part == Part::StackSeparator).then(Default::default),
             gimbal_limit: 100,
             x: 0.,
             z: 0.,

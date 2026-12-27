@@ -121,6 +121,19 @@ impl Readings {
             .map_or(&s.title, |names| &names[usize::from(supply.solid)]);
         self.state = state;
         self.ink = ink;
+        if let Some(ring) = v.separator {
+            self.line("Diameter", format_args!("{} m", ring.diameter()), MINT);
+            self.line(
+                "Explosive charge",
+                format_args!("{} g", ring.charge_g),
+                AMBER,
+            );
+            self.line(
+                "Reinforcement",
+                format_args!("{}%", ring.reinforcement_pct),
+                BLUE,
+            );
+        }
         if ion {
             let fraction = (thrust / s.thrust).clamp(0., 1.);
             let power = fraction * s.ion_kw;

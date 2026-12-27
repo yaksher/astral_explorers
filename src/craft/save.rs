@@ -22,6 +22,7 @@
 //! and permits the procedural Needle Nose. Other records retain their KSP18 form.
 //! KSP20 adds fairing dimensions, panel count and deployment settings in
 //! square brackets after each fairing rotation.
+//! KSP21 adds [diameter_m:charge_g:reinforcement_pct] to each stack separator.
 use super::*;
 use std::fmt::Write;
 use std::str::FromStr;
@@ -57,7 +58,7 @@ fn read_code(data: &mut &[u8]) -> Result<Part, &'static str> {
     Part::from_code(code).ok_or("Unrecognized part")
 }
 
-fn write_stack(text: &mut String, stack: &[Piece], version: &str) {
+fn write_stack(text: &mut String, stack: &[Piece], version: u8) {
     if stack.is_empty() {
         text.push('-');
     }
@@ -93,6 +94,15 @@ fn write_stack(text: &mut String, stack: &[Piece], version: &str) {
                 }
             }
             text.push(']');
+        } else if let Some(s) = piece.config.separator {
+            write!(
+                text,
+                "[{}:{}:{}]",
+                TankShape::metres(s.diameter_um),
+                s.charge_g,
+                s.reinforcement_pct
+            )
+            .unwrap();
         } else if let Some(f) = piece.config.fairing {
             write!(
                 text,
@@ -114,7 +124,7 @@ fn write_stack(text: &mut String, stack: &[Piece], version: &str) {
                 TankShape::metres(t.height_um)
             )
             .unwrap();
-            if matches!(version, "KSP19" | "KSP20") {
+            if version >= 19 {
                 write!(text, ":{}:{}", t.frame_pct, t.nose_curve).unwrap();
             }
             text.push(']');
@@ -122,19 +132,38 @@ fn write_stack(text: &mut String, stack: &[Piece], version: &str) {
     }
 }
 
-fn read_tank(bytes: &mut &[u8], part: Part, version: &str) -> Result<TankShape, &'static str> {
+// Dimensions in the design file are SI metres, with up to six fractional digits.
+fn dimension(text: Option<&str>) -> Result<i32, &'static str> {
+    let um = number::<f64>(text)? * 1e6;
+    if !um.is_finite() || (um - um.round()).abs() > 1e-7 {
+        return Err(INVALID);
+    }
+    Ok(um.round() as i32)
+}
+
+fn read_separator(bytes: &mut &[u8]) -> Result<SeparationRing, &'static str> {
+    let fields = bytes.strip_prefix(b"[").ok_or(INVALID)?;
+    let end = fields.iter().position(|&b| b == b']').ok_or(INVALID)?;
+    let mut values = std::str::from_utf8(&fields[..end])
+        .map_err(|_| INVALID)?
+        .split(':');
+    let ring = SeparationRing {
+        diameter_um: dimension(values.next())?,
+        charge_g: number(values.next())?,
+        reinforcement_pct: number(values.next())?,
+    };
+    if values.next().is_some() || !ring.valid() {
+        return Err("Invalid separator settings");
+    }
+    *bytes = &fields[end + 1..];
+    Ok(ring)
+}
+
+fn read_tank(bytes: &mut &[u8], part: Part, version: u8) -> Result<TankShape, &'static str> {
     let end = bytes.iter().position(|&b| b == b']').ok_or(INVALID)?;
     let mut fields = std::str::from_utf8(&bytes[1..end])
         .map_err(|_| INVALID)?
         .split(':');
-    // Dimensions in the design file are SI metres, with up to six fractional digits.
-    let dimension = |text| {
-        let um = number::<f64>(text)? * 1e6;
-        if !um.is_finite() || (um - um.round()).abs() > 1e-7 {
-            return Err(INVALID);
-        }
-        Ok(um.round() as i32)
-    };
     let shape = TankShape {
         top_um: dimension(fields.next())?,
         bottom_um: dimension(fields.next())?,
@@ -145,12 +174,12 @@ fn read_tank(bytes: &mut &[u8], part: Part, version: &str) -> Result<TankShape, 
             Some("O") => Contents::Oxidizer,
             _ => return Err(INVALID),
         },
-        frame_pct: if matches!(version, "KSP19" | "KSP20") {
+        frame_pct: if version >= 19 {
             number(fields.next())?
         } else {
             100
         },
-        nose_curve: if matches!(version, "KSP19" | "KSP20") {
+        nose_curve: if version >= 19 {
             number(fields.next())?
         } else {
             0
@@ -185,7 +214,7 @@ fn read_fairing(bytes: &mut &[u8]) -> Result<Fairing, &'static str> {
     Ok(fairing)
 }
 
-fn read_wing(bytes: &mut &[u8], version: &str) -> Result<Wing, &'static str> {
+fn read_wing(bytes: &mut &[u8], version: u8) -> Result<Wing, &'static str> {
     *bytes = bytes.strip_prefix(b"[").ok_or(INVALID)?;
     let preset = read_code(bytes)?;
     let values = bytes.strip_prefix(b":").ok_or(INVALID)?;
@@ -202,14 +231,12 @@ fn read_wing(bytes: &mut &[u8], version: &str) -> Result<Wing, &'static str> {
         control: match fields.next() {
             Some("false") => WingControl::Fixed,
             Some("true") => WingControl::Movable,
-            Some("aileron") if matches!(version, "KSP18" | "KSP19" | "KSP20") => {
-                WingControl::Aileron
-            }
+            Some("aileron") if version >= 18 => WingControl::Aileron,
             _ => return Err(INVALID),
         },
         airfoil: None,
     };
-    if matches!(version, "KSP17" | "KSP18" | "KSP19" | "KSP20")
+    if version >= 17
         && let Some(upper) = fields.next()
     {
         fn samples(text: &str) -> Result<[i8; 5], &'static str> {
@@ -235,7 +262,7 @@ fn read_wing(bytes: &mut &[u8], version: &str) -> Result<Wing, &'static str> {
     Ok(wing)
 }
 
-fn read_stack(field: Option<&str>, version: &str) -> Result<Vec<Piece>, &'static str> {
+fn read_stack(field: Option<&str>, version: u8) -> Result<Vec<Piece>, &'static str> {
     let data = match field {
         None | Some("") => return Err(INVALID),
         Some("-") => return Ok(Vec::new()),
@@ -246,8 +273,9 @@ fn read_stack(field: Option<&str>, version: &str) -> Result<Vec<Piece>, &'static
     while !bytes.is_empty() {
         let part = read_code(&mut bytes)?;
         if part.rail()
-            || (part == Part::NeedleNose && !matches!(version, "KSP19" | "KSP20"))
-            || (part == Part::Fairing && version != "KSP20")
+            || (part == Part::NeedleNose && version < 19)
+            || (part == Part::Fairing && version < 20)
+            || (part == Part::StackSeparator && version < 21)
         {
             return Err(INVALID);
         }
@@ -258,30 +286,16 @@ fn read_stack(field: Option<&str>, version: &str) -> Result<Vec<Piece>, &'static
             return Err("Invalid part rotation");
         }
         bytes = rest;
-        if part == Part::Fairing {
+        if part == Part::StackSeparator {
+            piece.config.separator = Some(read_separator(&mut bytes)?);
+        } else if part == Part::Fairing {
             piece.config.fairing = Some(read_fairing(&mut bytes)?);
         } else if piece.part == Part::Wing {
-            if !matches!(
-                version,
-                "KSP10"
-                    | "KSP11"
-                    | "KSP12"
-                    | "KSP15"
-                    | "KSP16"
-                    | "KSP17"
-                    | "KSP18"
-                    | "KSP19"
-                    | "KSP20"
-            ) || part != Part::Wing
-            {
+            if version < 10 || part != Part::Wing {
                 return Err(INVALID);
             }
             piece.config.wing = Some(read_wing(&mut bytes, version)?);
-        } else if matches!(
-            version,
-            "KSP15" | "KSP16" | "KSP17" | "KSP18" | "KSP19" | "KSP20"
-        ) && bytes.first() == Some(&b'[')
-        {
+        } else if version >= 15 && bytes.first() == Some(&b'[') {
             piece.config.tank = Some(read_tank(&mut bytes, part, version)?);
         }
         stack.push(piece);
@@ -341,37 +355,39 @@ impl Craft {
     }
 
     pub(super) fn encode_attached(&self) -> String {
-        let version = if self.has_setting(|c| c.fairing.is_some()) {
-            "KSP20"
+        let version = if self.has_setting(|c| c.separator.is_some()) {
+            21
+        } else if self.has_setting(|c| c.fairing.is_some()) {
+            20
         } else if self.has_setting(|c| {
             c.tank
                 .is_some_and(|t| t.frame_pct != 100 || t.nose_curve != 0)
         }) || self.has_needle()
         {
-            "KSP19"
+            19
         } else if self.has_setting(|c| c.wing.is_some_and(|w| w.control == WingControl::Aileron)) {
-            "KSP18"
+            18
         } else if self.has_setting(|c| c.wing.is_some_and(|w| w.airfoil.is_some())) {
-            "KSP17"
+            17
         } else if self.root != 0 {
-            "KSP16"
+            16
         } else if self.has_setting(|c| c.tank.is_some()) {
-            "KSP15"
+            15
         } else if self.has_setting(|c| c.engine.is_some()) {
-            "KSP12"
+            12
         } else if self.has_setting(|c| c.gimbal_limit != 100) {
-            "KSP11"
+            11
         } else if self.has_setting(|c| c.wing.is_some()) {
-            "KSP10"
+            10
         } else if !self.struts.is_empty() {
-            "KSP9"
+            9
         } else if self.rings.iter().any(|r| r.mirror) {
-            "KSP8"
+            8
         } else {
-            "KSP7"
+            7
         };
-        let mut text = format!("{version} {} ", self.stage_count);
-        if matches!(version, "KSP16" | "KSP17" | "KSP18" | "KSP19" | "KSP20") {
+        let mut text = format!("KSP{version} {} ", self.stage_count);
+        if version >= 16 {
             write!(text, "{} ", self.root).unwrap();
         }
         write_stack(&mut text, &self.stack, version);
@@ -402,13 +418,15 @@ impl Craft {
             let i = index;
             index += 1;
             // Geometry is already stored with the part in its stack.
+            let defaults = Config::for_part(part);
             let config = (config.wing.is_none()
                 && Config {
                     tank: None,
-                    fairing: Config::for_part(part).fairing,
+                    fairing: defaults.fairing,
+                    separator: defaults.separator,
                     ..config
-                } != Config::for_part(part))
-            .then_some(config);
+                } != defaults)
+                .then_some(config);
             if stage.is_none() && pose == Pose::default() && config.is_none() {
                 return;
             }
@@ -433,10 +451,7 @@ impl Craft {
                     }
                 )
                 .unwrap();
-                if matches!(
-                    version,
-                    "KSP11" | "KSP12" | "KSP15" | "KSP16" | "KSP17" | "KSP18" | "KSP19" | "KSP20"
-                ) {
+                if version >= 11 {
                     write!(text, ",{}", c.gimbal_limit).unwrap();
                 }
                 if let Some(e) = c.engine {
@@ -497,14 +512,18 @@ impl Craft {
     }
     pub(super) fn decode_attached(text: &str) -> Result<Self, &'static str> {
         let (version, data) = text.split_once(' ').ok_or("Unknown design version")?;
+        let version = version
+            .strip_prefix("KSP")
+            .filter(|n| !n.starts_with(['0', '+']))
+            .and_then(|n| n.parse::<u8>().ok())
+            .ok_or("Unknown design version")?;
         let (data, struts) = match version {
-            "KSP7" | "KSP8" => (data, None),
-            "KSP9" => {
+            7 | 8 => (data, None),
+            9 => {
                 let (base, list) = data.split_once('@').ok_or(INVALID)?;
                 (base, Some(list))
             }
-            "KSP10" | "KSP11" | "KSP12" | "KSP15" | "KSP16" | "KSP17" | "KSP18" | "KSP19"
-            | "KSP20" => data
+            10..=12 | 15..=21 => data
                 .split_once('@')
                 .map_or((data, None), |(base, list)| (base, Some(list))),
             _ => return Err("Unknown design version"),
@@ -513,8 +532,7 @@ impl Craft {
             .split_once('|')
             .map_or((data, None), |(base, list)| (base, Some(list)));
         let (count, records) = data.split_once(' ').ok_or(INVALID)?;
-        let (root, records) = if matches!(version, "KSP16" | "KSP17" | "KSP18" | "KSP19" | "KSP20")
-        {
+        let (root, records) = if version >= 16 {
             let (root, records) = records.split_once(' ').ok_or(INVALID)?;
             (number(Some(root))?, records)
         } else {
@@ -557,31 +575,17 @@ impl Craft {
                             Some("B") => EngineRole::Shared,
                             _ => return Err(INVALID),
                         },
-                        gimbal_limit: if matches!(
-                            version,
-                            "KSP11"
-                                | "KSP12"
-                                | "KSP15"
-                                | "KSP16"
-                                | "KSP17"
-                                | "KSP18"
-                                | "KSP19"
-                                | "KSP20"
-                        ) {
+                        gimbal_limit: if version >= 11 {
                             number(fields.next())?
                         } else {
                             100
                         },
-                        tank: craft.config(i).ok_or(INVALID)?.tank,
-                        fairing: craft.config(i).ok_or(INVALID)?.fairing,
-                        engine: if matches!(
-                            version,
-                            "KSP12" | "KSP15" | "KSP16" | "KSP17" | "KSP18" | "KSP19" | "KSP20"
-                        ) {
+                        engine: if version >= 12 {
                             read_engine(&mut fields)?
                         } else {
                             None
                         },
+                        ..craft.config(i).ok_or(INVALID)?
                     },
                 )?;
                 if fields.next().is_some() {
@@ -619,7 +623,7 @@ impl Craft {
         Ok(craft)
     }
 
-    fn read_design(data: &str, version: &str) -> Result<Self, &'static str> {
+    fn read_design(data: &str, version: u8) -> Result<Self, &'static str> {
         let mut records = data.split(' ');
         let mut craft = Self {
             stack: read_stack(records.next(), version)?,
@@ -632,7 +636,7 @@ impl Craft {
             let offset = number(fields.next())?;
             let field = fields.next().ok_or(INVALID)?;
             let mirror = field.starts_with('m');
-            if mirror && version == "KSP7" {
+            if mirror && version == 7 {
                 return Err(INVALID);
             }
             let copies = number(Some(field.strip_prefix('m').unwrap_or(field)))?;

@@ -1572,6 +1572,44 @@ impl Builder<'_> {
         }
     }
 
+    fn adjustable_separator(
+        &mut self,
+        r: f32,
+        h: f32,
+        ring: astral_explorers::craft::SeparationRing,
+    ) {
+        // Thicker steel flanges grow into the striped band. Keep the
+        // outside radius and both socket planes exactly at the chosen size.
+        let lip = h * (0.10 + 0.0008 * f32::from(ring.reinforcement_pct));
+        let waist = r - (0.06 * r).min(0.018);
+        let top = lip + h * 0.07;
+        let bottom = h - top;
+        self.lathe(&[
+            (0., 0., IRON),
+            (0., r, STEEL),
+            (lip, r, INK),
+            (top, waist, 0),
+        ]);
+        self.lathe(&[
+            (bottom, waist, INK),
+            (h - lip, r, STEEL),
+            (h, r, IRON),
+            (h, 0., 0),
+        ]);
+        // Alternate the actual faces to avoid a second skin over the band.
+        let paint = if ring.charge_g == 0 { PANEL } else { GOLD };
+        let step = TAU / self.sides as f32;
+        for i in 0..self.sides {
+            let a = i as f32 * step;
+            let color = if i % 2 == 0 { paint } else { BLACK };
+            self.strip(
+                (top, waist, a, step, color),
+                (bottom, waist, a - step, step, color),
+                1,
+            );
+        }
+    }
+
     fn stack_decoupler(&mut self, r: f32, h: f32) {
         self.lathe(&[
             (0., 0., INK),
@@ -2795,7 +2833,10 @@ fn generate(
                     taper_tank(&mut b.out.vertices[start..], &spec, fold);
                 }
             }
-            Profile::Separator => b.stack_decoupler(r, h),
+            Profile::Separator => match instance.separator {
+                Some(ring) => b.adjustable_separator(r, h, ring),
+                None => b.stack_decoupler(r, h),
+            },
             Profile::Adapter { .. } => b.adapter(&spec, fold.section),
             Profile::Rail if spec.ejection_energy > 0. => {
                 // Leave the white bands raised on all four sides, including
@@ -3138,6 +3179,30 @@ mod tests {
         assert!(first > 0 && mesh.gimbals.is_empty());
         assert_eq!(append(&mut mesh), 2 * first);
         assert_eq!(mesh.vertices[..count], mesh.vertices[count..]);
+    }
+
+    #[test]
+    fn stack_separator_mesh_stays_within_both_socket_planes() {
+        use astral_explorers::craft::Craft;
+        let mut mesh = Mesh::default();
+        for (diameter, charge, gauge) in [(0.2, 0, 50), (1.905, 20, 100), (15., 500, 200)] {
+            let text = format!("KSP21 0 0 ~0305a[{diameter}:{charge}:{gauge}]");
+            let report = Craft::decode(&text).unwrap().check();
+            build(&mut mesh, report.instances(), false, &[], &[], None);
+            let h = report.instances()[0].height();
+            for v in &mesh.vertices {
+                assert!((-h..=0.).contains(&v.pos[1]));
+                assert!(v.pos[0].hypot(v.pos[2]) <= diameter * 0.5 + 1e-6);
+                assert!(v.normal.into_iter().all(f32::is_finite));
+            }
+            for y in [0., -h] {
+                assert!(
+                    mesh.vertices.iter().any(|v| v.pos[1] == y
+                        && (v.pos[0].hypot(v.pos[2]) - diameter * 0.5).abs() < 1e-6)
+                );
+            }
+            assert_eq!(mesh.vertices.iter().any(|v| v.color == GOLD), charge != 0);
+        }
     }
 
     #[test]
@@ -3535,6 +3600,7 @@ mod tests {
             tank: None,
             engine: None,
             fairing: None,
+            separator: None,
             gimbal_limit: 100,
             x: 1.87,
             z: 0.,
@@ -3704,6 +3770,7 @@ mod tests {
             tank: None,
             engine: None,
             fairing: None,
+            separator: None,
             gimbal_limit: 100,
             depth,
             firing: true,
@@ -3758,6 +3825,7 @@ mod tests {
             tank: None,
             engine: None,
             fairing: None,
+            separator: None,
             gimbal_limit: 100,
             depth: 10.,
             x: 0.,
