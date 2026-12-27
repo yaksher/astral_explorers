@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-a5c1bb66-77e",
   "createdAt" : "2026-12-27T08:10:59.613Z",
   "dependencies" : [
     "51-tree-sites"
@@ -19,5 +20,5 @@
   "parentID" : "51-forest",
   "status" : "inProgress",
   "title" : "Create much denser stands and brown forest floors without losing distant canopy",
-  "updatedAt" : "2026-12-27T08:30:16.420Z"
+  "updatedAt" : "2026-12-27T08:30:16.986Z"
 }
