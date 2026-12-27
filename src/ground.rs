@@ -332,6 +332,13 @@ impl Arc {
             - terrain.height(self.body, self.local.r.normalized(), self.time)
     }
 
+    // On ocean worlds the visible surface is never below sea level.
+    // Inside the requested band we already know that a close sweep is
+    // required. Save the exact floor sample for the contact patch.
+    fn near_sea(self, range: f64) -> bool {
+        self.body.has_ocean() && self.local.r.len() - self.body.radius() <= range
+    }
+
     pub(super) fn ground_bound(self, range: f64, terrain: &Terrain) -> f64 {
         let low = self.local.r.len() - self.body.radius() - self.body.terrain_bounds().1;
         if low > range {
@@ -541,7 +548,8 @@ impl<'a> Sweep<'a> {
         // limit() approaches the contact zone from outside in a
         // separate step. Distant conics need no terrain evaluation.
         if dt <= 0.
-            || (start.ground_bound(range, self.terrain) > range
+            || (!start.near_sea(range)
+                && start.ground_bound(range, self.terrain) > range
                 && end.ground_bound(range, self.terrain) > range)
         {
             return Ok((end, None));
@@ -942,17 +950,19 @@ impl<'a> Sweep<'a> {
         {
             return end;
         }
-        let gap = start.elevation_gap(self.terrain) - reach;
-        if gap > 1. {
-            // Either bound can exclude an interval. Above the peak use
-            // the enclosing sphere. Near the ground also bound rising
-            // relief, including lateral travel on an ascending trajectory.
-            let across = relative.cross(start.local.r.normalized()).len();
-            let closing = radial
-                + (terrain_slope(start.body) + self.terrain.slope(start.body))
-                    * (across + 20. * dt);
-            let approach = (gap / closing).max(shell / radial);
-            return end.min(start.time + approach);
+        if !start.near_sea(reach) {
+            let gap = start.elevation_gap(self.terrain) - reach;
+            if gap > 1. {
+                // Either bound can exclude an interval. Above the peak use
+                // the enclosing sphere. Near the ground also bound rising
+                // relief, including lateral travel on an ascending trajectory.
+                let across = relative.cross(start.local.r.normalized()).len();
+                let closing = radial
+                    + (terrain_slope(start.body) + self.terrain.slope(start.body))
+                        * (across + 20. * dt);
+                let approach = (gap / closing).max(shell / radial);
+                return end.min(start.time + approach);
+            }
         }
         let max_dt = if self.torque.is_some() {
             let rate = self.attitude.omega(self.inertia).len();
