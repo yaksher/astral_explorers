@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-cd31c7bc-54b",
   "createdAt" : "2026-12-27T07:09:49.278Z",
   "dependencies" : [
     "43-power",
@@ -36,5 +37,5 @@
   "parentID" : "33",
   "status" : "inProgress",
   "title" : "Version the combined pilot and structural physics changes and verify mission replays",
-  "updatedAt" : "2026-12-27T09:03:58.358Z"
+  "updatedAt" : "2026-12-27T09:04:23.115Z"
 }
