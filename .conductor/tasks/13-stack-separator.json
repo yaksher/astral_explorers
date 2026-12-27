@@ -1,0 +1,25 @@
+{
+  "id": "13-stack-separator",
+  "title": "Add a configurable vertical stack separator",
+  "details": "Add a catalogue separator with adjustable diameter, explosive quantity and structural reinforcement. Fit stack sockets and update mesh, mass, strength and staged ejection. Check edit and undo, saves and reload, crossfeed, axial release with passive and charged settings, and the guided mission. Record checks in tracker/13.md#configurable-stack-separator with links in tracker/14.md, tracker/21.md, tracker/31.md and tracker/33.md. See design/validation.md T03, T04 and T09.",
+  "labels": [
+    "M1",
+    "task-13",
+    "task-14",
+    "task-21",
+    "task-31",
+    "task-33",
+    "W5",
+    "W1",
+    "T03",
+    "T04",
+    "T09"
+  ],
+  "parentID": "13",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "status": "inProgress",
+  "createdAt": "2026-12-27T16:38:17.819Z",
+  "updatedAt": "2026-12-27T16:38:17.819Z"
+}
