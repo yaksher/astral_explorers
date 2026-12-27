@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-35f44a24-c43",
   "createdAt" : "2026-12-27T07:11:36.063Z",
   "dependencies" : [
     "51-aurora"
@@ -20,5 +21,5 @@
   "parentID" : "51",
   "status" : "inProgress",
   "title" : "Verify aurora appearance, cache reuse and GPU cost on both renderers",
-  "updatedAt" : "2026-12-27T07:50:19.712Z"
+  "updatedAt" : "2026-12-27T07:50:20.455Z"
 }
