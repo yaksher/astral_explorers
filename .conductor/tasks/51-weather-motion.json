@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Create deterministic camera, zoom, phase, preset and cut inputs for cached versus forced recomputation. Keep hardware presentation and native Vulkan timings in 51-weather.\n\nCheck matching outputs and dispatch counts for Moon, Mars, Earth Off and active clouds and a development shader reload. Assert invalidation on edits and retention on eligible frames. Record the tested backend and distinguish offscreen checks from presentation.\n\ntracker/51.md · tracker/04.md · benchmarks/sky/qualification/weather-cache/README.md · native/host.m · native/vulkan/host.c · design/validation.md T08",
+  "id" : "51-weather-motion",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-04",
+    "P2",
+    "W6",
+    "W4",
+    "T08",
+    "performance"
+  ],
+  "parentID" : "51-weather",
+  "status" : "todo",
+  "title" : "Exercise weather caching across a reproducible moving chart sequence",
+  "updatedAt" : "2026-12-27T07:06:26.960Z"
+}

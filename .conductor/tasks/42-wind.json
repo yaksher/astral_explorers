@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Wind is now explicitly requested. Integrate a deterministic, configurable wind model in the rotating body frame. Cover forces, forecasts, player feedback, saves and shared flight using the child tickets. Retain calm air as a selectable control. Dynamic weather and waves are separate scope.\n\nDemonstrate repeatable headwind, tailwind and crosswind flights, parachute drift and a clear airspeed versus ground speed readout. Show flight/forecast agreement, vacuum invariance, replay, shared timeline agreement and existing lunar playability. Document units, direction convention, supported planets, replay policy, cost and limitations in the project guides. Close after child checks.\n\ntracker/42.md · tracker/22.md · tracker/32.md · tracker/33.md · tracker/50.md · README.md · WORK_PLAN.md · design/simulation.md §7 · design/validation.md T07, T09 and T10",
+  "id" : "42-wind",
+  "labels" : [
+    "M4",
+    "task-42",
+    "task-22",
+    "task-32",
+    "task-33",
+    "task-50",
+    "P1",
+    "W4",
+    "W3",
+    "W5",
+    "W6",
+    "T07",
+    "T09"
+  ],
+  "status" : "todo",
+  "title" : "Add playable atmospheric wind to Astral Explorers",
+  "updatedAt" : "2026-12-27T07:06:26.960Z"
+}

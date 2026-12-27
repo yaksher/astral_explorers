@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Extend the headless 2,000-part stress run beyond 120 frames using a local schedule. Time publication, bounded storage and both physics steps, preserve the four existing control archives. Leave visible presentation to M6-burst.\n\nRecord active counts, commands, loaded cut and impact outcomes, compare restored state and contacts, report worst frame and debt at both 5 ms and 60 Hz budgets. Require a five-frame clear tail or explicitly report censored recovery, including a never-clear test. Preserve FLEET window lengths.\n\ntracker/M6.md · tracker/20.md · tracker/21.md · tracker/23.md · src/burst_fixture.rs · benchmarks/encounters/burst.py · design/validation.md frame budget",
+  "id" : "M6-burst-tail",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "task-20",
+    "task-21",
+    "task-23",
+    "P1",
+    "W6",
+    "W2",
+    "BURST",
+    "performance"
+  ],
+  "parentID" : "M6-burst",
+  "status" : "todo",
+  "title" : "Measure published BURST frames through a verified recovery tail",
+  "updatedAt" : "2026-12-27T07:06:26.960Z"
+}

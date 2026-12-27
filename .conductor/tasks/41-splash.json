@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Player report: landing in water settles the craft immediately. Reproduce Sea Drop and normal descending craft on open water. Trace the first wet step, physical forces, substeps, quiet timer, ground contact, warp and Afloat status separately. Fix any premature stop or excess damping. Keep momentum, immersion, buoyant recovery, lateral drift and rotation until physically dissipated. Preserve stable rest after sustained equilibrium.\n\nCompare saved traces before and after for gentle, fast, angled and spinning entries, a floating capsule, detached hardware, sinking or grounded controls and a dry landing. A moving craft must not snap to rest or enter parked warp at first wet contact. Check depth, vertical and horizontal speeds, spin, displaced volume, drag work and first true rest against independent balance and timestep refinement. Check wet wake, restore, warp and guided lunar regression. No artificial bobbing, mandatory delay or waves.\n\ntracker/41.md · tracker/15.md · tracker/23.md · tracker/33.md · README.md#drop-a-design-into-the-sea · src/ground.rs · src/splash.rs · src/debris.rs · design/validation.md T07",
+  "id" : "41-splash",
+  "labels" : [
+    "M4",
+    "task-41",
+    "task-15",
+    "task-23",
+    "task-33",
+    "P0",
+    "W4",
+    "W2",
+    "W3",
+    "T07",
+    "T09",
+    "player-report"
+  ],
+  "status" : "todo",
+  "title" : "Fix water landings that settle immediately on contact",
+  "updatedAt" : "2026-12-27T07:06:26.960Z"
+}

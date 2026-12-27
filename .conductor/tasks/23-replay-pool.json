@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Extend the replay harness to separate independent playback jobs from ASTRAL_PHYSICS_THREADS. Include a ≥10-moving-fragment case that exercises the real pool. Keep full mission frame invariance acceptance under 23.\n\nUse fresh processes at 1, 2, 4 and 8 threads and 30/60/120/144 Hz presentation. Restore serialized pre-event state with its input cursor, compare full ship, terrain and event payloads at shared epochs. Check one event per group and report first divergence. Keep guided lunar and hit/miss checks reproducible.\n\ntracker/23.md · tracker/21.md · tracker/33.md · examples/mission_replay.rs · src/recording/snapshot.rs · benchmarks/mission/README.md · design/validation.md T09",
+  "id" : "23-replay-pool",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-21",
+    "task-33",
+    "P0",
+    "W3",
+    "W6",
+    "T09"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Verify serialized event restores across actual physics worker counts",
+  "updatedAt" : "2026-12-27T07:06:26.960Z"
+}

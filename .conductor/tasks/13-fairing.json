@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Extend static payload and single-panel checks to the actual shaped fairing. Resolve the earliest obstruction or report an uncertified interval. Respect stowed hardware and an already released shell.\n\nExercise a mid-stroke obstruction with both endpoints clear, an intentional gap and an edited fit. Compare preflight with independent profile checks and flight geometry across undo, reload and release. Check affected slots, unchanged weld and feed edges, and the Saturn V launch.\n\ntracker/13.md · tracker/31.md · src/craft/fairing.rs · src/panel_sweep.rs · src/jettison.rs · design/validation.md T03–T04",
+  "id" : "13-fairing",
+  "labels" : [
+    "M1",
+    "task-13",
+    "task-31",
+    "P0",
+    "W5",
+    "W1",
+    "T03",
+    "T04"
+  ],
+  "parentID" : "13",
+  "status" : "todo",
+  "title" : "Check a moving payload against the fitted fairing throughout travel",
+  "updatedAt" : "2026-12-27T07:06:26.960Z"
+}

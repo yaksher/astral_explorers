@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Implement the first-contact part of task 15 for overlapping cuts near the polar tangent basis switch. Retain authoritative edits and earliest-first advancement.\n\nCompare independent refined times, separations and normals on both sides of the switch over craters, grooves, grazes and a miss. Repeat with rotating support and reload. Bound retries, record any unresolved ranges and run the ridge, equator, pole and lift-off controls.\n\ntracker/15.md · tracker/20.md · tracker/23.md · src/ground/trace.rs · src/terrain/edits/sweep.rs · benchmarks/terrain/skid-stall.md · design/validation.md T07",
+  "id" : "15-polar",
+  "labels" : [
+    "M1",
+    "task-15",
+    "task-20",
+    "task-23",
+    "P1",
+    "W4",
+    "W2",
+    "T07"
+  ],
+  "parentID" : "15",
+  "status" : "todo",
+  "title" : "Resolve grazing terrain contact across the polar sampling switch",
+  "updatedAt" : "2026-12-27T07:06:26.960Z"
+}

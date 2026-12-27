@@ -1,0 +1,27 @@
+{
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+    "13",
+    "14",
+    "20"
+  ],
+  "details" : "Connect the independent loaded-cut reference to a live multi-contact solve with a changing contact set outside the current near-parallel cap case.\n\nUse the 0.25 ms cut and spinning permutations. Compare impulses and peak loads with the transient oracle, check both momenta, energy and component identities, invalidate old contact work and confirm a single restitution handoff in replay. Retain a conservative fallback.\n\ntracker/21.md · tracker/14.md · tracker/20.md · tracker/23.md · src/compression.rs · src/ladder.rs · design/validation.md T04–T05",
+  "id" : "21-live-cut",
+  "labels" : [
+    "M2",
+    "task-21",
+    "task-14",
+    "task-20",
+    "task-23",
+    "P1",
+    "W1",
+    "W2",
+    "W5",
+    "T04",
+    "T05"
+  ],
+  "parentID" : "21",
+  "status" : "todo",
+  "title" : "Resolve simultaneous contacts and a loaded cut in a spinning live craft",
+  "updatedAt" : "2026-12-27T07:06:26.960Z"
+}

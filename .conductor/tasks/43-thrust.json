@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Measure repeated sum(thrust) sensor reductions on powered ion, propeller and mixed vehicles. Check for bus rescans, scratch allocation and repeated routing within an immutable evaluation. Reuse work where justified without changing script budget semantics.\n\nCompare per-slot reads and totals with direct evaluation, including starvation, staging, fault paths, and changing demand between ticks. Check memory and budget behavior, report paired timing and allocation counts for small and large craft. Adopt only with reproducible gain and equal results.\n\ntracker/43.md · tracker/22.md · src/control/program/sensors.rs · examples/program_perf.rs · design/validation.md T06 and faster-path gates",
+  "id" : "43-thrust",
+  "labels" : [
+    "M4",
+    "task-43",
+    "task-22",
+    "P1",
+    "W5",
+    "W4",
+    "T06",
+    "performance"
+  ],
+  "status" : "todo",
+  "title" : "Bound repeated propulsion sensor work in a pilot program",
+  "updatedAt" : "2026-12-27T07:06:26.960Z"
+}

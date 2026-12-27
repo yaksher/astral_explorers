@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Build the independent WARP baseline fixture on the existing solver. Extend the 1,000-coaster reversal and remote crossing past first contact with a published view, a changed target and a finite recovery tail. Final solver acceptance remains gated on 11 under ticket 12.\n\nCompare 1×, 20× and direct requests against a small independently resolved crossing. Record invalidations, exact tests, clear prefixes, event order, avoided work, publication and recovery costs for disjoint and intersecting shells. Exercise an exhausted budget. Preserve counterexamples for integration.\n\ntracker/12.md · tracker/23.md · src/warp_fixture.rs · benchmarks/encounters/README.md · design/validation.md T02 and WARP",
+  "id" : "12-warp-trace",
+  "labels" : [
+    "M1",
+    "task-12",
+    "task-23",
+    "P0",
+    "W3",
+    "W6",
+    "T02",
+    "WARP",
+    "performance"
+  ],
+  "parentID" : "12",
+  "status" : "todo",
+  "title" : "Trace a remote WARP crossing through publication and recovery",
+  "updatedAt" : "2026-12-27T07:06:26.960Z"
+}

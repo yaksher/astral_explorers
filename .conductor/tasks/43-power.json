@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Reproduce possible panic when a probe relies solely on engine alternator power and one demand both cuts throttle and asks for jet force. Verify the complete demand before committing effects. Retain ordinary neutral fault handling.\n\nUse a drained probe and active alternator, throttle = 0 with fx = 1, plus charged, crewed, no-jet and recovered controls. Require no panic, no partial actuator or register writes on failure, an explicit deterministic fault, and matching replay across restore. Record the actual reproducer and outcome.\n\ntracker/43.md · tracker/22.md · tracker/33.md · src/flight_program.rs · src/electric.rs · src/rcs.rs · design/pilot.md · design/validation.md T06",
+  "id" : "43-power",
+  "labels" : [
+    "M4",
+    "task-43",
+    "task-22",
+    "task-33",
+    "P0",
+    "W5",
+    "W4",
+    "T06",
+    "T09"
+  ],
+  "status" : "todo",
+  "title" : "Handle loss of pilot authority during a programmed throttle change",
+  "updatedAt" : "2026-12-27T07:06:26.960Z"
+}

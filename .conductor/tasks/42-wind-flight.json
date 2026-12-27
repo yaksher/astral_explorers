@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-27T07:06:26.959Z",
+  "dependencies" : [
+    "42-wind-field"
+  ],
+  "details" : "Apply the field consistently to active parts, wings, canopy, propulsion, aerodynamic heating, released hardware and the forecast. Revisit fast drag, exposure, rest/wake and warp assumptions in wind. Preserve solid and liquid surface-relative velocities.\n\nCompare matched air-relative states, head/tail and crosswind forces and moments, substep convergence and parachute drift. Show forecast and flight match with the same wind, changing wind invalidates cached predictions, and calm, vacuum, moving terrain and buoyancy controls remain unchanged. Check replay and profile the still-air and wind paths.\n\ntracker/42.md · tracker/22.md · tracker/23.md · tracker/32.md · tracker/41.md · src/rotation.rs · src/airframe.rs · src/prediction.rs · src/canopy.rs · src/splash.rs · design/validation.md T07",
+  "id" : "42-wind-flight",
+  "labels" : [
+    "M4",
+    "task-42",
+    "task-22",
+    "task-23",
+    "task-32",
+    "task-41",
+    "P1",
+    "W4",
+    "W3",
+    "T07",
+    "performance"
+  ],
+  "parentID" : "42-wind",
+  "status" : "todo",
+  "title" : "Use air-relative flow for vehicles, debris and atmospheric forecasts",
+  "updatedAt" : "2026-12-27T07:06:26.960Z"
+}
