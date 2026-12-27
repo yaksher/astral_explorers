@@ -18,7 +18,7 @@
     "performance"
   ],
   "parentID" : "51",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Verify aurora appearance, cache reuse and GPU cost on both renderers",
-  "updatedAt" : "2026-12-27T07:11:36.064Z"
+  "updatedAt" : "2026-12-27T07:50:19.712Z"
 }
