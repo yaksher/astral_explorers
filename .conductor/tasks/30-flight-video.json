@@ -4,9 +4,10 @@
     "33-tree-state",
     "30-target-fps",
     "30-impact-groups",
-    "M6-fps-validation"
+    "M6-fps-validation",
+    "51-aurora-checks"
   ],
-  "details" : "Combine the accepted 33-tree-state flight branch with the manual and adaptive graphics branch at 57b266e6 or its accepted follow-up. Preserve the reviewed base histories, wind and warp controls, model identifiers, licensed stock assets, forest controls and both graphics menus. Keep benchmark-only patches, rejected scheduling trials and held crash overlap out of shipping code. Include runtime terrain grouping only if separately accepted. Resolve conflicts on the integration branch without overriding primary ticket state. Keep implementation merges distinct from validation evidence.\n\nProduce one reproducible playable build. Check the desktop and headless builds, supported renderer checks, default manual visuals, opt-in and disabling through both menus, persistence and interrupted settings writes, signed shadow rendering and the cell 836 protected trunk during cuts, editing and zoom. Verify identical saved and replayed contact outcomes under manual and adaptive quality, 1M× node save/resume, 100,000× legacy controls, the five canonical mission replays and stock short hop, guided lunar landing, focused regression tests, formatting and strict lint. Track real performance separately from completion of these functional checks. Record tested build ID, reproducible launch and remaining platform gaps.\n\nREADME.md · tracker/30.md · tracker/33.md · tracker/51.md · tracker/12.md · tracker/M6.md · benchmarks/frame/target-fps/ · benchmarks/mission/",
+  "details" : "Combine the accepted 33-tree-state flight branch with the manual and adaptive graphics branch at 57b266e6 or its accepted follow-up. Preserve the reviewed base histories, wind and warp controls, model identifiers, licensed stock assets, forest controls and both graphics menus. Keep benchmark-only patches, rejected scheduling trials and held crash overlap out of shipping code. Include runtime terrain grouping only if separately accepted. Resolve conflicts on the integration branch without overriding primary ticket state. Keep implementation merges distinct from validation evidence.\n\nProduce one reproducible playable build. Check the desktop and headless builds, supported renderer checks, default manual visuals, opt-in and disabling through both menus, persistence and interrupted settings writes, signed shadow rendering and the cell 836 protected trunk during cuts, editing and zoom. Verify identical saved and replayed contact outcomes under manual and adaptive quality, 1M× node save/resume, 100,000× legacy controls, the five canonical mission replays and stock short hop, guided lunar landing, focused regression tests, formatting and strict lint. Track real performance separately from completion of these functional checks. Record tested build ID, reproducible launch and remaining platform gaps.\n\nREADME.md · tracker/30.md · tracker/33.md · tracker/51.md · tracker/12.md · tracker/M6.md · benchmarks/frame/target-fps/ · benchmarks/mission/\n\nThe accepted aurora runtime 49328a01 and fixture f3b4f098 are separate from 57b266e6. Include them in the combined graphics build. Preserve both the adaptive host feedback and aurora texture format, sky-cache invalidation and Vulkan translation. Verify night polar motion with clouds off and on, plus daylight, replay and ordinary flight. Exercise fixed and target FPS with the same camera looking at edited terrain while craft altitude differs. See benchmarks/sky/qualification/aurora/README.md.",
   "id" : "30-flight-video",
   "labels" : [
     "M6",
@@ -27,5 +28,5 @@
   "parentID" : "30-video",
   "status" : "todo",
   "title" : "Verify flight, tree contacts and adaptive video together on one playable branch",
-  "updatedAt" : "2026-12-27T09:22:24.112Z"
+  "updatedAt" : "2026-12-27T09:26:25.942Z"
 }

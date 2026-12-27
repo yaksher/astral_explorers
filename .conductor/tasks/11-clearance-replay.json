@@ -4,7 +4,7 @@
     "11-airborne-cost",
     "33-model-flight"
   ],
-  "details" : "Follow up the 11-airborne-cost benchmark on 7b6a21b9 and the different water history in 7f4df450. Explain the 14/15 tick 48 contact using the archived incoming states. Compare both rules from each same start and the most recent intervening load, preserving adjacent support, actual velocities, pressure and restitution history. Independently refine crossings and separation with material substeps. Count a continuing pressure row separately from a rearmed impact. Resolve the apparent 1.587 µs delay on the reference if confirmed. Preserve the repaired tick 45 primary and secondary strike and both interior hit/miss cases. Verify the two T02 tolerances together.\n\nTry a narrow bounded correction if supported. Keep identical inputs when evaluating disjoint clearances with and without a far loaded pair, reversed pair order, many independent contacts, rotating and damaged features, and large common frame offsets. Avoid scanning all pairs for each candidate if counts grow quadratically. Recheck the integrated 250, 500 and fly scenes, guided lunar touchdown, chronological contacts, deterministic restores and the runway. Compare each build to its own matched control. Preserve orbital motion. Publish performance claims only against the validation gates, including all added work, fallback, p95/p99 intervals and stalls. Keep the candidate experimental until correctness and cost are established, with any model or fixture changes deferred to separate integration review.\n\nbenchmarks/encounters/crash-sweep/air/ · src/intercraft.rs · src/drag_pass.rs · tracker/11.md · tracker/20.md · tracker/23.md · tracker/33.md · design/validation.md",
+  "details" : "Follow up the 11-airborne-cost benchmark on 7b6a21b9 and the different water history in 7f4df450. Explain the 14/15 tick 48 contact using the archived incoming states. Compare both rules from each same start and the most recent intervening load, preserving adjacent support, actual velocities, pressure and restitution history. Independently refine crossings and separation with material substeps. Count a continuing pressure row separately from a rearmed impact. Resolve the apparent 1.587 µs delay on the reference if confirmed. Preserve the repaired tick 45 primary and secondary strike and both interior hit/miss cases. Verify the two T02 tolerances together.\n\nTry a narrow bounded correction if supported. Keep identical inputs when evaluating disjoint clearances with and without a far loaded pair, reversed pair order, many independent contacts, rotating and damaged features, and large common frame offsets. Avoid scanning all pairs for each candidate if counts grow quadratically. Recheck the integrated 250, 500 and fly scenes, guided lunar touchdown, chronological contacts, deterministic restores and the runway. Compare each build to its own matched control. Preserve orbital motion. Publish performance claims only against the validation gates, including all added work, fallback, p95/p99 intervals and stalls. Keep the candidate experimental until correctness and cost are established, with any model or fixture changes deferred to separate integration review.\n\nbenchmarks/encounters/crash-sweep/air/ · src/intercraft.rs · src/drag_pass.rs · tracker/11.md · tracker/20.md · tracker/23.md · tracker/33.md · design/validation.md\n\nThe local 7b6a21b9 control now reproduces a fresh entry after intervening loads. At 0.813750985282046 s pair 14/15, features 0/3, is 74.842 nm apart and closing at 0.49436 m/s. Only 1/10 is still loaded. A free 4,096-step bracket encloses 0.813751128333–0.813751144228 s and the direct prefix crosses at 0.813751142202 s. The uniform chord arrives roughly 1.587 µs late with 0.741 µm overlap. Zero restitution does not exempt this new entry from T02. Keep a correction and its reference checks separable from any new fast-path trial. The integrated shoreline trajectory has no matching onset at this epoch.",
   "id" : "11-clearance-replay",
   "labels" : [
     "M1",
@@ -12,14 +12,14 @@
     "task-20",
     "task-23",
     "task-33",
-    "P1",
     "W2",
     "W3",
     "T02",
     "T05",
-    "performance"
+    "performance",
+    "P0"
   ],
   "status" : "todo",
   "title" : "Validate faster flex clearance against the parked contact and integrated shoreline flight",
-  "updatedAt" : "2026-12-27T09:24:53.462Z"
+  "updatedAt" : "2026-12-27T09:26:25.942Z"
 }
