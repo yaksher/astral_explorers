@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-ece1411b-c58",
   "createdAt" : "2026-12-27T06:42:19.575Z",
   "dependencies" : [
 
@@ -14,5 +15,5 @@
   ],
   "status" : "inProgress",
   "title" : "Bound fast sweeps under changing acceleration and vibration",
-  "updatedAt" : "2026-12-27T07:07:28.193Z"
+  "updatedAt" : "2026-12-27T07:07:44.479Z"
 }
