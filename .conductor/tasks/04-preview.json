@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-c0467e91-7f0",
   "createdAt" : "2026-12-27T06:42:19.575Z",
   "dependencies" : [
 
@@ -15,5 +16,5 @@
   ],
   "status" : "inProgress",
   "title" : "Check cold catalogue previews in the desktop renderer",
-  "updatedAt" : "2026-12-27T07:24:21.850Z"
+  "updatedAt" : "2026-12-27T07:24:37.137Z"
 }
