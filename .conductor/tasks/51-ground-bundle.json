@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-cd31c7bc-54b",
   "createdAt" : "2026-12-27T10:27:43.187Z",
   "dependencies" : [
     "30-flight-video",
@@ -23,5 +24,5 @@
   "parentID" : "51-forest",
   "status" : "inProgress",
   "title" : "Package and verify the first-draw ground correction in the playable Mac build",
-  "updatedAt" : "2026-12-27T10:46:11.775Z"
+  "updatedAt" : "2026-12-27T10:46:20.633Z"
 }
