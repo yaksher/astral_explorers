@@ -228,7 +228,7 @@ impl Mission {
             worker: None,
             network: None,
             files: files::Files::new(format!(
-                "Flight/v42/model{}",
+                "Flight/v43/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
             origin: None,
@@ -556,6 +556,9 @@ impl Mission {
     }
 
     fn keys(&mut self, g: &Canvas) {
+        // Assigning a motor to RCS can add translation in flight. Keep
+        // these keys reserved even after losing the last jet.
+        self.translation_keys |= self.run.sim.uses_translation_keys();
         if self.confirm_reset {
             if g.hit(27) {
                 self.confirm_reset = false;

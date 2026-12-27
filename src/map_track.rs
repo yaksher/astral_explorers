@@ -1,7 +1,7 @@
 //! One cached forecast in the selected map view. Adjacent patches keep
 //! separate endpoints so interpolation never spans a change of force or impulse.
 use super::*;
-use astral_explorers::flight::Forecast;
+use astral_explorers::flight::{Forecast, Gear, gear::GearView};
 use map_camera::{CurvePoint, Projection};
 
 #[derive(Default)]
@@ -10,6 +10,7 @@ pub(super) struct Track {
     pub revision: u64,
     pub points: Vec<Vec3>,
     origin: Option<Origin>,
+    gear_groups: Vec<(usize, Gear)>,
 }
 
 #[derive(Clone, Copy)]
@@ -103,6 +104,17 @@ pub(super) struct Encounter {
 }
 
 impl Track {
+    // Two different sets of deployed feet can share the same HUD state.
+    // Retain the individual strokes alongside the ordinary forecast key.
+    pub fn gear_changed(&mut self, gears: GearView<'_>) -> bool {
+        if self.gear_groups.iter().copied().eq(gears.independent()) {
+            return false;
+        }
+        self.gear_groups.clear();
+        self.gear_groups.extend(gears.independent());
+        true
+    }
+
     pub fn forecast(&mut self, f: &Flight, nodes: &[Maneuver]) {
         f.forecast_into(&mut self.data, nodes);
         self.invalidate_projection();
@@ -907,6 +919,41 @@ mod tests {
         assert!(rect(210., 105., 925., 500.).has(point.0, point.1));
         assert!((event.local_radius() - MOON_RADIUS - apo).abs() < 1e-3);
         assert_eq!(f.sample(), initial);
+    }
+
+    #[test]
+    fn map_refreshes_when_gear_groups_swap_with_the_same_summary() {
+        use astral_explorers::{
+            craft::Part,
+            flight::PartAction,
+            pilot::{Command, Run},
+        };
+        let craft = Craft::decode(include_str!("../examples/sonic-jet.craft")).unwrap();
+        let mut run = Run::new(Flight::try_new(&craft).unwrap());
+        let wheel = run
+            .sim
+            .display_group()
+            .instances
+            .iter()
+            .position(|p| p.part == Part::SwiftGear)
+            .unwrap();
+        run.command(Command::Part {
+            id: wheel as u32,
+            action: PartAction::Gear(true),
+        });
+        run.sim.step(2.4);
+        let first = run.sim.gear();
+        assert!(run.sim.gears().mixed());
+        let mut chart = Chart::default();
+        chart.refresh(&run.sim);
+        let revision = chart.coast.revision;
+        chart.refresh(&run.sim);
+        assert_eq!(chart.coast.revision, revision);
+        run.command(Command::Gear);
+        run.sim.step(2.4);
+        assert_eq!(run.sim.gear(), first);
+        chart.refresh(&run.sim);
+        assert_ne!(chart.coast.revision, revision);
     }
 
     #[test]

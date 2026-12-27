@@ -222,7 +222,7 @@ impl Hull {
         (body, pos, time): (Body, Vec3, f64),
         basis: Basis,
         center: Vec3,
-        gear: Gear,
+        gear: GearView<'_>,
         margin: f64,
         mut visit: impl FnMut(usize, usize, Basis, Path, Path),
     ) {
@@ -241,6 +241,7 @@ impl Hull {
                 continue;
             }
             for (index, solid) in self.solids().iter().enumerate() {
+                let gear = gear.at(solid.slot);
                 if solid.leg() && gear == Gear::Missing {
                     continue;
                 }
@@ -253,12 +254,12 @@ impl Hull {
         }
     }
 
-    pub(in crate::flight) fn wall_limits(
+    pub(in crate::flight) fn wall_limits<'a>(
         &self,
         arc: Arc,
         basis: Basis,
         center: Vec3,
-        gear: Gear,
+        gear: impl Into<GearView<'a>>,
         margin: f64,
         mut limit: impl FnMut(Vec3, f64),
     ) {
@@ -266,7 +267,7 @@ impl Hull {
             (arc.body, arc.local.r, arc.time),
             basis,
             center,
-            gear,
+            gear.into(),
             margin,
             |_, _, axes, wall, moving| {
                 // The existing footprint already constrains every wall
@@ -282,15 +283,16 @@ impl Hull {
 
     /// A second craft can also load this hull against a building.
     /// Keep all flat-face witnesses for roof landings.
-    pub(in crate::flight) fn buildings(
+    pub(in crate::flight) fn buildings<'a>(
         &self,
         body: Body,
         pos: Vec3,
         time: f64,
         basis: Basis,
         center: Vec3,
-        gear: Gear,
+        gear: impl Into<GearView<'a>>,
     ) -> Vec<BuildingPoint> {
+        let gear = gear.into();
         let mut out = Vec::new();
         self.site_pairs(
             (body, pos, time),
@@ -311,7 +313,7 @@ impl Hull {
                         normal: axes.local(p.normal),
                         slot: solid.slot,
                         leg: solid.leg(),
-                        drive: self.drive(index, arm + center, gear),
+                        drive: self.drive(index, arm + center, gear.at(solid.slot)),
                         penetration: p.penetration,
                     });
                 }
@@ -357,7 +359,7 @@ impl Sweep<'_> {
             .torque
             .map_or(Vec3::ZERO, |_| self.attitude.omega(self.inertia));
         let spin = start.body.angular_speed() + (omega.len() + dt * alpha);
-        let hinge = if self.gear.moving() && self.torque.is_some() {
+        let hinge = if self.gear.summary().moving() && self.torque.is_some() {
             gear::LINK_SPEED * self.hull.link_scale()
         } else {
             0.
@@ -405,10 +407,11 @@ impl Sweep<'_> {
                 continue;
             }
             for (index, solid) in self.hull.solids().iter().enumerate() {
-                if solid.leg() && self.gear == Gear::Missing {
+                let gear = self.gear.at(solid.slot);
+                if solid.leg() && gear == Gear::Missing {
                     continue;
                 }
-                let initial = self.hull.site_piece(solid, axes, self.center, self.gear);
+                let initial = self.hull.site_piece(solid, axes, self.center, gear);
                 let moving = path(origin, initial);
                 if !block.reaches(moving, pad) {
                     continue;
@@ -424,7 +427,7 @@ impl Sweep<'_> {
                             solid,
                             fixed_basis(pose, arc.time),
                             self.center,
-                            self.gear,
+                            gear,
                         );
                         support_span(
                             block.path,
@@ -508,9 +511,9 @@ impl Sweep<'_> {
                         let (pose, gear) = match self.torque {
                             Some(torque) => (
                                 self.attitude.pose_at(torque, self.inertia, t),
-                                self.gear.after(t),
+                                gear.after(t),
                             ),
-                            None => (self.attitude.basis, self.gear),
+                            None => (self.attitude.basis, gear),
                         };
                         let piece = self.hull.site_piece(
                             solid,

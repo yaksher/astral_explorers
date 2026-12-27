@@ -81,7 +81,9 @@ impl<'a> Shape<'a> {
         sweep: &'a BodySweep,
     ) -> Self {
         let gear = if proxy.swinging {
-            view.gear.through(end.collider(id).gear, dt)
+            view.gears
+                .at(proxy.slot)
+                .through(end.collider(id).gears.at(proxy.slot), dt)
         } else {
             Gear::Missing
         };
@@ -360,8 +362,9 @@ impl<'a> Pair<'a> {
         // A motor held back at last contact tries to regain its free
         // rate at the end of this step. Flex can open a small gap in
         // the meantime. Recheck both witnesses before renewing load.
-        let under_load = (a.proxy.swinging && a.view.gear.under_load())
-            || (b.proxy.swinging && b.view.gear.under_load());
+        let under_load = [a, b]
+            .iter()
+            .any(|s| s.proxy.swinging && s.view.gears.at(s.proxy.slot).under_load());
         let normal = prior();
         let support = |skin| encounter::support(a.proxy.path, b.proxy.path, skin);
         let previous = if under_load || normal.is_some() {
@@ -611,6 +614,45 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn independent_gear_sweeps_follow_each_fitting_and_velocity() {
+        let craft = Craft::decode("KSP7 0 AaCaBaDa 2,0,0,1,0,0,~0303a").unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.orbit_test();
+        for slot in [1, 4] {
+            f.command_gear(Some(slot));
+            f.step(0.6);
+            let before = f.clone();
+            f.step(CONTROL_DT);
+            let dt = f.time - before.time;
+            let mut w = Workspace::default();
+            w.reset_proxies(&before);
+            w.proxy(0, &before, &f, dt);
+            let old = before.collider(0);
+            let new = f.collider(0);
+            let mut seen = Slots::new();
+            for p in &w.solids {
+                let solid = &old.hull.solids()[p.feature.index()];
+                if !solid.leg() {
+                    continue;
+                }
+                seen.insert(p.slot);
+                let moving = p.slot == 1 || slot == 4;
+                assert_eq!(p.swinging, moving);
+                assert_eq!(old.drive(p.feature, p.center).len() > 0., moving);
+                let shape = Shape::new(p, &old, &f, 0, dt, &w.sweeps[0]);
+                let cast = shape.at(dt);
+                let actual = new.contact_piece(p.feature).unwrap().0;
+                for n in [Vec3::X, Vec3::Y, Vec3::Z] {
+                    let delta = cast.center - actual.center + cast.piece.support(n)
+                        - actual.piece.support(n);
+                    assert!(delta.dot(n).abs() < 1e-5, "{delta:?}");
+                }
+            }
+            assert_eq!(seen, (1 << 1) | (1 << 4));
         }
     }
 

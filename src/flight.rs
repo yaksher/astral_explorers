@@ -11,6 +11,10 @@ mod recovery;
 pub use recovery::Parachute;
 #[path = "electric.rs"]
 mod electric;
+mod engine_control;
+mod part_control;
+pub use part_control::PartAction;
+mod separation;
 pub use electric::Electricity;
 #[path = "astronaut.rs"]
 pub mod astronaut;
@@ -107,6 +111,7 @@ mod rcs;
 mod rotation;
 #[path = "splash.rs"]
 mod splash;
+mod steering_limits;
 pub use crate::craft::structure::{
     Actuator, AttachmentLoad, Deflection, IgnitionLimit, IgnitionLoads, Loss, PartPose, PathLink,
     Stress, WallBand, WallLoad,
@@ -1062,6 +1067,7 @@ pub struct Flight {
     rover: [i8; 2],
     attitude: Attitude,
     airframe: Airframe,
+    steering_limits: Vec<crate::airframe::SteeringLimits>,
     pub autopilot: bool,
     pub reference: Reference,
     // Keep Auto's history even while the pilot selects a manual reference.
@@ -1081,6 +1087,7 @@ pub struct Flight {
     recovery: recovery::Recovery,
     fairing_release: Option<Box<FairingRelease>>,
     emitters: Vec<beam::Emitter>,
+    spent_beams: Slots,
     ground: Ground,
     // Saved once for the whole fleet, alongside the flat companion list.
     #[serde(skip)]
@@ -1115,6 +1122,7 @@ pub struct Flight {
     pub encounters: EncounterStats,
     pad_mass: f64,
     gear: Gear,
+    gear_groups: gear::GearGroups,
     coast: Option<Coast>,
     guide: guidance::Guidance,
     docking: docking::Docking,
@@ -1154,6 +1162,7 @@ vehicle_fields!(
     rover,
     attitude,
     airframe,
+    steering_limits,
     autopilot,
     reference,
     auto_orbit,
@@ -1169,6 +1178,7 @@ vehicle_fields!(
     recovery,
     fairing_release,
     emitters,
+    spent_beams,
     ground,
     terrain,
     thermal,
@@ -1193,6 +1203,7 @@ vehicle_fields!(
     encounters,
     pad_mass,
     gear,
+    gear_groups,
     coast,
     docking,
     guide,
@@ -1217,6 +1228,7 @@ impl Flight {
             body: Body::Earth,
             status: Status::Pad,
             pad_mass: report.mass,
+            gear_groups: Default::default(),
             gear: if has_gear {
                 Gear::Stowed
             } else {
@@ -1234,6 +1246,7 @@ impl Flight {
             recovery: recovery::Recovery::new(report.instances()),
             fairing_release: None,
             emitters: Vec::new(),
+            spent_beams: Slots::new(),
             layout: report,
             last_break: None,
             parts_lost: 0,
@@ -1253,6 +1266,7 @@ impl Flight {
             earthworks: Vec::new(),
             encounters: EncounterStats::default(),
             airframe,
+            steering_limits: Vec::new(),
             autopilot: false,
             reference: Reference::Auto,
             auto_orbit: false,
@@ -1473,12 +1487,7 @@ impl Flight {
     }
 
     pub fn toggle_gear(&mut self) {
-        if !self.has_control() || self.gear == Gear::Missing || self.gear_jammed() {
-            return;
-        }
-        self.wake_gear();
-        let (hull, _) = self.geometry(self.airframe.properties(&self.stages));
-        self.gear = self.gear.reverse().fit(hull, &self.structure.rig);
+        self.command_gear(None);
     }
 
     fn wake_gear(&mut self) {
@@ -1490,14 +1499,17 @@ impl Flight {
     // Called after ignition, separation and changes of contact shape.
     // The retained component is always a flight row, even on the deck.
     fn refit_gear(&mut self) {
-        self.gear = if self.airframe.has_gear(&self.stages) {
-            self.gear.fit(
-                &self.ground.hulls[self.stages.len() - 1],
-                &self.structure.rig,
-            )
+        if self.airframe.has_gear(&self.stages) {
+            let row = self.stages.len() - 1;
+            self.gear_groups = self
+                .gear_groups
+                .retained(self.gear, &self.group(row).instances);
+            self.gear_groups
+                .fit(&mut self.gear, &self.ground.hulls[row], &self.structure.rig);
         } else {
-            Gear::Missing
-        };
+            self.gear = Gear::Missing;
+            self.gear_groups = Default::default();
+        }
     }
 
     pub fn mass(&self) -> f64 {
@@ -2018,6 +2030,7 @@ impl Flight {
         self.attitude.water = None;
         self.attitude.forget_targets();
         let row = self.stages.len() - 1;
+        self.refresh_steering_limits();
         self.airframe.restore_steering(
             row,
             |slot| self.ground.hulls[row].id(slot),
@@ -2382,7 +2395,7 @@ impl Flight {
         if !self.waiting_on_pad() {
             self.step_to(self.time + dt);
         } else if self.gear.moving() && dt.is_finite() && dt > 0. {
-            self.gear = self.gear.after(dt);
+            self.gear_groups.advance(&mut self.gear, dt);
             self.seat_on_pad();
         }
     }
@@ -2518,7 +2531,7 @@ impl Flight {
         // A restrained stack can wait on the rotating apron while another
         // pilot flies. The solo pad clock is still parked in Flight::step.
         if self.status == Status::Pad {
-            self.gear = self.gear.after(target - self.time);
+            self.gear_groups.advance(&mut self.gear, target - self.time);
             self.time = target;
             self.seat_on_pad();
             return;
@@ -2644,7 +2657,9 @@ impl Flight {
                         .local(arc.local.v - arc.body.surface_velocity(arc.local.r))
                 });
             }
-            let mut air = self.attitude.air(&self.airframe, props, self.gear);
+            let mut air =
+                self.attitude
+                    .air(&self.airframe, props, self.gear_groups.view(self.gear));
             let old = arc;
             control.sweep_nozzles =
                 paired && sweep_end.is_some() && gimbals.capacity != Vec3::ZERO && !old.in_air();
@@ -2832,6 +2847,7 @@ impl Flight {
                 elapsed,
             );
             self.spend(e, self.attitude.wheel_fraction, elapsed);
+            let had_fuel = self.stages[row].fuel > 0.;
             let used = self.consume(&pulse, elapsed);
             if used > 0. {
                 // Integrate F / m(t) over this constant-flow engine pulse.
@@ -2840,12 +2856,13 @@ impl Flight {
             }
             self.apply_failures(&burned);
             if self.gear.requested() && self.gear_jammed() {
-                self.gear.jam();
+                self.jam_gear();
             }
-            let empty = self.stages.last().unwrap().fuel <= 0.;
-            // Depleted tanks stop delivering thrust immediately. Keep the
-            // pilot's setting for a continuing core or a custom sequence.
-            if empty && (self.stages.len() == 1 || self.stages.last().unwrap().cut_throttle) {
+            // Cut the throttle on actual exhaustion. A pilot may have
+            // closed every valve or set the last engine's limit to zero
+            // before this interval without changing the throttle demand.
+            let stage = self.stages.last().unwrap();
+            if had_fuel && stage.fuel <= 0. && (self.stages.len() == 1 || stage.cut_throttle) {
                 self.throttle = 0.;
             }
             if elapsed == 0. && boundary.is_none() {

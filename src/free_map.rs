@@ -92,7 +92,8 @@ impl FreeMap {
     fn plot(&mut self, g: &mut Canvas, f: &Flight, map: &Projection, disks: &[(Vec3, f64)]) {
         let source = (f.stages().len(), f.gear(), f.coast_epoch());
         let ship = f.sample();
-        if self.source != Some(source)
+        if self.track.gear_changed(f.gears())
+            || self.source != Some(source)
             || !self.terrain.same_snapshot(f.terrain())
             || self.track.expired(ship, f.coast_epoch().is_some())
         {

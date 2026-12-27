@@ -35,7 +35,7 @@ impl Gap {
             if solid.leg() && v.gear == Gear::Missing {
                 continue;
             }
-            let shape = v.hull.member_piece(solid, v.gear);
+            let shape = v.hull.member_piece(solid, v.gears.at(solid.slot));
             let piece = intercraft::placed(shape, v.hull.pose(solid.slot), v.props.center, v.basis);
             reach = reach.max(piece.support(axis).dot(axis));
         }

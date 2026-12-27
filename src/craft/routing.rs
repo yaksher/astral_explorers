@@ -349,6 +349,13 @@ pub struct PartSupply {
     pub intake: f64,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EngineControls {
+    pub active: bool,
+    pub switchable: bool,
+    pub thrust_limit: Option<u8>,
+}
+
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Routing {
     sites: Vec<Site>,
@@ -995,6 +1002,9 @@ impl Routing {
             let site = &mut self.sites[id];
             if !site.solid {
                 site.thrust = 0.;
+                if matches!(site.device, Device::Motor(_)) {
+                    site.device = Device::Open;
+                }
             }
         }
     }
@@ -1063,13 +1073,72 @@ impl Routing {
             .filter(move |(_, p)| p.cut <= row)
     }
 
+    /// A zero liquid limiter closes the valve without disarming the engine.
+    /// Ignition still has to be possible when the pilot raises it again.
+    pub(crate) fn engine_controls(&self, id: usize, row: usize) -> Option<EngineControls> {
+        let site = self.sites.get(id)?;
+        if site.rated <= 0. || !site.open() || site.cut > row {
+            return None;
+        }
+        let active = matches!(site.device, Device::Motor(at) if at >= row);
+        let switchable = if active {
+            !site.solid
+        } else {
+            (site.thrust > 0. || !site.local_pack()) && self.part_supply(id, row).supplied
+        };
+        Some(EngineControls {
+            active,
+            switchable,
+            thrust_limit: (!site.local_pack())
+                .then(|| (100. * site.thrust / site.rated).round() as u8),
+        })
+    }
+
+    /// Move this copy's ignition to the current row. A later shutdown
+    /// leaves the tank connected and consumes the pending ignition.
+    pub(crate) fn set_engine_active(&mut self, id: usize, row: usize, active: bool) {
+        self.sites[id].device = if active {
+            Device::Motor(row)
+        } else {
+            Device::Open
+        };
+    }
+
+    pub(crate) fn set_thrust_limit(&mut self, id: usize, percent: u8) {
+        let site = &mut self.sites[id];
+        site.thrust = site.rated * f64::from(percent) * 0.01;
+    }
+
+    pub(crate) fn set_engine_role(&mut self, id: usize, role: EngineRole) -> bool {
+        let site = &mut self.sites[id];
+        if site.role == role {
+            return false;
+        }
+        site.role = role;
+        true
+    }
+
+    pub(crate) fn set_flow_priority(&mut self, id: usize, priority: i8) -> bool {
+        let site = &mut self.sites[id];
+        if !(-10..=10).contains(&priority)
+            || site.rank.0 == priority
+            || !site.open()
+            || site.local_pack()
+            || site.spec.fuel <= 0.
+        {
+            return false;
+        }
+        site.rank.0 = priority;
+        true
+    }
+
     /// Only newly armed motors count. A continuing core can produce thrust
     /// on both sides of an otherwise dead ignition, even at full throttle.
     pub(crate) fn can_ignite(&self, row: usize) -> bool {
         let supplies = self.supply(row);
         self.connected(row).any(|(id, site)| {
             site.device == Device::Motor(row)
-                && site.limit(row) > 0.
+                && (site.limit(row) > 0. || !site.local_pack())
                 && site.available(&self.tanks[id], &supplies[site.network]) > EMPTY
         })
     }

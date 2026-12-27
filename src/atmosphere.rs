@@ -152,7 +152,7 @@ impl AeroProbe {
             self.sites.resize(n, Loads::default());
             self.watts.resize(n, 0.);
             let props = flight.airframe.properties(&flight.stages);
-            let solver = flight.attitude.air(&flight.airframe, props, flight.gear);
+            let solver = flight.attitude.air(&flight.airframe, props, flight.gears());
             solver.loads(
                 state,
                 layer,
@@ -270,7 +270,7 @@ impl Flight {
             return None;
         }
         let props = self.airframe.properties(&self.stages);
-        let air = self.attitude.air(&self.airframe, props, self.gear);
+        let air = self.attitude.air(&self.airframe, props, self.gears());
         let count = self.display_group().instances.len();
         air.entry_heating(self.body, self.arc().local, &self.thermal, count)
             .map(|(heating, _)| heating)

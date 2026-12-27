@@ -14,6 +14,7 @@ mod trace;
 
 use super::{
     contact::{GroundPatch, Hull},
+    gear::GearView,
     *,
 };
 use crate::{
@@ -395,7 +396,7 @@ pub(super) struct Sweep<'a> {
     terrain: &'a Terrain,
     center: Vec3,
     attitude: &'a Attitude,
-    gear: Gear,
+    gear: GearView<'a>,
     inertia: Inertia,
     torque: Option<Vec3>,
     pub radius: f64,
@@ -422,7 +423,7 @@ impl<'a> Sweep<'a> {
         terrain: &'a Terrain,
         center: Vec3,
         attitude: &'a Attitude,
-        gear: Gear,
+        gear: impl Into<GearView<'a>>,
         inertia: Inertia,
         torque: Option<Vec3>,
     ) -> Self {
@@ -431,7 +432,7 @@ impl<'a> Sweep<'a> {
             terrain,
             center,
             attitude,
-            gear,
+            gear: gear.into(),
             inertia,
             torque,
             radius: hull.radius(center),
@@ -546,7 +547,7 @@ impl<'a> Sweep<'a> {
         if (rolling || gentle)
             && dt <= crate::craft::structure::RESPONSE_STEP
             && self.torque.is_some()
-            && !self.gear.requested()
+            && !self.gear.summary().requested()
             && self.hull.recent_rigid_support(start.time)
             && let Some(Endpoint {
                 basis,
@@ -708,11 +709,11 @@ impl<'a> Sweep<'a> {
                     + self.radius * (spin * spin + alpha)
                     + (travel + self.radius * spin).powi(2) / body.radius()),
         };
-        if self.gear.moving() && self.torque.is_some() {
+        if self.gear.summary().moving() && self.torque.is_some() {
             // Include the cross term between bulk attitude and the leg's own motion.
             let scale = self.hull.link_scale();
             envelope.curvature += scale * (gear::LINK_ACCELERATION + 2. * gear::LINK_SPEED * spin);
-            if self.gear.obstruction_time() < dt {
+            if self.gear.mixed() || self.gear.summary().obstruction_time() < dt {
                 // The motor can stop against the airframe while it
                 // still has speed. A smooth chord alone cannot bound it.
                 envelope.rate += scale * gear::LINK_SPEED;
@@ -900,7 +901,7 @@ impl<'a> Sweep<'a> {
             let rate = self.attitude.omega(self.inertia).len();
             // Keep an active jack on two structural substeps while
             // coupled to the surface. Longer gaps stay inexpensive.
-            let contact = if self.gear.under_load() {
+            let contact = if self.gear.summary().under_load() {
                 1. / 480.
             } else {
                 CONTROL_DT * 0.5
@@ -1150,7 +1151,7 @@ impl Flight {
             &self.terrain,
             center,
             &self.attitude,
-            self.gear,
+            self.gear_groups.view(self.gear),
             props.inertia,
             torque,
         )
@@ -1195,8 +1196,15 @@ impl Flight {
     pub fn altitude(&self) -> f64 {
         let (hull, center) = self.geometry(self.airframe.properties(&self.stages));
         let arc = self.arc();
-        let clearance =
-            |patch| hull.clearance(patch, arc.local.r, self.attitude.basis, center, self.gear);
+        let clearance = |patch| {
+            hull.clearance(
+                patch,
+                arc.local.r,
+                self.attitude.basis,
+                center,
+                self.gear_groups.view(self.gear),
+            )
+        };
         let surface = self
             .terrain
             .levels(self.body, arc.local.r.normalized(), self.time);
@@ -1224,7 +1232,7 @@ impl Flight {
             r,
             self.attitude.basis,
             center,
-            self.gear,
+            self.gear_groups.view(self.gear),
         );
         self.pos = self.direction() * (EARTH_RADIUS - gap);
         self.vel = Body::Earth.surface_velocity(self.pos);
@@ -1255,9 +1263,16 @@ impl Flight {
         let basis = self.attitude.basis;
         let spin = self.attitude.omega(props.inertia) - basis.local(self.body.rotation().spin());
         if spin.len() > 1e-12
-            || !hull.balanced_on_deck(self.pos, basis, center, self.gear)
+            || !hull.balanced_on_deck(self.pos, basis, center, self.gear_groups.view(self.gear))
             || !hull
-                .buildings(self.body, self.pos, self.time, basis, center, self.gear)
+                .buildings(
+                    self.body,
+                    self.pos,
+                    self.time,
+                    basis,
+                    center,
+                    self.gear_groups.view(self.gear),
+                )
                 .is_empty()
         {
             return;
@@ -1277,15 +1292,20 @@ impl Flight {
         }
     }
 
+    pub(super) fn pending_by_id(&self) -> crate::scratch::Scratch<Impact> {
+        let mut pending = crate::scratch::Scratch::new(self.ground.loss.len(), Impact::default());
+        pending[0] = self.ground.pending[0];
+        for (slot, _, id) in self.structure.attachments(self.stages.len() - 1) {
+            pending[id] = self.ground.pending[slot];
+        }
+        pending
+    }
+
     pub(super) fn break_attachments(&mut self) {
         self.topology += 1;
         let row = self.stages.len() - 1;
         let before = self.airframe.properties(&self.stages);
-        let mut pending = crate::scratch::Scratch::new(self.ground.loss.len(), Impact::default());
-        pending[0] = self.ground.pending[0];
-        for (slot, _, id) in self.structure.attachments(row) {
-            pending[id] = self.ground.pending[slot];
-        }
+        let mut pending = self.pending_by_id();
         self.feedback.fractures(
             self.time,
             State {
@@ -1335,11 +1355,21 @@ impl Flight {
                 self.layout.groups[row].instances[t.slot].hardware(),
             );
         }
-        let lost = self.structure.detach_failed(&mut self.layout, row, &cuts);
-        self.parts_lost += lost;
+        self.parts_lost += self.compact_release(&cuts, before, retained, &pending, false);
+    }
 
-        // Rebuild only on an actual fracture. Preserve the surviving
-        // thermal history, impact wear, fuel inventory and unspent pulse.
+    /// Rebuild all reachable layouts after an unscheduled release. Preserve
+    /// thermal history, impact wear, fuel inventory and unspent pulses.
+    pub(super) fn compact_release(
+        &mut self,
+        cuts: &crate::craft::structure::Release,
+        before: Properties,
+        retained: Momentum,
+        pending: &[Impact],
+        seated: bool,
+    ) -> usize {
+        let row = self.stages.len() - 1;
+        let lost = self.structure.detach_failed(&mut self.layout, row, cuts);
         self.thermal.rebuild(&self.layout, &self.structure, |id| {
             self.ground.crush.section(id)
         });
@@ -1356,12 +1386,17 @@ impl Flight {
             }
             self.stress = self.structure.retained(&self.stages);
             self.prune_stages();
-            return;
+            return lost;
         }
         let steering = self.steering_before_cut();
         self.airframe = crate::airframe::Airframe::new(&self.layout);
         let mut ground = Ground::new(&self.layout, &self.structure);
-        ground.support = Support::Free;
+        if seated {
+            ground.support = self.ground.support;
+            ground.longitude = self.ground.longitude;
+        } else {
+            ground.support = Support::Free;
+        }
         ground.loss = std::mem::take(&mut self.ground.loss);
         ground.crush = std::mem::take(&mut self.ground.crush);
         ground.crush.retain(&ground.hulls[row]);
@@ -1407,8 +1442,9 @@ impl Flight {
         }
         self.autopilot = false;
         self.coast = None;
-        self.after_cut(before, false, retained, &steering);
+        self.after_cut(before, seated, retained, &steering);
         self.prune_stages();
+        lost
     }
 
     fn apply_wear(&mut self) {
@@ -1559,6 +1595,7 @@ impl Flight {
                         crush: &mut self.ground.crush,
                         pulses: &mut self.ground.pending,
                         gear: &mut self.gear,
+                        groups: &mut self.gear_groups,
                         applied,
                         field: impulse::Field::new(
                             &self.structure,
@@ -1569,7 +1606,8 @@ impl Flight {
                 );
                 hit.touching.then_some((patch, hit))
             } else {
-                self.gear = self.gear.after(dt).with_speed(1.);
+                self.gear_groups.advance(&mut self.gear, dt);
+                self.gear_groups.map(&mut self.gear, |g| g.with_speed(1.));
                 None
             };
         let change = hull.advance_folds(
@@ -1637,7 +1675,7 @@ impl Flight {
                     &arc,
                     self.attitude.basis,
                     center,
-                    self.gear,
+                    self.gear_groups.view(self.gear),
                     hit.seated,
                 );
             return;
@@ -1737,6 +1775,31 @@ mod tests {
             }
             assert!(f.collision_count > 0 && f.time > 2.);
         }
+    }
+
+    #[test]
+    fn independent_landing_rings_lift_only_on_the_selected_feet() {
+        let craft = Craft::decode("KSP7 0 AaCaBaBaCaDa").unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.launch();
+        f.set_throttle(0.);
+        f.ground.release();
+        f.pos.y += 0.015;
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 0.2;
+        f.step(4.);
+        assert_eq!(f.status, Status::Landed);
+        let deck = f.center_altitude();
+        f.command_gear(Some(4));
+        f.step(8.);
+        assert_eq!(f.part_gear(1), Gear::Stowed);
+        assert_eq!(f.part_gear(4), Gear::Deployed);
+        assert!((f.center_altitude() - deck - 0.345).abs() < 0.02);
+        assert!(f.altitude() < 0.01);
+        f.command_gear(Some(4));
+        f.step(8.);
+        assert_eq!(f.part_gear(1), Gear::Stowed);
+        assert_eq!(f.part_gear(4), Gear::Stowed);
+        assert!((f.center_altitude() - deck).abs() < 0.02);
     }
 
     #[test]

@@ -56,8 +56,8 @@ uses camera-relative offsets, +Z forward and reversed depth with a clear
 value of zero. Hull draws use indexed triangle lists. Each 9 × 9 terrain
 grid uses the same 384 indices. Shapes use triples and glyph quads use six
 vertices. Each nonempty pose block starts with eight floats. The first
-four encode the landing gear stroke. Lanes 4–6 hold the unit direction
-of travel relative to the air, in posed hull space, multiplied by the
+four encode the stroke of a single landing ring. Lanes 4–6 hold the unit
+direction of travel relative to the air, in posed hull space, multiplied by the
 square root of the vapor contribution from entry wake 10. This vector
 is zero without ablation and remains independent of wake visibility.
 The last lane gives the number of poses N. The draw's record count
@@ -65,10 +65,10 @@ includes the header, all N poses and any temperature fields.
 
 Each pose contains a quaternion xyzw, translation (3) and effects tag.
 Symmetry copies share a logical part ID and have distinct physical slots.
-Additional poses for rotors, ailerons and steerable bells follow the
-physical members. Hull flag bit 21 selects the zero-based pose index
-in bits 0–20 when the index is less than N. Otherwise the shader uses
-the physical slot. Heat, gear and selection always use the physical slot.
+Additional poses for independent legs, rotors, ailerons and steerable
+bells follow the physical members. Hull flag bit 21 selects the zero-based
+pose index in bits 0–20 when the index is less than N. Otherwise the shader uses
+the physical slot. Heat and selection always use the physical slot.
 
 Bit 0 of the integer part of the tag enables gear motion. The fraction
 includes 0.5 for scorch. Uniform heat adds (T − 800) / 32768 with T
@@ -92,10 +92,14 @@ select positive X, Y and Z respectively. Cell centers lie at ±0.25
 along each normalized axis. The shader clamps to the outer centers,
 interpolates kelvin trilinearly, then applies the 800 K emission threshold.
 
-A moving leg locates its hinge and up direction using two preceding
-unindexed records. Their normal lengths carry the installed linkage scale.
+A leg using the header stroke locates its hinge and up direction using
+two preceding unindexed records. Their normal lengths carry the linkage scale.
 That scales the header’s ankle displacement for level feet. Normalize the
 cross product of these directions before rotating the strut.
+In flight, a hull with multiple landing rings uses bit 21 instead. Each
+ring gets four pairs of poses, one rotation about each bearing and one
+translation for its level foot. Retractable wheels translate with their
+own physical member poses.
 
 Terrain vertices keep their 32-byte stride. Nonnegative biome values
 encode Vale's climate on a 0–32767 scale. The final u16 packs tree cover

@@ -1,4 +1,4 @@
-# KMR v13 flight recordings
+# KMR v14 flight recordings
 
 Use `Session::recorded(craft, start)` to capture a flight from launch for
 debugging or testing. `Session::new` and `Session::from_snapshot` leave
@@ -25,9 +25,9 @@ padding. The whole file is limited to 64 MiB.
 
 | Field | Type | Content |
 |---|---|---|
-| Magic and version | 4 bytes | ASCII KMR followed by byte 13 |
+| Magic and version | 4 bytes | ASCII KMR followed by byte 14 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 417 for native parts only, model 418 when either vehicle uses imported hardware. Both share terrain excavation across the fleet. |
+| Rate, model | 2 × u32 | 60 Hz. Model 419 for native parts only, model 420 when either vehicle uses imported hardware. Both share terrain excavation across the fleet. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres, KSP16 with an axial root index, KSP17 with custom airfoils, KSP18 with ailerons, KSP19 with configurable fuselages, KSP20 with deployable fairings), each at most 512 KiB. Empty target for solo flight |
@@ -74,11 +74,24 @@ velocity changes use the same inertial axes as the simulation.
 | 29–31 | Select craft, delete craft, delete debris | u32 index in the corresponding list |
 | 32 | Cull debris | u32 count to keep, oldest-first flag |
 | 33 | Reduce manual physics warp due to load | u8 index from 0 to 3 on the physics ladder |
+| 34 | Camera-relative suit input | Vector of resolved hatch-local axes with squared length at most 3, plus rounding tolerance |
 | 35 | Docking port | u8 intent, 0 close, 1 arm, 2 release. Capture is a simulation event. |
 | 36 | Fire | One shot along the bore of each ready cannon |
 | 37 | Robotic joint | u32 permanent hardware ID (set bit 31 for Pivot pitch) then u8 goal, 0 to 100 percent or 255 to brake |
 | 38 | Jettison payload fairing | No payload |
-| 34 | Camera-relative suit input | Vector of resolved hatch-local axes with squared length at most 3, plus rounding tolerance |
+| 39 | Part control | u32 permanent hardware ID, u8 action and one value byte as defined below |
+
+The writer resolves the hardware ID on the current craft at dispatch.
+If the part has separated, the command has no effect.
+
+| Action | Meaning | Value |
+|---:|---|---|
+| 0 | Engine | 0 deactivate, 1 activate |
+| 1–3 | Thrust limit, gimbal limit, control authority | 0 to 100 percent |
+| 4 | Engine role | 0 main, 1 reaction, 2 shared |
+| 5 | Fuel flow priority | Signed byte from −10 to 10 |
+| 6 | Landing gear group | 0 retract, 1 deploy |
+| 7–12 | Decouple, jettison fairing, arm parachute, arm charge, fire beam, fire cannon | 0 |
 
 On each flight tick, divide each proportional axis by 127, add it to the
 matching digital axis and clamp the result to [−1, 1]. Positive yaw turns

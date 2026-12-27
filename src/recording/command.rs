@@ -3,7 +3,8 @@
 use super::{Error, Reader, Result, bytes};
 use crate::{
     control::program::{Program, SOURCE_LIMIT},
-    flight::{Hold, Vec3},
+    craft::EngineRole,
+    flight::{Hold, PartAction, Vec3},
     pilot::{Command, MapAction, Sticks, WarpMode, valid_suit_sticks},
     terrain::Terrain,
 };
@@ -30,6 +31,7 @@ fn digital_axes(s: Sticks) -> [i8; 7] {
 
 fn valid(cmd: &Command) -> bool {
     match cmd {
+        Command::Part { action, .. } => action.valid(),
         Command::Sticks(s) => {
             digital_axes(*s).iter().all(|v| (-1..=1).contains(v)) && !s.analog.contains(&i8::MIN)
         }
@@ -51,6 +53,27 @@ pub(super) fn encode(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
     match *cmd {
         Stage => out.push(0),
         Fire => out.push(36),
+        Part { id, action } => {
+            out.push(39);
+            out.extend(id.to_le_bytes());
+            out.extend(match action {
+                PartAction::Engine(on) => [0, on as u8],
+                PartAction::Thrust(n) => [1, n],
+                PartAction::Gimbal(n) => [2, n],
+                PartAction::Authority(n) => [3, n],
+                PartAction::Role(EngineRole::Main) => [4, 0],
+                PartAction::Role(EngineRole::Reaction) => [4, 1],
+                PartAction::Role(EngineRole::Shared) => [4, 2],
+                PartAction::FlowPriority(n) => [5, n as u8],
+                PartAction::Gear(down) => [6, down as u8],
+                PartAction::Decouple => [7, 0],
+                PartAction::Jettison => [8, 0],
+                PartAction::ArmChute => [9, 0],
+                PartAction::ArmCharge => [10, 0],
+                PartAction::FireBeam => [11, 0],
+                PartAction::FireCannon => [12, 0],
+            });
+        }
         Joint { id, goal } => {
             if goal.is_some_and(|v| v > 100) {
                 return Err(Error::Command);
@@ -130,6 +153,27 @@ pub(super) fn decode(r: &mut Reader<'_>) -> Result<Command> {
     let cmd = match r.byte()? {
         0 => Command::Stage,
         36 => Command::Fire,
+        39 => Command::Part {
+            id: r.count()?,
+            action: match r.array()? {
+                [0, on @ 0..=1] => PartAction::Engine(on != 0),
+                [1, n] => PartAction::Thrust(n),
+                [2, n] => PartAction::Gimbal(n),
+                [3, n] => PartAction::Authority(n),
+                [4, 0] => PartAction::Role(EngineRole::Main),
+                [4, 1] => PartAction::Role(EngineRole::Reaction),
+                [4, 2] => PartAction::Role(EngineRole::Shared),
+                [5, n] => PartAction::FlowPriority(n as i8),
+                [6, down @ 0..=1] => PartAction::Gear(down != 0),
+                [7, 0] => PartAction::Decouple,
+                [8, 0] => PartAction::Jettison,
+                [9, 0] => PartAction::ArmChute,
+                [10, 0] => PartAction::ArmCharge,
+                [11, 0] => PartAction::FireBeam,
+                [12, 0] => PartAction::FireCannon,
+                _ => return Err(Error::Command),
+            },
+        },
         37 => Command::Joint {
             id: r.count()?,
             goal: match r.byte()? {

@@ -96,6 +96,7 @@ pub struct Debris {
     recovery: recovery::Recovery,
     hull: Hull,
     gear: Gear,
+    gear_groups: gear::GearGroups,
     frame: Option<Box<Frame>>,
     loss: Vec<f64>,
     crush: contact::Crush,
@@ -122,6 +123,7 @@ reuse_clone!(Debris {
     feed,
     hull,
     gear,
+    gear_groups,
     frame,
     loss,
     crush,
@@ -147,6 +149,7 @@ struct Parent<'a> {
     attitude: &'a Attitude,
     props: Properties,
     gear: Gear,
+    gear_groups: &'a gear::GearGroups,
     time: f64,
     body: Body,
     grounded: bool,
@@ -183,6 +186,7 @@ impl Debris {
             attitude: &f.attitude,
             props: before,
             gear: f.gear(),
+            gear_groups: &f.gear_groups,
             time: f.time,
             body: f.body,
             grounded: f.grounded(),
@@ -292,14 +296,17 @@ impl Debris {
             hull.update_sites(&mut airframe, 0);
         }
         let props = airframe.moments(0, feed.masses());
-        let gear = if airframe.damage_gear(0, &hull.damage) {
+        let mut gear = p.gear;
+        let mut gear_groups = p.gear_groups.retained(gear, &instances);
+        if airframe.damage_gear(0, &hull.damage) {
             let rig = frame
                 .as_ref()
                 .map_or(&[][..], |f| f.structure.rig.as_slice());
-            p.gear.fit(&hull, rig)
+            gear_groups.fit(&mut gear, &hull, rig);
         } else {
-            Gear::Missing
-        };
+            gear = Gear::Missing;
+            gear_groups = Default::default();
+        }
 
         // The old model origin stays fixed. Match the velocity field at
         // every material point, including the tangential speed of a rail.
@@ -349,6 +356,7 @@ impl Debris {
             feed,
             hull,
             gear,
+            gear_groups,
             frame,
             loss,
             crush,
@@ -455,6 +463,7 @@ impl Debris {
             attitude: &self.attitude,
             props: self.props,
             gear: self.gear,
+            gear_groups: &self.gear_groups,
             time: self.time,
             body: self.body,
             grounded: false,
@@ -529,7 +538,9 @@ impl Debris {
             r: self.pos - self.body.position(self.time),
             v: self.vel - self.body.velocity(self.time),
         };
-        let air = self.attitude.air(&self.airframe, self.props, self.gear);
+        let air = self
+            .attitude
+            .air(&self.airframe, self.props, self.gear_groups.view(self.gear));
         let (mut heating, absorbed) =
             air.entry_heating(self.body, state, &self.thermal, self.instances.len())?;
         heating.ablation_rate = self.ablation_power(absorbed) / meteors::ABLATION_J_PER_KG;
@@ -566,8 +577,24 @@ impl Debris {
         self.gear
     }
 
+    pub fn gears(&self) -> gear::GearView<'_> {
+        self.gear_groups.view(self.gear)
+    }
+
+    pub fn part_gear(&self, slot: usize) -> Gear {
+        if self
+            .instances
+            .get(slot)
+            .is_some_and(|v| v.part.deployable_gear())
+        {
+            self.gears().at(slot)
+        } else {
+            Gear::Missing
+        }
+    }
+
     pub(super) fn limit_gear(&mut self, speed: f64) {
-        self.gear = self.gear.reduced(speed);
+        self.gear_groups.map(&mut self.gear, |s| s.reduced(speed));
     }
     pub fn center_of_mass(&self) -> Vec3 {
         self.props.center
@@ -667,13 +694,15 @@ impl Debris {
             terrain,
             self.props.center,
             &self.attitude,
-            self.gear,
+            self.gear_groups.view(self.gear),
             self.props.inertia,
             None,
         );
         let idle = Burn {
             fluid: FluidForce::Sample,
-            air: self.attitude.air(&self.airframe, self.props, self.gear),
+            air: self
+                .attitude
+                .air(&self.airframe, self.props, self.gear_groups.view(self.gear)),
             force: 0.,
             direction: Vec3::ZERO,
             mass: self.props.mass,
@@ -759,6 +788,7 @@ impl Debris {
             vel: self.vel,
             body: self.body,
             gear: self.gear,
+            gears: self.gears(),
             rest: self.parked(),
             thrust: self.feed.thrust,
         }
@@ -796,15 +826,16 @@ impl Debris {
             self.props = self.airframe.moments(0, self.feed.masses());
         }
         self.refresh_engines();
-        self.gear = if self.airframe.damage_gear(0, &self.hull.damage) {
+        if self.airframe.damage_gear(0, &self.hull.damage) {
             let rig = self
                 .frame
                 .as_ref()
                 .map_or(&[][..], |f| f.structure.rig.as_slice());
-            self.gear.fit(&self.hull, rig)
+            self.gear_groups.fit(&mut self.gear, &self.hull, rig);
         } else {
-            Gear::Missing
-        };
+            self.gear = Gear::Missing;
+            self.gear_groups = Default::default();
+        }
     }
 
     pub(super) fn dock_pose(
@@ -1043,7 +1074,9 @@ impl Debris {
         while arc.time < target {
             let start = arc.time;
             self.recovery.sync(&self.hull, &mut self.airframe, 0);
-            let mut air = self.attitude.air(&self.airframe, self.props, self.gear);
+            let mut air =
+                self.attitude
+                    .air(&self.airframe, self.props, self.gear_groups.view(self.gear));
             let force = self.feed.thrust;
             let (mut torque, max_air_step, axis) = self.attitude.torque(
                 &mut air,
@@ -1078,7 +1111,7 @@ impl Debris {
                 terrain,
                 self.props.center,
                 &self.attitude,
-                self.gear,
+                self.gear_groups.view(self.gear),
                 self.props.inertia,
                 Some(torque),
             )
@@ -1164,7 +1197,7 @@ impl Debris {
                         terrain,
                         self.props.center,
                         &self.attitude,
-                        self.gear,
+                        self.gear_groups.view(self.gear),
                         self.props.inertia,
                         Some(torque),
                     );
@@ -1388,6 +1421,7 @@ impl Debris {
                     loss: &mut self.loss,
                     crush: &mut self.crush,
                     gear: &mut self.gear,
+                    groups: &mut self.gear_groups,
                     applied,
                     field,
                     pulses,
@@ -1395,7 +1429,8 @@ impl Debris {
             );
             hit.touching.then_some((patch, hit))
         } else {
-            self.gear = self.gear.after(dt).with_speed(1.);
+            self.gear_groups
+                .map(&mut self.gear, |s| s.after(dt).with_speed(1.));
             None
         };
         let change = self.hull.advance_folds(
@@ -1439,7 +1474,7 @@ impl Debris {
                     arc,
                     self.attitude.basis,
                     self.props.center,
-                    self.gear,
+                    self.gear_groups.view(self.gear),
                     hit.seated,
                 );
             self.quiet = 0.;

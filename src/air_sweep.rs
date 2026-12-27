@@ -109,7 +109,9 @@ impl LiftSweep {
         let stack = &frame.stacks[0];
         if !ranking || self.flows.len() < 4 || exposure::near_tangent(&stack.sides, self.along) {
             for (force, &flow) in self.forces.iter_mut().zip(&self.flows) {
-                *force = frame.body_loads(props, Gear::Stowed, flow, None).force;
+                *force = frame
+                    .body_loads(props, Gear::Stowed.into(), flow, None)
+                    .force;
             }
             return;
         }
@@ -124,7 +126,9 @@ impl LiftSweep {
             velocity: self.along,
             ..self.flows[0]
         };
-        let base = frame.body_loads(props, Gear::Stowed, unit, None).force;
+        let base = frame
+            .body_loads(props, Gear::Stowed.into(), unit, None)
+            .force;
         let mut rise = Vec3::ZERO;
         for site in &stack.sites {
             if !site.covered && site.profile.rise != 0. {
@@ -222,7 +226,9 @@ mod tests {
                         reduced += usize::from(!tangent);
                         sweep.body_curve(&frame, props, true);
                         for (force, &flow) in sweep.forces.iter().zip(&sweep.flows) {
-                            let direct = frame.body_loads(props, Gear::Stowed, flow, None).force;
+                            let direct = frame
+                                .body_loads(props, Gear::Stowed.into(), flow, None)
+                                .force;
                             if tangent {
                                 assert_eq!(*force, direct);
                             }

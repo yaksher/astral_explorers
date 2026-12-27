@@ -387,7 +387,7 @@ impl Flight {
                         continue;
                     }
                     let shape = intercraft::placed(
-                        view.hull.member_piece(solid, view.gear),
+                        view.hull.member_piece(solid, view.gears.at(solid.slot)),
                         view.hull.pose(index),
                         source_local,
                         view.basis,

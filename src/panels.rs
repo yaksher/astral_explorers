@@ -239,6 +239,7 @@ pub(super) struct Panel {
     // equivalent incidence per radian of trailing-edge motion.
     aileron_gain: f64,
     pub locked: bool,
+    pub(super) throw: f64,
     pub(super) deflection: f64,
     // Last accepted hinge demand, independent of subsequent flex.
     #[serde(skip)]
@@ -302,6 +303,7 @@ impl Panel {
             movable: wing.movable(),
             aileron_gain,
             locked: false,
+            throw: super::MAX_THROW,
             deflection: 0.,
             target: None,
             polar: Polar::new(wing),
@@ -397,12 +399,11 @@ impl Panel {
         if self.aileron_gain > 0. {
             let lift =
                 0.5 * flow.density * speed2 * self.strips[1].area * slope * self.aileron_gain;
-            return Vec3::Y
-                * (axis.y * mixer.y * lift * super::MAX_THROW / mixer.y.abs().max(0.25));
+            return Vec3::Y * (axis.y * mixer.y * lift * self.throw / mixer.y.abs().max(0.25));
         }
         let lift = 0.5 * flow.density * speed2 * self.area * slope;
         Vec3::new(axis.x * mixer.x, axis.y * mixer.y, axis.z * mixer.z)
-            * (lift * super::MAX_THROW / mixer.len().max(0.25))
+            * (lift * self.throw / mixer.len().max(0.25))
     }
 
     /// Signed rotation around the outboard span (+Z). Positive incidence
@@ -415,14 +416,14 @@ impl Panel {
                 .cross(self.normal)
                 .y;
             let request = (command.y * lever / lever.abs().max(0.25)).clamp(-1., 1.);
-            return -request * super::MAX_THROW;
+            return -request * self.throw;
         }
         // Mix by the actual moment in the assembly frame. Opposite sides
         // pitch together and roll against each other. An ineffective axis
         // fades out near the center of mass.
         let axis = middle.cross(self.normal);
         let request = (command.dot(axis) / axis.len().max(0.25)).clamp(-1., 1.);
-        -request * super::MAX_THROW
+        -request * self.throw
     }
 
     fn angle(&self, middle: Vec3, hinges: Hinges) -> f64 {

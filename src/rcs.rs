@@ -54,7 +54,7 @@ reuse_clone!(Reaction {
 });
 
 impl Reaction {
-    fn invalidate(&mut self) {
+    pub(super) fn invalidate(&mut self) {
         self.mask.clear();
         self.last = None;
         self.fractions.clear();

@@ -347,7 +347,7 @@ fn t09_world_slots_are_standalone_snapshots_and_recover_a_torn_generation() {
     CheckpointStore::open_existing(&dir)
         .unwrap()
         .restore(LIMIT, |bytes| {
-            assert_eq!(&bytes[..4], b"KMW\x1a");
+            assert_eq!(&bytes[..4], b"KMW\x1b");
             assert!(bytes[4..] == initial);
             Ok(())
         })
@@ -381,7 +381,7 @@ fn t09_world_slots_are_standalone_snapshots_and_recover_a_torn_generation() {
 #[test]
 fn world_rejects_other_versions_and_practice_snapshots() {
     use astral_explorers::craft::Craft;
-    for bytes in [b"KMW\x19", b"KMW\x1b"] {
+    for bytes in [b"KMW\x1a", b"KMW\x1c"] {
         assert_eq!(
             decode(bytes).err().unwrap().kind(),
             io::ErrorKind::InvalidData

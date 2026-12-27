@@ -40,7 +40,7 @@ impl Camera {
         {
             pose = c.pose(pose);
         }
-        let p = pose.point(p);
+        let p = wheel_pose(pose, part, f.part_gear(slot)).point(p);
         let view = self.view_point(p);
         (view.z >= 0.1).then(|| self.screen(view))
     }
@@ -130,6 +130,95 @@ mod tests {
         assert_eq!(f.control_surfaces().next().unwrap().angle, 0.);
         assert_ne!(camera.pick_flight(&g, &f), Some(slot));
         assert_eq!(g.f.model.revision, revision);
+    }
+
+    #[test]
+    fn separate_rings_move_into_their_own_rays_without_remeshing() {
+        use astral_explorers::pilot::{Command, Run};
+        let mut craft = Craft::empty();
+        for part in [
+            Part::Capsule,
+            Part::Tank,
+            Part::Gear,
+            Part::Tank,
+            Part::Tank,
+            Part::Tank,
+            Part::Gear,
+            Part::Engine,
+        ] {
+            craft.insert(part, craft.stack_len()).unwrap();
+        }
+        let mut run = Run::new(Flight::try_new(&craft).unwrap());
+        let mut frame = Frame::default();
+        let input = test_input();
+        let mut g = Canvas::new(&mut frame, &input);
+        let camera = side_view();
+        let parts = &run.sim.display_group().instances;
+        g.f.model.flight(parts, true, &run.sim);
+        let revision = g.f.model.revision;
+        let pose = flight::gear::Linkage::for_part(Part::Gear).place(Gear::Deployed.pose());
+        let d = pose.radius as f32 * std::f32::consts::FRAC_1_SQRT_2;
+        let rings = [2, 6];
+        let rays = rings.map(|slot| {
+            let p = vector(parts[slot].point([d, -pose.depth as f32, d]));
+            camera.screen(camera.view_point(p))
+        });
+        run.command(Command::Part {
+            id: 2,
+            action: flight::PartAction::Gear(true),
+        });
+        for selected in rings {
+            run.sim.step(2.4);
+            let f = &run.sim;
+            assert_eq!(f.part_gear(selected), Gear::Deployed);
+            g.f.model.flight(&f.display_group().instances, true, f);
+            assert_eq!(g.f.model.revision, revision);
+            for (slot, ray) in rings.into_iter().zip(rays) {
+                (g.mx, g.my) = ray;
+                assert_eq!(
+                    camera.pick_flight(&g, f),
+                    (slot == selected).then_some(slot)
+                );
+            }
+            run.command(Command::Gear);
+        }
+    }
+
+    #[test]
+    fn wheel_anchors_follow_only_the_selected_symmetry_group() {
+        use astral_explorers::pilot::{Command, Run};
+        let craft = Craft::decode(include_str!("../examples/sonic-jet.craft")).unwrap();
+        let mut run = Run::new(Flight::try_new(&craft).unwrap());
+        let camera = side_view();
+        let wheels: Vec<_> = run
+            .sim
+            .display_group()
+            .instances
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| (p.part == Part::SwiftGear).then_some(i))
+            .collect();
+        let [nose, left, right] = wheels[..] else {
+            panic!("expected tricycle gear")
+        };
+        let anchors = |f: &Flight| [nose, left, right].map(|i| camera.part_anchor(f, i).unwrap());
+        let initial = anchors(&run.sim);
+        run.command(Command::Part {
+            id: left as u32,
+            action: flight::PartAction::Gear(true),
+        });
+        run.sim.step(2.4);
+        let deployed = anchors(&run.sim);
+        assert_eq!(initial[0], deployed[0]);
+        assert_ne!(initial[1], deployed[1]);
+        assert_ne!(initial[2], deployed[2]);
+        let mut model = Model::default();
+        let parts = &run.sim.display_group().instances;
+        model.flight(parts, true, &run.sim);
+        for i in wheels {
+            let expected = wheel_pose(flight::PartPose::IDENTITY, &parts[i], run.sim.part_gear(i));
+            assert_eq!(model.flex[i + 1], expected.packed());
+        }
     }
 
     #[test]

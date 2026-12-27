@@ -217,7 +217,8 @@ impl Workspace {
         for axis in &self.motors.axes {
             if axis.scale < 1. {
                 if let Some(ship) = world.ship_mut(axis.id) {
-                    ship.gear = ship.gear.reduced(axis.scale);
+                    ship.gear_groups
+                        .map(&mut ship.gear, |s| s.reduced(axis.scale));
                 } else {
                     world.piece_mut(axis.id).limit_gear(axis.scale);
                 }

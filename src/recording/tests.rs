@@ -534,8 +534,13 @@ fn all_commands_have_bounded_unambiguous_records() {
             id: 318,
             goal: Some(70),
         },
+        Jettison,
+        Part {
+            id: 318,
+            action: crate::flight::PartAction::FlowPriority(-10),
+        },
     ];
-    for (tag, cmd) in (0..=26).chain([33, 34, 35, 36, 37]).zip(&commands) {
+    for (tag, cmd) in (0..=26).chain(33..=39).zip(&commands) {
         let mut raw = Vec::new();
         command::encode(&mut raw, cmd).unwrap();
         assert_eq!(raw[0], tag);
@@ -559,6 +564,7 @@ fn all_commands_have_bounded_unambiguous_records() {
         Ok(Joint { id: 1, goal: None })
     ));
     assert!(matches!(read_input(&[36]), Ok(Command::Fire)));
+    assert!(matches!(read_input(&[38]), Ok(Command::Jettison)));
     for intent in [
         crate::flight::DockState::Closed,
         crate::flight::DockState::Armed,
@@ -571,6 +577,52 @@ fn all_commands_have_bounded_unambiguous_records() {
     assert!(command::encode(&mut Vec::new(), &SuitSticks(Vec3::new(f64::NAN, 0., 0.))).is_err());
     assert!(command::encode(&mut Vec::new(), &SuitSticks(Vec3::Y * 2.)).is_err());
     assert!(write_input(&mut Vec::new(), &SuitSticks(Vec3::ZERO)).is_err());
+}
+
+#[test]
+fn part_inputs_preserve_hardware_ids_and_reject_invalid_settings() {
+    use crate::{craft::EngineRole, flight::PartAction::*};
+    for (action, tag, value) in [
+        (Engine(true), 0, 1),
+        (Thrust(100), 1, 100),
+        (Gimbal(0), 2, 0),
+        (Authority(50), 3, 50),
+        (Role(EngineRole::Main), 4, 0),
+        (Role(EngineRole::Reaction), 4, 1),
+        (Role(EngineRole::Shared), 4, 2),
+        (FlowPriority(-10), 5, 246),
+        (FlowPriority(10), 5, 10),
+        (Gear(false), 6, 0),
+        (Decouple, 7, 0),
+        (Jettison, 8, 0),
+        (ArmChute, 9, 0),
+        (ArmCharge, 10, 0),
+        (FireBeam, 11, 0),
+        (FireCannon, 12, 0),
+    ] {
+        let mut raw = Vec::new();
+        write_input(&mut raw, &Command::Part { id: 0x1234, action }).unwrap();
+        assert_eq!(raw, [39, 0x34, 0x12, 0, 0, tag, value]);
+        assert!(matches!(
+            read_input(&raw),
+            Ok(Command::Part { id: 0x1234, action: decoded }) if decoded == action
+        ));
+    }
+    for (tag, value) in [
+        (0, 2),
+        (1, 101),
+        (4, 3),
+        (5, 245),
+        (5, 11),
+        (6, 2),
+        (7, 1),
+        (13, 0),
+    ] {
+        assert!(read_input(&[39, 1, 0, 0, 0, tag, value]).is_err());
+    }
+    for action in [Thrust(101), Gimbal(101), Authority(101), FlowPriority(-11)] {
+        assert!(write_input(&mut Vec::new(), &Command::Part { id: 1, action }).is_err());
+    }
 }
 
 #[test]

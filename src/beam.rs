@@ -162,10 +162,11 @@ pub struct Beam {
 impl Flight {
     pub(super) fn fires_beam(&self, row: usize) -> bool {
         let group = self.group(row);
-        group
-            .instances
-            .iter()
-            .any(|v| v.part.spec().beam_energy > 0. && group.actions.contains(&v.index))
+        group.instances.iter().enumerate().any(|(slot, v)| {
+            v.part.spec().beam_energy > 0.
+                && group.actions.contains(&v.index)
+                && !self.spent_beams.contains(self.ground.hulls[row].id(slot))
+        })
     }
 
     pub(super) fn arm_beams(&mut self) {
@@ -176,12 +177,18 @@ impl Flight {
         for slot in 0..self.group(row).instances.len() {
             let v = self.group(row).instances[slot];
             if v.part.spec().beam_energy > 0. && self.group(row).actions.contains(&v.index) {
-                self.emitters.push(Emitter {
-                    member: self.hardware_id(slot),
-                    until: self.time + DURATION,
-                    distance: 0.,
-                });
+                self.fire_beam(self.hardware_id(slot));
             }
+        }
+    }
+
+    pub(super) fn fire_beam(&mut self, member: usize) {
+        if self.spent_beams.insert(member) {
+            self.emitters.push(Emitter {
+                member,
+                until: self.time + DURATION,
+                distance: 0.,
+            });
         }
     }
 
@@ -288,7 +295,7 @@ impl Flight {
                     continue;
                 }
                 let piece = placed(
-                    b.hull.member_piece(solid, b.gear),
+                    b.hull.member_piece(solid, b.gears.at(solid.slot)),
                     b.hull.pose(slot),
                     origin,
                     b.basis,

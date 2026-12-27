@@ -1,5 +1,5 @@
-//! Fire a stored charge only on its own stage activation. Both bodies
-//! already exist. A projectile uses ordinary debris motion and contact.
+//! Fire a stored charge only on its own activation. Both bodies already
+//! exist. A projectile uses ordinary debris motion and contact.
 use super::{
     Flight, Port, Release, Vec3,
     intercraft::{Strike, View},
@@ -31,6 +31,16 @@ fn inverse_mass(body: &View<'_>, arm: Vec3, axis: Vec3) -> f64 {
 
 impl Flight {
     pub(in crate::flight) fn eject(&mut self, cuts: &Release) {
+        self.eject_from(cuts, |f, slot| {
+            f.structure.ejector_host(f.stages.len(), slot)
+        });
+    }
+
+    pub(in crate::flight) fn eject_from(
+        &mut self,
+        cuts: &Release,
+        host: impl Fn(&Self, usize) -> Option<usize>,
+    ) {
         let first = self.body_count() - cuts.components().len();
         let mut shots = Vec::new();
         let mut kinetic = 0.;
@@ -43,7 +53,7 @@ impl Flight {
                 if energy == 0. || piece.loss[slot] >= 1. || piece.thermal.failed().contains(slot) {
                     continue;
                 }
-                let Some(host) = self.structure.ejector_host(self.stages.len(), old) else {
+                let Some(host) = host(self, old) else {
                     continue;
                 };
                 let (base, mount) = receiver(cuts, first, host);

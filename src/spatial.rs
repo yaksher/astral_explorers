@@ -48,6 +48,7 @@ pub use astral_explorers::render::Draw as DebrisDraw;
 #[derive(Default)]
 struct DebrisMesh {
     instances: Vec<Instance>,
+    separate_legs: bool,
     struts: Vec<Brace>,
     damage: Vec<u8>,
     folds: Vec<PartCrush>,
@@ -124,6 +125,7 @@ pub struct Model {
     pub active_flex: usize,
     pub revision: u64,
     instances: Vec<Instance>,
+    separate_legs: bool,
     struts: Vec<Brace>,
     pub strut_shafts: Vec<vehicle::Shaft>,
     strut_hits: std::cell::OnceCell<Vec<Option<StrutHit>>>,
@@ -235,7 +237,7 @@ fn wheel_pose(base: flight::PartPose, instance: &Instance, gear: Gear) -> flight
     }
 }
 
-/// A pose block starts with the shared leg stroke, the windward
+/// A pose block starts with the single-ring leg stroke, the windward
 /// ablation vector in hull space and the member count.
 /// Poses store a quaternion, translation and effects tag. Tag bit zero
 /// enables moving gear. The fraction holds uniform incandescence and
@@ -244,14 +246,31 @@ fn append_poses(
     buffer: &mut Vec<[f32; 8]>,
     poses: &[flight::PartPose],
     instances: &[Instance],
-    gear: Gear,
+    (gears, separate_legs): (flight::gear::GearView<'_>, bool),
     ablation: [f32; 3],
     read: impl Fn(usize) -> Option<flight::PartHeat>,
     shaft: impl Fn(usize) -> Option<f64>,
 ) -> (u32, u32) {
     let first = buffer.len();
     let count = instances.len();
-    let shifted = matches!(gear, Gear::Travel(_) | Gear::Deployed);
+    let ring = if separate_legs {
+        Gear::Missing
+    } else if gears.mixed() {
+        instances
+            .iter()
+            .position(|v| v.part.gear())
+            .map_or(Gear::Missing, |i| gears.at(i))
+    } else {
+        gears.summary()
+    };
+    let shifted = matches!(ring, Gear::Travel(_) | Gear::Deployed);
+    let wheel = |i: usize| {
+        if instances[i].part == astral_explorers::craft::Part::SwiftGear {
+            gears.at(i)
+        } else {
+            Gear::Missing
+        }
+    };
     debug_assert!(poses.is_empty() || poses.len() == count);
     let encoded = |slot: usize| {
         let cell = read(slot).expect("visible member has no heat store");
@@ -261,11 +280,12 @@ fn append_poses(
         let gear = f32::from(shifted && instances[slot].part.gear());
         gear + glow + if cell.damage >= 1. { 0.5 } else { 0. }
     };
-    if poses.is_empty()
+    if !separate_legs
+        && poses.is_empty()
         && ablation == [0.; 3]
         && (0..count).all(|i| {
             encoded(i) == 0.
-                && gear.wheel_shift(instances[i].part) == 0.
+                && wheel(i).wheel_shift(instances[i].part) == 0.
                 && !vehicle::has_rotor(&instances[i])
         })
     {
@@ -274,7 +294,7 @@ fn append_poses(
     let mut header = [0.; 8];
     if shifted {
         use flight::gear::{FOLDED_DEPTH, FOLDED_RADIUS};
-        let leg = gear.pose();
+        let leg = ring.pose();
         header[..4].copy_from_slice(&[
             leg.sin as f32,
             leg.cos as f32,
@@ -286,10 +306,17 @@ fn append_poses(
     buffer.push(header);
     buffer.extend((0..count).map(|i| {
         let base = poses.get(i).copied().unwrap_or(flight::PartPose::IDENTITY);
-        let mut floats = wheel_pose(base, &instances[i], gear).packed();
+        let mut floats = wheel_pose(base, &instances[i], wheel(i)).packed();
         floats[7] = encoded(i);
         floats
     }));
+    if separate_legs {
+        for (i, v) in instances.iter().enumerate().filter(|(_, v)| v.part.gear()) {
+            let mount = poses.get(i).copied().unwrap_or(flight::PartPose::IDENTITY);
+            let effects = buffer[first + 1 + i][7];
+            append_legs(buffer, mount, v, gears.at(i), effects);
+        }
+    }
     // Rotors precede ailerons and bells in each hull's independent pose
     // block. Inherit heat even when a blade is displaced by frame flex.
     for (i, v) in instances
@@ -314,6 +341,43 @@ fn append_poses(
     }
     buffer[first][7] = (buffer.len() - first - 1) as f32;
     (first as u32, (buffer.len() - first) as u32)
+}
+
+/// Use the standard secondary-pose path for independent four-leg rings.
+/// Both the shader and picking then see the same bearings under flex.
+fn append_legs(
+    buffer: &mut Vec<[f32; 8]>,
+    mount: flight::PartPose,
+    v: &Instance,
+    gear: Gear,
+    effects: f32,
+) {
+    use flight::gear::{HINGE_DEPTH, Linkage};
+    let ring = Linkage::for_part(v.part);
+    let pose = ring.place(gear.pose());
+    let folded = ring.place(Gear::Stowed.pose());
+    let angle = pose.sin.atan2(pose.cos);
+    let t = v.transform();
+    let up = mount
+        .direction(vector(t.direction([0., 1., 0.])))
+        .normalized();
+    let center = mount.point(vector(t.point([0., -HINGE_DEPTH as f32, 0.])));
+    for j in 0..4 {
+        let (s, c) = (TAU * (j as f32 + 0.5) * 0.25).sin_cos();
+        let radial = mount
+            .direction(vector(t.direction([s, 0., c])))
+            .normalized();
+        let pivot = center + radial * ring.hinge;
+        let shift = radial * (pose.radius - folded.radius) + up * (folded.depth - pose.depth);
+        for fitting in [
+            mount.rotated_about(pivot, up.cross(radial).normalized(), angle),
+            mount.translated(shift),
+        ] {
+            let mut pose = fitting.packed();
+            pose[7] = effects;
+            buffer.push(pose);
+        }
+    }
 }
 
 fn assembly_art_eligible(instance: Instance) -> bool {
@@ -532,6 +596,7 @@ impl Model {
         }
         self.instances.clear();
         self.instances.extend_from_slice(instances);
+        self.separate_legs = !configuration.assembly && vehicle::leg_pose_count(instances) != 0;
         self.struts.clear();
         self.struts.extend(struts);
         self.damage.clear();
@@ -570,7 +635,11 @@ impl Model {
                 .build(&mut self.mesh, instances, deployed);
         } else {
             self.assembly_mesh = vehicle::AssemblyCache::default();
-            vehicle::build(&mut self.mesh, instances, deployed, damage, folds, cockpit);
+            if assembly {
+                vehicle::build(&mut self.mesh, instances, deployed, damage, folds, cockpit);
+            } else {
+                vehicle::build_flight(&mut self.mesh, instances, damage, folds, cockpit);
+            }
         }
         // Pick only the hardware underneath links and the deck.
         self.pick_count = self.mesh.indices.len();
@@ -623,6 +692,7 @@ impl Model {
         for (cached, d) in self.debris.iter_mut().zip(debris) {
             cached.instances.clear();
             cached.instances.extend_from_slice(d.instances());
+            cached.separate_legs = vehicle::leg_pose_count(d.instances()) != 0;
             cached.struts.clear();
             cached.struts.extend(d.struts());
             cached.damage.clear();
@@ -740,7 +810,7 @@ impl Model {
             &mut self.flex,
             poses,
             instances,
-            f.gear(),
+            (f.gears(), self.separate_legs),
             [0.; 3],
             |i| f.part_heat(i),
             |i| f.propeller_angle(i),
@@ -902,7 +972,7 @@ impl Model {
                 &mut self.flex,
                 d.part_poses(),
                 d.instances(),
-                d.gear(),
+                (d.gears(), cached.separate_legs),
                 ablation,
                 |i| d.part_heat(i),
                 |i| d.propeller_angle(i),
@@ -1478,7 +1548,7 @@ pub fn bay_gear(
         &mut model.flex,
         &[],
         instances,
-        gear,
+        (gear.into(), false),
         [0.; 3],
         |_| Some(flight::PartHeat::default()),
         |_| None,
@@ -3144,7 +3214,7 @@ mod tests {
             &mut model.flex,
             &mounts,
             &parts,
-            Gear::Missing,
+            (Gear::Missing.into(), false),
             [0.; 3],
             |_| Some(flight::PartHeat::default()),
             |_| Some(0.2),
@@ -3187,7 +3257,7 @@ mod tests {
                 buffer,
                 &mounts,
                 &parts,
-                Gear::Missing,
+                (Gear::Missing.into(), false),
                 [0.; 3],
                 |_| Some(flight::PartHeat::default()),
                 |i| Some(0.2 + i as f64),
@@ -3328,7 +3398,7 @@ mod tests {
             &mut model.flex,
             &[],
             &parts,
-            Gear::Missing,
+            (Gear::Missing.into(), false),
             [0.; 3],
             |i| {
                 Some(flight::PartHeat::uniform(

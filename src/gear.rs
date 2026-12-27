@@ -2,6 +2,11 @@
 //! keeps each sole parallel to the mounting ring. The renderer and
 //! the two collision paths consume the same linkage coordinates.
 
+#[path = "flight/gear_groups.rs"]
+mod groups;
+pub(crate) use groups::GearGroups;
+pub use groups::GearView;
+
 #[path = "gear_sweep.rs"]
 mod sweep;
 pub use sweep::{Clearance, Travel};
@@ -163,10 +168,34 @@ pub struct LegPose {
 }
 
 impl Gear {
-    /// Every intact ring follows the same command. A split may free
-    /// the feet on either new body while the motor is still switched on.
-    /// Keep the accepted angle, even if the new stop is a few ulps closer.
+    /// For a uniform stroke the rest layout has a cached deployment limit.
     pub(super) fn fit(self, hull: &super::contact::Hull, rig: &[super::PartPose]) -> Self {
+        self.fit_to(|phase, extending| {
+            if !rig.is_empty() {
+                sweep::stop(hull, rig, phase, extending, None)
+            } else if extending {
+                hull.gear_stop()
+            } else {
+                0.
+            }
+        })
+    }
+
+    pub(super) fn fit_group(
+        self,
+        hull: &super::contact::Hull,
+        rig: &[super::PartPose],
+        slots: &[usize],
+        gears: GearView<'_>,
+    ) -> Self {
+        self.fit_to(|phase, extending| {
+            sweep::stop(hull, rig, phase, extending, Some((slots, gears)))
+        })
+    }
+
+    // A split may free the feet on either new body while the motor is
+    // still switched on. Never move backwards to a closer stop.
+    fn fit_to(self, limit: impl FnOnce(f64, bool) -> f64) -> Self {
         let Self::Travel(mut s) = self else {
             return self;
         };
@@ -174,13 +203,7 @@ impl Gear {
             return self;
         }
         let extending = self.extending();
-        let stop = if !rig.is_empty() {
-            sweep::stop(hull, rig, s.phase, extending)
-        } else if extending {
-            hull.gear_stop()
-        } else {
-            0.
-        };
+        let stop = limit(s.phase, extending);
         if (extending && stop <= s.phase) || (!extending && stop >= s.phase) {
             s.drive = Drive::Blocked { extending };
             s.speed = 0.;

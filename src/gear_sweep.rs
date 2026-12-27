@@ -1,7 +1,7 @@
 //! Landing gear travel in one stage layout, including powered poses.
 //! Use the same convex members and relative motion as flight.
 //! A symmetry copy has its own slot even when it shares an edit ID.
-use super::{Gear, LINK_ACCELERATION, LINK_SPEED, SECONDS};
+use super::{Gear, GearView, LINK_ACCELERATION, LINK_SPEED, SECONDS};
 use crate::{
     craft::{Craft, Report, structure::Structure},
     encounter::{self, Piece, Sweep},
@@ -94,13 +94,21 @@ pub(super) fn trace(hull: &Hull) -> Travel {
 struct StrokeSweep<'a> {
     hull: &'a Hull,
     rig: &'a [PartPose],
+    group: Option<(&'a [usize], GearView<'a>)>,
     from: f64,
     direction: f64,
     remaining: f64,
 }
 
-pub(super) fn stop(hull: &Hull, rig: &[PartPose], phase: f64, extending: bool) -> f64 {
-    let sweep = StrokeSweep::new(hull, rig, phase, extending);
+pub(super) fn stop(
+    hull: &Hull,
+    rig: &[PartPose],
+    phase: f64,
+    extending: bool,
+    group: Option<(&[usize], GearView<'_>)>,
+) -> f64 {
+    let mut sweep = StrokeSweep::new(hull, rig, phase, extending);
+    sweep.group = group;
     match sweep.trace() {
         Travel::Clear => {
             if extending {
@@ -118,10 +126,15 @@ impl<'a> StrokeSweep<'a> {
         Self {
             hull,
             rig,
+            group: None,
             from: phase * SECONDS,
             direction: if extending { 1. } else { -1. },
             remaining: (if extending { 1. - phase } else { phase }) * SECONDS,
         }
+    }
+
+    fn selected(&self, slot: usize) -> bool {
+        self.group.is_none_or(|(slots, _)| slots.contains(&slot))
     }
 
     fn pose(&self, solid: &Solid) -> Option<PartPose> {
@@ -158,6 +171,9 @@ impl<'a> StrokeSweep<'a> {
         let hull = self.hull;
         let mut first = Travel::Clear;
         for (i, a) in hull.solids().iter().enumerate() {
+            if !self.selected(a.slot) {
+                continue;
+            }
             let Some((origin, axis, radial)) = self.frame(a) else {
                 if let Some(bay) = self.bay(a) {
                     first = self.wheel_travel(i, bay, first);
@@ -172,7 +188,7 @@ impl<'a> StrokeSweep<'a> {
                 // The strut, bearing and shoe are one mechanism. Other
                 // moving rings need only one simultaneous pair query.
                 let peer_frame = self.frame(b);
-                if a.slot == b.slot || (j < i && peer_frame.is_some()) {
+                if a.slot == b.slot || (j < i && peer_frame.is_some() && self.selected(b.slot)) {
                     continue;
                 }
                 if let Some((center, other, _)) = peer_frame {
@@ -188,6 +204,7 @@ impl<'a> StrokeSweep<'a> {
                     // is < 1.515 + 2 * 0.195 + 2.26 * 0.0046 < 1.92 m.
                     if dims.scale == 1.
                         && peer.scale == 1.
+                        && self.selected(b.slot)
                         && axis.dot(other) > 0.99999
                         && d.dot(axis).abs() > 1.92
                     {
@@ -227,7 +244,17 @@ impl<'a> StrokeSweep<'a> {
             }
             // Test two moving cartridges once. The ring loop tests wheels
             // against swinging legs in either slot order.
-            if b.leg() && j < i {
+            if b.leg() && self.selected(b.slot) && j < i {
+                continue;
+            }
+            // A ring on another command has no sweep of its own here.
+            // Its folded links can be far from their deployed bounds.
+            if self.frame(b).is_some() {
+                if !self.selected(b.slot)
+                    && let Some(event) = self.pair(a, b, first.until())
+                {
+                    first = event;
+                }
                 continue;
             }
             let piece = self.deployed(b);
@@ -266,8 +293,14 @@ impl<'a> StrokeSweep<'a> {
         let hull = self.hull;
         let until = until.min(self.remaining);
         let slots = [a.slot, b.slot];
+        let peer = self.group.and_then(|(slots, gears)| {
+            (b.leg() && !slots.contains(&b.slot)).then(|| gears.at(b.slot))
+        });
+        if peer == Some(Gear::Missing) {
+            return None;
+        }
         let motion = hull.linkage(a.slot).scale
-            + if b.leg() {
+            + if b.leg() && peer.is_none_or(Gear::moving) {
                 hull.linkage(b.slot).scale
             } else {
                 0.
@@ -275,33 +308,41 @@ impl<'a> StrokeSweep<'a> {
         let rig = [self.pose(a), self.pose(b)];
         let pieces = |t: f64| {
             let gear = Gear::preview(self.from + self.direction * t);
-            let piece = |solid, pose: Option<PartPose>| {
+            let piece = |solid, pose: Option<PartPose>, gear| {
                 let p = hull.member_piece(solid, gear);
                 pose.map_or(p, |transform| p.deformed(transform))
             };
-            [piece(a, rig[0]), piece(b, rig[1])]
+            [
+                piece(a, rig[0], gear),
+                piece(b, rig[1], peer.map_or(gear, |s| s.after(t))),
+            ]
         };
         let acceleration = motion * LINK_ACCELERATION;
+        // A peer can reach a hard stop before this stroke ends. The
+        // acceleration bound only applies on each side of that instant.
+        let stop = peer.map_or(f64::INFINITY, Gear::obstruction_time);
         let mut start = 0.;
         // A full stroke spans 144 flight ticks. For a nearly parallel
         // face the first search can exhaust its plane budget. Continue
         // from its certified frontier, without a blind forward step.
         for _ in 0..8 {
+            let end = if stop > start { until.min(stop) } else { until };
             let hit = encounter::articulated(
                 Vec3::ZERO,
-                until - start,
+                end - start,
                 motion * LINK_SPEED,
                 acceleration,
                 encounter::LINK_SKIN,
                 |dt| (pieces(start + dt), Vec3::ZERO),
             );
             match hit {
+                Sweep::Clear if end < until => start = end,
                 Sweep::Clear => return None,
                 Sweep::Hit(h) => {
                     if start == 0.
                         && h.time == 0.
-                        && !self.rig.is_empty()
-                        && let Some(dt) = opening_prefix(pieces, h.normal, acceleration, until)
+                        && (!self.rig.is_empty() || self.group.is_some())
+                        && let Some(dt) = opening_prefix(pieces, h.normal, acceleration, end)
                     {
                         if dt >= until {
                             return None;
@@ -543,6 +584,27 @@ fn swift_wheels_on_a_common_host_can_meet_outside_their_bays() {
     let advance = 1.19 * Gear::preview(seconds).fraction();
     assert!((advance - (center + 1.19 - 1.15 * 0.5)).abs() < 1e-6);
     assert!(point.z.abs() < 1e-6);
+
+    // With one wheel parked, the other can take its full stroke. The
+    // second then travels exactly the rest of the original gap. Check
+    // both physical orders to catch incorrectly skipped earlier peers.
+    for (first, second) in [(3, 4), (4, 3)] {
+        let mut f = crate::flight::Flight::try_new(&c).unwrap();
+        f.command_gear(Some(first));
+        f.step(SECONDS);
+        assert_eq!(f.part_gear(first), Gear::Deployed);
+        assert_eq!(f.part_gear(second), Gear::Stowed);
+        f.command_gear(Some(second));
+        f.step(SECONDS);
+        let stop = f.part_gear(second);
+        assert_eq!(f.part_gear(first), Gear::Deployed);
+        assert!(stop.blocked());
+        assert!((1.19 * (1. + stop.fraction()) - 2. * advance).abs() < 1e-6);
+        f.command_gear(Some(second));
+        f.step(SECONDS);
+        assert_eq!(f.part_gear(second), Gear::Stowed);
+        assert_eq!(f.part_gear(first), Gear::Deployed);
+    }
 }
 
 #[test]
@@ -576,6 +638,20 @@ fn swift_tyre_meets_a_swinging_leg_at_the_same_instant() {
         let radius = point.x.hypot(point.z);
         assert!(((radius - hub).hypot(point.y + 2.8) - 0.265).abs() < 1e-6);
     }
+}
+
+#[test]
+fn manual_wheel_sweeps_against_the_actual_ring_position() {
+    let c = Craft::decode("KSP7 0 AaCaBaDa 2,45,0,1,0,0,~0303a").unwrap();
+    let mut f = crate::flight::Flight::try_new(&c).unwrap();
+    f.command_gear(Some(1));
+    f.step(SECONDS);
+    assert_eq!(f.part_gear(1), Gear::Deployed);
+    assert_eq!(f.part_gear(4), Gear::Stowed);
+    f.command_gear(Some(4));
+    f.step(SECONDS);
+    assert!(f.part_gear(4).blocked());
+    assert_eq!(f.part_gear(1), Gear::Deployed);
 }
 
 #[test]
