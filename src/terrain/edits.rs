@@ -654,6 +654,24 @@ impl Terrain {
             .sum()
     }
 
+    /// Body-fixed bounding balls for damage that needs extra mesh detail.
+    /// Return the body, centre, footprint radius and resolving scale in metres.
+    pub fn damage_regions(&self) -> impl Iterator<Item = (Body, Vec3, f64, f64)> + '_ {
+        self.cuts().iter().filter_map(|cut| {
+            if cut.depth == 0. {
+                return None;
+            }
+            match cut.profile {
+                Profile::Manual => None,
+                Profile::Impact => Some((cut.body, cut.center, cut.extent(), cut.radius)),
+                Profile::Trough(end) => {
+                    let mid = (cut.center + end).normalized() * cut.body.radius();
+                    Some((cut.body, mid, (end - mid).len() + cut.radius, cut.radius))
+                }
+            }
+        })
+    }
+
     /// Maximum extra relief that a finer mesh can expose inside a tile.
     /// The caller supplies a point on its central ray and the distance
     /// between coarse posts on the reference cube in metres.

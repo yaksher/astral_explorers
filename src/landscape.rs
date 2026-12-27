@@ -344,6 +344,7 @@ pub struct Landscape {
     pub vertices: Vec<Vertex>,
     cache: [TileCache<Patch>; BODIES],
     terrain: Terrain,
+    damage: [Vec<Footprint>; BODIES],
     frame: u64,
     stream: GridStream,
     // Keep exactly one set of output buffers. begin() takes them out of
@@ -613,7 +614,90 @@ pair_op!(Sub, sub, -);
 pair_op!(Mul, mul, *);
 pair_op!(Div, div, /);
 
+// Combine nearby marks of similar width once per terrain snapshot. A
+// landing site can have thousands of overlapping cuts. Keep the smallest
+// width for close views and the largest for the distance fade.
+struct Footprint {
+    center: Vec3,
+    extent: f64,
+    narrow: f64,
+    wide: f64,
+}
+
+fn damage_footprints(
+    regions: impl Iterator<Item = (Body, Vec3, f64, f64)>,
+) -> [Vec<Footprint>; BODIES] {
+    let mut grouped: [Vec<Footprint>; BODIES] = Default::default();
+    let mut cells = HashMap::new();
+    for (body, center, extent, width) in regions {
+        let band = width.log2().floor() as i32;
+        let pitch = 8. * 2f64.powi(band);
+        let cell = [center.x, center.y, center.z].map(|v| (v / pitch).floor() as i32);
+        let marks = &mut grouped[body as usize];
+        let index = *cells
+            .entry((body as usize, band, cell))
+            .or_insert(marks.len());
+        if index == marks.len() {
+            marks.push(Footprint {
+                center,
+                extent,
+                narrow: width,
+                wide: width,
+            });
+        } else {
+            let mark = &mut marks[index];
+            mark.extent = mark.extent.max((mark.center - center).len() + extent);
+            mark.narrow = mark.narrow.min(width);
+            mark.wide = mark.wide.max(width);
+        }
+    }
+    grouped
+}
+
+// Local detail changes the viewing distance used by the quadtree, never
+// the sampled height field. All distances here are in body radii.
+#[derive(Default)]
+struct DamageDetail {
+    minimum: f64,
+    regions: Vec<Region>,
+}
+
+struct Region {
+    center: Vec3,
+    extent: f64,
+    resolution: f64,
+    scale: f64,
+}
+
+impl DamageDetail {
+    // At a shared edge the two patches must use exactly the same value.
+    // Each distance cone has slope at most one, as do min and max of
+    // these functions. This preserves the split and edge morph bounds.
+    // A positive padding gives a lower bound across an entire patch.
+    fn lod(&self, point: Vec3, base: f64, padding: f64) -> f64 {
+        if self.regions.is_empty() {
+            return base;
+        }
+        let base = base.max(self.minimum);
+        let mut lod = base;
+        for region in &self.regions {
+            let target = region.resolution.max(base * region.scale);
+            if target >= lod {
+                continue;
+            }
+            let d = point - region.center;
+            let reach = region.extent + padding;
+            let d2 = d.dot(d);
+            if d2 < (lod - region.resolution + reach).powi(2) {
+                lod = target.max(region.resolution + (d2.sqrt() - reach)).min(lod);
+            }
+        }
+        lod
+    }
+}
+
 struct Observer<'a> {
+    damage: DamageDetail,
     samples: std::cell::RefCell<Option<Box<GridScratch<'a>>>>,
     terrain: &'a Terrain,
     body: Body,
@@ -826,6 +910,7 @@ impl Landscape {
                 !changed.affects_grid(body, center, halo, step)
             });
         }
+        self.damage = damage_footprints(terrain.damage_regions());
         self.terrain = terrain.clone();
     }
 
@@ -863,7 +948,8 @@ impl Landscape {
             return;
         }
         let tan = view.size.map(|s| s * 0.5 / view.focal);
-        let observer = Observer {
+        let mut observer = Observer {
+            damage: Default::default(),
             samples: Default::default(),
             terrain,
             body,
@@ -881,6 +967,7 @@ impl Landscape {
             altitude: altitude / r,
             clip: Visibility::new(body, range, tan),
         };
+        observer.focus_damage(&self.damage[body as usize]);
         let cache = &mut self.cache[body as usize];
         let roots: [Tile; 6] = std::array::from_fn(|face| Tile {
             face: face as u8,
@@ -921,7 +1008,40 @@ impl Observer<'_> {
         Patch::generate(self.body, tile, width, scratch)
     }
 
+    fn focus_damage(&mut self, marks: &[Footprint]) {
+        if marks.is_empty() {
+            return;
+        }
+        let radius = self.body.radius();
+        // Express the ordinary 1.5 m grid stopping rule as an equivalent
+        // lower bound on LOD so narrow grooves can refine past it locally.
+        let mut finest = 2.;
+        while radius * finest > N as f64 * 1.5 {
+            finest *= 0.5;
+        }
+        for mark in marks {
+            let center = mark.center * radius.recip();
+            let cell = self.base_lod(center) * radius / (SPLIT * N as f64);
+            // Keep up to two extra levels. Hand back the grids gradually
+            // once even the finer level can no longer resolve this scar.
+            let scale = 0.25 + 0.75 * ((cell / mark.wide - 6.) / 4.).clamp(0., 1.);
+            if scale < 1. {
+                self.damage.minimum = finest * SPLIT;
+                self.damage.regions.push(Region {
+                    center,
+                    extent: mark.extent / radius,
+                    resolution: 0.25 * SPLIT * N as f64 * mark.narrow.max(cell) / radius,
+                    scale,
+                });
+            }
+        }
+    }
+
     fn lod(&self, n: Vec3) -> f64 {
+        self.damage.lod(n, self.base_lod(n), 0.)
+    }
+
+    fn base_lod(&self, n: Vec3) -> f64 {
         // Angular span is proportional to interval / eye distance. Use
         // the same reference surface at every level, even at a face seam.
         let distance = (n - self.lod_eye).len();
@@ -963,6 +1083,12 @@ impl Observer<'_> {
                 / distance;
             let projected = projection / facing.max(self.min_facing).sqrt();
             lod = lod.max_pair(distance * projected.min(0.65));
+        }
+        if !self.damage.regions.is_empty() {
+            lod = Pair([
+                self.damage.lod(a, lod.0[0], 0.),
+                self.damage.lod(b, lod.0[1], 0.),
+            ]);
         }
         let values = ((lod * Pair::splat(inverse_size) - Pair::splat(MORPH_START))
             / Pair::splat(MORPH_SPAN))
@@ -1064,7 +1190,7 @@ impl Observer<'_> {
 
     fn splits(&self, tile: Tile, center: Vec3) -> bool {
         let size = tile.size();
-        if self.body.radius() * size <= N as f64 * 1.5 {
+        if self.damage.regions.is_empty() && self.body.radius() * size <= N as f64 * 1.5 {
             return false;
         }
         let lod = self.lod(center);
@@ -1082,7 +1208,12 @@ impl Observer<'_> {
             return true;
         }
         let (near, _) = self.distance_span(center, size);
-        if self.radial_lod(near) < snapped {
+        if self.damage.lod(
+            center,
+            self.radial_lod(near),
+            size * std::f64::consts::FRAC_1_SQRT_2,
+        ) < snapped
+        {
             return true;
         }
         #[cfg(test)]
@@ -1240,9 +1371,14 @@ impl Observer<'_> {
                 // its value at the minimum permitted facing and far range.
                 upper = upper.max(hi * (self.projection / self.min_facing.sqrt()).min(0.65));
             }
-            if morph(upper) <= 0. {
+            if morph(upper.max(self.damage.minimum)) <= 0. {
                 Some(0.)
-            } else if morph(self.radial_lod(lo)) >= 1. {
+            } else if morph(self.damage.lod(
+                patch.center,
+                self.radial_lod(lo),
+                size * std::f64::consts::FRAC_1_SQRT_2,
+            )) >= 1.
+            {
                 Some(1.)
             } else {
                 None
@@ -1384,6 +1520,7 @@ mod tests {
                 let eye = center * ((1. + altitude) * body.radius() + height);
                 let right = center.cross(Vec3::Z).normalized();
                 let observer = Observer {
+                    damage: Default::default(),
                     samples: Default::default(),
                     terrain: &terrain,
                     body,
@@ -1430,6 +1567,7 @@ mod tests {
                 for min_facing in [0.04, 0.47, 0.999, 1., 2.] {
                     for angle in [0.1_f64, 0.5, 2.].map(f64::to_radians) {
                         let observer = Observer {
+                            damage: Default::default(),
                             samples: Default::default(),
                             terrain: &terrain,
                             body,
@@ -2356,6 +2494,76 @@ mod tests {
                     "{body:?} at {degrees}° ({count} vs {previous})"
                 );
                 previous = count;
+            }
+        }
+    }
+
+    #[test]
+    fn repeated_damage_shares_one_detail_request_per_body_and_scale() {
+        let hit = (Body::Earth, Vec3::Y * Body::Earth.radius(), 3., 2.);
+        let marks = damage_footprints(std::iter::repeat_n(hit, 4096).chain([
+            (Body::Earth, hit.1 + Vec3::X * 3., 4.5, 3.),
+            (Body::Earth, hit.1, 0.75, 0.5),
+            (Body::Moon, Vec3::Y * Body::Moon.radius(), 3., 2.),
+        ]));
+        let earth = &marks[Body::Earth as usize];
+        assert_eq!(earth.len(), 2);
+        assert_eq!(
+            (earth[0].extent, earth[0].narrow, earth[0].wide),
+            (7.5, 2., 3.)
+        );
+        assert_eq!(marks[Body::Moon as usize].len(), 1);
+    }
+
+    #[test]
+    fn distant_craters_and_troughs_keep_local_detail_in_flight_and_map() {
+        use astral_explorers::{craft::Craft, flight::Flight};
+        let body = Body::Earth;
+        let clean = Terrain::default();
+        let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
+        let mut dry = craft.config(1).unwrap();
+        dry.fuel = 0;
+        dry.oxidizer = 0;
+        craft.set_config(1, dry).unwrap();
+        for (slide, descent) in [(0., 160.), (18., 1.)] {
+            let mut f = Flight::try_new(&craft).unwrap();
+            f.launch();
+            f.set_autopilot(false);
+            f.set_throttle(0.);
+            f.pos = Vec3::new(90., body.radius(), -120.).normalized() * (f.pos.len() + 0.001);
+            f.vel = body.surface_velocity(f.pos) + Vec3::new(slide, -descent, 0.);
+            f.step(0.01);
+            let edits = f.terrain();
+            let (_, center, _, width) = edits.damage_regions().next().unwrap();
+            // The default mesh would have a target spacing three times
+            // the radius, beyond the two-radius cutoff of the sampler.
+            let mut view = view();
+            let distance = 3. * width / view.angle.tan();
+            let eye = center.normalized() * (body.radius() + distance);
+            let mut mesh = Landscape::default();
+            for map in [false, true] {
+                view.map = map;
+                mesh.begin();
+                mesh.draw(&clean, body, eye, &view);
+                let count = mesh.vertices.len();
+                mesh.begin();
+                mesh.draw(edits, body, eye, &view);
+                let peak = mesh.vertices.iter().map(|v| v.cover as u8).max().unwrap();
+                eprintln!(
+                    "slide {slide} map {map} width {width} range {distance} scar {peak} vertices {count} -> {}",
+                    mesh.vertices.len()
+                );
+                assert!(peak > 25);
+                assert!(mesh.vertices.len() < count * 3);
+                check_shared_edges(&mesh, [0.5, 0.3]);
+                mesh.begin();
+                let far = center.normalized() * (body.radius() + distance * 5.);
+                mesh.draw(edits, body, far, &view);
+                assert!(mesh.vertices.iter().all(|v| v.cover as u8 == 0));
+                mesh.begin();
+                mesh.draw(&clean, body, eye, &view);
+                assert_eq!(mesh.vertices.len(), count);
+                assert!(mesh.vertices.iter().all(|v| v.cover as u8 == 0));
             }
         }
     }
