@@ -14,10 +14,11 @@
     "W3",
     "W4",
     "W5",
-    "performance"
+    "performance",
+    "P1"
   ],
   "parentID" : "23",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Measure distant wake exclusion in hypersonic forecasts",
-  "updatedAt" : "2026-12-27T06:46:02.545Z"
+  "updatedAt" : "2026-12-27T07:07:28.193Z"
 }

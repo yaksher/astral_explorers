@@ -16,7 +16,7 @@
     "T09"
   ],
   "parentID" : "23",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Verify serialized event restores across actual physics worker counts",
-  "updatedAt" : "2026-12-27T07:06:26.960Z"
+  "updatedAt" : "2026-12-27T07:07:28.193Z"
 }

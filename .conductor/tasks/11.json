@@ -9,9 +9,10 @@
     "M1",
     "task-11",
     "W2",
-    "T02"
+    "T02",
+    "P0"
   ],
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Bound fast sweeps under changing acceleration and vibration",
-  "updatedAt" : "2026-12-27T06:42:19.595Z"
+  "updatedAt" : "2026-12-27T07:07:28.193Z"
 }
