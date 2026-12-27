@@ -884,10 +884,9 @@ impl NameQuery {
 }
 
 fn matches_name(part: Part, query: &NameQuery) -> bool {
-    let spec = part.spec();
-    query.in_name(&spec.title)
-        || query.in_name(&spec.label)
-        || matches!(spec.profile, craft::Profile::Engine { .. }) && query.in_name(&spec.name)
+    SearchIndex::fields(part)
+        .into_iter()
+        .any(|field| query.in_name(field))
 }
 
 // Normalize each immutable field once using the same rules as the live
@@ -913,6 +912,9 @@ impl SearchIndex {
             &spec.label,
             if matches!(spec.profile, craft::Profile::Engine { .. }) {
                 &spec.name
+            } else if part.chute() {
+                // Ringsail names omit "chute". This also matches both singular forms.
+                "parachutes"
             } else {
                 ""
             },
@@ -1483,6 +1485,32 @@ mod tests {
         editor.capture_category("Electrical").unwrap();
         assert_eq!(draw_list(&mut editor, &parts, &input), None);
         assert_eq!(editor.part_query, "tank");
+    }
+
+    #[test]
+    fn parachute_search_finds_the_stack_and_side_packs_in_utility() {
+        let mut cache = FilterCache::default();
+        let parts = craft::parts();
+        let packs = [
+            Part::from_code(755).unwrap(),
+            Part::from_code(452).unwrap(),
+            Part::from_code(756).unwrap(),
+            Part::Parachute,
+            Part::SideChute,
+        ];
+        // Local catalogues can append additional recovery packs.
+        for query in ["parachute", "chute", "Chutes", "parachutes"] {
+            for category in [All, Group(Utility)] {
+                let found = cache.select(parts, category, query);
+                assert!(
+                    found.starts_with(&packs),
+                    "{query} in {category:?}: {found:?}"
+                );
+            }
+            assert!(cache.select(parts, Group(Pods), query).is_empty());
+        }
+        let ringsails = cache.select(parts, All, "ringsail");
+        assert!(ringsails.starts_with(&packs[..3]));
     }
 
     #[test]
@@ -2282,6 +2310,7 @@ mod search_index_tests {
             "".to_owned(),
             "a".into(),
             "TaNk".into(),
+            "parachutes".into(),
             "cabin".into(),
             "×".into(),
             "Å".into(),

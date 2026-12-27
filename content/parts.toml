@@ -283,37 +283,6 @@ title = "Ember generator"
 kind = "Continuous / 0.75 EC/s"
 generator = 0.75
 
-[[scenario_parts]]
-name = "Parachute"
-code = "R"
-profile = { shape = "module" }
-height = 0.42
-width = 0.78
-dry = 100
-impact = 32000
-label = "Cirrus"
-title = "Cirrus parachute"
-kind = "Stage / opens at 1 km"
-chute_area = 420
-deploy_altitude = 1000
-min_pressure = 0.04
-
-[[scenario_parts]]
-name = "SideChute"
-code = "U"
-profile = { shape = "module", radial = true }
-height = 0.72
-width = 0.49
-mount_depth = 0.35
-dry = 100
-impact = 21000
-label = "Nimbus"
-title = "Nimbus side chute"
-kind = "Stage / opens at 1 km"
-chute_area = 210
-deploy_altitude = 1000
-min_pressure = 0.04
-
 # Survey aircraft. Fuselage and mixed rocket tanks share the same LF pool.
 [[scenario_parts]]
 name = "Fuselage"
@@ -2500,6 +2469,37 @@ impact = 87750
 chute_area = 1526.2
 min_pressure = 0.65
 deploy_altitude = 3048
+
+[[parts]]
+name = "Parachute"
+code = "R"
+profile = { shape = "module" }
+height = 0.42
+width = 0.78
+dry = 100
+impact = 32000
+label = "Cirrus parachute"
+title = "Cirrus parachute"
+kind = "Stage / opens at 1 km"
+chute_area = 420
+deploy_altitude = 1000
+min_pressure = 0.04
+
+[[parts]]
+name = "SideChute"
+code = "U"
+profile = { shape = "module", radial = true }
+height = 0.72
+width = 0.49
+mount_depth = 0.35
+dry = 100
+impact = 21000
+label = "Nimbus side chute"
+title = "Nimbus side chute"
+kind = "Stage / opens at 1 km"
+chute_area = 210
+deploy_altitude = 1000
+min_pressure = 0.04
 
 [[parts]]
 name = "HubbleWheelSet"

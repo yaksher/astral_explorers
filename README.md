@@ -180,6 +180,8 @@ Load the MarCO example in the VAB and choose **Debug → Earth orbit**. The lowe
 
 ## Recover a capsule
 
+In either hangar, open **Utility** or search for **parachute** to see all five packs. The **Cirrus parachute** mounts on top and the **Nimbus side chute** mounts on a wall. Both can open partway above 1 km and deploy fully below it.
+
 Fit the **Single ringsail** from **Utility** above the **Friendship 7** capsule from **Pods**. The bay puts parachutes on the last staging row by default. Press **Space** when that row is next and look for **PARACHUTE ARMED**. The pack waits for descent, at least 0.65 atm of pressure and dynamic pressure at or below 12 kPa. Below about 3 km above the surface it takes six seconds to spread from packed to full diameter. An open canopy tears above 24 kPa, so allow time and altitude for a safe opening. Touchdown releases the canopy. After the capsule settles in water, the flight status reads **Afloat**. [Friendship 7 recovery walkthrough](examples/friendship.md)
 
 Run `cargo run --locked -- --capture target/friendship-chute.png chute --craft examples/friendship.craft 8` to see **PARACHUTE 100% OPEN** eight seconds into a drop from 480 m. The test starts with the parachute armed. The trajectory preview holds the current opening fixed.
