@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-27T10:14:14.781Z",
+  "dependencies" : [
+    "30-fps-attribution",
+    "M6-fps-plateau"
+  ],
+  "details" : "The opt-in controller can remain at High after rejecting Balanced even when Fast is affordable. In 3f258fde the held 450 m 120 FPS offscreen view missed 192 of 192 in both orders on fdf1d5b9 and 62 with the single retry. Combined 072effbb reproduced the failed step with 192 misses. Incoming frames after the first choice improved but early cold-mesh cost dominated the 192-draw p95. A change in visual quality cannot be counted as a same-quality renderer speedup.\n\nUsing 072effbb as the reviewed code inputs for a separate test only, isolate a minimal candidate equivalent to weak.patch from 2e0fe2d5 without a diagnostic switch. Do not use the motion-based prototype. Test sustained held load long enough to exercise several recovery cycles, a change in load without a cut, flight, moving/held camera transitions and a CPU-bound negative. Budget at most one reversible Fast step after a failed High→Balanced change, requiring corroborating, current, distinct GPU completions and continued overload. One rollback must restore the original level. Confirm manual ceiling, target Off and discrete 30/60/120 behavior, no extra step with missing or stale GPU support, legal caps, interrupted receipt expiry, no oscillation, recovery of High when headroom returns, simulation/refinement/cut/hidden guards, signed shadows, preserved protected trunk and simulation state. Include CPU-only no-benefit and missing-timing tests. Report sustained missed deadlines, quality and dwell, end-to-end p95/p99/max, controller cost and memory, with cold and settled phases explicit. Keep the original camera-stop attribution limitation visible.\n\nFirst use archived feedback and synthetic controls, then a short coordinated, paired full-panel offscreen pilot on the combined renderer, in both orders if useful. Pin the full duration and phases before running. Do not claim visible cadence or a full performance gate. Report for review before any longer qualification. Do not merge into 30-flight-video, change defaults, or edit any shipping code on that integration branch. Keep the candidate isolated as a reproducible source patch with focused regression tests until review.\n\nbenchmarks/frame/target-fps/cloud-retry/ · src/target_fps.rs · tracker/30.md · tracker/04.md · tracker/51.md · tracker/M6.md · design/validation.md",
+  "id" : "30-cloud-retry",
+  "labels" : [
+    "M6",
+    "task-30",
+    "task-04",
+    "task-51",
+    "task-M6",
+    "W6",
+    "P1",
+    "T08",
+    "performance"
+  ],
+  "parentID" : "30-video",
+  "status" : "todo",
+  "title" : "Check sustained recovery after a failed cloud-quality step on the combined build",
+  "updatedAt" : "2026-12-27T10:14:14.782Z"
+}
