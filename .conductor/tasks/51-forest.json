@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-27T08:10:59.613Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Keep one stable set of tree sites across camera, detail, physics, headless runs and reload. Greatly increase tree counts in selected regions, keep clearings and brown forest floors, and let vehicles collide with the trunks. Sign off after near and distant visuals, contact and separate and combined performance measurements have been reviewed.\n\nREADME.md · src/trees.rs · src/landscape.rs · native/terrain.metal · tracker/51.md · tracker/30.md · tracker/15.md · tracker/20.md · design/validation.md",
+  "id" : "51-forest",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-30",
+    "task-15",
+    "task-20",
+    "task-23",
+    "W4",
+    "W6",
+    "P1",
+    "performance"
+  ],
+  "status" : "todo",
+  "title" : "Build dense Earth forests with brown ground and physical trunks",
+  "updatedAt" : "2026-12-27T08:10:59.614Z"
+}

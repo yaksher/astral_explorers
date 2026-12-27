@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-27T08:10:59.613Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Extract the existing Earth level-12 grid projection and site generation into a bounded deterministic library query keyed by face, tile and cell. Preserve order, position, orientation, species, height, terrain revisions, scars and developed-area exclusions. Leave near and distant drawing camera-dependent. Compare old/new roots and emitted buffers on multiple cube faces, seams, edited ground, shores, launch, hangar, runway and map controls. Check cold generation, warm lookup, retained bytes and release terrain_lod fingerprints. Do not change density, appearance or collision yet.\n\nsrc/trees.rs · src/landscape.rs · src/terrain.rs · examples/terrain_lod.rs · tracker/51.md · tracker/15.md · tracker/30.md · design/validation.md",
+  "id" : "51-tree-sites",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-15",
+    "task-30",
+    "W4",
+    "W6",
+    "T07",
+    "T08",
+    "P1"
+  ],
+  "parentID" : "51-forest",
+  "status" : "inProgress",
+  "title" : "Share stable tree sites between headless physics and the renderer",
+  "updatedAt" : "2026-12-27T08:10:59.614Z"
+}

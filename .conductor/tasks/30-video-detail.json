@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-27T08:10:59.613Z",
+  "dependencies" : [
+    "30-video-manual",
+    "51-tree-sites"
+  ],
+  "details" : "Extend the manual controls with independent crater and terrain edit detail distance, terrain LOD transition scale and tree mesh/sprite reach. Use smooth transitions, invalidate stale visual caches and preserve near-field landing cues, edited heights and collidable trunk visibility at all settings. Preserve map and track meaning, existing manual presets and physical terrain and contact. Measure per-level draw, CPU and GPU cost including high crater counts, dense sites, zoom reversal and boundary crossings. Test settings persistence and effective overrides.\n\nsrc/graphics.rs · src/terrain_quality.rs · src/landscape.rs DamageDetail · src/trees.rs · native/terrain.metal · tracker/30.md · tracker/51.md · design/validation.md",
+  "id" : "30-video-detail",
+  "labels" : [
+    "M3",
+    "task-30",
+    "task-51",
+    "task-15",
+    "W6",
+    "W4",
+    "T08",
+    "P1",
+    "performance"
+  ],
+  "parentID" : "30-video",
+  "status" : "todo",
+  "title" : "Expose crater draw distance, terrain transitions and vegetation detail",
+  "updatedAt" : "2026-12-27T08:10:59.614Z"
+}

@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-27T08:10:59.613Z",
+  "dependencies" : [
+    "30-fps-policy"
+  ],
+  "details" : "Implement only signals justified by the policy experiment. Start with raw valid-frame intervals, independent from clamped simulation input. Distinguish pacing, hidden/resize/resume frames, CPU submission and GPU work where support permits. Metal completion timestamps and sampled SDL acquire or callback time may be sufficient. Label acquisition as backpressure, never as precise GPU time. Add a portable fallback for missing or delayed data. No fences, synchronous readbacks, unbounded histories, per-frame logs or full tracing. Report costs versus disabled across both backends and test stale samples and lifecycle transitions.\n\nnative/host.m · native/vulkan/host.c · src/platform.rs · benchmarks/frame/ · tracker/04.md · tracker/30.md · design/validation.md",
+  "id" : "04-frame-feedback",
+  "labels" : [
+    "M0",
+    "task-04",
+    "task-30",
+    "task-M6",
+    "W6",
+    "P1",
+    "T08",
+    "performance"
+  ],
+  "parentID" : "30-video",
+  "status" : "todo",
+  "title" : "Collect bounded asynchronous timing signals for adaptive rendering",
+  "updatedAt" : "2026-12-27T08:10:59.614Z"
+}

@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-27T08:10:59.613Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Offer useful independent manual quality settings, including shadow quality, and an opt-in frame rate target. Preserve current visuals by default. Use the player's choices as upper bounds, lower visual cost only when sustained load warrants it, and restore detail smoothly. Prefer measured attribution if it pays for itself. Never change physics, encounter range, terrain authority, controls or simulation time to hit a frame target.\n\nREADME.md · src/graphics.rs · src/terrain_quality.rs · tracker/30.md · tracker/04.md · tracker/51.md · design/validation.md",
+  "id" : "30-video",
+  "labels" : [
+    "M3",
+    "task-30",
+    "task-04",
+    "task-51",
+    "task-M6",
+    "W6",
+    "P1",
+    "performance"
+  ],
+  "status" : "todo",
+  "title" : "Expand graphics controls and add optional target frame rate tuning",
+  "updatedAt" : "2026-12-27T08:10:59.614Z"
+}

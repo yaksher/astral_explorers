@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-27T08:10:59.613Z",
+  "dependencies" : [
+    "30-target-fps",
+    "51-forest-density",
+    "51-aurora-checks"
+  ],
+  "details" : "Compare fixed high and fixed low settings with automatic tuning on matched terrain, forest, crater, cloud, aurora, coast and crash sequences. Measure actual presentation separately from offscreen work. Cover occlusion, sudden cuts, overload, capped displays, saturation and recovery. Report quality levels, overhead, CPU/GPU, p95/p99, missed deadlines and hitches per mode, checking unchanged simulation replays. Report all target failures. Keep fixed-quality M6 and performance gates separately visible so adaptive rendering cannot hide regressions.\n\nbenchmarks/frame/ · tracker/04.md · tracker/30.md · tracker/51.md · tracker/M6.md · design/validation.md",
+  "id" : "M6-fps-validation",
+  "labels" : [
+    "M6",
+    "task-M6",
+    "task-30",
+    "task-04",
+    "task-23",
+    "task-51",
+    "W6",
+    "T08",
+    "performance"
+  ],
+  "parentID" : "30-video",
+  "status" : "todo",
+  "title" : "Measure quality, pacing and attribution overhead under changing load",
+  "updatedAt" : "2026-12-27T08:10:59.614Z"
+}

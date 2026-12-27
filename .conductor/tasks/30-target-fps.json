@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-27T08:10:59.613Z",
+  "dependencies" : [
+    "30-video-detail",
+    "04-frame-feedback"
+  ],
+  "details" : "Add a persisted opt-in target including 30/60 and high refresh rates with Off by default. Show actual effective quality and restore saved settings immediately on disable. Tune LOD transitions and distant crater detail along with measured shadow, tree, cloud and other effect costs within manual caps. Apply headroom, hysteresis, short overload response and slower recovery, with fallback for missing counters. Prefer lowering the likely bottleneck when supported by overhead measurements. Do not ruin quality when simulation, VSync, pause, occlusion or OS stalls dominate. Explain unobtainable targets. Avoid changing collision, terrain truth, saved state, simulation debt, replay or fixed captures. Test UI, idle cost, deadline misses, quality transitions, memory and recovery on identical traces.\n\nsrc/graphics.rs · src/terrain_quality.rs · src/landscape.rs · src/platform.rs · tracker/30.md · tracker/04.md · tracker/51.md · README.md · design/validation.md",
+  "id" : "30-target-fps",
+  "labels" : [
+    "M3",
+    "task-30",
+    "task-04",
+    "task-51",
+    "W6",
+    "T08",
+    "P1",
+    "performance"
+  ],
+  "parentID" : "30-video",
+  "status" : "todo",
+  "title" : "Let players choose a target FPS and dynamically adjust expensive visual settings",
+  "updatedAt" : "2026-12-27T08:10:59.614Z"
+}

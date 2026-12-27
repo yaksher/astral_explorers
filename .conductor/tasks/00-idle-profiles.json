@@ -1,0 +1,17 @@
+{
+  "createdAt" : "2026-12-27T08:10:59.613Z",
+  "dependencies" : [
+    "00-build-cleanup"
+  ],
+  "details" : "Follow the same audited rules as 00-build-cleanup on the separately approved idle worktrees only. Retain unique output, captures and logs. Include safely identified Cargo play and nested profile artifacts when generated, unused and reproducible. Skip ambiguous files, active processes or unmerged source, never remove branches or worktree registrations. Report before/after bytes without code edits.\n\nAGENTS.md · Cargo.toml · .gitignore · tracker/00.md",
+  "id" : "00-idle-profiles",
+  "labels" : [
+    "M0",
+    "task-00",
+    "W6",
+    "P1"
+  ],
+  "status" : "inProgress",
+  "title" : "Clean verified Rust artifacts in the remaining idle render and replay worktrees",
+  "updatedAt" : "2026-12-27T08:10:59.614Z"
+}
