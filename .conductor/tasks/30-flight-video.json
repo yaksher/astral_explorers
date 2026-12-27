@@ -1,0 +1,31 @@
+{
+  "createdAt" : "2026-12-27T09:22:24.111Z",
+  "dependencies" : [
+    "33-tree-state",
+    "30-target-fps",
+    "30-impact-groups",
+    "M6-fps-validation"
+  ],
+  "details" : "Combine the accepted 33-tree-state flight branch with the manual and adaptive graphics branch at 57b266e6 or its accepted follow-up. Preserve the reviewed base histories, wind and warp controls, model identifiers, licensed stock assets, forest controls and both graphics menus. Keep benchmark-only patches, rejected scheduling trials and held crash overlap out of shipping code. Include runtime terrain grouping only if separately accepted. Resolve conflicts on the integration branch without overriding primary ticket state. Keep implementation merges distinct from validation evidence.\n\nProduce one reproducible playable build. Check the desktop and headless builds, supported renderer checks, default manual visuals, opt-in and disabling through both menus, persistence and interrupted settings writes, signed shadow rendering and the cell 836 protected trunk during cuts, editing and zoom. Verify identical saved and replayed contact outcomes under manual and adaptive quality, 1M× node save/resume, 100,000× legacy controls, the five canonical mission replays and stock short hop, guided lunar landing, focused regression tests, formatting and strict lint. Track real performance separately from completion of these functional checks. Record tested build ID, reproducible launch and remaining platform gaps.\n\nREADME.md · tracker/30.md · tracker/33.md · tracker/51.md · tracker/12.md · tracker/M6.md · benchmarks/frame/target-fps/ · benchmarks/mission/",
+  "id" : "30-flight-video",
+  "labels" : [
+    "M6",
+    "task-04",
+    "task-11",
+    "task-12",
+    "task-20",
+    "task-23",
+    "task-30",
+    "task-33",
+    "task-42",
+    "task-51",
+    "task-M6",
+    "W6",
+    "P0",
+    "T09"
+  ],
+  "parentID" : "30-video",
+  "status" : "todo",
+  "title" : "Verify flight, tree contacts and adaptive video together on one playable branch",
+  "updatedAt" : "2026-12-27T09:22:24.112Z"
+}
