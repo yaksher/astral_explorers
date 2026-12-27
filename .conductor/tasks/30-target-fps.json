@@ -4,7 +4,7 @@
     "30-video-detail",
     "04-frame-feedback"
   ],
-  "details" : "Add a persisted opt-in target including 30/60 and high refresh rates with Off by default. Show actual effective quality and restore saved settings immediately on disable. Tune LOD transitions and distant crater detail along with measured shadow, tree, cloud and other effect costs within manual caps. Apply headroom, hysteresis, short overload response and slower recovery, with fallback for missing counters. Prefer lowering the likely bottleneck when supported by overhead measurements. Do not ruin quality when simulation, VSync, pause, occlusion or OS stalls dominate. Explain unobtainable targets. Avoid changing collision, terrain truth, saved state, simulation debt, replay or fixed captures. Test UI, idle cost, deadline misses, quality transitions, memory and recovery on identical traces.\n\nsrc/graphics.rs · src/terrain_quality.rs · src/landscape.rs · src/platform.rs · tracker/30.md · tracker/04.md · tracker/51.md · README.md · design/validation.md",
+  "details" : "Add a persisted opt-in target including 30/60 and high refresh rates with Off by default. Show actual effective quality and restore saved settings immediately on disable. Tune LOD transitions and distant crater detail along with measured shadow, tree, cloud and other effect costs within manual caps. Apply headroom, hysteresis, short overload response and slower recovery, with fallback for missing counters. Prefer lowering the likely bottleneck when supported by overhead measurements. Do not ruin quality when simulation, VSync, pause, occlusion or OS stalls dominate. Explain unobtainable targets. Avoid changing collision, terrain truth, saved state, simulation debt, replay or fixed captures. Test UI, idle cost, deadline misses, quality transitions, memory and recovery on identical traces.\n\nsrc/graphics.rs · src/terrain_quality.rs · src/landscape.rs · src/platform.rs · tracker/30.md · tracker/04.md · tracker/51.md · README.md · design/validation.md\n\nUse the 04-frame-feedback reader with the effective quality generation. Mark paused and otherwise ineligible draws inactive, change generation on a quality change or camera cut, and reject old completions even if they arrive immediately afterward. Test delayed and missing samples, reacquisition after a cut, and intervals paced to a known refresh limit. Treat sampled wall-clock submission and acquire delays as hints with their source attached. Only valid completed GPU timestamps measure GPU duration. Compare ordered and cost-aware choices against 30-fps-policy scenarios with acquisition overhead included. Avoid new GPU waits.",
   "id" : "30-target-fps",
   "labels" : [
     "M3",
@@ -19,5 +19,5 @@
   "parentID" : "30-video",
   "status" : "todo",
   "title" : "Let players choose a target FPS and dynamically adjust expensive visual settings",
-  "updatedAt" : "2026-12-27T08:10:59.614Z"
+  "updatedAt" : "2026-12-27T08:22:08.204Z"
 }
