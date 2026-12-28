@@ -14,7 +14,7 @@
     "task-20"
   ],
   "parentID" : "23-breakable",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Test finite end compression in the coupled jam before rigid stopping",
-  "updatedAt" : "2026-12-28T03:04:25.449Z"
+  "updatedAt" : "2026-12-28T03:04:25.719Z"
 }
