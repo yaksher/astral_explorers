@@ -3,7 +3,7 @@
   "dependencies" : [
     "23-breakable-pilot"
   ],
-  "details" : "Compare the pilot against current spacecraft and multiple independent solver techniques. Review matched-time visual evidence, penetrations and energetic anomalies, component counts/size distributions, visual denting and breakup, glancing contact, jitter, settling and repeatable costs. Identify where the solver should replace current work, what remains to integrate, and the strongest follow-up measured on its own. Keep orbit and active build separate.\n\nbenchmarks/encounters/crash-sweep/breakable/ · tracker/23.md · design/validation.md",
+  "details" : "Compare the pilot against current spacecraft and multiple independent solver techniques. Review matched-time visual evidence, penetrations and energetic anomalies, component counts/size distributions, visual denting and breakup, glancing contact, jitter, settling and repeatable costs. Identify where the solver should replace current work, what remains to integrate, and the strongest follow-up measured on its own. Keep orbit and active build separate.\n\nbenchmarks/encounters/crash-sweep/breakable/ · tracker/23.md · design/validation.md\nCheck whether the proposed fast path survives simultaneous first impact, fracture and a second strike inside the same 1/240 s interval. Include spin, motion of ground, bias/pressure separation, repeated contact without wear, limits on repeated same-time work and explicit treatment of unresolved casts. Separate measured pilot behavior from future integration. Check entry before first impulse, continuing physical identity/momentum/propellant and load history, terrain edits and wakes, deterministic snapshot/handback and coexistence with debris pause/normal orbital propagation.",
   "id" : "23-breakable-review",
   "labels" : [
     "M2",
@@ -16,5 +16,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Judge crash appearance and solver performance against matched controls",
-  "updatedAt" : "2026-12-28T01:20:51.966Z"
+  "updatedAt" : "2026-12-28T01:24:49.225Z"
 }
