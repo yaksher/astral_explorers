@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-9c83f90f-350",
   "createdAt" : "2026-12-28T03:18:42.904Z",
   "dependencies" : [
     "23-breakable-viewer-labels"
@@ -14,5 +15,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Measure how much substantial wreckage survives across the four recorded alternatives",
-  "updatedAt" : "2026-12-28T03:18:42.905Z"
+  "updatedAt" : "2026-12-28T03:18:43.191Z"
 }
