@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-28T07:05:23.980Z",
+  "dependencies" : [
+    "23-contact-check"
+  ],
+  "details" : "Use the new immutable floor observer exports from Polar contacts. Recompute support from actual ring poses and verify the sign and changes from pre-solve to correction and actual drift for 250 index 800 and 500 index 1317 and the following deepening. Compare actual prefix positions to forecasts, separate genuine sampled separation from loaded deepening and explicitly bound what these discrete observations prove. Feed findings to the floor owner, include input hashes and a compact reproducible check. No new builds, replays or timing.\n\nbenchmarks/encounters/crash-sweep/contact-check/ · tracker/23.md · tracker/20.md · tracker/15.md",
+  "id" : "23-contact-prefix",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-20",
+    "task-15"
+  ],
+  "parentID" : "23-contact",
+  "status" : "todo",
+  "title" : "Check the measured in-step ring clearances independently",
+  "updatedAt" : "2026-12-28T07:05:23.981Z"
+}
