@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-28T03:32:02.659Z",
+  "dependencies" : [
+    "23-breakable-checks",
+    "23-breakable-discharge-check"
+  ],
+  "details" : "Use only the released 03:31 UTC raw clock export of 23-breakable-comparison, 210cd590 endpoint schedule and frozen stocks. Independently verify coverage, shortened ticks, 181 steps per complete path, missing or stopped variants, timing units, setup/step separation, order balance, percentiles, worst ticks and hitch counts. Check all 80 processes and 20 per-speed/arm summary rows. Separate total simulated-run wall time from per-step cost and setup. Distinguish the viewer's \"shell\" model from \"combined\" and each control. Flag which blocks, times and inner work are directly comparable and any mismatches. Include per-speed/arm p95 and p99 definition and sensitivity to observed block variation in stock/shell/vent, no synthetic extra runs. Add at least one malformed-clock control. Pin the source timing file hash. No builds, game changes, rerunning timings or modifications to the producer's worktree.\n\nbenchmarks/encounters/crash-sweep/breakable-comparison-check/ · tracker/23.md · tracker/14.md",
+  "id" : "23-breakable-comparison-check",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-14"
+  ],
+  "parentID" : "23-breakable",
+  "status" : "todo",
+  "title" : "Independently verify the 80 timed crash comparisons and tail latencies",
+  "updatedAt" : "2026-12-28T03:32:02.660Z"
+}
