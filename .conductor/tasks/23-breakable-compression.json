@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0f15b577-8d8",
   "createdAt" : "2026-12-28T03:04:25.300Z",
   "dependencies" : [
     "23-breakable-wave"
@@ -15,5 +16,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Test finite end compression in the coupled jam before rigid stopping",
-  "updatedAt" : "2026-12-28T03:04:25.301Z"
+  "updatedAt" : "2026-12-28T03:04:25.449Z"
 }
