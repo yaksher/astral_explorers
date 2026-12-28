@@ -14,7 +14,7 @@
     "task-51"
   ],
   "parentID" : "23-crash",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Avoid saving tree searches on one-way flights until a region repeats",
-  "updatedAt" : "2026-12-28T01:50:49.141Z"
+  "updatedAt" : "2026-12-28T01:50:49.313Z"
 }
