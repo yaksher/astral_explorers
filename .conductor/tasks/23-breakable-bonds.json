@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-28T02:40:35.890Z",
+  "dependencies" : [
+    "23-breakable-pilot"
+  ],
+  "details" : "Compare an alternative destruction model to the welded-compound pilot. Let neighboring rigid parts move slightly under load through compliant breakable joints. Resolve contact and joint constraints together over a small bounded number of local substeps. Use real part mass, inertia and connection frames, allow a permanent offset or break at the material limit, and separate positional correction from physical damage. Keep recognizable part shapes. State the load law and its sensitivity to step and solver count. Avoid whole-fleet retries. Limit scope to an isolated working benchmark with real stock components and controls. Reuse frozen 210cd590 and 4ba78336 incoming data for comparability. Measure light tip on heavy core, supported stack at rest, lateral hit, weak/strong attachment, and two intact 250/500 m/s starts. Record first failure time and location, retained groups, depth, kinetic and momentum accounting, visible shape and cost in operations, with repeatability. Check against unbreakable and stock controls. Extend to the full 181 epochs if viable, otherwise report first failure and matched prefixes. Document omissions. Include visual comparisons and commands to reproduce the best case. No gameplay, orbit or app changes.\n\nbenchmarks/encounters/crash-sweep/breakable-bonds/ · tracker/23.md · tracker/14.md · design/validation.md · design/simulation.md · design/coordinates.md",
+  "id" : "23-breakable-bonds",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-23",
+    "task-14",
+    "task-20"
+  ],
+  "parentID" : "23-breakable",
+  "status" : "todo",
+  "title" : "Prototype compliant breakable joints between rigid parts",
+  "updatedAt" : "2026-12-28T02:40:35.891Z"
+}

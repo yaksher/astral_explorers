@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-28T02:40:35.890Z",
+  "dependencies" : [
+    "23-breakable-load"
+  ],
+  "details" : "Keep one rigid compound per connected group for motion. Replace instantaneous full-stack breakage with a bounded local damage propagation model along the real attachment graph. Start at actually struck parts, use physically motivated travel and attenuation or impedance, track energy spent and remaining, and avoid counting an impulse again as a kick after fracture. Handle ties, multiple paths, cycles and rerouting after a cut. Separate quiet support and repeated hits from new shocks. Use real strength and topology where possible and state approximations. Compare instantaneous and finite propagation from the same physical incoming states in 210cd590 on 4ba78336, including the 250/500 m/s fairing and remote seam 15 incidents and native timing evidence at a96e6739 and b73f41c2. Use a light tip on a heavy stack, unsupported versus floor, braced joints, a weak and strong seam and a grazing hit. Record first and later failures, transmitted load, momentum and energy accounting, remaining groups, overlap, repeatability and bounded work. Measure real vehicle prefixes and run through breakup if viable. Include a matched view or time sequence and a reproducible implementation. State simplifications and any first failure. No production, app, or orbital edits.\n\nbenchmarks/encounters/crash-sweep/breakable-wave/ · tracker/23.md · tracker/14.md · design/validation.md · design/simulation.md · design/coordinates.md",
+  "id" : "23-breakable-wave",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-23",
+    "task-14",
+    "task-20"
+  ],
+  "parentID" : "23-breakable",
+  "status" : "todo",
+  "title" : "Prototype finite-speed damage propagation through rigid assemblies",
+  "updatedAt" : "2026-12-28T02:40:35.891Z"
+}
