@@ -120,6 +120,7 @@ fn control(g: &Canvas) -> bool {
 struct Grip {
     source: Source,
     lifted: Box<Candidate>,
+    surface_mesh: std::cell::OnceCell<Box<spatial::Model>>,
     vehicle_grab: Option<astral_explorers::flight::Vec3>,
     turns: u8,
     tilt: [i16; 3],
@@ -128,6 +129,7 @@ impl Grip {
     fn new(source: Source, craft: Craft, index: usize, view: BayView) -> Self {
         Self {
             source,
+            surface_mesh: Default::default(),
             lifted: Box::new(Candidate {
                 report: craft.check(),
                 craft,
@@ -671,6 +673,9 @@ impl Editor {
                             spatial::highlight(g, None, Some(edit.index));
                         } else {
                             spatial::preview(g, edit.index);
+                        }
+                        if inside {
+                            placement::held_nodes(g, &camera, &edit);
                         }
                         if parked && inside {
                             let y = work.y + 87.;
@@ -3365,9 +3370,12 @@ mod tests {
         place(&mut e, at, false, true);
         assert_eq!(e.craft.degrees(1), 32);
         assert_eq!(e.craft.pose(1).unwrap().rotation, [0, 15, 0]);
+        // Return from explicit face mode to auto for the axial joint.
+        keypress(&mut e, b'R', false);
         // An oversized Atlas in the side column must not jump to the core.
         let v = e.report.instances()[1];
-        let bottom = camera(&e).project(v.x, v.bottom(), v.z);
+        let [x, y, z] = v.point([0., -v.height(), 0.]);
+        let bottom = camera(&e).project(x, -y, z);
         grab(&mut e, craft::stock::Main);
         place(&mut e, bottom, false, true);
         assert_eq!(e.craft.count(), 3);

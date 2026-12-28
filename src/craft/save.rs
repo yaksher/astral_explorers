@@ -23,6 +23,7 @@
 //! KSP20 adds fairing dimensions, panel count and deployment settings in
 //! square brackets after each fairing rotation.
 //! KSP21 adds [diameter_m:charge_g:reinforcement_pct] to each stack separator.
+//! KSP22 records a picked seat as local millimetres and normal × 10000.
 use super::*;
 use std::fmt::Write;
 use std::str::FromStr;
@@ -355,7 +356,9 @@ impl Craft {
     }
 
     pub(super) fn encode_attached(&self) -> String {
-        let version = if self.has_setting(|c| c.separator.is_some()) {
+        let version = if self.rings.iter().any(|r| r.socket.is_some()) {
+            22
+        } else if self.has_setting(|c| c.separator.is_some()) {
             21
         } else if self.has_setting(|c| c.fairing.is_some()) {
             20
@@ -409,6 +412,14 @@ impl Craft {
             }
             write!(text, ",{},", r.anchor).unwrap();
             write_stack(&mut text, &r.stack, version);
+            if let Some(socket) = r.socket {
+                for n in socket.point {
+                    write!(text, ",{n}").unwrap();
+                }
+                for n in socket.normal {
+                    write!(text, ",{n}").unwrap();
+                }
+            }
         }
         // Logical indices follow the central stack, then each ring's
         // optional rail and side stack. Traverse that storage once rather
@@ -523,7 +534,7 @@ impl Craft {
                 let (base, list) = data.split_once('@').ok_or(INVALID)?;
                 (base, Some(list))
             }
-            10..=12 | 15..=21 => data
+            10..=12 | 15..=22 => data
                 .split_once('@')
                 .map_or((data, None), |(base, list)| (base, Some(list))),
             _ => return Err("Unknown design version"),
@@ -657,11 +668,30 @@ impl Craft {
             };
             let anchor = number(fields.next())?;
             let stack = read_stack(fields.next(), version)?;
+            let socket = if version >= 22
+                && let Some(x) = fields.next()
+            {
+                Some(Socket {
+                    point: [
+                        number(Some(x))?,
+                        number(fields.next())?,
+                        number(fields.next())?,
+                    ],
+                    normal: [
+                        number(fields.next())?,
+                        number(fields.next())?,
+                        number(fields.next())?,
+                    ],
+                })
+            } else {
+                None
+            };
             if fields.next().is_some() || rail.is_none() && stack.is_empty() {
                 return Err(INVALID);
             }
             craft.rings.push(Ring {
                 host,
+                socket,
                 degrees,
                 offset,
                 copies,

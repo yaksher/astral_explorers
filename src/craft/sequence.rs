@@ -201,6 +201,9 @@ impl Craft {
                 if original.mirror {
                     // Bake copy 1 into independent, still right-handed joints.
                     ring.degrees = (360 - ring.degrees) % 360;
+                    if let Some(socket) = &mut ring.socket {
+                        socket.reflect();
+                    }
                     ring.rail_pose = ring.rail_pose.for_copy(true);
                     for p in &mut ring.stack {
                         p.turn = (24 - p.turn) % 24;

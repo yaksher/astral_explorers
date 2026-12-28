@@ -1036,6 +1036,41 @@ impl Model {
         reach
     }
 
+    /// Retain a neutral mesh for the lifetime of one pickup. The ghost
+    /// and parked groups must never steal the next surface hit.
+    pub(crate) fn placement_mesh(parts: &[Instance]) -> Box<Self> {
+        let mut model = Box::<Self>::default();
+        model.update(
+            parts,
+            [],
+            Configuration {
+                assembly: true,
+                ..Configuration::default()
+            },
+            (&[], &[]),
+            &[],
+        );
+        model.editor_pick.get_mut().prepare(
+            model.revision,
+            &model.mesh.vertices,
+            if model.pick_indices.is_empty() {
+                &model.mesh.indices[..model.pick_count]
+            } else {
+                &model.pick_indices
+            },
+        );
+        model
+    }
+
+    pub(crate) fn placement_face(&self, (o, d): (Vec3, Vec3)) -> Option<(usize, Vec3, Vec3)> {
+        let (i, t, n) =
+            self.editor_pick
+                .borrow()
+                .face(&self.mesh.vertices, self.hardware_triangles(), o, d)?;
+        let v = &self.mesh.vertices[i];
+        (v.part & vehicle::MOVING_FITTINGS == 0).then_some((v.slot as usize, o + d * t, n))
+    }
+
     fn hit(&mut self, o: Vec3, d: Vec3) -> Option<usize> {
         if self.active_flex == 0
             && let Some((last, ray, hit)) = self.last_pick

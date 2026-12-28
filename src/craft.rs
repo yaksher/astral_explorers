@@ -6,6 +6,7 @@ pub use airfoil::Airfoil;
 pub(crate) use airfoil::ChordPoint;
 mod assembly;
 mod catalog;
+mod clearance;
 mod config;
 mod engine;
 pub use config::{Config, EngineRole};
@@ -21,6 +22,8 @@ mod save;
 mod separator;
 pub use separator::SeparationRing;
 mod sequence;
+mod socket;
+pub use socket::Socket;
 #[path = "slots.rs"]
 mod slots;
 pub use slots::Slots;
@@ -102,6 +105,7 @@ struct Ring {
     // A logical index on the center stack or an earlier ring. Side mounts
     // have one copy on each host, with the same local angle on every copy.
     host: usize,
+    socket: Option<Socket>,
     degrees: u16,
     offset: i16,
     copies: u8,
@@ -448,6 +452,18 @@ impl Craft {
                 } else {
                     (s as f32, c as f32)
                 };
+                let seat = ring.socket.map(|socket| {
+                    let phase = if ring.host < self.stack.len() && !ring.mirror {
+                        (step * f64::from(copy)) as f32
+                    } else {
+                        0.
+                    };
+                    socket.frame(
+                        host,
+                        phase + sign as f32 * f32::from(ring.degrees).to_radians(),
+                        reflected,
+                    )
+                });
                 let mut parent = host;
                 if let Some(part) = ring.rail {
                     column += 1;
@@ -474,7 +490,11 @@ impl Craft {
                         mount: None,
                         floating: false,
                     };
-                    rail.follow_wall(host, wall, angle);
+                    if let Some((point, frame)) = seat {
+                        rail.follow_socket(point, frame);
+                    } else {
+                        rail.follow_wall(host, wall, angle);
+                    }
                     rail.pivot_at_wall();
                     out.push(rail);
                     parent = rail;
@@ -539,7 +559,17 @@ impl Craft {
                     top += p.config.hardware(p.part).height;
                 }
                 let anchor = &mut out[start + ring.anchor];
-                if ring.rail.is_some() {
+                if let Some((mut point, frame)) = seat {
+                    if ring.rail.is_some() {
+                        point =
+                            parent.point([0., -parent.height() * 0.5, parent.wall_depth() * 0.5]);
+                        let axes = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]]
+                            .map(|axis| parent.direction(axis));
+                        anchor.follow_socket(point, axes);
+                    } else {
+                        anchor.follow_socket(point, frame);
+                    }
+                } else if ring.rail.is_some() {
                     anchor.follow(parent);
                 } else {
                     anchor.follow_wall(host, wall, angle);

@@ -211,6 +211,13 @@ impl Instance {
     }
 
     fn wall_arm(self) -> V {
+        if !self.part.surface() {
+            return [
+                0.,
+                if self.part.motor() { 0.5 } else { -0.5 } * self.height(),
+                0.,
+            ];
+        }
         [0., 0., -0.5 * self.wall_depth()]
     }
 
@@ -222,6 +229,24 @@ impl Instance {
         let t = self.transform();
         let d = t.direction(self.mesh_arm(self.wall_arm()));
         std::array::from_fn(|i| t.center[i] + d[i])
+    }
+
+    pub(super) fn follow_socket(&mut self, point: V, [x, y, z]: [V; 3]) {
+        // Axial equipment seats by its base (a motor by its thrust plate).
+        // Wall equipment uses its back face, including the wing root.
+        let axes = if self.part.surface() {
+            [x, y, z]
+        } else if self.part.motor() {
+            [x, z.map(|v| -v), y]
+        } else {
+            [x, z, y.map(|v| -v)]
+        };
+        let arm = rotate(axes, self.wall_arm());
+        let center = [self.x, -self.depth - self.height() * 0.5, self.z];
+        self.mount = Some(Mount {
+            axes,
+            shift: std::array::from_fn(|i| point[i] - arm[i] - center[i]),
+        });
     }
 
     /// Roll the mount onto the tangent plane about its back face. The nominal

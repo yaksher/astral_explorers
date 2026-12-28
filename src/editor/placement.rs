@@ -45,7 +45,7 @@ impl Tools {
         }
     }
     fn nodes(self, p: Part, ctrl: bool) -> bool {
-        p.axial() && (ctrl || !p.surface() || self.mode != Mode::Surface)
+        p.axial() && (ctrl || self.mode != Mode::Surface)
     }
     fn surface(self, p: Part) -> bool {
         p.surface() && (!p.axial() || self.mode != Mode::Nodes)
@@ -175,6 +175,35 @@ fn marker(g: &mut Canvas, x: f32, y: f32, color: Color, hot: bool) {
     g.circle(x, y, if hot { 4. } else { 2. }, color);
 }
 
+pub(super) fn held_nodes(g: &mut Canvas, camera: &Camera, edit: &Candidate) {
+    let parked;
+    let parts = if edit.craft.is_floating(edit.index) {
+        parked = edit.view.parked(&edit.craft);
+        &parked[..]
+    } else {
+        edit.report.instances()
+    };
+    for v in parts.iter().filter(|v| v.index == edit.index) {
+        let node = |g: &mut Canvas, point| {
+            let (x, y) = project(camera, point);
+            if x >= LEFT && x < g.w - RIGHT && y >= TOP && y < g.h - FOOT {
+                g.ring(x, y, 8., 2., INK);
+                g.ring(x, y, 7., 1.5, BLUE);
+                g.circle(x, y, 2., WHITE);
+            }
+        };
+        if v.part.axial() {
+            node(g, v.point([0.; 3]));
+            if !v.part.motor() {
+                node(g, v.point([0., -v.height(), 0.]));
+            }
+        }
+        if v.part.surface() {
+            node(g, v.point([0., -v.height() * 0.5, -0.5 * v.wall_depth()]));
+        }
+    }
+}
+
 pub(super) struct Candidate {
     pub craft: Craft,
     pub index: usize,
@@ -196,8 +225,32 @@ impl Editor {
         let source = Source::Existing(grip.lifted.index);
         let p = craft.held_part(source).ok_or("Missing part")?;
         let ctrl = control(g);
-        let nodes = self.tools.nodes(p, ctrl);
-        let radial = self.tools.surface(p) && craft.can_surface(source);
+        let free = g.i.keys[crate::platform::ALT] != 0
+            || (g.i.pressed && g.i.hits[crate::platform::OPTION_CLICK] != 0);
+        let nodes = !free && self.tools.nodes(p, ctrl);
+        let radial = !free && self.tools.surface(p) && craft.can_surface(source);
+        let skin = (free || self.tools.mode != Mode::Nodes) && !p.separator();
+        // Project both endpoints of the loose ghost at the actual depth
+        // of the parking plane. Compare the mating end to each socket.
+        let endpoints = if nodes && !craft.is_empty() {
+            let mut part = craft
+                .floating_instances(0.)
+                .into_iter()
+                .find(|v| v.index == grip.lifted.index)
+                .ok_or("Missing part")?;
+            let center =
+                camera.bay_point(g.mx, g.my, grip.lifted.view.focus) - grip.lifted.view.tip;
+            for (angle, delta) in part.pose.rotation.iter_mut().zip(grip.placement_rotation()) {
+                *angle += delta;
+            }
+            let pivot = floating::vec3(craft.attachment_point(part));
+            Some([0., -part.height()].map(|y| {
+                let pos = center + floating::vec3(part.point([0., y, 0.])) - pivot;
+                project(camera, [pos.x as f32, pos.y as f32, pos.z as f32])
+            }))
+        } else {
+            None
+        };
         let mut best = 28.;
         let mut target = None;
         let mut surface = None;
@@ -211,7 +264,17 @@ impl Editor {
                     return;
                 }
                 marker(g, x, y, color, false);
-                let distance = (cursor.0 - x).hypot(cursor.1 - y);
+                let mut distance = (cursor.0 - x).hypot(cursor.1 - y);
+                if let Node { top, .. } = point
+                    && let Some(ends) = endpoints
+                {
+                    let (ex, ey) = ends[usize::from(top)];
+                    let miss = (ex - x).hypot(ey - y);
+                    // Keep a direct click on a marked socket precise.
+                    if distance > 11. {
+                        distance = miss;
+                    }
+                }
                 if distance < best {
                     best = distance;
                     target = Some((x, y, point, color));
@@ -249,7 +312,7 @@ impl Editor {
                     );
                 }
             }
-            if ctrl && p.rail() && craft.direct_mount(v.index) {
+            if !free && ctrl && p.rail() && craft.direct_mount(v.index) {
                 let (x, y) = project(camera, v.center());
                 socket(x, y, UnderRing(v.index), GOLD);
             }
@@ -275,6 +338,42 @@ impl Editor {
                     }
                 }
                 surface = Some((rank, point));
+            }
+        }
+        if skin && target.is_none() && !craft.is_empty() {
+            let mesh = grip
+                .surface_mesh
+                .get_or_init(|| spatial::Model::placement_mesh(report.instances()));
+            if let Some((slot, point, normal)) = mesh.placement_face(camera.ray(g.mx, g.my))
+                && let Some(&host) = report.instances().get(slot)
+                && !host.part.rail()
+                && (free
+                    || !radial
+                    || !host.part.radial_host()
+                    || surface.is_none_or(|(_, target)| match target {
+                        Surface { host: i, .. } | Mirror { host: i, .. } => i != host.index,
+                        _ => true,
+                    })
+                    || normal
+                        .normalized()
+                        .dot(floating::vec3(host.direction([0., 1., 0.])))
+                        .abs()
+                        > 0.98)
+            {
+                let reflected = craft.mirror_group(host.index)
+                    && report.instances()[..slot]
+                        .iter()
+                        .any(|other| other.index == host.index);
+                if let Some(socket) = craft::Socket::pick(host, point, normal, reflected) {
+                    let placement = Skin {
+                        host: host.index,
+                        socket,
+                        copies: self.tools.copies,
+                        mirror: self.tools.mirror && self.tools.copies == 2,
+                    };
+                    surface = Some(((0., 0.), placement));
+                    marker(g, g.mx, g.my, MINT, true);
+                }
             }
         }
         let target = if craft.is_empty() {
@@ -341,6 +440,7 @@ impl Editor {
             First => "Root",
             Rail(_) => "Rail",
             UnderRing(_) => "Retrofit",
+            Skin { .. } => "Face",
             Surface { .. } => "Surface",
             Mirror { .. } => "Mirror",
             Node { index, top } if ctrl && !craft.can_node(source, index, top, false) => "Insert",
@@ -372,6 +472,42 @@ impl Editor {
 mod tests {
     use super::*;
     use astral_explorers::craft::RAIL_DEPTH;
+
+    #[test]
+    fn option_bypasses_endpoints_in_both_assembly_rooms() {
+        use crate::platform::{ALT, Frame, Input, test_input};
+        for horizontal in [false, true] {
+            let c = Craft::decode("KSP7 0 Ba").unwrap();
+            let mut e = Editor::with_design(c.clone(), "Seat", horizontal);
+            e.tools.copies = 1;
+            let (loose, id) = c.loose_part(Part::Battery).unwrap();
+            let grip = Grip::new(Source::New(Part::Battery), loose, id, e.view);
+            let mut input = test_input();
+            let bay = rect(0., TOP, input.width, input.height - TOP - FOOT);
+            let camera = e.view.camera(bay, &e.orbit);
+            let (x, y) = camera.socket(0.);
+            let (cx, cy) = camera.socket(0.8);
+            let toward = (cx - x).hypot(cy - y);
+            input = Input {
+                mx: x + (cx - x) * 8. / toward,
+                my: y + (cy - y) * 8. / toward,
+                ..input
+            };
+            let mut frame = Frame::default();
+            let mut attempt = |i: &Input| {
+                e.placement_target(&mut Canvas::new(&mut frame, i), bay, &camera, &grip)
+                    .unwrap()
+                    .craft
+            };
+            let snapped = attempt(&input);
+            assert_eq!(snapped.stack_len(), 2);
+            input.keys[ALT] = 1;
+            let free = attempt(&input);
+            assert_eq!(free.stack_len(), 1);
+            assert_eq!(free.logical_len(), 2);
+            assert_eq!(Craft::decode(&free.encode()).unwrap(), free);
+        }
+    }
 
     #[test]
     fn wall_hit_follows_the_transformed_capsule_taper() {

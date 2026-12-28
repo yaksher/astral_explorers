@@ -125,6 +125,16 @@ impl Index {
         o: Vec3,
         d: Vec3,
     ) -> Option<(usize, f64)> {
+        self.face(vertices, indices, o, d).map(|(i, t, _)| (i, t))
+    }
+
+    pub(super) fn face(
+        &self,
+        vertices: &[Vertex],
+        indices: &[u32],
+        o: Vec3,
+        d: Vec3,
+    ) -> Option<(usize, f64, Vec3)> {
         let mut best = f64::INFINITY;
         let mut hit = None;
         let origin = [o.x, o.y, o.z];
@@ -157,7 +167,16 @@ impl Index {
                 let distance = c.dot(q) / det;
                 if distance > 0.1 && distance < best {
                     best = distance;
-                    hit = Some((tri[0] as usize, distance));
+                    let normal = b.cross(c);
+                    hit = Some((
+                        tri[0] as usize,
+                        distance,
+                        if normal.dot(d) > 0. {
+                            normal * -1.
+                        } else {
+                            normal
+                        },
+                    ));
                 }
             }
         }
