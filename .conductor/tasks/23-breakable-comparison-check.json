@@ -5,7 +5,7 @@
     "23-breakable-checks",
     "23-breakable-discharge-check"
   ],
-  "details" : "Use only the released 03:31 UTC raw clock export of 23-breakable-comparison, 210cd590 endpoint schedule and frozen stocks. Independently verify coverage, shortened ticks, 181 steps per complete path, missing or stopped variants, timing units, setup/step separation, order balance, percentiles, worst ticks and hitch counts. Check all 80 processes and 20 per-speed/arm summary rows. Separate total simulated-run wall time from per-step cost and setup. Distinguish the viewer's \"shell\" model from \"combined\" and each control. Flag which blocks, times and inner work are directly comparable and any mismatches. Include per-speed/arm p95 and p99 definition and sensitivity to observed block variation in stock/shell/vent, no synthetic extra runs. Add at least one malformed-clock control. Pin the source timing file hash. No builds, game changes, rerunning timings or modifications to the producer's worktree.\n\nbenchmarks/encounters/crash-sweep/breakable-comparison-check/ · tracker/23.md · tracker/14.md",
+  "details" : "Use only the released 03:31 UTC raw clock export of 23-breakable-comparison, 210cd590 endpoint schedule and frozen stocks. Independently verify coverage, shortened ticks, 181 steps per complete path, missing or stopped variants, timing units, setup/step separation, order balance, percentiles, worst ticks and hitch counts. Check all 80 processes and 20 per-speed/arm summary rows. Separate total simulated-run wall time from per-step cost and setup. Distinguish the viewer's \"shell\" model from \"combined\" and each control. Flag which blocks, times and inner work are directly comparable and any mismatches. Include per-speed/arm p95 and p99 definition and sensitivity to observed block variation in stock/shell/vent, no synthetic extra runs. Add at least one malformed-clock control. Pin the source timing file hash. No builds, game changes, rerunning timings or modifications to the producer's worktree.\n\nbenchmarks/encounters/crash-sweep/breakable-comparison-check/ · tracker/23.md · tracker/14.md\nReviewed 273d11f4. Reproduced all 31 audit lines against raw timing SHA-256 d450f55402bda7e90ad07d769288840b71eb3ebdd4bb351e3114a967bed23b28. Every shell run peaked at tick 4. No 500 p99 improvement (27.205 ms versus 27.103 stock), despite much better warm p95. Timing only.",
   "id" : "23-breakable-comparison-check",
   "labels" : [
     "M2",
@@ -14,7 +14,7 @@
     "task-14"
   ],
   "parentID" : "23-breakable",
-  "status" : "review",
+  "status" : "done",
   "title" : "Independently verify the 80 timed crash comparisons and tail latencies",
-  "updatedAt" : "2026-12-28T03:34:16.169Z"
+  "updatedAt" : "2026-12-28T03:34:55.465Z"
 }
