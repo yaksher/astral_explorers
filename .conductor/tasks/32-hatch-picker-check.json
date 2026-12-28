@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-24c94a8b-f81",
   "createdAt" : "2026-12-28T07:04:50.819Z",
   "dependencies" : [
     "13-catalogue"
@@ -16,5 +17,5 @@
   "parentID" : "32-command-hatches",
   "status" : "todo",
   "title" : "Verify the historical parachute picker failure with the command hatches",
-  "updatedAt" : "2026-12-28T07:04:50.820Z"
+  "updatedAt" : "2026-12-28T07:04:53.939Z"
 }
