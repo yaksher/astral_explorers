@@ -341,7 +341,7 @@ impl Craft {
             && self.is_floating(i)
         {
             return self
-                .part(i)
+                .floating_connector(i, top)
                 .is_some_and(|p| self.node(Source::New(p), index, top, ctrl).is_ok());
         }
         self.node(source, index, top, ctrl).is_ok()

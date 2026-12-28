@@ -354,12 +354,12 @@ impl Editor {
     }
     fn commit_at(&mut self, craft: Craft, report: Report, selected: Option<usize>, view: BayView) {
         let previous = std::mem::replace(&mut self.craft, craft);
-        let dropped_welds = self.craft.welds().len() < previous.welds().len();
-        let dropped_struts = self.craft.struts().len() < previous.struts().len();
+        let (welds, struts) = self.craft.design_links();
+        let (old_welds, old_struts) = previous.design_links();
         self.remember(previous);
         self.view = view.fit(&report, self.is_hangar());
         self.changed(report, selected);
-        match (dropped_welds, dropped_struts) {
+        match (welds < old_welds, struts < old_struts) {
             (true, true) => self.notify("Welds and struts removed"),
             (true, false) => self.notify("Welds removed"),
             (false, true) => self.notify("Struts removed"),
@@ -1188,7 +1188,7 @@ impl Editor {
         {
             ("Click  Move craft", "Esc  Cancel")
         } else if self.grip.is_some() {
-            ("QWEASD  Rotate", "Ctrl  Insert")
+            ("QWEASD  Rotate", "Ctrl  Insert   /   Opt/Alt  Face")
         } else {
             ("RMB  Inspect / orbit", "Opt+Click  Copy")
         });
@@ -3089,6 +3089,7 @@ mod tests {
         let mut e = Editor::default();
         let count = e.craft.count();
         let stages = e.report.groups.len();
+        keypress(&mut e, b'R', false); // Nodes only. Auto also allows a face mount.
         let at = camera(&e).socket(e.report.instances()[3].depth); // between gear and Pico
         grab(&mut e, Split);
         let preview = place(&mut e, at, true, false);
@@ -3300,6 +3301,38 @@ mod tests {
     }
 
     #[test]
+    fn welded_ring_outlines_the_actual_placement_and_previews_capacity() {
+        let mut e = Editor::default();
+        let c = Craft::decode("KSP7 0 Fa").unwrap();
+        e.replace(c.clone());
+        e.orbit.yaw = 0.;
+        e.tools.grab_ring(8, false);
+        let at = core_wall(&e, 0., 0.);
+        grab(&mut e, Core);
+        let preview = place(&mut e, at, false, false);
+        assert!(preview.vertices.iter().any(|v| v.color == 0x64f69aff));
+        assert!(preview.vertices.iter().any(|v| v.color == 0xffb874ff));
+        let weld = preview
+            .texts
+            .iter()
+            .find(|t| t.text.starts_with("Tank weld"))
+            .unwrap();
+        assert_eq!(e.craft, c);
+        place(&mut e, at, false, true);
+        assert!(e.grip.is_none());
+        assert_eq!(e.craft.count(), 9);
+        assert_eq!(e.report.tank_welds.len(), 8);
+        let capacity = e.report.tank_welds[0].usable;
+        assert_eq!(
+            weld.text,
+            format!("Tank weld   {:.1}% capacity", 100. * capacity)
+        );
+        assert!(e.report.mass < c.check().mass * 9.);
+        keypress(&mut e, b'Z', false);
+        assert_eq!(e.craft, c);
+    }
+
+    #[test]
     fn blocked_ring_draws_red_hardware_and_stays_held_for_a_valid_retry() {
         let mut e = Editor::default();
         let mut c = Craft::empty();
@@ -3308,7 +3341,7 @@ mod tests {
         e.orbit.yaw = 0.;
         e.tools.grab_ring(8, false);
         let at = camera(&e).project(0., Core.spec().height * 0.5, Core.spec().width * 0.5);
-        grab(&mut e, Core);
+        grab(&mut e, Part::GyroHeavy);
         let history = e.undo.len();
         for click in [false, true] {
             let f = place(&mut e, at, false, click);

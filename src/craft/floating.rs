@@ -174,6 +174,15 @@ impl Craft {
         self.floating_slot(index).is_ok()
     }
 
+    /// Include parked assemblies when reporting links released by an edit.
+    pub fn design_links(&self) -> (usize, usize) {
+        self.floating
+            .iter()
+            .fold((self.welds.len(), self.struts.len()), |(w, s), f| {
+                (w + f.local.welds.len(), s + f.local.struts.len())
+            })
+    }
+
     /// Convert a parked branch's internal brace slots to the order used by
     /// the visible mesh. The representative root is always drawn first.
     pub fn floating_struts<'a>(
@@ -283,6 +292,49 @@ impl Craft {
         next.floating[i].position[1] += if up { 10 } else { -10 };
         next.validate_floating()?;
         Ok((next, index))
+    }
+
+    // The part facing a receiving socket can be several pieces away
+    // from the one that the player picked up.
+    pub(super) fn floating_connector(&self, index: usize, top: bool) -> Option<Part> {
+        let f = &self.floating[self.floating_slot(index).ok()?];
+        let column = match f.local.locate(f.root)? {
+            Center(_) => &f.local.stack,
+            Side(b, _) => &f.local.rings[b].stack,
+            Rail(_) => return None,
+        };
+        Some(if top { column.last()? } else { column.first()? }.part)
+    }
+
+    /// Two ends of the lifted column, relative to the grip pivot and in
+    /// the same orientation as the free preview. Other branches cannot
+    /// change which ends will actually join.
+    pub fn floating_ends(&self, index: usize, tilt: [i16; 3]) -> Edit<[[f32; 3]; 2]> {
+        let f = &self.floating[self.floating_slot(index)?];
+        let mut rotated;
+        let group = if tilt == [0; 3] {
+            f
+        } else {
+            rotated = f.clone();
+            rotated.local.tilt(f.root, tilt)?;
+            &rotated
+        };
+        let mut parts = Vec::new();
+        group.instances(index, 0., &mut parts);
+        let root = parts[0];
+        let pivot = self.attachment_point(root);
+        let mut first = root;
+        let mut last = root;
+        for v in parts.into_iter().filter(|v| v.column == root.column) {
+            if v.depth < first.depth {
+                first = v;
+            }
+            if v.bottom() > last.bottom() {
+                last = v;
+            }
+        }
+        Ok([first.point([0.; 3]), last.point([0., -last.height(), 0.])]
+            .map(|p| std::array::from_fn(|i| p[i] - pivot[i])))
     }
 
     pub fn floating_instances(&self, axial: f32) -> Vec<Instance> {
@@ -621,7 +673,14 @@ impl Craft {
         let f = base.floating.remove(self.floating_slot(index)?);
         let first = f.first();
         let part = f.local.part(f.root).ok_or(INVALID)?;
-        let (mut next, id, _) = base.placement_draft(Source::New(part), target, ctrl, turns)?;
+        let connector = match target {
+            Placement::Node { top, .. } => {
+                self.floating_connector(index, top).ok_or("No stack node")?
+            }
+            _ => part,
+        };
+        let (mut next, id, _) =
+            base.placement_draft(Source::New(connector), target, ctrl, turns)?;
         next.begin_geometry_edit();
         let mut local = f.local;
         // A stage may have been removed while the hardware was detached.
@@ -761,6 +820,24 @@ mod tests {
         config.fuel = 45;
         c.set_config(tip, config).unwrap();
         c.insert_stage(1).unwrap().assign_stage(outer, 1).unwrap()
+    }
+
+    #[test]
+    fn lifted_nodes_use_the_whole_column_and_turn_with_the_preview() {
+        let c = Craft::decode("KSP7 0 BaBaBa").unwrap();
+        let (c, id) = c.lift_assembly(1).unwrap();
+        for tilt in [[0; 3], [0, 0, 90]] {
+            let ends = c.floating_ends(id, tilt).unwrap();
+            let d = std::array::from_fn::<_, 3, _>(|i| ends[1][i] - ends[0][i]);
+            let h = 2. * Part::Tank.spec().height;
+            assert!((d[0].hypot(d[1]) - h).abs() < 1e-5, "{d:?}");
+            assert!(d[usize::from(tilt[2] != 0)].abs() < 1e-5);
+        }
+        let c = Craft::decode("KSP7 0 BaBaDa").unwrap();
+        let (c, id) = c.lift_assembly(1).unwrap();
+        let held = Source::Existing(id);
+        assert!(!c.can_node(held, 0, true, false)); // nozzle cannot support a tank
+        assert!(c.can_node(held, 0, false, false));
     }
 
     #[test]

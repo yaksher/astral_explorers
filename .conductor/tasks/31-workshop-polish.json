@@ -1,0 +1,21 @@
+{
+  "id": "31-workshop-polish",
+  "title": "Playtest bay guidance and expressive joints across the larger catalogue",
+  "details": "Check placement, lifting and picking on representative designs and validate settings, controls and preview art. See design/validation.md and tracker/31.md, tracker/13.md, tracker/30.md, tracker/32.md.",
+  "labels": [
+    "M3",
+    "task-31",
+    "task-13",
+    "task-30",
+    "task-32",
+    "W5",
+    "T03"
+  ],
+  "parentID": "31",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:26:14.078Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T05:43:32.289Z"
+}

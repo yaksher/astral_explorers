@@ -185,24 +185,44 @@ pub(super) fn held_nodes(g: &mut Canvas, camera: &Camera, edit: &Candidate) {
     } else {
         edit.report.instances()
     };
-    for v in parts.iter().filter(|v| v.index == edit.index) {
-        let node = |g: &mut Canvas, point| {
-            let (x, y) = project(camera, point);
-            if x >= LEFT && x < g.w - RIGHT && y >= TOP && y < g.h - FOOT {
-                g.ring(x, y, 8., 2., INK);
-                g.ring(x, y, 7., 1.5, BLUE);
-                g.circle(x, y, 2., WHITE);
-            }
-        };
+    let node = |g: &mut Canvas, point| {
+        let (x, y) = project(camera, point);
+        if x >= LEFT && x < g.w - RIGHT && y >= TOP && y < g.h - FOOT {
+            g.ring(x, y, 8., 2., INK);
+            g.ring(x, y, 7., 1.5, BLUE);
+            g.circle(x, y, 2., WHITE);
+        }
+    };
+    // Show the outside ends only. A parked group shares a selection ID
+    // across its columns, while a graft has one ID per logical member.
+    let mut columns = std::collections::BTreeMap::new();
+    for v in parts
+        .iter()
+        .filter(|v| v.index == edit.index || edit.held.contains(v.index))
+    {
         if v.part.axial() {
-            node(g, v.point([0.; 3]));
-            if !v.part.motor() {
-                node(g, v.point([0., -v.height(), 0.]));
+            let [first, last] = columns.entry(v.column).or_insert([v, v]);
+            if v.depth < first.depth {
+                *first = v;
+            }
+            if v.bottom() > last.bottom() {
+                *last = v;
             }
         }
-        if v.part.surface() {
+        if v.index == edit.index && v.part.surface() {
             node(g, v.point([0., -v.height() * 0.5, -0.5 * v.wall_depth()]));
         }
+    }
+    for [first, last] in columns.into_values() {
+        if !first.part.docking_port()
+            && !matches!(
+                first.part.spec().profile,
+                craft::Profile::Nose { socket: false }
+            )
+        {
+            node(g, first.point([0.; 3]));
+        }
+        node(g, last.point([0., -last.height(), 0.]));
     }
 }
 
@@ -232,23 +252,17 @@ impl Editor {
             || (g.i.pressed && g.i.hits[crate::platform::OPTION_CLICK] != 0);
         let nodes = !free && self.tools.nodes(p, ctrl);
         let radial = !free && self.tools.surface(p) && craft.can_surface(source);
-        let skin = (free || self.tools.mode != Mode::Nodes) && !p.separator();
+        // Ctrl is an explicit request to insert an axial piece. A missed
+        // seam should leave it in hand rather than stick it onto a wall.
+        let skin = (free || (self.tools.mode != Mode::Nodes && !(nodes && ctrl))) && !p.separator();
         // Project both endpoints of the loose ghost at the actual depth
         // of the parking plane. Compare the mating end to each socket.
         let endpoints = if nodes && !craft.is_empty() {
-            let mut part = craft
-                .floating_instances(0.)
-                .into_iter()
-                .find(|v| v.index == grip.lifted.index)
-                .ok_or("Missing part")?;
+            let ends = craft.floating_ends(grip.lifted.index, grip.placement_rotation())?;
             let center =
                 camera.bay_point(g.mx, g.my, grip.lifted.view.focus) - grip.lifted.view.tip;
-            for (angle, delta) in part.pose.rotation.iter_mut().zip(grip.placement_rotation()) {
-                *angle += delta;
-            }
-            let pivot = floating::vec3(craft.attachment_point(part));
-            Some([0., -part.height()].map(|y| {
-                let pos = center + floating::vec3(part.point([0., y, 0.])) - pivot;
+            Some(ends.map(|end| {
+                let pos = center + floating::vec3(end);
                 project(camera, [pos.x as f32, pos.y as f32, pos.z as f32])
             }))
         } else {

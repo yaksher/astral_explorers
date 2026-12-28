@@ -154,6 +154,7 @@ impl Tools {
         let b = mode_button();
         if self.tool == Tool::Place {
             let label = match self.mode {
+                _ if g.i.keys[crate::platform::ALT] != 0 => "Free face",
                 Mode::Auto => "Auto",
                 Mode::Nodes => "Nodes",
                 Mode::Surface => "Surface",
@@ -267,6 +268,9 @@ impl Tools {
     }
 
     pub(in crate::editor) fn hint(&self, g: &Canvas) -> Option<(&'static str, &'static str)> {
+        if g.over(mode_button()) && self.tool == Tool::Place {
+            return Some(("Opt / Alt  Free face", "Ctrl-click  Lift one"));
+        }
         if g.over(symmetry_kind(g.h)) {
             return Some(("Switch mirror / radial", "Tab to switch"));
         }

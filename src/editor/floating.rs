@@ -512,7 +512,9 @@ mod tests {
         let i = e.selected.unwrap();
         assert_eq!(e.craft.floating_part(i), Some(Part::Core));
         assert_eq!(e.craft.floating_count(), c.count() - e.craft.count());
-        let remaining = Craft::decode("KSP7 0 AaBaCaDaEaIaHa").unwrap();
+        // A normal pick also takes the motor below the core.
+        let remaining = Craft::decode("KSP7 0 AaBaCaDaEaIa").unwrap();
+        assert!(e.view.parked(&e.craft).iter().any(|p| p.part == Part::Main));
         assert_eq!(e.report.mass, remaining.check().mass);
         // After a camera orbit a child still selects the whole parked group.
         e.orbit.yaw = 0.;
@@ -534,11 +536,11 @@ mod tests {
             e.report
                 .instances()
                 .iter()
-                .find(|v| v.part == Part::Main)
+                .find(|v| v.part == Part::Adapter)
                 .unwrap()
-                .depth,
+                .bottom(),
         );
-        move_part(&mut e, moved, seam, true);
+        move_part(&mut e, moved, seam, false);
         assert_eq!(e.craft, c);
         e.history(true);
         assert_eq!(e.craft, parked);
