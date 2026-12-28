@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-breakable-comparison-check"
   ],
-  "details" : "Read the released 03:54 UTC Dec 28 timing.csv.gz (SHA-256 653f4b519c4a3cd23bd0cb34edd3491db84d943f4e77642085598c274c238279). Check the 20 balanced blocks, paired workloads, 181 endpoints, setup charge and warm sample boundaries independently. Verify tick 4, total time, p95, p99 and worst changes by speed and mode, overrun counts and sensitivity to running order. Compare against the producer's published point estimates and flag any unsupported speedup or parity claims. Include an invalid-input control and reproducible offline evidence only. No builds or new timings.\n\nbenchmarks/encounters/crash-sweep/response-audit/ · tracker/23.md · tracker/20.md",
+  "details" : "Read the released 03:54 UTC Dec 28 timing.csv.gz (SHA-256 653f4b519c4a3cd23bd0cb34edd3491db84d943f4e77642085598c274c238279). Check the 20 balanced blocks, paired workloads, 181 endpoints, setup charge and warm sample boundaries independently. Verify tick 4, total time, p95, p99 and worst changes by speed and mode, overrun counts and sensitivity to running order. Compare against the producer's published point estimates and flag any unsupported speedup or parity claims. Include an invalid-input control and reproducible offline evidence only. No builds or new timings.\n\nbenchmarks/encounters/crash-sweep/response-audit/ · tracker/23.md · tracker/20.md\n\nAccepted e9fde2b2. All 22 checker lines reproduced against the released raw data and matching comparison archive. Recomputed the 20 order-paired bootstrap intervals separately from integer ticks. The change in total time is measurable but the p95 evidence is inconclusive and the largest 500 shell tick is worse. No frame-rate claim.",
   "id" : "23-response-audit",
   "labels" : [
     "M2",
@@ -13,7 +13,7 @@
     "task-20"
   ],
   "parentID" : "23-response",
-  "status" : "review",
+  "status" : "done",
   "title" : "Independently verify the paired contact-row timing results",
-  "updatedAt" : "2026-12-28T03:56:36.920Z"
+  "updatedAt" : "2026-12-28T03:57:38.608Z"
 }

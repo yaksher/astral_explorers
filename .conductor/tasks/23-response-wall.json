@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-breakable-comparison"
   ],
-  "details" : "Use the d8b52ee3 shell arm. Reproduce the five releases at 56.683403 ms in the 4.1 m offset control and map each to its accepted shock, seam cut, load, available work and actual contact history. Distinguish consecutive solves at one epoch from simultaneous failure. Compare the original rule with a direct-work-only ablation and at most one physically justified localized seam-tear treatment if evidence supports it. Preserve actual joint failure, damage budget, real direct impacts and legitimate remote failures. Include positive and negative fixtures for a wall tear versus a detached but intact tank and a nearby off-axis control. Check mass, momentum, timings of first releases, disagreement with native, event limits, final breakup and overlap at matched times for both head-ons. No per-case tuning or claims of improvement from simply suppressing rupture. Untimed isolated diagnostic only.\n\nbenchmarks/encounters/crash-sweep/response-wall/ · tracker/14.md · tracker/15.md · tracker/20.md · tracker/23.md · design/validation.md\n\nReview of 212054b4 matched the four outputs and 168 repeat files. Correct the 4.0 m edge statement about the preceding depth. Tick 10 scene max is 13.920 mm on pair 13/14, distinct from the 894.427 mm 9/10 pair at tick 11. Clarify this before acceptance.",
+  "details" : "Use the d8b52ee3 shell arm. Reproduce the five releases at 56.683403 ms in the 4.1 m offset control and map each to its accepted shock, seam cut, load, available work and actual contact history. Distinguish consecutive solves at one epoch from simultaneous failure. Compare the original rule with a direct-work-only ablation and at most one physically justified localized seam-tear treatment if evidence supports it. Preserve actual joint failure, damage budget, real direct impacts and legitimate remote failures. Include positive and negative fixtures for a wall tear versus a detached but intact tank and a nearby off-axis control. Check mass, momentum, timings of first releases, disagreement with native, event limits, final breakup and overlap at matched times for both head-ons. No per-case tuning or claims of improvement from simply suppressing rupture. Untimed isolated diagnostic only.\n\nbenchmarks/encounters/crash-sweep/response-wall/ · tracker/14.md · tracker/15.md · tracker/20.md · tracker/23.md · design/validation.md\n\nReview of 212054b4 matched the four outputs and 168 repeat files. Correct the 4.0 m edge statement about the preceding depth. Tick 10 scene max is 13.920 mm on pair 13/14, distinct from the 894.427 mm 9/10 pair at tick 11. Clarify this before acceptance.\n\nAccepted 212054b4 with correction 905f6da1. Recomputed 1,158 local publications, 30 candidate cuts and 55 debits, all reports identical. Direct check of tick 10 and 11 confirms distinct 13/14 and 9/10 maximum pairs. Independent cylinder support gives 5.623 mm for 9/10 at tick 10 and 894.427 mm at tick 11. Original tank releases are five sequential solves with no elapsed time. Reject the tensile rule for use in flight.",
   "id" : "23-response-wall",
   "labels" : [
     "M2",
@@ -15,7 +15,7 @@
     "task-20"
   ],
   "parentID" : "23-response",
-  "status" : "review",
+  "status" : "done",
   "title" : "Separate real tank-wall failure from a transmitted joint load",
-  "updatedAt" : "2026-12-28T03:57:12.555Z"
+  "updatedAt" : "2026-12-28T03:57:38.608Z"
 }
