@@ -1,0 +1,18 @@
+{
+  "createdAt" : "2026-12-28T02:41:05.862Z",
+  "dependencies" : [
+    "23-breakable-pilot"
+  ],
+  "details" : "Use existing frozen .xy captures without rerunning the renderer. Independently quantify how the pilot wreckage differs visibly from stock at matched physical times. Check the preimpact camera alignment and ground first. Measure count and size or elongation of substantial visible pieces, spread of the wreck, projected ground intrusion and worst disagreement between original and collapsed shapes. Use the same measurement on both 250 and 500 heads, an early impact and the final frame. Include a simple identity case and a known ground crossing. Distinguish a 2D projection from physical contact or 3D interpenetration. Provide a compact reusable scorer and readable summary for comparing the new models. No benchmark timing, source changes to the renderer, app builds or replay runs.\n\nbenchmarks/encounters/crash-sweep/breakable-visual/ · tracker/23.md · design/validation.md · tracker/30.md",
+  "id" : "23-breakable-visual",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-30"
+  ],
+  "parentID" : "23-breakable",
+  "status" : "todo",
+  "title" : "Check visible wreckage against matched stock silhouettes",
+  "updatedAt" : "2026-12-28T02:41:05.863Z"
+}

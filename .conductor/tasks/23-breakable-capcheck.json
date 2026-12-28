@@ -1,0 +1,18 @@
+{
+  "createdAt" : "2026-12-28T02:41:05.862Z",
+  "dependencies" : [
+    "23-breakable-rims"
+  ],
+  "details" : "Build a small independent numerical reference for the 1dd10788 cap experiment outside the candidate solver. Check tilted finite disks with offsets, partial overlap and near miss, simultaneous and resting contact, a rotating approach away from the four original sample locations, and a separating deepest point with another region closing. Compare with the known 0/85 incident using stored prefixes or the worker's initial geometry if available. Report bounds or convergence under refinement, times and tolerances honestly. Separate loaded and still-clear points. Provide reusable inputs and expected values to the finite-face solver owner without sharing the solution implementation. No timing run, broad engine rewrite or mutable cross-checkout writes.\n\nbenchmarks/encounters/crash-sweep/breakable-capcheck/ · tracker/23.md · design/validation.md · tracker/20.md · design/coordinates.md",
+  "id" : "23-breakable-capcheck",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-20"
+  ],
+  "parentID" : "23-breakable",
+  "status" : "todo",
+  "title" : "Check moving cap contacts with an independent numerical reference",
+  "updatedAt" : "2026-12-28T02:41:05.863Z"
+}
