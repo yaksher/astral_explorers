@@ -1497,19 +1497,27 @@ pub fn design_struts<'a>(
     visible: &'a [Instance],
 ) -> impl Iterator<Item = Brace> + Clone + 'a {
     let pad = report.instances();
-    craft.struts().iter().filter_map(move |strut| {
-        let [a, b] = strut.slots;
-        let slot = |i: usize| {
-            if std::ptr::eq(visible, pad) {
-                return Some(i);
-            }
-            let p = pad[i];
-            visible
-                .iter()
-                .position(|v| (v.index, v.column) == (p.index, p.column))
-        };
-        Some(([slot(a)?, slot(b)?], strut.points(pad)))
-    })
+    craft
+        .struts()
+        .iter()
+        .filter_map(move |strut| {
+            let [a, b] = strut.slots;
+            let slot = |i: usize| {
+                if std::ptr::eq(visible, pad) {
+                    return Some(i);
+                }
+                let p = pad[i];
+                visible
+                    .iter()
+                    .position(|v| (v.index, v.column) == (p.index, p.column))
+            };
+            Some(([slot(a)?, slot(b)?], strut.points(pad)))
+        })
+        .chain(
+            craft
+                .floating_struts(visible)
+                .map(|s| (s.slots, s.points(visible))),
+        )
 }
 
 impl BayView {

@@ -58,8 +58,8 @@ impl Floating {
             || self.position.iter().any(|p| p.unsigned_abs() > 100_000)
             || self.local.stack.is_empty()
             || !self.local.floating.is_empty()
-            || !self.local.welds.is_empty()
-            || !self.local.struts.is_empty()
+            || self.local.welds.iter().any(|w| w[0] < self.first())
+            || self.local.struts.iter().any(|s| s.slots[0] < self.first())
         {
             return Err(INVALID);
         }
@@ -172,6 +172,41 @@ impl Craft {
 
     pub fn is_floating(&self, index: usize) -> bool {
         self.floating_slot(index).is_ok()
+    }
+
+    /// Convert a parked branch's internal brace slots to the order used by
+    /// the visible mesh. The representative root is always drawn first.
+    pub fn floating_struts<'a>(
+        &'a self,
+        visible: &'a [Instance],
+    ) -> impl Iterator<Item = Strut> + Clone + 'a {
+        self.floating.iter().enumerate().flat_map(move |(id, f)| {
+            f.local.struts.iter().filter_map(move |s| {
+                let base = visible.iter().position(|v| v.index == FLOATING_BASE + id)?;
+                let map = |slot| {
+                    let first = f.first();
+                    let index = if slot == first {
+                        f.root
+                    } else if slot == f.root {
+                        first
+                    } else {
+                        slot
+                    };
+                    base + (index - first)
+                };
+                let mut brace = *s;
+                brace.slots = brace.slots.map(map);
+                brace
+                    .slots
+                    .iter()
+                    .all(|&i| {
+                        visible
+                            .get(i)
+                            .is_some_and(|v| v.index == FLOATING_BASE + id)
+                    })
+                    .then_some(brace)
+            })
+        })
     }
 
     /// Number of separately parked groups, rather than physical copies.
@@ -332,6 +367,52 @@ impl Craft {
         first
     }
 
+    // Links are addressed by physical copy, whereas the subtree map uses
+    // logical indices. Transfer only links with both ends on this branch.
+    fn copy_links(&mut self, source: &Self, map: &[Option<usize>]) -> Edit<()> {
+        if source.struts.is_empty() && source.welds.is_empty() {
+            return Ok(());
+        }
+        let from = source.layout();
+        let to = self.layout();
+        let mut slots = vec![Vec::new(); self.logical_len()];
+        for (i, v) in to.iter().enumerate() {
+            slots[v.index].push(i);
+        }
+        let mut seen = vec![0; map.len()];
+        let physical: Vec<_> = from
+            .iter()
+            .map(|v| {
+                let copy = seen[v.index];
+                seen[v.index] += 1;
+                map[v.index].and_then(|new| slots[new].get(copy)).copied()
+            })
+            .collect();
+        let pair = |[a, b]: [usize; 2]| Some([physical[a]?, physical[b]?]);
+        for s in &source.struts {
+            if let Some(slots) = pair(s.slots) {
+                let mut brace = *s;
+                brace.slots = slots;
+                self.struts.push(self.check_strut(brace, &to)?);
+            }
+        }
+        self.struts.sort_unstable();
+        self.welds.extend(
+            source
+                .welds
+                .iter()
+                .copied()
+                .filter_map(pair)
+                .map(|mut slots| {
+                    slots.sort_unstable();
+                    slots
+                }),
+        );
+        self.welds.sort_unstable();
+        self.refit_links();
+        Ok(())
+    }
+
     fn copy_attachment(&self, index: usize, extent: Extent) -> Edit<Floating> {
         let mut local = Self {
             stage_count: self.stage_count,
@@ -379,6 +460,7 @@ impl Craft {
             map[index + i - root] = Some(i);
         }
         detached.local.copy_branches(self, &mut map);
+        detached.local.copy_links(self, &map)?;
         Ok(detached)
     }
 
@@ -609,6 +691,7 @@ impl Craft {
         next.copy_branches(&local, &mut map);
         next.validate_attachments()?;
         next.finish_geometry_edit();
+        next.copy_links(&local, &map)?;
         let held = map.into_iter().flatten().collect();
         Ok((next, selected, held))
     }
@@ -678,6 +761,39 @@ mod tests {
         config.fuel = 45;
         c.set_config(tip, config).unwrap();
         c.insert_stage(1).unwrap().assign_stage(outer, 1).unwrap()
+    }
+
+    #[test]
+    fn pickup_preserves_internal_braces_on_park_restore_and_attachment() {
+        use crate::flight::Vec3;
+        let mut c = Craft::empty();
+        for i in 0..3 {
+            c.insert(Tank, i).unwrap();
+        }
+        let points = [0.85, 2.55, 4.25].map(|y| Vec3::new(0.625, -y, 0.));
+        c = c.with_strut([1, 2], [points[1], points[2]]).unwrap();
+        let linked = c.with_strut([0, 1], [points[0], points[1]]).unwrap();
+        let (draft, id) = linked.lift_assembly(1).unwrap();
+        let parked = Craft::decode(&draft.encode()).unwrap();
+        assert!(parked.struts().is_empty());
+        assert_eq!(
+            parked
+                .floating_struts(&parked.floating_instances(0.))
+                .count(),
+            1
+        );
+        let (restored, _) = parked
+            .reattach(
+                id,
+                Node {
+                    index: 0,
+                    top: false,
+                },
+                false,
+                0,
+            )
+            .unwrap();
+        assert_eq!(restored, c);
     }
 
     #[test]
