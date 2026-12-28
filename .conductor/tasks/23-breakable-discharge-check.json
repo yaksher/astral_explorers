@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-28T03:13:52.844Z",
+  "dependencies" : [
+    "23-breakable-checks",
+    "23-breakable-tanks"
+  ],
+  "details" : "Independently check the existing discharge logs offline using only the archived records and standard library. Pair the native debit clock to the 210cd590 stock step and inventory clocks at both speeds, identify first emptied stage and partial vs full discharges and verify cumulative fuel and dry mass on every published frame. Reconstruct release epochs and remaining wet inventory from the local raw records, verify which seals stay closed, account for tied events and verify the first divergent endpoint. Check that the one-frame time origin shift or a duplicate discharge would be detected. Identify what cannot be concluded from the records alone. Pin the exact input hashes and final source ID. Do not reuse the producer's Python reductions, alter their checkout, rebuild or make any timing runs.\n\nbenchmarks/encounters/crash-sweep/breakable-discharge-check/ · tracker/23.md · tracker/14.md · tracker/15.md",
+  "id" : "23-breakable-discharge-check",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-14",
+    "task-15"
+  ],
+  "parentID" : "23-breakable",
+  "status" : "todo",
+  "title" : "Check recorded tank discharges against native and local clocks",
+  "updatedAt" : "2026-12-28T03:13:52.845Z"
+}
