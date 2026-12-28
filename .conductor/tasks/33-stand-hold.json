@@ -1,0 +1,20 @@
+{
+  "id": "33-stand-hold",
+  "title": "Hold the launch vehicle above ground until release",
+  "details": "Check pad and runway placement, spin while held, release, floating clearance and normal tyre launches. See design/validation.md and tracker/33.md, tracker/13.md, tracker/23.md.",
+  "labels": [
+    "M3",
+    "task-33",
+    "task-13",
+    "task-23",
+    "W5",
+    "T03"
+  ],
+  "parentID": "33",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:59:50.946Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T05:59:51.153Z"
+}

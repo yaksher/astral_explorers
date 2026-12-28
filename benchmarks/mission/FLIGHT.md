@@ -69,7 +69,7 @@ storage thread handles file I/O, validates the snapshot and starts the
 replacement flight writer on load. The main thread installs the new
 mission at a frame boundary.
 
-A [KSS v49 snapshot](../../src/recording/snapshot.rs) captures the fleet,
+A [KSS v50 snapshot](../../src/recording/snapshot.rs) captures the fleet,
 debris, terrain edits, mission clock, warp setting, pilot and vessel roster.
 It preserves solver state, gimbal and hinge angles, damage, stores, sleeping pilot programs and any
 EVA in progress. Each craft retains its automatic speed reference between
@@ -104,9 +104,9 @@ preceding bytes ends the file.
   by two blobs in order, the KSS snapshot and the display. Each blob starts
   with its own little-endian u32 byte count.
 
-### KSS v49
+### KSS v50
 
-Each physical part now carries its deployment state in every reachable stage.
+The flight keeps launch fittings and the runway hold state until ignition. Each part carries its deployment state in every reachable stage.
 
 An [EVA pilot](../../src/astronaut.rs) keeps the current motion, stride
 phase, pace, position, velocity and facing. While gripping, the saved
@@ -139,7 +139,7 @@ Each aerodynamic side stores forward and reverse wake thresholds and two directi
 
 | Field | Encoding |
 |---|---|
-| Magic and version | Four bytes `KSS\x31` |
+| Magic and version | Four bytes `KSS\x32` |
 | Simulation model | Little-endian u32, [model ID](FORMAT.md#layout) 447 for stock or 448 with imported hardware |
 | Catalogue stamp | Little-endian u32, stock manifest CRC-32 combined by XOR with the local manifest CRC-32 if imported parts are in use |
 | Practice design | Little-endian u32 byte count followed by UTF-8 craft text up to 512 KiB. Practice flights retain the launch design. Other flights use zero bytes. |

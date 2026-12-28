@@ -1139,6 +1139,8 @@ pub struct Flight {
     earthworks: Vec<ground_damage::Mark>,
     pub encounters: EncounterStats,
     pad_mass: f64,
+    launch_stands: crate::craft::LaunchStands,
+    runway_hold: bool,
     gear: Gear,
     gear_groups: gear::GearGroups,
     coast: Option<Coast>,
@@ -1220,6 +1222,8 @@ vehicle_fields!(
     earthworks,
     encounters,
     pad_mass,
+    launch_stands,
+    runway_hold,
     gear,
     gear_groups,
     coast,
@@ -1246,6 +1250,8 @@ impl Flight {
             body: Body::Earth,
             status: Status::Pad,
             pad_mass: report.mass,
+            launch_stands: craft.stands().clone(),
+            runway_hold: false,
             gear_groups: Default::default(),
             gear: if has_gear {
                 Gear::Stowed
@@ -1916,7 +1922,13 @@ impl Flight {
     fn ignite(&mut self) {
         self.refresh_pressure();
         self.topology += 1;
-        if self.ground.on_pad() && !self.terrain.has_launch_deck() {
+        // Raised stands let go at ignition. Do not reseat the engine
+        // bells or tyres on the deck when releasing a supported vehicle.
+        if self.launch_stands.enabled() {
+            self.ground.release();
+            self.launch_stands = Default::default();
+            self.runway_hold = false;
+        } else if self.ground.on_pad() && !self.terrain.has_launch_deck() {
             self.ground.release();
         }
         self.activate_fairing(self.stages.len() - 1);
