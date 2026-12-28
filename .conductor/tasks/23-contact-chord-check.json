@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-contact-pair"
   ],
-  "details" : "From the archived b3bd7674 incident.csv, independently check the *entire loaded part of the rim* against the proposed three samples. Determine the greatest normal closing rate on valid, opposed circular faces using geometry and measured angular velocities, including interior stationary angles and end points clipped by BOTH finite disks. Compare 176 post, 177 corrected and the 178 clipping negative, with reflection or analytic synthetic controls. Distinguish exact from sampled bounds. Provide a compact reproducible checker keyed by hashes, and send it to Fast encounters so it can be run on any changed pose. Include available changed poses if released before handoff. No simulation, builds or timing.\n\nbenchmarks/encounters/crash-sweep/contact-chord-check/ · tracker/23.md · tracker/14.md · tracker/20.md",
+  "details" : "From the archived b3bd7674 incident.csv, independently check the *entire loaded part of the rim* against the proposed three samples. Determine the greatest normal closing rate on valid, opposed circular faces using geometry and measured angular velocities, including interior stationary angles and end points clipped by BOTH finite disks. Compare 176 post, 177 corrected and the 178 clipping negative, with reflection or analytic synthetic controls. Distinguish exact from sampled bounds. Provide a compact reproducible checker keyed by hashes, and send it to Fast encounters so it can be run on any changed pose. Include available changed poses if released before handoff. No simulation, builds or timing.\n\nbenchmarks/encounters/crash-sweep/contact-chord-check/ · tracker/23.md · tracker/14.md · tracker/20.md\n\nAccepted ec98ad54. Reran both commands, all 18 lines matched byte for byte across the archived incident and three synchronized captures. Corrected forward and reverse poses both opening, yet original 178 closes 17.640 m/s faster at a common rim than at the fastest of the three samples. Fixed-pose binary64 estimates only.",
   "id" : "23-contact-chord-check",
   "labels" : [
     "M2",
@@ -14,7 +14,7 @@
     "task-14"
   ],
   "parentID" : "23-contact",
-  "status" : "review",
+  "status" : "done",
   "title" : "Independently test how much closing motion a three-point patch can miss",
-  "updatedAt" : "2026-12-28T07:16:29.846Z"
+  "updatedAt" : "2026-12-28T07:17:32.745Z"
 }

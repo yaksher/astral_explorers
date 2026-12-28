@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-28T07:17:32.745Z",
+  "dependencies" : [
+    "23-contact-floor",
+    "23-response-groups"
+  ],
+  "details" : "Use edeb647d as the offline reference, including the same actual-prefix clock, active keys, limits, clock data, gravity, impulse, pressure, and refit laws. Ticks 38 at 250 and 26 and 50–51 at 500 have isolated-looking ring clusters (5+6 at 250, 6 and 27 singly at 500). Test whether they can do the substeps against the floor locally without making every unrelated body re-solve. Start with one bounded split on a loaded slice. Require a conservative separation proof against all other dynamic bodies over the interval. Roll back or refuse if shapes, external contact, correction, cuts, expiry or any unexpected event defeat the bound. A retrospective separation check is useful feasibility evidence only and must not be presented as an online acceptance rule. Keep all counted local events and exact loaded dynamics. Include an incoming collider that forces fallback, and show same attached part, arrival and return, active/wear, material, momentum and energy accounting. Compare to the fully synchronized ring-clock run and the untouched rest-of-world path with matched times, including any divergence elsewhere, rows, probes, solves and maximum event load. Reject any missed contact, uncharged fresh strike, extra wear, silent cap change or assumed independence. Stop on decisive failure. Short histories only, no timing, live changes, full campaign, or orbital edits.\n\nbenchmarks/encounters/crash-sweep/contact-local/ · tracker/23.md · tracker/20.md · tracker/14.md · tracker/15.md · design/validation.md T02/T05",
+  "id" : "23-contact-local",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-20",
+    "task-15",
+    "task-14"
+  ],
+  "parentID" : "23-contact",
+  "status" : "todo",
+  "title" : "Keep isolated pad contacts from rescheduling unrelated debris",
+  "updatedAt" : "2026-12-28T07:17:32.746Z"
+}

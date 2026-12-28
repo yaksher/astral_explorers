@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-28T07:17:32.745Z",
+  "dependencies" : [
+    "23-contact-chord",
+    "23-contact-chord-check"
+  ],
+  "details" : "Using the frozen b3bd7674 and changed chord restarts through solve 177, observe how 46/47 is admitted, the actual provisional horizon and sampled gaps before the 49/51 winner, and the final horizon in both insertion orders. Reproduce each baseline and its chronological record. If the order effect is real, test one diagnostic that completes ordinary and floor bounds then scans each active key against the same fixed deadline, taking the earliest verified return with deterministic tie breaking. Compare original and reversed traversal, include earlier and later real competing winners and opening, no-opening and near-miss controls. Check real clearance > SKIN via separating plane and real nonpositive return with finite-shape bounds. Record costs and any disappearance of other returns. No denser grid, forced impact, pressure loop, or increased budget. Fail closed if the premise or earlier return is unsupported or a traversal still selects a different physical winner. Bound what sampling can prove. No timing, production or orbital changes.\n\nbenchmarks/encounters/crash-sweep/contact-horizon/ · tracker/14.md · tracker/20.md · tracker/23.md · design/validation.md T02/T05",
+  "id" : "23-contact-horizon",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-20",
+    "task-14"
+  ],
+  "parentID" : "23-contact",
+  "status" : "todo",
+  "title" : "Test whether search order hides a genuine return within a step",
+  "updatedAt" : "2026-12-28T07:17:32.746Z"
+}
