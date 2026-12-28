@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-2a240e3c-003",
   "createdAt" : "2026-12-28T03:32:02.659Z",
   "dependencies" : [
     "23-breakable-checks",
@@ -15,5 +16,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Independently verify the 80 timed crash comparisons and tail latencies",
-  "updatedAt" : "2026-12-28T03:32:02.660Z"
+  "updatedAt" : "2026-12-28T03:32:02.806Z"
 }
