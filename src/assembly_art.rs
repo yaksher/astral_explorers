@@ -466,10 +466,24 @@ mod tests {
                             == [shape.height, 0.5 * shape.bottom_width]
                 } else if matches!(
                     part,
-                    Part::SparFuselage | Part::SwiftCockpit | Part::Fairing | Part::StackSeparator
+                    Part::SparFuselage
+                        | Part::SwiftCockpit
+                        | Part::Fairing
+                        | Part::StackSeparator
+                        | Part::Lattice
+                        | Part::DrumCell
+                        | Part::CellBank
+                        | Part::GyroMini
+                        | Part::GyroHeavy
+                        | Part::Tandem
+                        | Part::CupolaCab
+                        | Part::ServiceBay
+                        | Part::CargoBay
                 ) {
                     // These procedural barrels and rings have two circular ends.
                     instance.hardware().top_width == instance.hardware().bottom_width
+                } else if part == Part::HeatShield {
+                    upper
                 } else {
                     skin.as_ref().is_some_and(|s| s.rim(upper))
                 };

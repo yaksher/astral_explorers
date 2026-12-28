@@ -50,6 +50,16 @@ impl Builder<'_> {
                         if i % 3 == 0 { GOLD } else { STEEL },
                     );
                 }
+                // Pressed reinforcement ribs on the inside of the doors
+                // and exposed fasteners along the fixed lower cradle.
+                for k in -2..=2 {
+                    let y = h * k as f32 * 0.174;
+                    self.block(a, y, -0.56 * t, [w, 0.017 * h, 0.13 * t], PANEL);
+                    if p.door && i % 3 == 1 {
+                        self.block(a, y, -0.63 * t, [w * 0.28, h * 0.043, t * 0.06], INK);
+                        self.block(a, y, -0.68 * t, [w * 0.17, h * 0.012, t * 0.05], GOLD);
+                    }
+                }
                 if i == 11 || i == 12 {
                     for y in [-0.24, 0., 0.24] {
                         self.block(a, h * y, 0., [w * 0.54, h * 0.06, t * 1.12], INK);

@@ -74,6 +74,24 @@ mod tests {
     use crate::flight::{Flight, PartAction, Vec3};
 
     #[test]
+    fn workshop_closes_and_deploys_in_orbit() {
+        let design = include_str!("../../examples/workshop.craft").trim();
+        let mut c = Craft::decode(design).unwrap();
+        assert_eq!(c.encode(), design);
+        let mut cfg = c.config(3).unwrap();
+        cfg.deployed = false;
+        c.set_config(3, cfg).unwrap();
+        let mut f = Flight::try_new(&c).unwrap();
+        f.orbit_test();
+        let power = f.electricity().generation;
+        assert!(power > 0.);
+        assert!(f.command_part(3, PartAction::Deploy(true)));
+        assert!(f.electricity().generation > power);
+        assert!(f.command_part(10, PartAction::Deploy(false)));
+        assert!(f.electricity().generation < power);
+    }
+
+    #[test]
     fn cargo_inside_a_shut_bay_is_shielded_until_the_doors_open() {
         let mut c = Craft::empty();
         c.insert(Part::CargoBay, 0).unwrap();
