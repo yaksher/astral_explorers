@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-cd31c7bc-54b",
   "createdAt" : "2026-12-28T00:30:52.012Z",
   "dependencies" : [
     "33-builder-base",
@@ -31,5 +32,5 @@
   "parentID" : "31-flight-update",
   "status" : "todo",
   "title" : "Integrate and verify the new builder and flight app",
-  "updatedAt" : "2026-12-28T01:10:51.106Z"
+  "updatedAt" : "2026-12-28T01:12:27.107Z"
 }
