@@ -6,7 +6,7 @@
     "23-response-groups",
     "23-contact-prefix"
   ],
-  "details" : "Use d8b52ee3 shell on the archived 250 tick 38 and 500 tick 51 ring failures (241/204 mm). Locate the earliest incorrect drift, release, change of contact feature or correction, with exact finite cylinder support against the plane along actual prefixes. Separate deepening of a loaded contact from a new strike. Prove instrumentation parity. Test one bounded remedy for the demonstrated mechanism on these short histories, including tilted, resting, opening, spinning return and shallow-miss controls. Preserve correct sliding, no impulses or wear on clear contacts, zero repeat wear, no cap increase or geometry hacks. Compare maximum and endpoint depths, residuals, calls, work and failures. Stop at the first decisive failed gate. Send synchronized evidence to the independent reviewer. No timing or live edits.\n\nbenchmarks/encounters/crash-sweep/contact-floor/ · tracker/23.md · tracker/20.md · tracker/15.md · design/validation.md T02/T05",
+  "details" : "Use d8b52ee3 shell on the archived 250 tick 38 and 500 tick 51 ring failures (241/204 mm). Locate the earliest incorrect drift, release, change of contact feature or correction, with exact finite cylinder support against the plane along actual prefixes. Separate deepening of a loaded contact from a new strike. Prove instrumentation parity. Test one bounded remedy for the demonstrated mechanism on these short histories, including tilted, resting, opening, spinning return and shallow-miss controls. Preserve correct sliding, no impulses or wear on clear contacts, zero repeat wear, no cap increase or geometry hacks. Compare maximum and endpoint depths, residuals, calls, work and failures. Stop at the first decisive failed gate. Send synchronized evidence to the independent reviewer. No timing or live edits.\n\nbenchmarks/encounters/crash-sweep/contact-floor/ · tracker/23.md · tracker/20.md · tracker/15.md · design/validation.md T02/T05\n\nAccepted offline study edeb647d. Reproduced 127 lines of audit and all 16 plain/observer/archive prefix matches. Reconstructed ring depth upper bound 0.47714 mm in these short histories. No flight activation. Tick 38 and 51 rows rise from 38 to 520 and 60 to 809. Probes 4,072/4,480 total. Unrelated part 4 reaches 150.43 mm and ring impulses change. Retain the raw trial controls and observer files.",
   "id" : "23-contact-floor",
   "labels" : [
     "M2",
@@ -16,7 +16,7 @@
     "task-15"
   ],
   "parentID" : "23-contact",
-  "status" : "review",
+  "status" : "done",
   "title" : "Trace and bound rotation through the pad on released rings",
-  "updatedAt" : "2026-12-28T07:14:53.493Z"
+  "updatedAt" : "2026-12-28T07:16:20.255Z"
 }
