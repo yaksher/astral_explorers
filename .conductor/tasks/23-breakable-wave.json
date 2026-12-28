@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0f15b577-8d8",
   "createdAt" : "2026-12-28T02:40:35.890Z",
   "dependencies" : [
     "23-breakable-load"
@@ -15,5 +16,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Prototype finite-speed damage propagation through rigid assemblies",
-  "updatedAt" : "2026-12-28T02:40:35.891Z"
+  "updatedAt" : "2026-12-28T02:40:36.335Z"
 }
