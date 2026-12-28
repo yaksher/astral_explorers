@@ -10,7 +10,7 @@
     "31-node-snap",
     "31-remove-branch"
   ],
-  "details" : "Integrate reviewed feature commits on the combined branch. Verify actual application assets and tank captures, placement, key routing, removal and undo, flight, variable wind, warp, EVA and separator behavior. Preserve all three signed apps. Validate model and sequential save versions, replay and canonical mission fixes with no backwards loading, fmt/lints, tests and offscreen checks. Package separate arm64 target/builder-flight-app/Astral Explorers.app and verify signature and resources from outside repo. Report build path, source hash, evidence and limitations.\n\ntracker/33.md · README.md · benchmarks/frame/builder-flight/\n\nDurable delivery: prior target directories disappeared before this assignment. Besides the reserved target output, preserve a separate signed, byte-verified playable copy in a revision-specific directory under dist/builder-flight-<commit>/Astral Explorers.app inside this same integration worktree. Use a narrow gitignore for these generated outputs. Verify signature, executable and resources after copying. Send this direct path for the player. Do not replace any prior bundle, touch the primary Finder alias or sign externally.",
+  "details" : "Integrate reviewed feature commits on the combined branch. Verify actual application assets and tank captures, placement, key routing, removal and undo, flight, variable wind, warp, EVA and separator behavior. Preserve all three signed apps. Validate model and sequential save versions, replay and canonical mission fixes with no backwards loading, fmt/lints, tests and offscreen checks. Package separate arm64 target/builder-flight-app/Astral Explorers.app and verify signature and resources from outside repo. Report build path, source hash, evidence and limitations.\n\ntracker/33.md · README.md · benchmarks/frame/builder-flight/\n\nDurable delivery: prior target directories disappeared before this assignment. Besides the reserved target output, preserve a separate signed, byte-verified playable copy in a revision-specific directory under dist/builder-flight-<commit>/Astral Explorers.app inside this same integration worktree. Use a narrow gitignore for these generated outputs. Verify signature, executable and resources after copying. Send this direct path for the player. Do not replace any prior bundle, touch the primary Finder alias or sign externally.\nApproved f3155b9f baseline, fd8b5c7b LEO (recheck astronaut_glide_warp), 65ec9320 flush (replace stock name check with Part::StackSeparator and always include that test on merged catalogue, after UV+taper shaping). Require actual packaged texture coverage for crowded assemblies, radial and axial editor input tests and direct app capture.",
   "id" : "33-builder-app",
   "labels" : [
     "M3",
@@ -29,5 +29,5 @@
   "parentID" : "31-flight-update",
   "status" : "todo",
   "title" : "Integrate and verify the new builder and flight app",
-  "updatedAt" : "2026-12-28T00:35:05.313Z"
+  "updatedAt" : "2026-12-28T00:45:58.174Z"
 }
