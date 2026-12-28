@@ -14,7 +14,7 @@
     "task-14"
   ],
   "parentID" : "23-breakable",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Limit closing motion during persistent contacts without repeated impact events",
-  "updatedAt" : "2026-12-28T02:54:25.236Z"
+  "updatedAt" : "2026-12-28T02:54:25.550Z"
 }
