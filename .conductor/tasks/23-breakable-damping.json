@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-ece1411b-c58",
   "createdAt" : "2026-12-28T03:18:42.904Z",
   "dependencies" : [
     "23-box3d-cost",
@@ -18,5 +19,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Test local dissipation of residual vibration in damaged debris while retaining native breakup",
-  "updatedAt" : "2026-12-28T03:18:42.905Z"
+  "updatedAt" : "2026-12-28T03:18:43.043Z"
 }
