@@ -3260,7 +3260,7 @@ fn generate(
                 let stain = crate::draw::mix(0x9c5732ff, 0x211b1aff, edge * edge);
                 v.color = crate::draw::mix(v.color, stain, severity * (0.36 + 0.56 * edge));
             }
-            v.normal = transform.direction(v.normal);
+            v.normal = transform.normal(v.normal);
             v.pos = transform.point(v.pos);
         }
         if let Some(cache) = assembly.as_deref_mut() {

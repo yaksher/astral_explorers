@@ -76,7 +76,10 @@ fn wall(
     let vec3 = |[x, y, z]: [f32; 3]| Vec3::new(f64::from(x), f64::from(y), f64::from(z));
     let local = |v: Vec3| {
         let dot = |axis| v.dot(vec3(shape.direction(axis)));
-        Vec3::new(dot([1., 0., 0.]), dot([0., 1., 0.]), dot([0., 0., 1.]))
+        let [dx, dz] = host.skew().map(f64::from);
+        let y = dot([0., 1., 0.]);
+        let t = y / f64::from(host.height());
+        Vec3::new(dot([1., 0., 0.]) + dx * t, y, dot([0., 0., 1.]) + dz * t)
     };
     let o = local(origin - vec3(shape.point([0.; 3])));
     let d = local(ray);
@@ -699,6 +702,44 @@ mod tests {
             assert!((back_y - y).abs() < 1e-5 && (back_z - radius).abs() < 0.01);
             assert!((mounted.direction([0., 0., 1.])[1] - up).abs() < 0.055);
         }
+    }
+
+    #[test]
+    fn skewed_spar_wall_hit_and_rail_use_the_same_section() {
+        let mut craft = Craft::empty();
+        let p = Part::SparFuselage;
+        craft.insert(p, 0).unwrap();
+        let mut cfg = craft.config(0).unwrap();
+        let mut tank = cfg.tank_shape(p).unwrap();
+        tank.skew_cm = [115, -45];
+        cfg.tank = Some(tank);
+        craft.set_config(0, cfg).unwrap();
+        let report = craft.check();
+        let camera = BayView::assembly(report.size)
+            .camera(rect(0., 64., 1440., 790.), &spatial::Orbit::bay());
+        let host = report.instances()[0];
+        let hit = host.point([0., -host.height() * 0.5 - 0.63, host.width() * 0.5]);
+        let tools = Tools {
+            snap: false,
+            copies: 1,
+            ..Tools::default()
+        };
+        let (_, target) = wall(&camera, project(&camera, hit), host, tools).unwrap();
+        assert_eq!(
+            target,
+            Placement::Surface {
+                host: 0,
+                degrees: 0,
+                offset: 63,
+                copies: 1
+            }
+        );
+        let (craft, _) = craft
+            .placed(Source::New(Part::Radial), target, false)
+            .unwrap();
+        let rail = craft.check().instances()[1];
+        let socket = rail.point([0., -0.8, -RAIL_DEPTH * 0.5]);
+        assert!(socket.iter().zip(hit).all(|(a, b)| (a - b).abs() < 1e-5));
     }
 
     #[test]

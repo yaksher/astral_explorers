@@ -212,6 +212,7 @@ presets! {
     VectorNose = 794,
     CrownNose = 795,
     TailSpike = 796,
+    Spine = 797,
     LandingSkid = 800,
     TrimBlock = 801,
     J2Engine = 453,
@@ -341,6 +342,12 @@ impl Part {
     pub fn crewed_command(self) -> bool {
         let spec = self.spec();
         spec.crew > 0 && !spec.cabin
+    }
+    pub fn skewable(self) -> bool {
+        // Dry Spine or a native continuous LF fuselage. Small mission
+        // propellant packs use dedicated crush and rupture sections.
+        self == Self::Spine
+            || (self.tank() && self.spec().liquid_only && !self.can_tear() && !self.spec().imported)
     }
     pub fn cone(self) -> bool {
         self.cone_curve().is_some()

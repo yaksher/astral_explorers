@@ -3047,6 +3047,20 @@ face_cd = 0.62
 wall_profile = [[0,0.625],[1.225,0.395625],[2.45,0.015]]
 
 [[parts]]
+name = "Spine"
+code = 797
+category = "structural"
+profile = { shape = "adapter", top_width = 1.25 }
+flush_ends = "both"
+width = 1.25
+height = 2.8
+dry = 109
+impact = 117000
+label = "Spine"
+title = "Spine structural fuselage"
+kind = "Dry barrel / adjustable taper and skew"
+
+[[parts]]
 name = "LandingSkid"
 code = 800
 category = "ground"

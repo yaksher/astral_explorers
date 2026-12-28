@@ -18,6 +18,19 @@ fn vector([x, y, z]: [f32; 3]) -> Vec3 {
     Vec3::new(x.into(), y.into(), z.into())
 }
 
+impl Instance {
+    /// A skin fitting stored on the straight shell before the end offset.
+    pub fn anchor_point(self, mm: [i32; 3]) -> Vec3 {
+        let shape = self.transform();
+        let [x, y, z] = mm.map(|v| v as f32 * 0.001);
+        if self.skew() != [0.; 2] {
+            vector(shape.point([x, y - 0.5 * self.height(), z]))
+        } else {
+            vector(shape.center()) + vector(shape.direction([x, y, z]))
+        }
+    }
+}
+
 impl Strut {
     /// Axial yield loads in newtons. A slender rod buckles well before
     /// the same material would yield in tension.
@@ -30,8 +43,16 @@ impl Strut {
         if !delta.len().is_finite() {
             return Err("Invalid strut anchor");
         }
-        let anchor = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]]
+        let mut anchor = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]]
             .map(|axis| (delta.dot(vector(shape.direction(axis))) * 1000.).round() as i32);
+        // Record the foot before shear so it stays on the same section
+        // when an advanced offset changes.
+        if instance.skew() != [0.; 2] {
+            let t = (f64::from(anchor[1]) / f64::from(instance.height())).clamp(-500., 500.);
+            let [dx, dz] = instance.skew();
+            anchor[0] = anchor[0].saturating_add((t * f64::from(dx)).round() as i32);
+            anchor[2] = anchor[2].saturating_add((t * f64::from(dz)).round() as i32);
+        }
         Self::check_anchor(instance, anchor)?;
         Ok(anchor)
     }
@@ -94,11 +115,7 @@ impl Strut {
 
     /// Design-space anchor positions in metres relative to the stack tip.
     pub fn points(&self, parts: &[Instance]) -> [Vec3; 2] {
-        std::array::from_fn(|i| {
-            let shape = parts[self.slots[i]].transform();
-            vector(shape.center())
-                + vector(shape.direction(self.anchors[i].map(|v| v as f32 * 0.001)))
-        })
+        std::array::from_fn(|i| parts[self.slots[i]].anchor_point(self.anchors[i]))
     }
 
     pub(super) fn order(&mut self) {

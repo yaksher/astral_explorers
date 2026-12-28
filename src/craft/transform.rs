@@ -130,6 +130,8 @@ pub struct PartTransform {
     axes: [V; 3],
     top: V,
     center: V,
+    skew: [f32; 2],
+    height: f32,
 }
 
 impl PartTransform {
@@ -137,9 +139,28 @@ impl PartTransform {
         rotate(self.axes, v)
     }
 
-    pub fn point(self, local: V) -> V {
+    /// A skew moves the section center linearly between the two sockets
+    /// without tilting the end faces. Beyond either socket descendants
+    /// follow a rigid extension of that end, never the extrapolated slope.
+    pub fn point(self, mut local: V) -> V {
+        if self.skew != [0.; 2] {
+            let t = (-local[1] / self.height).clamp(0., 1.) - 0.5;
+            local[0] += self.skew[0] * t;
+            local[2] += self.skew[1] * t;
+        }
         let d = self.direction(local);
         std::array::from_fn(|i| self.top[i] + d[i])
+    }
+
+    pub fn normal(self, mut n: V) -> V {
+        if self.skew != [0.; 2] {
+            n[1] += (n[0] * self.skew[0] + n[2] * self.skew[1]) / self.height;
+            let len = n[0].hypot(n[1]).hypot(n[2]);
+            if len > 0. {
+                n = n.map(|x| x / len);
+            }
+        }
+        self.direction(n)
     }
 
     pub fn center(self) -> V {
@@ -188,11 +209,18 @@ impl Instance {
     // socket vectors. This leaves the complete offset range available for
     // translation and keeps the pivot exact even on long stages.
     fn pivot_at(&mut self, arm: V) {
-        if self.pose.rotation == [0; 3] {
+        let skew = self.skew();
+        if self.pose.rotation == [0; 3] && skew == [0.; 2] {
             return;
         }
         let original = self.mount_direction(arm);
-        let turned = self.direction(self.mesh_arm(arm));
+        let mut local = self.mesh_arm(arm);
+        if skew != [0.; 2] {
+            let t = local[1] / self.height();
+            local[0] -= t * skew[0];
+            local[2] -= t * skew[1];
+        }
+        let turned = self.direction(local);
         let mount = self
             .mount
             .get_or_insert_with(|| Mount::radial(self.angle.sin_cos()));
@@ -256,15 +284,23 @@ impl Instance {
     /// Roll the mount onto the tangent plane about its back face. The nominal
     /// layout stays in socket coordinates for clearance and descendant offsets.
     pub(super) fn follow_wall(&mut self, parent: Instance, wall: super::catalog::Wall, angle: f32) {
-        if wall.slope == 0. {
+        let skew = parent.skew();
+        if wall.slope == 0. && skew == [0.; 2] {
             self.follow(parent);
             return;
         }
         let shape = parent.transform();
         let (s, c) = (angle - parent.angle).sin_cos();
-        let frame = wall.axes(s, c).map(|axis| shape.direction(axis));
+        let mut tangent = wall;
+        tangent.slope += (s * skew[0] + c * skew[1]) / parent.height();
+        let frame = tangent.axes(s, c).map(|axis| shape.direction(axis));
         let socket = shape.point(wall.point(s, c));
-        let half = 0.5 * self.wall_depth();
+        let gap = if self.part.rail() {
+            0.
+        } else {
+            wall.clearance(parent.width())
+        };
+        let half = 0.5 * self.wall_depth() + gap;
         let center = [self.x, -self.depth - 0.5 * self.height(), self.z];
         let turn = (self.angle - angle).sin_cos();
         self.mount = Some(Mount {
@@ -275,7 +311,7 @@ impl Instance {
 
     /// Keep the existing relative joint when the parent is edited.
     pub(super) fn follow(&mut self, parent: Instance) {
-        if parent.mount.is_none() && parent.pose == Pose::default() {
+        if parent.mount.is_none() && parent.pose == Pose::default() && parent.skew() == [0.; 2] {
             return;
         }
         let shape = parent.transform();
@@ -328,7 +364,7 @@ impl Instance {
         }
         let [s, _, c] = yaw([x / reach, 0., z / reach], (-self.angle).sin_cos());
         let seat = self.point(wall.point(s, c));
-        let outward = self.direction(wall.axes(s, c)[2]);
+        let outward = self.transform().normal(wall.axes(s, c)[2]);
         let socket = jet.wall_seat();
         (0..3)
             .all(|i| (seat[i] + outward[i] * gap - socket[i]).abs() < 0.002)
@@ -348,6 +384,10 @@ impl Instance {
             Some(m) => m.axes.map(|[a, b, c]| a * x + b * y + c * z),
             None => yaw([x, y, z], (-self.angle).sin_cos()),
         }
+    }
+
+    pub fn skew(self) -> [f32; 2] {
+        self.tank.map_or([0.; 2], |t| t.skew())
     }
 
     pub fn transform(self) -> PartTransform {
@@ -374,7 +414,13 @@ impl Instance {
             -self.depth + dy + (axes[1][1] - 1.) * half,
             center[2] + axes[1][2] * half,
         ];
-        PartTransform { axes, top, center }
+        PartTransform {
+            axes,
+            top,
+            center,
+            skew: self.skew(),
+            height: self.height(),
+        }
     }
 
     pub fn point(self, local: V) -> V {
@@ -423,7 +469,12 @@ impl Instance {
         } else {
             x.hypot(z) * spec.width
         };
-        let half = 0.5 * (y * spec.height + diameter);
+        let mut span = y * spec.height;
+        if self.skew() != [0.; 2] {
+            let [dx, dz] = self.skew();
+            span = transform.direction([dx, -spec.height, dz])[1].abs();
+        }
+        let half = 0.5 * (span + diameter);
         let d = -transform.center[1];
         (d - half, d + half)
     }
@@ -440,6 +491,36 @@ mod tests {
             a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-5),
             "{a:?} vs {b:?}"
         );
+    }
+
+    #[test]
+    fn skewed_fuselage_seats_the_engine_and_survives_launch_and_reload() {
+        let mut craft = Craft::decode("KSP7 0 AaBa~031DaDa").unwrap();
+        let mut cfg = craft.config(2).unwrap();
+        let mut shape = cfg.tank_shape(Part::Spine).unwrap();
+        let dry = cfg.hardware(Part::Spine).dry;
+        let volume = shape.volume();
+        shape.skew_cm = [80, -45];
+        cfg.tank = Some(shape);
+        craft.set_config(2, cfg).unwrap();
+        assert_eq!(volume, shape.volume());
+        assert!(cfg.hardware(Part::Spine).dry > dry);
+        let report = craft.check();
+        let parts = report.instances();
+        let inlet = parts[1].point([0., -parts[1].height(), 0.]);
+        let outlet = parts[3].point([0.; 3]);
+        near(inlet, parts[2].point([0.; 3]));
+        near(outlet, parts[2].point([0., -shape.height(), 0.]));
+        near(
+            outlet,
+            [inlet[0] + 0.8, inlet[1] - shape.height(), inlet[2] - 0.45],
+        );
+        let save = craft.encode();
+        assert!(save.starts_with("KSP24 "));
+        assert_eq!(Craft::decode(&save).unwrap(), craft);
+        assert!(Craft::decode(&save.replace(":80:-45]", ":501:-45]")).is_err());
+        let flight = crate::flight::Flight::try_new(&craft).unwrap();
+        assert!((flight.mass() - report.mass).abs() < 1e-5);
     }
 
     #[test]

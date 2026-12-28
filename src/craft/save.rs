@@ -23,9 +23,10 @@
 //! KSP20 adds fairing dimensions, panel count and deployment settings in
 //! square brackets after each fairing rotation.
 //! KSP21 adds [diameter_m:charge_g:reinforcement_pct] to each stack separator.
-//! KSP23 stores deployed mechanisms with a ! after their roll code.
-//! KSP25 appends #auto followed by launch stand slots and local millimetres.
 //! KSP22 records a picked seat as local millimetres and normal × 10000.
+//! KSP23 stores deployed mechanisms with a ! after their roll code.
+//! KSP24 appends signed lateral X and Z offsets (cm) to shell records.
+//! KSP25 appends #auto followed by launch stand slots and local millimetres.
 use super::*;
 use std::fmt::Write;
 use std::str::FromStr;
@@ -133,6 +134,9 @@ fn write_stack(text: &mut String, stack: &[Piece], version: u8) {
             if version >= 19 {
                 write!(text, ":{}:{}", t.frame_pct, t.nose_curve).unwrap();
             }
+            if version >= 24 {
+                write!(text, ":{}:{}", t.skew_cm[0], t.skew_cm[1]).unwrap();
+            }
             text.push(']');
         }
     }
@@ -189,6 +193,11 @@ fn read_tank(bytes: &mut &[u8], part: Part, version: u8) -> Result<TankShape, &'
             number(fields.next())?
         } else {
             0
+        },
+        skew_cm: if version >= 24 {
+            [number(fields.next())?, number(fields.next())?]
+        } else {
+            [0; 2]
         },
     };
     if fields.next().is_some() || !shape.valid(part) {
@@ -367,6 +376,8 @@ impl Craft {
     pub(super) fn encode_attached(&self) -> String {
         let version = if self.stands.enabled() {
             25
+        } else if self.has_setting(|c| c.tank.is_some_and(|t| t.skew_cm != [0; 2])) {
+            24
         } else if self.has_setting(|c| c.deployed) {
             23
         } else if self.rings.iter().any(|r| r.socket.is_some()) {

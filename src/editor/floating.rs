@@ -44,7 +44,8 @@ impl BayView {
             let pose = v.transform();
             let center = pose.center();
             let x = pose.direction([v.width(), 0., 0.]);
-            let y = pose.direction([0., 1., 0.]);
+            let [dx, dz] = v.skew();
+            let y = pose.direction([-dx / v.height(), 1., -dz / v.height()]);
             let z = pose.direction([
                 0.,
                 0.,
@@ -82,7 +83,8 @@ impl BayView {
         if craft.floating_count() > 0 {
             for v in self.parked(craft) {
                 let d = self.tip + vec3(v.center()) - frame.focus;
-                let diameter = v.width().hypot(v.height()).hypot(v.wall_depth());
+                let [dx, dz] = v.skew();
+                let diameter = v.width().hypot(v.height()).hypot(v.wall_depth()) + dx.hypot(dz);
                 frame.height = frame.height.max((2. * d.len()) as f32 + diameter);
             }
         }
@@ -312,8 +314,10 @@ fn over_hull(origin: Vec3, ray: Vec3, part: Instance) -> bool {
     if lo > hi {
         return false;
     }
-    let v = ray - axis * rate;
-    let lateral = p - axis * start;
+    let [dx, dz] = part.skew();
+    let line = vec3(shape.direction([-dx / spec.height, 1., -dz / spec.height]));
+    let v = ray - line * rate;
+    let lateral = p - line * start;
     // Along the clipped ray the squared distance to the axis minus
     // the squared local radius is quadratic. Test ends and any minimum.
     let slope = f64::from(spec.top_width - spec.bottom_width) / (4. * half);
@@ -500,6 +504,25 @@ mod tests {
                 assert!(e.grip.is_some(), "nothing picked at {from:?}");
             }
         }
+    }
+
+    #[test]
+    fn skewed_hull_frames_both_ends_and_only_catches_rays_on_the_shell() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Spine, 0).unwrap();
+        let mut cfg = craft.config(0).unwrap();
+        let mut t = cfg.tank_shape(Part::Spine).unwrap();
+        t.skew_cm = [420, 0];
+        cfg.tank = Some(t);
+        craft.set_config(0, cfg).unwrap();
+        let report = craft.check();
+        let v = report.instances()[0];
+        let view = BayView::assembly(report.size).framed(&report);
+        assert!(view.height >= v.width() + 4.19);
+        let ray = Vec3::Z;
+        let p = vec3(v.point([0., -v.height() * 0.1, -4.]));
+        assert!(over_hull(p, ray, v));
+        assert!(!over_hull(p - Vec3::X * p.x, ray, v));
     }
 
     #[test]

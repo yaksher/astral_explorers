@@ -35,6 +35,8 @@ pub struct TankShape {
     pub frame_pct: u8,
     /// Fullness of the adjustable nose, from conical to tangent at the base.
     pub nose_curve: u8,
+    /// Aft center minus fore center along local X and Z in centimetres.
+    pub skew_cm: [i16; 2],
 }
 
 impl Part {
@@ -59,6 +61,7 @@ impl TankShape {
         f64::from(self.frame_pct) * 0.01 * volume(self) / volume(stock)
     }
 
+    pub const SKEW_CM: RangeInclusive<i32> = -500..=500;
     pub const THICKNESS: RangeInclusive<i32> = 25_000..=5_000_000;
     pub const TIP: RangeInclusive<i32> = 20_000..=180_000;
     pub const FRAME: RangeInclusive<i32> = 50..=200;
@@ -89,6 +92,7 @@ impl TankShape {
         let diameter = Self::micrometres(spec.width);
         Some(Self {
             frame_pct: 100,
+            skew_cm: [0; 2],
             nose_curve: part.cone_curve().unwrap_or(0),
             top_um: match spec.profile {
                 _ if part.adjustable_shell() => diameter,
@@ -113,6 +117,12 @@ impl TankShape {
     }
     pub fn valid(self, part: Part) -> bool {
         if Self::for_part(part).is_none()
+            || (self.skew_cm != [0; 2]
+                && (!part.skewable()
+                    || self
+                        .skew_cm
+                        .into_iter()
+                        .any(|n| !Self::SKEW_CM.contains(&i32::from(n)))))
             || !(if part == Part::TailSpike {
                 Self::TIP
             } else if part.box_member() {
@@ -140,6 +150,9 @@ impl TankShape {
         Self::DIAMETER.contains(&self.top_um)
             && self.nose_curve == 0
             && (!part.booster() || self.top_um == self.bottom_um && self.frame_pct == 100)
+    }
+    pub fn skew(self) -> [f32; 2] {
+        self.skew_cm.map(|n| f32::from(n) * 0.01)
     }
     pub fn top(self) -> f32 {
         Self::metres(self.top_um) as f32
@@ -190,7 +203,19 @@ impl TankShape {
         }
         let a = Self::metres(self.top_um) / 2.;
         let b = Self::metres(self.bottom_um) / 2.;
-        let slant = (a - b).hypot(Self::metres(self.height_um));
+        let h = Self::metres(self.height_um);
+        let slant = if self.skew_cm == [0; 2] {
+            (a - b).hypot(h)
+        } else {
+            // The surface area element of a skewed frustum depends on
+            // azimuth. Its straight-sided volume stays exactly the same.
+            let [x, z] = self.skew().map(f64::from);
+            let offset = x.hypot(z);
+            (0..32)
+                .map(|i| h.hypot(b - a + offset * (PI * i as f64 / 16.).cos()))
+                .sum::<f64>()
+                / 32.
+        };
         PI * (a * a + b * b + (a + b) * slant)
     }
 }

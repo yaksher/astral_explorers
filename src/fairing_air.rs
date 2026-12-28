@@ -119,7 +119,7 @@ impl Airframe {
             [f64::from(base.radius); 2],
             2. * base.half,
             base.part,
-            None,
+            (None, Vec3::ZERO),
             None,
         );
         for site in &mut stack.sites {

@@ -19,6 +19,7 @@ fn vec([x, y, z]: [f32; 3]) -> Vec3 {
 struct Shell {
     top: Vec3,
     down: Vec3,
+    drift: Vec3,
     x: Vec3,
     z: Vec3,
     h: f64,
@@ -29,9 +30,11 @@ struct Shell {
 impl Shell {
     fn new(v: Instance) -> Self {
         let hw = v.hardware();
+        let [dx, dz] = v.skew();
         Self {
             top: vec(v.point([0.; 3])),
             down: vec(v.direction([0., -1., 0.])).normalized(),
+            drift: vec(v.direction([dx, 0., dz])) * f64::from(hw.height).recip(),
             x: vec(v.direction([1., 0., 0.])).normalized(),
             z: vec(v.direction([0., 0., 1.])).normalized(),
             h: f64::from(hw.height),
@@ -44,7 +47,7 @@ impl Shell {
         let outward = (self.x * c + self.z * s) * radius;
         (
             self.top + outward * self.r,
-            self.down * self.h + outward * self.dr,
+            (self.down + self.drift) * self.h + outward * self.dr,
         )
     }
 
@@ -69,8 +72,8 @@ impl Shell {
         }
         let r = self.r + self.dr * y / self.h;
         let dr = self.dr * dy / self.h;
-        let x = q - self.down * y;
-        let dx = d - self.down * dy;
+        let x = q - (self.down + self.drift) * y;
+        let dx = d - (self.down + self.drift) * dy;
         let a = dx.dot(dx) - dr * dr;
         let b = x.dot(dx) - r * dr;
         let c = x.dot(x) - r * r;
@@ -108,7 +111,12 @@ impl Shell {
 
     // Exact disk lens for the overwhelmingly common parallel cylinders.
     fn lens(self, other: Self) -> Option<f64> {
-        if self.dr != 0. || other.dr != 0. || self.down.cross(other.down).len() > 1e-6 {
+        if self.dr != 0.
+            || other.dr != 0.
+            || self.drift != Vec3::ZERO
+            || other.drift != Vec3::ZERO
+            || self.down.cross(other.down).len() > 1e-6
+        {
             return None;
         }
         let delta = other.top - self.top;

@@ -96,19 +96,39 @@ impl Tensor {
     /// Centroid along +axis and centred inertia per kg for a uniform
     /// frustum. Integrate circular slices with weight r(t)^2 from tip
     /// to base. The axial inertia also needs the integral of r(t)^4.
-    pub fn frustum(axis: Vec3, a: f64, b: f64, height: f64) -> (f64, Self) {
+    fn frustum_moments(a: f64, b: f64) -> (f64, f64, f64) {
         let (aa, ab, bb) = (a * a, a * b, b * b);
         let weight = (aa + ab + bb) / 3.;
         let mean = (aa + 2. * ab + 3. * bb) / (12. * weight);
         let second = (aa + 3. * ab + 6. * bb) / (30. * weight);
         let axial = (aa * aa + aa * ab + aa * bb + ab * bb + bb * bb) / (10. * weight);
-        let transverse = 0.5 * axial + height * height * (second - mean * mean);
+        (mean, second - mean * mean, axial)
+    }
+
+    pub fn frustum(axis: Vec3, a: f64, b: f64, height: f64) -> (f64, Self) {
+        let (mean, variance, axial) = Self::frustum_moments(a, b);
+        let transverse = 0.5 * axial + height * height * variance;
         let mut tensor = Self {
             diag: Vec3::new(axial, axial, axial),
             off: Vec3::ZERO,
         };
         tensor.accumulate(Self::shift(axis), transverse - axial);
         (height * (0.5 - mean), tensor)
+    }
+
+    /// Disk normals stay parallel to the sockets, while their centers
+    /// trace an inclined line. Its parallel-axis contribution includes
+    /// off-diagonal terms even for equal radii.
+    pub fn skewed_frustum(axis: Vec3, delta: Vec3, a: f64, b: f64, height: f64) -> (Vec3, Self) {
+        let (mean, variance, axial) = Self::frustum_moments(a, b);
+        let line = axis * height - delta;
+        let mut tensor = Self {
+            diag: Vec3::new(axial, axial, axial),
+            off: Vec3::ZERO,
+        };
+        tensor.accumulate(Self::shift(axis), -0.5 * axial);
+        tensor.accumulate(Self::shift(line), variance);
+        (line * (0.5 - mean), tensor)
     }
 
     /// Mass properties of an uncrushable, uniform body of revolution.
@@ -203,6 +223,28 @@ impl Inertia {
             inverse: body.inverse(),
         }
     }
+}
+
+#[test]
+fn skewed_frustum_matches_numerical_integration_of_translated_disks() {
+    let (a, b, height) = (0.4, 0.7, 2.);
+    let offset = Vec3::new(0.7, 0., -0.12);
+    let (center, shape) = Tensor::skewed_frustum(Vec3::Y, offset, a, b, height);
+    let mut mass = 0.;
+    let mut first = Vec3::ZERO;
+    let mut total = Tensor::default();
+    for i in 0..10000 {
+        let u = (f64::from(i) + 0.5) / 10000.;
+        let r = a + (b - a) * u;
+        let p = (Vec3::Y * height - offset) * (0.5 - u);
+        first = first + p * (r * r);
+        total.accumulate(Tensor::shift(p - center), r * r);
+        total.accumulate(Tensor::cylinder(Vec3::Y, r, 0.), r * r);
+        mass += r * r;
+    }
+    total.accumulate(shape, -mass);
+    assert!((first - center * mass).len() < 1e-7 * mass);
+    assert!(total.norm_bound() < 1e-7 * mass);
 }
 
 #[test]

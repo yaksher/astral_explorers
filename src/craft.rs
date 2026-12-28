@@ -567,7 +567,12 @@ impl Craft {
                             }
                             wing
                         }),
-                        tank: p.config.tank,
+                        tank: p.config.tank.map(|mut t| {
+                            if reflected {
+                                t.skew_cm[0] = -t.skew_cm[0];
+                            }
+                            t
+                        }),
                         engine: p.config.engine,
                         fairing: p.config.fairing,
                         separator: p.config.separator,

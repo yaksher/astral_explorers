@@ -428,7 +428,7 @@ impl Exterior<'_> {
         let transform = instance.transform();
         for vertex in drawn {
             vertex.pos = transform.point(vertex.pos);
-            vertex.normal = transform.direction(vertex.normal);
+            vertex.normal = transform.normal(vertex.normal);
             vertex.slot = self.slot;
             vertex.logical = instance.index as u32;
             vertex.part |= u32::from(instance.floating) << 28;
@@ -471,6 +471,7 @@ mod tests {
                         | Part::Fairing
                         | Part::StackSeparator
                         | Part::Lattice
+                        | Part::Spine
                         | Part::DrumCell
                         | Part::CellBank
                         | Part::GyroMini

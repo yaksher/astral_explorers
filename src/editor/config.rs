@@ -72,6 +72,8 @@ enum Field {
     Height,
     NoseTip,
     NoseCurve,
+    SkewX,
+    SkewZ,
     Frame,
     FairDiameter,
     Barrel,
@@ -186,6 +188,7 @@ impl Field {
             RingDiameter => c.separator.unwrap().diameter_um,
             ExplosiveCharge => c.separator.unwrap().charge_g.into(),
             Reinforcement => c.separator.unwrap().reinforcement_pct.into(),
+            SkewX | SkewZ => c.tank_shape(part).unwrap().skew_cm[usize::from(self == SkewZ)].into(),
             NoseCurve => c.tank_shape(part).unwrap().nose_curve.into(),
             Frame => c.tank_shape(part).unwrap().frame_pct.into(),
             BottomDiameter | Thickness => c.tank_shape(part).unwrap().bottom_um,
@@ -219,6 +222,7 @@ impl Field {
             NoseTip => TankShape::TIP,
             Frame => TankShape::FRAME,
             NoseCurve => 0..=100,
+            SkewX | SkewZ => TankShape::SKEW_CM,
             Span => Wing::SPAN_CM,
             RootChord => Wing::ROOT_CM,
             TipChord => Wing::TIP_CM,
@@ -237,11 +241,12 @@ impl Field {
         let value = value.clamp(lo, hi);
         match self {
             TopDiameter | BottomDiameter | CaseDiameter | Height | NoseTip | NoseCurve | Frame
-            | BeamWidth | Thickness => {
+            | BeamWidth | Thickness | SkewX | SkewZ => {
                 let mut t = c.tank_shape(part).unwrap();
                 match self {
                     NoseTip if part == Part::TailSpike => t.bottom_um = value,
                     TopDiameter | NoseTip | BeamWidth => t.top_um = value,
+                    SkewX | SkewZ => t.skew_cm[usize::from(self == SkewZ)] = value as i16,
                     NoseCurve => t.nose_curve = value as u8,
                     Frame => t.frame_pct = value as u8,
                     BottomDiameter | Thickness => t.bottom_um = value,
@@ -318,6 +323,7 @@ pub(super) struct Window {
     travel: Option<travel::Preview>,
     cutaway: bool,
     templates: Option<(Field, usize)>,
+    advanced: bool,
 }
 
 impl Window {
@@ -348,6 +354,17 @@ impl Window {
             travel,
             cutaway: true,
             templates: None,
+            advanced: false,
+        }
+    }
+
+    fn fields(self, part: Part, config: Config) -> &'static [Field] {
+        if self.advanced && part.skewable() {
+            // Show the complete shape together. Fuel remains on the basic
+            // page so both views stay within the smallest editor height.
+            &[TopDiameter, BottomDiameter, Height, SkewX, SkewZ, Frame]
+        } else {
+            Field::fields(part, config)
         }
     }
 
@@ -376,7 +393,7 @@ impl Window {
 
     fn layout(self, w: f32, h: f32, part: Part, config: Config) -> Rect {
         let height = rows_top(part)
-            + row_height(part) * Field::fields(part, config).len() as f32
+            + row_height(part) * self.fields(part, config).len() as f32
             + 44.
             + if liquid_motor(part, config) {
                 ROLE_ROW
@@ -452,6 +469,9 @@ fn fairing_mode_key(r: Rect, i: usize) -> Rect {
 }
 fn cutaway_key(r: Rect) -> Rect {
     rect(r.x + 12., r.y + 156., r.w - 24., 32.)
+}
+fn advanced_key(r: Rect) -> Rect {
+    rect(r.x + 12., r.bottom() - 39., 96., 28.)
 }
 fn reset(r: Rect) -> Rect {
     rect(r.right() - 79., r.bottom() - 39., 67., 28.)
@@ -610,6 +630,11 @@ impl Editor {
             travel: travel::Preview::new(self, index, None),
             cutaway: true,
             templates: None,
+            advanced: self
+                .craft
+                .config(index)
+                .and_then(|c| c.tank)
+                .is_some_and(|t| t.skew_cm != [0; 2]),
         });
         Ok(())
     }
@@ -626,7 +651,9 @@ impl Editor {
             )
         });
         let travel = travel::Preview::new(self, index, None);
-        self.part_window = Some(Window::open(g, index, thrust, travel));
+        let mut window = Window::open(g, index, thrust, travel);
+        window.advanced = config.tank.is_some_and(|t| t.skew_cm != [0; 2]);
+        self.part_window = Some(window);
     }
 
     pub(super) fn part_click(&mut self, g: &mut Canvas, camera: &spatial::Camera, inside: bool) {
@@ -717,6 +744,12 @@ impl Editor {
                     }
                 }
             }
+            if part.skewable() && g.clicked(advanced_key(r)) {
+                window.advanced = !window.advanced;
+                window.templates = None;
+                self.part_window = Some(window);
+                return true;
+            }
             if editable(part) && g.clicked(reset(r)) {
                 next = Config::for_part(preset(part, current));
             }
@@ -787,7 +820,7 @@ impl Editor {
                 }
             }
         }
-        for (row, &field) in Field::fields(part, current).iter().enumerate() {
+        for (row, &field) in window.fields(part, current).iter().enumerate() {
             let bar = track(r, part, row);
             if g.i.pressed && !window.dragging() {
                 if field.sizes() && g.clicked(sizes::label(bar)) {
@@ -1046,7 +1079,7 @@ impl Editor {
         }
         let sockets = Sockets::at(self.report.instances(), i);
         let mut editing_length = false;
-        for (row, &field) in Field::fields(part, config).iter().enumerate() {
+        for (row, &field) in window.fields(part, config).iter().enumerate() {
             let bar = track(r, part, row);
             let live = window.sliding(field);
             editing_length |= field.length() && (live || !window.dragging() && g.over(bar));
@@ -1206,7 +1239,32 @@ impl Editor {
         if (part.tank() || part.adapter() || part.cone())
             && let Some(t) = config.tank_shape(part)
         {
-            if let Some(row) = Field::fields(part, config).iter().position(|&f| f == Frame)
+            if part.skewable() {
+                key(
+                    g,
+                    advanced_key(r),
+                    if window.advanced { "Basic" } else { "Advanced" },
+                    window.advanced,
+                );
+                g.txt(
+                    x + 104.,
+                    r.bottom() - 39.,
+                    11.,
+                    STEEL,
+                    MONO,
+                    format_args!("{:.2} m^3", t.volume()),
+                );
+                g.txt(
+                    x + 104.,
+                    r.bottom() - 24.,
+                    11.,
+                    STEEL,
+                    MONO,
+                    format_args!("{:.0} kg dry", config.hardware(part).dry),
+                );
+                return;
+            }
+            if let Some(row) = window.fields(part, config).iter().position(|&f| f == Frame)
                 && g.over(track(r, part, row))
             {
                 g.txt(
@@ -1288,6 +1346,8 @@ impl Field {
             thrust
         };
         let (name, color, amount) = match self {
+            SkewX => ("Aft offset X", BLUE, f64::from(value) * 0.01),
+            SkewZ => ("Aft offset Z", BLUE, f64::from(value) * 0.01),
             NoseTip => ("Tip diameter", MINT, TankShape::metres(value)),
             NoseCurve if part == Part::TailSpike => ("Tail shape", BLUE, 0.),
             NoseCurve => ("Nose shape", BLUE, 0.),
@@ -1375,7 +1435,9 @@ impl Field {
         } else {
             g.txt(bar.x - 38., y, 13., WHITE, BOLD, name);
         }
-        if matches!(self, FairDiameter | Barrel | FairNose) {
+        if matches!(self, SkewX | SkewZ) {
+            g.right(right, y, 13., color, MONO, format_args!("{amount:+.2} m"));
+        } else if matches!(self, FairDiameter | Barrel | FairNose) {
             g.right(right, y, 13., color, MONO, format_args!("{amount:.2} m"));
         } else if self == Sides {
             g.right(
@@ -1716,6 +1778,7 @@ mod tests {
                 travel: None,
                 cutaway: true,
                 templates: None,
+                advanced: false,
             };
             editor.part_window = Some(window);
             let right = (window
@@ -2437,6 +2500,34 @@ mod tests {
     }
 
     #[test]
+    fn skew_controls_open_only_on_request_and_support_undo() {
+        let mut e = Editor::default();
+        let p = Part::Spine;
+        let mut craft = Craft::empty();
+        craft.insert(p, 0).unwrap();
+        e.replace(craft.clone());
+        let basic = open(&mut e, 0);
+        assert!(!e.part_window.unwrap().advanced);
+        let frame = click(&mut e, advanced_key(basic));
+        assert!(frame.texts.iter().any(|t| t.text == "Aft offset Z"));
+        let window = e.part_window.unwrap();
+        let cfg = e.craft.config(0).unwrap();
+        let input = test_input();
+        let panel = window.layout(input.width, input.height, p, cfg);
+        let row = window
+            .fields(p, cfg)
+            .iter()
+            .position(|f| *f == SkewX)
+            .unwrap();
+        click(&mut e, step_key(track(panel, p, row), false));
+        assert_eq!(e.craft.config(0).unwrap().tank.unwrap().skew_cm, [-1, 0]);
+        hit(&mut e, b'Z');
+        assert_eq!(e.craft, craft);
+        assert!(Part::SparFuselage.skewable());
+        assert!(!Part::TailSpike.skewable());
+    }
+
+    #[test]
     fn frame_slider_updates_live_mass_and_undo() {
         let mut e = Editor::default();
         let initial = e.craft.clone();
@@ -2475,6 +2566,7 @@ mod tests {
                 travel: None,
                 cutaway: true,
                 templates: None,
+                advanced: false,
             };
             for scale in [UiScale::MIN, UiScale::MAX] {
                 let mut frame = Frame::default();

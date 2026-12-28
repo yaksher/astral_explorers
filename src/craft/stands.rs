@@ -15,13 +15,14 @@ pub struct LaunchStands {
     pub(super) manual: Vec<Fitting>,
 }
 
+#[cfg(test)]
 fn vec([x, y, z]: [f32; 3]) -> Vec3 {
     Vec3::new(x.into(), y.into(), z.into())
 }
 
 impl Fitting {
     fn point(self, v: Instance) -> Vec3 {
-        vec(v.center()) + vec(v.direction(self.anchor.map(|mm| mm as f32 * 0.001)))
+        v.anchor_point(self.anchor)
     }
 }
 
@@ -96,6 +97,33 @@ impl Craft {
 mod tests {
     use super::*;
     use crate::craft::Part;
+
+    #[test]
+    fn skewed_wall_stand_follows_the_foot_through_edit_and_reload() {
+        let mut c = Craft::empty();
+        let p = Part::Spine;
+        c.insert(p, 0).unwrap();
+        let mut cfg = c.config(0).unwrap();
+        let mut shape = cfg.tank_shape(p).unwrap();
+        let local = [0., -2.4, 0.625];
+        for skew in [[80, 20], [-40, -60]] {
+            shape.skew_cm = skew;
+            cfg.tank = Some(shape);
+            c.set_config(0, cfg).unwrap();
+            let point = vec(c.layout()[0].point(local));
+            if !c.stands().enabled() {
+                c.add_stand(0, point).unwrap();
+            }
+            let restored = Craft::decode(&c.encode()).unwrap();
+            assert_eq!(restored, c);
+            let support = restored
+                .stands()
+                .manual_points(&restored.layout())
+                .next()
+                .unwrap();
+            assert!((support - point).len() < 0.001);
+        }
+    }
 
     #[test]
     fn launch_stand_tracks_its_part_and_round_trips_without_changing_mass() {

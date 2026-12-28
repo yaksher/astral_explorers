@@ -17,7 +17,7 @@ fn vec([x, y, z]: [f32; 3]) -> Vec3 {
 // Support in any direction of a solid of revolution, a mounted equipment
 // box, or a wing. Root and tip suffice along each straight spanwise rail.
 enum Shape {
-    Round(Vec<[f64; 2]>),
+    Round(Vec<[f64; 2]>, [f64; 2]),
     Box(Vec3),
     Panel(Vec<Vec3>),
     Assembly(Vec<Solid>),
@@ -115,7 +115,10 @@ impl Solid {
                     .map(|&[y, r]| [h - f64::from(y), f64::from(r)])
                     .collect()
             };
-            Shape::Round(rings)
+            Shape::Round(
+                rings,
+                v.skew().map(|d| -f64::from(d) / f64::from(v.height())),
+            )
         };
         Self {
             center,
@@ -146,7 +149,10 @@ impl Solid {
                     .max_by(|a, b| a.dot(d).total_cmp(&b.dot(d)))
                     .unwrap()
             }
-            Shape::Round(rings) => {
+            Shape::Round(rings, [sx, sz]) => {
+                // Project the search direction onto the inclined line of
+                // disk centers. Each disk keeps its original normal.
+                let y = y + x * sx + z * sz;
                 let radial = x.hypot(z);
                 let score = |[p, r]: [f64; 2]| y * p + radial * r;
                 let &[p, r] = rings
@@ -154,7 +160,7 @@ impl Solid {
                     .max_by(|a, b| score(**a).total_cmp(&score(**b)))
                     .unwrap();
                 let k = if radial > 0. { r / radial } else { 0. };
-                Vec3::new(k * x, p, k * z)
+                Vec3::new(k * x + p * sx, p, k * z + p * sz)
             }
         };
         self.center + self.axes[0] * local.x + self.axes[1] * local.y + self.axes[2] * local.z

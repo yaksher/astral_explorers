@@ -278,6 +278,16 @@ impl Member {
         };
         let inv_force = (yield_forces(bore, spec.imported).1 * v.frame_scale()).recip();
         let axis = vector(pose.direction([0., 1., 0.])).normalized();
+        let skewed = (v.skew() != [0.; 2]).then(|| {
+            let [dx, dz] = v.skew();
+            Tensor::skewed_frustum(
+                axis,
+                vector(pose.direction([dx, 0., dz])),
+                0.5 * f64::from(spec.top_width),
+                0.5 * f64::from(spec.bottom_width),
+                v.height().into(),
+            )
+        });
         let taper = v
             .fairing
             .map(|shell| {
@@ -299,7 +309,8 @@ impl Member {
             });
         Self {
             id,
-            center: vector(pose.center()) + axis * taper.map_or(0., |t| t.0),
+            center: vector(pose.center())
+                + skewed.map_or_else(|| axis * taper.map_or(0., |t| t.0), |t| t.0),
             dry: v.dry(),
             inv_force,
             inv_moment: inv_force / bore,
@@ -307,6 +318,8 @@ impl Member {
             pod: spec.crew > 0 || v.part == Part::suit(),
             own: if v.part.natural() {
                 Tensor::spheroid(axis, radius, 0.5 * f64::from(v.height()))
+            } else if let Some((_, tensor)) = skewed {
+                tensor
             } else if let Some((_, tensor)) = taper {
                 tensor
             } else if let Some(wing) = v.wing {
@@ -705,7 +718,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
                 wall,
                 parent,
                 (
-                    vector(host.direction(surface.axes(s, c)[2])),
+                    vector(host.normal(surface.axes(s, c)[2])),
                     vector(host.point(surface.point(s, c))),
                     if ring.rail.is_some() {
                         FITTING

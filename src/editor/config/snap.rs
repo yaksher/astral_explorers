@@ -105,6 +105,9 @@ impl Field {
 
     fn snap(self, value: i32, free: bool, sockets: Sockets) -> i32 {
         let (lo, hi) = self.range();
+        if matches!(self, SkewX | SkewZ) && !free {
+            return (value as f32 / 5.).round() as i32 * 5;
+        }
         if !self.length() {
             return value;
         }

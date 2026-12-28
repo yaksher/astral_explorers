@@ -1,0 +1,21 @@
+{
+  "id": "13-skew",
+  "title": "Offset fuselage ends in advanced settings",
+  "details": "Check offset shape, connections, display, geometry, save and mass. See design/validation.md and tracker/13.md, tracker/31.md, tracker/33.md, tracker/30.md.",
+  "labels": [
+    "M1",
+    "task-13",
+    "task-31",
+    "task-33",
+    "task-30",
+    "W5",
+    "T03"
+  ],
+  "parentID": "13",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:52:52.153Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T06:11:39.209Z"
+}

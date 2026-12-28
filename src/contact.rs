@@ -503,6 +503,24 @@ impl Shape {
         let frame = self.frames[slot];
         let spec = frame.hardware();
         let fore = section == ShellSection::Fore;
+        if matches!(frame.fit, Fit::Tank(t) if t.skew_cm != [0;2]) {
+            // Offset spines have a station exactly on the separation
+            // plane. Drop the unwanted half without cutting another
+            // collar or counting its displaced water twice.
+            let k = self.features.partition_point(|f| f.part < slot);
+            let n = self.features.partition_point(|f| f.part <= slot) - k;
+            let mid = n / 2;
+            self.features[k + mid].moving_end = fore;
+            let remove = if fore { mid..n - 1 } else { 0..mid };
+            let i = self.solids.partition_point(|s| s.slot < slot);
+            let j = self.cells.partition_point(|&(s, _)| s < slot);
+            self.solids.drain(i + remove.start..i + remove.end);
+            self.cells.drain(j + remove.start..j + remove.end);
+            let begin = k + usize::from(fore);
+            self.features
+                .drain(begin + remove.start..begin + remove.end);
+            return;
+        }
         let half = 0.5 * f64::from(spec.height - Spec::ADAPTER_COLLAR - Spec::ADAPTER_COLLAR);
         let radius = f64::from(spec.adapter_radius(spec.height * 0.5));
         let drop = if fore { 2 } else { 0 };
@@ -714,7 +732,13 @@ impl Hull {
                 } else {
                     v.wing
                         .map_or_else(
-                            || f64::from(spec.height.max(spec.width).max(spec.mount_depth)),
+                            || {
+                                let [dx, dz] = v.skew();
+                                f64::from(
+                                    spec.height.max(spec.width).max(spec.mount_depth)
+                                        + 0.5 * dx.hypot(dz),
+                                )
+                            },
                             |w| {
                                 let (a, b) = w.limits();
                                 f64::from(a.abs().max(b))
@@ -1130,6 +1154,30 @@ impl Hull {
                             End::Fixed,
                             None,
                         );
+                    }
+                }
+                _ if v.skew() != [0.; 2] => {
+                    // Ground features follow the exact shifted stations.
+                    // Bound the cost of contact and displaced water with
+                    // a short stack of laterally translated frusta.
+                    let [dx, dz] = v.skew();
+                    let count = 2. * (dx.hypot(dz) / 0.12).ceil().clamp(1., 32.);
+                    let mut stations = (0..=count as usize)
+                        .map(|k| h * (k as f32 / count))
+                        .collect::<Vec<_>>();
+                    if v.part.adapter() {
+                        stations.extend([Spec::ADAPTER_COLLAR, h - Spec::ADAPTER_COLLAR]);
+                        stations.sort_by(f32::total_cmp);
+                        stations.dedup_by(|a, b| (*a - *b).abs() < 1e-5);
+                    }
+                    for depth in stations {
+                        let radius = if v.part.adapter() {
+                            spec.adapter_radius(depth)
+                        } else {
+                            (spec.top_width + (spec.bottom_width - spec.top_width) * (depth / h))
+                                * 0.5
+                        };
+                        ring(depth, radius);
                     }
                 }
                 Profile::Adapter { .. } => {
@@ -3760,6 +3808,39 @@ mod tests {
         assert!(f.altitude().abs() < 0.01 && f.vertical_speed().abs() < 0.01);
         let [pod, tank, mount] = prior;
         assert!(pod > 0.17 && tank > 0.17 && (0.09..0.12).contains(&mount));
+    }
+
+    #[test]
+    fn skewed_spine_cuts_retain_the_common_rim_and_displaced_volume() {
+        let mut c = Craft::empty();
+        c.insert(Part::Spine, 0).unwrap();
+        let mut cfg = c.config(0).unwrap();
+        let mut shape = cfg.tank_shape(Part::Spine).unwrap();
+        shape.skew_cm = [95, -70];
+        shape.bottom_um = 2_000_000;
+        cfg.tank = Some(shape);
+        c.set_config(0, cfg).unwrap();
+        let report = c.check();
+        let part = report.instances()[0];
+        let volume = |h: &Hull| h.cells().iter().map(|(_, c)| c.volume()).sum::<f64>();
+        let whole = Hull::new(report.instances());
+        let mut total = 0.;
+        for section in [ShellSection::Fore, ShellSection::Aft] {
+            let mut h = Hull::new(report.instances());
+            std::sync::Arc::make_mut(&mut h.shape).cut_adapter(0, section);
+            let (first, last) = if section == ShellSection::Fore {
+                (0., 0.5)
+            } else {
+                (0.5, 1.)
+            };
+            for (i, t) in [(0, first), (h.shape.features.len() - 1, last)] {
+                let rim = part.point([0., -part.height() * t, 0.]);
+                assert!((h.shape.features[i].at - vec3(rim)).len() < 1e-6);
+            }
+            assert_eq!(h.solids().len() + 1, h.shape.features.len());
+            total += volume(&h);
+        }
+        assert!((total - volume(&whole)).abs() < 1e-8);
     }
 
     #[test]

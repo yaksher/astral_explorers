@@ -22,9 +22,22 @@ impl Socket {
         let local = |v: Vec3| {
             [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]].map(|a| v.dot(vec(transform.direction(a))))
         };
+        let mut p = local(point - vec(transform.center()));
+        let mut n = local(normal.normalized());
+        if host.skew() != [0.; 2] {
+            // Undo the shear for storage. Normals transform by its transpose.
+            let [dx, dz] = host.skew().map(f64::from);
+            let h = f64::from(host.height());
+            let t = (p[1] / h).clamp(-0.5, 0.5);
+            p[0] += dx * t;
+            p[2] += dz * t;
+            n[1] -= (dx * n[0] + dz * n[2]) / h;
+            let length = n[0].hypot(n[1]).hypot(n[2]);
+            n = n.map(|x| x / length);
+        }
         let mut socket = Self {
-            point: local(point - vec(transform.center())).map(|m| (m * 1000.).round() as i32),
-            normal: local(normal.normalized()).map(|x| (x * 10000.).round() as i16),
+            point: p.map(|m| (m * 1000.).round() as i32),
+            normal: n.map(|x| (x * 10000.).round() as i16),
         };
         if !socket.valid(host.wing) || (host.part.bay() && !host.fixed_bay_mount(socket.point)) {
             return None;
@@ -83,6 +96,21 @@ impl Socket {
         if reflected {
             self.reflect();
         }
+        let (s, c) = angle.sin_cos();
+        let turn = |[x, y, z]: [f32; 3]| [x * c + z * s, y, z * c - x * s];
+        if host.skew() != [0.; 2] {
+            let [x, y, z] = turn(self.point.map(|v| v as f32 * 0.001));
+            let p = host.point([x, y - 0.5 * host.height(), z]);
+            let n = vec(host.transform().normal(turn(self.normal.map(f32::from))));
+            let up = vec(host.direction([0., 1., 0.]));
+            let x = if n.dot(up).abs() > 0.999 {
+                vec(host.direction(turn([0., 0., 1.]))).cross(n) * -n.dot(up).signum()
+            } else {
+                up.cross(n)
+            }
+            .normalized();
+            return (p, [x, n.cross(x), n].map(array));
+        }
         let normal = vec(self.normal.map(f32::from)).normalized();
         // Keep the child's long axis parallel to the host where possible.
         // At end caps use a stable roll reference instead of a tiny cross.
@@ -92,8 +120,7 @@ impl Socket {
             Vec3::Y.cross(normal)
         };
         let x = x.normalized();
-        let (s, c) = angle.sin_cos();
-        let rotate = |[x, y, z]: [f32; 3]| host.direction([x * c + z * s, y, z * c - x * s]);
+        let rotate = |v| host.direction(turn(v));
         let offset = rotate(self.point.map(|v| v as f32 * 0.001));
         let point = std::array::from_fn(|i| host.center()[i] + offset[i]);
         (
@@ -107,6 +134,37 @@ impl Socket {
 mod tests {
     use super::*;
     use crate::craft::{Airfoil, Craft, Part, Placement, Pose, Source};
+
+    #[test]
+    fn skewed_wall_keeps_both_picked_sockets_and_struts_on_the_skin() {
+        use crate::craft::Strut;
+        let mut craft = Craft::empty();
+        let p = Part::Spine;
+        craft.insert(p, 0).unwrap();
+        let mut cfg = craft.config(0).unwrap();
+        let mut shape = cfg.tank_shape(p).unwrap();
+        shape.skew_cm = [42, 58];
+        cfg.tank = Some(shape);
+        craft.set_config(0, cfg).unwrap();
+        let part = craft.layout()[0];
+        let local = [0., -2.3, 0.625];
+        let point = vec(part.point(local));
+        let normal = vec(part.transform().normal([0., 0., 1.]));
+        let picked = Socket::pick(part, point, normal, false).unwrap();
+        let foot = Strut::anchor(part, point).unwrap();
+        for offset in [[42, 58], [-65, -82], [0, 0]] {
+            shape.skew_cm = offset;
+            cfg.tank = Some(shape);
+            craft.set_config(0, cfg).unwrap();
+            let part = craft.layout()[0];
+            let (hit, axes) = picked.frame(part, 0., false);
+            let expected = vec(part.point(local));
+            assert!((vec(hit) - expected).len() < 0.001);
+            assert!((part.anchor_point(foot) - expected).len() < 0.001);
+            let actual_normal = vec(part.transform().normal([0., 0., 1.]));
+            assert!((vec(axes[2]) - actual_normal).len() < 0.001);
+        }
+    }
 
     #[test]
     fn elevon_sits_along_a_swept_trailing_edge_and_stays_editable() {
