@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-28T01:51:47.881Z",
+  "dependencies" : [
+    "23-breakable-pilot"
+  ],
+  "details" : "Before changing damage geometry, reproduce the archived 500/pilot three-tick failure. At 36.160536 ms request 81 has positive Δt, 25/26 successive [0,3] hits at attempts 51–76 move out of contact during projection. Request 80 creates 87.31 mm penetration at [12,13]. Separate timing, topology, drift and correction causes. In a private variant settle any correction at the pose it was computed for, bound relative correction against separated neighbors and terrain incl. simultaneous motion, refit/requery, solve real arriving contacts at their epoch before later projection. Resolve terminal-slice arrivals too. Distinguish constraint correction from physical impulse and damage. Test live pair closure/re-entry, a third neighbor squeezed by a contact pair, tangential motion, genuine repeated impact, separated and supported controls, and a same-slice second hit after a cut.\nKeep original cap and dt, no blanket skipping, clocks/geometry/material changes, loss of elapsed time, discarded unresolved sweeps or velocity kicks. Compare correction-induced lost arrivals, penetration, published depths, real recontacts, work, impulse, L and energy drift, solves and event-limit failures. Report independent repeat and per-case success/failure at matched intervals for 500/pilot plus 250 and measured sphere controls. If viable extend to 181 ticks at 250/500, no new full timing study. If another failure emerges, archive earliest evidence and scope a bounded resolution. Retain frozen original branches, no shipping changes. Coordinate with app and tree, preserve other holds.\n\nbenchmarks/encounters/crash-sweep/breakable/ · tracker/23.md · tracker/14.md · design/validation.md",
+  "id" : "23-breakable-arrival",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-23",
+    "task-14",
+    "task-20"
+  ],
+  "parentID" : "23-breakable",
+  "status" : "todo",
+  "title" : "Preserve arriving contacts when correcting previous overlaps",
+  "updatedAt" : "2026-12-28T01:51:47.882Z"
+}
