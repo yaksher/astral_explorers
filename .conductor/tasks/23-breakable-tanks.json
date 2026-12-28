@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0cfca606-267",
   "createdAt" : "2026-12-28T01:48:33.074Z",
   "dependencies" : [
     "23-breakable-rims"
@@ -16,5 +17,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Keep struck tanks recognizable with bounded end crushing",
-  "updatedAt" : "2026-12-28T02:06:28.849Z"
+  "updatedAt" : "2026-12-28T02:34:24.890Z"
 }
