@@ -14,7 +14,7 @@
     "task-20"
   ],
   "parentID" : "23-breakable",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Prototype compliant breakable joints between rigid parts",
-  "updatedAt" : "2026-12-28T02:40:36.198Z"
+  "updatedAt" : "2026-12-28T02:40:36.615Z"
 }
