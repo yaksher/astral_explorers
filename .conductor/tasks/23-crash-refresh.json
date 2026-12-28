@@ -7,7 +7,7 @@
     "11-damaged-pulse",
     "33-model-flight"
   ],
-  "details" : "Correctness portion of 23-crash-quiet, independent of quiet host access. Use two disposable exports of a1d68505 (includes accepted sweep and damaged pulse). Compare stock and the scheduling-only change from 01216b9b/96fd410e on the same sources. Keep the original no-overlap path, freeze timing-independent inputs and use equal probes in both arms. Include be77bdff detached-wing tests in both exports if absent. Reproduce accepted stock outputs as well as overlap off/on equivalence. Validate all 1,562 parked 500/250 and fly 120 steps with 1, 2, 4 and 5 workers, comparing nonclock CSV, ordered trace and emitted ship, contact and terrain payloads. Verify mission playback/events, detached wing controls and accepted damaged contact. Prove whether the candidate actually dispatches overlapping work on the target ticks, with ordinary-path controls. Report the earliest divergence and stop if unequal. Document source IDs, mechanical port adjustments, reproducible commands and lightweight digests for independent checks. Keep app, orbital code, production tree and version IDs unchanged. No timing series or activation. Keep 23-crash-quiet blocked until a verified isolated window.\n\nbenchmarks/encounters/crash-refresh/ · tracker/23.md · tracker/11.md · tracker/15.md · tracker/20.md · tracker/21.md · tracker/33.md · design/validation.md T02/T07",
+  "details" : "Correctness portion of 23-crash-quiet, independent of quiet host access. Use two disposable exports of a1d68505 (includes accepted sweep and damaged pulse). Compare stock and the scheduling-only change from 01216b9b/96fd410e on the same sources. Keep the original no-overlap path, freeze timing-independent inputs and use equal probes in both arms. Include be77bdff detached-wing tests in both exports if absent. Reproduce accepted stock outputs as well as overlap off/on equivalence. Validate all 1,562 parked 500/250 and fly 120 steps with 1, 2, 4 and 5 workers, comparing nonclock CSV, ordered trace and emitted ship, contact and terrain payloads. Verify mission playback/events, detached wing controls and accepted damaged contact. Prove whether the candidate actually dispatches overlapping work on the target ticks, with ordinary-path controls. Report the earliest divergence and stop if unequal. Document source IDs, mechanical port adjustments, reproducible commands and lightweight digests for independent checks. Keep app, orbital code, production tree and version IDs unchanged. No timing series or activation. Keep 23-crash-quiet blocked until a verified isolated window.\n\nbenchmarks/encounters/crash-refresh/ · tracker/23.md · tracker/11.md · tracker/15.md · tracker/20.md · tracker/21.md · tracker/33.md · design/validation.md T02/T07\n\nAccepted 5340f235. Recomputed the 1,181-file manifests on both exports and the two audit paths. All 15 retained evidence files, 199,984,376 serial payload bytes across the three cases, 24 mission file records and both runway hops match. All 24 cases match at 1/2/4/5 workers and the replay matrix covers 1,344 restores. Model 449 only. The 4-worker observer saw 185 and 123 concurrent batches at 500 ticks 32 and 33. These are callback intervals, not CPU-time measurements. No activation.",
   "id" : "23-crash-refresh",
   "labels" : [
     "M2",
@@ -20,7 +20,7 @@
     "task-33"
   ],
   "parentID" : "23-crash",
-  "status" : "review",
+  "status" : "done",
   "title" : "Refresh the collision scheduling controls against the playable flight build",
-  "updatedAt" : "2026-12-28T05:05:54.617Z"
+  "updatedAt" : "2026-12-28T05:07:12.849Z"
 }
