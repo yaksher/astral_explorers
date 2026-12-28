@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-ece1411b-c58",
   "createdAt" : "2026-12-28T02:06:28.848Z",
   "dependencies" : [
     "23-breakable-review"
@@ -15,5 +16,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Measure how nose impacts reach distant joints and loaded supports",
-  "updatedAt" : "2026-12-28T02:06:28.849Z"
+  "updatedAt" : "2026-12-28T02:06:29.006Z"
 }
