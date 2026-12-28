@@ -14,7 +14,7 @@
     "P1"
   ],
   "parentID" : "31-flight-update",
-  "status" : "review",
+  "status" : "done",
   "title" : "Remove downstream parts by default and use Control to extract one part",
-  "updatedAt" : "2026-12-28T00:50:47.875Z"
+  "updatedAt" : "2026-12-28T00:51:36.030Z"
 }
