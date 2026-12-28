@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-28T07:02:04.768Z",
+  "dependencies" : [
+    "23-response-geometry"
+  ],
+  "details" : "Extend the offline 781425a0 finite-ring check across the two released rings over both 181-step d8b52ee3 shell histories. Use the actual ring center after release, frame membership and inventory. Identify first and worst ground failures, consecutive published crossings, returns and changes of sign for each ring including when another part is deeper. Verify clocks and controls, compare with recorded floor maxima and flag mismatches. No inferences between samples. Share the small baseline table with the floor owner. Reuse earlier archived code, keep a separate checker and evidence. No builds, new simulations or timing.\n\nbenchmarks/encounters/crash-sweep/contact-check/ · tracker/23.md · tracker/20.md · tracker/15.md · tracker/30.md",
+  "id" : "23-contact-check",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-20",
+    "task-15",
+    "task-30"
+  ],
+  "parentID" : "23-contact",
+  "status" : "todo",
+  "title" : "Independently check when released rings enter and leave the ground",
+  "updatedAt" : "2026-12-28T07:02:04.769Z"
+}
