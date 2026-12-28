@@ -177,7 +177,13 @@ impl Editor {
             return;
         }
         let mut c = self.craft.clone();
-        self.apply(c.set_pose(index, pose).map(|()| (c, index)));
+        let edit = c.set_pose(index, pose).map(|()| {
+            if !c.is_floating(index) {
+                c.weld_new_contacts(&self.craft);
+            }
+            (c, index)
+        });
+        self.apply(edit);
     }
     pub(super) fn drag_handle(&mut self, g: &mut Canvas, bay: Rect) -> Option<Candidate> {
         let drag = self.handle?;

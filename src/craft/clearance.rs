@@ -23,7 +23,7 @@ enum Shape {
     Assembly(Vec<Solid>),
 }
 
-struct Solid {
+pub(super) struct Solid {
     center: Vec3,
     axes: [Vec3; 3],
     shape: Shape,
@@ -160,7 +160,7 @@ impl Solid {
         self.center + self.axes[0] * local.x + self.axes[1] * local.y + self.axes[2] * local.z
     }
 
-    fn bounds(&self) -> [[f64; 2]; 3] {
+    pub(super) fn bounds(&self) -> [[f64; 2]; 3] {
         AXES.map(|axis| {
             [
                 self.support(axis * -1.).dot(axis),
@@ -169,18 +169,85 @@ impl Solid {
         })
     }
 
+    pub(super) fn fixed(v: Instance) -> Self {
+        let mut solid = Self::new(v);
+        if v.part.bay()
+            && let Shape::Assembly(members) = &mut solid.shape
+        {
+            let mut plates = v.bay_plates();
+            members.retain(|_| !plates.next().unwrap().door);
+        }
+        solid
+    }
+
     fn overlaps(&self, other: &Self) -> bool {
+        self.intersects(other, false)
+    }
+
+    // The bead bridges a few millimetres. Expand the support in every
+    // search direction for contact, including tangency at a curved wall.
+    // Straight-wall mounts include a 10 mm stand-off in their shoe.
+    // Include a millimetre for the quantized surface point.
+    pub(super) const BEAD: f64 = 0.011;
+
+    pub(super) fn contact(&self, other: &Self) -> Option<(Vec3, Vec3)> {
         if let Shape::Assembly(members) = &self.shape {
-            return members.iter().any(|m| m.overlaps(other));
+            return members.iter().find_map(|m| m.contact(other));
         }
         if let Shape::Assembly(members) = &other.shape {
-            return members.iter().any(|m| self.overlaps(m));
+            return members.iter().find_map(|m| self.contact(m));
         }
-        let tolerance = self.recess.min(other.recess);
+        if !self.intersects(other, true) {
+            return None;
+        }
+        let a = self.bounds();
+        let b = other.bounds();
+        let delta = other.center - self.center;
+        let mid = [0, 1, 2].map(|i| (a[i][0].max(b[i][0]) + a[i][1].min(b[i][1])) * 0.5);
+        let mut normal = if delta.len() > 1e-6 {
+            delta.normalized()
+        } else {
+            Vec3::Y
+        };
+        let mut depth = (self.support(normal) - other.support(normal * -1.)).dot(normal);
+        for axis in self.axes.into_iter().chain(other.axes) {
+            let axis = if axis.dot(delta) < 0. {
+                axis * -1.
+            } else {
+                axis
+            };
+            let distance = (self.support(axis) - other.support(axis * -1.)).dot(axis);
+            if distance < depth {
+                depth = distance;
+                normal = axis;
+            }
+        }
+        Some((Vec3::new(mid[0], mid[1], mid[2]), normal))
+    }
+
+    fn intersects(&self, other: &Self, contact: bool) -> bool {
+        if let Shape::Assembly(members) = &self.shape {
+            return members.iter().any(|m| m.intersects(other, contact));
+        }
+        if let Shape::Assembly(members) = &other.shape {
+            return members.iter().any(|m| self.intersects(m, contact));
+        }
+        let tolerance = if contact {
+            0.
+        } else {
+            self.recess.min(other.recess)
+        };
         // GJK intersection with a seating tolerance. The newest
         // support A is always on a face nearest the origin. Reduce each
         // simplex to that face, then search along its outward normal.
-        let support = |d: Vec3| self.support(d) - other.support(d * -1.);
+        let support = |d: Vec3| {
+            let point = self.support(d) - other.support(d * -1.);
+            if contact {
+                point + d * Self::BEAD
+            } else {
+                point
+            }
+        };
         let mut b = support(Vec3::X);
         let mut c = Vec3::ZERO;
         let mut e = Vec3::ZERO;

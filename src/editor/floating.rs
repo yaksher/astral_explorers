@@ -547,6 +547,8 @@ mod tests {
                 .bottom(),
         );
         move_part(&mut e, moved, seam, false);
+        // Reattaching the whole branch welds only the new collar joint.
+        let c = c.with_welds(vec![[5, 6]]).unwrap();
         assert_eq!(e.craft, c);
         e.history(true);
         assert_eq!(e.craft, parked);

@@ -1,0 +1,21 @@
+{
+  "id": "31-sticky-weld",
+  "title": "Add removable structural welds at contact during construction",
+  "details": "Use transformed contact between rigid components, manual removal and finite-strength joints. Protect separation planes. See design/validation.md and tracker/31.md, tracker/13.md, tracker/42.md, tracker/33.md.",
+  "labels": [
+    "M3",
+    "task-31",
+    "task-13",
+    "task-42",
+    "task-33",
+    "W5",
+    "T03"
+  ],
+  "parentID": "31",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:52:52.143Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T06:06:15.573Z"
+}

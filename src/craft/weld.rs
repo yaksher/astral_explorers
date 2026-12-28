@@ -2,6 +2,9 @@
 //! staging commands and fuel circuits. All geometry tests are cold-path.
 use super::{Craft, Instance, Piece};
 use crate::flight::Vec3;
+#[path = "contact_weld.rs"]
+mod contact;
+use contact::Contacts;
 
 type Pair = [usize; 2];
 
@@ -306,10 +309,26 @@ impl Panels {
 impl Craft {
     /// A full preview is created on demand, never per animation frame.
     pub fn weld_sites(&self) -> Vec<WeldSite> {
-        if self.rings.is_empty() {
-            return Vec::new();
+        let parts = self.layout();
+        let mut options = Panels::new(self, &parts).seams();
+        let sections = self.sections(parts.len());
+        for site in &mut options {
+            let [a, b] = site.slots;
+            site.blocked |= sections[a] != sections[b];
         }
-        let mut options = Panels::new(self, &self.layout()).seams();
+        if !self.welds.is_empty() {
+            let contacts = Contacts::new(self, &parts);
+            let mut extra = Vec::new();
+            for &pair in &self.welds {
+                if options.binary_search_by_key(&pair, |w| w.slots).is_err()
+                    && let Some(site) = contacts.site(pair)
+                {
+                    extra.push(site);
+                }
+            }
+            options.extend(extra);
+            options.sort_unstable_by_key(|s| s.slots);
+        }
         for site in &mut options {
             site.installed = self.welds.binary_search(&site.slots).is_ok();
         }
@@ -327,9 +346,10 @@ impl Craft {
         if pairs.windows(2).any(|w| w[0] == w[1]) {
             return Err("Duplicate weld");
         }
-        let panels = Panels::new(self, &self.layout());
+        let parts = self.layout();
+        let contacts = Contacts::new(self, &parts);
         for &pair in &pairs {
-            let site = panels.seam(pair).ok_or("Panels no longer line up")?;
+            let site = contacts.site(pair).ok_or("Panels no longer line up")?;
             if site.blocked {
                 return Err("Weld would prevent separation");
             }
@@ -339,10 +359,13 @@ impl Craft {
         Ok(next)
     }
 
-    pub(super) fn compiled_welds(&self, parts: &[Instance]) -> impl Iterator<Item = WeldSite> + '_ {
-        let panels = Panels::new(self, parts);
+    pub(super) fn compiled_welds<'a>(
+        &'a self,
+        parts: &'a [Instance],
+    ) -> impl Iterator<Item = WeldSite> + 'a {
+        let contacts = Contacts::new(self, parts);
         self.welds.iter().map(move |&pair| {
-            let seam = panels.seam(pair).expect("unvalidated weld");
+            let seam = contacts.site(pair).expect("unvalidated weld");
             assert!(!seam.blocked);
             seam
         })
@@ -430,9 +453,9 @@ impl Craft {
         }
         let parts = self.layout();
         if !self.welds.is_empty() {
-            let panels = Panels::new(self, &parts);
+            let contacts = Contacts::new(self, &parts);
             self.welds
-                .retain(|&pair| panels.seam(pair).is_some_and(|w| !w.blocked));
+                .retain(|&pair| contacts.site(pair).is_some_and(|w| !w.blocked));
         }
         self.struts.retain(|s| s.validate(&parts).is_ok());
         self.stands.refit(&parts);
@@ -644,7 +667,11 @@ mod tests {
         let mut welded = c.with_welds(vec![[1, 6], [1, 4]]).unwrap();
         assert_eq!(welded.check().mass, c.check().mass);
         assert_eq!(Craft::decode(&welded.encode()).unwrap(), welded);
-        assert!(Craft::decode(&format!("{design}|0,3")).is_err());
+        // The 10 mm stand-off of a direct fitting can now be welded too.
+        assert_eq!(
+            Craft::decode(&format!("{design}|0,3")).unwrap().welds(),
+            [[0, 3]]
+        );
         assert!(Craft::decode(&format!("{design}|1,4 1,4")).is_err());
         assert!(Craft::decode(&format!("{design}|4,255")).is_err());
 
@@ -656,6 +683,18 @@ mod tests {
                 5,
                 Pose {
                     rotation: [0, 0, 2],
+                    ..Pose::default()
+                },
+            )
+            .unwrap();
+        // A tilted edge still touches even when it loses its straight
+        // wall seam. Pull both copies clear to actually break contact.
+        assert_eq!(moved.welds(), welded.welds());
+        moved
+            .set_pose(
+                5,
+                Pose {
+                    offset: [0, 0, 65],
                     ..Pose::default()
                 },
             )

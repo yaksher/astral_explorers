@@ -199,7 +199,7 @@ impl Craft {
         let mut sections = Vec::with_capacity(len);
         let mut current = 0;
         for (i, p) in self.stack.iter().enumerate() {
-            if p.part.separator() {
+            if p.part.separator() || p.part.robotic() {
                 current = i + 1;
             }
             sections.push(current);

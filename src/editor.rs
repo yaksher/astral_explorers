@@ -716,7 +716,21 @@ impl Editor {
                             );
                         }
                         if inside && g.pointer.place(g.i) {
-                            self.commit_at(edit.craft, edit.report, Some(edit.index), edit.view);
+                            let mut craft = edit.craft;
+                            let added = if parked {
+                                0
+                            } else {
+                                craft.weld_placement(&edit.held)
+                            };
+                            let report = if added == 0 {
+                                edit.report
+                            } else {
+                                craft.check()
+                            };
+                            self.commit_at(craft, report, Some(edit.index), edit.view);
+                            if added > 0 {
+                                self.notify("Contact welded   ·   V to edit");
+                            }
                             return None;
                         }
                         return Some(edit);
