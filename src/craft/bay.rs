@@ -56,6 +56,22 @@ impl Instance {
             }))
     }
 
+    /// Anchors are stored relative to the body center, in millimetres.
+    /// A moving door has no permanent load path to a child fitting.
+    pub(super) fn fixed_bay_mount(self, local: [i32; 3]) -> bool {
+        let [x, y, z] = local.map(|mm| mm as f32 * 0.001);
+        self.bay_plates().filter(|p| !p.door).any(|p| {
+            let dx = x - p.center[0];
+            let dz = z - p.center[2];
+            let (s, c) = p.angle.sin_cos();
+            let [w, h, t] = p.size;
+            let trim = 0.25 * t + 0.002;
+            (c * dx - s * dz).abs() <= 0.5 * w + trim
+                && y.abs() <= 0.5 * h + trim
+                && (s * dx + c * dz).abs() <= 0.5 * t + trim
+        })
+    }
+
     /// Cargo counts as sheltered only when the actual transformed solid
     /// fits along the axis and inside the barrel. A protruding nose, fin
     /// or deployed array must still see the external flow.
@@ -89,6 +105,28 @@ mod tests {
         assert!(f.electricity().generation > power);
         assert!(f.command_part(10, PartAction::Deploy(false)));
         assert!(f.electricity().generation < power);
+    }
+
+    #[test]
+    fn cargo_fittings_and_strut_feet_avoid_both_poses_of_the_doors() {
+        for part in [Part::CargoBay, Part::ServiceBay] {
+            let mut c = Craft::empty();
+            c.insert(part, 0).unwrap();
+            let mut bay = c.check().instances()[0];
+            for open in [false, true] {
+                bay.deployed = open;
+                for plate in bay.bay_plates() {
+                    let point = bay.point(plate.center);
+                    let [x, y, z] = point.map(f64::from);
+                    let point = Vec3::new(x, y, z);
+                    assert_eq!(
+                        Socket::pick(bay, point, Vec3::Z, false).is_some(),
+                        !plate.door
+                    );
+                    assert_eq!(crate::craft::Strut::anchor(bay, point).is_ok(), !plate.door);
+                }
+            }
+        }
     }
 
     #[test]

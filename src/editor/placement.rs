@@ -340,6 +340,10 @@ impl Editor {
             }
             if radial
                 && v.part.radial_host()
+                // A solid barrel would intercept the ray across an open
+                // door or between truss members. Pick their mesh below.
+                && !v.part.bay()
+                && v.part != Part::Lattice
                 && let Some((rank, point)) = wall(camera, cursor, v, self.tools)
                 && surface.is_none_or(|(closest, _)| rank < closest)
             {
@@ -392,7 +396,13 @@ impl Editor {
                     let placement = Skin {
                         host: host.index,
                         socket,
-                        copies: self.tools.copies,
+                        // The opposite side of a fixed cradle is a door
+                        // or empty space. Lateral reflection is still safe.
+                        copies: if host.part.bay() && !self.tools.mirror {
+                            1
+                        } else {
+                            self.tools.copies
+                        },
                         mirror: self.tools.mirror && self.tools.copies == 2,
                     };
                     surface = Some(((0., 0.), placement));
@@ -517,6 +527,34 @@ impl Candidate {
 mod tests {
     use super::*;
     use astral_explorers::craft::RAIL_DEPTH;
+
+    #[test]
+    fn auto_reaches_the_open_cargo_floor_without_a_phantom_copy() {
+        use crate::platform::{Frame, test_input};
+        let mut c = Craft::empty();
+        c.insert(Part::CargoBay, 0).unwrap();
+        let mut config = c.config(0).unwrap();
+        config.deployed = true;
+        c.set_config(0, config).unwrap();
+        let mut e = Editor::with_design(c, "Hold", false);
+        e.capture_placement("Sun tile", 2).unwrap();
+        let mut i = test_input();
+        let bay = rect(0., TOP, i.width, i.height - TOP - FOOT);
+        let camera = e.view.camera(bay, &e.orbit);
+        (i.mx, i.my) = camera.project(0., 2.25, -0.95);
+        let mut frame = Frame::default();
+        let (edit, label) = e
+            .placement_target(
+                &mut Canvas::new(&mut frame, &i),
+                bay,
+                &camera,
+                e.grip.as_ref().unwrap(),
+            )
+            .unwrap();
+        assert_eq!(label, "Face");
+        assert_eq!(edit.craft.count(), 2);
+        assert!(edit.report.instances()[1].center()[2] < -0.75);
+    }
 
     #[test]
     fn option_bypasses_endpoints_in_both_assembly_rooms() {

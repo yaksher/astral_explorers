@@ -1,0 +1,19 @@
+{
+  "id": "31-bay-face",
+  "title": "Pick the exposed cargo floor through open doors",
+  "details": "Exercise automatic placement and strut feet on the actual fixed geometry of both bays and reject both poses of the moving clamshells. See design/validation.md and tracker/31.md, tracker/13.md.",
+  "labels": [
+    "M3",
+    "task-31",
+    "task-13",
+    "W5",
+    "T03"
+  ],
+  "parentID": "31",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:48:00.582Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T05:51:23.079Z"
+}

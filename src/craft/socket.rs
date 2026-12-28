@@ -26,7 +26,7 @@ impl Socket {
             point: local(point - vec(transform.center())).map(|m| (m * 1000.).round() as i32),
             normal: local(normal.normalized()).map(|x| (x * 10000.).round() as i16),
         };
-        if !socket.valid(host.wing) {
+        if !socket.valid(host.wing) || (host.part.bay() && !host.fixed_bay_mount(socket.point)) {
             return None;
         }
         if reflected {

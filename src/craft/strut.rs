@@ -40,6 +40,9 @@ impl Strut {
         if instance.part.rail() {
             return Err("Choose a fixed part away from rails");
         }
+        if instance.part.bay() && !instance.fixed_bay_mount(anchor) {
+            return Err("Choose the fixed bay floor or wall");
+        }
         if let Some(w) = instance.wing {
             let [x, y, z] = anchor.map(|v| f64::from(v) / 1000.);
             let t = (z / w.span() + 0.5).clamp(0., 1.);
