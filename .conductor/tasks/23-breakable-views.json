@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-breakable-visual"
   ],
-  "details" : "Apply the independent silhouette metrics to both unequal viewing angles from the existing verified tank capture. Use the same local collision handling for both the sphere and bounded cylinder arms. Check matched epochs, grouping by physical component and projection definitions. Compare aggregate substantial piece count, spread, shape discrepancy from the original projected material at the same pose and the six affected tanks separately, for both 250 and 500. Include comparable stock measurements only when the camera and timeline truly match. Separate changed dynamics from same-pose geometry and note limits. Include a small reader test and a readable results table. No new render, capture, engine edits, timing or duplicate archives.\n\nbenchmarks/encounters/crash-sweep/breakable-visual/ · tracker/23.md · tracker/30.md · design/validation.md",
+  "details" : "Apply the independent silhouette metrics to both unequal viewing angles from the existing verified tank capture. Use the same local collision handling for both the sphere and bounded cylinder arms. Check matched epochs, grouping by physical component and projection definitions. Compare aggregate substantial piece count, spread, shape discrepancy from the original projected material at the same pose and the six affected tanks separately, for both 250 and 500. Include comparable stock measurements only when the camera and timeline truly match. Separate changed dynamics from same-pose geometry and note limits. Include a small reader test and a readable results table. No new render, capture, engine edits, timing or duplicate archives.\n\nbenchmarks/encounters/crash-sweep/breakable-visual/ · tracker/23.md · tracker/30.md · design/validation.md\nReview of 5c072760 reproduced the full 248-line metrics, including input hashes. Small precision correction required. At tick 2, 500 m/s local-tank axis 0, tank 36 has a sampled outline difference of 0.0001 m which rounds to 0.000 m. Do not call every outline identical.",
   "id" : "23-breakable-views",
   "labels" : [
     "M2",
@@ -13,7 +13,7 @@
     "task-30"
   ],
   "parentID" : "23-breakable",
-  "status" : "review",
+  "status" : "todo",
   "title" : "Compare tank damage silhouettes with the two-camera controls",
-  "updatedAt" : "2026-12-28T02:48:13.681Z"
+  "updatedAt" : "2026-12-28T02:48:46.516Z"
 }
