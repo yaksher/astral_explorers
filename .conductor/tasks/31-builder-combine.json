@@ -1,0 +1,29 @@
+{
+  "createdAt" : "2026-12-28T00:58:10.419Z",
+  "dependencies" : [
+    "33-builder-base",
+    "12-leo-100",
+    "31-remove-branch",
+    "31-cone-placement",
+    "31-node-snap",
+    "30-tank-bands",
+    "31-flush-fit"
+  ],
+  "details" : "On f3155b9f integrate the seven reviewed slices (base plus fd8b5c7b, eec14d59, cbbcb26f, 4eccc7c0, 336e13e2 + bc462fe2 and 65ec9320) in the assigned integration worktree. Reconcile node reattachment including links::transfer, preview_with_members, source for fit_node_ends then node_shifts/moving_mounts/placement_clearance and final gated held members; exercise integrated drag/drop, legal turns, cone and pushed neighbors before/after parking and Ctrl Delete. Merge AppKit & SDL edge codes 141/142/149 incl key_edges.h, no loss of existing controls. Use Option labels on macOS. Confirm node keyboard behavior, paired markers and alignment in both workshops. Confirm the procedural test keeps SwiftCockpit, Fairing, StackSeparator and checks Spar as authored. Replace temporary stock string guard with Part::StackSeparator, apply FaceFit after shaping before transform. Verify 44-part/43-page asset case with no prior skin loss in builder and flight. Verify revised astronaut_glide_warp plus normal LEO clock. Publish tested source and list any unresolved integration issues. Preserve all target/builder-* outputs. No final signing or recording refresh until 33-builder-app. Wind and debris are separate.\n\ntracker/31.md · benchmarks/frame/builder-nodes/ · benchmarks/frame/tank-bands/ · tracker/33.md · design/validation.md",
+  "id" : "31-builder-combine",
+  "labels" : [
+    "M3",
+    "task-31",
+    "task-04",
+    "task-13",
+    "task-30",
+    "task-32",
+    "task-12",
+    "task-33",
+    "P1"
+  ],
+  "parentID" : "31-flight-update",
+  "status" : "todo",
+  "title" : "Verify node placement, removal, tank art and warp together before packaging",
+  "updatedAt" : "2026-12-28T00:58:10.420Z"
+}
