@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-2a240e3c-003",
   "createdAt" : "2026-12-28T02:55:07.830Z",
   "dependencies" : [
     "23-breakable-tanks"
@@ -15,5 +16,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Independently measure 3D tank overlap at the 500 m/s incident",
-  "updatedAt" : "2026-12-28T02:55:07.831Z"
+  "updatedAt" : "2026-12-28T02:55:07.973Z"
 }
