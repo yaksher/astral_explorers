@@ -16,7 +16,7 @@
     "P1"
   ],
   "parentID" : "31-flight-update",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Vary flight wind direction and speed across position, height and time",
-  "updatedAt" : "2026-12-28T00:31:50.233Z"
+  "updatedAt" : "2026-12-28T00:31:51.009Z"
 }
