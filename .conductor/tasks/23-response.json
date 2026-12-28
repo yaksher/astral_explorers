@@ -3,7 +3,7 @@
   "dependencies" : [
     "23-breakable"
   ],
-  "details" : "Keep d8b52ee3 shell and 56932b45 vent as frozen offline controls. Separate the cost of repeated pressure solves from the physics of premature discharges, and establish whether the worst published crossings reflect real geometry. Decide on the evidence from the three bounded checks. No live solver, mission or orbital changes. Do not repeat the full variant search.\n\nbenchmarks/encounters/crash-sweep/breakable/comparison/ · tracker/23.md · design/validation.md",
+  "details" : "Keep d8b52ee3 shell and 56932b45 vent as frozen offline controls. Separate the cost of repeated pressure solves from the physics of premature discharges, and establish whether the worst published crossings reflect real geometry. Decide on the evidence from the three bounded checks. No live solver, mission or orbital changes. Do not repeat the full variant search.\n\nbenchmarks/encounters/crash-sweep/breakable/comparison/ · tracker/23.md · design/validation.md\n\nConcluded with 1236b7c1 and e9fde2b2 for costs, 781425a0 for true published geometry and 212054b4 plus 905f6da1 for tank opening. Keep all changes offline. The geometric peaks are real, the five openings are distinct pressure-driven cuts at the same simulation instant, and a tensile restriction made a nearby crossing worse. Skipping zero updates in the pilot is measurable on the costliest step but inconclusive for warm p95. Native flight already has an unloaded separating row early return in src/intercraft.rs. No production, mission, orbit or asset changes.",
   "id" : "23-response",
   "labels" : [
     "M2",
@@ -14,7 +14,7 @@
     "task-20",
     "task-30"
   ],
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Resolve the measured contact and rupture failures of the faster crash model",
-  "updatedAt" : "2026-12-28T03:45:05.036Z"
+  "updatedAt" : "2026-12-28T04:00:48.793Z"
 }
