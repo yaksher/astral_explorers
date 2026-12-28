@@ -514,9 +514,16 @@ impl Craft {
                 let gap = ring.rail.map_or(clearance, |part| part.spec().mount_depth);
                 let span = root.config.wing.map_or_else(
                     || {
-                        root.config
-                            .tank
-                            .map_or_else(|| root.part.wall_depth(), TankShape::width)
+                        root.config.tank.map_or_else(
+                            || root.part.wall_depth(),
+                            |t| {
+                                if root.part.box_member() {
+                                    t.bottom()
+                                } else {
+                                    t.width()
+                                }
+                            },
+                        )
                     },
                     |w| w.span() as f32,
                 );

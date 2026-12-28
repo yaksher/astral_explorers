@@ -190,6 +190,10 @@ presets! {
     Fairing = 772,
     StackSeparator = 773,
     Aileron = 774,
+    Lattice = 775,
+    Girder = 776,
+    Deck = 777,
+    UnionPort = 778,
     J2Engine = 453,
     DragonDockingPort = 700,
     StationDockingAdapter = 701,
@@ -317,6 +321,12 @@ impl Part {
     pub fn crewed_command(self) -> bool {
         let spec = self.spec();
         spec.crew > 0 && !spec.cabin
+    }
+    pub fn adjustable_shell(self) -> bool {
+        self == Self::UnionPort
+    }
+    pub fn box_member(self) -> bool {
+        matches!(self, Self::Girder | Self::Deck)
     }
     pub fn radial_module(self) -> bool {
         matches!(self.spec().profile, Module { radial: true })

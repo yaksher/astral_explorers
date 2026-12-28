@@ -38,6 +38,7 @@ pub struct TankShape {
 }
 
 impl TankShape {
+    pub const THICKNESS: RangeInclusive<i32> = 25_000..=5_000_000;
     pub const TIP: RangeInclusive<i32> = 20_000..=180_000;
     pub const FRAME: RangeInclusive<i32> = 50..=200;
     pub const DIAMETER: RangeInclusive<i32> = 200_000..=15_000_000;
@@ -56,7 +57,9 @@ impl TankShape {
         let spec = part.spec();
         if spec.imported
             || !spec.model.is_empty()
-            || part != Part::NeedleNose
+            || !part.box_member()
+                && !part.adjustable_shell()
+                && part != Part::NeedleNose
                 && !part.adapter()
                 && ((!part.tank() && !part.booster()) || spec.fuel <= 0.)
         {
@@ -67,11 +70,16 @@ impl TankShape {
             frame_pct: 100,
             nose_curve: if part == Part::NeedleNose { 75 } else { 0 },
             top_um: match spec.profile {
+                _ if part.adjustable_shell() => diameter,
                 Profile::Nose { .. } => Self::micrometres(spec.wall_profile[0][1] * 2.),
                 Profile::Adapter { top_width } => Self::micrometres(top_width),
                 _ => diameter,
             },
-            bottom_um: diameter,
+            bottom_um: if part.box_member() {
+                Self::micrometres(spec.mount_depth)
+            } else {
+                diameter
+            },
             height_um: Self::micrometres(spec.height),
             contents: if spec.liquid_only {
                 Contents::Fuel
@@ -82,7 +90,14 @@ impl TankShape {
     }
     pub fn valid(self, part: Part) -> bool {
         if Self::for_part(part).is_none()
-            || !Self::DIAMETER.contains(&self.bottom_um)
+            || !(if part.box_member() {
+                Self::THICKNESS
+            } else {
+                Self::DIAMETER
+            })
+            .contains(&self.bottom_um)
+            || part.adjustable_shell() && self.top_um != self.bottom_um
+            || part.docking_port() && self.height_um != Self::micrometres(part.spec().height)
             || !Self::HEIGHT.contains(&self.height_um)
             || !Self::FRAME.contains(&i32::from(self.frame_pct))
             || !part.tank() && self.contents != Contents::Mixture
@@ -223,7 +238,27 @@ impl Hardware {
             } else {
                 1.
             };
-            let skin = t.area() / stock.area();
+            let skin = if part.box_member() {
+                // For a rectangular member the stored pair measures beam
+                // width and section depth. The load-bearing faces are flat.
+                result.width = t.top();
+                result.bottom_width = t.top();
+                result.mount_depth = t.bottom();
+                let area = |s: TankShape| {
+                    let (w, d, h) = (
+                        f64::from(s.top()),
+                        f64::from(s.bottom()),
+                        f64::from(s.height()),
+                    );
+                    (w + d) * h + w * d
+                };
+                area(t) / area(stock)
+            } else {
+                if part.docking_port() {
+                    result.top_width = 2. * s.wall_profile[0][1] * t.top() / s.width;
+                }
+                t.area() / stock.area()
+            };
             let gauge = f64::from(t.frame_pct) * 0.01;
             // Shell and fittings scale with area. Keep a structural
             // allowance proportional to the supported load at large scale.
@@ -291,7 +326,13 @@ impl Hardware {
     /// Use caller storage only for a procedural contour. A stock fairing,
     /// intake or pod borrows its catalogue rings directly.
     pub fn contour<'a>(&'a self, scratch: &'a mut [[f32; 2]; 9]) -> &'a [[f32; 2]] {
-        if let Some(curve) = self.nose_curve {
+        if self.base.docking && self.width != self.base.width {
+            let n = self.base.wall_profile.len();
+            for (p, &[depth, r]) in scratch.iter_mut().zip(&self.base.wall_profile) {
+                *p = [depth, r * self.width / self.base.width];
+            }
+            &scratch[..n]
+        } else if let Some(curve) = self.nose_curve {
             *scratch = Self::needle_shell(
                 self.height,
                 self.top_width * 0.5,
@@ -502,6 +543,42 @@ mod tests {
         craft::{Craft, EngineDesign, stock::*},
         flight::Flight,
     };
+
+    #[test]
+    fn workshop_dimensions_drive_layout_mass_and_save() {
+        use crate::flight::Flight;
+        for member in [Part::Girder, Part::Deck, Part::Lattice] {
+            let mut c = Craft::empty();
+            c.insert(Part::Core, 0).unwrap();
+            let id = if member.box_member() {
+                c.attach(member, 0, 90, 0, 2).unwrap()
+            } else {
+                c.insert(member, 1).unwrap();
+                1
+            };
+            let mut cfg = c.config(id).unwrap();
+            let mut t = cfg.tank_shape(member).unwrap();
+            t.top_um = 900_000;
+            t.bottom_um = if member.box_member() {
+                75_000
+            } else {
+                1_500_000
+            };
+            t.height_um = 4_000_000;
+            t.frame_pct = 125;
+            cfg.tank = Some(t);
+            c.set_config(id, cfg).unwrap();
+            assert_eq!(Craft::decode(&c.encode()).unwrap(), c);
+            let r = c.check();
+            let v = r.instances()[1];
+            assert_eq!(v.height(), 4.);
+            if member.box_member() {
+                assert_eq!([v.width(), v.wall_depth()], [0.9, 0.075]);
+            }
+            assert_ne!(member.spec().dry, v.dry());
+            assert!((Flight::try_new(&c).unwrap().mass() - r.mass).abs() < 1e-6);
+        }
+    }
 
     fn close(a: f64, b: f64) {
         assert!((a - b).abs() < 1e-6 * b.abs().max(1.), "{a} != {b}");

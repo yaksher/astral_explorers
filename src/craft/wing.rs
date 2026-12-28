@@ -130,6 +130,9 @@ impl Instance {
         )
     }
     pub fn width(self) -> f32 {
+        if self.part.box_member() {
+            return self.hardware().width;
+        }
         if let Some(ring) = self.separator {
             return ring.diameter();
         }
@@ -145,6 +148,9 @@ impl Instance {
         )
     }
     pub fn wall_depth(self) -> f32 {
+        if self.part.box_member() {
+            return self.hardware().mount_depth;
+        }
         if let Some(ring) = self.separator {
             return ring.diameter();
         }

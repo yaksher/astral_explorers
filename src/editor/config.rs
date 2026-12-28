@@ -42,6 +42,8 @@ pub(super) fn editable(part: Part) -> bool {
     part == Part::Fairing
         || part.tank()
         || part == Part::NeedleNose
+        || part.box_member()
+        || part.adjustable_shell()
         || (part.adapter() && TankShape::for_part(part).is_some())
         || (part.stageable() && !part.chute())
         || part.spec().wing_area > 0.
@@ -61,6 +63,8 @@ enum Field {
     TopDiameter,
     BottomDiameter,
     CaseDiameter,
+    BeamWidth,
+    Thickness,
     RingDiameter,
     ExplosiveCharge,
     Reinforcement,
@@ -94,6 +98,15 @@ impl Field {
         if let Some(t) = config.tank_shape(part) {
             if part == Part::NeedleNose {
                 return &[NoseTip, BottomDiameter, Height, NoseCurve, Frame];
+            }
+            if part.box_member() {
+                return &[BeamWidth, Thickness, Height, Frame];
+            }
+            if part == Part::UnionPort {
+                return &[CaseDiameter, Frame];
+            }
+            if part.adjustable_shell() {
+                return &[CaseDiameter, Height, Frame];
             }
             if part.adapter() {
                 return &[TopDiameter, BottomDiameter, Height, Frame];
@@ -152,18 +165,25 @@ impl Field {
     fn dimension(self) -> bool {
         matches!(
             self,
-            TopDiameter | BottomDiameter | CaseDiameter | RingDiameter | Height | NoseTip
+            TopDiameter
+                | BottomDiameter
+                | CaseDiameter
+                | RingDiameter
+                | Height
+                | NoseTip
+                | BeamWidth
+                | Thickness
         )
     }
     fn value(self, c: Config, part: Part) -> i32 {
         match self {
-            TopDiameter | CaseDiameter | NoseTip => c.tank_shape(part).unwrap().top_um,
+            TopDiameter | CaseDiameter | NoseTip | BeamWidth => c.tank_shape(part).unwrap().top_um,
             RingDiameter => c.separator.unwrap().diameter_um,
             ExplosiveCharge => c.separator.unwrap().charge_g.into(),
             Reinforcement => c.separator.unwrap().reinforcement_pct.into(),
             NoseCurve => c.tank_shape(part).unwrap().nose_curve.into(),
             Frame => c.tank_shape(part).unwrap().frame_pct.into(),
-            BottomDiameter => c.tank_shape(part).unwrap().bottom_um,
+            BottomDiameter | Thickness => c.tank_shape(part).unwrap().bottom_um,
             Height => c.tank_shape(part).unwrap().height_um,
             Fuel => c.fuel.into(),
             Oxidizer => c.oxidizer.into(),
@@ -184,7 +204,10 @@ impl Field {
     fn range(self) -> (i32, i32) {
         let bounds = match self {
             Priority => -10..=10,
-            TopDiameter | BottomDiameter | CaseDiameter | RingDiameter => TankShape::DIAMETER,
+            TopDiameter | BottomDiameter | CaseDiameter | RingDiameter | BeamWidth => {
+                TankShape::DIAMETER
+            }
+            Thickness => TankShape::THICKNESS,
             ExplosiveCharge => SeparationRing::CHARGE_G,
             Reinforcement => SeparationRing::REINFORCEMENT,
             Height => TankShape::HEIGHT,
@@ -208,13 +231,14 @@ impl Field {
         let (lo, hi) = self.range();
         let value = value.clamp(lo, hi);
         match self {
-            TopDiameter | BottomDiameter | CaseDiameter | Height | NoseTip | NoseCurve | Frame => {
+            TopDiameter | BottomDiameter | CaseDiameter | Height | NoseTip | NoseCurve | Frame
+            | BeamWidth | Thickness => {
                 let mut t = c.tank_shape(part).unwrap();
                 match self {
-                    TopDiameter | NoseTip => t.top_um = value,
+                    TopDiameter | NoseTip | BeamWidth => t.top_um = value,
                     NoseCurve => t.nose_curve = value as u8,
                     Frame => t.frame_pct = value as u8,
-                    BottomDiameter => t.bottom_um = value,
+                    BottomDiameter | Thickness => t.bottom_um = value,
                     CaseDiameter => {
                         t.top_um = value;
                         t.bottom_um = value;
@@ -1126,6 +1150,17 @@ impl Editor {
             );
             return;
         }
+        if part.box_member() || part.adjustable_shell() {
+            g.txt(
+                x,
+                r.bottom() - 33.,
+                12.,
+                STEEL,
+                MONO,
+                format_args!("{:.1} kg dry", config.hardware(part).dry),
+            );
+            return;
+        }
         if (part.tank() || part.adapter() || part == Part::NeedleNose)
             && let Some(t) = config.tank_shape(part)
         {
@@ -1219,6 +1254,9 @@ impl Field {
                 ("Base diameter", MINT, TankShape::metres(value))
             }
             BottomDiameter => ("Bottom diameter", MINT, TankShape::metres(value)),
+            BeamWidth => ("Width", MINT, TankShape::metres(value)),
+            Thickness => ("Thickness", MINT, TankShape::metres(value)),
+            CaseDiameter if part.adjustable_shell() => ("Diameter", MINT, TankShape::metres(value)),
             CaseDiameter => ("Case diameter", MINT, TankShape::metres(value)),
             RingDiameter => ("Diameter", MINT, TankShape::metres(value)),
             ExplosiveCharge => ("Explosive charge", AMBER, 0.),

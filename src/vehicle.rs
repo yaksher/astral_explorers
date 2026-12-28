@@ -36,6 +36,8 @@ pub mod rover;
 pub(crate) mod spaceport;
 #[path = "undercarriage_mesh.rs"]
 mod undercarriage;
+#[path = "workshop_mesh.rs"]
+mod workshop_mesh;
 #[path = "yaktoron.rs"]
 pub mod yaktoron;
 
@@ -2700,6 +2702,20 @@ fn generate(
         let crush = fold.axial;
         let rim = h - crush;
         match spec.profile {
+            _ if part == Part::Lattice => {
+                b.lattice(spec.top_width * 0.5, spec.bottom_width * 0.5, rim)
+            }
+            _ if part == Part::Girder => b.girder(spec.width, h, spec.mount_depth),
+            _ if part == Part::Deck => b.deck(spec.width, h, spec.mount_depth),
+            _ if part == Part::UnionPort => {
+                b.docking_ring(&spec);
+                let scale = spec.width / part.spec().width;
+                for v in &mut b.out.vertices[start..] {
+                    v.pos[0] *= scale;
+                    v.pos[2] *= scale;
+                    v.normal = unit([v.normal[0], v.normal[1] * scale, v.normal[2]]);
+                }
+            }
             _ if part == Part::Fairing => {
                 b.fairing_ring(r);
                 if let Some(fairing) = instance.fairing {

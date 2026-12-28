@@ -1436,7 +1436,7 @@ impl Hull {
 
     /// A connector is addressed by permanent hull id, while a collision
     /// refers to its current physical slot. The mating face is the +Y cap.
-    pub fn port(&self, slot: usize) -> Option<(usize, Vec3, Vec3)> {
+    pub fn port(&self, slot: usize) -> Option<(usize, Vec3, Vec3, i32)> {
         let f = self.shape.frames.get(slot)?;
         if !f.kind.docking_port() || self.damage[slot] >= 100 {
             return None;
@@ -1447,6 +1447,16 @@ impl Hull {
             f.id,
             pose.point(f.center) + axis * (0.5 * f64::from(f.hardware().height)),
             axis,
+            // Both stock carrier adapters terminate at the common NDS
+            // sealing diameter. Union hardware uses its installed size.
+            if f.kind == Part::UnionPort {
+                match f.fit {
+                    Fit::Tank(t) => t.top_um,
+                    _ => 1_600_000,
+                }
+            } else {
+                1_600_000
+            },
         ))
     }
 

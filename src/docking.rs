@@ -58,13 +58,15 @@ struct End {
     basis: Basis,
     spin: Vec3,
     hardware: usize,
+    diameter_um: i32,
 }
 
 impl End {
     fn from_view(v: &View<'_>, slot: usize) -> Option<Self> {
-        let (hardware, at, axis) = v.hull.port(slot)?;
+        let (hardware, at, axis, diameter_um) = v.hull.port(slot)?;
         Some(Self {
             hardware,
+            diameter_um,
             arm: at - v.props.center,
             axis,
             mass: v.props.mass,
@@ -327,6 +329,9 @@ impl Flight {
                 let Some(right) = End::from_view(b, j) else {
                     continue;
                 };
+                if left.diameter_um != right.diameter_um {
+                    continue;
+                }
                 let reading = PortAlignment::between(left, right);
                 if best.is_none_or(|other: PortAlignment| reading.gap < other.gap) {
                     best = Some(reading);
@@ -562,7 +567,10 @@ impl Flight {
         let n = a.normal();
         // A side scrape, bounce or simultaneous hard hit goes through
         // the ordinary compression and damage solver.
-        if n.dot(normal) < 0.96 || !PortAlignment::between(a, b).within_envelope() {
+        if a.diameter_um != b.diameter_um
+            || n.dot(normal) < 0.96
+            || !PortAlignment::between(a, b).within_envelope()
+        {
             return false;
         }
         let mut joint = Joint {
@@ -742,6 +750,31 @@ mod tests {
         ship.rendezvous_test(&c, Approach::Dock).unwrap();
         assert!(ship.dock_telemetry().unwrap().armed);
         ship
+    }
+
+    #[test]
+    fn union_port_matches_only_its_installed_seal() {
+        use crate::craft::Part;
+        let make = |um| {
+            let mut c = Craft::docking_trainer().removed(0).unwrap();
+            c.insert(Part::UnionPort, 0).unwrap();
+            let mut cfg = c.config(0).unwrap();
+            let mut t = cfg.tank_shape(Part::UnionPort).unwrap();
+            t.top_um = um;
+            t.bottom_um = um;
+            cfg.tank = Some(t);
+            c.set_config(0, cfg).unwrap();
+            let loaded = Craft::decode(&c.encode()).unwrap();
+            Flight::try_new(&loaded).unwrap()
+        };
+        let a = make(1_125_300);
+        for (um, matched) in [(1_125_300, true), (1_126_300, false)] {
+            let b = make(um);
+            assert_eq!(
+                Flight::closest_ports(&a.collider(0), &b.collider(0)).is_some(),
+                matched
+            );
+        }
     }
 
     fn fly(f: &mut Flight, dt: f64) {
