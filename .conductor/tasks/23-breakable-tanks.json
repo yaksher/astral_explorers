@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-28T01:48:33.074Z",
+  "dependencies" : [
+    "23-breakable-pilot"
+  ],
+  "details" : "Isolated follow-up on the measured pilot branch. Reproduce the 500 m/s tick 106 S-IC 36 mismatch (5.797 m above ground versus 18.912 m required by its undeformed cylinder). Compare the frozen sphere pilot with a single change for both ships' six long S-IC/S-II/S-IVB cylinders. Convert paid normal deformation to bounded directional stroke at the struck end, holding radius and the other end fixed. Share the actual catalogue crush_depth allowance between ends. Test hits from each end, repeat without new work, lateral or grazing hits, and exhaustion. Refit and use the same actual damaged geometry for collision and the presented wreck. No fuel-loss or other material changes for this comparison. Account for shape, mass properties and energy assumptions and reject fabricated kicks. Measure overlap of the actual displayed surfaces at publication, counts of recognizable parts, retained sizes, spin, conservation, costs, event exhaustion and severe cases against the matched 250/500 controls. Include synchronized comparison views with an oblique view or second projection where occlusion matters. If an event limit blocks a run identify the actual limiting pair and cause without raising the cap, dropping time or fabricating results. Separate any corrective variant from the controlled comparison. Use a private overlay, no runtime activation or orbital edits. Coordinate shared CPU with active owners and preserve the original report, logs and timing arms.\n\nbenchmarks/encounters/crash-sweep/breakable/ · tracker/23.md · tracker/14.md · design/validation.md · design/simulation.md · design/coordinates.md",
+  "id" : "23-breakable-tanks",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-23",
+    "task-14",
+    "task-20",
+    "task-30"
+  ],
+  "parentID" : "23-breakable",
+  "status" : "todo",
+  "title" : "Keep struck tanks recognizable with bounded end crushing",
+  "updatedAt" : "2026-12-28T01:48:33.075Z"
+}
