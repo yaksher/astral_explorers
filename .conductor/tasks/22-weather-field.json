@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Use a continuous reproducible field varying BOTH magnitude and heading separately with simulation time, geographic location and altitude. Existing weather controls should remain meaningful and Calm an explicit opt-out. Make variation apparent in ordinary new player flights. Keep vacuum, body rotation, stock mission fixtures and orbit unchanged. Verify flight forces, indicators, forecast and canopy/EVA consumers, seams, near ground, poles, deterministic replay and save/reload. Coordinate combined-base coverage with integration.\n\ntracker/22.md · design/simulation.md · design/coordinates.md · benchmarks/wind/\nAfter the 5 m/s guided lunar trial, preserve the original Calm new-world default to avoid the moving debris warp lock. Make wind activation and resulting variation easy to find in the new-world UI. Scope 12-wind-debris separately.",
+  "details" : "Use a continuous reproducible field varying BOTH magnitude and heading separately with simulation time, geographic location and altitude. Existing weather controls should remain meaningful and Calm an explicit opt-out. Make variation apparent in ordinary new player flights. Keep vacuum, body rotation, stock mission fixtures and orbit unchanged. Verify flight forces, indicators, forecast and canopy/EVA consumers, seams, near ground, poles, deterministic replay and save/reload. Coordinate combined-base coverage with integration.\n\ntracker/22.md · design/simulation.md · design/coordinates.md · benchmarks/wind/\nAfter the 5 m/s guided lunar trial, preserve the original Calm new-world default to avoid the moving debris warp lock. Make wind activation and resulting variation easy to find in the new-world UI. Scope 12-wind-debris separately.\n\nNew user direction takes priority. User explicitly requests activating wind smoothly only at about 50 m above ground so it cannot wake debris. Multiply the variable wind vector by smoothstep(50 m, 75 m, AGL): exactly zero through 50 m, half at 62.5 m and full from 75 m with continuous first derivative. Use true local height over the terrain or water surface (including elevated, edited terrain), not altitude above datum. Preserve body rotation, true airspeed from motion and atmospheric density. Preserve explicitly chosen Calm. Validate near both edges, slope and water, high terrain, edited ground, launch and re-entry, save/restart and hysteresis-free ascent/descent. Wind field owner handles gradient, common wind sampling, air forces, instruments, forecast and canopy/EVA, UI and docs. Use a separate atomic commit. Coordinate the same API with 12-wind-debris immediately. Prefer the breeze for new worlds if guarded 5 m/s lunar run can now proceed. Preserve Calm otherwise.",
   "id" : "22-weather-field",
   "labels" : [
     "M2",
@@ -18,5 +18,5 @@
   "parentID" : "31-flight-update",
   "status" : "inProgress",
   "title" : "Vary flight wind direction and speed across position, height and time",
-  "updatedAt" : "2026-12-28T00:51:01.443Z"
+  "updatedAt" : "2026-12-28T00:54:27.628Z"
 }

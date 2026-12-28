@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Use 22-weather-field evidence and f3155b9f to reproduce discarded stages keeping the guided Saturn V transfer at 1× with a 5 m/s wind. Determine exactly which debris remains active, the cause, and whether a conservative bounded fix is possible without bypassing near contacts, active debris, atmospheric motion, wakeups or hazards. Keep orbital physics untouched and the world weather setting consistent. Avoid broad changes or unbounded runs. Prototype and test an isolated fix if viable with lunar passage, LEO, existing calm run and near/remote positive and negative controls, including crossing, time accuracy, water, save/reload and deterministic replay. No silent deletion or teleporting. Report early if further work required. Ship only after review.\n\ntracker/12.md · tracker/42.md · benchmarks/wind/ · src/flight.rs · design/simulation.md",
+  "details" : "User explicitly requests activating wind smoothly only at about 50 m above ground so it cannot wake debris. Multiply the variable wind vector by smoothstep(50 m, 75 m, AGL): exactly zero through 50 m, half at 62.5 m and full from 75 m with continuous first derivative. Use true local height over the terrain or water surface (including elevated, edited terrain), not altitude above datum. Preserve body rotation, true airspeed from motion and atmospheric density. Preserve explicitly chosen Calm. Validate near both edges, slope and water, high terrain, edited ground, launch and re-entry, save/restart and hysteresis-free ascent/descent.\nOwn the grounding, parking and warp eligibility side of this change in coordination with 22-weather-field, which owns wind sampling. On the combined field and f3155b9f, audit raw wind!=CALM checks that keep still surface craft or unpowered floating debris awake even under zero local wind. Use local zero-wind behavior in appropriate wake/sleep/drag checks, retain real disturbances and prevent skipping active airborne debris or hazards. No blanket exemption by distance. Preserve launches, actual ground, water, tree and impact motion, edited terrain wakes and deterministic replay. Verify both ordinary and 5 m/s guided stock parking orbits, debris status and eventual transfer warp, ideally lunar landing and time to regained warp. Include nonzero moving wind above ramp and wake controls. Send a standalone commit/patch for final integration, coordinate with Wind field on code boundaries and build. No model or tape edits.\ntracker/12.md · tracker/42.md · benchmarks/wind/ · src/flight.rs · design/simulation.md",
   "id" : "12-wind-debris",
   "labels" : [
     "M1",
@@ -16,7 +16,8 @@
     "task-42",
     "P1"
   ],
+  "parentID" : "31-flight-update",
   "status" : "inProgress",
   "title" : "Keep windy worlds playable during remote debris and long coasts",
-  "updatedAt" : "2026-12-28T00:52:04.436Z"
+  "updatedAt" : "2026-12-28T00:54:27.628Z"
 }
