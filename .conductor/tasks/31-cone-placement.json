@@ -14,7 +14,7 @@
     "P1"
   ],
   "parentID" : "31-flight-update",
-  "status" : "review",
+  "status" : "done",
   "title" : "Make placement collisions respect conical and tapered shapes",
-  "updatedAt" : "2026-12-28T00:52:18.336Z"
+  "updatedAt" : "2026-12-28T00:52:34.152Z"
 }
