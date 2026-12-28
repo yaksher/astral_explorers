@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-28T04:38:58.252Z",
+  "dependencies" : [
+    "11",
+    "11-sweep-drift",
+    "11-damaged-pulse",
+    "33-model-flight"
+  ],
+  "details" : "Correctness portion of 23-crash-quiet, independent of quiet host access. Use two disposable exports of a1d68505 (includes accepted sweep and damaged pulse). Compare stock and the scheduling-only change from 01216b9b/96fd410e on the same sources. Keep the original no-overlap path, freeze timing-independent inputs and use equal probes in both arms. Include be77bdff detached-wing tests in both exports if absent. Reproduce accepted stock outputs as well as overlap off/on equivalence. Validate all 1,562 parked 500/250 and fly 120 steps with 1, 2, 4 and 5 workers, comparing nonclock CSV, ordered trace and emitted ship, contact and terrain payloads. Verify mission playback/events, detached wing controls and accepted damaged contact. Prove whether the candidate actually dispatches overlapping work on the target ticks, with ordinary-path controls. Report the earliest divergence and stop if unequal. Document source IDs, mechanical port adjustments, reproducible commands and lightweight digests for independent checks. Keep app, orbital code, production tree and version IDs unchanged. No timing series or activation. Keep 23-crash-quiet blocked until a verified isolated window.\n\nbenchmarks/encounters/crash-refresh/ · tracker/23.md · tracker/11.md · tracker/15.md · tracker/20.md · tracker/21.md · tracker/33.md · design/validation.md T02/T07",
+  "id" : "23-crash-refresh",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-11",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-33"
+  ],
+  "parentID" : "23-crash",
+  "status" : "todo",
+  "title" : "Refresh the collision scheduling controls against the playable flight build",
+  "updatedAt" : "2026-12-28T04:38:58.256Z"
+}
