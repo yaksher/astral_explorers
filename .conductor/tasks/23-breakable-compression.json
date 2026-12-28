@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-breakable-wave"
   ],
-  "details" : "One bounded headless mechanical discriminator on bae3bb9f. Replay the 500 m/s pre-jam chain at 29.324529 ms projected onto its measured impact axis, keeping the six spent members 2,1,0,21,22,23, ends 3/24, backing masses and ground. Recover or regenerate the incident instead of inventing missing state. Compare rigid uncapped, current remaining stroke and zero-stroke controls, with and without floor. Solve one normal block allowing finite plastic compression only at physical ends with capacity. One shared force bound per yielding end (impulse ≤ yield force × elapsed time), hard elsewhere. Shorten that end with the unresolved inward travel, stop and refit at first exhaustion, earlier seam failure or feature change. No extrapolation of a soft contact beyond actual stroke. Account once for force × stroke, net kinetic loss, support, remaining energy and any route into the attachments. No double payment from old crush or wave rules. Track overlap and actual impulses through bottoming and the following contact. Quantify sensitivity to time subdivision. Check the ≈6.54 MJ upper work budget against the ≈339 GJ observed stop. Reject if the same impulse returns later or a reduction is bought by interpenetration. No general implementation, parameter sweep or timing unless a new mechanical sequence is demonstrated and separately reviewed. No shipping edits.\n\nbenchmarks/encounters/crash-sweep/breakable-compression/ · tracker/23.md · tracker/14.md · design/validation.md",
+  "details" : "One bounded headless mechanical discriminator on bae3bb9f. Replay the 500 m/s pre-jam chain at 29.324529 ms projected onto its measured impact axis, keeping the six spent members 2,1,0,21,22,23, ends 3/24, backing masses and ground. Recover or regenerate the incident instead of inventing missing state. Compare rigid uncapped, current remaining stroke and zero-stroke controls, with and without floor. Solve one normal block allowing finite plastic compression only at physical ends with capacity. One shared force bound per yielding end (impulse ≤ yield force × elapsed time), hard elsewhere. Shorten that end with the unresolved inward travel, stop and refit at first exhaustion, earlier seam failure or feature change. No extrapolation of a soft contact beyond actual stroke. Account once for force × stroke, net kinetic loss, support, remaining energy and any route into the attachments. No double payment from old crush or wave rules. Track overlap and actual impulses through bottoming and the following contact. Quantify sensitivity to time subdivision. Check the ≈6.54 MJ upper work budget against the ≈339 GJ observed stop. Reject if the same impulse returns later or a reduction is bought by interpenetration. No general implementation, parameter sweep or timing unless a new mechanical sequence is demonstrated and separately reviewed. No shipping edits.\n\nbenchmarks/encounters/crash-sweep/breakable-compression/ · tracker/23.md · tracker/14.md · design/validation.md\nReviewed 3c4d43ad as a negative result. Reproduced both 10-result and 147-event tables byte for byte. Finite stroke passes 99.9990% of the rigid peak when supported and 99.9981% free, with unchanged total. No extension to the world or game.",
   "id" : "23-breakable-compression",
   "labels" : [
     "M2",
@@ -14,7 +14,7 @@
     "task-20"
   ],
   "parentID" : "23-breakable",
-  "status" : "review",
+  "status" : "done",
   "title" : "Test finite end compression in the coupled jam before rigid stopping",
-  "updatedAt" : "2026-12-28T03:12:17.828Z"
+  "updatedAt" : "2026-12-28T03:12:50.301Z"
 }
