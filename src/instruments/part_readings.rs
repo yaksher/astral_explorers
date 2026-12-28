@@ -356,10 +356,11 @@ impl Readings {
         }
         if s.capacity > 0. {
             let charge = f.part_charge(i);
+            let capacity = s.capacity * v.part.equipment_scale(v.tank);
             self.meter(
                 "Charge",
-                ChargeReading(charge, s.capacity),
-                charge / s.capacity,
+                ChargeReading(charge, capacity),
+                charge / capacity,
                 LAMP,
             );
         }

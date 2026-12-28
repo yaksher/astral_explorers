@@ -367,11 +367,11 @@ impl Part {
     pub fn deployable(self) -> bool {
         self.leaves() > 1 || self.bay()
     }
+    pub fn packed(self) -> bool {
+        matches!(self, Self::TrimBlock | Self::BrickCell | Self::GyroPod)
+    }
     pub fn box_member(self) -> bool {
-        matches!(
-            self,
-            Self::Girder | Self::Deck | Self::LandingSkid | Self::TrimBlock
-        )
+        matches!(self, Self::Girder | Self::Deck | Self::LandingSkid) || self.packed()
     }
     pub fn radial_module(self) -> bool {
         matches!(self.spec().profile, Module { radial: true })

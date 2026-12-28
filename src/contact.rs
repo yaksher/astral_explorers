@@ -1391,6 +1391,14 @@ impl Hull {
         (frame.kind, self.pose(slot).point(frame.center))
     }
 
+    pub(super) fn wheel_scale(&self, slot: usize) -> f64 {
+        let frame = self.shape.frames[slot];
+        match frame.fit {
+            Fit::Tank(shape) => frame.kind.equipment_scale(Some(shape)),
+            _ => 1.,
+        }
+    }
+
     pub fn load_center(&self, slot: usize) -> Vec3 {
         let frame = self.shape.frames[slot];
         self.pose(slot)

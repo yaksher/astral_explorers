@@ -2793,7 +2793,7 @@ name = "BrickCell"
 code = 781
 label = "Brick 100"
 title = "Brick battery pack"
-kind = "100 EC / surface"
+kind = "100 EC / adjustable surface"
 category = "electrical"
 profile = { shape = "module", radial = true }
 mount_depth = 0.16
@@ -2841,7 +2841,7 @@ name = "GyroPod"
 code = 784
 label = "Gyro pod"
 title = "Radial reaction wheel"
-kind = "4 kN m / surface"
+kind = "4 kN m / adjustable surface"
 category = "control"
 profile = { shape = "module", radial = true }
 mount_depth = 0.22

@@ -31,13 +31,34 @@ pub struct TankShape {
     pub bottom_um: i32,
     pub height_um: i32,
     pub contents: Contents,
-    /// Relative load-bearing wall gauge. A stock shell is 100%.
+    /// Relative load-bearing wall gauge or packing density. Stock is 100%.
     pub frame_pct: u8,
     /// Fullness of the adjustable nose, from conical to tangent at the base.
     pub nose_curve: u8,
 }
 
+impl Part {
+    /// Identical cell or flywheel units share the available volume.
+    /// Their mass, electrical rating and draw scale together.
+    pub fn equipment_scale(self, shape: Option<TankShape>) -> f64 {
+        if matches!(self, Self::GyroPod | Self::BrickCell)
+            && let Some(fit) = shape
+            && let Some(stock) = TankShape::for_part(self)
+        {
+            fit.packed_ratio(stock)
+        } else {
+            1.
+        }
+    }
+}
+
 impl TankShape {
+    fn packed_ratio(self, stock: Self) -> f64 {
+        let volume =
+            |s: Self| f64::from(s.top_um) * f64::from(s.bottom_um) * f64::from(s.height_um);
+        f64::from(self.frame_pct) * 0.01 * volume(self) / volume(stock)
+    }
+
     pub const THICKNESS: RangeInclusive<i32> = 25_000..=5_000_000;
     pub const TIP: RangeInclusive<i32> = 20_000..=180_000;
     pub const FRAME: RangeInclusive<i32> = 50..=200;
@@ -277,12 +298,8 @@ impl Hardware {
             let gauge = f64::from(t.frame_pct) * 0.01;
             // Shell and fittings scale with area. Keep a structural
             // allowance proportional to the supported load at large scale.
-            let structure = if part == Part::TrimBlock {
-                // Packed ballast scales with filled volume, not shell area.
-                let volume = |s: TankShape| {
-                    f64::from(s.top_um) * f64::from(s.bottom_um) * f64::from(s.height_um)
-                };
-                gauge * volume(t) / volume(stock)
+            let structure = if part.packed() {
+                t.packed_ratio(stock)
             } else if s.fuel == 0. {
                 skin * (0.65 * gauge + 0.35)
             } else {

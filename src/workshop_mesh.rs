@@ -183,6 +183,7 @@ impl Builder<'_> {
                 PANEL,
             );
             if gyro {
+                let r = 0.5 * w.min(h);
                 for ring in [0.32, 0.72] {
                     for i in 0..24 {
                         let tick = |n: usize| {
@@ -192,7 +193,7 @@ impl Builder<'_> {
                         self.tube(
                             tick(i),
                             tick(i + 1),
-                            r * 0.05,
+                            (r * 0.05).min(0.08 * d),
                             if i % 6 == 0 { lamps } else { INK },
                         );
                     }

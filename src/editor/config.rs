@@ -1113,6 +1113,23 @@ impl Editor {
             }
             return;
         }
+        // Keep ratings visible while resizing. Per-unit mass and symmetry
+        // count already occupy the status bar above the sliders.
+        if matches!(part, Part::BrickCell | Part::GyroPod) {
+            let scale = part.equipment_scale(config.tank);
+            let s = part.spec();
+            let rating = if part == Part::BrickCell {
+                format!("Storage  {:.1} EC", s.capacity * scale)
+            } else {
+                format!(
+                    "{:.3} kN m  /  {:.3} EC/s",
+                    s.torque * scale * 0.001,
+                    s.wheel_drain * scale
+                )
+            };
+            fitted_label(g, (x, r.bottom() - 33.), right, 12., MINT, MONO, &rating);
+            return;
+        }
         if editing_length {
             let free = g.i.keys[crate::platform::SHIFT] != 0;
             let tip = if free {
@@ -1274,7 +1291,7 @@ impl Field {
             NoseTip => ("Tip diameter", MINT, TankShape::metres(value)),
             NoseCurve if part == Part::TailSpike => ("Tail shape", BLUE, 0.),
             NoseCurve => ("Nose shape", BLUE, 0.),
-            Frame if part == Part::TrimBlock => ("Packing", AMBER, 0.),
+            Frame if part.packed() => ("Packing", AMBER, 0.),
             Frame => ("Frame", AMBER, 0.),
             TopDiameter if part == Part::TailSpike => {
                 ("Base diameter", MINT, TankShape::metres(value))
@@ -1419,7 +1436,7 @@ impl Field {
                 match value.cmp(&100) {
                     std::cmp::Ordering::Less => "Lighter",
                     std::cmp::Ordering::Equal => "Standard",
-                    std::cmp::Ordering::Greater if part == Part::TrimBlock => "Denser",
+                    std::cmp::Ordering::Greater if part.packed() => "Denser",
                     std::cmp::Ordering::Greater => "Stronger",
                 }
             };
@@ -2392,6 +2409,8 @@ mod tests {
         for (part, field, label) in [
             (Part::LandingSkid, Thickness, "Reach"),
             (Part::TrimBlock, Field::Frame, "Packing"),
+            (Part::BrickCell, Field::Frame, "Packing"),
+            (Part::GyroPod, Field::Frame, "Packing"),
         ] {
             let mut c = Craft::empty();
             c.insert(Part::Core, 0).unwrap();
@@ -2406,6 +2425,11 @@ mod tests {
                 .unwrap();
             let f = click(&mut e, step_key(track(panel, part, row), true));
             assert!(f.texts.iter().any(|t| t.text == label));
+            if part == Part::BrickCell {
+                assert!(f.texts.iter().any(|t| t.text.starts_with("Storage  ")));
+            } else if part == Part::GyroPod {
+                assert!(f.texts.iter().any(|t| t.text.ends_with(" EC/s")));
+            }
             assert!(e.report.mass > mass);
             hit(&mut e, b'Z');
             assert_eq!(e.craft, c);
