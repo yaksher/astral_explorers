@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-28T00:30:52.012Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Replace overly broad placement rejection with an accurate shape test wherever the build editor uses conical geometry, including frusta in both orientations, tapered tanks and tilted placements. Keep broad phase conservative. Accept placements next to the narrow end and legal face contacts, reject true penetration, including oblique, radial and symmetry cases. Preview, move and commit must agree. Keep flight physics unchanged.\n\ntracker/31.md · src/craft/assembly.rs · design/validation.md",
+  "id" : "31-cone-placement",
+  "labels" : [
+    "M3",
+    "task-31",
+    "task-13",
+    "task-11",
+    "P1"
+  ],
+  "parentID" : "31-flight-update",
+  "status" : "todo",
+  "title" : "Make placement collisions respect conical and tapered shapes",
+  "updatedAt" : "2026-12-28T00:30:52.013Z"
+}

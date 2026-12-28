@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-28T00:30:52.012Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Combine 08cc864d main with dd0d983e on the flight integration branch. Preserve both complete feature sets including EVA, command hatches, recovery, chutes, separator, extended runway, dense forest collisions, wind, deep warp, manual graphics and opt-in Auto. Resolve format/model identities without backwards compatibility. Check combined game and library build and relevant smoke tests. Send base commit early for integration, retain all old signed bundles.\n\ntracker/33.md · README.md · design/simulation.md · design/validation.md",
+  "id" : "33-builder-base",
+  "labels" : [
+    "M3",
+    "task-33",
+    "task-31",
+    "task-13",
+    "task-32",
+    "task-30",
+    "task-15",
+    "task-50",
+    "task-23",
+    "P1"
+  ],
+  "parentID" : "31-flight-update",
+  "status" : "todo",
+  "title" : "Reconcile the signed adaptive flight source with the current build",
+  "updatedAt" : "2026-12-28T00:30:52.013Z"
+}

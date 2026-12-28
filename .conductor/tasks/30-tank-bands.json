@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-28T00:30:52.012Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Reproduce loss in 879fab77/dd0d983e including shipped resource loading, resizing/taper, copies, scene transitions and LOD. Fix underlying causes across builder, preview and flight. Divide tank skins into end bands and a variable middle. Hold texture end lengths and rounded end profiles to local diameter alone while room permits, handle short tanks without inversion. Keep authored details and taper. Render visual comparisons at fixed diameter/varied heights and diameters, save and launch, assert geometry and UV continuity, coordinate flush matching separately.\n\ntracker/30.md · src/assembly_art.rs · benchmarks/frame/tank-bands/",
+  "id" : "30-tank-bands",
+  "labels" : [
+    "M3",
+    "task-30",
+    "task-31",
+    "task-13",
+    "task-04",
+    "P1"
+  ],
+  "parentID" : "31-flight-update",
+  "status" : "todo",
+  "title" : "Restore tank textures and scale only the middle on length changes",
+  "updatedAt" : "2026-12-28T00:30:52.013Z"
+}

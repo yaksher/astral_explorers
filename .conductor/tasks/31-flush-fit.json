@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-28T00:30:52.012Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Use scale-aware geometric matching at actual joined circular faces for small offsets, size errors, tapers, separator and rounding noise. Both sides should meet flush in the editor and flight. Keep intentionally stepped, open, tilted and nearby unrelated faces rounded. Prevent gaps or overlapping seams and test at both sides of thresholds. Restrict to rendering and visual joint detection.\n\ntracker/31.md · src/assembly_art.rs · benchmarks/frame/tank-bands/",
+  "id" : "31-flush-fit",
+  "labels" : [
+    "M3",
+    "task-31",
+    "task-30",
+    "task-13",
+    "P1"
+  ],
+  "parentID" : "31-flight-update",
+  "status" : "todo",
+  "title" : "Recognize small mismatches at flush tank and stack joints",
+  "updatedAt" : "2026-12-28T00:30:52.013Z"
+}

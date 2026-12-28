@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-28T00:30:52.012Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Use a continuous reproducible field varying BOTH magnitude and heading separately with simulation time, geographic location and altitude. Existing weather controls should remain meaningful and Calm an explicit opt-out. Make variation apparent in ordinary new player flights. Keep vacuum, body rotation, stock mission fixtures and orbit unchanged. Verify flight forces, indicators, forecast and canopy/EVA consumers, seams, near ground, poles, deterministic replay and save/reload. Coordinate combined-base coverage with integration.\n\ntracker/22.md · design/simulation.md · design/coordinates.md · benchmarks/wind/",
+  "id" : "22-weather-field",
+  "labels" : [
+    "M2",
+    "task-22",
+    "task-32",
+    "task-30",
+    "task-42",
+    "task-33",
+    "P1"
+  ],
+  "parentID" : "31-flight-update",
+  "status" : "todo",
+  "title" : "Vary flight wind direction and speed across position, height and time",
+  "updatedAt" : "2026-12-28T00:30:52.013Z"
+}

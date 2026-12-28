@@ -1,0 +1,33 @@
+{
+  "createdAt" : "2026-12-28T00:30:52.012Z",
+  "dependencies" : [
+    "33-builder-base",
+    "22-weather-field",
+    "12-leo-100",
+    "30-tank-bands",
+    "31-flush-fit",
+    "31-cone-placement",
+    "31-node-snap",
+    "31-remove-branch"
+  ],
+  "details" : "Integrate reviewed feature commits on the combined branch. Verify actual application assets and tank captures, placement, key routing, removal and undo, flight, variable wind, warp, EVA and separator behavior. Preserve all three signed apps. Validate model and sequential save versions, replay and canonical mission fixes with no backwards loading, fmt/lints, tests and offscreen checks. Package separate arm64 target/builder-flight-app/Astral Explorers.app and verify signature and resources from outside repo. Report build path, source hash, evidence and limitations.\n\ntracker/33.md · README.md · benchmarks/frame/builder-flight/",
+  "id" : "33-builder-app",
+  "labels" : [
+    "M3",
+    "task-33",
+    "task-31",
+    "task-30",
+    "task-04",
+    "task-13",
+    "task-12",
+    "task-32",
+    "task-22",
+    "task-23",
+    "task-50",
+    "P1"
+  ],
+  "parentID" : "31-flight-update",
+  "status" : "todo",
+  "title" : "Integrate and verify the new builder and flight app",
+  "updatedAt" : "2026-12-28T00:30:52.013Z"
+}

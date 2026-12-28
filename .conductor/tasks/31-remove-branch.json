@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-28T00:30:52.012Z",
+  "dependencies" : [
+
+  ],
+  "details" : "For pickup and removal, use the actual downstream attachment hierarchy by default, keeping radial children and preserving unrelated branches. Control uses the current single-part stack extraction/splice. Preserve undo, redo, cancel, reattachment, symmetry, staging, configurations and connections. Verify actual Mac Control routing, keyboard and pointer actions for stacks, branches and root handling. Coordinate with node placement.\n\ntracker/31.md · src/editor.rs · src/craft/assembly.rs · src/craft/floating.rs",
+  "id" : "31-remove-branch",
+  "labels" : [
+    "M3",
+    "task-31",
+    "task-13",
+    "task-04",
+    "P1"
+  ],
+  "parentID" : "31-flight-update",
+  "status" : "todo",
+  "title" : "Remove downstream parts by default and use Control to extract one part",
+  "updatedAt" : "2026-12-28T00:30:52.013Z"
+}

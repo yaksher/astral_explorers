@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-28T00:30:52.012Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Display all exposed attachment nodes on both the held part/assembly and target vehicle while placing. Give clear feedback for matching pair and align the actual selected nodes, including opposite ends, rotated views, occupied sockets, invalid placements, symmetry, VAB and aircraft. Option+A forces axial and Option+R forces radial placement. Ensure the shortcuts work on Mac and other desktop paths without consuming normal rotation or text entry. Maintain a discoverable automatic mode, help and consistent preview/commit. Capture representative editor images and test input paths.\n\ntracker/31.md · src/editor.rs · native/ · benchmarks/frame/builder-nodes/",
+  "id" : "31-node-snap",
+  "labels" : [
+    "M3",
+    "task-31",
+    "task-13",
+    "task-30",
+    "task-04",
+    "P1"
+  ],
+  "parentID" : "31-flight-update",
+  "status" : "todo",
+  "title" : "Show exposed attachment nodes and snap a chosen pair in the editor",
+  "updatedAt" : "2026-12-28T00:30:52.013Z"
+}

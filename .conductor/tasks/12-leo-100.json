@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-28T00:30:52.012Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Ensure the actual maximum in clear low Earth orbit is 100×, through control inputs, UI and the advancement limit. Preserve atmospheric, maneuver, close approach and hazard restrictions and higher warp tiers up to 1,000,000×. No orbital physics changes. Test representative LEO orbits, boundaries, stepping down and up, actual progress, higher orbit and danger cases. Check revised EVA/warp behavior on merge.\n\ntracker/12.md · design/simulation.md · design/validation.md",
+  "id" : "12-leo-100",
+  "labels" : [
+    "M1",
+    "task-12",
+    "task-32",
+    "task-30",
+    "task-50",
+    "P1"
+  ],
+  "parentID" : "31-flight-update",
+  "status" : "todo",
+  "title" : "Allow 100× time warp in low Earth orbit",
+  "updatedAt" : "2026-12-28T00:30:52.013Z"
+}
