@@ -31,7 +31,7 @@
     "P1"
   ],
   "parentID" : "31-flight-update",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Integrate and verify the new builder and flight app",
-  "updatedAt" : "2026-12-28T01:40:56.303Z"
+  "updatedAt" : "2026-12-28T01:59:14.056Z"
 }
