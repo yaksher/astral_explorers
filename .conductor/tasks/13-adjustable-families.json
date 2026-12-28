@@ -1,0 +1,21 @@
+{
+  "id": "13-adjustable-families",
+  "title": "Offer adjustable fittings in uncovered hardware families",
+  "details": "Verify Ground and Utility selection, custom settings, physical geometry and mass. See design/validation.md and tracker/13.md, tracker/31.md, tracker/30.md, tracker/33.md.",
+  "labels": [
+    "M1",
+    "task-13",
+    "task-31",
+    "task-30",
+    "task-33",
+    "W5",
+    "T03"
+  ],
+  "parentID": "13",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:56:12.758Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T06:09:13.662Z"
+}

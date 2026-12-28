@@ -3045,3 +3045,31 @@ kind = "Adjustable shoulder, tip, length and curve"
 heat_limit = 1250
 face_cd = 0.62
 wall_profile = [[0,0.625],[1.225,0.395625],[2.45,0.015]]
+
+[[parts]]
+name = "LandingSkid"
+code = 800
+category = "ground"
+profile = { shape = "module", radial = true }
+width = 0.38
+height = 2.15
+mount_depth = 0.52
+dry = 38
+impact = 104000
+label = "Skid"
+title = "Adjustable landing skid"
+kind = "Sliding runner / fixed gear"
+
+[[parts]]
+name = "TrimBlock"
+code = 801
+category = "utility"
+profile = { shape = "module", radial = true }
+width = 0.40
+height = 0.50
+mount_depth = 0.20
+dry = 100
+impact = 78000
+label = "Trim block"
+title = "Adjustable ballast block"
+kind = "Trim mass / adjustable packing"

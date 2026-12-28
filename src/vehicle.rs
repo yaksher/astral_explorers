@@ -2789,6 +2789,8 @@ fn generate(
             }
             _ if part == Part::Girder => b.girder(spec.width, h, spec.mount_depth),
             _ if part == Part::Deck => b.deck(spec.width, h, spec.mount_depth),
+            _ if part == Part::LandingSkid => b.skid(spec.width, h, spec.mount_depth),
+            _ if part == Part::TrimBlock => b.trim_block(spec.width, h, spec.mount_depth),
             _ if part == Part::UnionPort => {
                 b.docking_ring(&spec);
                 let scale = spec.width / part.spec().width;

@@ -1274,6 +1274,7 @@ impl Field {
             NoseTip => ("Tip diameter", MINT, TankShape::metres(value)),
             NoseCurve if part == Part::TailSpike => ("Tail shape", BLUE, 0.),
             NoseCurve => ("Nose shape", BLUE, 0.),
+            Frame if part == Part::TrimBlock => ("Packing", AMBER, 0.),
             Frame => ("Frame", AMBER, 0.),
             TopDiameter if part == Part::TailSpike => {
                 ("Base diameter", MINT, TankShape::metres(value))
@@ -1282,13 +1283,16 @@ impl Field {
             BottomDiameter if part.cone() => ("Base diameter", MINT, TankShape::metres(value)),
             BottomDiameter => ("Bottom diameter", MINT, TankShape::metres(value)),
             BeamWidth => ("Width", MINT, TankShape::metres(value)),
+            Thickness if part == Part::LandingSkid => ("Reach", MINT, TankShape::metres(value)),
             Thickness => ("Thickness", MINT, TankShape::metres(value)),
             CaseDiameter if part.adjustable_shell() => ("Diameter", MINT, TankShape::metres(value)),
             CaseDiameter => ("Case diameter", MINT, TankShape::metres(value)),
             RingDiameter => ("Diameter", MINT, TankShape::metres(value)),
             ExplosiveCharge => ("Explosive charge", AMBER, 0.),
             Reinforcement => ("Reinforcement", BLUE, 0.),
-            Height if part.cone() => ("Length", MINT, TankShape::metres(value)),
+            Height if part.cone() || part == Part::LandingSkid => {
+                ("Length", MINT, TankShape::metres(value))
+            }
             Height => ("Height", MINT, TankShape::metres(value)),
             Fuel if spec.ion_kw > 0. => ("Xenon", MINT, solid),
             Fuel if c.solid => ("Solid fuel", AMBER, solid),
@@ -1415,6 +1419,7 @@ impl Field {
                 match value.cmp(&100) {
                     std::cmp::Ordering::Less => "Lighter",
                     std::cmp::Ordering::Equal => "Standard",
+                    std::cmp::Ordering::Greater if part == Part::TrimBlock => "Denser",
                     std::cmp::Ordering::Greater => "Stronger",
                 }
             };
@@ -2359,6 +2364,51 @@ mod tests {
             assert_eq!(base.value(c, p), 1_125_000);
             assert_eq!(NoseTip.value(c, p), 96_000);
             assert_eq!(t.nose_curve, 82);
+        }
+    }
+
+    #[test]
+    fn adjustable_parts_in_every_category_and_live_skid_and_ballast_sizes() {
+        use craft::PartCategory::*;
+        for category in [
+            Pods,
+            FuelTanks,
+            Engines,
+            Control,
+            Structural,
+            Coupling,
+            Aerodynamics,
+            Ground,
+            Electrical,
+            Utility,
+        ] {
+            assert!(
+                craft::parts()
+                    .iter()
+                    .any(|&p| p.category() == category && editable(p) && !p.robotic()),
+                "{category:?}"
+            );
+        }
+        for (part, field, label) in [
+            (Part::LandingSkid, Thickness, "Reach"),
+            (Part::TrimBlock, Field::Frame, "Packing"),
+        ] {
+            let mut c = Craft::empty();
+            c.insert(Part::Core, 0).unwrap();
+            let i = c.attach(part, 0, 0, 0, 1).unwrap();
+            let mut e = Editor::with_design(c.clone(), "Mount", false);
+            e.orbit.yaw = 0.;
+            let mass = e.report.mass;
+            let panel = open(&mut e, i);
+            let row = Field::fields(part, c.config(i).unwrap())
+                .iter()
+                .position(|&f| f == field)
+                .unwrap();
+            let f = click(&mut e, step_key(track(panel, part, row), true));
+            assert!(f.texts.iter().any(|t| t.text == label));
+            assert!(e.report.mass > mass);
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft, c);
         }
     }
 

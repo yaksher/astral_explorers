@@ -212,6 +212,8 @@ presets! {
     VectorNose = 794,
     CrownNose = 795,
     TailSpike = 796,
+    LandingSkid = 800,
+    TrimBlock = 801,
     J2Engine = 453,
     DragonDockingPort = 700,
     StationDockingAdapter = 701,
@@ -366,7 +368,10 @@ impl Part {
         self.leaves() > 1 || self.bay()
     }
     pub fn box_member(self) -> bool {
-        matches!(self, Self::Girder | Self::Deck)
+        matches!(
+            self,
+            Self::Girder | Self::Deck | Self::LandingSkid | Self::TrimBlock
+        )
     }
     pub fn radial_module(self) -> bool {
         matches!(self.spec().profile, Module { radial: true })

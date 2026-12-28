@@ -2521,20 +2521,23 @@ impl Hull {
                 if self.damage[slot] == 100 {
                     next.rebound = 0.;
                 }
-                if frame.kind.spec().runway_wheel {
+                if frame.kind.spec().runway_wheel || frame.kind == Part::LandingSkid {
                     let pose = self.poses.get(slot).copied().unwrap_or(PartPose::IDENTITY);
                     let outward = pose.direction(frame.right.cross(frame.axis));
                     if outward.dot(normal) < -0.55 {
                         let forward = pose.direction(frame.axis);
                         next.roll = (forward - normal * forward.dot(normal)).normalized();
                         let spec = frame.kind.spec();
-                        let wheels = spec.wheels();
-                        next.grip = if wheel_brake || spec.hub_nm > 0. {
-                            wheels.braking
+                        // A fixed runner slides along its rails but resists
+                        // lateral drift, including with the throttle closed.
+                        next.grip = if frame.kind == Part::LandingSkid {
+                            0.22
+                        } else if wheel_brake || spec.hub_nm > 0. {
+                            spec.wheels().braking
                         } else if spec.undercarriage.is_none() && building.is_some() {
                             0.022
                         } else {
-                            wheels.rolling
+                            spec.wheels().rolling
                         };
                         next.cushion = LAND_VERTICAL;
                     }
@@ -3269,6 +3272,37 @@ mod tests {
         assert!((fitted.impact - 90_000. * 2. * 1.325).abs() < 1e-8);
         assert!(!hull.shape.features.is_empty());
         assert!(hull.shape.features.iter().all(|f| f.radius == 1.25));
+    }
+
+    #[test]
+    fn skid_contact_follows_the_configured_reach_and_sole() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::DoveLfFuselage, 0).unwrap();
+        let i = craft.attach(Part::LandingSkid, 0, 180, 0, 1).unwrap();
+        let mut config = craft.config(i).unwrap();
+        let mut shape = config.tank_shape(Part::LandingSkid).unwrap();
+        shape.height_um = 3_000_000;
+        shape.top_um = 600_000;
+        shape.bottom_um = 900_000;
+        config.tank = Some(shape);
+        craft.set_config(i, config).unwrap();
+        let report = craft.check();
+        let hull = Hull::new(report.instances());
+        let skid = report.instances()[1];
+        let mount = vec3(skid.point([0., -1.5, -0.45]));
+        let out = vec3(skid.direction([0., 0., 1.]));
+        let along = vec3(skid.direction([0., 1., 0.]));
+        let cross = vec3(skid.direction([1., 0., 0.]));
+        let mut count = 0;
+        for p in hull.shape.features.iter().filter(|p| p.part == 1) {
+            let arm = p.at - mount;
+            if (arm.dot(out) - 0.9).abs() < 1e-6 {
+                assert!((arm.dot(along).abs() - 1.5).abs() < 1e-6);
+                assert!((arm.dot(cross).abs() - 0.3).abs() < 1e-6);
+                count += 1;
+            }
+        }
+        assert_eq!(count, 4);
     }
 
     #[test]

@@ -2,6 +2,67 @@
 use super::*;
 
 impl Builder<'_> {
+    pub(super) fn skid(&mut self, w: f32, h: f32, d: f32) {
+        // The shoe and runner strips reach the same four corners the
+        // contact solver samples. Each V brace meets a fuselage cleat.
+        let plate = [0., -0.5 * h, 0.415 * d];
+        self.box_at(plate, [w, h, 0.11 * d], IRON);
+        let gauge = 0.09 * w.min(h).min(d);
+        for sign in [-1., 1.] {
+            let x = sign * 0.40 * w;
+            self.box_at([x, -0.5 * h, 0.485 * d], [0.20 * w, h, 0.03 * d], STEEL);
+            let y = (-0.5 + sign * 0.26) * h;
+            self.box_at([0., y, -0.44 * d], [w, 0.14 * h, 0.12 * d], PANEL);
+            self.box_at([0., y, -0.35 * d], [0.78 * w, 0.09 * h, 0.08 * d], GOLD);
+            self.box_at([0., y, 0.345 * d], [0.88 * w, 0.36 * h, 0.06 * d], STEEL);
+            for side in [-1., 1.] {
+                let x = side * w * 0.28;
+                for dir in [-1., 1.] {
+                    self.tube(
+                        [x, y, -0.34 * d],
+                        [x, y + dir * 0.14 * h, 0.35 * d],
+                        gauge,
+                        if dir == sign { HULL } else { STEEL },
+                    );
+                }
+            }
+            self.box_at([0., y, 0.478 * d], [0.56 * w, 0.055 * h, 0.016 * d], GOLD);
+        }
+        self.box_at(
+            [0., -0.5 * h, 0.477 * d],
+            [0.19 * w, 0.92 * h, 0.014 * d],
+            INK,
+        );
+    }
+
+    pub(super) fn trim_block(&mut self, w: f32, h: f32, d: f32) {
+        // A stack of dense slabs retained by a pair of clamp straps.
+        self.box_at([0., -0.5 * h, -0.45 * d], [w, h, 0.10 * d], STEEL);
+        let plates = (d * 25.).round().clamp(2., 14.) as usize;
+        let step = 0.82 * d / plates as f32;
+        for i in 0..plates {
+            let z = -0.4 * d + step * (i as f32 + 0.5);
+            self.box_at([0., -0.5 * h, z], [0.92 * w, 0.94 * h, 0.94 * step], IRON);
+        }
+        self.box_at(
+            [0., -0.5 * h, 0.44 * d],
+            [0.92 * w, 0.94 * h, 0.04 * d],
+            PANEL,
+        );
+        for sign in [-1., 1.] {
+            let y = (-0.5 + sign * 0.31) * h;
+            self.box_at([0., y, 0.025 * d], [w, 0.10 * h, 0.95 * d], INK);
+            self.box_at([0., y, 0.489 * d], [0.90 * w, 0.065 * h, 0.02 * d], GOLD);
+        }
+        for i in -1..=1 {
+            self.box_at(
+                [i as f32 * w * 0.145, -0.5 * h, 0.47 * d],
+                [0.09 * w, 0.23 * h, 0.02 * d],
+                IRON,
+            );
+        }
+    }
+
     pub(super) fn lattice(&mut self, top: f32, base: f32, h: f32) {
         let beam = (top.min(base) * 0.064).min(0.07).min(h * 0.09);
         let collar = (beam * 2.4).min(h * 0.18);

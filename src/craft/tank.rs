@@ -277,7 +277,13 @@ impl Hardware {
             let gauge = f64::from(t.frame_pct) * 0.01;
             // Shell and fittings scale with area. Keep a structural
             // allowance proportional to the supported load at large scale.
-            let structure = if s.fuel == 0. {
+            let structure = if part == Part::TrimBlock {
+                // Packed ballast scales with filled volume, not shell area.
+                let volume = |s: TankShape| {
+                    f64::from(s.top_um) * f64::from(s.bottom_um) * f64::from(s.height_um)
+                };
+                gauge * volume(t) / volume(stock)
+            } else if s.fuel == 0. {
                 skin * (0.65 * gauge + 0.35)
             } else {
                 0.65 * skin * gauge + 0.35 * volume
@@ -570,7 +576,13 @@ mod tests {
     #[test]
     fn workshop_dimensions_drive_layout_mass_and_save() {
         use crate::flight::Flight;
-        for member in [Part::Girder, Part::Deck, Part::Lattice] {
+        for member in [
+            Part::Girder,
+            Part::Deck,
+            Part::Lattice,
+            Part::LandingSkid,
+            Part::TrimBlock,
+        ] {
             let mut c = Craft::empty();
             c.insert(Part::Core, 0).unwrap();
             let id = if member.box_member() {
@@ -599,6 +611,9 @@ mod tests {
                 assert_eq!([v.width(), v.wall_depth()], [0.9, 0.075]);
             }
             assert_ne!(member.spec().dry, v.dry());
+            if member == Part::TrimBlock {
+                close(v.dry(), 0.9 * 0.075 * 4. * 2500. * 1.25);
+            }
             assert!((Flight::try_new(&c).unwrap().mass() - r.mass).abs() < 1e-6);
         }
     }
