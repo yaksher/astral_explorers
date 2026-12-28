@@ -2,7 +2,9 @@
 use super::*;
 
 mod badge_text;
+mod families;
 use badge_text::BadgeText;
+use families::{Sections, Tile};
 
 use Category::{All, Group};
 use craft::PartCategory::{self, *};
@@ -679,7 +681,19 @@ fn part_icon(
     if let Some((text, natural)) = &caption.diameter {
         paint_left_badge(g, b, right, text.as_str(), *natural, hot);
     }
+    if config::editable(p) {
+        adjustable_mark(g, b.right() - 17., b.bottom() - caption.height() - 14., hot);
+    }
     caption.draw(g, b, color);
+}
+
+fn adjustable_mark(g: &mut Canvas, x: f32, y: f32, hot: bool) {
+    let color = if hot { GOLD } else { MINT };
+    g.rounded(rect(x, y, 15., 13.), 3., 0x10282cf3);
+    for (dx, dy) in [(4., 4.), (9., 9.)] {
+        g.fill(rect(x + 2., y + dy - 0.75, 11., 1.5), color);
+        g.fill(rect(x + dx, y + dy - 2.25, 2., 4.5), color);
+    }
 }
 
 fn paint_left_badge(g: &mut Canvas, b: Rect, right: f32, text: &str, natural: f32, hot: bool) {
@@ -1015,6 +1029,7 @@ pub(super) struct FilterCache {
     category: Category,
     query: String,
     matches: Vec<Part>,
+    sections: Sections,
     #[cfg(test)]
     force_original: bool,
     #[cfg(test)]
@@ -1049,6 +1064,9 @@ impl FilterCache {
                         .copied()
                         .filter(|&p| category.includes(p) && matches_name(p, &needle)),
                 );
+            }
+            if canonical && category != All && query.is_empty() {
+                self.sections = Sections::build(&self.matches, category);
             }
             self.query.clear();
             self.query.push_str(query);
@@ -1157,14 +1175,11 @@ impl Editor {
 
         let category = self.category;
         let query = self.part_query.as_str();
-        // A brace is an edge in the craft graph. Give it a real picker
-        // tile without creating a dummy mass or a placeable stack part.
-        let brace = matches!(category, All | Group(Structural))
-            && std::ptr::eq(parts, craft::parts())
-            && NameQuery::new(query).in_name("Rigid strut");
-        let parts = self.catalogue_filter.select(parts, category, query);
-        let count = parts.len() + usize::from(brace);
-        let grid = Grid::new(g.h, count);
+        let automatic = self.auto_supports();
+        let listing = self.catalogue_filter.listing(parts, category, query);
+        let count = listing.count();
+        let slots = listing.slots();
+        let grid = Grid::new(g.h, slots);
         // Arrow keys remain assembly shortcuts while a part is selected or
         // an edit is active. This affordance never selects a catalogue tile.
         let keyboard = self.selected.is_none()
@@ -1173,7 +1188,7 @@ impl Editor {
             && self.stage_drag.is_none()
             && self.part_window.is_none()
             && self.dialog.is_none();
-        let first = self.catalogue_scroll.update(g, count, &grid, keyboard);
+        let first = self.catalogue_scroll.update(g, slots, &grid, keyboard);
         let head = rect(0., TOP, LEFT, 43.);
         g.gradient(head, 0x47525aff, 0x343a40ff);
         g.fill(rect(0., head.bottom(), LEFT, 1.), BLACK);
@@ -1204,14 +1219,21 @@ impl Editor {
             holding && !g.over(find) && g.over(grid.area) && self.catalogue_scroll.grab.is_none();
         let mut picked = None;
         let mut tooltip = None;
-        for (j, &p) in parts
-            .iter()
-            .skip(first)
-            .take(grid.rows * COLUMNS)
-            .enumerate()
-        {
-            let b = grid.tile(j);
+        let mut action = None;
+        // Design tools are picked like hardware, but do not add phantom
+        // mass, flight IDs or separators to the assembled vehicle.
+        listing.page(g, &grid, first, |g, j, tile, b| {
             let hot = !holding && self.catalogue_scroll.grab.is_none() && g.over(b);
+            let Tile::Hardware(p) = tile else {
+                tile.draw_tool(g, b, hot, automatic);
+                if hot {
+                    hint = Some(tile.help());
+                    if g.i.pressed {
+                        action = Some(tile);
+                    }
+                }
+                return;
+            };
             let color = if hot { GOLD } else { WHITE };
             self.catalogue_chrome.draw(
                 g,
@@ -1229,29 +1251,11 @@ impl Editor {
             }
             if hot && picked.is_none() {
                 tooltip = Some((p, b.y));
+                if config::editable(p) {
+                    hint = Some(tile.help());
+                }
             }
-        }
-        let mut start_brace = false;
-        if brace && (first..first + grid.rows * COLUMNS).contains(&parts.len()) {
-            let b = grid.tile(parts.len() - first);
-            let hot = !holding && self.catalogue_scroll.grab.is_none() && g.over(b);
-            tile_chrome(g, b, hot);
-            let color = if hot { GOLD } else { WHITE };
-            let side = b.w.min(b.h - 18.) - 6.;
-            if !g.f.thumbnails.push_strut(
-                (b.cx() - side * 0.5) * g.scale,
-                (b.y + 3.) * g.scale,
-                side * g.scale,
-                g.f.vertices.len(),
-            ) {
-                strut::icon(g, b.cx(), b.cy() - 6., color);
-            }
-            g.center(b.cx(), b.bottom() - 17., 11., color, BOLD, "Rigid strut");
-            if hot {
-                hint = Some("Join two fixed surfaces (L)");
-                start_brace = g.i.pressed;
-            }
-        }
+        });
         if count == 0 && !query.is_empty() {
             g.txt(
                 52.,
@@ -1281,8 +1285,13 @@ impl Editor {
             _ if !g.pointer.touch() || tap => picked,
             _ => None,
         };
-        if start_brace {
-            self.open_struts();
+        if let Some(tile) = action {
+            match tile {
+                Tile::Brace => self.open_struts(),
+                Tile::Stand => self.open_supports(),
+                Tile::Automatic => self.toggle_auto_supports(),
+                Tile::Hardware(_) => unreachable!(),
+            }
         } else if self.craft.is_empty()
             && let Some(p) = first.filter(|p| p.axial())
         {
@@ -1316,7 +1325,7 @@ impl Editor {
             None
         };
         let scroll_hint =
-            (keyboard && count.div_ceil(COLUMNS) > grid.rows && g.over(grid.scrollbar()))
+            (keyboard && slots.div_ceil(COLUMNS) > grid.rows && g.over(grid.scrollbar()))
                 .then_some("Ctrl+Shift+arrows: pages / ends");
         let filter = &self.part_query;
         let label = search_hint
@@ -1332,8 +1341,12 @@ impl Editor {
                 None if self.craft.is_empty() && g.pointer.touch() => "Tap or drag a stack part",
                 None if self.craft.is_empty() => "Click a stack part to start",
                 None if g.pointer.touch() => "Drag a part into the bay",
-                None => "Click to pick up",
+                None => "Adjustable parts",
             });
+        if matches!(label, "Adjustable parts" | "Configure after placement") {
+            let w = crate::platform::measure(label, 12., BOLD);
+            adjustable_mark(g, help.cx() - w * 0.5 - 21., help.y + 7., false);
+        }
         g.center(
             help.cx(),
             help.y + 7.,
