@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Use a continuous reproducible field varying BOTH magnitude and heading separately with simulation time, geographic location and altitude. Existing weather controls should remain meaningful and Calm an explicit opt-out. Make variation apparent in ordinary new player flights. Keep vacuum, body rotation, stock mission fixtures and orbit unchanged. Verify flight forces, indicators, forecast and canopy/EVA consumers, seams, near ground, poles, deterministic replay and save/reload. Coordinate combined-base coverage with integration.\n\ntracker/22.md · design/simulation.md · design/coordinates.md · benchmarks/wind/",
+  "details" : "Use a continuous reproducible field varying BOTH magnitude and heading separately with simulation time, geographic location and altitude. Existing weather controls should remain meaningful and Calm an explicit opt-out. Make variation apparent in ordinary new player flights. Keep vacuum, body rotation, stock mission fixtures and orbit unchanged. Verify flight forces, indicators, forecast and canopy/EVA consumers, seams, near ground, poles, deterministic replay and save/reload. Coordinate combined-base coverage with integration.\n\ntracker/22.md · design/simulation.md · design/coordinates.md · benchmarks/wind/\nAfter the 5 m/s guided lunar trial, preserve the original Calm new-world default to avoid the moving debris warp lock. Make wind activation and resulting variation easy to find in the new-world UI. Scope 12-wind-debris separately.",
   "id" : "22-weather-field",
   "labels" : [
     "M2",
@@ -18,5 +18,5 @@
   "parentID" : "31-flight-update",
   "status" : "inProgress",
   "title" : "Vary flight wind direction and speed across position, height and time",
-  "updatedAt" : "2026-12-28T00:31:51.009Z"
+  "updatedAt" : "2026-12-28T00:51:01.443Z"
 }
