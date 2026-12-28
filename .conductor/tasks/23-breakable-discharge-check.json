@@ -5,7 +5,7 @@
     "23-breakable-checks",
     "23-breakable-tanks"
   ],
-  "details" : "Independently check the existing discharge logs offline using only the archived records and standard library. Pair the native debit clock to the 210cd590 stock step and inventory clocks at both speeds, identify first emptied stage and partial vs full discharges and verify cumulative fuel and dry mass on every published frame. Reconstruct release epochs and remaining wet inventory from the local raw records, verify which seals stay closed, account for tied events and verify the first divergent endpoint. Check that the one-frame time origin shift or a duplicate discharge would be detected. Identify what cannot be concluded from the records alone. Pin the exact input hashes and final source ID. Do not reuse the producer's Python reductions, alter their checkout, rebuild or make any timing runs.\n\nbenchmarks/encounters/crash-sweep/breakable-discharge-check/ · tracker/23.md · tracker/14.md · tracker/15.md",
+  "details" : "Independently check the existing discharge logs offline using only the archived records and standard library. Pair the native debit clock to the 210cd590 stock step and inventory clocks at both speeds, identify first emptied stage and partial vs full discharges and verify cumulative fuel and dry mass on every published frame. Reconstruct release epochs and remaining wet inventory from the local raw records, verify which seals stay closed, account for tied events and verify the first divergent endpoint. Check that the one-frame time origin shift or a duplicate discharge would be detected. Identify what cannot be concluded from the records alone. Pin the exact input hashes and final source ID. Do not reuse the producer's Python reductions, alter their checkout, rebuild or make any timing runs.\n\nbenchmarks/encounters/crash-sweep/breakable-discharge-check/ · tracker/23.md · tracker/14.md · tracker/15.md\nReviewed dc303484 against frozen 56932b45. All 31 output lines repeated byte for byte. Separate ordered duplicate tests at the beginning and end failed on the correct inventory mismatch at both speeds. Scope is clocks and mass.",
   "id" : "23-breakable-discharge-check",
   "labels" : [
     "M2",
@@ -15,7 +15,7 @@
     "task-15"
   ],
   "parentID" : "23-breakable",
-  "status" : "review",
+  "status" : "done",
   "title" : "Check recorded tank discharges against native and local clocks",
-  "updatedAt" : "2026-12-28T03:16:41.344Z"
+  "updatedAt" : "2026-12-28T03:17:21.015Z"
 }
