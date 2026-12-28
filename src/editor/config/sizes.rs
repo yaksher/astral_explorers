@@ -3,7 +3,7 @@
 use super::*;
 use std::collections::BTreeMap;
 
-pub(super) fn candidates(parts: &[craft::Instance], range: (i32, i32)) -> Vec<i32> {
+pub(in crate::editor) fn candidates(parts: &[craft::Instance], range: (i32, i32)) -> Vec<i32> {
     // Count one vote per stock part per distinct circular face. Imported
     // libraries and the order in which the picker is filtered have no vote.
     static STOCK: std::sync::OnceLock<Vec<i32>> = std::sync::OnceLock::new();
@@ -30,6 +30,14 @@ pub(super) fn candidates(parts: &[craft::Instance], range: (i32, i32)) -> Vec<i3
     // and cylindrical ends contribute just one button.
     for custom in [true, false] {
         for &v in parts {
+            if custom && let Some(engine) = v.engine {
+                for r in [engine.radius_at(v.part, 0.), engine.exit_radius(v.part)] {
+                    let d = (2e6 * r).round() as i32;
+                    if valid(&d) && !result.contains(&d) {
+                        result.push(d);
+                    }
+                }
+            }
             if !v.part.axial()
                 || custom != (v.tank.is_some() || v.separator.is_some() || v.fairing.is_some())
             {
@@ -63,10 +71,10 @@ pub(super) fn candidates(parts: &[craft::Instance], range: (i32, i32)) -> Vec<i3
     result
 }
 
-pub(super) fn label(bar: Rect) -> Rect {
+pub(in crate::editor) fn label(bar: Rect) -> Rect {
     rect(bar.x - 40., bar.y - 21., 116., 20.)
 }
-pub(super) fn button(bar: Rect, slot: usize) -> Rect {
+pub(in crate::editor) fn button(bar: Rect, slot: usize) -> Rect {
     rect(
         bar.x + slot as f32 * (bar.w + 4.) / 3.,
         bar.y,

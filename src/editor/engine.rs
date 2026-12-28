@@ -70,12 +70,68 @@ impl Field {
         }
     }
 
+    fn diameter(self, part: Part, d: EngineDesign) -> f64 {
+        2. * if self == Throat {
+            d.radius_at(part, 0.)
+        } else {
+            d.exit_radius(part)
+        }
+    }
+
+    /// Bells use discrete percentages of the available nozzle radius.
+    /// Display the actual closest supported size, including on clusters.
+    fn templates(self, part: Part, instances: &[craft::Instance]) -> Vec<i32> {
+        let (lo, hi) = self.bounds();
+        let mut settings = EngineDesign::for_part(part).unwrap();
+        let mut size = |n| {
+            self.set(&mut settings, n);
+            (1e6 * self.diameter(part, settings)).round() as i32
+        };
+        let range = (size(lo), size(hi));
+        let mut result = Vec::new();
+        for d in config::sizes::candidates(instances, range) {
+            let step = (lo..=hi).min_by_key(|&n| (size(n) - d).abs()).unwrap();
+            if !result.contains(&step) {
+                result.push(step);
+            }
+        }
+        // No matching sockets on a very small bell. Use the most common
+        // catalogue bell settings that fit this bearing.
+        let mut counts = std::collections::BTreeMap::new();
+        for &p in craft::parts() {
+            if !p.spec().imported
+                && let Some(preset) = EngineDesign::for_part(p)
+            {
+                *counts.entry(self.value(preset)).or_insert(0usize) += 1;
+            }
+        }
+        let mut stock: Vec<_> = counts.into_iter().collect();
+        stock.sort_by_key(|&(n, f)| (std::cmp::Reverse(f), n));
+        for v in stock
+            .into_iter()
+            .map(|v| v.0)
+            .chain([lo, (lo + hi) / 2, hi])
+        {
+            if result.len() >= 3 {
+                break;
+            }
+            if !result.contains(&v) {
+                result.push(v);
+            }
+        }
+        result
+    }
+
     fn readout(self, part: Part, d: EngineDesign, g: &mut Canvas, bar: Rect, live: bool) {
         let (lo, hi) = self.bounds();
         let value = self.value(d);
         let color = if self == Pressure { AMBER } else { BLUE };
         let y = bar.y - 21.;
         g.txt(bar.x - 40., y, 14., WHITE, BOLD, self.label());
+        if matches!(self, Throat | Exit) {
+            let b = config::sizes::label(bar);
+            g.txt(b.right() - 4., y, 13., MINT, BOLD, "v");
+        }
         let x = bar.right() + 40.;
         match self {
             Pressure => g.right(x, y, 14., color, MONO, format_args!("{value} bar")),
@@ -109,6 +165,8 @@ pub(super) struct Designer {
     // Entry zero always belongs to this mount, even for a scenario-only part.
     references: Vec<Part>,
     reference: usize,
+    sizes: [Vec<i32>; 2],
+    tray: Option<(Field, usize)>,
     drag: Option<Drag>,
     burn: bool,
     sea: bool,
@@ -145,6 +203,8 @@ impl Editor {
                 )
                 .collect(),
             reference: 0,
+            sizes: [Throat, Exit].map(|f| f.templates(part, self.report.instances())),
+            tray: None,
             drag: None,
             burn: false,
             sea: self.estimates.sea_level,
@@ -288,7 +348,38 @@ impl Designer {
         }
         for field in Field::ALL {
             let live = matches!(self.drag, Some(Drag::Slider(f) | Drag::Rim(f, _)) if field == f);
-            field.readout(self.part, self.draft, g, track(r, field), live);
+            let bar = track(r, field);
+            field.readout(self.part, self.draft, g, bar, live);
+            if let Some((f, page)) = self.tray
+                && f == field
+            {
+                let sizes = &self.sizes[usize::from(f == Exit)];
+                g.fill(rect(bar.x - 40., bar.y, bar.w + 80., bar.h), GRID);
+                if sizes.len() > 3 {
+                    for up in [false, true] {
+                        key(
+                            g,
+                            config::step_key(bar, up),
+                            if up { ">" } else { "<" },
+                            false,
+                        );
+                    }
+                }
+                for (slot, &n) in sizes.iter().skip(page * 3).take(3).enumerate() {
+                    let b = config::sizes::button(bar, slot);
+                    let mut preview = self.draft;
+                    f.set(&mut preview, n);
+                    key(g, b, "", f.value(self.draft) == n);
+                    g.center(
+                        b.cx(),
+                        b.cy() - 7.,
+                        11.,
+                        MINT,
+                        MONO,
+                        format_args!("{:.1} mm", 1000. * f.diameter(self.part, preview)),
+                    );
+                }
+            }
         }
         g.txt(x, y + 413., 12., STEEL, NORMAL, "Straight cone");
         g.right(x + 306., y + 413., 12., STEEL, NORMAL, "Curved bell");
@@ -368,6 +459,28 @@ impl Designer {
         if g.i.pressed {
             for f in Field::ALL {
                 let bar = track(r, f);
+                if matches!(f, Throat | Exit) && g.clicked(config::sizes::label(bar)) {
+                    self.tray = (!self.tray.is_some_and(|(field, _)| field == f)).then_some((f, 0));
+                    continue;
+                }
+                if let Some((field, page)) = self.tray
+                    && field == f
+                {
+                    let sizes = &self.sizes[usize::from(f == Exit)];
+                    let pages = sizes.len().div_ceil(3);
+                    for up in [false, true] {
+                        if pages > 1 && g.clicked(config::step_key(bar, up)) {
+                            self.tray = Some((f, (page + if up { 1 } else { pages - 1 }) % pages));
+                        }
+                    }
+                    for (slot, &v) in sizes.iter().skip(page * 3).take(3).enumerate() {
+                        if g.clicked(config::sizes::button(bar, slot)) {
+                            f.set(&mut self.draft, v);
+                            self.tray = None;
+                        }
+                    }
+                    continue;
+                }
                 for up in [false, true] {
                     if g.clicked(config::step_key(bar, up)) {
                         let delta = if up { 1 } else { -1 };
@@ -416,6 +529,23 @@ mod tests {
                 ..test_input()
             },
         )
+    }
+
+    #[test]
+    fn nozzle_templates_round_to_the_actual_bell_grid() {
+        let p = Part::Main;
+        let mut c = Craft::empty();
+        c.insert(p, 0).unwrap();
+        let mut cfg = c.config(0).unwrap();
+        let mut engine = EngineDesign::for_part(p).unwrap();
+        engine.throat = 18;
+        engine.exit = 73;
+        cfg.engine = Some(engine);
+        c.set_config(0, cfg).unwrap();
+        for (field, n) in [(Throat, 18), (Exit, 73)] {
+            let tray = field.templates(p, c.check().instances());
+            assert!(tray.len() >= 3 && tray.contains(&n));
+        }
     }
 
     #[test]

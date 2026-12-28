@@ -1,6 +1,6 @@
 //! The part window edits one logical part, including its symmetry copies.
 //! A slider previews the live report, but records only one undo on release.
-mod sizes;
+pub(super) mod sizes;
 mod snap;
 mod travel;
 use super::*;
