@@ -34,6 +34,8 @@ pub(crate) use observer::free_scene;
 #[path = "spaceport.rs"]
 mod spaceport;
 pub(crate) use spaceport::SpaceportCamera;
+#[path = "stand_mesh.rs"]
+mod stand_mesh;
 #[path = "strut_clearance.rs"]
 mod strut_clearance;
 pub(crate) use strut_clearance::StrutHit;
@@ -131,6 +133,9 @@ pub struct Model {
     struts: Vec<Brace>,
     pub strut_shafts: Vec<vehicle::Shaft>,
     strut_hits: std::cell::OnceCell<Vec<Option<StrutHit>>>,
+    launch_stands: Option<stand_mesh::Plan>,
+    planned_stands: Option<stand_mesh::Plan>,
+    stand_bounds: std::cell::OnceCell<Option<stand_mesh::Bounds>>,
     damage: Vec<u8>,
     folds: Vec<PartCrush>,
     pick_count: usize,
@@ -580,8 +585,10 @@ impl Model {
             // Glazing is drawn from its retained span in both EVA states.
             cached.eva = configuration.eva;
         }
+        let stands = self.planned_stands.take();
         if self.track.take().is_none()
             && self.revision != 0
+            && self.launch_stands == stands
             && cached == configuration
             && if configuration.assembly {
                 self.instances.len() == instances.len()
@@ -698,6 +705,11 @@ impl Model {
         );
         if !assembly {
             vehicle::append_drive_heads(&mut self.mesh, instances);
+        }
+        self.stand_bounds.take();
+        self.launch_stands = stands;
+        if let Some(plan) = &self.launch_stands {
+            plan.append(&mut self.mesh, instances);
         }
         if deck {
             platform(&mut self.mesh);
@@ -820,6 +832,9 @@ impl Model {
             );
             self.peers = peers;
             return;
+        }
+        if let Some((stands, up, deck)) = f.launch_stands() {
+            self.plan_stands(stands, instances, up, Some(deck));
         }
         self.update(
             instances,

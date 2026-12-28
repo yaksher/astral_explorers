@@ -157,6 +157,9 @@ impl BayView {
             &all
         };
         let struts = spatial::design_struts(craft, report, instances);
+        let up = if orbit.horizontal { Vec3::Z } else { Vec3::Y };
+        g.f.model
+            .plan_stands(craft.stands(), report.instances(), up, None);
         self.draw(g, bay, orbit, instances, struts, false)
     }
 }
@@ -274,6 +277,9 @@ impl ParkedScene {
             return view.draw_assembly(g, bay, orbit, craft, report);
         }
         let (visible, braces) = self.prepare(view, craft, report, None);
+        let up = if orbit.horizontal { Vec3::Z } else { Vec3::Y };
+        g.f.model
+            .plan_stands(craft.stands(), report.instances(), up, None);
         view.draw(g, bay, orbit, visible, braces.iter().copied(), false)
     }
 }

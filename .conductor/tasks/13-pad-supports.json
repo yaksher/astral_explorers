@@ -1,0 +1,22 @@
+{
+  "id": "13-pad-supports",
+  "title": "Install manual launch stands and automatic supports for the pad or runway",
+  "details": "Check manual and automatic placement, clearance above grade, stand rendering, release and persistence. See design/validation.md and tracker/13.md, tracker/31.md, tracker/33.md, tracker/30.md, tracker/23.md.",
+  "labels": [
+    "M1",
+    "task-13",
+    "task-31",
+    "task-33",
+    "task-30",
+    "task-23",
+    "W5",
+    "T03"
+  ],
+  "parentID": "13",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:52:52.153Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T06:04:10.534Z"
+}

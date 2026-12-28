@@ -23,6 +23,7 @@ mod rendezvous;
 mod ruler;
 mod stages;
 mod strut;
+mod supports;
 mod touch;
 #[cfg(test)]
 mod ui_performance;
@@ -172,6 +173,7 @@ pub struct Editor {
     revision: u64,
     welding: Option<weld::Preview>,
     struts: Option<strut::Preview>,
+    stand_tool: bool,
     wind: Option<Box<wind::Preview>>,
     legs: Option<Box<legs::Preview>>,
     rendezvous: rendezvous::Setup,
@@ -241,6 +243,7 @@ impl Editor {
             manual_boarding: false,
             welding: None,
             struts: None,
+            stand_tool: false,
             wind: None,
             legs: None,
             rendezvous: rendezvous::Setup::default(),
@@ -317,6 +320,7 @@ impl Editor {
             .expect("editor revision exhausted");
         self.welding = None;
         self.struts = None;
+        self.stand_tool = false;
         self.wind = None;
         self.engine = None;
         self.airfoil = None;
@@ -1282,6 +1286,7 @@ impl Editor {
             && self.handle.is_none()
             && self.stage_drag.is_none()
             && !self.part_window.is_some_and(config::Window::dragging)
+            && !self.stand_tool
             && self.struts.is_none()
             && self.welding.is_none()
             && self.engine.is_none()
@@ -1319,6 +1324,10 @@ impl Editor {
             return None;
         }
         let ready = self.grip.is_none() && self.handle.is_none() && self.stage_drag.is_none();
+        if self.stand_tool {
+            self.draw_stands(g, time);
+            return None;
+        }
         if self.struts.is_some() {
             self.draw_struts(g, time, true);
             return None;

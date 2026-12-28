@@ -906,6 +906,38 @@ mod tests {
     }
 
     #[test]
+    fn launch_stands_resume_held_and_release_on_the_same_tick() {
+        for start in [Start::Pad, Start::Runway] {
+            let mut craft = if start == Start::Runway {
+                Craft::decode(include_str!("../../examples/survey-plane.craft")).unwrap()
+            } else {
+                Craft::decode("KSP25 0 0 AaBaCaDa#0 1,625,0,0").unwrap()
+            };
+            craft.toggle_auto_stands();
+            let mut live = Session::recorded(craft, start).unwrap();
+            live.command(Command::Suspend(true));
+            let mut restored = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+            assert_eq!(
+                live.run.sim.launch_stands(),
+                restored.run.sim.launch_stands()
+            );
+            for session in [&mut live, &mut restored] {
+                assert!(session.run.sim.launch_stands().is_some());
+                assert!((session.run.sim.altitude() - 0.3048).abs() < 0.002);
+                session.command(Command::Suspend(false));
+                session.command(Command::Stage);
+                session.tick();
+                assert!(session.run.sim.launch_stands().is_none());
+                session.command(Command::Suspend(true));
+            }
+            let expected = live.snapshot().unwrap();
+            assert!(restored.snapshot().unwrap() == expected);
+            let replay = live.recording().unwrap().clone().resume().unwrap();
+            assert!(replay.snapshot().unwrap() == expected);
+        }
+    }
+
+    #[test]
     fn custom_airfoil_survives_runway_snapshot_and_recorded_replay() {
         use crate::craft::Airfoil;
         use crate::recording::Recording;
