@@ -783,7 +783,8 @@ mod tests {
             fins: Vec3::Y.into(),
         };
         let authority = panel.authority(site, flow);
-        assert!(authority.y > 0. && authority.x == 0. && authority.z == 0.);
+        // A swept blade has an aft arm as well as a lateral arm.
+        assert!(authority.y > 0. && authority.x == 0. && authority.z > 0.);
         let control = panel.control(site, Vec3::ZERO, flow.fins);
         let pose = control.pose(PartPose::IDENTITY);
         for t in [Wing::AILERON_START, Wing::AILERON_END] {

@@ -610,6 +610,8 @@ fn part_inputs_preserve_hardware_ids_and_reject_invalid_settings() {
         (ArmCharge, 10, 0),
         (FireBeam, 11, 0),
         (FireCannon, 12, 0),
+        (Deploy(false), 13, 0),
+        (Deploy(true), 13, 1),
     ] {
         let mut raw = Vec::new();
         write_input(&mut raw, &Command::Part { id: 0x1234, action }).unwrap();
@@ -627,7 +629,8 @@ fn part_inputs_preserve_hardware_ids_and_reject_invalid_settings() {
         (5, 11),
         (6, 2),
         (7, 1),
-        (13, 0),
+        (13, 2),
+        (14, 0),
     ] {
         assert!(read_input(&[39, 1, 0, 0, 0, tag, value]).is_err());
     }

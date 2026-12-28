@@ -1,0 +1,22 @@
+{
+  "id": "23-workshop-replay",
+  "title": "Qualify workshop hardware against the reference flights",
+  "details": "Regenerate stock recordings for models 447 and 448, verify the lunar landing and aircraft flight and run game tests. See design/validation.md and tracker/23.md, tracker/13.md, tracker/31.md, tracker/32.md, tracker/33.md.",
+  "labels": [
+    "M2",
+    "task-23",
+    "task-13",
+    "task-31",
+    "task-32",
+    "task-33",
+    "W5",
+    "T03"
+  ],
+  "parentID": "23",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:26:14.075Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T05:54:40.364Z"
+}
