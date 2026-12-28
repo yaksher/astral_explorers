@@ -2681,3 +2681,409 @@ mount_crush = 0.04
 dry = 40
 impact = 90000
 ejection_energy = 2000
+
+[[parts]]
+name = "Aileron"
+code = 774
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 0.45
+width = 0.07
+mount_depth = 2.0
+wing_area = 0.9
+control_surface = true
+flex = 0.01
+dry = 8
+label = "Aileron"
+title = "Aileron / elevator"
+kind = "Moving panel / wing edge or wall"
+impact = 27000
+
+[[parts]]
+name = "Lattice"
+code = 775
+category = "structural"
+profile = { shape = "adapter", top_width = 1.25 }
+flush_ends = "both"
+height = 2.50
+width = 1.25
+dry = 82
+label = "Lattice"
+title = "Tapered open truss"
+kind = "Two collars / adjustable length"
+impact = 92000
+
+[[parts]]
+name = "Girder"
+code = 776
+category = "structural"
+profile = { shape = "module", radial = true }
+height = 2.50
+width = 0.28
+mount_depth = 0.24
+dry = 24
+label = "Girder"
+title = "Box girder"
+kind = "Open web / adjustable section"
+impact = 58000
+
+[[parts]]
+name = "Deck"
+code = 777
+category = "structural"
+profile = { shape = "module", radial = true }
+height = 1.25
+width = 1.25
+mount_depth = 0.08
+dry = 15
+label = "Deck"
+title = "Structural plate"
+kind = "Sandwich panel / adjustable size"
+impact = 37000
+
+[[parts]]
+name = "UnionPort"
+code = 778
+category = "coupling"
+profile = { shape = "nose" }
+docking = true
+width = 1.6
+height = 0.38
+dry = 210
+label = "Union"
+title = "Union docking port"
+kind = "Choose a matching diameter"
+impact = 110000
+heat_limit = 900
+
+[[parts]]
+name = "DrumCell"
+code = 779
+label = "Cell 240"
+title = "Drum stack battery"
+kind = "240 EC / small stack"
+category = "electrical"
+profile = { shape = "module" }
+flush_ends = "both"
+height = 0.32
+width = 0.625
+dry = 13
+impact = 17750
+capacity = 240
+charge = 240
+
+[[parts]]
+name = "CellBank"
+code = 780
+label = "Bank 4K"
+title = "Ring battery bank"
+kind = "4000 EC / large stack"
+category = "electrical"
+profile = { shape = "module" }
+flush_ends = "both"
+height = 0.38
+width = 2.5
+dry = 195
+impact = 154250
+capacity = 4000
+charge = 4000
+
+[[parts]]
+name = "BrickCell"
+code = 781
+label = "Brick 100"
+title = "Brick battery pack"
+kind = "100 EC / adjustable surface"
+category = "electrical"
+profile = { shape = "module", radial = true }
+mount_depth = 0.16
+height = 0.53
+width = 0.38
+dry = 6
+impact = 12500
+capacity = 100
+charge = 100
+
+[[parts]]
+name = "GyroMini"
+code = 782
+label = "Gyro S"
+title = "Precision reaction wheel"
+kind = "2 kN m / small stack"
+category = "control"
+profile = { shape = "module" }
+flush_ends = "both"
+height = 0.26
+width = 0.625
+dry = 18
+impact = 21500
+torque = 2000
+wheel_drain = 0.075
+
+[[parts]]
+name = "GyroHeavy"
+code = 783
+label = "Gyro XL"
+title = "Station reaction wheel"
+kind = "42 kN m / large stack"
+category = "control"
+profile = { shape = "module" }
+flush_ends = "both"
+height = 0.52
+width = 2.5
+dry = 290
+impact = 225500
+torque = 42000
+wheel_drain = 1.38
+
+[[parts]]
+name = "GyroPod"
+code = 784
+label = "Gyro pod"
+title = "Radial reaction wheel"
+kind = "4 kN m / adjustable surface"
+category = "control"
+profile = { shape = "module", radial = true }
+mount_depth = 0.22
+height = 0.55
+width = 0.55
+dry = 31
+impact = 31250
+torque = 4000
+wheel_drain = 0.14
+
+[[parts]]
+name = "TileSolar"
+code = 785
+label = "Sun tile"
+title = "Fixed square solar panel"
+kind = "0.12 EC/s / surface"
+category = "electrical"
+profile = { shape = "module", radial = true }
+mount_depth = 0.055
+height = 0.61
+width = 0.61
+dry = 2.2
+impact = 9650
+solar = 0.12
+
+[[parts]]
+name = "StripSolar"
+code = 786
+label = "Sun strip"
+title = "Fixed strip solar panel"
+kind = "0.41 EC/s / surface"
+category = "electrical"
+profile = { shape = "module", radial = true }
+mount_depth = 0.065
+height = 2.4
+width = 0.55
+dry = 6
+impact = 12500
+solar = 0.41
+
+[[parts]]
+name = "FolioSolar"
+code = 787
+label = "Folio 3"
+title = "Three-leaf folding solar array"
+kind = "0.72 EC/s / deploy"
+category = "electrical"
+profile = { shape = "module", radial = true }
+mount_depth = 0.16
+height = 1.1
+width = 0.75
+dry = 12
+impact = 17000
+solar = 0.72
+
+[[parts]]
+name = "FanSolar"
+code = 788
+label = "Folio 7"
+title = "Seven-leaf folding solar array"
+kind = "3.60 EC/s / deploy"
+category = "electrical"
+profile = { shape = "module", radial = true }
+mount_depth = 0.24
+height = 1.75
+width = 1.05
+dry = 44
+impact = 41000
+solar = 3.6
+
+[[parts]]
+name = "Tandem"
+code = 789
+label = "Tandem"
+title = "Tandem inline cockpit"
+kind = "Adjustable / 2 seats"
+category = "pods"
+profile = { shape = "module" }
+flush_ends = "both"
+height = 3.65
+width = 1.65
+dry = 530
+impact = 405500
+crew = 2
+heat_limit = 1450
+skin_cd = 0.003
+
+[[parts]]
+name = "CupolaCab"
+code = 790
+label = "Cupola"
+title = "Observation cockpit"
+kind = "Panoramic / 1 seat"
+category = "pods"
+profile = { shape = "module" }
+flush_ends = "both"
+height = 1.1
+width = 1.25
+dry = 325
+impact = 251750
+crew = 1
+heat_limit = 1250
+capacity = 60
+charge = 60
+
+[[parts]]
+name = "ServiceBay"
+code = 791
+category = "structural"
+profile = { shape = "module" }
+flush_ends = "both"
+label = "Service bay"
+title = "Clamshell service bay"
+kind = "Opening doors / sized barrel"
+width = 1.25
+height = 1.1
+dry = 85
+impact = 115000
+heat_limit = 1520
+heat_conductivity = 8
+
+[[parts]]
+name = "CargoBay"
+code = 792
+category = "structural"
+profile = { shape = "module" }
+flush_ends = "both"
+label = "Cargo bay"
+title = "Clamshell cargo bay"
+kind = "Opening doors / sized barrel"
+width = 2.5
+height = 4.5
+dry = 520
+impact = 270000
+heat_limit = 1520
+heat_conductivity = 8
+
+[[parts]]
+name = "HeatShield"
+code = 793
+category = "aerodynamics"
+profile = { shape = "module" }
+flush_ends = "top"
+label = "Heat shield"
+title = "Ceramic reentry shield"
+kind = "Insulated / sized base"
+width = 1.25
+height = 0.28
+dry = 108
+impact = 83000
+heat_limit = 3250
+heat_conductivity = 0.24
+face_cd = 1.32
+
+# Customizable closed shells. Radii at both ends are measured in metres.
+[[parts]]
+name = "VectorNose"
+code = 794
+profile = { shape = "nose" }
+flush_ends = "bottom"
+width = 1.25
+height = 2.3
+dry = 46
+impact = 24500
+label = "Vector nose"
+title = "Vector conical nose"
+kind = "Adjustable base, point, length and curve"
+heat_limit = 1350
+face_cd = 0.68
+wall_profile = [[0,0.015],[2.3,0.625]]
+
+[[parts]]
+name = "CrownNose"
+code = 795
+profile = { shape = "nose" }
+flush_ends = "bottom"
+width = 2.5
+height = 1.5
+dry = 107
+impact = 58700
+label = "Crown nose"
+title = "Crown rounded nose"
+kind = "Adjustable base, tip, length and curve"
+heat_limit = 1500
+face_cd = 0.91
+wall_profile = [[0,0.08],[0.375,0.591875],[0.75,0.9575],[1.125,1.176875],[1.5,1.25]]
+
+[[parts]]
+name = "TailSpike"
+code = 796
+category = "structural"
+profile = { shape = "nose", socket = true }
+flush_ends = "top"
+width = 1.25
+height = 2.45
+dry = 52
+impact = 27600
+label = "Tail spike"
+title = "Tapered structural tail spike"
+kind = "Adjustable shoulder, tip, length and curve"
+heat_limit = 1250
+face_cd = 0.62
+wall_profile = [[0,0.625],[1.225,0.395625],[2.45,0.015]]
+
+[[parts]]
+name = "Spine"
+code = 797
+category = "structural"
+profile = { shape = "adapter", top_width = 1.25 }
+flush_ends = "both"
+width = 1.25
+height = 2.8
+dry = 109
+impact = 117000
+label = "Spine"
+title = "Spine structural fuselage"
+kind = "Dry barrel / adjustable taper and skew"
+
+[[parts]]
+name = "LandingSkid"
+code = 800
+category = "ground"
+profile = { shape = "module", radial = true }
+width = 0.38
+height = 2.15
+mount_depth = 0.52
+dry = 38
+impact = 104000
+label = "Skid"
+title = "Adjustable landing skid"
+kind = "Sliding runner / fixed gear"
+
+[[parts]]
+name = "TrimBlock"
+code = 801
+category = "utility"
+profile = { shape = "module", radial = true }
+width = 0.40
+height = 0.50
+mount_depth = 0.20
+dry = 100
+impact = 78000
+label = "Trim block"
+title = "Adjustable ballast block"
+kind = "Trim mass / adjustable packing"

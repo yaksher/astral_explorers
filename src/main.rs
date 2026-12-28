@@ -459,18 +459,23 @@ fn main() -> Result<(), &'static str> {
                 ));
             }
             let mut preview_hover = None;
-            let hover_args = |args: &mut std::vec::IntoIter<String>| -> Result<_, &'static str> {
-                let mut coordinate = || {
-                    args.next()
-                        .and_then(|s| s.parse::<f32>().ok())
-                        .filter(|v| v.is_finite())
-                        .ok_or("Expected hover pixel coordinate")
+            let hover_args =
+                |args: &mut std::vec::IntoIter<String>, timed: bool| -> Result<_, &'static str> {
+                    let mut coordinate = || {
+                        args.next()
+                            .and_then(|s| s.parse::<f32>().ok())
+                            .filter(|v| v.is_finite())
+                            .ok_or("Expected hover pixel coordinate")
+                    };
+                    let x = coordinate()?;
+                    let y = coordinate()?;
+                    let age = if timed {
+                        seconds(Some(args.next().ok_or("Missing hover seconds")?), 0.)? as f32
+                    } else {
+                        0.
+                    };
+                    Ok((x, y, age))
                 };
-                let x = coordinate()?;
-                let y = coordinate()?;
-                let age = seconds(Some(args.next().ok_or("Missing hover seconds")?), 0.)? as f32;
-                Ok((x, y, age))
-            };
             if mode == "hangar" {
                 game.open_bench(true);
             }
@@ -484,7 +489,7 @@ fn main() -> Result<(), &'static str> {
                         game.editor.replace(capture_craft(&path)?);
                         assembly_craft_loaded = true;
                     }
-                    "--hover-preview" => preview_hover = Some(hover_args(&mut args)?),
+                    "--hover-preview" => preview_hover = Some(hover_args(&mut args, true)?),
                     "--find" => game.editor.filter_parts(
                         &args
                             .next()
@@ -565,6 +570,14 @@ fn main() -> Result<(), &'static str> {
                         .and_then(|s| s.parse().ok())
                         .ok_or("Expected part index")?;
                     game.editor.capture_config(slot)?;
+                } else if flag == "--place" && assembly_craft_loaded {
+                    let label = args.next().ok_or("Missing part label")?;
+                    let copies = args
+                        .next()
+                        .and_then(|v| v.parse().ok())
+                        .ok_or("Missing copy count")?;
+                    game.editor.capture_placement(&label, copies)?;
+                    preview_hover = Some(hover_args(&mut args, false)?);
                 } else if flag == "--wind-frame" && assembly_craft_loaded {
                     game.editor.capture_wind_frame()?;
                 } else if flag == "--wind-mach" && assembly_craft_loaded {
@@ -591,10 +604,10 @@ fn main() -> Result<(), &'static str> {
                 } else {
                     if flag != "--hover-preview" || preview_hover.is_some() {
                         return Err(
-                            "Expected --hover-preview X Y SECONDS, --configure INDEX, --wind, --wind-frame, --wind-mach, --wind-roll, --airfoil, --optimize, --optimize-aircraft, --wind-compare, --welds, --struts or --legs SECONDS after --craft",
+                            "Expected --hover-preview X Y SECONDS, --place LABEL COPIES X Y, --configure INDEX, --wind, --wind-frame, --wind-mach, --wind-roll, --airfoil, --optimize, --optimize-aircraft, --wind-compare, --welds, --struts or --legs SECONDS after --craft",
                         );
                     }
-                    preview_hover = Some(hover_args(&mut args)?);
+                    preview_hover = Some(hover_args(&mut args, true)?);
                 }
             }
             let mut custom_flight_craft = false;
@@ -1215,7 +1228,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [terrain BODY [LAT EAST [LIGHT [ZOOM]]]|main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--dock|--station]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX|--welds|--struts]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--debug|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|bailout [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [terrain BODY [LAT EAST [LIGHT [ZOOM]]]|main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--dock|--station]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX|--place LABEL COPIES X Y|--welds|--struts]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--debug|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|bailout [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

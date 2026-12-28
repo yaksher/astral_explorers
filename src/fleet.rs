@@ -93,16 +93,10 @@ impl Flight {
     }
 
     fn place_runway(&mut self) -> Result<(), &'static str> {
-        let [x, _, z] = crate::facilities::RUNWAY_START.map(f64::from);
-        let turn = |v| Body::Earth.rotation().carry(v, self.time);
-        let u = Vec3::new(x, EARTH_RADIUS, z).normalized();
-        let up = turn(u);
-        let east = turn((Vec3::X - u * u.x).normalized());
         self.set_autopilot(false);
         self.throttle = 0.;
         let props = self.airframe.properties(&self.stages);
-        let (hull, center) = self.geometry(props);
-        let pitch = hull.runway_pitch(center);
+        let (hull, _) = self.geometry(props);
         // The runway seats every rolling tyre at its extended station.
         if self
             .layout
@@ -119,15 +113,38 @@ impl Flight {
             }
             self.gear = gear;
         }
-        let right = east.cross(up);
-        self.attitude.basis = rotation::Basis { nose: east, right }.turn(right * pitch);
-        self.attitude.match_surface_spin(Body::Earth, props.inertia);
-        let (hull, center) = self.geometry(props);
         // Refuse to start in a runway excavation. Away from edits the whole
         // runway lies inside the analytic sea-level plateau.
         if !self.terrain.has_runway() {
             return Err("Runway closed: ground disturbed");
         }
+        self.seat_on_runway();
+        if self.launch_stands.enabled() {
+            self.runway_hold = true;
+        } else {
+            self.ground.release();
+            self.ignite();
+        }
+        if self.blocked_by_building() {
+            return Err("Runway obstructed by a building");
+        }
+        Ok(())
+    }
+
+    // A clamped aircraft can wait while the planet turns in fleet time.
+    pub(super) fn seat_on_runway(&mut self) {
+        let [x, _, z] = crate::facilities::RUNWAY_START.map(f64::from);
+        let turn = |v| Body::Earth.rotation().carry(v, self.time);
+        let u = Vec3::new(x, EARTH_RADIUS, z).normalized();
+        let up = turn(u);
+        let east = turn((Vec3::X - u * u.x).normalized());
+        let props = self.airframe.properties(&self.stages);
+        let (hull, center) = self.geometry(props);
+        let pitch = hull.runway_pitch(center);
+        let right = east.cross(up);
+        self.attitude.basis = rotation::Basis { nose: east, right }.turn(right * pitch);
+        self.attitude.match_surface_spin(Body::Earth, props.inertia);
+        let (hull, center) = self.geometry(props);
         let r = up * EARTH_RADIUS;
         let gap = hull.clearance(
             contact::GroundPatch::level(Body::Earth),
@@ -136,15 +153,14 @@ impl Flight {
             center,
             self.gear,
         );
-        // Tiny positive clearance avoids starting with overlapping geometry.
-        self.pos = r + up * (0.002 - gap);
+        let lift = if self.launch_stands.enabled() {
+            crate::craft::LaunchStands::CLEARANCE
+        } else {
+            // Tiny positive clearance avoids overlapping the runway.
+            0.002
+        };
+        self.pos = r + up * (lift - gap);
         self.vel = Body::Earth.surface_velocity(self.pos);
-        self.ground.release();
-        self.ignite();
-        if self.blocked_by_building() {
-            return Err("Runway obstructed by a building");
-        }
-        Ok(())
     }
 
     fn blocked_by_building(&self) -> bool {

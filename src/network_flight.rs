@@ -12,7 +12,7 @@ use astral_explorers::{
 use std::{io, net::SocketAddr};
 
 enum Link {
-    Opening(Connection, Craft),
+    Opening(Connection, Box<Craft>),
     Live(FlightConnection),
     Closed(&'static str),
 }
@@ -252,8 +252,11 @@ impl Mission {
             refused_axes: 0,
             held_axes: None,
         };
-        let writer = Worker::try_start(&initial, Link::Opening(connection, editor.craft.clone()))
-            .map_err(|_| "Could not start the network worker")?;
+        let writer = Worker::try_start(
+            &initial,
+            Link::Opening(connection, Box::new(editor.craft.clone())),
+        )
+        .map_err(|_| "Could not start the network worker")?;
         mission.network = Some(Box::new(Network {
             writer,
             view: Visible::new(initial),

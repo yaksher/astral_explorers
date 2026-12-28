@@ -1,5 +1,6 @@
 //! The part window edits one logical part, including its symmetry copies.
 //! A slider previews the live report, but records only one undo on release.
+pub(super) mod sizes;
 mod snap;
 mod travel;
 use super::*;
@@ -38,9 +39,12 @@ pub(super) fn fitted_title(
 }
 
 pub(super) fn editable(part: Part) -> bool {
-    part == Part::Fairing
+    part.deployable()
+        || part == Part::Fairing
         || part.tank()
-        || part == Part::NeedleNose
+        || part.cone()
+        || part.box_member()
+        || part.adjustable_shell()
         || (part.adapter() && TankShape::for_part(part).is_some())
         || (part.stageable() && !part.chute())
         || part.spec().wing_area > 0.
@@ -60,12 +64,16 @@ enum Field {
     TopDiameter,
     BottomDiameter,
     CaseDiameter,
+    BeamWidth,
+    Thickness,
     RingDiameter,
     ExplosiveCharge,
     Reinforcement,
     Height,
     NoseTip,
     NoseCurve,
+    SkewX,
+    SkewZ,
     Frame,
     FairDiameter,
     Barrel,
@@ -91,8 +99,20 @@ impl Field {
             return &[Fuel, Limit];
         }
         if let Some(t) = config.tank_shape(part) {
-            if part == Part::NeedleNose {
+            if part == Part::TailSpike {
+                return &[TopDiameter, NoseTip, Height, NoseCurve, Frame];
+            }
+            if part.cone() {
                 return &[NoseTip, BottomDiameter, Height, NoseCurve, Frame];
+            }
+            if part.box_member() {
+                return &[BeamWidth, Thickness, Height, Frame];
+            }
+            if part == Part::UnionPort {
+                return &[CaseDiameter, Frame];
+            }
+            if part.adjustable_shell() {
+                return &[CaseDiameter, Height, Frame];
             }
             if part.adapter() {
                 return &[TopDiameter, BottomDiameter, Height, Frame];
@@ -151,18 +171,27 @@ impl Field {
     fn dimension(self) -> bool {
         matches!(
             self,
-            TopDiameter | BottomDiameter | CaseDiameter | RingDiameter | Height | NoseTip
+            TopDiameter
+                | BottomDiameter
+                | CaseDiameter
+                | RingDiameter
+                | Height
+                | NoseTip
+                | BeamWidth
+                | Thickness
         )
     }
     fn value(self, c: Config, part: Part) -> i32 {
         match self {
-            TopDiameter | CaseDiameter | NoseTip => c.tank_shape(part).unwrap().top_um,
+            NoseTip if part == Part::TailSpike => c.tank_shape(part).unwrap().bottom_um,
+            TopDiameter | CaseDiameter | NoseTip | BeamWidth => c.tank_shape(part).unwrap().top_um,
             RingDiameter => c.separator.unwrap().diameter_um,
             ExplosiveCharge => c.separator.unwrap().charge_g.into(),
             Reinforcement => c.separator.unwrap().reinforcement_pct.into(),
+            SkewX | SkewZ => c.tank_shape(part).unwrap().skew_cm[usize::from(self == SkewZ)].into(),
             NoseCurve => c.tank_shape(part).unwrap().nose_curve.into(),
             Frame => c.tank_shape(part).unwrap().frame_pct.into(),
-            BottomDiameter => c.tank_shape(part).unwrap().bottom_um,
+            BottomDiameter | Thickness => c.tank_shape(part).unwrap().bottom_um,
             Height => c.tank_shape(part).unwrap().height_um,
             Fuel => c.fuel.into(),
             Oxidizer => c.oxidizer.into(),
@@ -183,13 +212,17 @@ impl Field {
     fn range(self) -> (i32, i32) {
         let bounds = match self {
             Priority => -10..=10,
-            TopDiameter | BottomDiameter | CaseDiameter | RingDiameter => TankShape::DIAMETER,
+            TopDiameter | BottomDiameter | CaseDiameter | RingDiameter | BeamWidth => {
+                TankShape::DIAMETER
+            }
+            Thickness => TankShape::THICKNESS,
             ExplosiveCharge => SeparationRing::CHARGE_G,
             Reinforcement => SeparationRing::REINFORCEMENT,
             Height => TankShape::HEIGHT,
             NoseTip => TankShape::TIP,
             Frame => TankShape::FRAME,
             NoseCurve => 0..=100,
+            SkewX | SkewZ => TankShape::SKEW_CM,
             Span => Wing::SPAN_CM,
             RootChord => Wing::ROOT_CM,
             TipChord => Wing::TIP_CM,
@@ -207,13 +240,16 @@ impl Field {
         let (lo, hi) = self.range();
         let value = value.clamp(lo, hi);
         match self {
-            TopDiameter | BottomDiameter | CaseDiameter | Height | NoseTip | NoseCurve | Frame => {
+            TopDiameter | BottomDiameter | CaseDiameter | Height | NoseTip | NoseCurve | Frame
+            | BeamWidth | Thickness | SkewX | SkewZ => {
                 let mut t = c.tank_shape(part).unwrap();
                 match self {
-                    TopDiameter | NoseTip => t.top_um = value,
+                    NoseTip if part == Part::TailSpike => t.bottom_um = value,
+                    TopDiameter | NoseTip | BeamWidth => t.top_um = value,
+                    SkewX | SkewZ => t.skew_cm[usize::from(self == SkewZ)] = value as i16,
                     NoseCurve => t.nose_curve = value as u8,
                     Frame => t.frame_pct = value as u8,
-                    BottomDiameter => t.bottom_um = value,
+                    BottomDiameter | Thickness => t.bottom_um = value,
                     CaseDiameter => {
                         t.top_um = value;
                         t.bottom_um = value;
@@ -286,6 +322,8 @@ pub(super) struct Window {
     thrust: [f64; 2],
     travel: Option<travel::Preview>,
     cutaway: bool,
+    templates: Option<(Field, usize)>,
+    advanced: bool,
 }
 
 impl Window {
@@ -315,6 +353,18 @@ impl Window {
             thrust,
             travel,
             cutaway: true,
+            templates: None,
+            advanced: false,
+        }
+    }
+
+    fn fields(self, part: Part, config: Config) -> &'static [Field] {
+        if self.advanced && part.skewable() {
+            // Show the complete shape together. Fuel remains on the basic
+            // page so both views stay within the smallest editor height.
+            &[TopDiameter, BottomDiameter, Height, SkewX, SkewZ, Frame]
+        } else {
+            Field::fields(part, config)
         }
     }
 
@@ -343,7 +393,7 @@ impl Window {
 
     fn layout(self, w: f32, h: f32, part: Part, config: Config) -> Rect {
         let height = rows_top(part)
-            + row_height(part) * Field::fields(part, config).len() as f32
+            + row_height(part) * self.fields(part, config).len() as f32
             + 44.
             + if liquid_motor(part, config) {
                 ROLE_ROW
@@ -384,10 +434,13 @@ impl Window {
 }
 
 fn rows_top(part: Part) -> f32 {
+    if part.deployable() {
+        return 118.;
+    }
     if part == Part::Fairing {
         return 198.;
     }
-    if part == Part::NeedleNose {
+    if part.cone() {
         return 78.;
     }
     match part.spec().profile {
@@ -416,6 +469,9 @@ fn fairing_mode_key(r: Rect, i: usize) -> Rect {
 }
 fn cutaway_key(r: Rect) -> Rect {
     rect(r.x + 12., r.y + 156., r.w - 24., 32.)
+}
+fn advanced_key(r: Rect) -> Rect {
+    rect(r.x + 12., r.bottom() - 39., 96., 28.)
 }
 fn reset(r: Rect) -> Rect {
     rect(r.right() - 79., r.bottom() - 39., 67., 28.)
@@ -573,6 +629,12 @@ impl Editor {
             thrust: [0., 1.].map(|atm| spec.thrust_at_pressure(atm)),
             travel: travel::Preview::new(self, index, None),
             cutaway: true,
+            templates: None,
+            advanced: self
+                .craft
+                .config(index)
+                .and_then(|c| c.tank)
+                .is_some_and(|t| t.skew_cm != [0; 2]),
         });
         Ok(())
     }
@@ -589,7 +651,9 @@ impl Editor {
             )
         });
         let travel = travel::Preview::new(self, index, None);
-        self.part_window = Some(Window::open(g, index, thrust, travel));
+        let mut window = Window::open(g, index, thrust, travel);
+        window.advanced = config.tank.is_some_and(|t| t.skew_cm != [0; 2]);
+        self.part_window = Some(window);
     }
 
     pub(super) fn part_click(&mut self, g: &mut Canvas, camera: &spatial::Camera, inside: bool) {
@@ -637,6 +701,10 @@ impl Editor {
         // Losing a touch (including a resize) leaves no pointer position.
         // Finish a live slider at its last value and keep its one undo.
         let lost = g.pointer.touch() && !g.i.down && !g.i.released;
+        let mut origin = self
+            .config_origin
+            .take()
+            .filter(|_| matches!(window.drag, Some(Drag::Slider(..))));
         let start = match window.drag {
             Some(Drag::Move { dx, dy }) => {
                 if !lost {
@@ -671,6 +739,19 @@ impl Editor {
             if EngineDesign::supports(part) && g.clicked(design_key(r)) {
                 self.part_window = Some(window);
                 self.open_engine(i);
+                return true;
+            }
+            if part.deployable() {
+                for enabled in [false, true] {
+                    if g.clicked(toggle(r, enabled)) {
+                        next.deployed = enabled;
+                    }
+                }
+            }
+            if part.skewable() && g.clicked(advanced_key(r)) {
+                window.advanced = !window.advanced;
+                window.templates = None;
+                self.part_window = Some(window);
                 return true;
             }
             if editable(part) && g.clicked(reset(r)) {
@@ -743,9 +824,35 @@ impl Editor {
                 }
             }
         }
-        for (row, &field) in Field::fields(part, current).iter().enumerate() {
+        for (row, &field) in window.fields(part, current).iter().enumerate() {
             let bar = track(r, part, row);
             if g.i.pressed && !window.dragging() {
+                if field.sizes() && g.clicked(sizes::label(bar)) {
+                    window.templates =
+                        (!window.templates.is_some_and(|(f, _)| f == field)).then_some((field, 0));
+                    continue;
+                }
+                if let Some((selected, page)) = window.templates
+                    && field == selected
+                {
+                    let choices = field.templates(self.report.instances());
+                    let pages = choices.len().div_ceil(3).max(1);
+                    if pages > 1 {
+                        for up in [false, true] {
+                            if g.clicked(step_key(bar, up)) {
+                                window.templates =
+                                    Some((field, (page + if up { 1 } else { pages - 1 }) % pages));
+                            }
+                        }
+                    }
+                    for (slot, &value) in choices.iter().skip(page * 3).take(3).enumerate() {
+                        if g.clicked(sizes::button(bar, slot)) {
+                            field.set(&mut next, part, value);
+                            window.templates = None;
+                        }
+                    }
+                    continue;
+                }
                 for up in [false, true] {
                     if g.clicked(step_key(bar, up)) {
                         let step = if field.dimension() {
@@ -787,29 +894,36 @@ impl Editor {
             next = start;
         }
         if next != current {
-            if let Err(e) = self.craft.set_config(i, next) {
-                // A wider panel can run into a neighbour. Keep the last
-                // valid preview and finish its undo even on a blocked drop.
-                next = current;
-                self.notify(e);
-            } else {
-                self.invalidate_preview();
-                self.report = self.craft.check();
-                if next.wing != current.wing {
-                    let row = window.travel.map(travel::Preview::row);
-                    window.travel = travel::Preview::new(self, i, row);
+            // Recompute each preview from the start of the gesture. Passing
+            // across a contact and back must not leave a stray seam behind.
+            let before = origin.as_ref().unwrap_or(&self.craft);
+            match before.reconfigured(i, next) {
+                Err(e) => {
+                    // A wider panel can run into a neighbour. Keep the last
+                    // valid preview and finish its undo even on a blocked drop.
+                    next = current;
+                    self.notify(e);
                 }
-                if next.engine != current.engine {
-                    window.thrust = [0., 1.].map(|atm| part.spec().thrust_at_pressure(atm));
+                Ok(updated) => {
+                    origin.get_or_insert(std::mem::replace(&mut self.craft, updated));
+                    self.invalidate_preview();
+                    self.report = self.craft.check();
+                    if next.wing != current.wing {
+                        let row = window.travel.map(travel::Preview::row);
+                        window.travel = travel::Preview::new(self, i, row);
+                    }
+                    if next.engine != current.engine {
+                        window.thrust = [0., 1.].map(|atm| part.spec().thrust_at_pressure(atm));
+                    }
+                    self.notice = None;
                 }
-                self.notice = None;
             }
         }
-        if !window.dragging() && next != start {
-            let mut previous = self.craft.clone();
-            previous
-                .set_config(i, start)
-                .expect("previous part configuration");
+        if !cancel && window.dragging() {
+            self.config_origin = origin;
+        } else if next != start
+            && let Some(previous) = origin
+        {
             self.remember(previous);
             if next.wing != start.wing
                 || next.tank != start.tank
@@ -947,6 +1061,15 @@ impl Editor {
                 custom,
             );
         }
+        if part.deployable() {
+            let labels = if part.bay() {
+                ["Closed", "Open"]
+            } else {
+                ["Stowed", "Deployed"]
+            };
+            key(g, toggle(r, false), labels[0], !config.deployed);
+            key(g, toggle(r, true), labels[1], config.deployed);
+        }
         if let Some(fairing) = config.fairing {
             key(g, toggle(r, false), "Segmented", !fairing.clamshell);
             key(g, toggle(r, true), "Clamshell", fairing.clamshell);
@@ -967,7 +1090,7 @@ impl Editor {
         }
         let sockets = Sockets::at(self.report.instances(), i);
         let mut editing_length = false;
-        for (row, &field) in Field::fields(part, config).iter().enumerate() {
+        for (row, &field) in window.fields(part, config).iter().enumerate() {
             let bar = track(r, part, row);
             let live = window.sliding(field);
             editing_length |= field.length() && (live || !window.dragging() && g.over(bar));
@@ -979,10 +1102,22 @@ impl Editor {
                     config,
                     amounts,
                     targets: sockets.targets(field),
+                    templates: window.templates.is_some_and(|(f, _)| f == field),
                     thrust: window.thrust[self.estimates.sea_level as usize],
                 },
                 live,
             );
+            if let Some((selected, page)) = window.templates
+                && selected == field
+            {
+                field.draw_tray(
+                    g,
+                    bar,
+                    self.report.instances(),
+                    page,
+                    field.value(config, part),
+                );
+            }
         }
         if liquid_motor(part, config) {
             g.txt(x, r.bottom() - 75., 13., STEEL, BOLD, "Role");
@@ -1020,6 +1155,23 @@ impl Editor {
                     format_args!("Shell {:.0} kg / Shift+J", fairing.shell_mass()),
                 );
             }
+            return;
+        }
+        // Keep ratings visible while resizing. Per-unit mass and symmetry
+        // count already occupy the status bar above the sliders.
+        if matches!(part, Part::BrickCell | Part::GyroPod) {
+            let scale = part.equipment_scale(config.tank);
+            let s = part.spec();
+            let rating = if part == Part::BrickCell {
+                format!("Storage  {:.1} EC", s.capacity * scale)
+            } else {
+                format!(
+                    "{:.3} kN m  /  {:.3} EC/s",
+                    s.torque * scale * 0.001,
+                    s.wheel_drain * scale
+                )
+            };
+            fitted_label(g, (x, r.bottom() - 33.), right, 12., MINT, MONO, &rating);
             return;
         }
         if editing_length {
@@ -1084,10 +1236,46 @@ impl Editor {
             );
             return;
         }
-        if (part.tank() || part.adapter() || part == Part::NeedleNose)
+        if part.box_member() || part.adjustable_shell() {
+            g.txt(
+                x,
+                r.bottom() - 33.,
+                12.,
+                STEEL,
+                MONO,
+                format_args!("{:.1} kg dry", config.hardware(part).dry),
+            );
+            return;
+        }
+        if (part.tank() || part.adapter() || part.cone())
             && let Some(t) = config.tank_shape(part)
         {
-            if let Some(row) = Field::fields(part, config).iter().position(|&f| f == Frame)
+            if part.skewable() {
+                key(
+                    g,
+                    advanced_key(r),
+                    if window.advanced { "Basic" } else { "Advanced" },
+                    window.advanced,
+                );
+                g.txt(
+                    x + 104.,
+                    r.bottom() - 39.,
+                    11.,
+                    STEEL,
+                    MONO,
+                    format_args!("{:.2} m^3", t.volume()),
+                );
+                g.txt(
+                    x + 104.,
+                    r.bottom() - 24.,
+                    11.,
+                    STEEL,
+                    MONO,
+                    format_args!("{:.0} kg dry", config.hardware(part).dry),
+                );
+                return;
+            }
+            if let Some(row) = window.fields(part, config).iter().position(|&f| f == Frame)
                 && g.over(track(r, part, row))
             {
                 g.txt(
@@ -1146,6 +1334,7 @@ struct FieldReadout {
     config: Config,
     amounts: [f64; 3],
     targets: [Option<i32>; 2],
+    templates: bool,
     thrust: f64,
 }
 
@@ -1156,6 +1345,7 @@ impl Field {
             config: c,
             amounts: [liquid, oxidizer, solid],
             targets,
+            templates,
             thrust,
         } = data;
         let value = self.value(c, part);
@@ -1167,19 +1357,30 @@ impl Field {
             thrust
         };
         let (name, color, amount) = match self {
+            SkewX => ("Aft offset X", BLUE, f64::from(value) * 0.01),
+            SkewZ => ("Aft offset Z", BLUE, f64::from(value) * 0.01),
             NoseTip => ("Tip diameter", MINT, TankShape::metres(value)),
+            NoseCurve if part == Part::TailSpike => ("Tail shape", BLUE, 0.),
             NoseCurve => ("Nose shape", BLUE, 0.),
+            Frame if part.packed() => ("Packing", AMBER, 0.),
             Frame => ("Frame", AMBER, 0.),
-            TopDiameter => ("Top diameter", MINT, TankShape::metres(value)),
-            BottomDiameter if part == Part::NeedleNose => {
+            TopDiameter if part == Part::TailSpike => {
                 ("Base diameter", MINT, TankShape::metres(value))
             }
+            TopDiameter => ("Top diameter", MINT, TankShape::metres(value)),
+            BottomDiameter if part.cone() => ("Base diameter", MINT, TankShape::metres(value)),
             BottomDiameter => ("Bottom diameter", MINT, TankShape::metres(value)),
+            BeamWidth => ("Width", MINT, TankShape::metres(value)),
+            Thickness if part == Part::LandingSkid => ("Reach", MINT, TankShape::metres(value)),
+            Thickness => ("Thickness", MINT, TankShape::metres(value)),
+            CaseDiameter if part.adjustable_shell() => ("Diameter", MINT, TankShape::metres(value)),
             CaseDiameter => ("Case diameter", MINT, TankShape::metres(value)),
             RingDiameter => ("Diameter", MINT, TankShape::metres(value)),
             ExplosiveCharge => ("Explosive charge", AMBER, 0.),
             Reinforcement => ("Reinforcement", BLUE, 0.),
-            Height if part == Part::NeedleNose => ("Length", MINT, TankShape::metres(value)),
+            Height if part.cone() || part == Part::LandingSkid => {
+                ("Length", MINT, TankShape::metres(value))
+            }
             Height => ("Height", MINT, TankShape::metres(value)),
             Fuel if spec.ion_kw > 0. => ("Xenon", MINT, solid),
             Fuel if c.solid => ("Solid fuel", AMBER, solid),
@@ -1214,8 +1415,40 @@ impl Field {
         };
         let y = bar.y - 20.;
         let right = bar.right() + 39.;
-        g.txt(bar.x - 38., y, 13., WHITE, BOLD, name);
-        if matches!(self, FairDiameter | Barrel | FairNose) {
+        if self.sizes() {
+            let b = sizes::label(bar);
+            let hot = g.over(b);
+            g.rounded(
+                b,
+                4.,
+                if hot || templates {
+                    0x205452ff
+                } else {
+                    0x223339ff
+                },
+            );
+            g.txt(
+                b.x + 4.,
+                y + 1.,
+                12.,
+                MINT,
+                BOLD,
+                if templates { "Templates  (m)" } else { name },
+            );
+            g.right(
+                b.right() - 5.,
+                y + 1.,
+                12.,
+                MINT,
+                BOLD,
+                if templates { "x" } else { "v" },
+            );
+        } else {
+            g.txt(bar.x - 38., y, 13., WHITE, BOLD, name);
+        }
+        if matches!(self, SkewX | SkewZ) {
+            g.right(right, y, 13., color, MONO, format_args!("{amount:+.2} m"));
+        } else if matches!(self, FairDiameter | Barrel | FairNose) {
             g.right(right, y, 13., color, MONO, format_args!("{amount:.2} m"));
         } else if self == Sides {
             g.right(
@@ -1276,6 +1509,7 @@ impl Field {
                 match value.cmp(&100) {
                     std::cmp::Ordering::Less => "Lighter",
                     std::cmp::Ordering::Equal => "Standard",
+                    std::cmp::Ordering::Greater if part.packed() => "Denser",
                     std::cmp::Ordering::Greater => "Stronger",
                 }
             };
@@ -1313,6 +1547,9 @@ impl Field {
                 format_args!("{amount:.precision$} {unit}"),
             );
             g.right(right, y, 13., color, MONO, format_args!("{value}%"));
+        }
+        if templates {
+            return;
         }
         slider(g, bar, self.position(value), color, live);
         for fit in targets.into_iter().flatten() {
@@ -1551,6 +1788,8 @@ mod tests {
                 thrust: [0.; 2],
                 travel: None,
                 cutaway: true,
+                templates: None,
+                advanced: false,
             };
             editor.part_window = Some(window);
             let right = (window
@@ -1689,6 +1928,21 @@ mod tests {
             assert_eq!(e.undo.len(), 1);
             click(&mut e, close(moved));
             assert!(e.part_window.is_none());
+        }
+    }
+
+    #[test]
+    fn tank_template_selects_an_exact_diameter_with_one_undo() {
+        for horizontal in [true, false] {
+            let c = Craft::decode("KSP15 0 BaBa[1.112345:1.905:2:M]").unwrap();
+            let mut e = Editor::with_design(c.clone(), "Sizes", horizontal);
+            let bar = track(open(&mut e, 0), Tank, 3);
+            click(&mut e, sizes::label(bar));
+            assert!(e.part_window.unwrap().templates.is_some());
+            click(&mut e, sizes::button(bar, 0));
+            assert_eq!(e.craft.config(0).unwrap().tank.unwrap().top_um, 1_112_345);
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft, c);
         }
     }
 
@@ -2184,6 +2438,189 @@ mod tests {
     }
 
     #[test]
+    fn tip_and_base_controls_follow_the_closed_end_of_the_cone() {
+        for p in [Part::VectorNose, Part::CrownNose, Part::TailSpike] {
+            let mut c = Config::for_part(p);
+            let base = if p == Part::TailSpike {
+                TopDiameter
+            } else {
+                BottomDiameter
+            };
+            assert!(editable(p) && Field::fields(p, c).contains(&base));
+            base.set(&mut c, p, 1_125_000);
+            NoseTip.set(&mut c, p, 96_000);
+            NoseCurve.set(&mut c, p, 82);
+            let t = c.tank.unwrap();
+            assert!(t.valid(p));
+            assert_eq!(base.value(c, p), 1_125_000);
+            assert_eq!(NoseTip.value(c, p), 96_000);
+            assert_eq!(t.nose_curve, 82);
+        }
+    }
+
+    #[test]
+    fn adjustable_parts_in_every_category_and_live_skid_and_ballast_sizes() {
+        use craft::PartCategory::*;
+        for category in [
+            Pods,
+            FuelTanks,
+            Engines,
+            Control,
+            Structural,
+            Coupling,
+            Aerodynamics,
+            Ground,
+            Electrical,
+            Utility,
+        ] {
+            assert!(
+                craft::parts()
+                    .iter()
+                    .any(|&p| p.category() == category && editable(p) && !p.robotic()),
+                "{category:?}"
+            );
+        }
+        for (part, field, label) in [
+            (Part::LandingSkid, Thickness, "Reach"),
+            (Part::TrimBlock, Field::Frame, "Packing"),
+            (Part::BrickCell, Field::Frame, "Packing"),
+            (Part::GyroPod, Field::Frame, "Packing"),
+        ] {
+            let mut c = Craft::empty();
+            c.insert(Part::Core, 0).unwrap();
+            let i = c.attach(part, 0, 0, 0, 1).unwrap();
+            let mut e = Editor::with_design(c.clone(), "Mount", false);
+            e.orbit.yaw = 0.;
+            let mass = e.report.mass;
+            let panel = open(&mut e, i);
+            let row = Field::fields(part, c.config(i).unwrap())
+                .iter()
+                .position(|&f| f == field)
+                .unwrap();
+            let f = click(&mut e, step_key(track(panel, part, row), true));
+            assert!(f.texts.iter().any(|t| t.text == label));
+            if part == Part::BrickCell {
+                assert!(f.texts.iter().any(|t| t.text.starts_with("Storage  ")));
+            } else if part == Part::GyroPod {
+                assert!(f.texts.iter().any(|t| t.text.ends_with(" EC/s")));
+            }
+            assert!(e.report.mass > mass);
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft, c);
+        }
+    }
+
+    #[test]
+    fn footer_sums_the_installed_charge_of_every_battery_copy() {
+        use astral_explorers::flight::Flight;
+        let mut c = Craft::empty();
+        c.insert(Part::Core, 0).unwrap();
+        let part = Part::BrickCell;
+        let index = c.attach(part, 0, 0, 0, 2).unwrap();
+        let mut e = Editor::with_design(c, "Power", false);
+        let check = |e: &mut Editor, expected: f64| {
+            assert_eq!(
+                Flight::try_new(&e.craft).unwrap().electricity().charge,
+                expected
+            );
+            let f = draw(e, test_input());
+            let label = format!("{expected:.0} EC");
+            assert!(f.texts.iter().any(|t| t.text == label));
+        };
+        check(&mut e, 200.);
+        e.capture_config(index).unwrap();
+        let cfg = e.craft.config(index).unwrap();
+        let row = Field::fields(part, cfg)
+            .iter()
+            .position(|&f| f == Field::Frame)
+            .unwrap();
+        let input = test_input();
+        let panel = e
+            .part_window
+            .unwrap()
+            .layout(input.width, input.height, part, cfg);
+        click(&mut e, step_key(track(panel, part, row), true));
+        check(&mut e, 202.);
+        hit(&mut e, b'Z');
+        check(&mut e, 200.);
+    }
+
+    #[test]
+    fn skew_controls_open_only_on_request_and_support_undo() {
+        let mut e = Editor::default();
+        let p = Part::Spine;
+        let mut craft = Craft::empty();
+        craft.insert(p, 0).unwrap();
+        e.replace(craft.clone());
+        let basic = open(&mut e, 0);
+        assert!(!e.part_window.unwrap().advanced);
+        let frame = click(&mut e, advanced_key(basic));
+        assert!(frame.texts.iter().any(|t| t.text == "Aft offset Z"));
+        let window = e.part_window.unwrap();
+        let cfg = e.craft.config(0).unwrap();
+        let input = test_input();
+        let panel = window.layout(input.width, input.height, p, cfg);
+        let row = window
+            .fields(p, cfg)
+            .iter()
+            .position(|f| *f == SkewX)
+            .unwrap();
+        click(&mut e, step_key(track(panel, p, row), false));
+        assert_eq!(e.craft.config(0).unwrap().tank.unwrap().skew_cm, [-1, 0]);
+        hit(&mut e, b'Z');
+        assert_eq!(e.craft, craft);
+        assert!(Part::SparFuselage.skewable());
+        assert!(!Part::TailSpike.skewable());
+    }
+
+    #[test]
+    fn resizing_across_a_weld_is_one_reversible_gesture() {
+        let bare = Craft::decode("KSP7 0 BaBaBaDa 0,90,0,2,0,0,BaBaBa").unwrap();
+        let craft = bare.with_welds(vec![[2, 6], [2, 9]]).unwrap();
+        for cancel in [false, true] {
+            let mut editor = Editor::with_design(craft.clone(), "Refit", false);
+            editor.capture_config(0).unwrap();
+            let part = craft.part(0).unwrap();
+            let cfg = craft.config(0).unwrap();
+            let row = Field::fields(part, cfg)
+                .iter()
+                .position(|&f| f == Height)
+                .unwrap();
+            let input = test_input();
+            let panel = editor
+                .part_window
+                .unwrap()
+                .layout(input.width, input.height, part, cfg);
+            let bar = track(panel, part, row);
+            let drag = |value, pressed, released: bool| Input {
+                mx: bar.x + bar.w * Height.position(value),
+                my: bar.cy(),
+                pressed,
+                down: !released,
+                released,
+                ..test_input()
+            };
+            // The lower pair of side tanks moves away from the third
+            // central tank and alongside the first.
+            draw(&mut editor, drag(10_000_000, true, false));
+            assert!(editor.craft.welds().contains(&[0, 6]));
+            // The middle tanks already touched the first at one rim.
+            assert!(!editor.craft.welds().contains(&[0, 5]));
+            assert!(!editor.craft.welds().contains(&[2, 6]));
+            if cancel {
+                hit(&mut editor, 27);
+                assert!(editor.undo.is_empty());
+            } else {
+                draw(&mut editor, drag(11_000_000, false, true));
+                assert_eq!(editor.undo.len(), 1);
+                assert!(editor.craft.welds().contains(&[0, 9]));
+                hit(&mut editor, b'Z');
+            }
+            assert_eq!(editor.craft, craft);
+        }
+    }
+
+    #[test]
     fn frame_slider_updates_live_mass_and_undo() {
         let mut e = Editor::default();
         let initial = e.craft.clone();
@@ -2221,6 +2658,8 @@ mod tests {
                 thrust: [0.; 2],
                 travel: None,
                 cutaway: true,
+                templates: None,
+                advanced: false,
             };
             for scale in [UiScale::MIN, UiScale::MAX] {
                 let mut frame = Frame::default();

@@ -189,6 +189,32 @@ presets! {
     SwiftGear = 771,
     Fairing = 772,
     StackSeparator = 773,
+    Aileron = 774,
+    Lattice = 775,
+    Girder = 776,
+    Deck = 777,
+    UnionPort = 778,
+    DrumCell = 779,
+    CellBank = 780,
+    BrickCell = 781,
+    GyroMini = 782,
+    GyroHeavy = 783,
+    GyroPod = 784,
+    TileSolar = 785,
+    StripSolar = 786,
+    FolioSolar = 787,
+    FanSolar = 788,
+    Tandem = 789,
+    CupolaCab = 790,
+    ServiceBay = 791,
+    CargoBay = 792,
+    HeatShield = 793,
+    VectorNose = 794,
+    CrownNose = 795,
+    TailSpike = 796,
+    Spine = 797,
+    LandingSkid = 800,
+    TrimBlock = 801,
     J2Engine = 453,
     DragonDockingPort = 700,
     StationDockingAdapter = 701,
@@ -317,6 +343,43 @@ impl Part {
         let spec = self.spec();
         spec.crew > 0 && !spec.cabin
     }
+    pub fn skewable(self) -> bool {
+        // Dry Spine or a native continuous LF fuselage. Small mission
+        // propellant packs use dedicated crush and rupture sections.
+        self == Self::Spine
+            || (self.tank() && self.spec().liquid_only && !self.can_tear() && !self.spec().imported)
+    }
+    pub fn cone(self) -> bool {
+        self.cone_curve().is_some()
+    }
+    pub(super) fn cone_curve(self) -> Option<u8> {
+        match self {
+            Self::VectorNose => Some(0),
+            Self::CrownNose => Some(100),
+            Self::NeedleNose => Some(75),
+            Self::TailSpike => Some(50),
+            _ => None,
+        }
+    }
+    pub fn adjustable_shell(self) -> bool {
+        matches!(self, Self::UnionPort | Self::Tandem | Self::HeatShield) || self.bay()
+    }
+    pub fn leaves(self) -> usize {
+        match self {
+            Self::FolioSolar => 3,
+            Self::FanSolar => 7,
+            _ => 1,
+        }
+    }
+    pub fn deployable(self) -> bool {
+        self.leaves() > 1 || self.bay()
+    }
+    pub fn packed(self) -> bool {
+        matches!(self, Self::TrimBlock | Self::BrickCell | Self::GyroPod)
+    }
+    pub fn box_member(self) -> bool {
+        matches!(self, Self::Girder | Self::Deck | Self::LandingSkid) || self.packed()
+    }
     pub fn radial_module(self) -> bool {
         matches!(self.spec().profile, Module { radial: true })
     }
@@ -358,7 +421,8 @@ impl Part {
         self.spec().docking
     }
     pub fn inline(self) -> bool {
-        !self.docking_port()
+        self != Self::TailSpike
+            && !self.docking_port()
             && matches!(
                 self.spec().profile,
                 Tank { .. }

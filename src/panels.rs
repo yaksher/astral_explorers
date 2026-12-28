@@ -396,33 +396,39 @@ impl Panel {
             .polar
             .response(normal_sq, speed2.sqrt() * flow.inverse_sound);
         let slope = r.slope * (1. - (r.bias / r.stall).powi(2)).max(0.);
+        let area = if self.aileron_gain > 0. {
+            self.strips[1].area * self.aileron_gain
+        } else {
+            self.area
+        };
+        let gain = self.mixer(mixer);
+        let lift = 0.5 * flow.density * speed2 * area * slope;
+        Vec3::new(axis.x * gain.x, axis.y * gain.y, axis.z * gain.z) * (lift * self.throw)
+    }
+
+    // The outboard strip keeps full roll travel. Pitch and yaw fade as
+    // the chordwise arm approaches zero. Only the combined travel clips.
+    fn mixer(&self, lever: Vec3) -> Vec3 {
+        let mut gain = lever * lever.len().max(0.25).recip();
         if self.aileron_gain > 0. {
-            let lift =
-                0.5 * flow.density * speed2 * self.strips[1].area * slope * self.aileron_gain;
-            return Vec3::Y * (axis.y * mixer.y * lift * self.throw / mixer.y.abs().max(0.25));
+            gain.y = lever.y / lever.y.abs().max(0.25);
         }
-        let lift = 0.5 * flow.density * speed2 * self.area * slope;
-        Vec3::new(axis.x * mixer.x, axis.y * mixer.y, axis.z * mixer.z)
-            * (lift * self.throw / mixer.len().max(0.25))
+        gain
     }
 
     /// Signed rotation around the outboard span (+Z). Positive incidence
     /// turns the chord (+Y) toward the normal (+X), a negative rotation.
     fn target_for(&self, middle: Vec3, command: Vec3) -> f64 {
-        if self.aileron_gain > 0. {
-            // Roll about the nose only. Mirrored panels have opposite
-            // local normals, so the same signed hinge rotation banks the pair.
-            let lever = (middle + self.line * self.strips[1].offset)
-                .cross(self.normal)
-                .y;
-            let request = (command.y * lever / lever.abs().max(0.25)).clamp(-1., 1.);
-            return -request * self.throw;
-        }
+        let middle = if self.aileron_gain > 0. {
+            middle + self.line * self.strips[1].offset
+        } else {
+            middle
+        };
         // Mix by the actual moment in the assembly frame. Opposite sides
         // pitch together and roll against each other. An ineffective axis
         // fades out near the center of mass.
         let axis = middle.cross(self.normal);
-        let request = (command.dot(axis) / axis.len().max(0.25)).clamp(-1., 1.);
+        let request = command.dot(self.mixer(axis)).clamp(-1., 1.);
         -request * self.throw
     }
 
@@ -675,9 +681,9 @@ mod tests {
                 ..Wind::default()
             };
             let trim = fixed.sample(0, w).unwrap();
-            let pitch = pair.sample(0, w).unwrap();
-            assert_eq!(pitch.force, trim.force);
-            assert_eq!(pitch.moment, trim.moment);
+            let neutral = pair.sample(0, Wind { control: 0., ..w }).unwrap();
+            assert_eq!(neutral.force, trim.force);
+            assert_eq!(neutral.moment, trim.moment);
             assert!(pair.control_surfaces().all(|c| c.aileron && c.angle == 0.));
             let mut roll = 0.;
             for roll_control in [1., -1.] {
@@ -721,6 +727,46 @@ mod tests {
     }
 
     #[test]
+    fn paired_ailerons_pitch_together_and_clip_combined_travel() {
+        let c =
+            Craft::decode("KSP18 0 0 BaBaBa 2,90,0,m2,0,0,wa[w:250:140:80:10:aileron]").unwrap();
+        let mut tunnel = Tunnel::new(&c.check()).unwrap();
+        for mach in [0.3, 2.] {
+            for control in [-1., 1.] {
+                let wind = Wind {
+                    mach,
+                    control,
+                    roll: PI / 2.,
+                    ..Wind::default()
+                };
+                let pitch = tunnel.sample(0, wind).unwrap();
+                assert!(control * pitch.pitch > 1., "{mach} {}", pitch.pitch);
+                assert!(pitch.moment.y.abs() < 1e-7);
+                {
+                    let mut angles = tunnel.control_surfaces().map(|c| c.angle);
+                    let a = angles.next().unwrap();
+                    let b = angles.next().unwrap();
+                    assert!(a.abs() > 0.01 && (a + b).abs() < 1e-8);
+                }
+                tunnel
+                    .sample(
+                        0,
+                        Wind {
+                            roll_control: 1.,
+                            ..wind
+                        },
+                    )
+                    .unwrap();
+                assert!(
+                    tunnel
+                        .control_surfaces()
+                        .all(|c| c.angle.abs().to_degrees() <= 15.00001)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn swept_aileron_turns_about_both_ends_of_the_trailing_hinge() {
         let wing = Wing {
             control: WingControl::Aileron,
@@ -737,7 +783,8 @@ mod tests {
             fins: Vec3::Y.into(),
         };
         let authority = panel.authority(site, flow);
-        assert!(authority.y > 0. && authority.x == 0. && authority.z == 0.);
+        // A swept blade has an aft arm as well as a lateral arm.
+        assert!(authority.y > 0. && authority.x == 0. && authority.z > 0.);
         let control = panel.control(site, Vec3::ZERO, flow.fins);
         let pose = control.pose(PartPose::IDENTITY);
         for t in [Wing::AILERON_START, Wing::AILERON_END] {
@@ -1247,6 +1294,7 @@ mod tests {
         for (control, axis) in [
             (WingControl::Movable, Vec3::Z),
             (WingControl::Aileron, Vec3::Y),
+            (WingControl::Aileron, Vec3::Z),
         ] {
             for foil in [None, Some(crate::craft::Airfoil::THIN)] {
                 let p = Panel::new(

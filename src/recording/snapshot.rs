@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x30";
+const TAG: &[u8; 4] = b"KSS\x33";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -483,6 +483,49 @@ mod tests {
     }
 
     #[test]
+    fn folding_arrays_follow_commands_sunlight_and_resume() {
+        use crate::{craft::Part, flight::PartAction};
+        for panel in [Part::FolioSolar, Part::FanSolar] {
+            let mut craft = Craft::empty();
+            craft.insert(Part::Tandem, 0).unwrap();
+            craft.insert(Part::Core, 1).unwrap();
+            let id = craft.attach(panel, 1, 90, 0, 2).unwrap();
+            let mut cfg = craft.config(id).unwrap();
+            cfg.deployed = true;
+            craft.set_config(id, cfg).unwrap();
+            assert!(craft.encode().starts_with("KSP23"));
+            assert_eq!(Craft::decode(&craft.encode()).unwrap(), craft);
+            let mut live = Session::recorded(craft, Start::Orbit(Body::Earth)).unwrap();
+            let command = |open| Command::Part {
+                id: id as u32,
+                action: PartAction::Deploy(open),
+            };
+            let check = |s: &Session, open| {
+                let f = &s.run.sim;
+                let e = f.electricity();
+                let parts = &f.display_group().instances;
+                assert_eq!(e.seats, 2);
+                assert_eq!(parts[id].deployed, open);
+                assert_eq!(parts[id + 1].deployed, open);
+                assert_eq!(parts[id].width() > panel.spec().width, open);
+                let rated = if open { 2. * panel.spec().solar } else { 0. };
+                assert!((e.generation - f.solar_flux() * rated).abs() < 1e-9);
+            };
+            check(&live, true);
+            live.command(command(false));
+            live.tick();
+            check(&live, false);
+            live.command(Command::Suspend(true));
+            let mut mid = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+            check(&mid, false);
+            mid.command(Command::Suspend(false));
+            mid.command(command(true));
+            mid.tick();
+            check(&mid, true);
+        }
+    }
+
+    #[test]
     fn ram_and_gear_remember_the_direction_of_a_stop_through_resume() {
         use crate::flight::Gear;
         let craft = Craft::decode(include_str!("../../examples/reach-gear.craft")).unwrap();
@@ -860,6 +903,38 @@ mod tests {
             session.command(Command::Suspend(true));
         }
         assert!(saved.snapshot().unwrap() == replay.snapshot().unwrap());
+    }
+
+    #[test]
+    fn launch_stands_resume_held_and_release_on_the_same_tick() {
+        for start in [Start::Pad, Start::Runway] {
+            let mut craft = if start == Start::Runway {
+                Craft::decode(include_str!("../../examples/survey-plane.craft")).unwrap()
+            } else {
+                Craft::decode("KSP25 0 0 AaBaCaDa#0 1,625,0,0").unwrap()
+            };
+            craft.toggle_auto_stands();
+            let mut live = Session::recorded(craft, start).unwrap();
+            live.command(Command::Suspend(true));
+            let mut restored = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+            assert_eq!(
+                live.run.sim.launch_stands(),
+                restored.run.sim.launch_stands()
+            );
+            for session in [&mut live, &mut restored] {
+                assert!(session.run.sim.launch_stands().is_some());
+                assert!((session.run.sim.altitude() - 0.3048).abs() < 0.002);
+                session.command(Command::Suspend(false));
+                session.command(Command::Stage);
+                session.tick();
+                assert!(session.run.sim.launch_stands().is_none());
+                session.command(Command::Suspend(true));
+            }
+            let expected = live.snapshot().unwrap();
+            assert!(restored.snapshot().unwrap() == expected);
+            let replay = live.recording().unwrap().clone().resume().unwrap();
+            assert!(replay.snapshot().unwrap() == expected);
+        }
     }
 
     #[test]

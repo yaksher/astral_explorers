@@ -156,10 +156,9 @@ impl Editor {
         foil: Option<Airfoil>,
     ) -> Result<(), &'static str> {
         let i = bench.index;
-        let mut next = self.craft.clone();
-        let mut config = next.config(i).unwrap();
+        let mut config = self.craft.config(i).unwrap();
         config.wing.as_mut().unwrap().airfoil = foil;
-        next.set_config(i, config)?;
+        let next = self.craft.reconfigured(i, config)?;
         let report = next.check();
         // Retain the exact old assembly, including mirrored copies, for this
         // editor revision. Never store the target or history in flight data.

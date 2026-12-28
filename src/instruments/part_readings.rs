@@ -356,15 +356,16 @@ impl Readings {
         }
         if s.capacity > 0. {
             let charge = f.part_charge(i);
+            let capacity = s.capacity * v.part.equipment_scale(v.tank);
             self.meter(
                 "Charge",
-                ChargeReading(charge, s.capacity),
-                charge / s.capacity,
+                ChargeReading(charge, capacity),
+                charge / capacity,
                 LAMP,
             );
         }
         if s.solar + s.generator + s.alternator > 0. {
-            let solar = s.solar * f.solar_flux();
+            let solar = f.panel_generation(i);
             let power = if failed {
                 0.
             } else {

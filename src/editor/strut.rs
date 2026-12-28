@@ -202,8 +202,8 @@ impl Editor {
                         .then(|| self.craft.with_strut([a, b], [p, q]))
                         .transpose()
                 }),
-            (_, _, Some((slot, _))) => {
-                Strut::check_host(self.report.instances()[slot]).map(|()| None)
+            (_, _, Some((slot, point))) => {
+                Strut::anchor(self.report.instances()[slot], point).map(|_| None)
             }
             _ => Ok(None),
         };

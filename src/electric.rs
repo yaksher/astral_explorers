@@ -41,7 +41,7 @@ impl Bus {
             charge: report
                 .instances()
                 .iter()
-                .map(|v| v.part.spec().charge)
+                .map(|v| v.part.spec().charge * v.part.equipment_scale(v.tank))
                 .collect(),
             command_required: report.instances().iter().any(|v| v.part.command()),
             last_draw: 0.,
@@ -86,6 +86,24 @@ impl Flight {
         sun::flux(self.pos, self.time)
     }
 
+    /// Irradiance available to exposed collectors on this vehicle.
+    pub fn panel_generation(&self, slot: usize) -> f64 {
+        self.exposed_solar(slot) * self.solar_flux()
+    }
+    fn exposed_solar(&self, slot: usize) -> f64 {
+        let group = self.display_group();
+        let panel = group.instances[slot];
+        if panel.solar_output() == 0. {
+            return 0.;
+        }
+        let covered = if self.status == Status::Pad && self.layout.pad.is_some() {
+            group.instances.iter().any(|bay| bay.shelters(panel))
+        } else {
+            self.airframe.sheltered(self.stages.len() - 1, slot)
+        };
+        if covered { 0. } else { panel.solar_output() }
+    }
+
     pub(super) fn circuit(&self, outputs: Option<&[f64]>) -> Electricity {
         // Bare engine and hull tests retain the existing test controls.
         let mut e = Electricity {
@@ -100,16 +118,19 @@ impl Flight {
                 continue;
             }
             let s = v.part.spec();
+            let scale = v.part.equipment_scale(v.tank);
             e.seats += u32::from(s.crew);
             e.control |= self.crew.pod == Some(id) && self.crew.outside.is_none();
             e.probes += usize::from(s.probe);
             e.idle += s.drain;
             if s.capacity > 0. {
                 e.batteries.insert(id);
-                e.capacity += s.capacity;
+                e.capacity += s.capacity * scale;
                 e.charge += self.bus.charge[id];
             }
-            solar += s.solar;
+            if s.solar > 0. {
+                solar += self.exposed_solar(slot);
+            }
             e.generation += s.generator;
             if s.alternator > 0. && self.status != Status::Pad {
                 let thrust = outputs.map_or_else(|| self.engine_output(slot), |f| f[slot]);
@@ -119,8 +140,8 @@ impl Flight {
                     e.generation += s.alternator * (thrust / full).clamp(0., 1.);
                 }
             }
-            e.wheels = e.wheels + authority(s);
-            e.wheel_cost += s.wheel_drain;
+            e.wheels = e.wheels + authority(s) * scale;
+            e.wheel_cost += s.wheel_drain * scale;
         }
         e.panels = solar > 0.;
         if e.panels {
@@ -181,8 +202,13 @@ impl Attitude {
             let s = hull.member(i).0.spec();
             if s.torque > 0. && damage < 100 && !failed.contains(hull.id(i)) {
                 let part = &mut self.parts[i];
-                part.torque =
-                    part.torque + Vec3::new(s.torque * u.x, s.roll_torque * u.y, s.torque * u.z);
+                let local = u * hull.wheel_scale(i);
+                part.torque = part.torque
+                    + Vec3::new(
+                        s.torque * local.x,
+                        s.roll_torque * local.y,
+                        s.torque * local.z,
+                    );
             }
         }
     }
@@ -225,7 +251,7 @@ impl Flight {
             if !e.batteries.contains(id) {
                 continue;
             }
-            let capacity = v.part.spec().capacity;
+            let capacity = v.part.spec().capacity * v.part.equipment_scale(v.tank);
             let old = self.bus.charge[id];
             let next = if change > 0. {
                 old + fraction * (capacity - old)
@@ -482,6 +508,89 @@ mod tests {
         flight.step(2.);
         assert!((flight.electricity().charge - sunrise.charge - gained).abs() < 1e-7);
         assert_eq!(flight.propellants(1), Some([9., 0., 0.]));
+    }
+
+    #[test]
+    fn sized_equipment_scales_mass_charge_torque_and_power_together() {
+        use crate::craft::Part;
+        let mut c = Craft::empty();
+        c.insert(Part::Core, 0).unwrap();
+        for (part, yaw) in [(Part::GyroPod, 0), (Part::BrickCell, 180)] {
+            let i = c.attach(part, 0, yaw, 0, 1).unwrap();
+            let mut config = c.config(i).unwrap();
+            let mut shape = config.tank_shape(part).unwrap();
+            shape.height_um *= 2;
+            shape.frame_pct = 125;
+            config.tank = Some(shape);
+            c.set_config(i, config).unwrap();
+            assert!((config.dry(part) - 2.5 * part.spec().dry).abs() < 1e-9);
+        }
+        let design = c.encode();
+        let mut f = Flight::try_new(&Craft::decode(&design).unwrap()).unwrap();
+        f.orbit_test();
+        let e = f.electricity();
+        assert!((e.capacity - 250.).abs() < 1e-9);
+        assert_eq!(e.charge, e.capacity);
+        assert!((e.wheels.x - 10_000.).abs() < 1e-9);
+        assert!((e.wheel_cost - 0.35).abs() < 1e-9);
+
+        // Match the local structural couple to the body torque budget.
+        f.attitude.wheel_limit = e.wheels;
+        f.attitude.wheel_fraction = 1.;
+        f.attitude.wheel_axes = Vec3::new(1., 0., 0.);
+        let hull = &f.ground.hulls[f.stages.len() - 1];
+        f.attitude.apply_wheels(&e, hull, f.thermal.failed());
+        let torque = f
+            .attitude
+            .parts
+            .iter()
+            .map(|load| load.torque.x)
+            .sum::<f64>();
+        assert!((torque - e.wheels.x).abs() < 1e-9);
+
+        f.spend(e, 1., 2.);
+        let mut charging = f.electricity();
+        assert!((charging.charge - 249.3).abs() < 1e-9);
+        charging.generation = 1.;
+        f.spend(charging, 0., 2.);
+        assert!((f.electricity().charge - 250.).abs() < 1e-9);
+    }
+
+    #[test]
+    fn workshop_electrical_ratings_enter_the_bus() {
+        use crate::craft::Part;
+        let mut c = Craft::empty();
+        for (i, p) in [
+            Part::CupolaCab,
+            Part::CellBank,
+            Part::GyroHeavy,
+            Part::GyroMini,
+            Part::DrumCell,
+            Part::Core,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            c.insert(p, i).unwrap();
+        }
+        for (i, p) in [
+            Part::GyroPod,
+            Part::BrickCell,
+            Part::TileSolar,
+            Part::StripSolar,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            c.attach(p, 5, i as u16 * 90, 0, 1).unwrap();
+        }
+        let mut f = Flight::try_new(&c).unwrap();
+        f.orbit_test();
+        let e = f.electricity();
+        assert_eq!(e.seats, 1);
+        assert_eq!(e.capacity, 4400.);
+        assert_eq!(e.wheels.x, 48000.);
+        assert!((e.generation - 0.53 * f.solar_flux()).abs() < 1e-9);
     }
 
     #[test]

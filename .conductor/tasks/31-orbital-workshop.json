@@ -1,0 +1,20 @@
+{
+  "id": "31-orbital-workshop",
+  "title": "Provide a flyable example of workshop parts and cargo mounting",
+  "details": "Validate an embedded assembly, stock parts and bay rendering. See design/validation.md and tracker/31.md, tracker/13.md, tracker/30.md.",
+  "labels": [
+    "M3",
+    "task-31",
+    "task-13",
+    "task-30",
+    "W5",
+    "T03"
+  ],
+  "parentID": "31",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:30:35.991Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T05:39:07.216Z"
+}

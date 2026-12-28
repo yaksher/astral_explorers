@@ -1,0 +1,20 @@
+{
+  "id": "13-weld-balance",
+  "title": "Balance simultaneous welded tank copies",
+  "details": "Exercise an eightfold welded tank placement, preserve the total union and share its volume evenly among equivalent copies. See design/validation.md and tracker/13.md, tracker/31.md, tracker/22.md.",
+  "labels": [
+    "M1",
+    "task-13",
+    "task-31",
+    "task-22",
+    "W5",
+    "T03"
+  ],
+  "parentID": "13",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:39:35.543Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T05:40:27.554Z"
+}

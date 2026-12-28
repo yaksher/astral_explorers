@@ -250,6 +250,30 @@ impl Ground {
         transmit(&mut self.pending, &mut self.transmitting, parts, dt)
     }
 
+    pub(super) fn refit_mechanisms(
+        &mut self,
+        report: &Report,
+        structure: &Structure,
+        air: &mut crate::airframe::Airframe,
+        active: usize,
+    ) {
+        if let (Some((hull, _)), Some(pad)) = (&mut self.pad, &report.pad) {
+            *hull = Hull::linked(&pad.instances, structure, report.groups.len());
+        }
+        for (row, (hull, group)) in self.hulls.iter_mut().zip(report.groups.iter()).enumerate() {
+            if !group.instances.iter().any(|v| v.part.deployable()) {
+                continue;
+            }
+            air.refit_mechanisms(row, &group.instances);
+            *hull = Hull::linked(&group.instances, structure, row);
+            hull.apply_wear(&self.loss, &self.crush);
+            if row == active {
+                hull.articulate(structure.poses(), &structure.rig);
+            }
+            hull.update_sites(air, row);
+        }
+    }
+
     pub fn new(report: &Report, structure: &Structure) -> Self {
         let pad = report.pad.as_ref().map(|g| {
             let mut first = Vec3::ZERO;
@@ -1299,7 +1323,25 @@ impl Flight {
         }
     }
 
+    /// Site up and ground-plane offset in the displayed craft frame.
+    pub fn launch_stands(&self) -> Option<(&crate::craft::LaunchStands, Vec3, f64)> {
+        if self.status != Status::Pad || !self.launch_stands.enabled() {
+            return None;
+        }
+        let up = self.attitude.basis.local(self.up());
+        let (_, center) = self.geometry(self.airframe.properties(&self.stages));
+        Some((
+            &self.launch_stands,
+            up,
+            up.dot(center) - self.center_altitude(),
+        ))
+    }
+
     pub(super) fn seat_on_pad(&mut self) {
+        if self.runway_hold {
+            self.seat_on_runway();
+            return;
+        }
         let (s, c) = (Body::Earth.angular_speed() * self.time + self.ground.longitude).sin_cos();
         self.attitude.basis.nose = Vec3::new(s, c, 0.);
         self.attitude.basis.right = Vec3::new(c, -s, 0.);
@@ -1314,7 +1356,12 @@ impl Flight {
             center,
             self.gear_groups.view(self.gear),
         );
-        self.pos = self.direction() * (EARTH_RADIUS - gap);
+        let lift = if self.launch_stands.enabled() {
+            crate::craft::LaunchStands::CLEARANCE
+        } else {
+            0.
+        };
+        self.pos = self.direction() * (EARTH_RADIUS - gap + lift);
         self.vel = Body::Earth.surface_velocity(self.pos);
     }
 
@@ -2138,6 +2185,37 @@ mod tests {
         eprintln!("roll distances {} m and {} m", f.pos.z, f.debris[0].pos.z);
         assert!(f.grounded() && f.debris[0].parked());
         assert!(f.pos.z < 2.5 && f.debris[0].pos.z < 2.5);
+    }
+
+    #[test]
+    fn launch_stands_hold_and_release_above_pad_and_runway() {
+        for runway in [false, true] {
+            let mut craft = if runway {
+                Craft::decode(include_str!("../examples/survey-plane.craft")).unwrap()
+            } else {
+                Craft::default()
+            };
+            craft.toggle_auto_stands();
+            let mut f = if runway {
+                Flight::runway(&craft).unwrap()
+            } else {
+                Flight::try_new(&craft).unwrap()
+            };
+            for time in [0., 32.] {
+                f.step_to(time);
+                assert_eq!(f.status, Status::Pad);
+                assert!(f.grounded() && f.launch_stands().is_some());
+                assert!((f.altitude() - 0.3048).abs() < 0.002, "{} m", f.altitude());
+                assert!(f.surface_velocity().len() < 1e-6);
+            }
+            let before = f.pos;
+            f.launch();
+            assert_eq!(f.status, Status::Flying);
+            assert!(!f.grounded() && f.launch_stands().is_none());
+            assert!((f.pos - before).len() < 1e-5);
+            f.step(CONTROL_DT);
+            assert!(f.altitude() > 0.29);
+        }
     }
 
     #[test]

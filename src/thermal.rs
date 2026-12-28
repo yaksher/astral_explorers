@@ -1155,6 +1155,22 @@ mod tests {
     }
 
     #[test]
+    fn ceramic_shield_survives_and_insulates_a_hot_base() {
+        let mut c = Craft::empty();
+        c.insert(Part::CupolaCab, 0).unwrap();
+        c.insert(Part::HeatShield, 1).unwrap();
+        let r = c.check();
+        let stages = r.stages().unwrap();
+        let mut heat = Thermal::new(&r, &Structure::new(&c, &r));
+        heat.advance(&stages, 0., &[0., 180e6], 1.);
+        assert!(heat.cells[1].kelvin > 1800.);
+        assert!(heat.cells[0].kelvin < EQUILIBRIUM + 1.);
+        assert!(!heat.failed().contains(1));
+        heat.advance(&stages, 0., &[0., 900e6], 1.);
+        assert!(heat.failed().contains(1));
+    }
+
+    #[test]
     fn drag_heats_one_copy_and_cooling_does_not_repair_it() {
         let craft = Craft::default();
         let report = craft.check();

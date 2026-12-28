@@ -54,6 +54,20 @@ impl Wing {
         matches!(self.control, WingControl::Movable | WingControl::Aileron)
     }
 
+    /// Coordinates relative to panel centre, in the part's local frame.
+    pub fn moving_skin(self, y: f64, z: f64) -> bool {
+        match self.control {
+            WingControl::Fixed => false,
+            WingControl::Movable => true,
+            WingControl::Aileron => {
+                let t = z / self.span() + 0.5;
+                let chord = self.root() + t * (self.tip() - self.root());
+                (Self::AILERON_START..=Self::AILERON_END).contains(&t)
+                    && y + t * self.sweep_offset() <= (0.5 - Self::AILERON_HINGE) * chord
+            }
+        }
+    }
+
     pub fn valid(self) -> bool {
         self.preset.spec().wing_area > 0.
             && self.airfoil.is_none_or(Airfoil::valid)
@@ -116,6 +130,12 @@ impl Instance {
         )
     }
     pub fn width(self) -> f32 {
+        if self.deployed && self.part.leaves() > 1 {
+            return self.part.spec().width * self.part.leaves() as f32;
+        }
+        if self.part.box_member() {
+            return self.hardware().width;
+        }
         if let Some(ring) = self.separator {
             return ring.diameter();
         }
@@ -131,6 +151,9 @@ impl Instance {
         )
     }
     pub fn wall_depth(self) -> f32 {
+        if self.part.box_member() {
+            return self.hardware().mount_depth;
+        }
         if let Some(ring) = self.separator {
             return ring.diameter();
         }

@@ -1,0 +1,19 @@
+{
+  "id": "31-nozzle-sizes",
+  "title": "Expose diameter templates in the engine designer",
+  "details": "Check installed bell settings, discrete nozzle grids and reusable diameters. See design/validation.md and tracker/31.md, tracker/13.md.",
+  "labels": [
+    "M3",
+    "task-31",
+    "task-13",
+    "W5",
+    "T03"
+  ],
+  "parentID": "31",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:30:35.987Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T05:38:11.896Z"
+}

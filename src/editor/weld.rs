@@ -46,6 +46,42 @@ fn project(c: &spatial::Camera, p: Vec3) -> (f32, f32) {
     c.project(p.x as f32, -p.y as f32, p.z as f32)
 }
 
+/// Copper centre with a dark heat-affected edge. Keep the complete seam
+/// readable through either tank, including the hidden side of the joint.
+pub(super) fn tanks(
+    g: &mut Canvas,
+    camera: &spatial::Camera,
+    report: &Report,
+    work: Rect,
+    selected: Option<usize>,
+) {
+    let mut usable: Option<f64> = None;
+    for weld in &report.tank_welds {
+        for &[a, b] in &weld.seams {
+            let (a, b) = (project(camera, a), project(camera, b));
+            if work.has(a.0, a.1) && work.has(b.0, b.1) {
+                g.line(a, b, 4., 0x451f19d0);
+                g.line(a, b, 2., 0xffb874ff);
+            }
+        }
+        if selected == Some(report.instances()[weld.slot].index) {
+            usable = Some(usable.map_or(weld.usable, |u| u.min(weld.usable)));
+        }
+    }
+    if let Some(fraction) = usable {
+        let y = work.y + 114.;
+        g.rounded(rect(work.cx() - 130., y - 12., 260., 24.), 6., 0x251d1af5);
+        g.center(
+            work.cx(),
+            y - 8.,
+            13.,
+            0xffbf81ff,
+            BOLD,
+            format_args!("Tank weld   {:.1}% capacity", 100. * fraction),
+        );
+    }
+}
+
 impl Preview {
     fn new(c: &Craft, revision: u64) -> Self {
         let first = c.welds().is_empty();
@@ -163,7 +199,7 @@ impl Preview {
             self.page = i / PAGE;
         }
         lamp(g, x + 18., y + 21., BLUE);
-        g.txt(x + 31., y + 12., 14., WHITE, BOLD, "TANK SEAMS");
+        g.txt(x + 31., y + 12., 14., WHITE, BOLD, "WELDS");
         if pages > 1 {
             if key(g, rect(x + 154., y + 7., 27., 27.), "<", false) {
                 self.page = (self.page + pages - 1) % pages;
@@ -182,13 +218,12 @@ impl Preview {
         }
         if count == 0 {
             well(g, rect(x + 10., y + 42., WIDTH - 20., h - 54.));
-            g.txt(x + 23., y + 55., 14., GOLD, BOLD, "No adjacent tank walls");
+            g.txt(x + 23., y + 55., 14., GOLD, BOLD, "No active seams");
             for (i, line) in [
-                "Mount a tank on a tank wall.",
-                "Extend both stacks until the",
-                "next two tanks are side by side.",
-                "The original mount already",
-                "connects the first pair.",
+                "Place solid parts in contact",
+                "to join them automatically.",
+                "Choose Find contacts to show",
+                "other touching faces.",
             ]
             .iter()
             .enumerate()
@@ -339,14 +374,26 @@ impl Editor {
         well(g, rect(208., 11., 185., 40.));
         g.txt(222., 23., 13., STEEL, MONO, "SEAMS SELECTED");
         g.right(379., 21., 16., MINT, MONO, format_args!("{selected:02}"));
-        g.txt(
-            423.,
-            22.,
-            14.,
-            WHITE,
-            NORMAL,
-            "Welds carry loads and heat. Fuel routing stays the same.",
-        );
+        if key(g, rect(405., 11., 148., 40.), "Find contacts", false) {
+            for site in self.craft.contact_sites() {
+                if !plan.rows.iter().any(|r| r.site.slots == site.slots) {
+                    plan.rows.push(Row {
+                        site,
+                        selected: false,
+                    });
+                }
+            }
+        }
+        if g.w >= 1200. {
+            g.txt(
+                568.,
+                23.,
+                13.,
+                STEEL,
+                NORMAL,
+                "Welds carry loads and heat. Fuel routing stays the same.",
+            );
+        }
         let cancel = key(g, rect(g.w - 289., 11., 120., 40.), "Esc   Cancel", false);
         let apply = key(
             g,
@@ -426,6 +473,25 @@ mod tests {
         let mut input = test_input();
         input.hits[key as usize] = 1;
         draw(e, input);
+    }
+
+    #[test]
+    fn sticky_mount_can_be_removed_and_rediscovered_with_find_contacts() {
+        let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
+        craft.weld_placement(&craft::Slots::one(1));
+        let mut e = Editor::with_design(craft, "Contact", false);
+        e.open_welds();
+        assert_eq!(e.welding.as_ref().unwrap().rows.len(), 1);
+        click(&mut e, "Clear all");
+        hit(&mut e, 13);
+        assert!(e.craft.welds().is_empty());
+        e.open_welds();
+        click(&mut e, "Find contacts");
+        click(&mut e, "Select all");
+        hit(&mut e, 13);
+        assert_eq!(e.craft.welds(), [[0, 1]]);
+        e.history(true);
+        assert!(e.craft.welds().is_empty());
     }
 
     #[test]

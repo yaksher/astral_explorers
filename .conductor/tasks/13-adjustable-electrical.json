@@ -1,0 +1,20 @@
+{
+  "id": "13-adjustable-electrical",
+  "title": "Size gyro and battery housings with physical ratings",
+  "details": "Verify on-craft dimensions, storage and control in the designer and at launch. See design/validation.md and tracker/13.md, tracker/22.md, tracker/31.md.",
+  "labels": [
+    "M1",
+    "task-13",
+    "task-22",
+    "task-31",
+    "W5",
+    "T03"
+  ],
+  "parentID": "13",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T06:05:47.394Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T06:11:02.985Z"
+}

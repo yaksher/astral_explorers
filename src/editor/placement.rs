@@ -2,7 +2,9 @@
 //! capture radius can acquire a node. A hull wall uses an actual camera ray.
 use super::*;
 mod controls;
+mod guide;
 use astral_explorers::craft::{Instance, Placement, SYMMETRY};
+pub(super) use guide::outline;
 use spatial::Camera;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +47,7 @@ impl Tools {
         }
     }
     fn nodes(self, p: Part, ctrl: bool) -> bool {
-        p.axial() && (ctrl || !p.surface() || self.mode != Mode::Surface)
+        p.axial() && (ctrl || self.mode != Mode::Surface)
     }
     fn surface(self, p: Part) -> bool {
         p.surface() && (!p.axial() || self.mode != Mode::Nodes)
@@ -74,7 +76,10 @@ fn wall(
     let vec3 = |[x, y, z]: [f32; 3]| Vec3::new(f64::from(x), f64::from(y), f64::from(z));
     let local = |v: Vec3| {
         let dot = |axis| v.dot(vec3(shape.direction(axis)));
-        Vec3::new(dot([1., 0., 0.]), dot([0., 1., 0.]), dot([0., 0., 1.]))
+        let [dx, dz] = host.skew().map(f64::from);
+        let y = dot([0., 1., 0.]);
+        let t = y / f64::from(host.height());
+        Vec3::new(dot([1., 0., 0.]) + dx * t, y, dot([0., 0., 1.]) + dz * t)
     };
     let o = local(origin - vec3(shape.point([0.; 3])));
     let d = local(ray);
@@ -175,7 +180,59 @@ fn marker(g: &mut Canvas, x: f32, y: f32, color: Color, hot: bool) {
     g.circle(x, y, if hot { 4. } else { 2. }, color);
 }
 
+pub(super) fn held_nodes(g: &mut Canvas, camera: &Camera, edit: &Candidate) {
+    let parked;
+    let parts = if edit.craft.is_floating(edit.index) {
+        parked = edit.view.parked(&edit.craft);
+        &parked[..]
+    } else {
+        edit.report.instances()
+    };
+    let node = |g: &mut Canvas, point| {
+        let (x, y) = project(camera, point);
+        if x >= LEFT && x < g.w - RIGHT && y >= TOP && y < g.h - FOOT {
+            g.ring(x, y, 8., 2., INK);
+            g.ring(x, y, 7., 1.5, BLUE);
+            g.circle(x, y, 2., WHITE);
+        }
+    };
+    // Show the outside ends only. A parked group shares a selection ID
+    // across its columns, while a graft has one ID per logical member.
+    let mut columns = std::collections::BTreeMap::new();
+    for v in parts
+        .iter()
+        .filter(|v| v.index == edit.index || edit.held.contains(v.index))
+    {
+        if v.part.axial() {
+            let [first, last] = columns.entry(v.column).or_insert([v, v]);
+            if v.depth < first.depth {
+                *first = v;
+            }
+            if v.bottom() > last.bottom() {
+                *last = v;
+            }
+        }
+        if v.index == edit.index && v.part.surface() {
+            node(g, v.point([0., -v.height() * 0.5, -0.5 * v.wall_depth()]));
+        }
+    }
+    for [first, last] in columns.into_values() {
+        if !first.part.docking_port()
+            && !matches!(
+                first.part.spec().profile,
+                craft::Profile::Nose { socket: false }
+            )
+        {
+            node(g, first.point([0.; 3]));
+        }
+        if last.part != Part::TailSpike {
+            node(g, last.point([0., -last.height(), 0.]));
+        }
+    }
+}
+
 pub(super) struct Candidate {
+    pub held: craft::Slots,
     pub craft: Craft,
     pub index: usize,
     pub report: Report,
@@ -189,15 +246,33 @@ impl Editor {
         work: Rect,
         camera: &Camera,
         grip: &Grip,
-    ) -> Result<Candidate, PlacementError> {
+    ) -> Result<(Candidate, &'static str), PlacementError> {
         use Placement::*;
         let craft = &grip.lifted.craft;
         let report = &grip.lifted.report;
         let source = Source::Existing(grip.lifted.index);
         let p = craft.held_part(source).ok_or("Missing part")?;
         let ctrl = control(g);
-        let nodes = self.tools.nodes(p, ctrl);
-        let radial = self.tools.surface(p) && craft.can_surface(source);
+        let free = g.i.keys[crate::platform::ALT] != 0
+            || (g.i.pressed && g.i.hits[crate::platform::OPTION_CLICK] != 0);
+        let nodes = !free && self.tools.nodes(p, ctrl);
+        let radial = !free && self.tools.surface(p) && craft.can_surface(source);
+        // Ctrl is an explicit request to insert an axial piece. A missed
+        // seam should leave it in hand rather than stick it onto a wall.
+        let skin = (free || (self.tools.mode != Mode::Nodes && !(nodes && ctrl))) && !p.separator();
+        // Project both endpoints of the loose ghost at the actual depth
+        // of the parking plane. Compare the mating end to each socket.
+        let endpoints = if nodes && !craft.is_empty() {
+            let ends = craft.floating_ends(grip.lifted.index, grip.placement_rotation())?;
+            let center =
+                camera.bay_point(g.mx, g.my, grip.lifted.view.focus) - grip.lifted.view.tip;
+            Some(ends.map(|end| {
+                let pos = center + floating::vec3(end);
+                project(camera, [pos.x as f32, pos.y as f32, pos.z as f32])
+            }))
+        } else {
+            None
+        };
         let mut best = 28.;
         let mut target = None;
         let mut surface = None;
@@ -211,7 +286,17 @@ impl Editor {
                     return;
                 }
                 marker(g, x, y, color, false);
-                let distance = (cursor.0 - x).hypot(cursor.1 - y);
+                let mut distance = (cursor.0 - x).hypot(cursor.1 - y);
+                if let Node { top, .. } = point
+                    && let Some(ends) = endpoints
+                {
+                    let (ex, ey) = ends[usize::from(top)];
+                    let miss = (ex - x).hypot(ey - y);
+                    // Keep a direct click on a marked socket precise.
+                    if distance > 11. {
+                        distance = miss;
+                    }
+                }
                 if distance < best {
                     best = distance;
                     target = Some((x, y, point, color));
@@ -249,7 +334,7 @@ impl Editor {
                     );
                 }
             }
-            if ctrl && p.rail() && craft.direct_mount(v.index) {
+            if !free && ctrl && p.rail() && craft.direct_mount(v.index) {
                 let (x, y) = project(camera, v.center());
                 socket(x, y, UnderRing(v.index), GOLD);
             }
@@ -260,6 +345,10 @@ impl Editor {
             }
             if radial
                 && v.part.radial_host()
+                // A solid barrel would intercept the ray across an open
+                // door or between truss members. Pick their mesh below.
+                && !v.part.bay()
+                && v.part != Part::Lattice
                 && let Some((rank, point)) = wall(camera, cursor, v, self.tools)
                 && surface.is_none_or(|(closest, _)| rank < closest)
             {
@@ -275,6 +364,55 @@ impl Editor {
                     }
                 }
                 surface = Some((rank, point));
+            }
+        }
+        if skin && target.is_none() && !craft.is_empty() {
+            let mesh = grip
+                .surface_mesh
+                .get_or_init(|| spatial::Model::placement_mesh(report.instances()));
+            if let Some((slot, point, normal)) = mesh.placement_face(camera.ray(g.mx, g.my))
+                && let Some(&host) = report.instances().get(slot)
+                && !host.part.rail()
+                && (free
+                    || !radial
+                    || !host.part.radial_host()
+                    || surface.is_none_or(|(_, target)| match target {
+                        Surface { host: i, .. } | Mirror { host: i, .. } => i != host.index,
+                        _ => true,
+                    })
+                    || normal
+                        .normalized()
+                        .dot(floating::vec3(host.direction([0., 1., 0.])))
+                        .abs()
+                        > 0.98)
+            {
+                let reflected = craft.mirror_group(host.index)
+                    && report.instances()[..slot]
+                        .iter()
+                        .any(|other| other.index == host.index);
+                let edge = craft
+                    .config(grip.lifted.index)
+                    .and_then(|c| c.wing)
+                    .filter(|_| !free)
+                    .and_then(|blade| craft::Socket::trailing_edge(host, point, blade));
+                if let Some(socket) =
+                    edge.or_else(|| craft::Socket::pick(host, point, normal, reflected))
+                {
+                    let placement = Skin {
+                        host: host.index,
+                        socket,
+                        // The opposite side of a fixed cradle is a door
+                        // or empty space. Lateral reflection is still safe.
+                        copies: if host.part.bay() && !self.tools.mirror {
+                            1
+                        } else {
+                            self.tools.copies
+                        },
+                        mirror: self.tools.mirror && self.tools.copies == 2,
+                    };
+                    surface = Some(((0., 0.), placement));
+                    marker(g, g.mx, g.my, MINT, true);
+                }
             }
         }
         let target = if craft.is_empty() {
@@ -319,7 +457,15 @@ impl Editor {
         } else {
             (0, grip.placement_rotation())
         };
-        let (next, index) = craft.preview_placement(source, target, ctrl, turns, tilt)?;
+        let check = |t| craft.preview_group(source, t, ctrl, turns, tilt);
+        let mut adjusted = false;
+        let (next, index, held) = match check(target) {
+            Err(e @ PlacementError::Overlap(_)) => {
+                adjusted = true;
+                guide::nearby(target, cursor, camera, grip, |t| check(t).ok()).ok_or(e)?
+            }
+            other => other?,
+        };
         let report = next.check();
         let mut view = grip.lifted.view;
         match target {
@@ -341,14 +487,34 @@ impl Editor {
             First => "Root",
             Rail(_) => "Rail",
             UnderRing(_) => "Retrofit",
+            Skin { .. } => "Face",
             Surface { .. } => "Surface",
             Mirror { .. } => "Mirror",
             Node { index, top } if ctrl && !craft.can_node(source, index, top, false) => "Insert",
             Node { .. } => "Node",
         };
-        let copies = next.copies(index);
-        let angle = next.degrees(index);
-        let [x, yaw, z] = next.pose(index).unwrap().rotation;
+        let kind = if adjusted { "Fit" } else { kind };
+        Ok((
+            Candidate {
+                held,
+                craft: next,
+                index,
+                report,
+                view,
+            },
+            kind,
+        ))
+    }
+}
+
+impl Candidate {
+    // Draw the dark readout after the projected edges and all sockets.
+    // At close zoom even a single tank can fill the entire bay.
+    pub(super) fn placement_readout(&self, g: &mut Canvas, work: Rect, kind: &str) {
+        let index = self.index;
+        let copies = self.craft.copies(index);
+        let angle = self.craft.degrees(index);
+        let [x, yaw, z] = self.craft.pose(index).unwrap().rotation;
         let y = work.y + 87.;
         g.rounded(rect(work.cx() - 176., y - 13., 352., 26.), 6., 0x0b2023ee);
         g.center(
@@ -359,12 +525,6 @@ impl Editor {
             MONO,
             format_args!("{kind} {copies}x  {angle} deg  XYZ {x} / {yaw} / {z}"),
         );
-        Ok(Candidate {
-            craft: next,
-            index,
-            report,
-            view,
-        })
     }
 }
 
@@ -372,6 +532,71 @@ impl Editor {
 mod tests {
     use super::*;
     use astral_explorers::craft::RAIL_DEPTH;
+
+    #[test]
+    fn auto_reaches_the_open_cargo_floor_without_a_phantom_copy() {
+        use crate::platform::{Frame, test_input};
+        let mut c = Craft::empty();
+        c.insert(Part::CargoBay, 0).unwrap();
+        let mut config = c.config(0).unwrap();
+        config.deployed = true;
+        c.set_config(0, config).unwrap();
+        let mut e = Editor::with_design(c, "Hold", false);
+        e.capture_placement("Sun tile", 2).unwrap();
+        let mut i = test_input();
+        let bay = rect(0., TOP, i.width, i.height - TOP - FOOT);
+        let camera = e.view.camera(bay, &e.orbit);
+        (i.mx, i.my) = camera.project(0., 2.25, -0.95);
+        let mut frame = Frame::default();
+        let (edit, label) = e
+            .placement_target(
+                &mut Canvas::new(&mut frame, &i),
+                bay,
+                &camera,
+                e.grip.as_ref().unwrap(),
+            )
+            .unwrap();
+        assert_eq!(label, "Face");
+        assert_eq!(edit.craft.count(), 2);
+        assert!(edit.report.instances()[1].center()[2] < -0.75);
+    }
+
+    #[test]
+    fn option_bypasses_endpoints_in_both_assembly_rooms() {
+        use crate::platform::{ALT, Frame, Input, test_input};
+        for horizontal in [false, true] {
+            let c = Craft::decode("KSP7 0 Ba").unwrap();
+            let mut e = Editor::with_design(c.clone(), "Seat", horizontal);
+            e.tools.copies = 1;
+            let (loose, id) = c.loose_part(Part::Battery).unwrap();
+            let grip = Grip::new(Source::New(Part::Battery), loose, id, e.view);
+            let mut input = test_input();
+            let bay = rect(0., TOP, input.width, input.height - TOP - FOOT);
+            let camera = e.view.camera(bay, &e.orbit);
+            let (x, y) = camera.socket(0.);
+            let (cx, cy) = camera.socket(0.8);
+            let toward = (cx - x).hypot(cy - y);
+            input = Input {
+                mx: x + (cx - x) * 8. / toward,
+                my: y + (cy - y) * 8. / toward,
+                ..input
+            };
+            let mut frame = Frame::default();
+            let mut attempt = |i: &Input| {
+                e.placement_target(&mut Canvas::new(&mut frame, i), bay, &camera, &grip)
+                    .unwrap()
+                    .0
+                    .craft
+            };
+            let snapped = attempt(&input);
+            assert_eq!(snapped.stack_len(), 2);
+            input.keys[ALT] = 1;
+            let free = attempt(&input);
+            assert_eq!(free.stack_len(), 1);
+            assert_eq!(free.logical_len(), 2);
+            assert_eq!(Craft::decode(&free.encode()).unwrap(), free);
+        }
+    }
 
     #[test]
     fn wall_hit_follows_the_transformed_capsule_taper() {
@@ -477,6 +702,44 @@ mod tests {
             assert!((back_y - y).abs() < 1e-5 && (back_z - radius).abs() < 0.01);
             assert!((mounted.direction([0., 0., 1.])[1] - up).abs() < 0.055);
         }
+    }
+
+    #[test]
+    fn skewed_spar_wall_hit_and_rail_use_the_same_section() {
+        let mut craft = Craft::empty();
+        let p = Part::SparFuselage;
+        craft.insert(p, 0).unwrap();
+        let mut cfg = craft.config(0).unwrap();
+        let mut tank = cfg.tank_shape(p).unwrap();
+        tank.skew_cm = [115, -45];
+        cfg.tank = Some(tank);
+        craft.set_config(0, cfg).unwrap();
+        let report = craft.check();
+        let camera = BayView::assembly(report.size)
+            .camera(rect(0., 64., 1440., 790.), &spatial::Orbit::bay());
+        let host = report.instances()[0];
+        let hit = host.point([0., -host.height() * 0.5 - 0.63, host.width() * 0.5]);
+        let tools = Tools {
+            snap: false,
+            copies: 1,
+            ..Tools::default()
+        };
+        let (_, target) = wall(&camera, project(&camera, hit), host, tools).unwrap();
+        assert_eq!(
+            target,
+            Placement::Surface {
+                host: 0,
+                degrees: 0,
+                offset: 63,
+                copies: 1
+            }
+        );
+        let (craft, _) = craft
+            .placed(Source::New(Part::Radial), target, false)
+            .unwrap();
+        let rail = craft.check().instances()[1];
+        let socket = rail.point([0., -0.8, -RAIL_DEPTH * 0.5]);
+        assert!(socket.iter().zip(hit).all(|(a, b)| (a - b).abs() < 1e-5));
     }
 
     #[test]

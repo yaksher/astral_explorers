@@ -1,0 +1,20 @@
+{
+  "id": "31-catalogue-families",
+  "title": "Group hardware visually and show custom options",
+  "details": "Check labelled engine and other category families, density, scrolling, search, picking and adjustable indicators. See design/validation.md and tracker/31.md, tracker/13.md, tracker/30.md.",
+  "labels": [
+    "M3",
+    "task-31",
+    "task-13",
+    "task-30",
+    "W5",
+    "T03"
+  ],
+  "parentID": "31",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:52:52.149Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T06:04:52.446Z"
+}

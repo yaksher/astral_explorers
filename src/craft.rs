@@ -5,7 +5,10 @@ mod airfoil;
 pub use airfoil::Airfoil;
 pub(crate) use airfoil::ChordPoint;
 mod assembly;
+mod bay;
+pub use bay::BayPlate;
 mod catalog;
+mod clearance;
 mod config;
 mod engine;
 pub use config::{Config, EngineRole};
@@ -13,6 +16,8 @@ pub use engine::{EngineCurve, EngineDesign, Propellant, Rating};
 mod fairing;
 pub use fairing::Fairing;
 mod floating;
+mod fusion;
+pub use fusion::TankWeld;
 pub mod graph;
 mod hatch;
 pub use hatch::{HatchMount, HatchPanel};
@@ -21,10 +26,14 @@ mod save;
 mod separator;
 pub use separator::SeparationRing;
 mod sequence;
+mod socket;
+pub use socket::Socket;
 #[path = "slots.rs"]
 mod slots;
 pub use slots::Slots;
 mod staging;
+mod stands;
+pub use stands::LaunchStands;
 #[path = "structure.rs"]
 pub(crate) mod structure;
 mod strut;
@@ -102,6 +111,7 @@ struct Ring {
     // A logical index on the center stack or an earlier ring. Side mounts
     // have one copy on each host, with the same local angle on every copy.
     host: usize,
+    socket: Option<Socket>,
     degrees: u16,
     offset: i16,
     copies: u8,
@@ -134,6 +144,7 @@ pub struct Craft {
     floating: Vec<Floating>,
     welds: Vec<[usize; 2]>,
     struts: Vec<Strut>,
+    stands: LaunchStands,
 }
 impl Default for Craft {
     fn default() -> Self {
@@ -198,9 +209,17 @@ pub struct Instance {
     pub firing: bool,
     pub pose: Pose,
     pub mount: Option<Mount>,
+    pub deployed: bool,
     pub floating: bool,
 }
 impl Instance {
+    pub fn solar_output(self) -> f64 {
+        if self.part.leaves() > 1 && !self.deployed {
+            0.
+        } else {
+            self.part.spec().solar
+        }
+    }
     pub fn gimbal_degrees(self) -> f64 {
         self.part.spec().limited_gimbal_degrees(self.gimbal_limit)
     }
@@ -235,6 +254,9 @@ pub struct Group {
 
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Report {
+    /// Editor geometry only. Flight snapshots already retain adjusted inventories.
+    #[serde(skip)]
+    pub tank_welds: Vec<TankWeld>,
     pub(crate) routing: routing::Routing,
     pub pad: Option<Group>,
     /// Baked layouts are shared across frames until an unscheduled cut.
@@ -245,6 +267,7 @@ pub struct Report {
 }
 
 reuse_clone!(Report {
+    tank_welds,
     routing,
     pad,
     groups,
@@ -340,6 +363,7 @@ impl Craft {
             floating: Vec::new(),
             welds: Vec::new(),
             struts: Vec::new(),
+            stands: LaunchStands::new(),
         }
     }
     pub fn is_empty(&self) -> bool {
@@ -387,6 +411,7 @@ impl Craft {
                 engine: p.config.engine,
                 fairing: p.config.fairing,
                 separator: p.config.separator,
+                deployed: p.config.deployed,
                 gimbal_limit: p.config.gimbal_limit,
                 x: 0.,
                 z: 0.,
@@ -448,6 +473,18 @@ impl Craft {
                 } else {
                     (s as f32, c as f32)
                 };
+                let seat = ring.socket.map(|socket| {
+                    let phase = if ring.host < self.stack.len() && !ring.mirror {
+                        (step * f64::from(copy)) as f32
+                    } else {
+                        0.
+                    };
+                    socket.frame(
+                        host,
+                        phase + sign as f32 * f32::from(ring.degrees).to_radians(),
+                        reflected,
+                    )
+                });
                 let mut parent = host;
                 if let Some(part) = ring.rail {
                     column += 1;
@@ -472,9 +509,14 @@ impl Craft {
                         firing: false,
                         pose: ring.rail_pose.for_copy(reflected),
                         mount: None,
+                        deployed: false,
                         floating: false,
                     };
-                    rail.follow_wall(host, wall, angle);
+                    if let Some((point, frame)) = seat {
+                        rail.follow_socket(point, frame);
+                    } else {
+                        rail.follow_wall(host, wall, angle);
+                    }
                     rail.pivot_at_wall();
                     out.push(rail);
                     parent = rail;
@@ -488,9 +530,16 @@ impl Craft {
                 let gap = ring.rail.map_or(clearance, |part| part.spec().mount_depth);
                 let span = root.config.wing.map_or_else(
                     || {
-                        root.config
-                            .tank
-                            .map_or_else(|| root.part.wall_depth(), TankShape::width)
+                        root.config.tank.map_or_else(
+                            || root.part.wall_depth(),
+                            |t| {
+                                if root.part.box_member() {
+                                    t.bottom()
+                                } else {
+                                    t.width()
+                                }
+                            },
+                        )
                     },
                     |w| w.span() as f32,
                 );
@@ -518,10 +567,16 @@ impl Craft {
                             }
                             wing
                         }),
-                        tank: p.config.tank,
+                        tank: p.config.tank.map(|mut t| {
+                            if reflected {
+                                t.skew_cm[0] = -t.skew_cm[0];
+                            }
+                            t
+                        }),
                         engine: p.config.engine,
                         fairing: p.config.fairing,
                         separator: p.config.separator,
+                        deployed: p.config.deployed,
                         gimbal_limit: p.config.gimbal_limit,
                         x: host.x + s * radius,
                         z: host.z + c * radius,
@@ -539,7 +594,17 @@ impl Craft {
                     top += p.config.hardware(p.part).height;
                 }
                 let anchor = &mut out[start + ring.anchor];
-                if ring.rail.is_some() {
+                if let Some((mut point, frame)) = seat {
+                    if ring.rail.is_some() {
+                        point =
+                            parent.point([0., -parent.height() * 0.5, parent.wall_depth() * 0.5]);
+                        let axes = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]]
+                            .map(|axis| parent.direction(axis));
+                        anchor.follow_socket(point, axes);
+                    } else {
+                        anchor.follow_socket(point, frame);
+                    }
+                } else if ring.rail.is_some() {
                     anchor.follow(parent);
                 } else {
                     anchor.follow_wall(host, wall, angle);

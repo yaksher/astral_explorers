@@ -58,8 +58,8 @@ impl Floating {
             || self.position.iter().any(|p| p.unsigned_abs() > 100_000)
             || self.local.stack.is_empty()
             || !self.local.floating.is_empty()
-            || !self.local.welds.is_empty()
-            || !self.local.struts.is_empty()
+            || self.local.welds.iter().any(|w| w[0] < self.first())
+            || self.local.struts.iter().any(|s| s.slots[0] < self.first())
         {
             return Err(INVALID);
         }
@@ -121,6 +121,7 @@ impl Floating {
                 firing: false,
                 pose: p.pose,
                 mount: None,
+                deployed: p.config.deployed,
                 floating: false,
             };
             let [x, y, z] = self.position.map(|v| v as f32 * 0.01);
@@ -171,6 +172,50 @@ impl Craft {
 
     pub fn is_floating(&self, index: usize) -> bool {
         self.floating_slot(index).is_ok()
+    }
+
+    /// Include parked assemblies when reporting links released by an edit.
+    pub fn design_links(&self) -> (usize, usize) {
+        self.floating
+            .iter()
+            .fold((self.welds.len(), self.struts.len()), |(w, s), f| {
+                (w + f.local.welds.len(), s + f.local.struts.len())
+            })
+    }
+
+    /// Convert a parked branch's internal brace slots to the order used by
+    /// the visible mesh. The representative root is always drawn first.
+    pub fn floating_struts<'a>(
+        &'a self,
+        visible: &'a [Instance],
+    ) -> impl Iterator<Item = Strut> + Clone + 'a {
+        self.floating.iter().enumerate().flat_map(move |(id, f)| {
+            f.local.struts.iter().filter_map(move |s| {
+                let base = visible.iter().position(|v| v.index == FLOATING_BASE + id)?;
+                let map = |slot| {
+                    let first = f.first();
+                    let index = if slot == first {
+                        f.root
+                    } else if slot == f.root {
+                        first
+                    } else {
+                        slot
+                    };
+                    base + (index - first)
+                };
+                let mut brace = *s;
+                brace.slots = brace.slots.map(map);
+                brace
+                    .slots
+                    .iter()
+                    .all(|&i| {
+                        visible
+                            .get(i)
+                            .is_some_and(|v| v.index == FLOATING_BASE + id)
+                    })
+                    .then_some(brace)
+            })
+        })
     }
 
     /// Number of separately parked groups, rather than physical copies.
@@ -247,6 +292,49 @@ impl Craft {
         next.floating[i].position[1] += if up { 10 } else { -10 };
         next.validate_floating()?;
         Ok((next, index))
+    }
+
+    // The part facing a receiving socket can be several pieces away
+    // from the one that the player picked up.
+    pub(super) fn floating_connector(&self, index: usize, top: bool) -> Option<Part> {
+        let f = &self.floating[self.floating_slot(index).ok()?];
+        let column = match f.local.locate(f.root)? {
+            Center(_) => &f.local.stack,
+            Side(b, _) => &f.local.rings[b].stack,
+            Rail(_) => return None,
+        };
+        Some(if top { column.last()? } else { column.first()? }.part)
+    }
+
+    /// Two ends of the lifted column, relative to the grip pivot and in
+    /// the same orientation as the free preview. Other branches cannot
+    /// change which ends will actually join.
+    pub fn floating_ends(&self, index: usize, tilt: [i16; 3]) -> Edit<[[f32; 3]; 2]> {
+        let f = &self.floating[self.floating_slot(index)?];
+        let mut rotated;
+        let group = if tilt == [0; 3] {
+            f
+        } else {
+            rotated = f.clone();
+            rotated.local.tilt(f.root, tilt)?;
+            &rotated
+        };
+        let mut parts = Vec::new();
+        group.instances(index, 0., &mut parts);
+        let root = parts[0];
+        let pivot = self.attachment_point(root);
+        let mut first = root;
+        let mut last = root;
+        for v in parts.into_iter().filter(|v| v.column == root.column) {
+            if v.depth < first.depth {
+                first = v;
+            }
+            if v.bottom() > last.bottom() {
+                last = v;
+            }
+        }
+        Ok([first.point([0.; 3]), last.point([0., -last.height(), 0.])]
+            .map(|p| std::array::from_fn(|i| p[i] - pivot[i])))
     }
 
     pub fn floating_instances(&self, axial: f32) -> Vec<Instance> {
@@ -331,6 +419,52 @@ impl Craft {
         first
     }
 
+    // Links are addressed by physical copy, whereas the subtree map uses
+    // logical indices. Transfer only links with both ends on this branch.
+    fn copy_links(&mut self, source: &Self, map: &[Option<usize>]) -> Edit<()> {
+        if source.struts.is_empty() && source.welds.is_empty() {
+            return Ok(());
+        }
+        let from = source.layout();
+        let to = self.layout();
+        let mut slots = vec![Vec::new(); self.logical_len()];
+        for (i, v) in to.iter().enumerate() {
+            slots[v.index].push(i);
+        }
+        let mut seen = vec![0; map.len()];
+        let physical: Vec<_> = from
+            .iter()
+            .map(|v| {
+                let copy = seen[v.index];
+                seen[v.index] += 1;
+                map[v.index].and_then(|new| slots[new].get(copy)).copied()
+            })
+            .collect();
+        let pair = |[a, b]: [usize; 2]| Some([physical[a]?, physical[b]?]);
+        for s in &source.struts {
+            if let Some(slots) = pair(s.slots) {
+                let mut brace = *s;
+                brace.slots = slots;
+                self.struts.push(self.check_strut(brace, &to)?);
+            }
+        }
+        self.struts.sort_unstable();
+        self.welds.extend(
+            source
+                .welds
+                .iter()
+                .copied()
+                .filter_map(pair)
+                .map(|mut slots| {
+                    slots.sort_unstable();
+                    slots
+                }),
+        );
+        self.welds.sort_unstable();
+        self.refit_links();
+        Ok(())
+    }
+
     fn copy_attachment(&self, index: usize, extent: Extent) -> Edit<Floating> {
         let mut local = Self {
             stage_count: self.stage_count,
@@ -378,6 +512,7 @@ impl Craft {
             map[index + i - root] = Some(i);
         }
         detached.local.copy_branches(self, &mut map);
+        detached.local.copy_links(self, &map)?;
         Ok(detached)
     }
 
@@ -417,6 +552,45 @@ impl Craft {
         next.floating.push(group);
         next.validate()?;
         Ok((next, id))
+    }
+
+    /// Lift the same subtree that a duplicate would copy. Axial children
+    /// run away from the root or the anchor on either side of a mount.
+    pub fn lift_assembly(&self, index: usize) -> Edit<(Self, usize)> {
+        if self.is_floating(index) {
+            return self.parked(index, [0; 3], 0);
+        }
+        let (first, i, anchor, len, ring) = match self.locate(index).ok_or(MISSING)? {
+            Center(i) => (0, i, self.root, self.stack.len(), None),
+            Side(b, i) if i != self.rings[b].anchor => {
+                let r = &self.rings[b];
+                (index - i, i, r.anchor, r.stack.len(), Some(b))
+            }
+            // Removing a rail or a side anchor already lifts its dependents.
+            _ => return self.parked(index, [0; 3], 0),
+        };
+        let span = match i.cmp(&anchor) {
+            std::cmp::Ordering::Less => 0..i + 1,
+            std::cmp::Ordering::Equal => 0..len,
+            std::cmp::Ordering::Greater => i..len,
+        };
+        let group = self.copy_attachment(index, Extent::Descendants)?;
+        let mut next = self.clone();
+        next.begin_geometry_edit();
+        next.trim_radial(first + span.start..first + span.end);
+        let (stack, root) = match ring {
+            None => (&mut next.stack, &mut next.root),
+            Some(b) => {
+                let r = &mut next.rings[b];
+                (&mut r.stack, &mut r.anchor)
+            }
+        };
+        if span.start == 0 {
+            *root = root.saturating_sub(span.end);
+        }
+        stack.drain(span);
+        next.finish_geometry_edit();
+        next.with_floating(group)
     }
 
     /// Park the selected piece and its mounts. If removing it leaves an
@@ -499,7 +673,14 @@ impl Craft {
         let f = base.floating.remove(self.floating_slot(index)?);
         let first = f.first();
         let part = f.local.part(f.root).ok_or(INVALID)?;
-        let (mut next, id, _) = base.placement_draft(Source::New(part), target, ctrl, turns)?;
+        let connector = match target {
+            Placement::Node { top, .. } => {
+                self.floating_connector(index, top).ok_or("No stack node")?
+            }
+            _ => part,
+        };
+        let (mut next, id, _) =
+            base.placement_draft(Source::New(connector), target, ctrl, turns)?;
         next.begin_geometry_edit();
         let mut local = f.local;
         // A stage may have been removed while the hardware was detached.
@@ -569,6 +750,7 @@ impl Craft {
         next.copy_branches(&local, &mut map);
         next.validate_attachments()?;
         next.finish_geometry_edit();
+        next.copy_links(&local, &map)?;
         let held = map.into_iter().flatten().collect();
         Ok((next, selected, held))
     }
@@ -638,6 +820,91 @@ mod tests {
         config.fuel = 45;
         c.set_config(tip, config).unwrap();
         c.insert_stage(1).unwrap().assign_stage(outer, 1).unwrap()
+    }
+
+    #[test]
+    fn lifted_nodes_use_the_whole_column_and_turn_with_the_preview() {
+        let c = Craft::decode("KSP7 0 BaBaBa").unwrap();
+        let (c, id) = c.lift_assembly(1).unwrap();
+        for tilt in [[0; 3], [0, 0, 90]] {
+            let ends = c.floating_ends(id, tilt).unwrap();
+            let d = std::array::from_fn::<_, 3, _>(|i| ends[1][i] - ends[0][i]);
+            let h = 2. * Part::Tank.spec().height;
+            assert!((d[0].hypot(d[1]) - h).abs() < 1e-5, "{d:?}");
+            assert!(d[usize::from(tilt[2] != 0)].abs() < 1e-5);
+        }
+        let c = Craft::decode("KSP7 0 BaBaDa").unwrap();
+        let (c, id) = c.lift_assembly(1).unwrap();
+        let held = Source::Existing(id);
+        assert!(!c.can_node(held, 0, true, false)); // nozzle cannot support a tank
+        assert!(c.can_node(held, 0, false, false));
+    }
+
+    #[test]
+    fn pickup_preserves_internal_braces_on_park_restore_and_attachment() {
+        use crate::flight::Vec3;
+        let mut c = Craft::empty();
+        for i in 0..3 {
+            c.insert(Tank, i).unwrap();
+        }
+        let points = [0.85, 2.55, 4.25].map(|y| Vec3::new(0.625, -y, 0.));
+        c = c.with_strut([1, 2], [points[1], points[2]]).unwrap();
+        let linked = c.with_strut([0, 1], [points[0], points[1]]).unwrap();
+        let (draft, id) = linked.lift_assembly(1).unwrap();
+        let parked = Craft::decode(&draft.encode()).unwrap();
+        assert!(parked.struts().is_empty());
+        assert_eq!(
+            parked
+                .floating_struts(&parked.floating_instances(0.))
+                .count(),
+            1
+        );
+        let (restored, _) = parked
+            .reattach(
+                id,
+                Node {
+                    index: 0,
+                    top: false,
+                },
+                false,
+                0,
+            )
+            .unwrap();
+        assert_eq!(restored, c);
+    }
+
+    #[test]
+    fn lift_branches_away_from_both_roots_and_extract_a_single_piece() {
+        let mut c = Craft::empty();
+        for slot in [0, 0, 0, 3, 4] {
+            c.insert(Tank, slot).unwrap();
+        }
+        let side = c.attach(Tank, 2, 90, 0, 2).unwrap();
+        let lower = |index| Node { index, top: false };
+        let (c, j) = c.placed(Source::New(Tank), lower(side), false).unwrap();
+        let (c, _) = c.placed(Source::New(Tank), lower(j), false).unwrap();
+        for (i, count, target) in [
+            (
+                1,
+                2,
+                Node {
+                    index: 0,
+                    top: true,
+                },
+            ),
+            (3, 2, lower(2)),
+            (j, 4, lower(side)),
+        ] {
+            let (lift, id) = c.lift_assembly(i).unwrap();
+            assert_eq!(lift.floating_count(), count);
+            assert_eq!(lift.count() + count, c.count());
+            let loaded = Craft::decode(&lift.encode()).unwrap();
+            assert_eq!(loaded.reattach(id, target, false, 0).unwrap().0, c);
+        }
+        assert_eq!(c.parked(1, [0; 3], 0).unwrap().0.floating_count(), 1);
+        let (whole, id) = c.lift_assembly(c.root()).unwrap();
+        assert!(whole.is_empty());
+        assert_eq!(whole.reattach(id, Placement::First, false, 0).unwrap().0, c);
     }
 
     #[test]

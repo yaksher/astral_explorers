@@ -23,6 +23,10 @@
 //! KSP20 adds fairing dimensions, panel count and deployment settings in
 //! square brackets after each fairing rotation.
 //! KSP21 adds [diameter_m:charge_g:reinforcement_pct] to each stack separator.
+//! KSP22 records a picked seat as local millimetres and normal × 10000.
+//! KSP23 stores deployed mechanisms with a ! after their roll code.
+//! KSP24 appends signed lateral X and Z offsets (cm) to shell records.
+//! KSP25 appends #auto followed by launch stand slots and local millimetres.
 use super::*;
 use std::fmt::Write;
 use std::str::FromStr;
@@ -65,6 +69,9 @@ fn write_stack(text: &mut String, stack: &[Piece], version: u8) {
     for piece in stack {
         write_code(text, piece.part);
         text.push((b'a' + piece.turn) as char);
+        if piece.config.deployed {
+            text.push('!');
+        }
         if let Some(wing) = piece.config.wing {
             text.push('[');
             write_code(text, wing.preset);
@@ -127,6 +134,9 @@ fn write_stack(text: &mut String, stack: &[Piece], version: u8) {
             if version >= 19 {
                 write!(text, ":{}:{}", t.frame_pct, t.nose_curve).unwrap();
             }
+            if version >= 24 {
+                write!(text, ":{}:{}", t.skew_cm[0], t.skew_cm[1]).unwrap();
+            }
             text.push(']');
         }
     }
@@ -183,6 +193,11 @@ fn read_tank(bytes: &mut &[u8], part: Part, version: u8) -> Result<TankShape, &'
             number(fields.next())?
         } else {
             0
+        },
+        skew_cm: if version >= 24 {
+            [number(fields.next())?, number(fields.next())?]
+        } else {
+            [0; 2]
         },
     };
     if fields.next().is_some() || !shape.valid(part) {
@@ -286,6 +301,10 @@ fn read_stack(field: Option<&str>, version: u8) -> Result<Vec<Piece>, &'static s
             return Err("Invalid part rotation");
         }
         bytes = rest;
+        if version >= 23 && part.deployable() && bytes.first() == Some(&b'!') {
+            piece.config.deployed = true;
+            bytes = &bytes[1..];
+        }
         if part == Part::StackSeparator {
             piece.config.separator = Some(read_separator(&mut bytes)?);
         } else if part == Part::Fairing {
@@ -355,7 +374,15 @@ impl Craft {
     }
 
     pub(super) fn encode_attached(&self) -> String {
-        let version = if self.has_setting(|c| c.separator.is_some()) {
+        let version = if self.stands.enabled() {
+            25
+        } else if self.has_setting(|c| c.tank.is_some_and(|t| t.skew_cm != [0; 2])) {
+            24
+        } else if self.has_setting(|c| c.deployed) {
+            23
+        } else if self.rings.iter().any(|r| r.socket.is_some()) {
+            22
+        } else if self.has_setting(|c| c.separator.is_some()) {
             21
         } else if self.has_setting(|c| c.fairing.is_some()) {
             20
@@ -409,6 +436,14 @@ impl Craft {
             }
             write!(text, ",{},", r.anchor).unwrap();
             write_stack(&mut text, &r.stack, version);
+            if let Some(socket) = r.socket {
+                for n in socket.point {
+                    write!(text, ",{n}").unwrap();
+                }
+                for n in socket.normal {
+                    write!(text, ",{n}").unwrap();
+                }
+            }
         }
         // Logical indices follow the central stack, then each ring's
         // optional rail and side stack. Traverse that storage once rather
@@ -422,6 +457,7 @@ impl Craft {
             let config = (config.wing.is_none()
                 && Config {
                     tank: None,
+                    deployed: false,
                     fairing: defaults.fairing,
                     separator: defaults.separator,
                     ..config
@@ -493,6 +529,13 @@ impl Craft {
                 write!(text, ",{mm}").unwrap();
             }
         }
+        if self.stands.enabled() {
+            write!(text, "#{}", u8::from(self.stands.automatic)).unwrap();
+            for foot in &self.stands.manual {
+                let [x, y, z] = foot.anchor;
+                write!(text, " {},{x},{y},{z}", foot.slot).unwrap();
+            }
+        }
         text
     }
 
@@ -517,13 +560,19 @@ impl Craft {
             .filter(|n| !n.starts_with(['0', '+']))
             .and_then(|n| n.parse::<u8>().ok())
             .ok_or("Unknown design version")?;
+        let (data, stands) = if version == 25 {
+            let (base, list) = data.split_once('#').ok_or(INVALID)?;
+            (base, Some(list))
+        } else {
+            (data, None)
+        };
         let (data, struts) = match version {
             7 | 8 => (data, None),
             9 => {
                 let (base, list) = data.split_once('@').ok_or(INVALID)?;
                 (base, Some(list))
             }
-            10..=12 | 15..=21 => data
+            10..=12 | 15..=25 => data
                 .split_once('@')
                 .map_or((data, None), |(base, list)| (base, Some(list))),
             _ => return Err("Unknown design version"),
@@ -620,6 +669,32 @@ impl Craft {
             }
             craft.struts.sort_unstable();
         }
+        if let Some(list) = stands {
+            let mut records = list.split(' ');
+            craft.stands.automatic = match records.next() {
+                Some("1") => true,
+                Some("0") => false,
+                _ => return Err(INVALID),
+            };
+            for record in records {
+                let mut fields = record.split(',');
+                let slot = number(fields.next())?;
+                let anchor = [
+                    number(fields.next())?,
+                    number(fields.next())?,
+                    number(fields.next())?,
+                ];
+                if fields.next().is_some() {
+                    return Err(INVALID);
+                }
+                craft.stands.add(slot, anchor)?;
+            }
+            let count = craft.stands.manual.len();
+            craft.stands.refit(&craft.layout());
+            if !craft.stands.enabled() || count != craft.stands.manual.len() {
+                return Err(INVALID);
+            }
+        }
         Ok(craft)
     }
 
@@ -657,11 +732,30 @@ impl Craft {
             };
             let anchor = number(fields.next())?;
             let stack = read_stack(fields.next(), version)?;
+            let socket = if version >= 22
+                && let Some(x) = fields.next()
+            {
+                Some(Socket {
+                    point: [
+                        number(Some(x))?,
+                        number(fields.next())?,
+                        number(fields.next())?,
+                    ],
+                    normal: [
+                        number(fields.next())?,
+                        number(fields.next())?,
+                        number(fields.next())?,
+                    ],
+                })
+            } else {
+                None
+            };
             if fields.next().is_some() || rail.is_none() && stack.is_empty() {
                 return Err(INVALID);
             }
             craft.rings.push(Ring {
                 host,
+                socket,
                 degrees,
                 offset,
                 copies,

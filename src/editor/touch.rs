@@ -63,7 +63,7 @@ impl Editor {
                         if index == self.craft.root() {
                             self.pick_up_vehicle(g, &camera);
                         } else {
-                            self.pick_up(index, false);
+                            self.pick_up(index, false, false);
                         }
                     }
                 }

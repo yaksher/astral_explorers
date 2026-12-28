@@ -1,0 +1,19 @@
+{
+  "id": "31-placement-capture",
+  "title": "Capture the live placement overlay for visual verification",
+  "details": "Render the actual placement preview over a saved design and verify the green contour, welds, sockets and blocked feedback. See design/validation.md and tracker/31.md, tracker/30.md.",
+  "labels": [
+    "M3",
+    "task-31",
+    "task-30",
+    "W5",
+    "T03"
+  ],
+  "parentID": "31",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:43:48.256Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T05:48:00.724Z"
+}

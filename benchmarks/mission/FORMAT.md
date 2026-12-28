@@ -1,4 +1,4 @@
-# KMR v16 flight recordings
+# KMR v18 flight recordings
 
 Use `Session::recorded(craft, start)` to capture a flight from launch for
 debugging or testing. `Session::new` and `Session::from_snapshot` leave
@@ -25,12 +25,12 @@ padding. The whole file is limited to 64 MiB.
 
 | Field | Type | Content |
 |---|---|---|
-| Magic and version | 4 bytes | `KMR\x10` |
+| Magic and version | 4 bytes | `KMR\x12` |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 445 for native parts only, model 446 when either vehicle uses imported hardware. Both use the higher axial compression rating for adjustable stack separators. |
+| Rate, model | 2 × u32 | 60 Hz. Model 449 for native parts only, model 450 when either vehicle uses imported hardware. Both include structural contact welds, offset fuselage sections and elevated launch supports. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
-| Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres, KSP16 with an axial root index, KSP17 with custom airfoils, KSP18 with ailerons, KSP19 with configurable fuselages, KSP20 with deployable fairings, KSP21 with stack separator diameter in metres, charge in grams and reinforcement in percent), each at most 512 KiB. Empty target for solo flight |
+| Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres, KSP16 with an axial root index, KSP17 with custom airfoils, KSP18 with ailerons, KSP19 with configurable fuselages, KSP20 with deployable fairings, KSP21 with stack separator diameter in metres, charge in grams and reinforcement in percent, KSP22 with surface seats, KSP23 with deployment state, KSP24 with fuselage offsets, KSP25 with automatic or manual launch supports), each at most 512 KiB. Empty target for solo flight |
 | Start | u8 + optional u8 | 0 seated pad, 1 orbit, 2 splash, 3 formation, 4 closing, 5 impact, 6 pad with manual boarding, 7 eastbound runway at idle, 8 armed docking approach, 9 meteor watch, 10 asteroid flyby, 11 powered station rendezvous. Only tag 1 is followed by a [body ID](../../src/system.rs) byte. |
 | Edges | blob | At most 63 MiB less 64 bytes. See below |
 | Checksum | u32 | IEEE CRC-32 over all preceding bytes |
@@ -96,6 +96,7 @@ the command has no effect. Landing gear moves as a symmetry group.
 | 5 | Fuel flow priority | Signed byte from −10 to 10 |
 | 6 | Landing gear group | 0 retract, 1 deploy |
 | 7–12 | Decouple, jettison fairing, arm parachute, arm charge, fire beam, fire cannon | 0 |
+| 13 | Deployable assembly | 0 stow, 1 deploy |
 
 On each flight tick, divide each proportional axis by 127, add it to the
 matching digital axis and clamp the result to [−1, 1]. Positive yaw turns

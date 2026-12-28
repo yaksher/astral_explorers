@@ -428,7 +428,7 @@ impl Exterior<'_> {
         let transform = instance.transform();
         for vertex in drawn {
             vertex.pos = transform.point(vertex.pos);
-            vertex.normal = transform.direction(vertex.normal);
+            vertex.normal = transform.normal(vertex.normal);
             vertex.slot = self.slot;
             vertex.logical = instance.index as u32;
             vertex.part |= u32::from(instance.floating) << 28;
@@ -458,18 +458,33 @@ mod tests {
             assets.prepare_with_visuals(std::iter::empty(), path.into_iter());
             let skin = path.and_then(|p| assets.exterior(p, 0, instance, &mut [0; 2]));
             for upper in [true, false] {
-                // Needle uses the procedural lathe. Its closed tip has no socket.
-                let rim = if part == Part::NeedleNose {
+                // The procedural cones have one circular socket at the wide end.
+                let rim = if part.cone() {
                     let shape = instance.hardware();
-                    !upper
-                        && shape.contour(&mut [[0.; 2]; 9])[8]
-                            == [shape.height, 0.5 * shape.bottom_width]
+                    let mut scratch = [[0.; 2]; 9];
+                    let rings = shape.contour(&mut scratch);
+                    rings[if upper { 0 } else { 8 }][1] == 0.5 * shape.width
                 } else if matches!(
                     part,
-                    Part::SparFuselage | Part::SwiftCockpit | Part::Fairing | Part::StackSeparator
+                    Part::SparFuselage
+                        | Part::SwiftCockpit
+                        | Part::Fairing
+                        | Part::StackSeparator
+                        | Part::Lattice
+                        | Part::Spine
+                        | Part::DrumCell
+                        | Part::CellBank
+                        | Part::GyroMini
+                        | Part::GyroHeavy
+                        | Part::Tandem
+                        | Part::CupolaCab
+                        | Part::ServiceBay
+                        | Part::CargoBay
                 ) {
                     // These procedural barrels and rings have two circular ends.
                     instance.hardware().top_width == instance.hardware().bottom_width
+                } else if part == Part::HeatShield {
+                    upper
                 } else {
                     skin.as_ref().is_some_and(|s| s.rim(upper))
                 };

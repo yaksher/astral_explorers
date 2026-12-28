@@ -23,6 +23,7 @@ mod rendezvous;
 mod ruler;
 mod stages;
 mod strut;
+mod supports;
 mod touch;
 #[cfg(test)]
 mod ui_performance;
@@ -120,6 +121,7 @@ fn control(g: &Canvas) -> bool {
 struct Grip {
     source: Source,
     lifted: Box<Candidate>,
+    surface_mesh: std::cell::OnceCell<Box<spatial::Model>>,
     vehicle_grab: Option<astral_explorers::flight::Vec3>,
     turns: u8,
     tilt: [i16; 3],
@@ -128,7 +130,9 @@ impl Grip {
     fn new(source: Source, craft: Craft, index: usize, view: BayView) -> Self {
         Self {
             source,
+            surface_mesh: Default::default(),
             lifted: Box::new(Candidate {
+                held: Default::default(),
                 report: craft.check(),
                 craft,
                 index,
@@ -169,6 +173,7 @@ pub struct Editor {
     revision: u64,
     welding: Option<weld::Preview>,
     struts: Option<strut::Preview>,
+    stand_tool: bool,
     wind: Option<Box<wind::Preview>>,
     legs: Option<Box<legs::Preview>>,
     rendezvous: rendezvous::Setup,
@@ -178,6 +183,8 @@ pub struct Editor {
     grip: Option<Grip>,
     touch_part: Option<usize>,
     part_window: Option<config::Window>,
+    // Original geometry and physical links for a single slider gesture.
+    config_origin: Option<Craft>,
     engine: Option<Box<engine::Designer>>,
     airfoil: Option<Box<airfoil::Designer>>,
     baseline: Option<Box<airfoil::Baseline>>,
@@ -238,6 +245,7 @@ impl Editor {
             manual_boarding: false,
             welding: None,
             struts: None,
+            stand_tool: false,
             wind: None,
             legs: None,
             rendezvous: rendezvous::Setup::default(),
@@ -247,6 +255,7 @@ impl Editor {
             grip: None,
             touch_part: None,
             part_window: None,
+            config_origin: None,
             engine: None,
             airfoil: None,
             baseline: None,
@@ -314,6 +323,7 @@ impl Editor {
             .expect("editor revision exhausted");
         self.welding = None;
         self.struts = None;
+        self.stand_tool = false;
         self.wind = None;
         self.engine = None;
         self.airfoil = None;
@@ -330,6 +340,7 @@ impl Editor {
         }
         self.selected = selected;
         self.part_window = None;
+        self.config_origin = None;
         self.right_click = None;
         self.handle = None;
         self.touch_part = None;
@@ -351,12 +362,12 @@ impl Editor {
     }
     fn commit_at(&mut self, craft: Craft, report: Report, selected: Option<usize>, view: BayView) {
         let previous = std::mem::replace(&mut self.craft, craft);
-        let dropped_welds = self.craft.welds().len() < previous.welds().len();
-        let dropped_struts = self.craft.struts().len() < previous.struts().len();
+        let (welds, struts) = self.craft.design_links();
+        let (old_welds, old_struts) = previous.design_links();
         self.remember(previous);
         self.view = view.fit(&report, self.is_hangar());
         self.changed(report, selected);
-        match (dropped_welds, dropped_struts) {
+        match (welds < old_welds, struts < old_struts) {
             (true, true) => self.notify("Welds and struts removed"),
             (true, false) => self.notify("Welds removed"),
             (false, true) => self.notify("Struts removed"),
@@ -433,17 +444,20 @@ impl Editor {
     }
     fn after_pickup(&self, index: usize, remaining: &Craft) -> BayView {
         let mut view = self.view;
-        if index == 0 && !remaining.is_empty() {
-            // Removing the nose leaves the next piece in the same place.
-            view.tip.y -= f64::from(self.report.instances()[0].height());
+        let removed = self.craft.stack_len().saturating_sub(remaining.stack_len());
+        if !remaining.is_empty() && removed > 0 && index + 1 == removed {
+            // Keep the surviving nose fixed, including multi-part lifts.
+            view.tip.y -= f64::from(self.report.instances()[removed].depth);
         }
         view
     }
-    fn pick_up(&mut self, index: usize, copying: bool) {
+    fn pick_up(&mut self, index: usize, copying: bool, single: bool) {
         let draft = if copying {
             self.craft.duplicated(index, [0; 3])
-        } else {
+        } else if single {
             self.craft.parked(index, [0; 3], 0)
+        } else {
+            self.craft.lift_assembly(index)
         };
         match draft {
             Ok((craft, id)) => {
@@ -470,10 +484,17 @@ impl Editor {
     }
 
     fn discard_held(&mut self) {
-        if let Some(Source::Existing(i)) = self.grip.as_ref().map(|g| g.source) {
-            self.remove(i);
-        } else {
-            self.grip = None;
+        if let Some(grip) = self.grip.take()
+            && matches!(grip.source, Source::Existing(_))
+        {
+            let lift = grip.lifted;
+            match lift.craft.discard_floating(lift.index) {
+                Ok(craft) => {
+                    let report = craft.check();
+                    self.commit_at(craft, report, None, lift.view);
+                }
+                Err(message) => self.notify(message),
+            }
         }
     }
 
@@ -650,17 +671,19 @@ impl Editor {
                 let candidate = if beside_picker {
                     let point = grip.beside_picker(&camera, work, g.my);
                     grip.free_preview(&camera, point)
+                        .map(|edit| (edit, "Park"))
                         .map_err(PlacementError::Invalid)
                 } else {
                     match self.placement_target(g, work, &camera, grip) {
                         Err(PlacementError::Invalid(_)) if grip.can_park(g, &camera) => grip
                             .free_preview(&camera, (g.mx, g.my))
+                            .map(|edit| (edit, "Park"))
                             .map_err(PlacementError::Invalid),
                         result => result,
                     }
                 };
                 match candidate {
-                    Ok(edit) => {
+                    Ok((edit, kind)) => {
                         let parked = edit.craft.is_floating(edit.index);
                         let camera =
                             edit.view
@@ -671,6 +694,14 @@ impl Editor {
                             spatial::highlight(g, None, Some(edit.index));
                         } else {
                             spatial::preview(g, edit.index);
+                            placement::outline(g, &camera, &edit.held, work);
+                        }
+                        if inside {
+                            placement::held_nodes(g, &camera, &edit);
+                        }
+                        weld::tanks(g, &camera, &edit.report, work, Some(edit.index));
+                        if !parked {
+                            edit.placement_readout(g, work, kind);
                         }
                         if parked && inside {
                             let y = work.y + 87.;
@@ -689,7 +720,21 @@ impl Editor {
                             );
                         }
                         if inside && g.pointer.place(g.i) {
-                            self.commit_at(edit.craft, edit.report, Some(edit.index), edit.view);
+                            let mut craft = edit.craft;
+                            let added = if parked {
+                                0
+                            } else {
+                                craft.weld_placement(&edit.held)
+                            };
+                            let report = if added == 0 {
+                                edit.report
+                            } else {
+                                craft.check()
+                            };
+                            self.commit_at(craft, report, Some(edit.index), edit.view);
+                            if added > 0 {
+                                self.notify("Contact welded   ·   V to edit");
+                            }
                             return None;
                         }
                         return Some(edit);
@@ -743,6 +788,7 @@ impl Editor {
         };
         self.balance
             .markers(g, &camera, self.estimates.report(&self.report));
+        weld::tanks(g, &camera, &self.report, work, self.selected);
         self.part_click(g, &camera, inside);
         let hover = if inside && !g.i.right_down && (!g.i.down || g.i.pressed) {
             camera.pick(g)
@@ -766,7 +812,7 @@ impl Editor {
                 if index == self.craft.root() && !copying && !control(g) {
                     self.pick_up_vehicle(g, &camera);
                 } else {
-                    self.pick_up(index, copying);
+                    self.pick_up(index, copying, control(g));
                 }
             }
         }
@@ -1169,7 +1215,7 @@ impl Editor {
         {
             ("Click  Move craft", "Esc  Cancel")
         } else if self.grip.is_some() {
-            ("QWEASD  Rotate", "Ctrl  Insert")
+            ("QWEASD  Rotate", "Ctrl  Insert   /   Opt/Alt  Face")
         } else {
             ("RMB  Inspect / orbit", "Opt+Click  Copy")
         });
@@ -1192,7 +1238,7 @@ impl Editor {
             for v in self.report.instances() {
                 let s = v.part.spec();
                 seats += u32::from(s.crew);
-                charge += s.charge;
+                charge += s.charge * v.part.equipment_scale(v.tank);
                 probes += usize::from(s.probe);
             }
             g.center(
@@ -1258,6 +1304,7 @@ impl Editor {
             && self.handle.is_none()
             && self.stage_drag.is_none()
             && !self.part_window.is_some_and(config::Window::dragging)
+            && !self.stand_tool
             && self.struts.is_none()
             && self.welding.is_none()
             && self.engine.is_none()
@@ -1295,6 +1342,10 @@ impl Editor {
             return None;
         }
         let ready = self.grip.is_none() && self.handle.is_none() && self.stage_drag.is_none();
+        if self.stand_tool {
+            self.draw_stands(g, time);
+            return None;
+        }
         if self.struts.is_some() {
             self.draw_struts(g, time, true);
             return None;
@@ -2782,6 +2833,7 @@ mod tests {
         let mut stack = Craft::empty();
         stack.insert(Tank, 0).unwrap();
         stack.insert(Engine, 1).unwrap();
+        let stack = stack.with_welds(vec![[0, 1]]).unwrap();
         assert_eq!(stack.encode(), e.craft.encode());
         assert_eq!(stack.check().instances(), e.report.instances());
     }
@@ -2924,6 +2976,21 @@ mod tests {
     }
 
     #[test]
+    fn pickup_defaults_to_descendants_and_discards_exactly_the_held_group() {
+        let mut e = Editor::default();
+        let original = e.craft.clone();
+        e.pick_up(6, false, false);
+        assert_eq!(e.lifted().unwrap().craft.count(), 6);
+        e.discard_held();
+        assert_eq!(e.craft.count(), 6);
+        e.history(true);
+        assert_eq!(e.craft, original);
+        e.pick_up(6, false, true);
+        assert_eq!(e.lifted().unwrap().craft.floating_count(), 11);
+        assert_eq!(e.lifted().unwrap().craft.part(6), Some(craft::stock::Main));
+    }
+
+    #[test]
     fn option_click_carries_a_copy_with_all_descendants_and_one_undo() {
         let mut e = Editor::default();
         let original = e.craft.clone();
@@ -3047,7 +3114,10 @@ mod tests {
                 astral_explorers::craft::Config::for_part(part)
             );
         }
-        assert_eq!(e.craft, original);
+        // Only the fixed pair accepts a structural seam. The steering
+        // fins must stay free to pivot at their original mounts.
+        let refitted = original.with_welds(vec![[9, 16], [11, 17]]).unwrap();
+        assert_eq!(e.craft, refitted);
     }
 
     #[test]
@@ -3055,6 +3125,7 @@ mod tests {
         let mut e = Editor::default();
         let count = e.craft.count();
         let stages = e.report.groups.len();
+        keypress(&mut e, b'R', false); // Nodes only. Auto also allows a face mount.
         let at = camera(&e).socket(e.report.instances()[3].depth); // between gear and Pico
         grab(&mut e, Split);
         let preview = place(&mut e, at, true, false);
@@ -3105,7 +3176,10 @@ mod tests {
         cfg.tank.as_mut().unwrap().height_um = 6_000_000;
         e.craft.set_config(1, cfg).unwrap();
         let example = Craft::decode(include_str!("../examples/adapter-fit.craft")).unwrap();
-        assert_eq!(e.craft, example);
+        // Insertion replaces the pod-to-tank seam with the two
+        // adapter interfaces. The engine weld survives the edit.
+        let welded = example.with_welds(vec![[0, 1], [1, 2], [2, 3]]).unwrap();
+        assert_eq!(e.craft, welded);
     }
 
     #[test]
@@ -3266,6 +3340,39 @@ mod tests {
     }
 
     #[test]
+    fn welded_ring_outlines_the_actual_placement_and_previews_capacity() {
+        let mut e = Editor::default();
+        let c = Craft::decode("KSP7 0 ~02AFa").unwrap();
+        e.replace(c.clone());
+        e.orbit.yaw = 0.;
+        assert!(e.capture_placement("2.5 m upper", 5).is_err());
+        assert!(e.capture_placement("Missing part", 1).is_err());
+        e.capture_placement("2.5 m upper", 8).unwrap();
+        let at = camera(&e).project(0., 2.5, 1.25);
+        let preview = place(&mut e, at, false, false);
+        assert!(preview.vertices.iter().any(|v| v.color == 0x64f69aff));
+        assert!(preview.vertices.iter().any(|v| v.color == 0xffb874ff));
+        let weld = preview
+            .texts
+            .iter()
+            .find(|t| t.text.starts_with("Tank weld"))
+            .unwrap();
+        assert_eq!(e.craft, c);
+        place(&mut e, at, false, true);
+        assert!(e.grip.is_none());
+        assert_eq!(e.craft.count(), 9);
+        assert_eq!(e.report.tank_welds.len(), 8);
+        let capacity = e.report.tank_welds[0].usable;
+        assert_eq!(
+            weld.text,
+            format!("Tank weld   {:.1}% capacity", 100. * capacity)
+        );
+        assert!(e.report.mass < c.check().mass * 9.);
+        keypress(&mut e, b'Z', false);
+        assert_eq!(e.craft, c);
+    }
+
+    #[test]
     fn blocked_ring_draws_red_hardware_and_stays_held_for_a_valid_retry() {
         let mut e = Editor::default();
         let mut c = Craft::empty();
@@ -3274,7 +3381,7 @@ mod tests {
         e.orbit.yaw = 0.;
         e.tools.grab_ring(8, false);
         let at = camera(&e).project(0., Core.spec().height * 0.5, Core.spec().width * 0.5);
-        grab(&mut e, Core);
+        grab(&mut e, Part::GyroHeavy);
         let history = e.undo.len();
         for click in [false, true] {
             let f = place(&mut e, at, false, click);
@@ -3365,9 +3472,12 @@ mod tests {
         place(&mut e, at, false, true);
         assert_eq!(e.craft.degrees(1), 32);
         assert_eq!(e.craft.pose(1).unwrap().rotation, [0, 15, 0]);
+        // Return from explicit face mode to auto for the axial joint.
+        keypress(&mut e, b'R', false);
         // An oversized Atlas in the side column must not jump to the core.
         let v = e.report.instances()[1];
-        let bottom = camera(&e).project(v.x, v.bottom(), v.z);
+        let [x, y, z] = v.point([0., -v.height(), 0.]);
+        let bottom = camera(&e).project(x, -y, z);
         grab(&mut e, craft::stock::Main);
         place(&mut e, bottom, false, true);
         assert_eq!(e.craft.count(), 3);

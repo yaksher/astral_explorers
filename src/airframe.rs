@@ -303,13 +303,20 @@ fn mass_radii(
     ]
 }
 
+fn end_offset([dx, dz]: [f32; 2], axis: Vec3, right: Vec3) -> Vec3 {
+    if dx == 0. && dz == 0. {
+        return Vec3::ZERO;
+    }
+    right * f64::from(dx) + right.cross(axis) * f64::from(dz)
+}
+
 fn site_tensor(
     center: Vec3,
     axis: Vec3,
     [a, b]: [f64; 2],
     height: f64,
     part: crate::craft::Part,
-    nose_curve: Option<u8>,
+    (nose_curve, skew): (Option<u8>, Vec3),
     panel: Option<&Panel>,
 ) -> (Vec3, Tensor) {
     if part.spec().shaft_power_kw() > 0. {
@@ -331,6 +338,12 @@ fn site_tensor(
         tensor.accumulate(disk, rotor_share);
         tensor.accumulate(Tensor::shift(hub), rotor_share);
         return (body + (hub - body) * rotor_share, tensor);
+    }
+    if skew != Vec3::ZERO {
+        let (shift, mut tensor) = Tensor::skewed_frustum(axis, skew, a, b, height);
+        let mass_center = center + shift;
+        tensor.accumulate(Tensor::shift(mass_center), 1.);
+        return (mass_center, tensor);
     }
     if a != b {
         let (shift, mut tensor) = if let Some(curve) = nose_curve {
@@ -363,6 +376,7 @@ struct Site {
     taper: f32,
     part: crate::craft::Part,
     nose_curve: Option<u8>,
+    skew: [f32; 2],
     center: Vec3,
     axis: Vec3,
     right: Vec3,
@@ -383,6 +397,9 @@ struct Site {
 }
 
 impl Site {
+    fn end_offset(&self) -> Vec3 {
+        end_offset(self.skew, self.axis, self.right)
+    }
     /// The pressure solve acts at the geometric site. A tapered tank or
     /// adapter transmits that force to the frame at its mass centroid.
     fn shift_load(&self) -> bool {
@@ -593,7 +610,16 @@ impl Airframe {
         s.dry = kg;
         s.half = height * 0.5;
         s.radius = radius as f32;
-        s.tensor = site_tensor(s.center, s.axis, [radius; 2], height, s.part, None, None).1;
+        s.tensor = site_tensor(
+            s.center,
+            s.axis,
+            [radius; 2],
+            height,
+            s.part,
+            (None, Vec3::ZERO),
+            None,
+        )
+        .1;
         s.fore = PI * radius * radius * spec.face_cd;
         s.aft = BASE_DRAG * (PI * radius * radius);
         s.side = spec.side_cd * height * width;
@@ -668,6 +694,7 @@ impl Airframe {
                 let pose = instance.transform();
                 let p = vector(pose.center());
                 let axis = vector(pose.direction([0., 1., 0.])).normalized();
+                let right = vector(pose.direction([1., 0., 0.])).normalized();
                 let panel = instance.wing.map(|wing| {
                     // sqrt(Cl² + Cd²) < 2.5 for this bounded game polar.
                     // At Earth sea level rho/2 < 1; other bodies rescale this bound.
@@ -681,7 +708,7 @@ impl Airframe {
                     mass_radii(radius, taper, part, || Some((spec, PartCrush::default()))),
                     height,
                     part,
-                    spec.nose_curve,
+                    (spec.nose_curve, end_offset(instance.skew(), axis, right)),
                     panel.as_ref(),
                 );
                 if let Some(panel) = panel {
@@ -713,8 +740,9 @@ impl Airframe {
                     taper,
                     part,
                     nose_curve: spec.nose_curve,
+                    skew: instance.skew(),
                     axis,
-                    right: vector(pose.direction([1., 0., 0.])).normalized(),
+                    right,
                     dry: instance.dry(),
                     half: 0.5 * height,
                     tensor,
@@ -722,7 +750,9 @@ impl Airframe {
                     fore: PI * front * front * spec.face_cd + f64::from(profile.fore),
                     aft: BASE_DRAG * (PI * back * back) + f64::from(profile.aft),
                     side: spec.side_cd
-                        * if wheel {
+                        * if instance.part.bay() && instance.deployed {
+                            height * diameter as f64 * 2.
+                        } else if wheel {
                             0.
                         } else if matches!(spec.profile, crate::craft::Profile::Nose { .. })
                             || instance.exposed && spec.shaft_power_kw() > 0.
@@ -781,6 +811,13 @@ impl Airframe {
             let mut shoulders = Vec::new();
             for pair in &seams {
                 pair.update(&mut sites, &mut shoulders);
+            }
+            for &bay in group.iter().filter(|v| v.part.bay() && !v.deployed) {
+                for (site, &v) in sites.iter_mut().zip(group) {
+                    if bay.shelters(v) {
+                        site.covered = true;
+                    }
+                }
             }
             let shell = Shell::bake(group, &mut sites);
             frame.stacks.push(Stack {
@@ -892,7 +929,10 @@ impl Airframe {
             mass_radii(f64::from(site.radius), site.taper, site.part, fitted),
             height,
             site.part,
-            site.nose_curve,
+            (
+                site.nose_curve,
+                end_offset(site.skew, axis, right.normalized()),
+            ),
             panel,
         );
         if let Some(shell) = &stack.shell
@@ -930,6 +970,28 @@ impl Airframe {
         }
     }
 
+    /// Reseal the changing panels without resetting live thrust, damaged
+    /// hardware, chute drag, or steering deflections on unrelated parts.
+    pub(crate) fn refit_mechanisms(&mut self, row: usize, parts: &[Instance]) {
+        let new = Self::fragment(parts).stacks.pop().unwrap();
+        let stack = &mut self.stacks[row];
+        for (old, fresh) in stack.sites.iter_mut().zip(new.sites) {
+            if old.part.deployable() {
+                *old = Site {
+                    dry: old.dry,
+                    ..fresh
+                };
+            } else {
+                old.covered = fresh.covered;
+            }
+        }
+        stack.sides = new.sides;
+        stack.seams = new.seams;
+        stack.pressure_bound = new.pressure_bound;
+        stack.cone = None;
+        self.refresh_exposure(row);
+    }
+
     pub(crate) fn refresh_changed_exposure(&mut self, row: usize, changed: std::ops::Range<usize>) {
         let stack = &mut self.stacks[row];
         // A changed face affects its neighbour too. Previously exposed
@@ -952,6 +1014,10 @@ impl Airframe {
         for seam in stack.seams.iter() {
             seam.update(&mut stack.sites, &mut stack.shoulders);
         }
+    }
+
+    pub(crate) fn sheltered(&self, row: usize, slot: usize) -> bool {
+        self.stacks[row].sites[slot].covered
     }
 
     pub fn properties(&self, stages: &[Stage]) -> Properties {
@@ -1030,7 +1096,10 @@ impl Airframe {
                     mass_radii(radius, site.taper, site.part, || Some((spec, fold))),
                     height,
                     site.part,
-                    site.nose_curve,
+                    (
+                        site.nose_curve,
+                        end_offset(site.skew, axis.normalized(), site.right),
+                    ),
                     panel,
                 )
             },
@@ -1825,6 +1894,24 @@ mod tests {
         let hot = sample(&frame, &heat, Vec3::Z);
         assert_eq!(hot[1], 0.);
         assert_eq!(hot[3..], cold[3..]);
+    }
+
+    #[test]
+    fn skewed_stack_keeps_faces_sealed_but_moves_the_thrust_line() {
+        let mut c = Craft::decode("KSP7 0 AaBa~031DaDa").unwrap();
+        let mut cfg = c.config(2).unwrap();
+        let mut shape = cfg.tank_shape(Part::Spine).unwrap();
+        shape.skew_cm = [70, -30];
+        cfg.tank = Some(shape);
+        c.set_config(2, cfg).unwrap();
+        let report = c.check();
+        let a = Airframe::new(&report);
+        let p = a.properties(&report.stages().unwrap());
+        let spine = &a.stacks[0].sites[2];
+        assert_eq!(spine.fore, 0.);
+        assert_eq!(spine.aft, 0.);
+        assert!(a.stacks[0].shoulders.iter().all(|s| s.slot != 2));
+        assert!(a.thrust_torque(p, 1.).len() > 0.01);
     }
 
     #[test]

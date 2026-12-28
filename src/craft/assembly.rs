@@ -25,6 +25,12 @@ pub enum Placement {
         degrees: u16,
         offset: i16,
     },
+    Skin {
+        host: usize,
+        socket: Socket,
+        copies: u8,
+        mirror: bool,
+    },
     Rail(usize),
     /// Fit radial decouplers between an existing ring and its host.
     UnderRing(usize),
@@ -56,6 +62,7 @@ fn joint(above: Part, below: Part) -> bool {
     // An engine may be shrouded against a structural ring. Its nozzle
     // cannot itself serve as an inline attachment.
     above.axial()
+        && above != Part::TailSpike
         && below.axial()
         && !below.docking_port()
         && !matches!(below.spec().profile, Profile::Nose { socket: false })
@@ -244,21 +251,29 @@ impl Craft {
                     (host.stack[i].part, Some((host.copies, host.mirror)))
                 }
             };
-            if !parent.radial_host() {
+            if let Some(socket) = r.socket {
+                if parent.rail()
+                    || r.offset != 0
+                    || !socket.valid(self.config(r.host).ok_or("Missing parent")?.wing)
+                {
+                    return Err("Choose a fixed surface");
+                }
+            } else if !parent.radial_host() {
                 return Err("Attach to a hull wall");
             }
             if r.degrees >= 360
                 || !SYMMETRY.contains(&r.copies)
                 || (r.mirror && r.copies > 2)
                 || group.is_some_and(|(copies, mirror)| copies != r.copies || mirror != r.mirror)
-                || f32::from(r.offset).abs()
-                    > self
-                        .config(r.host)
-                        .ok_or("Missing parent")?
-                        .hardware(parent)
-                        .height
-                        * 50.
-                        - 5.
+                || r.socket.is_none()
+                    && f32::from(r.offset).abs()
+                        > self
+                            .config(r.host)
+                            .ok_or("Missing parent")?
+                            .hardware(parent)
+                            .height
+                            * 50.
+                            - 5.
             {
                 return Err("Invalid surface position");
             }
@@ -275,139 +290,14 @@ impl Craft {
             {
                 continue;
             }
+            if r.socket.is_some() && check_stack(&r.stack) && !root.part.separator() {
+                continue;
+            }
             if !(root.part.tank() || root.part.booster())
                 || !check_stack(&r.stack)
                 || r.stack.iter().any(|p| p.part.separator())
             {
                 return Err("Incompatible side stack");
-            }
-        }
-        Ok(())
-    }
-
-    // Compare the footprints at the unedited sockets. The transverse and
-    // radial dimensions of a panel or side motor can differ substantially.
-    fn overlap(a: &Instance, b: &Instance) -> bool {
-        const GAP: f32 = 0.001;
-        let (dx, dz) = (b.x - a.x, b.z - a.z);
-        let offsets = |v: &Instance| {
-            let (s, c) = v.angle.sin_cos();
-            [(c * dx - s * dz).abs(), (s * dx + c * dz).abs()]
-        };
-        let half = |v: &Instance| [v.width() * 0.5, v.wall_depth() * 0.5];
-        match (a.part.wall_box(), b.part.wall_box()) {
-            (false, false) => dx.hypot(dz) + GAP < half(a)[0] + half(b)[0],
-            (true, true) => {
-                // Test both pairs of face normals for a separating axis.
-                let (s, c) = (a.angle - b.angle).sin_cos();
-                let separated = |v, w| {
-                    let [x, z] = offsets(v);
-                    let [u, d] = half(w);
-                    x + GAP >= half(v)[0] + c.abs() * u + s.abs() * d
-                        || z + GAP >= half(v)[1] + s.abs() * u + c.abs() * d
-                };
-                !separated(a, b) && !separated(b, a)
-            }
-            _ => {
-                let (wall, hull) = if a.part.wall_box() { (a, b) } else { (b, a) };
-                let [x, z] = offsets(wall);
-                let [u, d] = half(wall);
-                (x - u).max(0.).hypot((z - d).max(0.)) + GAP < half(hull)[0]
-            }
-        }
-    }
-
-    pub(super) fn clearance(&self, layout: &[Instance]) -> Edit<()> {
-        if self.rings.is_empty() {
-            return Ok(());
-        }
-        // At a profiled socket the back plate is tangent by construction.
-        // The host's maximum diameter would report penetration here. Exempt
-        // only this physical pair, never siblings or a different host copy.
-        let mut seated = vec![None; layout.len()];
-        let mut first = self.stack.len();
-        for ring in &self.rings {
-            for copy in 0..ring.copies {
-                let host = self.host_slot(ring, copy);
-                if layout[host].part == Part::SparFuselage
-                    && ring.rail.is_none()
-                    && !ring.stack.is_empty()
-                    && layout[first + ring.anchor].wing.is_some()
-                {
-                    seated[first + ring.anchor] = Some(host);
-                }
-                if !layout[host].part.spec().wall_profile.is_empty()
-                    || layout[host].hardware().tapered()
-                {
-                    if ring.rail.is_some() {
-                        seated[first] = Some(host);
-                    }
-                    if !ring.stack.is_empty() {
-                        seated[first + usize::from(ring.rail.is_some()) + ring.anchor] = Some(host);
-                    }
-                }
-                first += ring.len();
-            }
-        }
-        // A rigid root can sit in a shallow rebate where a waisted barrel
-        // flares beside the wing. Allow at most 8% of the semispan or 25 cm.
-        // Never cut into a separate stack, a moving blade or a mechanism.
-        let root_joint = |panel: usize, neighbour: usize| {
-            let Some(host) = seated[panel] else {
-                return false;
-            };
-            let mount = &layout[host];
-            let other = &layout[neighbour];
-            let v = &layout[panel];
-            if mount.part != Part::SparFuselage
-                || other.part != Part::SparFuselage
-                || mount.column != other.column
-                || !matches!(
-                    v.wing.map(|w| w.control),
-                    Some(WingControl::Fixed | WingControl::Aileron)
-                )
-            {
-                return false;
-            }
-            let span = v.wall_depth();
-            let root = (v.x - other.x).hypot(v.z - other.z) - 0.5 * span;
-            0.5 * other.width() - root <= (0.08 * span).min(0.25)
-        };
-        // Sort by axial extent so long parallel stacks compare only parts
-        // that share a height. Integral engine fins and folded gear are excluded.
-        let mut spans: Vec<_> = layout
-            .iter()
-            .enumerate()
-            .map(|(i, v)| {
-                if let Some(wing) = v.wing {
-                    let mid = v.depth + v.height() * 0.5;
-                    let (fore, aft) = wing.limits();
-                    (mid + fore, mid + aft, i)
-                } else if v.part.jet() {
-                    let mid = (v.depth + v.bottom()) * 0.5;
-                    let half = v.part.spec().mount_depth * 0.5;
-                    (mid - half, mid + half, i)
-                } else {
-                    (v.depth, v.bottom(), i)
-                }
-            })
-            .collect();
-        spans.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-        for (k, &(top, bottom, i)) in spans.iter().enumerate() {
-            for &(start, end, j) in &spans[k + 1..] {
-                if start >= bottom - 0.001 {
-                    break;
-                }
-                if top >= end - 0.001
-                    || layout[i].column == layout[j].column
-                    || seated[i] == Some(j)
-                    || seated[j] == Some(i)
-                {
-                    continue;
-                }
-                if Self::overlap(&layout[i], &layout[j]) && !root_joint(i, j) && !root_joint(j, i) {
-                    return Err("Parts overlap");
-                }
             }
         }
         Ok(())
@@ -452,7 +342,7 @@ impl Craft {
             && self.is_floating(i)
         {
             return self
-                .part(i)
+                .floating_connector(i, top)
                 .is_some_and(|p| self.node(Source::New(p), index, top, ctrl).is_ok());
         }
         self.node(source, index, top, ctrl).is_ok()
@@ -484,6 +374,20 @@ impl Craft {
         turns: u8,
         tilt: [i16; 3],
     ) -> Result<(Self, usize), PlacementError> {
+        self.preview_group(source, target, ctrl, turns, tilt)
+            .map(|(craft, index, _)| (craft, index))
+    }
+
+    /// Return every logical ID included in this placement, including
+    /// descendants whose indices changed across an axial insertion.
+    pub fn preview_group(
+        &self,
+        source: Source,
+        target: Placement,
+        ctrl: bool,
+        turns: u8,
+        tilt: [i16; 3],
+    ) -> Result<(Self, usize, Slots), PlacementError> {
         let (mut next, selected, held) = self.placement_draft(source, target, ctrl, turns)?;
         next.tilt(selected, tilt)?;
         let mut layout = next.layout();
@@ -493,11 +397,11 @@ impl Craft {
             next.refit_links();
             layout = next.layout();
         }
-        if next.clearance(&layout).is_err() {
+        if next.check_fit(&layout, Some(&held)).is_err() {
             layout.retain(|v| held.contains(v.index));
             return Err(PlacementError::Overlap(layout));
         }
-        Ok((next, selected))
+        Ok((next, selected, held))
     }
 
     /// Fit only new joints. An untapered tank also matches its free end to
@@ -516,11 +420,7 @@ impl Craft {
                 continue;
             }
             let new_ring = source == Source::New(Part::StackSeparator);
-            if !(new_ring
-                || here.part.tank()
-                || here.part.adapter()
-                || here.part == Part::NeedleNose)
-            {
+            if !(new_ring || here.part.tank() || here.part.adapter() || here.part.cone()) {
                 continue;
             }
             let same_column = |v: &Instance| v.column == here.column;
@@ -655,24 +555,40 @@ impl Craft {
                 }
                 base + to
             }
-            Placement::Surface {
-                host,
-                degrees,
-                offset,
-                ..
-            }
-            | Placement::Mirror {
-                host,
-                degrees,
-                offset,
-            } => {
-                let (copies, mirror) = match target {
-                    Placement::Surface { copies, .. } => (copies, false),
-                    // A centerline socket is its own reflection.
-                    _ if degrees == 0 || degrees == 180 => (1, false),
-                    _ => (2, true),
+            Placement::Surface { host, .. }
+            | Placement::Mirror { host, .. }
+            | Placement::Skin { host, .. } => {
+                let (degrees, offset, copies, mirror, socket) = match target {
+                    Placement::Surface {
+                        degrees,
+                        offset,
+                        copies,
+                        ..
+                    } => (degrees, offset, copies, false, None),
+                    Placement::Mirror {
+                        degrees, offset, ..
+                    } => {
+                        let pair = degrees != 0 && degrees != 180;
+                        (degrees, offset, if pair { 2 } else { 1 }, pair, None)
+                    }
+                    Placement::Skin {
+                        socket,
+                        copies,
+                        mirror,
+                        ..
+                    } => {
+                        let single = mirror && socket.centered();
+                        (
+                            0,
+                            0,
+                            if single { 1 } else { copies },
+                            mirror && !single,
+                            Some(socket),
+                        )
+                    }
+                    _ => unreachable!(),
                 };
-                if !self.can_surface(source) {
+                if socket.is_none() && !self.can_surface(source) {
                     return Err("Use a stack node");
                 }
                 if host >= self.logical_len() {
@@ -684,6 +600,7 @@ impl Craft {
                         let rail = part.rail().then_some(part);
                         next.rings.push(Ring {
                             host,
+                            socket,
                             degrees,
                             offset,
                             copies,
@@ -703,9 +620,10 @@ impl Craft {
                     }
                     Source::Existing(i) => {
                         let Some(Rail(b) | Side(b, _)) = self.locate(i) else {
-                            unreachable!()
+                            return Err("Detach the stack part first");
                         };
                         let r = &mut next.rings[b];
+                        r.socket = socket;
                         (r.host, r.degrees, r.offset, r.copies, r.mirror) =
                             (host, degrees, offset, copies, mirror);
                         i
@@ -896,7 +814,11 @@ impl Craft {
             && self.is_mount(index)
         {
             let mut next = self.clone();
-            next.rings[b].offset += if up { -10 } else { 10 };
+            if let Some(socket) = &mut next.rings[b].socket {
+                socket.point[1] += if up { 100 } else { -100 };
+            } else {
+                next.rings[b].offset += if up { -10 } else { 10 };
+            }
             next.validate()?;
             next.refit_links();
             return Ok((next, index));
@@ -1261,8 +1183,8 @@ mod tests {
         assert_eq!([shape.top_um, shape.bottom_um], [1_250_000; 2]);
         assert_eq!(extended.removed(i).unwrap(), craft);
 
-        // A deliberate taper still extends into the core. Both copies of
-        // the overlap preview should show the fitted upper end.
+        // Matching compartments weld. Change contents to check both
+        // blocked copies still preview the fitted upper end.
         let (mut loose, i) = craft.loose_part(Part::SIC).unwrap();
         let mut config = loose.config(i).unwrap();
         let stock = TankShape::for_part(Part::SIC).unwrap();
@@ -1270,6 +1192,12 @@ mod tests {
             top_um: 2_000_000,
             ..stock
         });
+        loose.set_config(i, config).unwrap();
+        let (welded, _) = loose
+            .preview_placement(Existing(i), socket, false, 0, [0; 3])
+            .unwrap();
+        assert_eq!(welded.check().tank_welds.len(), 2);
+        config.tank.as_mut().unwrap().contents = crate::craft::Contents::Oxidizer;
         loose.set_config(i, config).unwrap();
         let error = loose
             .preview_placement(Existing(i), socket, false, 0, [0; 3])

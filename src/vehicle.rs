@@ -9,6 +9,8 @@ mod aircraft_mesh;
 mod airfoil_mesh;
 #[path = "assembly_mesh.rs"]
 mod assembly_mesh;
+#[path = "bay_mesh.rs"]
+mod bay_mesh;
 #[path = "eagle_mesh.rs"]
 mod eagle_mesh;
 #[path = "engine_mesh.rs"]
@@ -36,6 +38,8 @@ pub mod rover;
 pub(crate) mod spaceport;
 #[path = "undercarriage_mesh.rs"]
 mod undercarriage;
+#[path = "workshop_mesh.rs"]
+mod workshop_mesh;
 #[path = "yaktoron.rs"]
 pub mod yaktoron;
 
@@ -567,6 +571,58 @@ impl Builder<'_> {
         let n = (w * self.sides as f32 / TAU).ceil() as u32;
         let left = a - w * 0.5;
         self.strip((d, r, left, w, color), (e, r, left, w, color), n);
+    }
+
+    // Thin painted rings follow the same piecewise conic surface as the
+    // load-bearing skin, so changing fullness never floats the markings.
+    fn cone(&mut self, part: Part, shell: &[[f32; 2]]) {
+        let aft = part == Part::TailSpike;
+        let h = shell.last().unwrap()[0];
+        let sides = 32;
+        self.sides = sides;
+        let accent = match part {
+            Part::TailSpike => COPPER,
+            Part::CrownNose => 0x438693ff,
+            _ => GOLD,
+        };
+        self.lathe(&[(0., 0., IRON), (0., shell[0][1], 0)]);
+        for (i, edge) in shell.windows(2).enumerate() {
+            let [[d, r], [e, s]] = [edge[0], edge[1]];
+            let normal = |t: f32| {
+                let k = (s - r) / (e - d);
+                let prior = if i > 0 { shell[i - 1] } else { [d, r] };
+                let next = shell.get(i + 2).copied().unwrap_or([e, s]);
+                let begin = (s - prior[1]) / (e - prior[0]);
+                let end = (next[1] - r) / (next[0] - d);
+                unit([0., (begin + t * (end - begin)).clamp(k - 1., k + 1.), 1.])
+            };
+            let band = if aft { 7 - i } else { i };
+            let edge_colors: &[(f32, u32)] = match band {
+                0 => &[(0.6, INK), (0.73, accent), (1., HULL)],
+                7 => &[
+                    (0.11, HULL),
+                    (0.23, IRON),
+                    (0.48, accent),
+                    (0.62, IRON),
+                    (0.93, STEEL),
+                    (1., INK),
+                ],
+                6 => &[(0.92, HULL), (1., PANEL)],
+                _ => &[(1., HULL)],
+            };
+            let mut prev = 0.;
+            for &(cut, paint) in edge_colors {
+                let (a, b) = if aft {
+                    (1. - cut, 1. - prev)
+                } else {
+                    (prev, cut)
+                };
+                let ring = |u: f32| (d + u * (e - d), r + u * (s - r), 0., TAU, paint);
+                self.strip_normals(ring(a), ring(b), sides, [normal(a), normal(b)]);
+                prev = cut;
+            }
+        }
+        self.lathe(&[(h, shell.last().unwrap()[1], IRON), (h, 0., 0)]);
     }
 
     fn band(&mut self, d: f32, e: f32, r: f32, c: u32) {
@@ -1211,10 +1267,16 @@ impl Builder<'_> {
             mark,
             size,
         } = bands;
+        // A quarter-round at either end, scaled in both directions on
+        // small tanks. Keep the flat contact discs on their exact planes.
+        let lip = (0.08 * k).min(0.10 * r);
+        let base = lip * 0.6875;
         self.lathe(&[
             (0., 0., IRON),
-            (0., r - 0.07, STEEL),
-            (0.08 * k, r, IRON),
+            (0., r - lip, STEEL),
+            (0.134 * lip, r - 0.5 * lip, STEEL),
+            (0.5 * lip, r - 0.134 * lip, STEEL),
+            (lip, r, IRON),
             (0.16 * k, r, PANEL),
             (0.30 * k, r, GOLD),
             (shoulder, r, INK),
@@ -1238,8 +1300,10 @@ impl Builder<'_> {
             (h - 0.34 * k, r, PANEL),
             (h - 0.20 * k, r, STEEL),
             (h - 0.13 * k, r, IRON),
-            (h - 0.055 * k, r, INK),
-            (h, r - 0.05, INK),
+            (h - base, r, INK),
+            (h - 0.5 * base, r - 0.134 * base, STEEL),
+            (h - 0.134 * base, r - 0.5 * base, STEEL),
+            (h, r - base, INK),
             (h, 0., 0),
         ]);
         // Draw the markings in material coordinates. Subdivide them at
@@ -2692,6 +2756,50 @@ fn generate(
         let crush = fold.axial;
         let rim = h - crush;
         match spec.profile {
+            _ if matches!(
+                part,
+                Part::DrumCell
+                    | Part::CellBank
+                    | Part::BrickCell
+                    | Part::GyroMini
+                    | Part::GyroHeavy
+                    | Part::GyroPod
+            ) =>
+            {
+                b.power_unit(part, spec.width, h, spec.mount_depth)
+            }
+            _ if matches!(
+                part,
+                Part::TileSolar | Part::StripSolar | Part::FolioSolar | Part::FanSolar
+            ) =>
+            {
+                b.solar_leaves(part, h, spec.mount_depth, instance.deployed)
+            }
+            _ if part == Part::CupolaCab => b.observation(r, h),
+            _ if part == Part::Tandem => {
+                b.swift_cockpit(r, h);
+                for depth in [0.37 * h, 0.59 * h] {
+                    b.block(0., depth, 0.985 * r, [0.63 * r, 0.016 * h, 0.05 * r], IRON);
+                }
+            }
+            _ if part.bay() => b.clamshell(*instance),
+            _ if part == Part::HeatShield => b.heat_shield(r, h),
+            _ if part == Part::Lattice => {
+                b.lattice(spec.top_width * 0.5, spec.bottom_width * 0.5, rim)
+            }
+            _ if part == Part::Girder => b.girder(spec.width, h, spec.mount_depth),
+            _ if part == Part::Deck => b.deck(spec.width, h, spec.mount_depth),
+            _ if part == Part::LandingSkid => b.skid(spec.width, h, spec.mount_depth),
+            _ if part == Part::TrimBlock => b.trim_block(spec.width, h, spec.mount_depth),
+            _ if part == Part::UnionPort => {
+                b.docking_ring(&spec);
+                let scale = spec.width / part.spec().width;
+                for v in &mut b.out.vertices[start..] {
+                    v.pos[0] *= scale;
+                    v.pos[2] *= scale;
+                    v.normal = unit([v.normal[0], v.normal[1] * scale, v.normal[2]]);
+                }
+            }
             _ if part == Part::Fairing => {
                 b.fairing_ring(r);
                 if let Some(fairing) = instance.fairing {
@@ -2778,6 +2886,9 @@ fn generate(
                 b.origin = [fold.inset[0], 0., fold.inset[1]];
                 b.shroud(r - fold.radial(), h);
                 b.pressed_skin(start, fold, h);
+            }
+            Profile::Nose { .. } if part.cone() && part != Part::NeedleNose => {
+                b.cone(part, spec.contour(&mut [[0.; 2]; 9]))
             }
             Profile::Nose { .. } if part.docking_port() => b.docking_ring(&spec),
             Profile::Nose { .. } => {
@@ -3149,7 +3260,7 @@ fn generate(
                 let stain = crate::draw::mix(0x9c5732ff, 0x211b1aff, edge * edge);
                 v.color = crate::draw::mix(v.color, stain, severity * (0.36 + 0.56 * edge));
             }
-            v.normal = transform.direction(v.normal);
+            v.normal = transform.normal(v.normal);
             v.pos = transform.point(v.pos);
         }
         if let Some(cache) = assembly.as_deref_mut() {
@@ -3613,6 +3724,7 @@ mod tests {
             column: 1,
             pose: Default::default(),
             mount: None,
+            deployed: false,
             floating: false,
         };
         let mut mesh = Mesh::default();
@@ -3783,6 +3895,7 @@ mod tests {
             column: index,
             pose: Default::default(),
             mount: None,
+            deployed: false,
             floating: false,
         };
         let dent = PartCrush {
@@ -3841,6 +3954,7 @@ mod tests {
                 rotation: [0, 90, 90],
             },
             mount: None,
+            deployed: false,
             floating: false,
         };
         let mut mesh = Mesh::default();

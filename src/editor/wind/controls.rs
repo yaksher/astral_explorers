@@ -110,12 +110,11 @@ impl Preview {
                 self.wind.incidence = alpha.to_radians();
             }
         }
-        let pitch = group.instances.iter().any(|v| {
-            v.wing
-                .is_some_and(|w| w.control == craft::WingControl::Movable)
-                || (v.exposed && v.column == 0 && v.part.spec().fins)
-        });
-        let roll = pitch || group.instances.iter().any(|v| v.movable_panel());
+        let pitch = group
+            .instances
+            .iter()
+            .any(|v| v.movable_panel() || (v.exposed && v.column == 0 && v.part.spec().fins));
+        let roll = pitch;
         let gear = group.instances.iter().any(|v| v.part.deployable_gear());
         if !gear {
             self.wind.gear_down = false;

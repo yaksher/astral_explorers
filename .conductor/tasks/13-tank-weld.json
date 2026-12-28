@@ -1,0 +1,21 @@
+{
+  "id": "13-tank-weld",
+  "title": "Weld overlapping compatible tanks and debit only new capacity",
+  "details": "Check loaded fuel and launch mass, transformed and multiple intersections, visible welds and reload. See design/validation.md and tracker/13.md, tracker/22.md, tracker/31.md, tracker/30.md.",
+  "labels": [
+    "M1",
+    "task-13",
+    "task-22",
+    "task-31",
+    "task-30",
+    "W5",
+    "T03"
+  ],
+  "parentID": "13",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:06:36.971Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T05:17:14.264Z"
+}

@@ -177,7 +177,7 @@ pub struct Spec {
     #[serde(skip)]
     pub(super) stageable: bool,
     #[serde(skip)]
-    pub(crate) imported: bool,
+    pub imported: bool,
     #[serde(default)]
     pub solid: bool,
     /// Normalized elapsed duration and fraction of peak vacuum thrust.
@@ -832,15 +832,22 @@ impl Spec {
         }
 
         match self.profile {
-            Nose { .. }
+            Nose { socket }
                 if !self.model.is_empty()
                     || !(2..=24).contains(&self.wall_profile.len())
-                    || self.wall_profile[0][1] <= 0.
-                    || self.wall_profile.last().unwrap()[1] != 0.5 * w
-                    || self.wall_profile.windows(2).any(|p| p[1][1] < p[0][1]) =>
+                    || if socket && matches!(self.flush_ends, FlushEnds::Top) {
+                        // A tail spike points aft. Only its shoulder is a socket.
+                        self.wall_profile[0][1] != 0.5 * w
+                            || self.wall_profile.last().unwrap()[1] <= 0.
+                            || self.wall_profile.windows(2).any(|p| p[1][1] > p[0][1])
+                    } else {
+                        self.wall_profile[0][1] <= 0.
+                            || self.wall_profile.last().unwrap()[1] != 0.5 * w
+                            || self.wall_profile.windows(2).any(|p| p[1][1] < p[0][1])
+                    } =>
             {
                 Err(
-                    "nose requires 2–24 increasing wall_profile stations from a positive tip to the full base radius",
+                    "nose requires 2–24 wall_profile stations widening from a positive tip to the full base radius",
                 )
             }
             Module { .. } if h > 650. => Err("module height exceeds 650 m"),

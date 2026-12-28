@@ -921,6 +921,7 @@ mod tests {
                 firing: false,
                 pose: Default::default(),
                 mount: None,
+                deployed: false,
                 floating: false,
             };
             mesh.imports.prepare(std::iter::once(path));

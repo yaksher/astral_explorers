@@ -123,7 +123,8 @@ impl Seam {
         let y = &sites[b.slot];
         let a = a.live(x, false);
         let b = b.live(y, true);
-        let delta = (y.center - x.center) + x.axis * x.half + y.axis * y.half;
+        let delta = (y.center - x.center) + x.axis * x.half + y.axis * y.half
+            - (x.end_offset() + y.end_offset()) * 0.5;
         let turn = y.axis - x.axis;
         let r = a.radius.min(b.radius);
         // A submillimetre compression or slip leaves a fitting sealed.
@@ -162,6 +163,7 @@ impl Seam {
             if area < 1e-12 {
                 return 0.;
             }
+            let first = first + site.end_offset() * (if front { -0.5 } else { 0.5 } * area);
             if first.dot(first) < 1e-20 {
                 return cd * area;
             }

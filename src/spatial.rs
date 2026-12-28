@@ -34,6 +34,8 @@ pub(crate) use observer::free_scene;
 #[path = "spaceport.rs"]
 mod spaceport;
 pub(crate) use spaceport::SpaceportCamera;
+#[path = "stand_mesh.rs"]
+mod stand_mesh;
 #[path = "strut_clearance.rs"]
 mod strut_clearance;
 pub(crate) use strut_clearance::StrutHit;
@@ -131,6 +133,9 @@ pub struct Model {
     struts: Vec<Brace>,
     pub strut_shafts: Vec<vehicle::Shaft>,
     strut_hits: std::cell::OnceCell<Vec<Option<StrutHit>>>,
+    launch_stands: Option<stand_mesh::Plan>,
+    planned_stands: Option<stand_mesh::Plan>,
+    stand_bounds: std::cell::OnceCell<Option<stand_mesh::Bounds>>,
     damage: Vec<u8>,
     folds: Vec<PartCrush>,
     pick_count: usize,
@@ -580,8 +585,10 @@ impl Model {
             // Glazing is drawn from its retained span in both EVA states.
             cached.eva = configuration.eva;
         }
+        let stands = self.planned_stands.take();
         if self.track.take().is_none()
             && self.revision != 0
+            && self.launch_stands == stands
             && cached == configuration
             && if configuration.assembly {
                 self.instances.len() == instances.len()
@@ -698,6 +705,11 @@ impl Model {
         );
         if !assembly {
             vehicle::append_drive_heads(&mut self.mesh, instances);
+        }
+        self.stand_bounds.take();
+        self.launch_stands = stands;
+        if let Some(plan) = &self.launch_stands {
+            plan.append(&mut self.mesh, instances);
         }
         if deck {
             platform(&mut self.mesh);
@@ -820,6 +832,9 @@ impl Model {
             );
             self.peers = peers;
             return;
+        }
+        if let Some((stands, up, deck)) = f.launch_stands() {
+            self.plan_stands(stands, instances, up, Some(deck));
         }
         self.update(
             instances,
@@ -1034,6 +1049,41 @@ impl Model {
             });
         }
         reach
+    }
+
+    /// Retain a neutral mesh for the lifetime of one pickup. The ghost
+    /// and parked groups must never steal the next surface hit.
+    pub(crate) fn placement_mesh(parts: &[Instance]) -> Box<Self> {
+        let mut model = Box::<Self>::default();
+        model.update(
+            parts,
+            [],
+            Configuration {
+                assembly: true,
+                ..Configuration::default()
+            },
+            (&[], &[]),
+            &[],
+        );
+        model.editor_pick.get_mut().prepare(
+            model.revision,
+            &model.mesh.vertices,
+            if model.pick_indices.is_empty() {
+                &model.mesh.indices[..model.pick_count]
+            } else {
+                &model.pick_indices
+            },
+        );
+        model
+    }
+
+    pub(crate) fn placement_face(&self, (o, d): (Vec3, Vec3)) -> Option<(usize, Vec3, Vec3)> {
+        let (i, t, n) =
+            self.editor_pick
+                .borrow()
+                .face(&self.mesh.vertices, self.hardware_triangles(), o, d)?;
+        let v = &self.mesh.vertices[i];
+        (v.part & vehicle::MOVING_FITTINGS == 0).then_some((v.slot as usize, o + d * t, n))
     }
 
     fn hit(&mut self, o: Vec3, d: Vec3) -> Option<usize> {
@@ -1462,19 +1512,27 @@ pub fn design_struts<'a>(
     visible: &'a [Instance],
 ) -> impl Iterator<Item = Brace> + Clone + 'a {
     let pad = report.instances();
-    craft.struts().iter().filter_map(move |strut| {
-        let [a, b] = strut.slots;
-        let slot = |i: usize| {
-            if std::ptr::eq(visible, pad) {
-                return Some(i);
-            }
-            let p = pad[i];
-            visible
-                .iter()
-                .position(|v| (v.index, v.column) == (p.index, p.column))
-        };
-        Some(([slot(a)?, slot(b)?], strut.points(pad)))
-    })
+    craft
+        .struts()
+        .iter()
+        .filter_map(move |strut| {
+            let [a, b] = strut.slots;
+            let slot = |i: usize| {
+                if std::ptr::eq(visible, pad) {
+                    return Some(i);
+                }
+                let p = pad[i];
+                visible
+                    .iter()
+                    .position(|v| (v.index, v.column) == (p.index, p.column))
+            };
+            Some(([slot(a)?, slot(b)?], strut.points(pad)))
+        })
+        .chain(
+            craft
+                .floating_struts(visible)
+                .map(|s| (s.slots, s.points(visible))),
+        )
 }
 
 impl BayView {

@@ -2,6 +2,9 @@
 //! staging commands and fuel circuits. All geometry tests are cold-path.
 use super::{Craft, Instance, Piece};
 use crate::flight::Vec3;
+#[path = "contact_weld.rs"]
+mod contact;
+use contact::Contacts;
 
 type Pair = [usize; 2];
 
@@ -74,7 +77,14 @@ impl Panel {
     }
 
     pub(super) fn tank(v: Instance) -> Option<Self> {
-        v.part.tank().then(|| Self::new(v, 0, None))
+        Self::straight(v).then(|| Self::new(v, 0, None))
+    }
+
+    fn straight(v: Instance) -> bool {
+        // A sheared shell has no single slope around the circumference.
+        // Use its transformed solid for local welds, never an imaginary
+        // coaxial wall for full-length bearing or a long seam.
+        v.part.tank() && v.skew() == [0.; 2]
     }
 
     /// Recreate the surviving segment from the original instance. A
@@ -236,7 +246,7 @@ impl Panels {
         for (slot, v) in parts.iter().copied().take(craft.stack.len()).enumerate() {
             if v.part.separator() {
                 barrier = slot + 1;
-            } else if v.part.tank() {
+            } else if Panel::straight(v) {
                 panels.0[slot] = Some(Panel::new(v, barrier, None));
             }
             barriers[slot] = barrier;
@@ -254,7 +264,7 @@ impl Panels {
                 for i in 0..ring.stack.len() {
                     let v = parts[slot];
                     barriers[slot] = barrier;
-                    if v.part.tank() {
+                    if Panel::straight(v) {
                         let host = (i == ring.anchor && ring.rail.is_none()).then_some(parent);
                         panels.0[slot] = Some(Panel::new(v, barrier, host));
                     }
@@ -306,10 +316,26 @@ impl Panels {
 impl Craft {
     /// A full preview is created on demand, never per animation frame.
     pub fn weld_sites(&self) -> Vec<WeldSite> {
-        if self.rings.is_empty() {
-            return Vec::new();
+        let parts = self.layout();
+        let mut options = Panels::new(self, &parts).seams();
+        let sections = self.sections(parts.len());
+        for site in &mut options {
+            let [a, b] = site.slots;
+            site.blocked |= sections[a] != sections[b];
         }
-        let mut options = Panels::new(self, &self.layout()).seams();
+        if !self.welds.is_empty() {
+            let contacts = Contacts::new(self, &parts);
+            let mut extra = Vec::new();
+            for &pair in &self.welds {
+                if options.binary_search_by_key(&pair, |w| w.slots).is_err()
+                    && let Some(site) = contacts.site(pair)
+                {
+                    extra.push(site);
+                }
+            }
+            options.extend(extra);
+            options.sort_unstable_by_key(|s| s.slots);
+        }
         for site in &mut options {
             site.installed = self.welds.binary_search(&site.slots).is_ok();
         }
@@ -327,9 +353,10 @@ impl Craft {
         if pairs.windows(2).any(|w| w[0] == w[1]) {
             return Err("Duplicate weld");
         }
-        let panels = Panels::new(self, &self.layout());
+        let parts = self.layout();
+        let contacts = Contacts::new(self, &parts);
         for &pair in &pairs {
-            let site = panels.seam(pair).ok_or("Panels no longer line up")?;
+            let site = contacts.site(pair).ok_or("Panels no longer line up")?;
             if site.blocked {
                 return Err("Weld would prevent separation");
             }
@@ -339,10 +366,13 @@ impl Craft {
         Ok(next)
     }
 
-    pub(super) fn compiled_welds(&self, parts: &[Instance]) -> impl Iterator<Item = WeldSite> + '_ {
-        let panels = Panels::new(self, parts);
+    pub(super) fn compiled_welds<'a>(
+        &'a self,
+        parts: &'a [Instance],
+    ) -> impl Iterator<Item = WeldSite> + 'a {
+        let contacts = Contacts::new(self, parts);
         self.welds.iter().map(move |&pair| {
-            let seam = panels.seam(pair).expect("unvalidated weld");
+            let seam = contacts.site(pair).expect("unvalidated weld");
             assert!(!seam.blocked);
             seam
         })
@@ -380,13 +410,13 @@ impl Craft {
     }
 
     pub(super) fn begin_geometry_edit(&mut self) {
-        if !self.welds.is_empty() || !self.struts.is_empty() {
+        if !self.welds.is_empty() || !self.struts.is_empty() || !self.stands.manual.is_empty() {
             self.visit_pieces(|p, slots| p.previous_slots = slots);
         }
     }
 
     pub(super) fn finish_geometry_edit(&mut self) {
-        if self.welds.is_empty() && self.struts.is_empty() {
+        if self.welds.is_empty() && self.struts.is_empty() && self.stands.manual.is_empty() {
             return;
         }
         // Map old physical slots through the last linked endpoint. Endpoints
@@ -396,6 +426,7 @@ impl Craft {
             .iter()
             .map(|pair| pair[1])
             .chain(self.struts.iter().map(|strut| strut.slots[1]))
+            .chain(self.stands.manual.iter().map(|foot| foot.slot))
             .max()
             .unwrap();
         let mut map = vec![usize::MAX; last + 1];
@@ -415,22 +446,26 @@ impl Craft {
             strut.slots = strut.slots.map(|old| map[old]);
             strut.order();
         }
+        for foot in &mut self.stands.manual {
+            foot.slot = map[foot.slot];
+        }
         self.refit_links();
         self.welds.sort_unstable();
         self.struts.sort_unstable();
     }
 
     pub(super) fn refit_links(&mut self) {
-        if self.welds.is_empty() && self.struts.is_empty() {
+        if self.welds.is_empty() && self.struts.is_empty() && self.stands.manual.is_empty() {
             return;
         }
         let parts = self.layout();
         if !self.welds.is_empty() {
-            let panels = Panels::new(self, &parts);
+            let contacts = Contacts::new(self, &parts);
             self.welds
-                .retain(|&pair| panels.seam(pair).is_some_and(|w| !w.blocked));
+                .retain(|&pair| contacts.site(pair).is_some_and(|w| !w.blocked));
         }
         self.struts.retain(|s| s.validate(&parts).is_ok());
+        self.stands.refit(&parts);
     }
 }
 
@@ -454,6 +489,23 @@ mod tests {
 
     fn tapered() -> Craft {
         Craft::decode(include_str!("../../examples/tapered-weld.craft")).unwrap()
+    }
+
+    #[test]
+    fn skewed_walls_use_local_contacts_instead_of_straight_seams() {
+        let mut c = Craft::empty();
+        let p = Part::SparFuselage;
+        c.insert(p, 0).unwrap();
+        c.insert(p, 1).unwrap();
+        let mut cfg = c.config(1).unwrap();
+        let mut t = cfg.tank_shape(p).unwrap();
+        t.skew_cm = [120, -60];
+        cfg.tank = Some(t);
+        c.set_config(1, cfg).unwrap();
+        let layout = c.layout();
+        assert!(Panel::tank(layout[0]).is_some());
+        assert!(Panel::tank(layout[1]).is_none());
+        assert_eq!(c.contact_sites()[0].slots, [0, 1]);
     }
 
     #[test]
@@ -639,7 +691,11 @@ mod tests {
         let mut welded = c.with_welds(vec![[1, 6], [1, 4]]).unwrap();
         assert_eq!(welded.check().mass, c.check().mass);
         assert_eq!(Craft::decode(&welded.encode()).unwrap(), welded);
-        assert!(Craft::decode(&format!("{design}|0,3")).is_err());
+        // The 10 mm stand-off of a direct fitting can now be welded too.
+        assert_eq!(
+            Craft::decode(&format!("{design}|0,3")).unwrap().welds(),
+            [[0, 3]]
+        );
         assert!(Craft::decode(&format!("{design}|1,4 1,4")).is_err());
         assert!(Craft::decode(&format!("{design}|4,255")).is_err());
 
@@ -651,6 +707,18 @@ mod tests {
                 5,
                 Pose {
                     rotation: [0, 0, 2],
+                    ..Pose::default()
+                },
+            )
+            .unwrap();
+        // A tilted edge still touches even when it loses its straight
+        // wall seam. Pull both copies clear to actually break contact.
+        assert_eq!(moved.welds(), welded.welds());
+        moved
+            .set_pose(
+                5,
+                Pose {
+                    offset: [0, 0, 65],
                     ..Pose::default()
                 },
             )

@@ -2,7 +2,9 @@
 use super::*;
 
 mod badge_text;
+mod families;
 use badge_text::BadgeText;
+use families::{Sections, Tile};
 
 use Category::{All, Group};
 use craft::PartCategory::{self, *};
@@ -679,7 +681,19 @@ fn part_icon(
     if let Some((text, natural)) = &caption.diameter {
         paint_left_badge(g, b, right, text.as_str(), *natural, hot);
     }
+    if config::editable(p) {
+        adjustable_mark(g, b.right() - 17., b.bottom() - caption.height() - 14., hot);
+    }
     caption.draw(g, b, color);
+}
+
+fn adjustable_mark(g: &mut Canvas, x: f32, y: f32, hot: bool) {
+    let color = if hot { GOLD } else { MINT };
+    g.rounded(rect(x, y, 15., 13.), 3., 0x10282cf3);
+    for (dx, dy) in [(4., 4.), (9., 9.)] {
+        g.fill(rect(x + 2., y + dy - 0.75, 11., 1.5), color);
+        g.fill(rect(x + dx, y + dy - 2.25, 2., 4.5), color);
+    }
 }
 
 fn paint_left_badge(g: &mut Canvas, b: Rect, right: f32, text: &str, natural: f32, hot: bool) {
@@ -1015,6 +1029,7 @@ pub(super) struct FilterCache {
     category: Category,
     query: String,
     matches: Vec<Part>,
+    sections: Sections,
     #[cfg(test)]
     force_original: bool,
     #[cfg(test)]
@@ -1050,6 +1065,9 @@ impl FilterCache {
                         .filter(|&p| category.includes(p) && matches_name(p, &needle)),
                 );
             }
+            if canonical && category != All && query.is_empty() {
+                self.sections = Sections::build(&self.matches, category);
+            }
             self.query.clear();
             self.query.push_str(query);
             self.category = category;
@@ -1076,6 +1094,30 @@ impl Editor {
         self.part_query = query.to_owned();
         self.category = Category::All;
         self.catalogue_scroll = Scroll::default();
+        Ok(())
+    }
+
+    fn hold_catalogue_part(&mut self, p: Part) -> Result<(), &'static str> {
+        let (craft, id) = self.craft.loose_part(p)?;
+        self.tools.tool = Tool::Place;
+        self.grip = Some(Grip::new(Source::New(p), craft, id, self.view));
+        Ok(())
+    }
+
+    pub(crate) fn capture_placement(
+        &mut self,
+        label: &str,
+        copies: u8,
+    ) -> Result<(), &'static str> {
+        if !craft::SYMMETRY.contains(&copies) {
+            return Err("Expected symmetry count 1, 2, 3, 4, 6 or 8");
+        }
+        let &part = craft::parts()
+            .iter()
+            .find(|p| p.spec().label.eq_ignore_ascii_case(label))
+            .ok_or("Expected a catalogue part label")?;
+        self.hold_catalogue_part(part)?;
+        self.tools.grab_ring(copies, false);
         Ok(())
     }
 
@@ -1133,9 +1175,11 @@ impl Editor {
 
         let category = self.category;
         let query = self.part_query.as_str();
-        let parts = self.catalogue_filter.select(parts, category, query);
-        let count = parts.len();
-        let grid = Grid::new(g.h, count);
+        let automatic = self.auto_supports();
+        let listing = self.catalogue_filter.listing(parts, category, query);
+        let count = listing.count();
+        let slots = listing.slots();
+        let grid = Grid::new(g.h, slots);
         // Arrow keys remain assembly shortcuts while a part is selected or
         // an edit is active. This affordance never selects a catalogue tile.
         let keyboard = self.selected.is_none()
@@ -1144,7 +1188,7 @@ impl Editor {
             && self.stage_drag.is_none()
             && self.part_window.is_none()
             && self.dialog.is_none();
-        let first = self.catalogue_scroll.update(g, count, &grid, keyboard);
+        let first = self.catalogue_scroll.update(g, slots, &grid, keyboard);
         let head = rect(0., TOP, LEFT, 43.);
         g.gradient(head, 0x47525aff, 0x343a40ff);
         g.fill(rect(0., head.bottom(), LEFT, 1.), BLACK);
@@ -1175,14 +1219,21 @@ impl Editor {
             holding && !g.over(find) && g.over(grid.area) && self.catalogue_scroll.grab.is_none();
         let mut picked = None;
         let mut tooltip = None;
-        for (j, &p) in parts
-            .iter()
-            .skip(first)
-            .take(grid.rows * COLUMNS)
-            .enumerate()
-        {
-            let b = grid.tile(j);
+        let mut action = None;
+        // Design tools are picked like hardware, but do not add phantom
+        // mass, flight IDs or separators to the assembled vehicle.
+        listing.page(g, &grid, first, |g, j, tile, b| {
             let hot = !holding && self.catalogue_scroll.grab.is_none() && g.over(b);
+            let Tile::Hardware(p) = tile else {
+                tile.draw_tool(g, b, hot, automatic);
+                if hot {
+                    hint = Some(tile.help());
+                    if g.i.pressed {
+                        action = Some(tile);
+                    }
+                }
+                return;
+            };
             let color = if hot { GOLD } else { WHITE };
             self.catalogue_chrome.draw(
                 g,
@@ -1200,8 +1251,11 @@ impl Editor {
             }
             if hot && picked.is_none() {
                 tooltip = Some((p, b.y));
+                if config::editable(p) {
+                    hint = Some(tile.help());
+                }
             }
-        }
+        });
         if count == 0 && !query.is_empty() {
             g.txt(
                 52.,
@@ -1231,7 +1285,14 @@ impl Editor {
             _ if !g.pointer.touch() || tap => picked,
             _ => None,
         };
-        if self.craft.is_empty()
+        if let Some(tile) = action {
+            match tile {
+                Tile::Brace => self.open_struts(),
+                Tile::Stand => self.open_supports(),
+                Tile::Automatic => self.toggle_auto_supports(),
+                Tile::Hardware(_) => unreachable!(),
+            }
+        } else if self.craft.is_empty()
             && let Some(p) = first.filter(|p| p.axial())
         {
             self.tools.tool = Tool::Place;
@@ -1247,14 +1308,10 @@ impl Editor {
                 }
                 Err(reason) => self.notify(reason),
             }
-        } else if let Some(p) = picked {
-            self.tools.tool = Tool::Place;
-            match self.craft.loose_part(p) {
-                Ok((craft, id)) => {
-                    self.grip = Some(Grip::new(Source::New(p), craft, id, self.view))
-                }
-                Err(reason) => self.notify(reason),
-            }
+        } else if let Some(p) = picked
+            && let Err(reason) = self.hold_catalogue_part(p)
+        {
+            self.notify(reason);
         }
         let help = rect(0., r.bottom() - HELP, LEFT, HELP);
         g.fill(help, if discard { 0x584027ff } else { 0x1c2126ff });
@@ -1268,7 +1325,7 @@ impl Editor {
             None
         };
         let scroll_hint =
-            (keyboard && count.div_ceil(COLUMNS) > grid.rows && g.over(grid.scrollbar()))
+            (keyboard && slots.div_ceil(COLUMNS) > grid.rows && g.over(grid.scrollbar()))
                 .then_some("Ctrl+Shift+arrows: pages / ends");
         let filter = &self.part_query;
         let label = search_hint
@@ -1284,8 +1341,12 @@ impl Editor {
                 None if self.craft.is_empty() && g.pointer.touch() => "Tap or drag a stack part",
                 None if self.craft.is_empty() => "Click a stack part to start",
                 None if g.pointer.touch() => "Drag a part into the bay",
-                None => "Click to pick up",
+                None => "Adjustable parts",
             });
+        if matches!(label, "Adjustable parts" | "Configure after placement") {
+            let w = crate::platform::measure(label, 12., BOLD);
+            adjustable_mark(g, help.cx() - w * 0.5 - 21., help.y + 7., false);
+        }
         g.center(
             help.cx(),
             help.y + 7.,
@@ -1323,6 +1384,25 @@ mod tests {
         let mut frame = Frame::default();
         e.catalogue(&mut Canvas::new(&mut frame, input), parts, 0.)
             .map(|(part, _)| part)
+    }
+
+    #[test]
+    fn structural_search_starts_a_two_point_strut() {
+        let mut e = Editor::default();
+        e.filter_parts("strut").unwrap();
+        e.category = Group(Structural);
+        let b = tile(test_input().height, 0);
+        draw_list(
+            &mut e,
+            craft::parts(),
+            &Input {
+                mx: b.cx(),
+                my: b.cy(),
+                pressed: true,
+                ..test_input()
+            },
+        );
+        assert!(e.struts.is_some() && e.grip.is_none());
     }
 
     #[test]
@@ -1667,7 +1747,7 @@ mod tests {
     fn dragging_the_scrollbar_cannot_discard_a_part() {
         let mut e = Editor::default();
         let craft = e.craft.clone();
-        e.pick_up(8, false);
+        e.pick_up(8, false, false);
         let mut input = Input {
             mx: LEFT - 8.,
             my: TOP + TOP_INSET + 6.,

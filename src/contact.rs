@@ -503,6 +503,24 @@ impl Shape {
         let frame = self.frames[slot];
         let spec = frame.hardware();
         let fore = section == ShellSection::Fore;
+        if matches!(frame.fit, Fit::Tank(t) if t.skew_cm != [0;2]) {
+            // Offset spines have a station exactly on the separation
+            // plane. Drop the unwanted half without cutting another
+            // collar or counting its displaced water twice.
+            let k = self.features.partition_point(|f| f.part < slot);
+            let n = self.features.partition_point(|f| f.part <= slot) - k;
+            let mid = n / 2;
+            self.features[k + mid].moving_end = fore;
+            let remove = if fore { mid..n - 1 } else { 0..mid };
+            let i = self.solids.partition_point(|s| s.slot < slot);
+            let j = self.cells.partition_point(|&(s, _)| s < slot);
+            self.solids.drain(i + remove.start..i + remove.end);
+            self.cells.drain(j + remove.start..j + remove.end);
+            let begin = k + usize::from(fore);
+            self.features
+                .drain(begin + remove.start..begin + remove.end);
+            return;
+        }
         let half = 0.5 * f64::from(spec.height - Spec::ADAPTER_COLLAR - Spec::ADAPTER_COLLAR);
         let radius = f64::from(spec.adapter_radius(spec.height * 0.5));
         let drop = if fore { 2 } else { 0 };
@@ -714,7 +732,13 @@ impl Hull {
                 } else {
                     v.wing
                         .map_or_else(
-                            || f64::from(spec.height.max(spec.width).max(spec.mount_depth)),
+                            || {
+                                let [dx, dz] = v.skew();
+                                f64::from(
+                                    spec.height.max(spec.width).max(spec.mount_depth)
+                                        + 0.5 * dx.hypot(dz),
+                                )
+                            },
                             |w| {
                                 let (a, b) = w.limits();
                                 f64::from(a.abs().max(b))
@@ -807,6 +831,38 @@ impl Hull {
                 )
             };
             match spec.profile {
+                _ if v.part.bay() => {
+                    // Keep the interior empty. Sweep and support the same
+                    // hinged strips as the visible pressure shell.
+                    for panel in v.bay_plates() {
+                        let (s, c) = panel.angle.sin_cos();
+                        let [x, y, z] = panel.center;
+                        let [w, h, d] = panel.size.map(|m| m * 0.5);
+                        solid(
+                            Piece::cuboid(
+                                at(x, -y, z),
+                                vec3(pose.direction([c, 0., -s])),
+                                axis,
+                                Vec3::new(w.into(), h.into(), d.into()),
+                            ),
+                            None,
+                            End::Fixed,
+                            None,
+                        );
+                        for dx in [-w, w] {
+                            for dy in [-h, h] {
+                                for dz in [-d, d] {
+                                    add(
+                                        [x + c * dx + s * dz, y + dy, z - s * dx + c * dz],
+                                        0.,
+                                        None,
+                                        None,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
                 _ if v.fairing.is_some() => {
                     let shell = v.fairing.unwrap();
                     for (y, radius) in shell.profile().rev() {
@@ -1100,6 +1156,30 @@ impl Hull {
                         );
                     }
                 }
+                _ if v.skew() != [0.; 2] => {
+                    // Ground features follow the exact shifted stations.
+                    // Bound the cost of contact and displaced water with
+                    // a short stack of laterally translated frusta.
+                    let [dx, dz] = v.skew();
+                    let count = 2. * (dx.hypot(dz) / 0.12).ceil().clamp(1., 32.);
+                    let mut stations = (0..=count as usize)
+                        .map(|k| h * (k as f32 / count))
+                        .collect::<Vec<_>>();
+                    if v.part.adapter() {
+                        stations.extend([Spec::ADAPTER_COLLAR, h - Spec::ADAPTER_COLLAR]);
+                        stations.sort_by(f32::total_cmp);
+                        stations.dedup_by(|a, b| (*a - *b).abs() < 1e-5);
+                    }
+                    for depth in stations {
+                        let radius = if v.part.adapter() {
+                            spec.adapter_radius(depth)
+                        } else {
+                            (spec.top_width + (spec.bottom_width - spec.top_width) * (depth / h))
+                                * 0.5
+                        };
+                        ring(depth, radius);
+                    }
+                }
                 Profile::Adapter { .. } => {
                     for [depth, radius] in spec.adapter_shell() {
                         ring(depth, radius);
@@ -1359,6 +1439,14 @@ impl Hull {
         (frame.kind, self.pose(slot).point(frame.center))
     }
 
+    pub(super) fn wheel_scale(&self, slot: usize) -> f64 {
+        let frame = self.shape.frames[slot];
+        match frame.fit {
+            Fit::Tank(shape) => frame.kind.equipment_scale(Some(shape)),
+            _ => 1.,
+        }
+    }
+
     pub fn load_center(&self, slot: usize) -> Vec3 {
         let frame = self.shape.frames[slot];
         self.pose(slot)
@@ -1436,7 +1524,7 @@ impl Hull {
 
     /// A connector is addressed by permanent hull id, while a collision
     /// refers to its current physical slot. The mating face is the +Y cap.
-    pub fn port(&self, slot: usize) -> Option<(usize, Vec3, Vec3)> {
+    pub fn port(&self, slot: usize) -> Option<(usize, Vec3, Vec3, i32)> {
         let f = self.shape.frames.get(slot)?;
         if !f.kind.docking_port() || self.damage[slot] >= 100 {
             return None;
@@ -1447,6 +1535,16 @@ impl Hull {
             f.id,
             pose.point(f.center) + axis * (0.5 * f64::from(f.hardware().height)),
             axis,
+            // Both stock carrier adapters terminate at the common NDS
+            // sealing diameter. Union hardware uses its installed size.
+            if f.kind == Part::UnionPort {
+                match f.fit {
+                    Fit::Tank(t) => t.top_um,
+                    _ => 1_600_000,
+                }
+            } else {
+                1_600_000
+            },
         ))
     }
 
@@ -2479,20 +2577,23 @@ impl Hull {
                 if self.damage[slot] == 100 {
                     next.rebound = 0.;
                 }
-                if frame.kind.spec().runway_wheel {
+                if frame.kind.spec().runway_wheel || frame.kind == Part::LandingSkid {
                     let pose = self.poses.get(slot).copied().unwrap_or(PartPose::IDENTITY);
                     let outward = pose.direction(frame.right.cross(frame.axis));
                     if outward.dot(normal) < -0.55 {
                         let forward = pose.direction(frame.axis);
                         next.roll = (forward - normal * forward.dot(normal)).normalized();
                         let spec = frame.kind.spec();
-                        let wheels = spec.wheels();
-                        next.grip = if wheel_brake || spec.hub_nm > 0. {
-                            wheels.braking
+                        // A fixed runner slides along its rails but resists
+                        // lateral drift, including with the throttle closed.
+                        next.grip = if frame.kind == Part::LandingSkid {
+                            0.22
+                        } else if wheel_brake || spec.hub_nm > 0. {
+                            spec.wheels().braking
                         } else if spec.undercarriage.is_none() && building.is_some() {
                             0.022
                         } else {
-                            wheels.rolling
+                            spec.wheels().rolling
                         };
                         next.cushion = LAND_VERTICAL;
                     }
@@ -3230,6 +3331,37 @@ mod tests {
     }
 
     #[test]
+    fn skid_contact_follows_the_configured_reach_and_sole() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::DoveLfFuselage, 0).unwrap();
+        let i = craft.attach(Part::LandingSkid, 0, 180, 0, 1).unwrap();
+        let mut config = craft.config(i).unwrap();
+        let mut shape = config.tank_shape(Part::LandingSkid).unwrap();
+        shape.height_um = 3_000_000;
+        shape.top_um = 600_000;
+        shape.bottom_um = 900_000;
+        config.tank = Some(shape);
+        craft.set_config(i, config).unwrap();
+        let report = craft.check();
+        let hull = Hull::new(report.instances());
+        let skid = report.instances()[1];
+        let mount = vec3(skid.point([0., -1.5, -0.45]));
+        let out = vec3(skid.direction([0., 0., 1.]));
+        let along = vec3(skid.direction([0., 1., 0.]));
+        let cross = vec3(skid.direction([1., 0., 0.]));
+        let mut count = 0;
+        for p in hull.shape.features.iter().filter(|p| p.part == 1) {
+            let arm = p.at - mount;
+            if (arm.dot(out) - 0.9).abs() < 1e-6 {
+                assert!((arm.dot(along).abs() - 1.5).abs() < 1e-6);
+                assert!((arm.dot(cross).abs() - 0.3).abs() < 1e-6);
+                count += 1;
+            }
+        }
+        assert_eq!(count, 4);
+    }
+
+    #[test]
     fn aircraft_gear_supports_the_axle_and_contacts_on_each_tread() {
         for (part, count, radius, reach) in [
             (Part::CaravanGear, 1, 0.295, 1.15),
@@ -3676,6 +3808,39 @@ mod tests {
         assert!(f.altitude().abs() < 0.01 && f.vertical_speed().abs() < 0.01);
         let [pod, tank, mount] = prior;
         assert!(pod > 0.17 && tank > 0.17 && (0.09..0.12).contains(&mount));
+    }
+
+    #[test]
+    fn skewed_spine_cuts_retain_the_common_rim_and_displaced_volume() {
+        let mut c = Craft::empty();
+        c.insert(Part::Spine, 0).unwrap();
+        let mut cfg = c.config(0).unwrap();
+        let mut shape = cfg.tank_shape(Part::Spine).unwrap();
+        shape.skew_cm = [95, -70];
+        shape.bottom_um = 2_000_000;
+        cfg.tank = Some(shape);
+        c.set_config(0, cfg).unwrap();
+        let report = c.check();
+        let part = report.instances()[0];
+        let volume = |h: &Hull| h.cells().iter().map(|(_, c)| c.volume()).sum::<f64>();
+        let whole = Hull::new(report.instances());
+        let mut total = 0.;
+        for section in [ShellSection::Fore, ShellSection::Aft] {
+            let mut h = Hull::new(report.instances());
+            std::sync::Arc::make_mut(&mut h.shape).cut_adapter(0, section);
+            let (first, last) = if section == ShellSection::Fore {
+                (0., 0.5)
+            } else {
+                (0.5, 1.)
+            };
+            for (i, t) in [(0, first), (h.shape.features.len() - 1, last)] {
+                let rim = part.point([0., -part.height() * t, 0.]);
+                assert!((h.shape.features[i].at - vec3(rim)).len() < 1e-6);
+            }
+            assert_eq!(h.solids().len() + 1, h.shape.features.len());
+            total += volume(&h);
+        }
+        assert!((total - volume(&whole)).abs() < 1e-8);
     }
 
     #[test]
