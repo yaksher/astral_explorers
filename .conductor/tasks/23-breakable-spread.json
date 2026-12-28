@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-breakable-viewer-labels"
   ],
-  "details" : "Provide independent offline comparative metrics to complement the viewer. Use the four archived stock, compliant, sphere and wave captures from c79be6d1 for all 17 common instants per speed. Compare overall X span against a robust central span of the substantial projected wreckage so one tiny high-speed shard cannot dominate. Use the prior >=2 m projected-part definition and check grouping by solver. Include the number and size distribution of substantial projected parts, missing shapes, and a transparent robust measure with explicit weighting and outlier caveats. Validate the initial and prior stock/sphere metrics. Check sensitivity to a tiny distant fragment and coordinate translations. Keep instant-by-instant values with units and a concise summary of tradeoffs. Supply a command to include the new combined arm once full matched captures become available, without inferring absent data. No new simulations, screen captures, timings or changes to the demo files or other worktrees.\n\nbenchmarks/encounters/crash-sweep/breakable-spread/ · tracker/23.md · tracker/30.md",
+  "details" : "Provide independent offline comparative metrics to complement the viewer. Use the four archived stock, compliant, sphere and wave captures from c79be6d1 for all 17 common instants per speed. Compare overall X span against a robust central span of the substantial projected wreckage so one tiny high-speed shard cannot dominate. Use the prior >=2 m projected-part definition and check grouping by solver. Include the number and size distribution of substantial projected parts, missing shapes, and a transparent robust measure with explicit weighting and outlier caveats. Validate the initial and prior stock/sphere metrics. Check sensitivity to a tiny distant fragment and coordinate translations. Keep instant-by-instant values with units and a concise summary of tradeoffs. Supply a command to include the new combined arm once full matched captures become available, without inferring absent data. No new simulations, screen captures, timings or changes to the demo files or other worktrees.\n\nbenchmarks/encounters/crash-sweep/breakable-spread/ · tracker/23.md · tracker/30.md\nReviewed 401597ea. Three tests passed, all 136 CSV rows regenerated identically and a separate midpoint calculation agreed throughout. At the final instant both extreme delayed-damage pieces are slots 21 and 0 with projected extents only 1.1003 m. Keep the central and full spreads distinct.",
   "id" : "23-breakable-spread",
   "labels" : [
     "M2",
@@ -13,7 +13,7 @@
     "task-30"
   ],
   "parentID" : "23-breakable",
-  "status" : "review",
+  "status" : "done",
   "title" : "Measure how much substantial wreckage survives across the four recorded alternatives",
-  "updatedAt" : "2026-12-28T03:21:25.977Z"
+  "updatedAt" : "2026-12-28T03:22:01.237Z"
 }
