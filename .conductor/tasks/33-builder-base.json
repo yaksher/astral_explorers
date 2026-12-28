@@ -19,7 +19,7 @@
     "P1"
   ],
   "parentID" : "31-flight-update",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Reconcile the signed adaptive flight source with the current build",
-  "updatedAt" : "2026-12-28T00:31:28.353Z"
+  "updatedAt" : "2026-12-28T00:31:28.530Z"
 }
