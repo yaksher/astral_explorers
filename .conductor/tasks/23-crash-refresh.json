@@ -20,7 +20,7 @@
     "task-33"
   ],
   "parentID" : "23-crash",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Refresh the collision scheduling controls against the playable flight build",
-  "updatedAt" : "2026-12-28T04:38:58.441Z"
+  "updatedAt" : "2026-12-28T04:38:58.575Z"
 }
