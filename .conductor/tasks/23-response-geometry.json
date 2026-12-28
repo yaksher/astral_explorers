@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-2a240e3c-003",
   "createdAt" : "2026-12-28T03:45:05.035Z",
   "dependencies" : [
     "23-breakable-comparison",
@@ -16,5 +17,5 @@
   "parentID" : "23-response",
   "status" : "todo",
   "title" : "Independently verify worst shell-arm overlaps and floor strikes",
-  "updatedAt" : "2026-12-28T03:45:05.036Z"
+  "updatedAt" : "2026-12-28T03:45:05.494Z"
 }
