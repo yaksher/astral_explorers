@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-breakable-pilot"
   ],
-  "details" : "Write a small independent, reusable check of the raw timing and inventory tables in 210cd590. Verify all completed intervals at 250/500 m/s, shortened intervals, first versus warm samples, identical inputs, and correct units. Recompute paired per-block totals, p95, p99, maximum and duration threshold counts from raw data independently of the supplied scripts. Distinguish omitted or partial runs and test failure on a missing interval or bad unit. Verify mass and stores accounting against archived stock data and identify unsupported comparisons. Provide reproducible commands, a short report and a check reusable for later variant tables. No builds or new measurements.\n\nbenchmarks/encounters/crash-sweep/breakable-checks/ · tracker/23.md · design/validation.md · tracker/14.md",
+  "details" : "Write a small independent, reusable check of the raw timing and inventory tables in 210cd590. Verify all completed intervals at 250/500 m/s, shortened intervals, first versus warm samples, identical inputs, and correct units. Recompute paired per-block totals, p95, p99, maximum and duration threshold counts from raw data independently of the supplied scripts. Distinguish omitted or partial runs and test failure on a missing interval or bad unit. Verify mass and stores accounting against archived stock data and identify unsupported comparisons. Provide reproducible commands, a short report and a check reusable for later variant tables. No builds or new measurements.\n\nbenchmarks/encounters/crash-sweep/breakable-checks/ · tracker/23.md · design/validation.md · tracker/14.md\nReview of 5d7f990e reproduced results.txt. The five stopped traces each have a partial final row. Distinguish recorded rows, completed scheduled intervals and the partial time advanced, and test this case in the reusable checker. No need to change the 24 completed timing results.",
   "id" : "23-breakable-checks",
   "labels" : [
     "M2",
@@ -13,7 +13,7 @@
     "task-14"
   ],
   "parentID" : "23-breakable",
-  "status" : "review",
+  "status" : "todo",
   "title" : "Independently check crash benchmark timing and inventory records",
-  "updatedAt" : "2026-12-28T02:43:33.198Z"
+  "updatedAt" : "2026-12-28T02:45:02.284Z"
 }
