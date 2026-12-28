@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-28T01:20:51.965Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Player requests a fresh GPT-6.3 Astra design, closer to real-time rigid-body engine cost while allowing broadly similar destruction instead of exact deformable histories. No engine preference. Draw from several solvers and primary research. Preserve ordinary flight and orbit. First qualify one persistent breakable implementation in isolated tests, judge appearance and scaled crash time separately, then decide how to integrate it. The existing exact-clock collision study stays separate.\n\ntracker/23.md · tracker/14.md · benchmarks/encounters/crash-sweep/breakable/ · design/validation.md",
+  "id" : "23-breakable",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-14",
+    "task-20",
+    "task-11",
+    "task-15",
+    "task-30",
+    "P0"
+  ],
+  "status" : "inProgress",
+  "title" : "Develop a faster collision model with believable component breakup",
+  "updatedAt" : "2026-12-28T01:20:51.966Z"
+}

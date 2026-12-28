@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-28T01:20:51.965Z",
+  "dependencies" : [
+    "23-box3d-cost"
+  ],
+  "details" : "Use your 25f78dbd evidence, actual 4ba78336 spacecraft at or before FIRST IMPACT, existing part hulls, masses, inertia, joints/welds, offsets, gear and material strengths. Coordinate with Physics planning. Prototype a persistent localized collision world advancing through multiple impacts and genuine new fractures. Candidate approach: one compound per connected component, part-local shapes and small persistent contact sets. Bounded substeps with selective swept collision including rotating fast shapes; gather impulses by physical part, remove bulk acceleration, derive seam tension/shear/bending and local ductile/crush damage on the attachment graph. Batch cuts consistently. Transfer mass/momentum, limit relative motion by impulse and available energy, continue freed pieces and re-detect new contacts. Sleep supported pieces, wake on new hits. Avoid tiny fleet clocks and repeated whole Flight cloning. Choose methods on measured/technical merit. No requirement to match old events, 65 µs clock or a particular third-party engine. Preserve orbital physics. No forced breakup counts, precomputed fracture lists or regular replenishment from the original solver. Separate cosmetic response from physical impulses. Report solver and sources borrowed, omissions, scaling and next steps.\nUse a separate benchmark/overlay on your own branch from 25f78dbd and keep old cache, exports and other app work safe. No activation. First prove a believable separation and second hit (off-center, grazing, weak vs reinforced, controlled no-break drop), then sustained head-on parked 250/500 and if feasible fly 120. At minimum handle ordinary ground, record omitted systems. Deliver repeatable geometry/poses and joint and cut identities over time, actual sequential visual comparison from the same camera at matched times, fixture data and instructions for independent review. Include native stock and rigid-only matched controls with like-for-like costs split out. Measure timings including setup, rebuild, split and publication, tails and hitch counts, #solves, peak active bodies, cost of early collision and sustained settling. Aim for order-of-magnitude reduction in bad ticks. Report absolute times, no implied frame rate from microbenchmarks. Check missed hits, overlap, energy, momentum, break locations and retained component mass, spin, settling, replay determinism. Use negative results to improve the mechanism. Don't conflate a local prototype with full app performance. Coordinate all compute with the tree and fast encounter owners, app first. No shipping, orbit, model, save, tape or primary edits.\n\nbenchmarks/encounters/crash-sweep/breakable/ · tracker/23.md · tracker/14.md · design/validation.md · design/simulation.md · design/coordinates.md",
+  "id" : "23-breakable-pilot",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-14",
+    "task-20",
+    "task-11",
+    "task-15",
+    "task-30",
+    "P0"
+  ],
+  "parentID" : "23-breakable",
+  "status" : "todo",
+  "title" : "Run a persistent compound-body and joint fracture pilot on real spacecraft",
+  "updatedAt" : "2026-12-28T01:20:51.966Z"
+}
