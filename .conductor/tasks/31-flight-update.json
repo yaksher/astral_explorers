@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Player-facing update combining the live checkout and previous signed app. Accept after all feature slices and a fresh signed playable verification.\n\nREADME.md · tracker/31.md · tracker/33.md",
+  "details" : "Player-facing update combining the live checkout and previous signed app. Accept after all feature slices and a fresh signed playable verification.\n\nREADME.md · tracker/31.md · tracker/33.md\nAccepted all 12 children including both weather changes, coast debris suspension and the combined arm64 app from a1d68505. Durable copy in wt-a5a8c5cf-382/dist/builder-flight-a1d68505/Astral Explorers.app. Evidence 9ab42eca · benchmarks/frame/builder-flight/README.md. Local offscreen verification only.",
   "id" : "31-flight-update",
   "labels" : [
     "M3",
@@ -17,7 +17,7 @@
     "task-33",
     "P1"
   ],
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Builder, tank rendering, wind and LEO flight update",
-  "updatedAt" : "2026-12-28T00:30:52.013Z"
+  "updatedAt" : "2026-12-28T02:00:14.355Z"
 }
