@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-breakable-viewer"
   ],
-  "details" : "Follow up c79be6d1. The group statistic counts unique recorded body/group IDs, while clipping counts unique (body, part) pairs. Explain the distinction in the viewer, without suggesting an identical definition of groups across solvers. README's 'initial 250 m/s instant' example is the default 183.333 ms view, not preimpact at zero. Make that explicit. Clarify that 'Rigid compound' is the breakable spherical collapse pilot, not the unbreakable timing baseline. Keep the linked demo working in place and avoid unrelated changes. Verify the default and preimpact counts at both speeds and rerun JS checks (the working local Node 18 binary is /opt/homebrew/opt/node@18/bin/node).\n\nDemos/crash-comparison/ · tracker/23.md · tracker/30.md",
+  "details" : "Follow up c79be6d1. The group statistic counts unique recorded body/group IDs, while clipping counts unique (body, part) pairs. Explain the distinction in the viewer, without suggesting an identical definition of groups across solvers. README's 'initial 250 m/s instant' example is the default 183.333 ms view, not preimpact at zero. Make that explicit. Clarify that 'Rigid compound' is the breakable spherical collapse pilot, not the unbreakable timing baseline. Keep the linked demo working in place and avoid unrelated changes. Verify the default and preimpact counts at both speeds and rerun JS checks (the working local Node 18 binary is /opt/homebrew/opt/node@18/bin/node).\n\nDemos/crash-comparison/ · tracker/23.md · tracker/30.md\nAccepted 5a15b4a7. The Node 18 test suite passed and a separate direct check verified all 16 preimpact and default counts and zero crops at both speeds. Data and solver unchanged.",
   "id" : "23-breakable-viewer-labels",
   "labels" : [
     "M2",
@@ -13,7 +13,7 @@
     "task-30"
   ],
   "parentID" : "23-breakable",
-  "status" : "review",
+  "status" : "done",
   "title" : "Clarify the four crash viewer counters and default frame",
-  "updatedAt" : "2026-12-28T03:15:01.844Z"
+  "updatedAt" : "2026-12-28T03:15:21.179Z"
 }
