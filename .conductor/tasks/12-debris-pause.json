@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-8f467cba-4c5",
   "createdAt" : "2026-12-28T01:15:04.172Z",
   "dependencies" : [
     "31-builder-combine",
@@ -21,5 +22,5 @@
   "parentID" : "31-flight-update",
   "status" : "todo",
   "title" : "Pause unsettled debris during accelerated time warp and resume it at the actual stop",
-  "updatedAt" : "2026-12-28T01:15:04.173Z"
+  "updatedAt" : "2026-12-28T01:15:04.380Z"
 }
