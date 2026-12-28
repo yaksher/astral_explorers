@@ -54,6 +54,20 @@ impl Wing {
         matches!(self.control, WingControl::Movable | WingControl::Aileron)
     }
 
+    /// Coordinates relative to panel centre, in the part's local frame.
+    pub fn moving_skin(self, y: f64, z: f64) -> bool {
+        match self.control {
+            WingControl::Fixed => false,
+            WingControl::Movable => true,
+            WingControl::Aileron => {
+                let t = z / self.span() + 0.5;
+                let chord = self.root() + t * (self.tip() - self.root());
+                (Self::AILERON_START..=Self::AILERON_END).contains(&t)
+                    && y + t * self.sweep_offset() <= (0.5 - Self::AILERON_HINGE) * chord
+            }
+        }
+    }
+
     pub fn valid(self) -> bool {
         self.preset.spec().wing_area > 0.
             && self.airfoil.is_none_or(Airfoil::valid)

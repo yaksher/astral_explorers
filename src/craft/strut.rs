@@ -24,9 +24,67 @@ impl Strut {
     pub const COMPRESSION: f64 = 200_000.;
     pub const TENSION: f64 = 2_000_000.;
 
-    pub fn check_host(instance: Instance) -> Result<(), &'static str> {
-        if instance.part.rail() || instance.movable_panel() {
-            return Err("Choose a fixed part, away from rails and moving panels");
+    pub fn anchor(instance: Instance, point: Vec3) -> Result<[i32; 3], &'static str> {
+        let shape = instance.transform();
+        let delta = point - vector(shape.center());
+        if !delta.len().is_finite() {
+            return Err("Invalid strut anchor");
+        }
+        let anchor = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]]
+            .map(|axis| (delta.dot(vector(shape.direction(axis))) * 1000.).round() as i32);
+        Self::check_anchor(instance, anchor)?;
+        Ok(anchor)
+    }
+
+    fn check_anchor(instance: Instance, anchor: [i32; 3]) -> Result<(), &'static str> {
+        if instance.part.rail() {
+            return Err("Choose a fixed part away from rails");
+        }
+        if let Some(w) = instance.wing {
+            let [x, y, z] = anchor.map(|v| f64::from(v) / 1000.);
+            let t = (z / w.span() + 0.5).clamp(0., 1.);
+            let chord = w.root() + t * (w.tip() - w.root());
+            if x.abs() > 0.5 * w.width() + 0.01
+                || z.abs() > 0.5 * w.span() + 0.02
+                || (y + t * w.sweep_offset()).abs() > 0.5 * chord + 0.01
+            {
+                return Err("Strut foot outside the wing");
+            }
+            if w.moving_skin(y, z) {
+                return Err("Choose the fixed skin, clear of the moving surface");
+            }
+            return Ok(());
+        }
+        let part = instance.part;
+        // The editor picks the actual triangles. Bound imported/saved
+        // feet by the part envelope, allowing for trim and collars.
+        let spec = instance.hardware();
+        if spec.tapered() {
+            let [x, y, z] = anchor.map(|v| f64::from(v) / 1000.);
+            let t = (0.5 - y / f64::from(spec.height)).clamp(0., 1.);
+            let width = if part.adapter() {
+                2. * f64::from(spec.adapter_radius(t as f32 * spec.height))
+            } else {
+                f64::from(spec.top_width) * (1. - t) + f64::from(spec.bottom_width) * t
+            };
+            if x.hypot(z) > width / 2. + 0.15 {
+                return Err(if part.adapter() {
+                    "Strut foot outside the adaptor"
+                } else {
+                    "Strut foot outside the tank"
+                });
+            }
+        }
+        let width = spec.width;
+        let depth = if part.wall_box() {
+            spec.mount_depth
+        } else {
+            width
+        };
+        for (mm, span) in anchor.into_iter().zip([width, spec.height, depth]) {
+            if f64::from(mm).abs() > 500. * f64::from(span) + 150. {
+                return Err("Strut foot outside the part");
+            }
         }
         Ok(())
     }
@@ -52,51 +110,7 @@ impl Strut {
             return Err("Choose two different parts");
         }
         for (slot, anchor) in self.slots.into_iter().zip(self.anchors) {
-            let instance = *parts.get(slot).ok_or("Missing strut host")?;
-            Self::check_host(instance)?;
-            if let Some(w) = instance.wing {
-                let [x, y, z] = anchor.map(|v| f64::from(v) / 1000.);
-                let t = (z / w.span() + 0.5).clamp(0., 1.);
-                let chord = w.root() + t * (w.tip() - w.root());
-                if x.abs() > 0.5 * w.width() + 0.01
-                    || z.abs() > 0.5 * w.span() + 0.02
-                    || (y + t * w.sweep_offset()).abs() > 0.5 * chord + 0.01
-                {
-                    return Err("Strut foot outside the wing");
-                }
-                continue;
-            }
-            let part = instance.part;
-            // The editor picks the actual triangles. Bound imported/saved
-            // feet by the part envelope, allowing for trim and collars.
-            let spec = instance.hardware();
-            if spec.tapered() {
-                let [x, y, z] = anchor.map(|v| f64::from(v) / 1000.);
-                let t = (0.5 - y / f64::from(spec.height)).clamp(0., 1.);
-                let width = if part.adapter() {
-                    2. * f64::from(spec.adapter_radius(t as f32 * spec.height))
-                } else {
-                    f64::from(spec.top_width) * (1. - t) + f64::from(spec.bottom_width) * t
-                };
-                if x.hypot(z) > width / 2. + 0.15 {
-                    return Err(if part.adapter() {
-                        "Strut foot outside the adaptor"
-                    } else {
-                        "Strut foot outside the tank"
-                    });
-                }
-            }
-            let width = spec.width;
-            let depth = if part.wall_box() {
-                spec.mount_depth
-            } else {
-                width
-            };
-            for (mm, span) in anchor.into_iter().zip([width, spec.height, depth]) {
-                if f64::from(mm).abs() > 500. * f64::from(span) + 150. {
-                    return Err("Strut foot outside the part");
-                }
-            }
+            Self::check_anchor(*parts.get(slot).ok_or("Missing strut host")?, anchor)?;
         }
         let [a, b] = self.points(parts);
         if (b - a).len() < 0.1 {
@@ -131,13 +145,7 @@ impl Craft {
     ) -> Result<Strut, &'static str> {
         let mut anchors = [[0; 3]; 2];
         for ((slot, point), anchor) in slots.into_iter().zip(points).zip(&mut anchors) {
-            let shape = parts.get(slot).ok_or("Missing strut host")?.transform();
-            let delta = point - vector(shape.center());
-            if !delta.len().is_finite() {
-                return Err("Invalid strut anchor");
-            }
-            *anchor = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]]
-                .map(|axis| (delta.dot(vector(shape.direction(axis))) * 1000.).round() as i32);
+            *anchor = Strut::anchor(*parts.get(slot).ok_or("Missing strut host")?, point)?;
         }
         self.check_strut(Strut { slots, anchors }, parts)
     }
@@ -190,13 +198,23 @@ mod tests {
         craft = craft.with_strut([1, 3], points).unwrap();
         let before = craft.clone();
         use crate::craft::WingControl::{Aileron, Fixed, Movable};
-        for (sweep_deg, control) in [(45, Fixed), (0, Movable), (0, Aileron)] {
+        for (sweep_deg, control) in [(45, Fixed), (0, Movable)] {
             let mut config = craft.config(3).unwrap();
             let w = config.wing.as_mut().unwrap();
             w.control = control;
             w.sweep_deg = sweep_deg;
             assert!(craft.set_config(3, config).is_err());
             assert_eq!(craft, before);
+        }
+        let mut cfg = craft.config(3).unwrap();
+        cfg.wing.as_mut().unwrap().control = Aileron;
+        craft.set_config(3, cfg).unwrap();
+        assert_eq!(Craft::decode(&craft.encode()).unwrap(), craft);
+        let wing = craft.layout()[3];
+        for (y, z, valid) in [(0., 1., true), (-0.7, 1., false), (-0.7, -1., true)] {
+            let foot = vector(wing.center()) + vector(wing.direction([0., y, z]));
+            assert_eq!(Strut::anchor(wing, foot).is_ok(), valid);
+            assert_eq!(craft.with_strut([1, 3], [points[0], foot]).is_ok(), valid);
         }
     }
 

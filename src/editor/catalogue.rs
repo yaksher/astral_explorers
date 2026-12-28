@@ -1133,8 +1133,13 @@ impl Editor {
 
         let category = self.category;
         let query = self.part_query.as_str();
+        // A brace is an edge in the craft graph. Give it a real picker
+        // tile without creating a dummy mass or a placeable stack part.
+        let brace = matches!(category, All | Group(Structural))
+            && std::ptr::eq(parts, craft::parts())
+            && NameQuery::new(query).in_name("Rigid strut");
         let parts = self.catalogue_filter.select(parts, category, query);
-        let count = parts.len();
+        let count = parts.len() + usize::from(brace);
         let grid = Grid::new(g.h, count);
         // Arrow keys remain assembly shortcuts while a part is selected or
         // an edit is active. This affordance never selects a catalogue tile.
@@ -1202,6 +1207,27 @@ impl Editor {
                 tooltip = Some((p, b.y));
             }
         }
+        let mut start_brace = false;
+        if brace && (first..first + grid.rows * COLUMNS).contains(&parts.len()) {
+            let b = grid.tile(parts.len() - first);
+            let hot = !holding && self.catalogue_scroll.grab.is_none() && g.over(b);
+            tile_chrome(g, b, hot);
+            let color = if hot { GOLD } else { WHITE };
+            let side = b.w.min(b.h - 18.) - 6.;
+            if !g.f.thumbnails.push_strut(
+                (b.cx() - side * 0.5) * g.scale,
+                (b.y + 3.) * g.scale,
+                side * g.scale,
+                g.f.vertices.len(),
+            ) {
+                strut::icon(g, b.cx(), b.cy() - 6., color);
+            }
+            g.center(b.cx(), b.bottom() - 17., 11., color, BOLD, "Rigid strut");
+            if hot {
+                hint = Some("Join two fixed surfaces (L)");
+                start_brace = g.i.pressed;
+            }
+        }
         if count == 0 && !query.is_empty() {
             g.txt(
                 52.,
@@ -1231,7 +1257,9 @@ impl Editor {
             _ if !g.pointer.touch() || tap => picked,
             _ => None,
         };
-        if self.craft.is_empty()
+        if start_brace {
+            self.open_struts();
+        } else if self.craft.is_empty()
             && let Some(p) = first.filter(|p| p.axial())
         {
             self.tools.tool = Tool::Place;
@@ -1323,6 +1351,25 @@ mod tests {
         let mut frame = Frame::default();
         e.catalogue(&mut Canvas::new(&mut frame, input), parts, 0.)
             .map(|(part, _)| part)
+    }
+
+    #[test]
+    fn structural_search_starts_a_two_point_strut() {
+        let mut e = Editor::default();
+        e.filter_parts("strut").unwrap();
+        e.category = Group(Structural);
+        let b = tile(test_input().height, 0);
+        draw_list(
+            &mut e,
+            craft::parts(),
+            &Input {
+                mx: b.cx(),
+                my: b.cy(),
+                pressed: true,
+                ..test_input()
+            },
+        );
+        assert!(e.struts.is_some() && e.grip.is_none());
     }
 
     #[test]
