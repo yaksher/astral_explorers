@@ -165,6 +165,21 @@ impl Craft {
         self.set_config_with_layout(index, config).map(drop)
     }
 
+    /// Try a builder edit against the original design. A seam can come
+    /// away as a surface shrinks. Keep the old set intact for cancel/undo
+    /// and only join contacts that did not exist before the edit.
+    pub fn reconfigured(&self, index: usize, config: Config) -> Result<Self, &'static str> {
+        let mut next = self.clone();
+        let seams = std::mem::take(&mut next.welds);
+        let geometry = next.set_config_with_layout(index, config)?.is_some();
+        next.welds = seams;
+        if geometry {
+            next.refit_links();
+            next.weld_new_contacts(self);
+        }
+        Ok(next)
+    }
+
     /// Return the physical copies when clearance validation already needed
     /// them. A design sweep can use them before discarding the trial craft.
     pub(crate) fn set_config_with_layout(

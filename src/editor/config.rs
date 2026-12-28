@@ -701,6 +701,10 @@ impl Editor {
         // Losing a touch (including a resize) leaves no pointer position.
         // Finish a live slider at its last value and keep its one undo.
         let lost = g.pointer.touch() && !g.i.down && !g.i.released;
+        let mut origin = self
+            .config_origin
+            .take()
+            .filter(|_| matches!(window.drag, Some(Drag::Slider(..))));
         let start = match window.drag {
             Some(Drag::Move { dx, dy }) => {
                 if !lost {
@@ -890,29 +894,36 @@ impl Editor {
             next = start;
         }
         if next != current {
-            if let Err(e) = self.craft.set_config(i, next) {
-                // A wider panel can run into a neighbour. Keep the last
-                // valid preview and finish its undo even on a blocked drop.
-                next = current;
-                self.notify(e);
-            } else {
-                self.invalidate_preview();
-                self.report = self.craft.check();
-                if next.wing != current.wing {
-                    let row = window.travel.map(travel::Preview::row);
-                    window.travel = travel::Preview::new(self, i, row);
+            // Recompute each preview from the start of the gesture. Passing
+            // across a contact and back must not leave a stray seam behind.
+            let before = origin.as_ref().unwrap_or(&self.craft);
+            match before.reconfigured(i, next) {
+                Err(e) => {
+                    // A wider panel can run into a neighbour. Keep the last
+                    // valid preview and finish its undo even on a blocked drop.
+                    next = current;
+                    self.notify(e);
                 }
-                if next.engine != current.engine {
-                    window.thrust = [0., 1.].map(|atm| part.spec().thrust_at_pressure(atm));
+                Ok(updated) => {
+                    origin.get_or_insert(std::mem::replace(&mut self.craft, updated));
+                    self.invalidate_preview();
+                    self.report = self.craft.check();
+                    if next.wing != current.wing {
+                        let row = window.travel.map(travel::Preview::row);
+                        window.travel = travel::Preview::new(self, i, row);
+                    }
+                    if next.engine != current.engine {
+                        window.thrust = [0., 1.].map(|atm| part.spec().thrust_at_pressure(atm));
+                    }
+                    self.notice = None;
                 }
-                self.notice = None;
             }
         }
-        if !window.dragging() && next != start {
-            let mut previous = self.craft.clone();
-            previous
-                .set_config(i, start)
-                .expect("previous part configuration");
+        if !cancel && window.dragging() {
+            self.config_origin = origin;
+        } else if next != start
+            && let Some(previous) = origin
+        {
             self.remember(previous);
             if next.wing != start.wing
                 || next.tank != start.tank
@@ -2525,6 +2536,53 @@ mod tests {
         assert_eq!(e.craft, craft);
         assert!(Part::SparFuselage.skewable());
         assert!(!Part::TailSpike.skewable());
+    }
+
+    #[test]
+    fn resizing_across_a_weld_is_one_reversible_gesture() {
+        let bare = Craft::decode("KSP7 0 BaBaBaDa 0,90,0,2,0,0,BaBaBa").unwrap();
+        let craft = bare.with_welds(vec![[2, 6], [2, 9]]).unwrap();
+        for cancel in [false, true] {
+            let mut editor = Editor::with_design(craft.clone(), "Refit", false);
+            editor.capture_config(0).unwrap();
+            let part = craft.part(0).unwrap();
+            let cfg = craft.config(0).unwrap();
+            let row = Field::fields(part, cfg)
+                .iter()
+                .position(|&f| f == Height)
+                .unwrap();
+            let input = test_input();
+            let panel = editor
+                .part_window
+                .unwrap()
+                .layout(input.width, input.height, part, cfg);
+            let bar = track(panel, part, row);
+            let drag = |value, pressed, released: bool| Input {
+                mx: bar.x + bar.w * Height.position(value),
+                my: bar.cy(),
+                pressed,
+                down: !released,
+                released,
+                ..test_input()
+            };
+            // The lower pair of side tanks moves away from the third
+            // central tank and alongside the first.
+            draw(&mut editor, drag(10_000_000, true, false));
+            assert!(editor.craft.welds().contains(&[0, 6]));
+            // The middle tanks already touched the first at one rim.
+            assert!(!editor.craft.welds().contains(&[0, 5]));
+            assert!(!editor.craft.welds().contains(&[2, 6]));
+            if cancel {
+                hit(&mut editor, 27);
+                assert!(editor.undo.is_empty());
+            } else {
+                draw(&mut editor, drag(11_000_000, false, true));
+                assert_eq!(editor.undo.len(), 1);
+                assert!(editor.craft.welds().contains(&[0, 9]));
+                hit(&mut editor, b'Z');
+            }
+            assert_eq!(editor.craft, craft);
+        }
     }
 
     #[test]

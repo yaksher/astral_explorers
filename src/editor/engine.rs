@@ -240,11 +240,13 @@ impl Editor {
                 if config == original {
                     return;
                 }
-                let mut next = self.craft.clone();
-                if let Err(reason) = next.set_config(i, config) {
-                    self.notify(reason);
-                    return;
-                }
+                let next = match self.craft.reconfigured(i, config) {
+                    Ok(next) => next,
+                    Err(reason) => {
+                        self.notify(reason);
+                        return;
+                    }
+                };
                 let report = next.check();
                 self.commit(next, report, Some(i));
             }

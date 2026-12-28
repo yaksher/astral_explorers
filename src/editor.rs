@@ -183,6 +183,8 @@ pub struct Editor {
     grip: Option<Grip>,
     touch_part: Option<usize>,
     part_window: Option<config::Window>,
+    // Original geometry and physical links for a single slider gesture.
+    config_origin: Option<Craft>,
     engine: Option<Box<engine::Designer>>,
     airfoil: Option<Box<airfoil::Designer>>,
     baseline: Option<Box<airfoil::Baseline>>,
@@ -253,6 +255,7 @@ impl Editor {
             grip: None,
             touch_part: None,
             part_window: None,
+            config_origin: None,
             engine: None,
             airfoil: None,
             baseline: None,
@@ -337,6 +340,7 @@ impl Editor {
         }
         self.selected = selected;
         self.part_window = None;
+        self.config_origin = None;
         self.right_click = None;
         self.handle = None;
         self.touch_part = None;
@@ -2829,6 +2833,7 @@ mod tests {
         let mut stack = Craft::empty();
         stack.insert(Tank, 0).unwrap();
         stack.insert(Engine, 1).unwrap();
+        let stack = stack.with_welds(vec![[0, 1]]).unwrap();
         assert_eq!(stack.encode(), e.craft.encode());
         assert_eq!(stack.check().instances(), e.report.instances());
     }
@@ -3109,7 +3114,10 @@ mod tests {
                 astral_explorers::craft::Config::for_part(part)
             );
         }
-        assert_eq!(e.craft, original);
+        // Only the fixed pair accepts a structural seam. The steering
+        // fins must stay free to pivot at their original mounts.
+        let refitted = original.with_welds(vec![[9, 16], [11, 17]]).unwrap();
+        assert_eq!(e.craft, refitted);
     }
 
     #[test]
@@ -3168,7 +3176,10 @@ mod tests {
         cfg.tank.as_mut().unwrap().height_um = 6_000_000;
         e.craft.set_config(1, cfg).unwrap();
         let example = Craft::decode(include_str!("../examples/adapter-fit.craft")).unwrap();
-        assert_eq!(e.craft, example);
+        // Insertion replaces the pod-to-tank seam with the two
+        // adapter interfaces. The engine weld survives the edit.
+        let welded = example.with_welds(vec![[0, 1], [1, 2], [2, 3]]).unwrap();
+        assert_eq!(e.craft, welded);
     }
 
     #[test]

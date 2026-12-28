@@ -166,7 +166,7 @@ impl Craft {
         })
     }
 
-    /// A pose edit may move every child. Only a *new* contact should
+    /// A pose or shape edit may move every child. Only a new contact should
     /// stick. A seam removed with V stays off until its faces part.
     pub fn weld_new_contacts(&mut self, before: &Craft) {
         let old = before.layout();
@@ -176,13 +176,7 @@ impl Craft {
         }
         let previous = Contacts::new(before, &old);
         self.add_contacts(&parts, |pair| {
-            pair.iter().any(|&i| {
-                old[i].center() != parts[i].center()
-                    || old[i].transform().direction([0., 1., 0.])
-                        != parts[i].transform().direction([0., 1., 0.])
-                    || old[i].transform().direction([1., 0., 0.])
-                        != parts[i].transform().direction([1., 0., 0.])
-            }) && previous.site(pair).is_none()
+            pair.iter().any(|&i| old[i] != parts[i]) && previous.site(pair).is_none()
         });
     }
 }
@@ -256,6 +250,36 @@ mod tests {
         c.set_pose(plate, Pose::default()).unwrap();
         c.weld_new_contacts(&old);
         assert!(c.welds().contains(&[wing, plate]));
+    }
+
+    #[test]
+    fn resized_tank_only_joins_new_contacts_and_releases_invalid_stands() {
+        let c = Craft::decode("KSP7 0 BaBaDa 0,90,0,2,0,0,BaBa").unwrap();
+        let mut c = c.with_welds(vec![[1, 4], [1, 6], [0, 1]]).unwrap();
+        let tank = c.layout()[1];
+        let foot = tank.point([0., -0.5 * tank.height(), 0.5 * tank.width()]);
+        c.add_stand(1, vec(foot)).unwrap();
+        let original = c.config(1).unwrap();
+        let mut cfg = original;
+        let mut t = original.tank_shape(tank.part).unwrap();
+        t.top_um = 700_000;
+        t.bottom_um = t.top_um;
+        cfg.tank = Some(t);
+        let narrow = c.reconfigured(1, cfg).unwrap();
+        assert_eq!(narrow.welds(), [[0, 1]]);
+        assert!(!narrow.stands().enabled());
+        assert!(c.stands().enabled());
+        let full = narrow.reconfigured(1, original).unwrap();
+        // The restored lower tank also meets the two upper tanks
+        // at their rims. The removed axial engine seam stays off.
+        assert_eq!(full.welds(), [[0, 1], [1, 3], [1, 4], [1, 5], [1, 6]]);
+        assert_eq!(Craft::decode(&full.encode()).unwrap(), full);
+        // Removing a weld stays effective across a frame-only change.
+        t = original.tank_shape(tank.part).unwrap();
+        t.frame_pct = 140;
+        cfg.tank = Some(t);
+        let bare = c.with_welds(vec![]).unwrap();
+        assert!(bare.reconfigured(1, cfg).unwrap().welds().is_empty());
     }
 
     #[test]

@@ -77,7 +77,14 @@ impl Panel {
     }
 
     pub(super) fn tank(v: Instance) -> Option<Self> {
-        v.part.tank().then(|| Self::new(v, 0, None))
+        Self::straight(v).then(|| Self::new(v, 0, None))
+    }
+
+    fn straight(v: Instance) -> bool {
+        // A sheared shell has no single slope around the circumference.
+        // Use its transformed solid for local welds, never an imaginary
+        // coaxial wall for full-length bearing or a long seam.
+        v.part.tank() && v.skew() == [0.; 2]
     }
 
     /// Recreate the surviving segment from the original instance. A
@@ -239,7 +246,7 @@ impl Panels {
         for (slot, v) in parts.iter().copied().take(craft.stack.len()).enumerate() {
             if v.part.separator() {
                 barrier = slot + 1;
-            } else if v.part.tank() {
+            } else if Panel::straight(v) {
                 panels.0[slot] = Some(Panel::new(v, barrier, None));
             }
             barriers[slot] = barrier;
@@ -257,7 +264,7 @@ impl Panels {
                 for i in 0..ring.stack.len() {
                     let v = parts[slot];
                     barriers[slot] = barrier;
-                    if v.part.tank() {
+                    if Panel::straight(v) {
                         let host = (i == ring.anchor && ring.rail.is_none()).then_some(parent);
                         panels.0[slot] = Some(Panel::new(v, barrier, host));
                     }
@@ -482,6 +489,23 @@ mod tests {
 
     fn tapered() -> Craft {
         Craft::decode(include_str!("../../examples/tapered-weld.craft")).unwrap()
+    }
+
+    #[test]
+    fn skewed_walls_use_local_contacts_instead_of_straight_seams() {
+        let mut c = Craft::empty();
+        let p = Part::SparFuselage;
+        c.insert(p, 0).unwrap();
+        c.insert(p, 1).unwrap();
+        let mut cfg = c.config(1).unwrap();
+        let mut t = cfg.tank_shape(p).unwrap();
+        t.skew_cm = [120, -60];
+        cfg.tank = Some(t);
+        c.set_config(1, cfg).unwrap();
+        let layout = c.layout();
+        assert!(Panel::tank(layout[0]).is_some());
+        assert!(Panel::tank(layout[1]).is_none());
+        assert_eq!(c.contact_sites()[0].slots, [0, 1]);
     }
 
     #[test]
