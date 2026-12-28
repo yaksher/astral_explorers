@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Player requests a fresh GPT-6.3 Astra design, closer to real-time rigid-body engine cost while allowing broadly similar destruction instead of exact deformable histories. No engine preference. Draw from several solvers and primary research. Preserve ordinary flight and orbit. First qualify one persistent breakable implementation in isolated tests, judge appearance and scaled crash time separately, then decide how to integrate it. The existing exact-clock collision study stays separate.\n\ntracker/23.md · tracker/14.md · benchmarks/encounters/crash-sweep/breakable/ · design/validation.md",
+  "details" : "Player requests a fresh GPT-6.3 Astra design, closer to real-time rigid-body engine cost while allowing broadly similar destruction instead of exact deformable histories. No engine preference. Draw from several solvers and primary research. Preserve ordinary flight and orbit. First qualify one persistent breakable implementation in isolated tests, judge appearance and scaled crash time separately, then decide how to integrate it. The existing exact-clock collision study stays separate.\n\ntracker/23.md · tracker/14.md · benchmarks/encounters/crash-sweep/breakable/ · design/validation.md\n\nResearch round complete. The final comparison d8b52ee3, independent timing check 273d11f4 and offline viewer 73c61125 cover speed, matched breakup and failure modes. No candidate qualified for flight. Preserve the current flight and orbital solvers. The vent reference has the lowest cost of the shortlisted variants but still has serious overlap and rupture errors. The selected prototype retains more shapes at the expense of repeated gear and ring contacts. Ordinary flight hardware, atmosphere and terrain costs are outside this headless comparison. Separate follow-up work must address the physical failure cases before activation.",
   "id" : "23-breakable",
   "labels" : [
     "M2",
@@ -15,7 +15,7 @@
     "task-30",
     "P0"
   ],
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Develop a faster collision model with believable component breakup",
-  "updatedAt" : "2026-12-28T01:20:51.966Z"
+  "updatedAt" : "2026-12-28T03:44:09.280Z"
 }
