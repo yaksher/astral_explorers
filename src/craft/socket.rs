@@ -35,6 +35,31 @@ impl Socket {
         Some(socket)
     }
 
+    /// Seat a separate control along the actual swept trailing edge.
+    /// Anchor its inboard corner and align its span with the edge tangent.
+    pub fn trailing_edge(host: Instance, hit: Vec3, blade: Wing) -> Option<Self> {
+        let wing = host.wing?;
+        if wing.control != super::WingControl::Fixed || blade.preset != super::Part::Aileron {
+            return None;
+        }
+        let span = vec(host.direction([0., 0., 1.]));
+        let chord = vec(host.direction([0., 1., 0.]));
+        let rel = hit - vec(host.center());
+        let z = (rel.dot(span) + 0.5 * wing.span()).clamp(0., wing.span());
+        let slope = (wing.sweep_offset() + 0.5 * (wing.tip() - wing.root())) / wing.span();
+        let width = wing.root() + (wing.tip() - wing.root()) * z / wing.span();
+        if rel.dot(chord) + 0.5 * wing.root() + z * slope > 0.3 * width {
+            return None;
+        }
+        let length = blade.span() / slope.hypot(1.);
+        let start = (z - 0.5 * length).clamp(0., (wing.span() - length).max(0.));
+        let tangent = (span - chord * slope).normalized();
+        let corner = vec(host.center()) + span * (start - 0.5 * wing.span())
+            - chord * (0.5 * wing.root() + slope * start);
+        let seat = corner - (chord + span * slope).normalized() * (0.5 * blade.root());
+        Self::pick(host, seat, tangent, false)
+    }
+
     pub(super) fn valid(self, wing: Option<Wing>) -> bool {
         let [_, y, z] = self.point.map(|v| f64::from(v) / 1000.);
         self.point.iter().all(|v| v.unsigned_abs() <= 100_000)
@@ -82,6 +107,35 @@ impl Socket {
 mod tests {
     use super::*;
     use crate::craft::{Airfoil, Craft, Part, Placement, Pose, Source};
+
+    #[test]
+    fn elevon_sits_along_a_swept_trailing_edge_and_stays_editable() {
+        let mut c = Craft::empty();
+        c.insert(Part::Core, 0).unwrap();
+        let i = c.attach(Part::SkyhawkWing, 0, 90, 0, 2).unwrap();
+        let host = c.layout()[1];
+        let w = host.wing.unwrap();
+        let blade = Wing::for_preset(Part::Aileron).unwrap();
+        let hit = vec(host.center())
+            - vec(host.direction([0., 1., 0.])) * (0.5 * w.root() + w.sweep_offset() * 0.5);
+        let socket = Socket::trailing_edge(host, hit, blade).unwrap();
+        let (c, id) = c
+            .placed(
+                Source::New(Part::Aileron),
+                Placement::Skin {
+                    host: i,
+                    socket,
+                    copies: 2,
+                    mirror: false,
+                },
+                false,
+            )
+            .unwrap();
+        assert_eq!(c.config(id).unwrap().wing, Some(blade));
+        assert_eq!(c.copies(id), 2);
+        assert!(c.layout()[3].movable_panel());
+        assert_eq!(Craft::decode(&c.encode()).unwrap(), c);
+    }
 
     #[test]
     fn picked_seat_follows_a_swept_wing_and_its_reflection() {

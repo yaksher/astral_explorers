@@ -364,7 +364,14 @@ impl Editor {
                     && report.instances()[..slot]
                         .iter()
                         .any(|other| other.index == host.index);
-                if let Some(socket) = craft::Socket::pick(host, point, normal, reflected) {
+                let edge = craft
+                    .config(grip.lifted.index)
+                    .and_then(|c| c.wing)
+                    .filter(|_| !free)
+                    .and_then(|blade| craft::Socket::trailing_edge(host, point, blade));
+                if let Some(socket) =
+                    edge.or_else(|| craft::Socket::pick(host, point, normal, reflected))
+                {
                     let placement = Skin {
                         host: host.index,
                         socket,

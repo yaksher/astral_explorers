@@ -2681,3 +2681,20 @@ mount_crush = 0.04
 dry = 40
 impact = 90000
 ejection_energy = 2000
+
+[[parts]]
+name = "Aileron"
+code = 774
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 0.45
+width = 0.07
+mount_depth = 2.0
+wing_area = 0.9
+control_surface = true
+flex = 0.01
+dry = 8
+label = "Aileron"
+title = "Aileron / elevator"
+kind = "Moving panel / wing edge or wall"
+impact = 27000

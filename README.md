@@ -523,7 +523,7 @@ Choose **Aerodynamics** for stock parts such as the **Skyhawk wing**, **Cub rudd
 
 For planform experiments, open the hangar and choose **Load → Examples → Dove Jet** to load the [Dove Jet](examples/ducted-jet.craft). Right-click a wing or stabilator panel and change **Span** (0.25–12 m), **Root chord** at the base (0.20–6 m), **Tip chord** (0–6 m) or **Sweep** (−60° to +60°). Positive sweep moves the tip aft. Equal chords with zero sweep give a rectangle. Set the tip chord to zero for a triangle.
 
-Choose **Fixed** for a rigid wing, **Movable** to rotate the whole panel, or **Aileron** to hinge the outer trailing edge for roll. Ailerons work with stock and custom sections. Use **Q/E** in flight. A mirrored pair moves in opposite directions while the main wings stay put.
+Choose **Fixed** for a rigid wing, **Movable** to rotate the whole panel, or **Aileron** to hinge the outer trailing edge for pitch and roll. For a separate panel choose **Aileron** from Aerodynamics. Aim at the rear 30% of a fixed wing to follow its trailing edge. Hold **Option / Alt** to place on the skin instead. Right-click the new control to shape it or adjust its span. Ailerons work with stock and custom sections. Use **Q/E** in flight. A mirrored pair moves in opposite directions while the main wings stay put.
 
 **Hinge travel** checks each copy from neutral to 15° in both directions. Use **−** and **+** beside the stage name to inspect a different layout. Hover over either direction to see its first contact. In the [hinge clearance example](examples/hinge-fit.craft), the second elevon reaches the PSLV rail at −6.55° on the pad. Choose **Stage 00** to see the full travel once the rail is gone.
 
