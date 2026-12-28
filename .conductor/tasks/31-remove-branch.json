@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-9c83f90f-350",
   "createdAt" : "2026-12-28T00:30:52.012Z",
   "dependencies" : [
 
@@ -15,5 +16,5 @@
   "parentID" : "31-flight-update",
   "status" : "todo",
   "title" : "Remove downstream parts by default and use Control to extract one part",
-  "updatedAt" : "2026-12-28T00:30:52.013Z"
+  "updatedAt" : "2026-12-28T00:31:48.921Z"
 }
