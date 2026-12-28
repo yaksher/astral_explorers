@@ -249,6 +249,8 @@ impl Craft {
         }
         tanks.sort_unstable_by(|a, b| a.3[1][0].total_cmp(&b.3[1][0]));
         let mut hits = vec![Vec::new(); parts.len()];
+        let mut connected = std::collections::BTreeMap::new();
+        let group = |i: usize| (parts[i].index, sections[i]);
         for (i, &(rank, slot, shell, a)) in tanks.iter().enumerate() {
             for &(rank2, other, old, b) in &tanks[i + 1..] {
                 if b[1][0] >= a[1][1] - 1e-6 {
@@ -262,6 +264,9 @@ impl Craft {
                     || shell.lens(old) == Some(0.)
                 {
                     continue;
+                }
+                if group(slot) == group(other) {
+                    connected.entry(group(slot)).or_insert((0., 0usize));
                 }
                 if rank > rank2 {
                     hits[slot].push(old);
@@ -323,6 +328,40 @@ impl Craft {
                 seams,
             });
         }
+        // One placement owns the *combined* new volume. An arbitrary
+        // enumeration of the copies must never shift its center of mass.
+        // Share only within a connected rigid section, never across rails.
+        if !connected.is_empty() {
+            let mut record = vec![None; parts.len()];
+            for (id, w) in welds.iter().enumerate() {
+                record[w.slot] = Some(id);
+                if let Some((loss, _)) = connected.get_mut(&group(w.slot)) {
+                    *loss += 1. - w.usable;
+                }
+            }
+            for &(_, slot, _, _) in &tanks {
+                if let Some((_, count)) = connected.get_mut(&group(slot)) {
+                    *count += 1;
+                }
+            }
+            for &(_, slot, _, _) in &tanks {
+                if let Some(&(loss, count)) = connected.get(&group(slot))
+                    && loss > 0.
+                {
+                    let usable = (1. - loss / count as f64).max(0.);
+                    if let Some(id) = record[slot] {
+                        welds[id].usable = usable;
+                    } else {
+                        // The other end already drew the shared bead.
+                        welds.push(TankWeld {
+                            slot,
+                            usable,
+                            seams: Vec::new(),
+                        });
+                    }
+                }
+            }
+        }
         welds
     }
 }
@@ -357,6 +396,29 @@ mod tests {
         assert!((r.mass - 3500.).abs() < 1e-3);
         assert!((Flight::try_new(&c).unwrap().mass() - r.mass).abs() < 1e-6);
     }
+    #[test]
+    fn welded_ring_shares_the_new_volume_without_moving_the_center_of_mass() {
+        let mut c = Craft::empty();
+        c.insert(Part::Core, 0).unwrap();
+        let added = c.attach(Part::Core, 0, 0, 0, 8).unwrap();
+        let report = c.check();
+        let shells: Vec<_> = report
+            .instances()
+            .iter()
+            .copied()
+            .filter(|v| v.index == added)
+            .map(Shell::new)
+            .collect();
+        let fraction = 1. - shells[0].lens(shells[1]).unwrap();
+        assert!(fraction > 0.8 && fraction < 0.99);
+        assert_eq!(report.tank_welds.len(), 8);
+        for w in &report.tank_welds {
+            assert!((w.usable - fraction).abs() < 0.001);
+        }
+        assert_eq!(kg(&report, 0), 16_000.);
+        assert!((kg(&report, added) / 16_000. - fraction).abs() < 0.001);
+    }
+
     #[test]
     fn overlapping_symmetric_tanks_use_union_and_oblique_rays() {
         let mut c = Craft::empty();
