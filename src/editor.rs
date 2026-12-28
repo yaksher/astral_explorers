@@ -1238,7 +1238,7 @@ impl Editor {
             for v in self.report.instances() {
                 let s = v.part.spec();
                 seats += u32::from(s.crew);
-                charge += s.charge;
+                charge += s.charge * v.part.equipment_scale(v.tank);
                 probes += usize::from(s.probe);
             }
             g.center(

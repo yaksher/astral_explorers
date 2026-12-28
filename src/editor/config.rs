@@ -2511,6 +2511,41 @@ mod tests {
     }
 
     #[test]
+    fn footer_sums_the_installed_charge_of_every_battery_copy() {
+        use astral_explorers::flight::Flight;
+        let mut c = Craft::empty();
+        c.insert(Part::Core, 0).unwrap();
+        let part = Part::BrickCell;
+        let index = c.attach(part, 0, 0, 0, 2).unwrap();
+        let mut e = Editor::with_design(c, "Power", false);
+        let check = |e: &mut Editor, expected: f64| {
+            assert_eq!(
+                Flight::try_new(&e.craft).unwrap().electricity().charge,
+                expected
+            );
+            let f = draw(e, test_input());
+            let label = format!("{expected:.0} EC");
+            assert!(f.texts.iter().any(|t| t.text == label));
+        };
+        check(&mut e, 200.);
+        e.capture_config(index).unwrap();
+        let cfg = e.craft.config(index).unwrap();
+        let row = Field::fields(part, cfg)
+            .iter()
+            .position(|&f| f == Field::Frame)
+            .unwrap();
+        let input = test_input();
+        let panel = e
+            .part_window
+            .unwrap()
+            .layout(input.width, input.height, part, cfg);
+        click(&mut e, step_key(track(panel, part, row), true));
+        check(&mut e, 202.);
+        hit(&mut e, b'Z');
+        check(&mut e, 200.);
+    }
+
+    #[test]
     fn skew_controls_open_only_on_request_and_support_undo() {
         let mut e = Editor::default();
         let p = Part::Spine;

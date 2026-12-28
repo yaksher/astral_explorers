@@ -1,0 +1,21 @@
+{
+  "id": "31-charge-total",
+  "title": "Show installed battery charge in the assembly footer",
+  "details": "Match the hangar electricity readout to the configured initial charge of all copies and the launch bus. Check the rendered readout and undo. See design/validation.md and tracker/31.md, tracker/13.md, tracker/22.md, tracker/30.md.",
+  "labels": [
+    "M3",
+    "task-31",
+    "task-13",
+    "task-22",
+    "task-30",
+    "W5",
+    "T03"
+  ],
+  "parentID": "31",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T06:21:02.476Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T06:21:55.350Z"
+}
