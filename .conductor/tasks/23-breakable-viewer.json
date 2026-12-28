@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-28T03:04:25.300Z",
+  "dependencies" : [
+    "23-breakable-bonds",
+    "23-breakable-wave",
+    "23-breakable-visual"
+  ],
+  "details" : "Make a polished, compact local comparison viewer for judging collision quality using the preserved, authentic pad-frame XY support captures only. Show stock alongside the compliant-joint, rigid-compound and delayed-damage alternatives on the same camera, same scale and matched simulation clock at 250 and 500 m/s. Include a shared timeline, selectable common recorded instants, pause/play or step, clear speed and model labels, a ground reference and scale, zoom controls for the impact and wreck spread, responsive layout and useful keyboard controls. Preserve recorded shape, position and scale. No invented intermediate states, unsynchronized comparisons or time extrapolation. Label which curves are simplified collision silhouettes, excluded effects, offscreen parts, omissions, and that the tests are headless. Show meaningful differences concisely. Verify initial geometry and matching timestamps including the shortened epochs before pairing. Include provenance and lightweight repeatable conversion from the verified inputs. All demo files local, index.html plus local assets beneath Demos/crash-comparison, no remote dependencies, fetch, iframes or popups. Avoid checking in duplicate raw archives. No production edits or new solver runs.\n\nDemos/crash-comparison/index.html · benchmarks/encounters/crash-sweep/breakable-visual/ · tracker/23.md · tracker/30.md",
+  "id" : "23-breakable-viewer",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-30"
+  ],
+  "parentID" : "23-breakable",
+  "status" : "todo",
+  "title" : "Compare breakup at matching times in an offline viewer",
+  "updatedAt" : "2026-12-28T03:04:25.301Z"
+}
