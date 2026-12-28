@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-breakable-review"
   ],
-  "details" : "Use 210cd590 as an immutable input on your own review branch. Isolate the first shock before position corrections and later geometry changes. Determine if distant seam 15 legitimately fails or is an artifact of instantaneous rigid transfer, or cannot yet be established. Measure the first nose and floor impulses and net incremental installed seam forces/moments against a matched no-hit supported case, a free target and current native stock response where available. Use matched epochs and document differences in load definitions. Include a stacked loaded-neighbor fixture, a mirrored simultaneous first hit under reversed ordering, and a later genuine strike in one slice. Test the actual sphere and scaled fixture settings. Count physical work once per accepted impulse. Vary numerical subdivision and row ordering separately from physical shock duration. Distinguish floor support, stored loads, fresh impact and repeated re-solve wear. Quantify onset, distant vs local failure order, energy and momentum, and sensitivity at unchanged material strength. Recommend one bounded alternative if diagnosed with a falsifiable check. Independent untimed diagnostic only. No broad benchmarking, geometry or production changes. Keep 23-breakable-arrival, rim and tank work separate. Coordinate any one-job compute directly with Crash performance.\n\nbenchmarks/encounters/crash-sweep/breakable-load/ · tracker/23.md · tracker/14.md · design/validation.md",
+  "details" : "Use 210cd590 as an immutable input on your own review branch. Isolate the first shock before position corrections and later geometry changes. Determine if distant seam 15 legitimately fails or is an artifact of instantaneous rigid transfer, or cannot yet be established. Measure the first nose and floor impulses and net incremental installed seam forces/moments against a matched no-hit supported case, a free target and current native stock response where available. Use matched epochs and document differences in load definitions. Include a stacked loaded-neighbor fixture, a mirrored simultaneous first hit under reversed ordering, and a later genuine strike in one slice. Test the actual sphere and scaled fixture settings. Count physical work once per accepted impulse. Vary numerical subdivision and row ordering separately from physical shock duration. Distinguish floor support, stored loads, fresh impact and repeated re-solve wear. Quantify onset, distant vs local failure order, energy and momentum, and sensitivity at unchanged material strength. Recommend one bounded alternative if diagnosed with a falsifiable check. Independent untimed diagnostic only. No broad benchmarking, geometry or production changes. Keep 23-breakable-arrival, rim and tank work separate. Coordinate any one-job compute directly with Crash performance.\n\nbenchmarks/encounters/crash-sweep/breakable-load/ · tracker/23.md · tracker/14.md · design/validation.md\nAccepted isolated incident study a96e6739 on 9ca1d780. Independently compared both raw runs and reproduced report.py output including 200 physical solve blocks. Fairing pair 18.062240 MJ reached at 5.865517/2.916830% of accepted seam packets. Actual first native full damage is local (4/5, plus 3/4 at 500), distant seam 15 remains undamaged at those times. Later remote break unknown. Next test 23-breakable-crush.",
   "id" : "23-breakable-load",
   "labels" : [
     "M2",
@@ -14,7 +14,7 @@
     "task-20"
   ],
   "parentID" : "23-breakable",
-  "status" : "review",
+  "status" : "done",
   "title" : "Measure how nose impacts reach distant joints and loaded supports",
-  "updatedAt" : "2026-12-28T02:16:45.840Z"
+  "updatedAt" : "2026-12-28T02:17:17.404Z"
 }
