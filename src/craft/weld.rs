@@ -380,13 +380,13 @@ impl Craft {
     }
 
     pub(super) fn begin_geometry_edit(&mut self) {
-        if !self.welds.is_empty() || !self.struts.is_empty() {
+        if !self.welds.is_empty() || !self.struts.is_empty() || !self.stands.manual.is_empty() {
             self.visit_pieces(|p, slots| p.previous_slots = slots);
         }
     }
 
     pub(super) fn finish_geometry_edit(&mut self) {
-        if self.welds.is_empty() && self.struts.is_empty() {
+        if self.welds.is_empty() && self.struts.is_empty() && self.stands.manual.is_empty() {
             return;
         }
         // Map old physical slots through the last linked endpoint. Endpoints
@@ -396,6 +396,7 @@ impl Craft {
             .iter()
             .map(|pair| pair[1])
             .chain(self.struts.iter().map(|strut| strut.slots[1]))
+            .chain(self.stands.manual.iter().map(|foot| foot.slot))
             .max()
             .unwrap();
         let mut map = vec![usize::MAX; last + 1];
@@ -415,13 +416,16 @@ impl Craft {
             strut.slots = strut.slots.map(|old| map[old]);
             strut.order();
         }
+        for foot in &mut self.stands.manual {
+            foot.slot = map[foot.slot];
+        }
         self.refit_links();
         self.welds.sort_unstable();
         self.struts.sort_unstable();
     }
 
     pub(super) fn refit_links(&mut self) {
-        if self.welds.is_empty() && self.struts.is_empty() {
+        if self.welds.is_empty() && self.struts.is_empty() && self.stands.manual.is_empty() {
             return;
         }
         let parts = self.layout();
@@ -431,6 +435,7 @@ impl Craft {
                 .retain(|&pair| panels.seam(pair).is_some_and(|w| !w.blocked));
         }
         self.struts.retain(|s| s.validate(&parts).is_ok());
+        self.stands.refit(&parts);
     }
 }
 

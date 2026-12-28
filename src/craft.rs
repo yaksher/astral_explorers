@@ -32,6 +32,8 @@ pub use socket::Socket;
 mod slots;
 pub use slots::Slots;
 mod staging;
+mod stands;
+pub use stands::LaunchStands;
 #[path = "structure.rs"]
 pub(crate) mod structure;
 mod strut;
@@ -142,6 +144,7 @@ pub struct Craft {
     floating: Vec<Floating>,
     welds: Vec<[usize; 2]>,
     struts: Vec<Strut>,
+    stands: LaunchStands,
 }
 impl Default for Craft {
     fn default() -> Self {
@@ -360,6 +363,7 @@ impl Craft {
             floating: Vec::new(),
             welds: Vec::new(),
             struts: Vec::new(),
+            stands: LaunchStands::new(),
         }
     }
     pub fn is_empty(&self) -> bool {
