@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-9c83f90f-350",
   "createdAt" : "2026-12-28T02:41:05.862Z",
   "dependencies" : [
     "23-breakable-pilot"
@@ -14,5 +15,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Check visible wreckage against matched stock silhouettes",
-  "updatedAt" : "2026-12-28T02:41:05.863Z"
+  "updatedAt" : "2026-12-28T02:41:06.123Z"
 }
