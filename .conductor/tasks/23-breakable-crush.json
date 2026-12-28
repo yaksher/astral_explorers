@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-28T02:14:00.775Z",
+  "dependencies" : [
+    "23-breakable-load"
+  ],
+  "details" : "After 23-breakable-load, test an isolated material event-order change from the same first incidents and native controls. Compare frozen seam-first against the earliest actual event along the provisional impulse. Locate the first part to exhaust remaining paid travel or seam to rupture. Use the existing signed midpoint work allocation and bounds on accepted net kinetic loss. Find the earliest crossing even if a component share changes sign or turns over, or explicitly bracket and report any limitation. Handle simultaneous ties, loaded and unbreakable controls. Apply only the common accepted fraction, consume each part's paid work once, retain partial travel and signed seam history on surviving structure, refit at this same epoch, query fresh contact geometry and solve again from current velocities. Discard unused provisional impulses. Handle residual support without a second shot or fabricated energy. No threshold retuning, artificial kick, event cap increase, fuel or tank changes.\nReproduce fairing exhaustion thresholds in actual code on both 250 and 500 m/s. Record impulses, floor preload baseline, energy ledger, changed geometry, first limiting seam and subsequent accepted cuts at matched times including first tick. Check for loss of nose contact, delayed new contact and false overlap at replacement. Include ordinary unruptured, weak seam first, unequal strength/capacity, mirrored ties under both insertion orders, small grazes and second target, and compare shaped vs sphere controls. Identify remaining remote failures and a small integration-ready change if viable. Keep current rim work independent. Use the first incident controls, no new broad timings or gameplay changes, preserve original evidence, coordinate compute with Crash performance.\n\nbenchmarks/encounters/crash-sweep/breakable-crush/ · tracker/23.md · tracker/14.md · design/validation.md",
+  "id" : "23-breakable-crush",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-23",
+    "task-14",
+    "task-20"
+  ],
+  "parentID" : "23-breakable",
+  "status" : "todo",
+  "title" : "Resolve exhausted crush travel before a later joint failure",
+  "updatedAt" : "2026-12-28T02:14:00.776Z"
+}
