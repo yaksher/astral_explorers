@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-breakable-tanks"
   ],
-  "details" : "Use the pilot evidence and the best stable geometry control from 23-breakable-tanks. First separate native dry structure, tank inventory and tracked fragment losses, with explicit gaps. Trace the actual first pressure or wall overload capable of breaching a tank before full geometric collapse. Compare intact and breached controls. Preserve dry mass, actual resource amounts, correct mass moments and world poses when refitting a connected or newly separated component. Carry expelled material at its local velocity including angular motion, book its mass, linear and angular momentum and kinetic energy separately, and verify the balance at release, after a cut and through later impacts. No arbitrary kicks, forced event count or mass matching. Keep first comparison limited to breach and release. Report any omitted combustion, terrain and fluid effects. Check an unbreached glancing strike, isolated rupture, multiple impacts and matched 250/500 runs at the same wall-time measurement boundaries as the pilot. Compare survival of visible components, characteristic spin, ground penetration and added cost. Isolated reproducible benchmark only, no shipping, orbital, save or app edits.\n\nbenchmarks/encounters/crash-sweep/breakable/ · tracker/23.md · tracker/14.md · design/validation.md · design/simulation.md · design/coordinates.md · tracker/15.md",
+  "details" : "Use the pilot evidence and the best stable geometry control from 23-breakable-tanks. First separate native dry structure, tank inventory and tracked fragment losses, with explicit gaps. Trace the actual first pressure or wall overload capable of breaching a tank before full geometric collapse. Compare intact and breached controls. Preserve dry mass, actual resource amounts, correct mass moments and world poses when refitting a connected or newly separated component. Carry expelled material at its local velocity including angular motion, book its mass, linear and angular momentum and kinetic energy separately, and verify the balance at release, after a cut and through later impacts. No arbitrary kicks, forced event count or mass matching. Keep first comparison limited to breach and release. Report any omitted combustion, terrain and fluid effects. Check an unbreached glancing strike, isolated rupture, multiple impacts and matched 250/500 runs at the same wall-time measurement boundaries as the pilot. Compare survival of visible components, characteristic spin, ground penetration and added cost. Isolated reproducible benchmark only, no shipping, orbital, save or app edits.\n\nbenchmarks/encounters/crash-sweep/breakable/ · tracker/23.md · tracker/14.md · design/validation.md · design/simulation.md · design/coordinates.md · tracker/15.md\nReviewed 56932b45 as isolated evidence. Archive audit passed. Recomputed all 24 process statistics from the raw clocks and summed the 12 releases. Both speeds expelled 5,057,373.5 kg. At 500 the peak increased from 3.695 to 4.051 ms and the first local breach was late, so no production change.",
   "id" : "23-breakable-vent",
   "labels" : [
     "M2",
@@ -15,7 +15,7 @@
     "task-15"
   ],
   "parentID" : "23-breakable",
-  "status" : "review",
+  "status" : "done",
   "title" : "Measure how ruptured tanks change the wreck’s mass and motion",
-  "updatedAt" : "2026-12-28T03:15:56.213Z"
+  "updatedAt" : "2026-12-28T03:16:27.112Z"
 }
