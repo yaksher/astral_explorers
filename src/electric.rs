@@ -86,6 +86,24 @@ impl Flight {
         sun::flux(self.pos, self.time)
     }
 
+    /// Irradiance available to exposed collectors on this vehicle.
+    pub fn panel_generation(&self, slot: usize) -> f64 {
+        self.exposed_solar(slot) * self.solar_flux()
+    }
+    fn exposed_solar(&self, slot: usize) -> f64 {
+        let group = self.display_group();
+        let panel = group.instances[slot];
+        if panel.solar_output() == 0. {
+            return 0.;
+        }
+        let covered = if self.status == Status::Pad && self.layout.pad.is_some() {
+            group.instances.iter().any(|bay| bay.shelters(panel))
+        } else {
+            self.airframe.sheltered(self.stages.len() - 1, slot)
+        };
+        if covered { 0. } else { panel.solar_output() }
+    }
+
     pub(super) fn circuit(&self, outputs: Option<&[f64]>) -> Electricity {
         // Bare engine and hull tests retain the existing test controls.
         let mut e = Electricity {
@@ -109,7 +127,9 @@ impl Flight {
                 e.capacity += s.capacity;
                 e.charge += self.bus.charge[id];
             }
-            solar += v.solar_output();
+            if s.solar > 0. {
+                solar += self.exposed_solar(slot);
+            }
             e.generation += s.generator;
             if s.alternator > 0. && self.status != Status::Pad {
                 let thrust = outputs.map_or_else(|| self.engine_output(slot), |f| f[slot]);

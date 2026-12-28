@@ -5,6 +5,8 @@ mod airfoil;
 pub use airfoil::Airfoil;
 pub(crate) use airfoil::ChordPoint;
 mod assembly;
+mod bay;
+pub use bay::BayPlate;
 mod catalog;
 mod clearance;
 mod config;

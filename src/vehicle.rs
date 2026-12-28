@@ -9,6 +9,8 @@ mod aircraft_mesh;
 mod airfoil_mesh;
 #[path = "assembly_mesh.rs"]
 mod assembly_mesh;
+#[path = "bay_mesh.rs"]
+mod bay_mesh;
 #[path = "eagle_mesh.rs"]
 mod eagle_mesh;
 #[path = "engine_mesh.rs"]
@@ -2728,6 +2730,8 @@ fn generate(
                     b.block(0., depth, 0.985 * r, [0.63 * r, 0.016 * h, 0.05 * r], IRON);
                 }
             }
+            _ if part.bay() => b.clamshell(*instance),
+            _ if part == Part::HeatShield => b.heat_shield(r, h),
             _ if part == Part::Lattice => {
                 b.lattice(spec.top_width * 0.5, spec.bottom_width * 0.5, rim)
             }

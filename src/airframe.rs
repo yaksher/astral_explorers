@@ -722,7 +722,9 @@ impl Airframe {
                     fore: PI * front * front * spec.face_cd + f64::from(profile.fore),
                     aft: BASE_DRAG * (PI * back * back) + f64::from(profile.aft),
                     side: spec.side_cd
-                        * if wheel {
+                        * if instance.part.bay() && instance.deployed {
+                            height * diameter as f64 * 2.
+                        } else if wheel {
                             0.
                         } else if matches!(spec.profile, crate::craft::Profile::Nose { .. })
                             || instance.exposed && spec.shaft_power_kw() > 0.
@@ -781,6 +783,13 @@ impl Airframe {
             let mut shoulders = Vec::new();
             for pair in &seams {
                 pair.update(&mut sites, &mut shoulders);
+            }
+            for &bay in group.iter().filter(|v| v.part.bay() && !v.deployed) {
+                for (site, &v) in sites.iter_mut().zip(group) {
+                    if bay.shelters(v) {
+                        site.covered = true;
+                    }
+                }
             }
             let shell = Shell::bake(group, &mut sites);
             frame.stacks.push(Stack {
@@ -974,6 +983,10 @@ impl Airframe {
         for seam in stack.seams.iter() {
             seam.update(&mut stack.sites, &mut stack.shoulders);
         }
+    }
+
+    pub(crate) fn sheltered(&self, row: usize, slot: usize) -> bool {
+        self.stacks[row].sites[slot].covered
     }
 
     pub fn properties(&self, stages: &[Stage]) -> Properties {

@@ -206,6 +206,9 @@ presets! {
     FanSolar = 788,
     Tandem = 789,
     CupolaCab = 790,
+    ServiceBay = 791,
+    CargoBay = 792,
+    HeatShield = 793,
     J2Engine = 453,
     DragonDockingPort = 700,
     StationDockingAdapter = 701,
@@ -335,7 +338,7 @@ impl Part {
         spec.crew > 0 && !spec.cabin
     }
     pub fn adjustable_shell(self) -> bool {
-        matches!(self, Self::UnionPort | Self::Tandem)
+        matches!(self, Self::UnionPort | Self::Tandem | Self::HeatShield) || self.bay()
     }
     pub fn leaves(self) -> usize {
         match self {
@@ -345,7 +348,7 @@ impl Part {
         }
     }
     pub fn deployable(self) -> bool {
-        self.leaves() > 1
+        self.leaves() > 1 || self.bay()
     }
     pub fn box_member(self) -> bool {
         matches!(self, Self::Girder | Self::Deck)

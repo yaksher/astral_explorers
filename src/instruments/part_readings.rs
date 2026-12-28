@@ -364,7 +364,7 @@ impl Readings {
             );
         }
         if s.solar + s.generator + s.alternator > 0. {
-            let solar = v.solar_output() * f.solar_flux();
+            let solar = f.panel_generation(i);
             let power = if failed {
                 0.
             } else {

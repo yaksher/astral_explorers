@@ -1013,8 +1013,13 @@ impl Editor {
             );
         }
         if part.deployable() {
-            key(g, toggle(r, false), "Stowed", !config.deployed);
-            key(g, toggle(r, true), "Deployed", config.deployed);
+            let labels = if part.bay() {
+                ["Closed", "Open"]
+            } else {
+                ["Stowed", "Deployed"]
+            };
+            key(g, toggle(r, false), labels[0], !config.deployed);
+            key(g, toggle(r, true), labels[1], config.deployed);
         }
         if let Some(fairing) = config.fairing {
             key(g, toggle(r, false), "Segmented", !fairing.clamshell);

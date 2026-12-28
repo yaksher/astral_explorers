@@ -807,6 +807,38 @@ impl Hull {
                 )
             };
             match spec.profile {
+                _ if v.part.bay() => {
+                    // Keep the interior empty. Sweep and support the same
+                    // hinged strips as the visible pressure shell.
+                    for panel in v.bay_plates() {
+                        let (s, c) = panel.angle.sin_cos();
+                        let [x, y, z] = panel.center;
+                        let [w, h, d] = panel.size.map(|m| m * 0.5);
+                        solid(
+                            Piece::cuboid(
+                                at(x, -y, z),
+                                vec3(pose.direction([c, 0., -s])),
+                                axis,
+                                Vec3::new(w.into(), h.into(), d.into()),
+                            ),
+                            None,
+                            End::Fixed,
+                            None,
+                        );
+                        for dx in [-w, w] {
+                            for dy in [-h, h] {
+                                for dz in [-d, d] {
+                                    add(
+                                        [x + c * dx + s * dz, y + dy, z - s * dx + c * dz],
+                                        0.,
+                                        None,
+                                        None,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
                 _ if v.fairing.is_some() => {
                     let shell = v.fairing.unwrap();
                     for (y, radius) in shell.profile().rev() {

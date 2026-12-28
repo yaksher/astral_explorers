@@ -97,6 +97,8 @@ impl Controls {
                     A::FlowPriority(n) => {
                         Adjust("Flow priority", Setting::Priority, (n + 10) as u8 * 5)
                     }
+                    A::Deploy(true) if part.bay() => Button("Open doors", cmd),
+                    A::Deploy(false) if part.bay() => Button("Close doors", cmd),
                     A::Deploy(true) => Button("Deploy array", cmd),
                     A::Deploy(false) => Button("Fold array", cmd),
                     A::Gear(true) if part.gear() => Button("Deploy legs", cmd),

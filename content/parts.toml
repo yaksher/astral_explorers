@@ -2946,3 +2946,52 @@ crew = 1
 heat_limit = 1250
 capacity = 60
 charge = 60
+
+[[parts]]
+name = "ServiceBay"
+code = 791
+category = "structural"
+profile = { shape = "module" }
+flush_ends = "both"
+label = "Service bay"
+title = "Clamshell service bay"
+kind = "Opening doors / sized barrel"
+width = 1.25
+height = 1.1
+dry = 85
+impact = 115000
+heat_limit = 1520
+heat_conductivity = 8
+
+[[parts]]
+name = "CargoBay"
+code = 792
+category = "structural"
+profile = { shape = "module" }
+flush_ends = "both"
+label = "Cargo bay"
+title = "Clamshell cargo bay"
+kind = "Opening doors / sized barrel"
+width = 2.5
+height = 4.5
+dry = 520
+impact = 270000
+heat_limit = 1520
+heat_conductivity = 8
+
+[[parts]]
+name = "HeatShield"
+code = 793
+category = "aerodynamics"
+profile = { shape = "module" }
+flush_ends = "top"
+label = "Heat shield"
+title = "Ceramic reentry shield"
+kind = "Insulated / sized base"
+width = 1.25
+height = 0.28
+dry = 108
+impact = 83000
+heat_limit = 3250
+heat_conductivity = 0.24
+face_cd = 1.32

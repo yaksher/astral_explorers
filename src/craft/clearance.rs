@@ -20,6 +20,7 @@ enum Shape {
     Round(Vec<[f64; 2]>),
     Box(Vec3),
     Panel(Vec<Vec3>),
+    Assembly(Vec<Solid>),
 }
 
 struct Solid {
@@ -36,7 +37,26 @@ impl Solid {
         let axes = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]].map(|a| vec(t.direction(a)));
         let h = f64::from(v.height()) * 0.5;
         let r = f64::from(v.width()) * 0.5;
-        let shape = if let Some(w) = v.wing {
+        let shape = if v.part.bay() {
+            Shape::Assembly(
+                v.bay_plates()
+                    .map(|plate| {
+                        let [x, y, z] = plate.center;
+                        let (s, c) = plate.angle.sin_cos();
+                        Solid {
+                            center: center + vec(t.direction([x, y, z])),
+                            axes: [
+                                vec(t.direction([c, 0., -s])),
+                                axes[1],
+                                vec(t.direction([s, 0., c])),
+                            ],
+                            shape: Shape::Box(vec(plate.size) * 0.5),
+                            recess: (f64::from(plate.size[2]) * 0.12).clamp(GAP, RECESS),
+                        }
+                    })
+                    .collect(),
+            )
+        } else if let Some(w) = v.wing {
             let mut points = Vec::new();
             for (chord, shift, z) in [
                 (w.root(), 0., -0.5 * w.span()),
@@ -109,6 +129,13 @@ impl Solid {
     fn support(&self, direction: Vec3) -> Vec3 {
         let [x, y, z] = self.axes.map(|a| a.dot(direction));
         let local = match &self.shape {
+            Shape::Assembly(members) => {
+                return members
+                    .iter()
+                    .map(|m| m.support(direction))
+                    .max_by(|a, b| a.dot(direction).total_cmp(&b.dot(direction)))
+                    .unwrap();
+            }
             Shape::Box(half) => {
                 Vec3::new(half.x.copysign(x), half.y.copysign(y), half.z.copysign(z))
             }
@@ -143,6 +170,12 @@ impl Solid {
     }
 
     fn overlaps(&self, other: &Self) -> bool {
+        if let Shape::Assembly(members) = &self.shape {
+            return members.iter().any(|m| m.overlaps(other));
+        }
+        if let Shape::Assembly(members) = &other.shape {
+            return members.iter().any(|m| self.overlaps(m));
+        }
         let tolerance = self.recess.min(other.recess);
         // GJK intersection with a seating tolerance. The newest
         // support A is always on a face nearest the origin. Reduce each
@@ -216,6 +249,25 @@ impl Solid {
         // A nearly tangent, indeterminate fit should not block a build.
         false
     }
+}
+
+pub(super) fn inside_barrel(bay: Instance, v: Instance) -> bool {
+    let center = vec(bay.center());
+    let [x, y, z] = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]].map(|axis| vec(bay.direction(axis)));
+    let r = f64::from(bay.width()) * 0.49;
+    let h = f64::from(bay.height()) * 0.5;
+    let relative = vec(v.center()) - center;
+    if relative.dot(y).abs() > h || relative.cross(y).len() > r {
+        return false;
+    }
+    let solid = Solid::new(v);
+    let reach = |axis| (solid.support(axis) - center).dot(axis);
+    reach(y) <= h + GAP
+        && reach(y * -1.) <= h + GAP
+        && (0..24).all(|i| {
+            let (s, c) = (std::f64::consts::TAU * i as f64 / 24.).sin_cos();
+            reach(x * s + z * c) <= r
+        })
 }
 
 pub(super) fn bounds(v: Instance) -> [[f64; 2]; 3] {
