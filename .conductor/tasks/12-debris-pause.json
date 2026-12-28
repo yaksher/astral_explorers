@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-28T01:15:04.172Z",
+  "dependencies" : [
+    "31-builder-combine",
+    "22-weather-field",
+    "12-wind-debris"
+  ],
+  "details" : "User supersedes previous debris blockers. Starting actual accelerated TIME warp pauses unsettled debris physics, including the falling wings that cap a breezy lunar launch at 1× and rocking fragments capped at 10×. Immediately resume them at the accepted stop from their suspended state, without integrating the skipped duration, silently deleting, parking permanently or zeroing velocity. Apply in Calm and breeze. Do not freeze in normal time, real-time 1×, paused selection, warp request refused or ordinary PHYSICS warp including large step_to. Respect active pilot, companion, EVA, burn/warp-band and terrain safety and keep true orbital trajectories, encounters and projectiles live. Resolve scope by physical state, not named fixtures. Avoid invalidating indices, event/pair identities or freezing all orbital debris. Protect actual interactions with an active ship, including group contact if possible. Body-fixed position above local rotating ground/water, attitude, relative linear/angular motion, thermal, structural, contact and internal timers should not jump through the pause. Advance only to actual accepted epoch including interrupted slices. No stale predicted impulses, cached bounds, spills, impact/terrain events or long catch-up on return. Check all warp entry points including automatic, select, map, recorded sessions and accepted multiplayer rates. Keep the 50–75 m wind shelter and ordinary sleep/wake.\nUse a clean separate feature branch in your assigned worktree from 6b41ef06, preserve old branch. Before the feature commit assemble the approved weather sequence as standalone commits: d79c40fd, d55b93ea, 620751b9, git apply --unidiff-zero benchmarks/wind/f3155b9f-eva.patch, 7c1295a2 and 559f8768 then explicitly git apply benchmarks/wind/sheltered-rest.patch, finally 0e868b22. Reconcile combined joins. Give Physics replay the exact pre-feature combined HEAD for review and final tip for 33-builder-app. No shared version, recording or signing writes. Coordinate any new schema with that owner immediately. \nUpdate superseded tests and guidance including UI text, README and design. Keep earlier benchmark observations historical. Test the actual 5 m/s and Calm guided launches with prompt 100× parking and 1000× transfer and both lunar landings. Check motion and resumed fall/settle incl surface collisions, rotating/moving Earth and a non-Earth body, 10× cap case, high rates, cancel/brake and repeated switches, no-op/partial time, save mid-warp, replay, determinism, no skipped active-craft or orbital encounter, no change to 1× or physics warp. Document evidence and remaining limits, inform integration.\n\nsrc/flight.rs · src/debris.rs · src/intercraft.rs · src/pilot.rs · benchmarks/wind/ · tracker/12.md · design/simulation.md · design/coordinates.md · design/validation.md",
+  "id" : "12-debris-pause",
+  "labels" : [
+    "M1",
+    "task-12",
+    "task-23",
+    "task-22",
+    "task-42",
+    "task-20",
+    "task-33",
+    "task-32",
+    "P0"
+  ],
+  "parentID" : "31-flight-update",
+  "status" : "todo",
+  "title" : "Pause unsettled debris during accelerated time warp and resume it at the actual stop",
+  "updatedAt" : "2026-12-28T01:15:04.173Z"
+}
