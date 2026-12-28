@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-28T01:10:51.105Z",
+  "dependencies" : [
+    "51-sdf-trial"
+  ],
+  "details" : "Bounded offscreen follow-up to the player's shared cloud, air and terrain ray request. Keep released terrain meshes. Test rasterizing a terrain-only depth buffer at the EXACT sky integration ray centers to cap cloud and air work before terrain (including cirrus). Account for an extra prepass and required texture traffic, residency and invalidation in the real pass order. Compare current production rendering and direct sky-center depth, preferably in a private full-renderer build or faithfully costed pass with real terrain material, against the earlier half-res reconstruction and a same-ray reference. Keep the stock path for orbit and unsafe rays. Look for near-view wins without silhouette errors, leaks, false opaque sky or stale sky on edits and camera changes. Include the prior steep/ridge positive cases, apron, grazing and orbit controls. Include frame costs, depth and pixel errors and small crops. Stop at one bounded pilot or earlier disqualifying result. No shipping changes or interactive GPU use. Coordinate with CPU/GPU timing owners around 20-tree-density and signing. Keep all existing source and evidence intact and use separate paths.\n\nbenchmarks/frame/terrain-sdf/ · benchmarks/frame/air-occlusion/ · tracker/51.md · design/validation.md",
+  "id" : "51-air-occlusion",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-30",
+    "task-15",
+    "task-23",
+    "P2"
+  ],
+  "status" : "todo",
+  "title" : "Test terrain depth at the sky pixel center for nearby clouds and air",
+  "updatedAt" : "2026-12-28T01:10:51.106Z"
+}
