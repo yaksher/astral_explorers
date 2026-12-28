@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-2a240e3c-003",
   "createdAt" : "2026-12-28T02:41:05.862Z",
   "dependencies" : [
     "23-breakable-pilot"
@@ -14,5 +15,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Independently check crash benchmark timing and inventory records",
-  "updatedAt" : "2026-12-28T02:41:05.863Z"
+  "updatedAt" : "2026-12-28T02:41:05.989Z"
 }
