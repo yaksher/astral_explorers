@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Explain workload and bottlenecks for the small-vehicle crashes vs rigid-body engines. Implement and assess at least one concrete, grounded optimization in our engine. Preserve orbital physics, report all safety, fidelity and performance tradeoffs and assess shipping.\n\ntracker/23.md · design/validation.md · benchmarks/encounters/crash-sweep/box3d/",
+  "details" : "Explain workload and bottlenecks for the small-vehicle crashes vs rigid-body engines. Implement and assess at least one concrete, grounded optimization in our engine. Preserve orbital physics, report all safety, fidelity and performance tradeoffs and assess shipping.\n\ntracker/23.md · design/validation.md · benchmarks/encounters/crash-sweep/box3d/\nBoth children completed. Comparison 25f78dbd and prototype 06ee29e1 are benchmark evidence. No adoption. The player's separate request for approximate destructible physics and other engines is active under 23-breakable.",
   "id" : "23-box3d",
   "labels" : [
     "M2",
@@ -14,7 +14,7 @@
     "task-21",
     "P1"
   ],
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Reduce collision hitches with techniques from Box3D and similar engines",
-  "updatedAt" : "2026-12-28T00:33:36.616Z"
+  "updatedAt" : "2026-12-28T01:36:40.099Z"
 }
