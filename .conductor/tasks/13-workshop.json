@@ -1,0 +1,22 @@
+{
+  "id": "13-workshop",
+  "title": "Build adjustable structural members and docking ports",
+  "details": "Check shape edits, mass, art, docking compatibility, persistence and flight setup. See design/validation.md and tracker/13.md, tracker/31.md, tracker/30.md, tracker/22.md, tracker/33.md.",
+  "labels": [
+    "M1",
+    "task-13",
+    "task-31",
+    "task-30",
+    "task-22",
+    "task-33",
+    "W5",
+    "T03"
+  ],
+  "parentID": "13",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T04:50:24.262Z",
+  "status": "todo",
+  "updatedAt": "2026-12-28T04:50:24.262Z"
+}

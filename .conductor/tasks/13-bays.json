@@ -1,0 +1,23 @@
+{
+  "id": "13-bays",
+  "title": "Protect cargo with hollow opening bays and heat shields",
+  "details": "Check fit, door states, controls, save, exposure, heating and rendering. See design/validation.md and tracker/13.md, tracker/22.md, tracker/30.md, tracker/31.md, tracker/42.md, tracker/33.md.",
+  "labels": [
+    "M1",
+    "task-13",
+    "task-22",
+    "task-30",
+    "task-31",
+    "task-42",
+    "task-33",
+    "W5",
+    "T03"
+  ],
+  "parentID": "13",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T04:50:24.266Z",
+  "status": "todo",
+  "updatedAt": "2026-12-28T04:50:24.266Z"
+}
