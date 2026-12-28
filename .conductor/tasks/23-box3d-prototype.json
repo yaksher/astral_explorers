@@ -3,7 +3,7 @@
   "dependencies" : [
     "23-box3d-cost"
   ],
-  "details" : "Build a measured prototype grounded in Box3D or related engines and in the identified hot path, using real collision trajectories and checks for missing impacts, penetration, energy, cuts, terrain edits, rest and determinism. Compare matched uninstrumented stock/experiment p95, p99, peak, total and hitches on parked and flight controls plus negative controls. Report which techniques are borrowed and their limits. Small justified non-orbital changes may be tested. Preserve orbital mechanics. Keep candidate isolated until reviewed.\n\ntracker/23.md · benchmarks/encounters/crash-sweep/box3d/ · design/validation.md",
+  "details" : "Build a measured prototype grounded in Box3D or related engines and in the identified hot path, using real collision trajectories and checks for missing impacts, penetration, energy, cuts, terrain edits, rest and determinism. Compare matched uninstrumented stock/experiment p95, p99, peak, total and hitches on parked and flight controls plus negative controls. Report which techniques are borrowed and their limits. Small justified non-orbital changes may be tested. Preserve orbital mechanics. Keep candidate isolated until reviewed.\n\ntracker/23.md · benchmarks/encounters/crash-sweep/box3d/ · design/validation.md\n\nCandidate if screened as viable: conservative separation of fine-step and ordinary debris groups at an immutable frontier. Keep fresh/flex owners and all transitive neighbors at stock cadence, including swept candidates, contacts, docking and shared terrain dependencies. Private predictions must restore all events/scratch exactly and replay stock on uncertified crossings, topology or support changes, early stops, ties and invalidations. Keep common commit epochs, ordered fresh impact and material checks. Treat changed material dt as experimental physics. Check 3ac93cc8 disjoint support and damaged pulse guards, independent T02 ≤1 µs/1 mm. If it cannot work, choose another measured technique rather than loosening global contact tolerances.",
   "id" : "23-box3d-prototype",
   "labels" : [
     "M2",
@@ -17,5 +17,5 @@
   "parentID" : "23-box3d",
   "status" : "todo",
   "title" : "Adapt and test a collision optimization in the actual engine",
-  "updatedAt" : "2026-12-28T00:33:36.616Z"
+  "updatedAt" : "2026-12-28T00:36:18.541Z"
 }

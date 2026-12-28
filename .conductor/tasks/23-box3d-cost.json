@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Use pinned engine sources and local captures to compare the exact work per simulated interval in our crash pile versus ordinary rigid bodies. Count active shapes, connected parts, evolving fragments, substeps, TOI/solver calls, contact cache and sleepers, identify decisive work. Include controlled same-host comparison if feasible, label approximations and avoid misleading thousands-of-bodies claims. Identify an implementable mechanism beyond previous failed pilots and hand it off early. Preserve old evidence.\n\ntracker/23.md · benchmarks/encounters/crash-sweep/box3d/cost/ · design/validation.md",
+  "details" : "Use pinned engine sources and local captures to compare the exact work per simulated interval in our crash pile versus ordinary rigid bodies. Count active shapes, connected parts, evolving fragments, substeps, TOI/solver calls, contact cache and sleepers, identify decisive work. Include controlled same-host comparison if feasible, label approximations and avoid misleading thousands-of-bodies claims. Identify an implementable mechanism beyond previous failed pilots and hand it off early. Preserve old evidence.\n\ntracker/23.md · benchmarks/encounters/crash-sweep/box3d/cost/ · design/validation.md\n\nScreen a specific candidate early using archived raw profiles or read-only instrumentation. Can a single fast flex owner force otherwise independent debris or pressure groups through whole-world 65.1 µs steps? Check 4ba78336 parked 250 ticks 48–88, 500 ticks 32–37, fly and total populations. Identify current owners, reachable components and interrupted batches. Look at 5f9709d4 scope timings and 89468344 for older owner examples, not as matched histories. Price optimistic critical work that could be saved outside short-step groups over up to four steps, including physical dependencies, not just summed CPU or matching ID counts. Tell /main and Fast encounters early if plausible. Keep a different mechanism if connected components collapse. This multirate idea is our own experiment, inspired by Jolt islands and Box3D solver substepping.",
   "id" : "23-box3d-cost",
   "labels" : [
     "M2",
@@ -18,5 +18,5 @@
   "parentID" : "23-box3d",
   "status" : "todo",
   "title" : "Compare actual crash work with Box3D, Jolt and similar solvers",
-  "updatedAt" : "2026-12-28T00:34:06.163Z"
+  "updatedAt" : "2026-12-28T00:36:18.541Z"
 }
