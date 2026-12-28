@@ -121,6 +121,7 @@ impl Floating {
                 firing: false,
                 pose: p.pose,
                 mount: None,
+                deployed: p.config.deployed,
                 floating: false,
             };
             let [x, y, z] = self.position.map(|v| v as f32 * 0.01);

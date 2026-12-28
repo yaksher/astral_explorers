@@ -180,6 +180,7 @@ impl Preview {
             firing: false,
             pose: Default::default(),
             mount: None,
+            deployed: part.deployable(),
             floating: false,
         };
         vehicle::build(&mut mesh, &[instance], false, &[], &[], None);

@@ -930,6 +930,28 @@ impl Airframe {
         }
     }
 
+    /// Reseal the changing panels without resetting live thrust, damaged
+    /// hardware, chute drag, or steering deflections on unrelated parts.
+    pub(crate) fn refit_mechanisms(&mut self, row: usize, parts: &[Instance]) {
+        let new = Self::fragment(parts).stacks.pop().unwrap();
+        let stack = &mut self.stacks[row];
+        for (old, fresh) in stack.sites.iter_mut().zip(new.sites) {
+            if old.part.deployable() {
+                *old = Site {
+                    dry: old.dry,
+                    ..fresh
+                };
+            } else {
+                old.covered = fresh.covered;
+            }
+        }
+        stack.sides = new.sides;
+        stack.seams = new.seams;
+        stack.pressure_bound = new.pressure_bound;
+        stack.cone = None;
+        self.refresh_exposure(row);
+    }
+
     pub(crate) fn refresh_changed_exposure(&mut self, row: usize, changed: std::ops::Range<usize>) {
         let stack = &mut self.stacks[row];
         // A changed face affects its neighbour too. Previously exposed

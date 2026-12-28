@@ -72,6 +72,7 @@ pub(super) fn encode(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
                 PartAction::ArmCharge => [10, 0],
                 PartAction::FireBeam => [11, 0],
                 PartAction::FireCannon => [12, 0],
+                PartAction::Deploy(open) => [13, open as u8],
             });
         }
         Joint { id, goal } => {
@@ -174,6 +175,7 @@ pub(super) fn decode(r: &mut Reader<'_>) -> Result<Command> {
                 [10, 0] => PartAction::ArmCharge,
                 [11, 0] => PartAction::FireBeam,
                 [12, 0] => PartAction::FireCannon,
+                [13, open @ 0..=1] => PartAction::Deploy(open != 0),
                 _ => return Err(Error::Command),
             },
         },

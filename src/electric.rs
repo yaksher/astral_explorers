@@ -109,7 +109,7 @@ impl Flight {
                 e.capacity += s.capacity;
                 e.charge += self.bus.charge[id];
             }
-            solar += s.solar;
+            solar += v.solar_output();
             e.generation += s.generator;
             if s.alternator > 0. && self.status != Status::Pad {
                 let thrust = outputs.map_or_else(|| self.engine_output(slot), |f| f[slot]);
@@ -482,6 +482,43 @@ mod tests {
         flight.step(2.);
         assert!((flight.electricity().charge - sunrise.charge - gained).abs() < 1e-7);
         assert_eq!(flight.propellants(1), Some([9., 0., 0.]));
+    }
+
+    #[test]
+    fn workshop_electrical_ratings_enter_the_bus() {
+        use crate::craft::Part;
+        let mut c = Craft::empty();
+        for (i, p) in [
+            Part::CupolaCab,
+            Part::CellBank,
+            Part::GyroHeavy,
+            Part::GyroMini,
+            Part::DrumCell,
+            Part::Core,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            c.insert(p, i).unwrap();
+        }
+        for (i, p) in [
+            Part::GyroPod,
+            Part::BrickCell,
+            Part::TileSolar,
+            Part::StripSolar,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            c.attach(p, 5, i as u16 * 90, 0, 1).unwrap();
+        }
+        let mut f = Flight::try_new(&c).unwrap();
+        f.orbit_test();
+        let e = f.electricity();
+        assert_eq!(e.seats, 1);
+        assert_eq!(e.capacity, 4400.);
+        assert_eq!(e.wheels.x, 48000.);
+        assert!((e.generation - 0.53 * f.solar_flux()).abs() < 1e-9);
     }
 
     #[test]

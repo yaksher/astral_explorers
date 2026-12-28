@@ -250,6 +250,30 @@ impl Ground {
         transmit(&mut self.pending, &mut self.transmitting, parts, dt)
     }
 
+    pub(super) fn refit_mechanisms(
+        &mut self,
+        report: &Report,
+        structure: &Structure,
+        air: &mut crate::airframe::Airframe,
+        active: usize,
+    ) {
+        if let (Some((hull, _)), Some(pad)) = (&mut self.pad, &report.pad) {
+            *hull = Hull::linked(&pad.instances, structure, report.groups.len());
+        }
+        for (row, (hull, group)) in self.hulls.iter_mut().zip(report.groups.iter()).enumerate() {
+            if !group.instances.iter().any(|v| v.part.deployable()) {
+                continue;
+            }
+            air.refit_mechanisms(row, &group.instances);
+            *hull = Hull::linked(&group.instances, structure, row);
+            hull.apply_wear(&self.loss, &self.crush);
+            if row == active {
+                hull.articulate(structure.poses(), &structure.rig);
+            }
+            hull.update_sites(air, row);
+        }
+    }
+
     pub fn new(report: &Report, structure: &Structure) -> Self {
         let pad = report.pad.as_ref().map(|g| {
             let mut first = Vec3::ZERO;

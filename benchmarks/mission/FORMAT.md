@@ -1,4 +1,4 @@
-# KMR v16 flight recordings
+# KMR v17 flight recordings
 
 Use `Session::recorded(craft, start)` to capture a flight from launch for
 debugging or testing. `Session::new` and `Session::from_snapshot` leave
@@ -25,9 +25,9 @@ padding. The whole file is limited to 64 MiB.
 
 | Field | Type | Content |
 |---|---|---|
-| Magic and version | 4 bytes | `KMR\x10` |
+| Magic and version | 4 bytes | `KMR\x11` |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 445 for native parts only, model 446 when either vehicle uses imported hardware. Both use the higher axial compression rating for adjustable stack separators. |
+| Rate, model | 2 × u32 | 60 Hz. Model 447 for native parts only, model 448 when either vehicle uses imported hardware. Both use the higher axial compression rating for adjustable stack separators. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres, KSP16 with an axial root index, KSP17 with custom airfoils, KSP18 with ailerons, KSP19 with configurable fuselages, KSP20 with deployable fairings, KSP21 with stack separator diameter in metres, charge in grams and reinforcement in percent), each at most 512 KiB. Empty target for solo flight |
@@ -96,6 +96,7 @@ the command has no effect. Landing gear moves as a symmetry group.
 | 5 | Fuel flow priority | Signed byte from −10 to 10 |
 | 6 | Landing gear group | 0 retract, 1 deploy |
 | 7–12 | Decouple, jettison fairing, arm parachute, arm charge, fire beam, fire cannon | 0 |
+| 13 | Deployable assembly | 0 stow, 1 deploy |
 
 On each flight tick, divide each proportional axis by 127, add it to the
 matching digital axis and clamp the result to [−1, 1]. Positive yaw turns

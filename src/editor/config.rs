@@ -39,7 +39,8 @@ pub(super) fn fitted_title(
 }
 
 pub(super) fn editable(part: Part) -> bool {
-    part == Part::Fairing
+    part.deployable()
+        || part == Part::Fairing
         || part.tank()
         || part == Part::NeedleNose
         || part.box_member()
@@ -411,6 +412,9 @@ impl Window {
 }
 
 fn rows_top(part: Part) -> f32 {
+    if part.deployable() {
+        return 118.;
+    }
     if part == Part::Fairing {
         return 198.;
     }
@@ -700,6 +704,13 @@ impl Editor {
                 self.part_window = Some(window);
                 self.open_engine(i);
                 return true;
+            }
+            if part.deployable() {
+                for enabled in [false, true] {
+                    if g.clicked(toggle(r, enabled)) {
+                        next.deployed = enabled;
+                    }
+                }
             }
             if editable(part) && g.clicked(reset(r)) {
                 next = Config::for_part(preset(part, current));
@@ -1000,6 +1011,10 @@ impl Editor {
                 },
                 custom,
             );
+        }
+        if part.deployable() {
+            key(g, toggle(r, false), "Stowed", !config.deployed);
+            key(g, toggle(r, true), "Deployed", config.deployed);
         }
         if let Some(fairing) = config.fairing {
             key(g, toggle(r, false), "Segmented", !fairing.clamshell);

@@ -2702,6 +2702,32 @@ fn generate(
         let crush = fold.axial;
         let rim = h - crush;
         match spec.profile {
+            _ if matches!(
+                part,
+                Part::DrumCell
+                    | Part::CellBank
+                    | Part::BrickCell
+                    | Part::GyroMini
+                    | Part::GyroHeavy
+                    | Part::GyroPod
+            ) =>
+            {
+                b.power_unit(part, spec.width, h, spec.mount_depth)
+            }
+            _ if matches!(
+                part,
+                Part::TileSolar | Part::StripSolar | Part::FolioSolar | Part::FanSolar
+            ) =>
+            {
+                b.solar_leaves(part, h, spec.mount_depth, instance.deployed)
+            }
+            _ if part == Part::CupolaCab => b.observation(r, h),
+            _ if part == Part::Tandem => {
+                b.swift_cockpit(r, h);
+                for depth in [0.37 * h, 0.59 * h] {
+                    b.block(0., depth, 0.985 * r, [0.63 * r, 0.016 * h, 0.05 * r], IRON);
+                }
+            }
             _ if part == Part::Lattice => {
                 b.lattice(spec.top_width * 0.5, spec.bottom_width * 0.5, rim)
             }
@@ -3637,6 +3663,7 @@ mod tests {
             column: 1,
             pose: Default::default(),
             mount: None,
+            deployed: false,
             floating: false,
         };
         let mut mesh = Mesh::default();
@@ -3807,6 +3834,7 @@ mod tests {
             column: index,
             pose: Default::default(),
             mount: None,
+            deployed: false,
             floating: false,
         };
         let dent = PartCrush {
@@ -3865,6 +3893,7 @@ mod tests {
                 rotation: [0, 90, 90],
             },
             mount: None,
+            deployed: false,
             floating: false,
         };
         let mut mesh = Mesh::default();

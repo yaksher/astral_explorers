@@ -530,6 +530,11 @@ impl Instance {
         if let Some(ring) = self.separator {
             ring.fit(&mut fitted);
         }
+        if self.deployed && self.part.leaves() > 1 {
+            fitted.width = self.width();
+            fitted.top_width = fitted.width;
+            fitted.bottom_width = fitted.width;
+        }
         fitted.capped = self.capped;
         fitted.shrouded = self.part.booster() && !self.exposed;
         fitted

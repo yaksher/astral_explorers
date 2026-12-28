@@ -12,6 +12,7 @@ pub enum PartAction {
     Role(EngineRole),
     FlowPriority(i8),
     Gear(bool),
+    Deploy(bool),
     Decouple,
     Jettison,
     ArmChute,
@@ -66,6 +67,9 @@ impl Flight {
                 add(FlowPriority(supply.priority));
             }
         }
+        if v.part.deployable() {
+            add(Deploy(!v.deployed));
+        }
         if v.part.deployable_gear()
             && self.gear != super::Gear::Missing
             && !self.part_gear_jammed(slot)
@@ -100,6 +104,33 @@ impl Flight {
         {
             add(FireCannon);
         }
+    }
+
+    // Match the editor symmetry group. Update each surviving copy on every
+    // reachable stage so a separator never resets the mechanism.
+    fn set_deployed(&mut self, index: usize, open: bool) {
+        let change = |g: &mut crate::craft::Group| {
+            for v in &mut g.instances {
+                if v.index == index && v.part.deployable() {
+                    v.deployed = open;
+                }
+            }
+        };
+        if let Some(pad) = &mut self.layout.pad {
+            change(pad);
+        }
+        for g in std::sync::Arc::make_mut(&mut self.layout.groups) {
+            change(g);
+        }
+        self.ground.refit_mechanisms(
+            &self.layout,
+            &self.structure,
+            &mut self.airframe,
+            self.stages.len() - 1,
+        );
+        self.topology += 1;
+        self.manifold.clear();
+        self.wake();
     }
 
     /// Enter live physics with every staging action still pending. Most
@@ -165,6 +196,11 @@ impl Flight {
         self.part_controls(slot, |candidate| available |= action == candidate);
         if !available {
             return false;
+        }
+        if let Deploy(open) = action {
+            let index = self.display_group().instances[slot].index;
+            self.set_deployed(index, open);
+            return true;
         }
         if let Gear(_) = action {
             self.command_gear(Some(slot));

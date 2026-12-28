@@ -2755,3 +2755,194 @@ title = "Union docking port"
 kind = "Choose a matching diameter"
 impact = 110000
 heat_limit = 900
+
+[[parts]]
+name = "DrumCell"
+code = 779
+label = "Cell 240"
+title = "Drum stack battery"
+kind = "240 EC / small stack"
+category = "electrical"
+profile = { shape = "module" }
+flush_ends = "both"
+height = 0.32
+width = 0.625
+dry = 13
+impact = 17750
+capacity = 240
+charge = 240
+
+[[parts]]
+name = "CellBank"
+code = 780
+label = "Bank 4K"
+title = "Ring battery bank"
+kind = "4000 EC / large stack"
+category = "electrical"
+profile = { shape = "module" }
+flush_ends = "both"
+height = 0.38
+width = 2.5
+dry = 195
+impact = 154250
+capacity = 4000
+charge = 4000
+
+[[parts]]
+name = "BrickCell"
+code = 781
+label = "Brick 100"
+title = "Brick battery pack"
+kind = "100 EC / surface"
+category = "electrical"
+profile = { shape = "module", radial = true }
+mount_depth = 0.16
+height = 0.53
+width = 0.38
+dry = 6
+impact = 12500
+capacity = 100
+charge = 100
+
+[[parts]]
+name = "GyroMini"
+code = 782
+label = "Gyro S"
+title = "Precision reaction wheel"
+kind = "2 kN m / small stack"
+category = "control"
+profile = { shape = "module" }
+flush_ends = "both"
+height = 0.26
+width = 0.625
+dry = 18
+impact = 21500
+torque = 2000
+wheel_drain = 0.075
+
+[[parts]]
+name = "GyroHeavy"
+code = 783
+label = "Gyro XL"
+title = "Station reaction wheel"
+kind = "42 kN m / large stack"
+category = "control"
+profile = { shape = "module" }
+flush_ends = "both"
+height = 0.52
+width = 2.5
+dry = 290
+impact = 225500
+torque = 42000
+wheel_drain = 1.38
+
+[[parts]]
+name = "GyroPod"
+code = 784
+label = "Gyro pod"
+title = "Radial reaction wheel"
+kind = "4 kN m / surface"
+category = "control"
+profile = { shape = "module", radial = true }
+mount_depth = 0.22
+height = 0.55
+width = 0.55
+dry = 31
+impact = 31250
+torque = 4000
+wheel_drain = 0.14
+
+[[parts]]
+name = "TileSolar"
+code = 785
+label = "Sun tile"
+title = "Fixed square solar panel"
+kind = "0.12 EC/s / surface"
+category = "electrical"
+profile = { shape = "module", radial = true }
+mount_depth = 0.055
+height = 0.61
+width = 0.61
+dry = 2.2
+impact = 9650
+solar = 0.12
+
+[[parts]]
+name = "StripSolar"
+code = 786
+label = "Sun strip"
+title = "Fixed strip solar panel"
+kind = "0.41 EC/s / surface"
+category = "electrical"
+profile = { shape = "module", radial = true }
+mount_depth = 0.065
+height = 2.4
+width = 0.55
+dry = 6
+impact = 12500
+solar = 0.41
+
+[[parts]]
+name = "FolioSolar"
+code = 787
+label = "Folio 3"
+title = "Three-leaf folding solar array"
+kind = "0.72 EC/s / deploy"
+category = "electrical"
+profile = { shape = "module", radial = true }
+mount_depth = 0.16
+height = 1.1
+width = 0.75
+dry = 12
+impact = 17000
+solar = 0.72
+
+[[parts]]
+name = "FanSolar"
+code = 788
+label = "Folio 7"
+title = "Seven-leaf folding solar array"
+kind = "3.60 EC/s / deploy"
+category = "electrical"
+profile = { shape = "module", radial = true }
+mount_depth = 0.24
+height = 1.75
+width = 1.05
+dry = 44
+impact = 41000
+solar = 3.6
+
+[[parts]]
+name = "Tandem"
+code = 789
+label = "Tandem"
+title = "Tandem inline cockpit"
+kind = "Adjustable / 2 seats"
+category = "pods"
+profile = { shape = "module" }
+flush_ends = "both"
+height = 3.65
+width = 1.65
+dry = 530
+impact = 405500
+crew = 2
+heat_limit = 1450
+skin_cd = 0.003
+
+[[parts]]
+name = "CupolaCab"
+code = 790
+label = "Cupola"
+title = "Observation cockpit"
+kind = "Panoramic / 1 seat"
+category = "pods"
+profile = { shape = "module" }
+flush_ends = "both"
+height = 1.1
+width = 1.25
+dry = 325
+impact = 251750
+crew = 1
+heat_limit = 1250
+capacity = 60
+charge = 60

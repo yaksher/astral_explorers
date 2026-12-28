@@ -130,6 +130,9 @@ impl Instance {
         )
     }
     pub fn width(self) -> f32 {
+        if self.deployed && self.part.leaves() > 1 {
+            return self.part.spec().width * self.part.leaves() as f32;
+        }
         if self.part.box_member() {
             return self.hardware().width;
         }

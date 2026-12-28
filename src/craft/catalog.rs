@@ -194,6 +194,18 @@ presets! {
     Girder = 776,
     Deck = 777,
     UnionPort = 778,
+    DrumCell = 779,
+    CellBank = 780,
+    BrickCell = 781,
+    GyroMini = 782,
+    GyroHeavy = 783,
+    GyroPod = 784,
+    TileSolar = 785,
+    StripSolar = 786,
+    FolioSolar = 787,
+    FanSolar = 788,
+    Tandem = 789,
+    CupolaCab = 790,
     J2Engine = 453,
     DragonDockingPort = 700,
     StationDockingAdapter = 701,
@@ -323,7 +335,17 @@ impl Part {
         spec.crew > 0 && !spec.cabin
     }
     pub fn adjustable_shell(self) -> bool {
-        self == Self::UnionPort
+        matches!(self, Self::UnionPort | Self::Tandem)
+    }
+    pub fn leaves(self) -> usize {
+        match self {
+            Self::FolioSolar => 3,
+            Self::FanSolar => 7,
+            _ => 1,
+        }
+    }
+    pub fn deployable(self) -> bool {
+        self.leaves() > 1
     }
     pub fn box_member(self) -> bool {
         matches!(self, Self::Girder | Self::Deck)

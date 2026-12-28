@@ -23,6 +23,7 @@
 //! KSP20 adds fairing dimensions, panel count and deployment settings in
 //! square brackets after each fairing rotation.
 //! KSP21 adds [diameter_m:charge_g:reinforcement_pct] to each stack separator.
+//! KSP23 stores deployed mechanisms with a ! after their roll code.
 //! KSP22 records a picked seat as local millimetres and normal × 10000.
 use super::*;
 use std::fmt::Write;
@@ -66,6 +67,9 @@ fn write_stack(text: &mut String, stack: &[Piece], version: u8) {
     for piece in stack {
         write_code(text, piece.part);
         text.push((b'a' + piece.turn) as char);
+        if piece.config.deployed {
+            text.push('!');
+        }
         if let Some(wing) = piece.config.wing {
             text.push('[');
             write_code(text, wing.preset);
@@ -287,6 +291,10 @@ fn read_stack(field: Option<&str>, version: u8) -> Result<Vec<Piece>, &'static s
             return Err("Invalid part rotation");
         }
         bytes = rest;
+        if version >= 23 && part.deployable() && bytes.first() == Some(&b'!') {
+            piece.config.deployed = true;
+            bytes = &bytes[1..];
+        }
         if part == Part::StackSeparator {
             piece.config.separator = Some(read_separator(&mut bytes)?);
         } else if part == Part::Fairing {
@@ -356,7 +364,9 @@ impl Craft {
     }
 
     pub(super) fn encode_attached(&self) -> String {
-        let version = if self.rings.iter().any(|r| r.socket.is_some()) {
+        let version = if self.has_setting(|c| c.deployed) {
+            23
+        } else if self.rings.iter().any(|r| r.socket.is_some()) {
             22
         } else if self.has_setting(|c| c.separator.is_some()) {
             21
@@ -433,6 +443,7 @@ impl Craft {
             let config = (config.wing.is_none()
                 && Config {
                     tank: None,
+                    deployed: false,
                     fairing: defaults.fairing,
                     separator: defaults.separator,
                     ..config
@@ -534,7 +545,7 @@ impl Craft {
                 let (base, list) = data.split_once('@').ok_or(INVALID)?;
                 (base, Some(list))
             }
-            10..=12 | 15..=22 => data
+            10..=12 | 15..=23 => data
                 .split_once('@')
                 .map_or((data, None), |(base, list)| (base, Some(list))),
             _ => return Err("Unknown design version"),

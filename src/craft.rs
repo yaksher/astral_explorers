@@ -204,9 +204,17 @@ pub struct Instance {
     pub firing: bool,
     pub pose: Pose,
     pub mount: Option<Mount>,
+    pub deployed: bool,
     pub floating: bool,
 }
 impl Instance {
+    pub fn solar_output(self) -> f64 {
+        if self.part.leaves() > 1 && !self.deployed {
+            0.
+        } else {
+            self.part.spec().solar
+        }
+    }
     pub fn gimbal_degrees(self) -> f64 {
         self.part.spec().limited_gimbal_degrees(self.gimbal_limit)
     }
@@ -397,6 +405,7 @@ impl Craft {
                 engine: p.config.engine,
                 fairing: p.config.fairing,
                 separator: p.config.separator,
+                deployed: p.config.deployed,
                 gimbal_limit: p.config.gimbal_limit,
                 x: 0.,
                 z: 0.,
@@ -494,6 +503,7 @@ impl Craft {
                         firing: false,
                         pose: ring.rail_pose.for_copy(reflected),
                         mount: None,
+                        deployed: false,
                         floating: false,
                     };
                     if let Some((point, frame)) = seat {
@@ -555,6 +565,7 @@ impl Craft {
                         engine: p.config.engine,
                         fairing: p.config.fairing,
                         separator: p.config.separator,
+                        deployed: p.config.deployed,
                         gimbal_limit: p.config.gimbal_limit,
                         x: host.x + s * radius,
                         z: host.z + c * radius,

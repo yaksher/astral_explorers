@@ -26,6 +26,7 @@ impl EngineRole {
 /// Routing sizes those compartments from the connected engine designs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
+    pub deployed: bool,
     pub crossfeed: bool,
     pub solid: bool,
     pub fuel: u8,
@@ -45,6 +46,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            deployed: false,
             crossfeed: false,
             solid: false,
             fuel: 100,
@@ -81,7 +83,8 @@ impl Config {
     }
     fn valid(self, part: Part) -> bool {
         let s = part.spec();
-        if self.fairing.is_some() != (part == Part::Fairing)
+        if self.deployed && !part.deployable()
+            || self.fairing.is_some() != (part == Part::Fairing)
             || self.fairing.is_some_and(|f| !f.valid())
             || self.separator.is_some() != (part == Part::StackSeparator)
             || self.separator.is_some_and(|s| !s.valid())
@@ -182,7 +185,8 @@ impl Craft {
             Side(b, i) => &mut self.rings[b].stack[i].config,
         };
         let old = std::mem::replace(dst, config);
-        if config.wing.is_some()
+        if config.deployed != old.deployed
+            || config.wing.is_some()
             || config.tank != old.tank
             || config.engine != old.engine
             || config.separator.map(|s| s.diameter_um) != old.separator.map(|s| s.diameter_um)

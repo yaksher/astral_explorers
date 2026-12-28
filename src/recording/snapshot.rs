@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x30";
+const TAG: &[u8; 4] = b"KSS\x31";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -480,6 +480,49 @@ mod tests {
         let expected = live.snapshot().unwrap();
         assert!(resumed.snapshot().unwrap() == expected);
         assert!(replay.snapshot().unwrap() == expected);
+    }
+
+    #[test]
+    fn folding_arrays_follow_commands_sunlight_and_resume() {
+        use crate::{craft::Part, flight::PartAction};
+        for panel in [Part::FolioSolar, Part::FanSolar] {
+            let mut craft = Craft::empty();
+            craft.insert(Part::Tandem, 0).unwrap();
+            craft.insert(Part::Core, 1).unwrap();
+            let id = craft.attach(panel, 1, 90, 0, 2).unwrap();
+            let mut cfg = craft.config(id).unwrap();
+            cfg.deployed = true;
+            craft.set_config(id, cfg).unwrap();
+            assert!(craft.encode().starts_with("KSP23"));
+            assert_eq!(Craft::decode(&craft.encode()).unwrap(), craft);
+            let mut live = Session::recorded(craft, Start::Orbit(Body::Earth)).unwrap();
+            let command = |open| Command::Part {
+                id: id as u32,
+                action: PartAction::Deploy(open),
+            };
+            let check = |s: &Session, open| {
+                let f = &s.run.sim;
+                let e = f.electricity();
+                let parts = &f.display_group().instances;
+                assert_eq!(e.seats, 2);
+                assert_eq!(parts[id].deployed, open);
+                assert_eq!(parts[id + 1].deployed, open);
+                assert_eq!(parts[id].width() > panel.spec().width, open);
+                let rated = if open { 2. * panel.spec().solar } else { 0. };
+                assert!((e.generation - f.solar_flux() * rated).abs() < 1e-9);
+            };
+            check(&live, true);
+            live.command(command(false));
+            live.tick();
+            check(&live, false);
+            live.command(Command::Suspend(true));
+            let mut mid = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+            check(&mid, false);
+            mid.command(Command::Suspend(false));
+            mid.command(command(true));
+            mid.tick();
+            check(&mid, true);
+        }
     }
 
     #[test]
