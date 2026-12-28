@@ -1714,7 +1714,7 @@ mod tests {
     fn dragging_the_scrollbar_cannot_discard_a_part() {
         let mut e = Editor::default();
         let craft = e.craft.clone();
-        e.pick_up(8, false);
+        e.pick_up(8, false, false);
         let mut input = Input {
             mx: LEFT - 8.,
             my: TOP + TOP_INSET + 6.,

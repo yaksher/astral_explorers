@@ -419,6 +419,45 @@ impl Craft {
         Ok((next, id))
     }
 
+    /// Lift the same subtree that a duplicate would copy. Axial children
+    /// run away from the root or the anchor on either side of a mount.
+    pub fn lift_assembly(&self, index: usize) -> Edit<(Self, usize)> {
+        if self.is_floating(index) {
+            return self.parked(index, [0; 3], 0);
+        }
+        let (first, i, anchor, len, ring) = match self.locate(index).ok_or(MISSING)? {
+            Center(i) => (0, i, self.root, self.stack.len(), None),
+            Side(b, i) if i != self.rings[b].anchor => {
+                let r = &self.rings[b];
+                (index - i, i, r.anchor, r.stack.len(), Some(b))
+            }
+            // Removing a rail or a side anchor already lifts its dependents.
+            _ => return self.parked(index, [0; 3], 0),
+        };
+        let span = match i.cmp(&anchor) {
+            std::cmp::Ordering::Less => 0..i + 1,
+            std::cmp::Ordering::Equal => 0..len,
+            std::cmp::Ordering::Greater => i..len,
+        };
+        let group = self.copy_attachment(index, Extent::Descendants)?;
+        let mut next = self.clone();
+        next.begin_geometry_edit();
+        next.trim_radial(first + span.start..first + span.end);
+        let (stack, root) = match ring {
+            None => (&mut next.stack, &mut next.root),
+            Some(b) => {
+                let r = &mut next.rings[b];
+                (&mut r.stack, &mut r.anchor)
+            }
+        };
+        if span.start == 0 {
+            *root = root.saturating_sub(span.end);
+        }
+        stack.drain(span);
+        next.finish_geometry_edit();
+        next.with_floating(group)
+    }
+
     /// Park the selected piece and its mounts. If removing it leaves an
     /// invalid axial joint, detach the column on its side of the root.
     fn detach(&self, index: usize) -> Edit<(Self, Floating)> {
@@ -638,6 +677,40 @@ mod tests {
         config.fuel = 45;
         c.set_config(tip, config).unwrap();
         c.insert_stage(1).unwrap().assign_stage(outer, 1).unwrap()
+    }
+
+    #[test]
+    fn lift_branches_away_from_both_roots_and_extract_a_single_piece() {
+        let mut c = Craft::empty();
+        for slot in [0, 0, 0, 3, 4] {
+            c.insert(Tank, slot).unwrap();
+        }
+        let side = c.attach(Tank, 2, 90, 0, 2).unwrap();
+        let lower = |index| Node { index, top: false };
+        let (c, j) = c.placed(Source::New(Tank), lower(side), false).unwrap();
+        let (c, _) = c.placed(Source::New(Tank), lower(j), false).unwrap();
+        for (i, count, target) in [
+            (
+                1,
+                2,
+                Node {
+                    index: 0,
+                    top: true,
+                },
+            ),
+            (3, 2, lower(2)),
+            (j, 4, lower(side)),
+        ] {
+            let (lift, id) = c.lift_assembly(i).unwrap();
+            assert_eq!(lift.floating_count(), count);
+            assert_eq!(lift.count() + count, c.count());
+            let loaded = Craft::decode(&lift.encode()).unwrap();
+            assert_eq!(loaded.reattach(id, target, false, 0).unwrap().0, c);
+        }
+        assert_eq!(c.parked(1, [0; 3], 0).unwrap().0.floating_count(), 1);
+        let (whole, id) = c.lift_assembly(c.root()).unwrap();
+        assert!(whole.is_empty());
+        assert_eq!(whole.reattach(id, Placement::First, false, 0).unwrap().0, c);
     }
 
     #[test]

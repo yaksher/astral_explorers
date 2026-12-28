@@ -435,17 +435,20 @@ impl Editor {
     }
     fn after_pickup(&self, index: usize, remaining: &Craft) -> BayView {
         let mut view = self.view;
-        if index == 0 && !remaining.is_empty() {
-            // Removing the nose leaves the next piece in the same place.
-            view.tip.y -= f64::from(self.report.instances()[0].height());
+        let removed = self.craft.stack_len().saturating_sub(remaining.stack_len());
+        if !remaining.is_empty() && removed > 0 && index + 1 == removed {
+            // Keep the surviving nose fixed, including multi-part lifts.
+            view.tip.y -= f64::from(self.report.instances()[removed].depth);
         }
         view
     }
-    fn pick_up(&mut self, index: usize, copying: bool) {
+    fn pick_up(&mut self, index: usize, copying: bool, single: bool) {
         let draft = if copying {
             self.craft.duplicated(index, [0; 3])
-        } else {
+        } else if single {
             self.craft.parked(index, [0; 3], 0)
+        } else {
+            self.craft.lift_assembly(index)
         };
         match draft {
             Ok((craft, id)) => {
@@ -472,10 +475,17 @@ impl Editor {
     }
 
     fn discard_held(&mut self) {
-        if let Some(Source::Existing(i)) = self.grip.as_ref().map(|g| g.source) {
-            self.remove(i);
-        } else {
-            self.grip = None;
+        if let Some(grip) = self.grip.take()
+            && matches!(grip.source, Source::Existing(_))
+        {
+            let lift = grip.lifted;
+            match lift.craft.discard_floating(lift.index) {
+                Ok(craft) => {
+                    let report = craft.check();
+                    self.commit_at(craft, report, None, lift.view);
+                }
+                Err(message) => self.notify(message),
+            }
         }
     }
 
@@ -771,7 +781,7 @@ impl Editor {
                 if index == self.craft.root() && !copying && !control(g) {
                     self.pick_up_vehicle(g, &camera);
                 } else {
-                    self.pick_up(index, copying);
+                    self.pick_up(index, copying, control(g));
                 }
             }
         }
@@ -2926,6 +2936,21 @@ mod tests {
         assert_eq!(e.craft.part(3), Some(Split));
         assert!(e.grip.is_none());
         assert_eq!(e.undo.len(), 1);
+    }
+
+    #[test]
+    fn pickup_defaults_to_descendants_and_discards_exactly_the_held_group() {
+        let mut e = Editor::default();
+        let original = e.craft.clone();
+        e.pick_up(6, false, false);
+        assert_eq!(e.lifted().unwrap().craft.count(), 6);
+        e.discard_held();
+        assert_eq!(e.craft.count(), 6);
+        e.history(true);
+        assert_eq!(e.craft, original);
+        e.pick_up(6, false, true);
+        assert_eq!(e.lifted().unwrap().craft.floating_count(), 11);
+        assert_eq!(e.lifted().unwrap().craft.part(6), Some(craft::stock::Main));
     }
 
     #[test]
