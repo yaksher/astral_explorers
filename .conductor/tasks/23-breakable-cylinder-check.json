@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-breakable-tanks"
   ],
-  "details" : "Verify the reported 0.602 m penetration of the two finite tank cylinders 12/15 (solids 51/54) near 500 m/s tick 19 from the captured axes, centers and dimensions in 44094709. Compute signed separation and an independent estimate or bound on the minimum translation out of contact for the actual closed 3D cylinders, without using the original contact routine. Use 18–21 and a separated pair or earlier sample as controls. Cross-check the reconstructed axis, radius, center, floor support and pose identity against the archive. Include coaxial, near-parallel, oblique, grazing and separated synthetic comparisons with known outcomes. Report uncertainty and convergence. Mark any lack of certification or missing state. Pin only the necessary small pose extracts and hashes with a standalone reproducible check. Send the result to Crash performance, preserving the distinction between endpoint and earlier motion. No engine or gameplay edits or timing.\n\nbenchmarks/encounters/crash-sweep/breakable-cylinder-check/ · tracker/23.md · tracker/20.md · design/validation.md · design/coordinates.md",
+  "details" : "Verify the reported 0.602 m penetration of the two finite tank cylinders 12/15 (solids 51/54) near 500 m/s tick 19 from the captured axes, centers and dimensions in 44094709. Compute signed separation and an independent estimate or bound on the minimum translation out of contact for the actual closed 3D cylinders, without using the original contact routine. Use 18–21 and a separated pair or earlier sample as controls. Cross-check the reconstructed axis, radius, center, floor support and pose identity against the archive. Include coaxial, near-parallel, oblique, grazing and separated synthetic comparisons with known outcomes. Report uncertainty and convergence. Mark any lack of certification or missing state. Pin only the necessary small pose extracts and hashes with a standalone reproducible check. Send the result to Crash performance, preserving the distinction between endpoint and earlier motion. No engine or gameplay edits or timing.\n\nbenchmarks/encounters/crash-sweep/breakable-cylinder-check/ · tracker/23.md · tracker/20.md · design/validation.md · design/coordinates.md\nAccepted bb095e0e. Reproduced all 40 lines including checks against the full pose export and both archival hashes. Endpoint 19 overlap 0.602416 m confirmed to reporting precision, tick 21 is separated. Approximate numerical bounds only. The 754 mm intra-step observation is not independently established.",
   "id" : "23-breakable-cylinder-check",
   "labels" : [
     "M2",
@@ -14,7 +14,7 @@
     "task-14"
   ],
   "parentID" : "23-breakable",
-  "status" : "review",
+  "status" : "done",
   "title" : "Independently measure 3D tank overlap at the 500 m/s incident",
-  "updatedAt" : "2026-12-28T02:59:20.983Z"
+  "updatedAt" : "2026-12-28T02:59:56.938Z"
 }
