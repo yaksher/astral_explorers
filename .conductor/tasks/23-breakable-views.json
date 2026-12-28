@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-9c83f90f-350",
   "createdAt" : "2026-12-28T02:45:02.284Z",
   "dependencies" : [
     "23-breakable-visual"
@@ -14,5 +15,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Compare tank damage silhouettes with the two-camera controls",
-  "updatedAt" : "2026-12-28T02:45:02.285Z"
+  "updatedAt" : "2026-12-28T02:45:02.542Z"
 }
