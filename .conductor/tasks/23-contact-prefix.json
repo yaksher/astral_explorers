@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-contact-check"
   ],
-  "details" : "Use the new immutable floor observer exports from Polar contacts. Recompute support from actual ring poses and verify the sign and changes from pre-solve to correction and actual drift for 250 index 800 and 500 index 1317 and the following deepening. Compare actual prefix positions to forecasts, separate genuine sampled separation from loaded deepening and explicitly bound what these discrete observations prove. Feed findings to the floor owner, include input hashes and a compact reproducible check. No new builds, replays or timing.\n\nbenchmarks/encounters/crash-sweep/contact-check/ · tracker/23.md · tracker/20.md · tracker/15.md",
+  "details" : "Use the new immutable floor observer exports from Polar contacts. Recompute support from actual ring poses and verify the sign and changes from pre-solve to correction and actual drift for 250 index 800 and 500 index 1317 and the following deepening. Compare actual prefix positions to forecasts, separate genuine sampled separation from loaded deepening and explicitly bound what these discrete observations prove. Feed findings to the floor owner, include input hashes and a compact reproducible check. No new builds, replays or timing.\n\nbenchmarks/encounters/crash-sweep/contact-check/ · tracker/23.md · tracker/20.md · tracker/15.md\n\nAccepted 6fad89d3. Conductor reproduced the complete output on Python 3.15.2 from the six pinned files. System Python 3.9.6 differs only in two last-bit maximum residuals, all phase values agree. Index 800 is loaded, 1321 is an inactive return from 114.164 mm clear to 2.916 mm inside the plane before loaded deepening. The observer retains forecast gaps only. No independent integration claim. Handoff to Polar contacts confirmed on the board.",
   "id" : "23-contact-prefix",
   "labels" : [
     "M2",
@@ -14,7 +14,7 @@
     "task-15"
   ],
   "parentID" : "23-contact",
-  "status" : "review",
+  "status" : "done",
   "title" : "Check the measured in-step ring clearances independently",
-  "updatedAt" : "2026-12-28T07:07:16.937Z"
+  "updatedAt" : "2026-12-28T07:10:05.691Z"
 }

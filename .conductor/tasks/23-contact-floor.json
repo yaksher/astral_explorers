@@ -3,7 +3,8 @@
   "createdAt" : "2026-12-28T07:02:04.768Z",
   "dependencies" : [
     "23-response-geometry",
-    "23-response-groups"
+    "23-response-groups",
+    "23-contact-prefix"
   ],
   "details" : "Use d8b52ee3 shell on the archived 250 tick 38 and 500 tick 51 ring failures (241/204 mm). Locate the earliest incorrect drift, release, change of contact feature or correction, with exact finite cylinder support against the plane along actual prefixes. Separate deepening of a loaded contact from a new strike. Prove instrumentation parity. Test one bounded remedy for the demonstrated mechanism on these short histories, including tilted, resting, opening, spinning return and shallow-miss controls. Preserve correct sliding, no impulses or wear on clear contacts, zero repeat wear, no cap increase or geometry hacks. Compare maximum and endpoint depths, residuals, calls, work and failures. Stop at the first decisive failed gate. Send synchronized evidence to the independent reviewer. No timing or live edits.\n\nbenchmarks/encounters/crash-sweep/contact-floor/ · tracker/23.md · tracker/20.md · tracker/15.md · design/validation.md T02/T05",
   "id" : "23-contact-floor",
@@ -17,5 +18,5 @@
   "parentID" : "23-contact",
   "status" : "inProgress",
   "title" : "Trace and bound rotation through the pad on released rings",
-  "updatedAt" : "2026-12-28T07:02:05.485Z"
+  "updatedAt" : "2026-12-28T07:10:05.691Z"
 }
