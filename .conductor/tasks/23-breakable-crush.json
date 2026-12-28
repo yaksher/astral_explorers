@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-ece1411b-c58",
   "createdAt" : "2026-12-28T02:14:00.775Z",
   "dependencies" : [
     "23-breakable-load"
@@ -15,5 +16,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Resolve exhausted crush travel before a later joint failure",
-  "updatedAt" : "2026-12-28T02:14:00.776Z"
+  "updatedAt" : "2026-12-28T02:17:17.572Z"
 }
