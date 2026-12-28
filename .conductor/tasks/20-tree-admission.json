@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-28T01:50:48.974Z",
+  "dependencies" : [
+    "20-tree-density"
+  ],
+  "details" : "Investigate one low-cost admission rule for the isolated 82a1703a tree-budget candidate. In 036a4b5d straight, turning and cut passes use 291/294/291 builds both ways yet shared performs 208/211/199 Rc allocations. Keep the stock single-window fast path on streaming work. On primary misses track a small bounded history of exact retired region keys only, without retaining/copying geometry until interleaved reuse is actually observed. Allow the existing bounded secondary during active reuse, return to the cheap path on cold streams. Consider a tiny recency history with a saturating cooldown. Pick one simple causal policy before measuring, no knowledge of scene, body types, future results or per-scenario thresholds. Preserve snapshot/edit/restore, nested and seam semantics and memory limits including history; count cache misses, roots, hits, allocations, copies, moves, probes, switching and per-thread peaks. Use existing frozen operation streams plus the continuous dense paths and phase changes (busy crash into quiet flight, quiet flight then breakup). Include behavior if all regions unique versus alternating and lagged returns. Compare stock, shared and conditional against identical ordered queries and physical outputs. Distinguish held iterator memory and allocation. No physics, tree population or rendering changes.\nStart with an inexpensive offline screen. Stop if it fails to avoid streaming compactions/allocations or loses most crash benefit. If promising check actual runtime traces including fallbacks, pulse tests, 1/4 and crash 2/5 as before. Only then pre-register a small, paired, randomized stock vs conditional pilot, including the same 15 workloads, no more than 9 blocks, no retiming or full qualification. Record end-to-end warm tails, absolute times, cold and stalls, negative results and confidence caveats. Keep original ≥10% pooled crash p95 and ≤5% stress p99 criteria. Coordinate with app and crash owners, both have priority. No activation, no writes in primary or build worktrees, preserve 036a4b5d and earlier evidence.\n\nbenchmarks/encounters/crash-sweep/tree-admission/ · benchmarks/encounters/crash-sweep/tree-density/ · tracker/20.md · tracker/23.md · tracker/51.md · design/validation.md",
+  "id" : "20-tree-admission",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-20",
+    "task-23",
+    "task-51"
+  ],
+  "parentID" : "23-crash",
+  "status" : "todo",
+  "title" : "Avoid saving tree searches on one-way flights until a region repeats",
+  "updatedAt" : "2026-12-28T01:50:48.975Z"
+}
