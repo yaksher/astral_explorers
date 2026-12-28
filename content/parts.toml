@@ -2995,3 +2995,53 @@ impact = 83000
 heat_limit = 3250
 heat_conductivity = 0.24
 face_cd = 1.32
+
+# Customizable closed shells. Radii at both ends are measured in metres.
+[[parts]]
+name = "VectorNose"
+code = 794
+profile = { shape = "nose" }
+flush_ends = "bottom"
+width = 1.25
+height = 2.3
+dry = 46
+impact = 24500
+label = "Vector nose"
+title = "Vector conical nose"
+kind = "Adjustable base, point, length and curve"
+heat_limit = 1350
+face_cd = 0.68
+wall_profile = [[0,0.015],[2.3,0.625]]
+
+[[parts]]
+name = "CrownNose"
+code = 795
+profile = { shape = "nose" }
+flush_ends = "bottom"
+width = 2.5
+height = 1.5
+dry = 107
+impact = 58700
+label = "Crown nose"
+title = "Crown rounded nose"
+kind = "Adjustable base, tip, length and curve"
+heat_limit = 1500
+face_cd = 0.91
+wall_profile = [[0,0.08],[0.375,0.591875],[0.75,0.9575],[1.125,1.176875],[1.5,1.25]]
+
+[[parts]]
+name = "TailSpike"
+code = 796
+category = "structural"
+profile = { shape = "nose", socket = true }
+flush_ends = "top"
+width = 1.25
+height = 2.45
+dry = 52
+impact = 27600
+label = "Tail spike"
+title = "Tapered structural tail spike"
+kind = "Adjustable shoulder, tip, length and curve"
+heat_limit = 1250
+face_cd = 0.62
+wall_profile = [[0,0.625],[1.225,0.395625],[2.45,0.015]]

@@ -62,6 +62,7 @@ fn joint(above: Part, below: Part) -> bool {
     // An engine may be shrouded against a structural ring. Its nozzle
     // cannot itself serve as an inline attachment.
     above.axial()
+        && above != Part::TailSpike
         && below.axial()
         && !below.docking_port()
         && !matches!(below.spec().profile, Profile::Nose { socket: false })
@@ -419,11 +420,7 @@ impl Craft {
                 continue;
             }
             let new_ring = source == Source::New(Part::StackSeparator);
-            if !(new_ring
-                || here.part.tank()
-                || here.part.adapter()
-                || here.part == Part::NeedleNose)
-            {
+            if !(new_ring || here.part.tank() || here.part.adapter() || here.part.cone()) {
                 continue;
             }
             let same_column = |v: &Instance| v.column == here.column;

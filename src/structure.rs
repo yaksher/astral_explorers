@@ -568,13 +568,18 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             let spec = v.part.spec();
             let arm = socket - vector(v.center());
             let mut radius = f64::from(v.width()) * 0.5;
-            if (spec.liquid_only || v.part == Part::NeedleNose) && v.hardware().tapered() {
+            if (spec.liquid_only || v.part.cone()) && v.hardware().tapered() {
                 // Use the local bore midway along each beam half. The narrow
                 // end of a waisted fuselage bends more than its broad end.
                 let axis = vector(v.transform().direction([0., 1., 0.]));
                 let t = (0.5 - 0.5 * arm.dot(axis) / f64::from(v.height())).clamp(0., 1.);
                 let hull = v.hardware();
-                let f = t * (1. + 0.01 * f64::from(hull.nose_curve.unwrap_or(0)) * (1. - t));
+                let scale = if v.part == Part::TailSpike {
+                    -0.01
+                } else {
+                    0.01
+                };
+                let f = t * (1. + scale * f64::from(hull.nose_curve.unwrap_or(0)) * (1. - t));
                 radius = 0.5
                     * (f64::from(hull.top_width)
                         + f * f64::from(hull.bottom_width - hull.top_width));

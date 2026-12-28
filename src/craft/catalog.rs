@@ -209,6 +209,9 @@ presets! {
     ServiceBay = 791,
     CargoBay = 792,
     HeatShield = 793,
+    VectorNose = 794,
+    CrownNose = 795,
+    TailSpike = 796,
     J2Engine = 453,
     DragonDockingPort = 700,
     StationDockingAdapter = 701,
@@ -337,6 +340,18 @@ impl Part {
         let spec = self.spec();
         spec.crew > 0 && !spec.cabin
     }
+    pub fn cone(self) -> bool {
+        self.cone_curve().is_some()
+    }
+    pub(super) fn cone_curve(self) -> Option<u8> {
+        match self {
+            Self::VectorNose => Some(0),
+            Self::CrownNose => Some(100),
+            Self::NeedleNose => Some(75),
+            Self::TailSpike => Some(50),
+            _ => None,
+        }
+    }
     pub fn adjustable_shell(self) -> bool {
         matches!(self, Self::UnionPort | Self::Tandem | Self::HeatShield) || self.bay()
     }
@@ -394,7 +409,8 @@ impl Part {
         self.spec().docking
     }
     pub fn inline(self) -> bool {
-        !self.docking_port()
+        self != Self::TailSpike
+            && !self.docking_port()
             && matches!(
                 self.spec().profile,
                 Tank { .. }

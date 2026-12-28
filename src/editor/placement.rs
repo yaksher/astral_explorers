@@ -222,7 +222,9 @@ pub(super) fn held_nodes(g: &mut Canvas, camera: &Camera, edit: &Candidate) {
         {
             node(g, first.point([0.; 3]));
         }
-        node(g, last.point([0., -last.height(), 0.]));
+        if last.part != Part::TailSpike {
+            node(g, last.point([0., -last.height(), 0.]));
+        }
     }
 }
 

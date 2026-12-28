@@ -573,6 +573,58 @@ impl Builder<'_> {
         self.strip((d, r, left, w, color), (e, r, left, w, color), n);
     }
 
+    // Thin painted rings follow the same piecewise conic surface as the
+    // load-bearing skin, so changing fullness never floats the markings.
+    fn cone(&mut self, part: Part, shell: &[[f32; 2]]) {
+        let aft = part == Part::TailSpike;
+        let h = shell.last().unwrap()[0];
+        let sides = 32;
+        self.sides = sides;
+        let accent = match part {
+            Part::TailSpike => COPPER,
+            Part::CrownNose => 0x438693ff,
+            _ => GOLD,
+        };
+        self.lathe(&[(0., 0., IRON), (0., shell[0][1], 0)]);
+        for (i, edge) in shell.windows(2).enumerate() {
+            let [[d, r], [e, s]] = [edge[0], edge[1]];
+            let normal = |t: f32| {
+                let k = (s - r) / (e - d);
+                let prior = if i > 0 { shell[i - 1] } else { [d, r] };
+                let next = shell.get(i + 2).copied().unwrap_or([e, s]);
+                let begin = (s - prior[1]) / (e - prior[0]);
+                let end = (next[1] - r) / (next[0] - d);
+                unit([0., (begin + t * (end - begin)).clamp(k - 1., k + 1.), 1.])
+            };
+            let band = if aft { 7 - i } else { i };
+            let edge_colors: &[(f32, u32)] = match band {
+                0 => &[(0.6, INK), (0.73, accent), (1., HULL)],
+                7 => &[
+                    (0.11, HULL),
+                    (0.23, IRON),
+                    (0.48, accent),
+                    (0.62, IRON),
+                    (0.93, STEEL),
+                    (1., INK),
+                ],
+                6 => &[(0.92, HULL), (1., PANEL)],
+                _ => &[(1., HULL)],
+            };
+            let mut prev = 0.;
+            for &(cut, paint) in edge_colors {
+                let (a, b) = if aft {
+                    (1. - cut, 1. - prev)
+                } else {
+                    (prev, cut)
+                };
+                let ring = |u: f32| (d + u * (e - d), r + u * (s - r), 0., TAU, paint);
+                self.strip_normals(ring(a), ring(b), sides, [normal(a), normal(b)]);
+                prev = cut;
+            }
+        }
+        self.lathe(&[(h, shell.last().unwrap()[1], IRON), (h, 0., 0)]);
+    }
+
     fn band(&mut self, d: f32, e: f32, r: f32, c: u32) {
         self.strip((d, r, 0., TAU, c), (e, r, 0., TAU, c), self.sides);
     }
@@ -2832,6 +2884,9 @@ fn generate(
                 b.origin = [fold.inset[0], 0., fold.inset[1]];
                 b.shroud(r - fold.radial(), h);
                 b.pressed_skin(start, fold, h);
+            }
+            Profile::Nose { .. } if part.cone() && part != Part::NeedleNose => {
+                b.cone(part, spec.contour(&mut [[0.; 2]; 9]))
             }
             Profile::Nose { .. } if part.docking_port() => b.docking_ring(&spec),
             Profile::Nose { .. } => {

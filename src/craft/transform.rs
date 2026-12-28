@@ -1,7 +1,7 @@
 //! Part geometry is authored Y-up with the top socket at the origin. The
 //! incoming socket is fixed under rotation. Offsets are expressed in the
 //! mount frame so both edits follow each symmetry copy.
-use super::{Craft, Instance, assembly::Location};
+use super::{Craft, Instance, Part, assembly::Location};
 
 type V = [f32; 3];
 const UNIT: [V; 3] = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
@@ -214,7 +214,11 @@ impl Instance {
         if !self.part.surface() {
             return [
                 0.,
-                if self.part.motor() { 0.5 } else { -0.5 } * self.height(),
+                if self.part.motor() || self.part == Part::TailSpike {
+                    0.5
+                } else {
+                    -0.5
+                } * self.height(),
                 0.,
             ];
         }
@@ -236,7 +240,7 @@ impl Instance {
         // Wall equipment uses its back face, including the wing root.
         let axes = if self.part.surface() {
             [x, y, z]
-        } else if self.part.motor() {
+        } else if self.part.motor() || self.part == Part::TailSpike {
             [x, z.map(|v| -v), y]
         } else {
             [x, z, y.map(|v| -v)]

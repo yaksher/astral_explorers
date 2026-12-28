@@ -42,7 +42,7 @@ pub(super) fn editable(part: Part) -> bool {
     part.deployable()
         || part == Part::Fairing
         || part.tank()
-        || part == Part::NeedleNose
+        || part.cone()
         || part.box_member()
         || part.adjustable_shell()
         || (part.adapter() && TankShape::for_part(part).is_some())
@@ -97,7 +97,10 @@ impl Field {
             return &[Fuel, Limit];
         }
         if let Some(t) = config.tank_shape(part) {
-            if part == Part::NeedleNose {
+            if part == Part::TailSpike {
+                return &[TopDiameter, NoseTip, Height, NoseCurve, Frame];
+            }
+            if part.cone() {
                 return &[NoseTip, BottomDiameter, Height, NoseCurve, Frame];
             }
             if part.box_member() {
@@ -178,6 +181,7 @@ impl Field {
     }
     fn value(self, c: Config, part: Part) -> i32 {
         match self {
+            NoseTip if part == Part::TailSpike => c.tank_shape(part).unwrap().bottom_um,
             TopDiameter | CaseDiameter | NoseTip | BeamWidth => c.tank_shape(part).unwrap().top_um,
             RingDiameter => c.separator.unwrap().diameter_um,
             ExplosiveCharge => c.separator.unwrap().charge_g.into(),
@@ -236,6 +240,7 @@ impl Field {
             | BeamWidth | Thickness => {
                 let mut t = c.tank_shape(part).unwrap();
                 match self {
+                    NoseTip if part == Part::TailSpike => t.bottom_um = value,
                     TopDiameter | NoseTip | BeamWidth => t.top_um = value,
                     NoseCurve => t.nose_curve = value as u8,
                     Frame => t.frame_pct = value as u8,
@@ -418,7 +423,7 @@ fn rows_top(part: Part) -> f32 {
     if part == Part::Fairing {
         return 198.;
     }
-    if part == Part::NeedleNose {
+    if part.cone() {
         return 78.;
     }
     match part.spec().profile {
@@ -1181,7 +1186,7 @@ impl Editor {
             );
             return;
         }
-        if (part.tank() || part.adapter() || part == Part::NeedleNose)
+        if (part.tank() || part.adapter() || part.cone())
             && let Some(t) = config.tank_shape(part)
         {
             if let Some(row) = Field::fields(part, config).iter().position(|&f| f == Frame)
@@ -1267,12 +1272,14 @@ impl Field {
         };
         let (name, color, amount) = match self {
             NoseTip => ("Tip diameter", MINT, TankShape::metres(value)),
+            NoseCurve if part == Part::TailSpike => ("Tail shape", BLUE, 0.),
             NoseCurve => ("Nose shape", BLUE, 0.),
             Frame => ("Frame", AMBER, 0.),
-            TopDiameter => ("Top diameter", MINT, TankShape::metres(value)),
-            BottomDiameter if part == Part::NeedleNose => {
+            TopDiameter if part == Part::TailSpike => {
                 ("Base diameter", MINT, TankShape::metres(value))
             }
+            TopDiameter => ("Top diameter", MINT, TankShape::metres(value)),
+            BottomDiameter if part.cone() => ("Base diameter", MINT, TankShape::metres(value)),
             BottomDiameter => ("Bottom diameter", MINT, TankShape::metres(value)),
             BeamWidth => ("Width", MINT, TankShape::metres(value)),
             Thickness => ("Thickness", MINT, TankShape::metres(value)),
@@ -1281,7 +1288,7 @@ impl Field {
             RingDiameter => ("Diameter", MINT, TankShape::metres(value)),
             ExplosiveCharge => ("Explosive charge", AMBER, 0.),
             Reinforcement => ("Reinforcement", BLUE, 0.),
-            Height if part == Part::NeedleNose => ("Length", MINT, TankShape::metres(value)),
+            Height if part.cone() => ("Length", MINT, TankShape::metres(value)),
             Height => ("Height", MINT, TankShape::metres(value)),
             Fuel if spec.ion_kw > 0. => ("Xenon", MINT, solid),
             Fuel if c.solid => ("Solid fuel", AMBER, solid),
@@ -2331,6 +2338,27 @@ mod tests {
         for part in [Tank, Part::SIITaper, Part::PSOM, nose] {
             let fields = Field::fields(part, Config::for_part(part));
             assert_eq!(fields.contains(&Field::Frame), part != Part::PSOM);
+        }
+    }
+
+    #[test]
+    fn tip_and_base_controls_follow_the_closed_end_of_the_cone() {
+        for p in [Part::VectorNose, Part::CrownNose, Part::TailSpike] {
+            let mut c = Config::for_part(p);
+            let base = if p == Part::TailSpike {
+                TopDiameter
+            } else {
+                BottomDiameter
+            };
+            assert!(editable(p) && Field::fields(p, c).contains(&base));
+            base.set(&mut c, p, 1_125_000);
+            NoseTip.set(&mut c, p, 96_000);
+            NoseCurve.set(&mut c, p, 82);
+            let t = c.tank.unwrap();
+            assert!(t.valid(p));
+            assert_eq!(base.value(c, p), 1_125_000);
+            assert_eq!(NoseTip.value(c, p), 96_000);
+            assert_eq!(t.nose_curve, 82);
         }
     }
 

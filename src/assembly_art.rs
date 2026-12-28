@@ -458,12 +458,12 @@ mod tests {
             assets.prepare_with_visuals(std::iter::empty(), path.into_iter());
             let skin = path.and_then(|p| assets.exterior(p, 0, instance, &mut [0; 2]));
             for upper in [true, false] {
-                // Needle uses the procedural lathe. Its closed tip has no socket.
-                let rim = if part == Part::NeedleNose {
+                // The procedural cones have one circular socket at the wide end.
+                let rim = if part.cone() {
                     let shape = instance.hardware();
-                    !upper
-                        && shape.contour(&mut [[0.; 2]; 9])[8]
-                            == [shape.height, 0.5 * shape.bottom_width]
+                    let mut scratch = [[0.; 2]; 9];
+                    let rings = shape.contour(&mut scratch);
+                    rings[if upper { 0 } else { 8 }][1] == 0.5 * shape.width
                 } else if matches!(
                     part,
                     Part::SparFuselage

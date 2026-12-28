@@ -1,0 +1,21 @@
+{
+  "id": "13-cones",
+  "title": "Make customizable nose cones and structural tail spikes",
+  "details": "Check adjustable profiles, end fitting, geometry, picking, save and mass. See design/validation.md and tracker/13.md, tracker/31.md, tracker/30.md, tracker/33.md.",
+  "labels": [
+    "M1",
+    "task-13",
+    "task-31",
+    "task-30",
+    "task-33",
+    "W5",
+    "T03"
+  ],
+  "parentID": "13",
+  "dependencies": [
+    "13-catalogue"
+  ],
+  "createdAt": "2026-12-28T05:52:52.151Z",
+  "status": "review",
+  "updatedAt": "2026-12-28T05:58:12.427Z"
+}

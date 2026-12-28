@@ -59,7 +59,7 @@ impl TankShape {
             || !spec.model.is_empty()
             || !part.box_member()
                 && !part.adjustable_shell()
-                && part != Part::NeedleNose
+                && !part.cone()
                 && !part.adapter()
                 && ((!part.tank() && !part.booster()) || spec.fuel <= 0.)
         {
@@ -68,14 +68,16 @@ impl TankShape {
         let diameter = Self::micrometres(spec.width);
         Some(Self {
             frame_pct: 100,
-            nose_curve: if part == Part::NeedleNose { 75 } else { 0 },
+            nose_curve: part.cone_curve().unwrap_or(0),
             top_um: match spec.profile {
                 _ if part.adjustable_shell() => diameter,
                 Profile::Nose { .. } => Self::micrometres(spec.wall_profile[0][1] * 2.),
                 Profile::Adapter { top_width } => Self::micrometres(top_width),
                 _ => diameter,
             },
-            bottom_um: if part.box_member() {
+            bottom_um: if part == Part::TailSpike {
+                Self::micrometres(2. * spec.wall_profile.last().unwrap()[1])
+            } else if part.box_member() {
                 Self::micrometres(spec.mount_depth)
             } else {
                 diameter
@@ -90,7 +92,9 @@ impl TankShape {
     }
     pub fn valid(self, part: Part) -> bool {
         if Self::for_part(part).is_none()
-            || !(if part.box_member() {
+            || !(if part == Part::TailSpike {
+                Self::TIP
+            } else if part.box_member() {
                 Self::THICKNESS
             } else {
                 Self::DIAMETER
@@ -104,8 +108,13 @@ impl TankShape {
         {
             return false;
         }
-        if part == Part::NeedleNose {
-            return Self::TIP.contains(&self.top_um) && self.nose_curve <= 100;
+        if part.cone() {
+            let upper = if part == Part::TailSpike {
+                Self::DIAMETER
+            } else {
+                Self::TIP
+            };
+            return upper.contains(&self.top_um) && self.nose_curve <= 100;
         }
         Self::DIAMETER.contains(&self.top_um)
             && self.nose_curve == 0
@@ -199,7 +208,9 @@ impl Hardware {
         let s = part.spec();
         let mut result = Self {
             base: s,
-            nose_curve: (part == Part::NeedleNose).then(|| shape.map_or(75, |t| t.nose_curve)),
+            nose_curve: part
+                .cone_curve()
+                .map(|stock| shape.map_or(stock, |t| t.nose_curve)),
             capped: false,
             shrouded: false,
             height: s.height,
@@ -209,7 +220,11 @@ impl Hardware {
                 Profile::Nose { .. } => 2. * s.wall_profile[0][1],
                 _ => s.width,
             },
-            bottom_width: s.width,
+            bottom_width: if part == Part::TailSpike {
+                2. * s.wall_profile.last().unwrap()[1]
+            } else {
+                s.width
+            },
             dry: s.dry,
             fuel: s.fuel,
             thrust: s.thrust,
@@ -316,7 +331,10 @@ impl Hardware {
     pub(crate) fn needle_shell(h: f32, tip: f32, base: f32, curve: u8) -> [[f32; 2]; 9] {
         let mut shell = std::array::from_fn(|i| {
             let t = i as f32 / 8.;
-            let radius = tip + (base - tip) * t * (1. + 0.01 * f32::from(curve) * (1. - t));
+            // Fullness always bows away from the axis, including a tail
+            // whose root is at depth zero and tip at the final station.
+            let k = if tip > base { -0.01 } else { 0.01 } * f32::from(curve);
+            let radius = tip + (base - tip) * t * (1. + k * (1. - t));
             [h * t, radius]
         });
         shell[8] = [h, base];
@@ -616,6 +634,47 @@ mod tests {
         assert_eq!(c, Craft::decode(&c.encode()).unwrap());
         assert!(Craft::decode("KSP15 0 Ia[1.25:2.5:1.7:F]").is_err());
         assert!(Craft::decode("KSP15 0 Ia[1.25:2.5:0.24:M]").is_err());
+    }
+
+    #[test]
+    fn custom_cones_fit_opposite_sockets_and_remain_closed_at_the_tip() {
+        use crate::craft::{Placement, Source};
+        for p in [Part::VectorNose, Part::CrownNose, Part::TailSpike] {
+            let aft = p == Part::TailSpike;
+            let mut seed = Craft::empty();
+            seed.insert(Part::SparFuselage, 0).unwrap();
+            let (mut c, id) = seed
+                .placed(
+                    Source::New(p),
+                    Placement::Node {
+                        index: 0,
+                        top: !aft,
+                    },
+                    false,
+                )
+                .unwrap();
+            let mut cfg = c.config(id).unwrap();
+            let mut shape = cfg.tank.unwrap();
+            assert!(shape.valid(p));
+            assert_eq!(if aft { shape.top() } else { shape.bottom() }, 1.9);
+            let mut previous = 0.;
+            for curve in [0, 50, 100] {
+                shape.nose_curve = curve;
+                shape.height_um = 3_750_000;
+                cfg.tank = Some(shape);
+                c.set_config(id, cfg).unwrap();
+                let hw = c.check().instances()[id].hardware();
+                let mut tmp = [[0.; 2]; 9];
+                let rings = hw.contour(&mut tmp);
+                assert_eq!(rings[0], [0., 0.5 * hw.top_width]);
+                assert_eq!(rings[8], [3.75, 0.5 * hw.bottom_width]);
+                assert_eq!(hw.wall_at(0).radius, rings[4][1]);
+                assert!(hw.dry > previous);
+                previous = hw.dry;
+                assert!(!c.can_node(Source::New(Part::Tank), id, !aft, false));
+                assert_eq!(Craft::decode(&c.encode()).unwrap(), c);
+            }
+        }
     }
 
     #[test]
