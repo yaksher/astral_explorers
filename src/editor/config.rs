@@ -1,5 +1,6 @@
 //! The part window edits one logical part, including its symmetry copies.
 //! A slider previews the live report, but records only one undo on release.
+mod sizes;
 mod snap;
 mod travel;
 use super::*;
@@ -286,6 +287,7 @@ pub(super) struct Window {
     thrust: [f64; 2],
     travel: Option<travel::Preview>,
     cutaway: bool,
+    templates: Option<(Field, usize)>,
 }
 
 impl Window {
@@ -315,6 +317,7 @@ impl Window {
             thrust,
             travel,
             cutaway: true,
+            templates: None,
         }
     }
 
@@ -573,6 +576,7 @@ impl Editor {
             thrust: [0., 1.].map(|atm| spec.thrust_at_pressure(atm)),
             travel: travel::Preview::new(self, index, None),
             cutaway: true,
+            templates: None,
         });
         Ok(())
     }
@@ -746,6 +750,32 @@ impl Editor {
         for (row, &field) in Field::fields(part, current).iter().enumerate() {
             let bar = track(r, part, row);
             if g.i.pressed && !window.dragging() {
+                if field.sizes() && g.clicked(sizes::label(bar)) {
+                    window.templates =
+                        (!window.templates.is_some_and(|(f, _)| f == field)).then_some((field, 0));
+                    continue;
+                }
+                if let Some((selected, page)) = window.templates
+                    && field == selected
+                {
+                    let choices = field.templates(self.report.instances());
+                    let pages = choices.len().div_ceil(3).max(1);
+                    if pages > 1 {
+                        for up in [false, true] {
+                            if g.clicked(step_key(bar, up)) {
+                                window.templates =
+                                    Some((field, (page + if up { 1 } else { pages - 1 }) % pages));
+                            }
+                        }
+                    }
+                    for (slot, &value) in choices.iter().skip(page * 3).take(3).enumerate() {
+                        if g.clicked(sizes::button(bar, slot)) {
+                            field.set(&mut next, part, value);
+                            window.templates = None;
+                        }
+                    }
+                    continue;
+                }
                 for up in [false, true] {
                     if g.clicked(step_key(bar, up)) {
                         let step = if field.dimension() {
@@ -979,10 +1009,22 @@ impl Editor {
                     config,
                     amounts,
                     targets: sockets.targets(field),
+                    templates: window.templates.is_some_and(|(f, _)| f == field),
                     thrust: window.thrust[self.estimates.sea_level as usize],
                 },
                 live,
             );
+            if let Some((selected, page)) = window.templates
+                && selected == field
+            {
+                field.draw_tray(
+                    g,
+                    bar,
+                    self.report.instances(),
+                    page,
+                    field.value(config, part),
+                );
+            }
         }
         if liquid_motor(part, config) {
             g.txt(x, r.bottom() - 75., 13., STEEL, BOLD, "Role");
@@ -1146,6 +1188,7 @@ struct FieldReadout {
     config: Config,
     amounts: [f64; 3],
     targets: [Option<i32>; 2],
+    templates: bool,
     thrust: f64,
 }
 
@@ -1156,6 +1199,7 @@ impl Field {
             config: c,
             amounts: [liquid, oxidizer, solid],
             targets,
+            templates,
             thrust,
         } = data;
         let value = self.value(c, part);
@@ -1214,7 +1258,37 @@ impl Field {
         };
         let y = bar.y - 20.;
         let right = bar.right() + 39.;
-        g.txt(bar.x - 38., y, 13., WHITE, BOLD, name);
+        if self.sizes() {
+            let b = sizes::label(bar);
+            let hot = g.over(b);
+            g.rounded(
+                b,
+                4.,
+                if hot || templates {
+                    0x205452ff
+                } else {
+                    0x223339ff
+                },
+            );
+            g.txt(
+                b.x + 4.,
+                y + 1.,
+                12.,
+                MINT,
+                BOLD,
+                if templates { "Templates  (m)" } else { name },
+            );
+            g.right(
+                b.right() - 5.,
+                y + 1.,
+                12.,
+                MINT,
+                BOLD,
+                if templates { "x" } else { "v" },
+            );
+        } else {
+            g.txt(bar.x - 38., y, 13., WHITE, BOLD, name);
+        }
         if matches!(self, FairDiameter | Barrel | FairNose) {
             g.right(right, y, 13., color, MONO, format_args!("{amount:.2} m"));
         } else if self == Sides {
@@ -1313,6 +1387,9 @@ impl Field {
                 format_args!("{amount:.precision$} {unit}"),
             );
             g.right(right, y, 13., color, MONO, format_args!("{value}%"));
+        }
+        if templates {
+            return;
         }
         slider(g, bar, self.position(value), color, live);
         for fit in targets.into_iter().flatten() {
@@ -1551,6 +1628,7 @@ mod tests {
                 thrust: [0.; 2],
                 travel: None,
                 cutaway: true,
+                templates: None,
             };
             editor.part_window = Some(window);
             let right = (window
@@ -1689,6 +1767,21 @@ mod tests {
             assert_eq!(e.undo.len(), 1);
             click(&mut e, close(moved));
             assert!(e.part_window.is_none());
+        }
+    }
+
+    #[test]
+    fn tank_template_selects_an_exact_diameter_with_one_undo() {
+        for horizontal in [true, false] {
+            let c = Craft::decode("KSP15 0 BaBa[1.112345:1.905:2:M]").unwrap();
+            let mut e = Editor::with_design(c.clone(), "Sizes", horizontal);
+            let bar = track(open(&mut e, 0), Tank, 3);
+            click(&mut e, sizes::label(bar));
+            assert!(e.part_window.unwrap().templates.is_some());
+            click(&mut e, sizes::button(bar, 0));
+            assert_eq!(e.craft.config(0).unwrap().tank.unwrap().top_um, 1_112_345);
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft, c);
         }
     }
 
@@ -2221,6 +2314,7 @@ mod tests {
                 thrust: [0.; 2],
                 travel: None,
                 cutaway: true,
+                templates: None,
             };
             for scale in [UiScale::MIN, UiScale::MAX] {
                 let mut frame = Frame::default();

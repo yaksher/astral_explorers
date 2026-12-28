@@ -440,7 +440,16 @@ impl Instance {
     /// Exact target shared by inline placement and the size sliders.
     /// An out-of-range face cannot be matched by clamping to a different size.
     pub fn socket_diameter_um(self, other: Self, above: bool) -> Option<i32> {
-        let um = TankShape::micrometres(self.touching_diameter(other, above)?);
+        let width = self.touching_diameter(other, above)?;
+        // Keep the stored integer on a custom socket. A trip through f32 at
+        // a large diameter can change a micrometre and break exact matches.
+        let um = if let Some(t) = other.tank {
+            if above { t.bottom_um } else { t.top_um }
+        } else if let Some(r) = other.separator {
+            r.diameter_um
+        } else {
+            TankShape::micrometres(width)
+        };
         TankShape::DIAMETER.contains(&um).then_some(um)
     }
 

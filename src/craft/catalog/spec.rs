@@ -177,7 +177,7 @@ pub struct Spec {
     #[serde(skip)]
     pub(super) stageable: bool,
     #[serde(skip)]
-    pub(crate) imported: bool,
+    pub imported: bool,
     #[serde(default)]
     pub solid: bool,
     /// Normalized elapsed duration and fraction of peak vacuum thrust.

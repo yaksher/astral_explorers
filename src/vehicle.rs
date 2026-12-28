@@ -1211,10 +1211,16 @@ impl Builder<'_> {
             mark,
             size,
         } = bands;
+        // A quarter-round at either end, scaled in both directions on
+        // small tanks. Keep the flat contact discs on their exact planes.
+        let lip = (0.08 * k).min(0.10 * r);
+        let base = lip * 0.6875;
         self.lathe(&[
             (0., 0., IRON),
-            (0., r - 0.07, STEEL),
-            (0.08 * k, r, IRON),
+            (0., r - lip, STEEL),
+            (0.134 * lip, r - 0.5 * lip, STEEL),
+            (0.5 * lip, r - 0.134 * lip, STEEL),
+            (lip, r, IRON),
             (0.16 * k, r, PANEL),
             (0.30 * k, r, GOLD),
             (shoulder, r, INK),
@@ -1238,8 +1244,10 @@ impl Builder<'_> {
             (h - 0.34 * k, r, PANEL),
             (h - 0.20 * k, r, STEEL),
             (h - 0.13 * k, r, IRON),
-            (h - 0.055 * k, r, INK),
-            (h, r - 0.05, INK),
+            (h - base, r, INK),
+            (h - 0.5 * base, r - 0.134 * base, STEEL),
+            (h - 0.134 * base, r - 0.5 * base, STEEL),
+            (h, r - base, INK),
             (h, 0., 0),
         ]);
         // Draw the markings in material coordinates. Subdivide them at
