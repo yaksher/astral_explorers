@@ -14,7 +14,7 @@
     "task-20"
   ],
   "parentID" : "23-breakable",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Prototype finite-speed damage propagation through rigid assemblies",
-  "updatedAt" : "2026-12-28T02:40:36.335Z"
+  "updatedAt" : "2026-12-28T02:40:36.759Z"
 }
