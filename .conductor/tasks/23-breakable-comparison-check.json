@@ -14,7 +14,7 @@
     "task-14"
   ],
   "parentID" : "23-breakable",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Independently verify the 80 timed crash comparisons and tail latencies",
-  "updatedAt" : "2026-12-28T03:32:02.806Z"
+  "updatedAt" : "2026-12-28T03:32:02.940Z"
 }
