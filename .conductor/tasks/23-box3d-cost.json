@@ -16,7 +16,7 @@
     "P1"
   ],
   "parentID" : "23-box3d",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Compare actual crash work with Box3D, Jolt and similar solvers",
-  "updatedAt" : "2026-12-28T00:36:18.541Z"
+  "updatedAt" : "2026-12-28T00:45:44.315Z"
 }
