@@ -663,17 +663,19 @@ impl Editor {
                 let candidate = if beside_picker {
                     let point = grip.beside_picker(&camera, work, g.my);
                     grip.free_preview(&camera, point)
+                        .map(|edit| (edit, "Park"))
                         .map_err(PlacementError::Invalid)
                 } else {
                     match self.placement_target(g, work, &camera, grip) {
                         Err(PlacementError::Invalid(_)) if grip.can_park(g, &camera) => grip
                             .free_preview(&camera, (g.mx, g.my))
+                            .map(|edit| (edit, "Park"))
                             .map_err(PlacementError::Invalid),
                         result => result,
                     }
                 };
                 match candidate {
-                    Ok(edit) => {
+                    Ok((edit, kind)) => {
                         let parked = edit.craft.is_floating(edit.index);
                         let camera =
                             edit.view
@@ -686,9 +688,12 @@ impl Editor {
                             spatial::preview(g, edit.index);
                             placement::outline(g, &camera, &edit.held, work);
                         }
-                        weld::tanks(g, &camera, &edit.report, work, Some(edit.index));
                         if inside {
                             placement::held_nodes(g, &camera, &edit);
+                        }
+                        weld::tanks(g, &camera, &edit.report, work, Some(edit.index));
+                        if !parked {
+                            edit.placement_readout(g, work, kind);
                         }
                         if parked && inside {
                             let y = work.y + 87.;
@@ -3303,12 +3308,13 @@ mod tests {
     #[test]
     fn welded_ring_outlines_the_actual_placement_and_previews_capacity() {
         let mut e = Editor::default();
-        let c = Craft::decode("KSP7 0 Fa").unwrap();
+        let c = Craft::decode("KSP7 0 ~02AFa").unwrap();
         e.replace(c.clone());
         e.orbit.yaw = 0.;
-        e.tools.grab_ring(8, false);
-        let at = core_wall(&e, 0., 0.);
-        grab(&mut e, Core);
+        assert!(e.capture_placement("2.5 m upper", 5).is_err());
+        assert!(e.capture_placement("Missing part", 1).is_err());
+        e.capture_placement("2.5 m upper", 8).unwrap();
+        let at = camera(&e).project(0., 2.5, 1.25);
         let preview = place(&mut e, at, false, false);
         assert!(preview.vertices.iter().any(|v| v.color == 0x64f69aff));
         assert!(preview.vertices.iter().any(|v| v.color == 0xffb874ff));

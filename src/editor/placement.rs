@@ -241,7 +241,7 @@ impl Editor {
         work: Rect,
         camera: &Camera,
         grip: &Grip,
-    ) -> Result<Candidate, PlacementError> {
+    ) -> Result<(Candidate, &'static str), PlacementError> {
         use Placement::*;
         let craft = &grip.lifted.craft;
         let report = &grip.lifted.report;
@@ -479,9 +479,27 @@ impl Editor {
             Node { .. } => "Node",
         };
         let kind = if adjusted { "Fit" } else { kind };
-        let copies = next.copies(index);
-        let angle = next.degrees(index);
-        let [x, yaw, z] = next.pose(index).unwrap().rotation;
+        Ok((
+            Candidate {
+                held,
+                craft: next,
+                index,
+                report,
+                view,
+            },
+            kind,
+        ))
+    }
+}
+
+impl Candidate {
+    // Draw the dark readout after the projected edges and all sockets.
+    // At close zoom even a single tank can fill the entire bay.
+    pub(super) fn placement_readout(&self, g: &mut Canvas, work: Rect, kind: &str) {
+        let index = self.index;
+        let copies = self.craft.copies(index);
+        let angle = self.craft.degrees(index);
+        let [x, yaw, z] = self.craft.pose(index).unwrap().rotation;
         let y = work.y + 87.;
         g.rounded(rect(work.cx() - 176., y - 13., 352., 26.), 6., 0x0b2023ee);
         g.center(
@@ -492,13 +510,6 @@ impl Editor {
             MONO,
             format_args!("{kind} {copies}x  {angle} deg  XYZ {x} / {yaw} / {z}"),
         );
-        Ok(Candidate {
-            held,
-            craft: next,
-            index,
-            report,
-            view,
-        })
     }
 }
 
@@ -531,6 +542,7 @@ mod tests {
             let mut attempt = |i: &Input| {
                 e.placement_target(&mut Canvas::new(&mut frame, i), bay, &camera, &grip)
                     .unwrap()
+                    .0
                     .craft
             };
             let snapped = attempt(&input);

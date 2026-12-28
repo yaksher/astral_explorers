@@ -1079,6 +1079,30 @@ impl Editor {
         Ok(())
     }
 
+    fn hold_catalogue_part(&mut self, p: Part) -> Result<(), &'static str> {
+        let (craft, id) = self.craft.loose_part(p)?;
+        self.tools.tool = Tool::Place;
+        self.grip = Some(Grip::new(Source::New(p), craft, id, self.view));
+        Ok(())
+    }
+
+    pub(crate) fn capture_placement(
+        &mut self,
+        label: &str,
+        copies: u8,
+    ) -> Result<(), &'static str> {
+        if !craft::SYMMETRY.contains(&copies) {
+            return Err("Expected symmetry count 1, 2, 3, 4, 6 or 8");
+        }
+        let &part = craft::parts()
+            .iter()
+            .find(|p| p.spec().label.eq_ignore_ascii_case(label))
+            .ok_or("Expected a catalogue part label")?;
+        self.hold_catalogue_part(part)?;
+        self.tools.grab_ring(copies, false);
+        Ok(())
+    }
+
     pub(crate) fn capture_category(&mut self, name: &str) -> Result<(), &'static str> {
         self.category = Category::tabs(craft::parts())
             .find(|tab| tab.name().eq_ignore_ascii_case(name))
@@ -1275,14 +1299,10 @@ impl Editor {
                 }
                 Err(reason) => self.notify(reason),
             }
-        } else if let Some(p) = picked {
-            self.tools.tool = Tool::Place;
-            match self.craft.loose_part(p) {
-                Ok((craft, id)) => {
-                    self.grip = Some(Grip::new(Source::New(p), craft, id, self.view))
-                }
-                Err(reason) => self.notify(reason),
-            }
+        } else if let Some(p) = picked
+            && let Err(reason) = self.hold_catalogue_part(p)
+        {
+            self.notify(reason);
         }
         let help = rect(0., r.bottom() - HELP, LEFT, HELP);
         g.fill(help, if discard { 0x584027ff } else { 0x1c2126ff });
