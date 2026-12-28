@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-28T02:34:24.729Z",
+  "dependencies" : [
+    "23-breakable-vent",
+    "23-breakable-lens",
+    "23-breakable-envelope"
+  ],
+  "details" : "Choose the simplest viable combination of the measured contact, fracture, shape and propellant treatments. Keep a frozen local control and document exact versions, incompatible variants and remaining omissions. Compare matched 250/500 m/s crashes with the stock and rigid baselines and the 210cd590 pilot. Check impact order, recognizable surviving components, retained dry and wet mass, actual visible overlap, fragment motion and settling, energy and momentum balance, real secondary strikes, cap exits and repeatability. Include side-by-side synchronized views of early impact and wreckage. Charge conversion, contact handling, splits, geometry changes and pose publication. For completed runs measure warm p95/p99 and worst costs over the full 181 samples with paired blocks on a coordinated host. Separate partial failures and scope differences. Add a glancing or flying comparison if viable. State which approach merits further work on visual quality and speed. Keep the existing game and orbital physics intact.\n\nbenchmarks/encounters/crash-sweep/breakable/comparison/ · tracker/23.md · tracker/14.md · tracker/15.md · design/validation.md",
+  "id" : "23-breakable-comparison",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-14",
+    "task-15",
+    "task-20",
+    "task-30"
+  ],
+  "parentID" : "23-breakable",
+  "status" : "todo",
+  "title" : "Compare the combined crash prototype with stock at matched times",
+  "updatedAt" : "2026-12-28T02:34:24.730Z"
+}

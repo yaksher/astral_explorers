@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-breakable-arrival"
   ],
-  "details" : "Isolated follow-up to 23-breakable-arrival on the same branch. Preserve the archived control. At 21.585743 ms the tilted command cap pair [0,85] has a supported witness, yet a different point 0.6445 mm away closes at ~415 m/s. Test detecting and advancing to newly loaded rim or edge witnesses without needing whole-pair separation. Use actual finite face overlap and the solver’s advancing orientation, including spin. Rebuild the contact patch before allowing drift. Verify the distinct [0,1] case where constant-spin prediction previously differed from midpoint rotation by 1.169 mm. Distinguish continuous support from new work at another point, no extra damage from repeated support, projection or speculative contact. No blanket wider skin, unbounded sampling, hidden interval loss or cap increase. Include opposite and side witnesses, a near miss at the finite rim, stationary support and fast asymmetric tilt, case order reversal and a slice boundary. Compare timing and depth with an independent fine or analytic reference on isolated cases. Recheck first 50 ms and 181 ticks on the 250/500 shaped and sphere controls, with published depth distributions, non-time operation counts, momentum/energy and same-key repeat hits. Report omitted geometry and earliest remaining failures. No changes to material, tank geometry or mass. No shipping, orbital or app changes.\n\nbenchmarks/encounters/crash-sweep/breakable/ · tracker/23.md · tracker/14.md · design/validation.md",
+  "details" : "Isolated follow-up to 23-breakable-arrival on the same branch. Preserve the archived control. At 21.585743 ms the tilted command cap pair [0,85] has a supported witness, yet a different point 0.6445 mm away closes at ~415 m/s. Test detecting and advancing to newly loaded rim or edge witnesses without needing whole-pair separation. Use actual finite face overlap and the solver’s advancing orientation, including spin. Rebuild the contact patch before allowing drift. Verify the distinct [0,1] case where constant-spin prediction previously differed from midpoint rotation by 1.169 mm. Distinguish continuous support from new work at another point, no extra damage from repeated support, projection or speculative contact. No blanket wider skin, unbounded sampling, hidden interval loss or cap increase. Include opposite and side witnesses, a near miss at the finite rim, stationary support and fast asymmetric tilt, case order reversal and a slice boundary. Compare timing and depth with an independent fine or analytic reference on isolated cases. Recheck first 50 ms and 181 ticks on the 250/500 shaped and sphere controls, with published depth distributions, non-time operation counts, momentum/energy and same-key repeat hits. Report omitted geometry and earliest remaining failures. No changes to material, tank geometry or mass. No shipping, orbital or app changes.\n\nbenchmarks/encounters/crash-sweep/breakable/ · tracker/23.md · tracker/14.md · design/validation.md\nReviewed 1dd10788 as an isolated negative result. Rerunning the arrival and rim audits reproduced the controls, replay pairs and six stops. Four points missed a closing arc at 35.22 m/s. The exact shaped arm hit the cap at 32.50/62.24 ms. Use the cc4569ee local control for the tank comparison. No activation.",
   "id" : "23-breakable-rims",
   "labels" : [
     "M2",
@@ -14,7 +14,7 @@
     "task-20"
   ],
   "parentID" : "23-breakable",
-  "status" : "review",
+  "status" : "done",
   "title" : "Catch a second rim hitting while the first stays in contact",
-  "updatedAt" : "2026-12-28T02:31:41.398Z"
+  "updatedAt" : "2026-12-28T02:34:24.730Z"
 }
