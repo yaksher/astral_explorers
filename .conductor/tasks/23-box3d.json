@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-28T00:33:36.615Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Explain workload and bottlenecks for the small-vehicle crashes vs rigid-body engines. Implement and assess at least one concrete, grounded optimization in our engine. Preserve orbital physics, report all safety, fidelity and performance tradeoffs and assess shipping.\n\ntracker/23.md · design/validation.md · benchmarks/encounters/crash-sweep/box3d/",
+  "id" : "23-box3d",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-11",
+    "task-20",
+    "task-14",
+    "task-21",
+    "P1"
+  ],
+  "status" : "inProgress",
+  "title" : "Reduce collision hitches with techniques from Box3D and similar engines",
+  "updatedAt" : "2026-12-28T00:33:36.616Z"
+}

@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-28T00:33:36.615Z",
+  "dependencies" : [
+    "23-box3d-cost"
+  ],
+  "details" : "Build a measured prototype grounded in Box3D or related engines and in the identified hot path, using real collision trajectories and checks for missing impacts, penetration, energy, cuts, terrain edits, rest and determinism. Compare matched uninstrumented stock/experiment p95, p99, peak, total and hitches on parked and flight controls plus negative controls. Report which techniques are borrowed and their limits. Small justified non-orbital changes may be tested. Preserve orbital mechanics. Keep candidate isolated until reviewed.\n\ntracker/23.md · benchmarks/encounters/crash-sweep/box3d/ · design/validation.md",
+  "id" : "23-box3d-prototype",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-20",
+    "task-11",
+    "task-14",
+    "task-21",
+    "P1"
+  ],
+  "parentID" : "23-box3d",
+  "status" : "todo",
+  "title" : "Adapt and test a collision optimization in the actual engine",
+  "updatedAt" : "2026-12-28T00:33:36.616Z"
+}

@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Isolated runnable raymarching experiment on actual terrain. Compare existing mesh renderer and a signed distance or conservative distance estimate, state its limits, validate first-hit depth and normals against an independent reference. Include low relief, steep slopes, scars/edits, silhouettes, grazing and orbital views. Compare image quality, misses, timing, memory, startup and sustained work on matched views. Prefer a real offscreen GPU trial alongside CPU checks if feasible. Leave production terrain unchanged.\n\ntracker/51.md · benchmarks/frame/terrain-sdf/ · design/validation.md",
+  "details" : "Isolated runnable raymarching experiment on actual terrain. Compare existing mesh renderer and a signed distance or conservative distance estimate, state its limits, validate first-hit depth and normals against an independent reference. Include low relief, steep slopes, scars/edits, silhouettes, grazing and orbital views. Compare image quality, misses, timing, memory, startup and sustained work on matched views. Prefer a real offscreen GPU trial alongside CPU checks if feasible. Leave production terrain unchanged.\n\ntracker/51.md · benchmarks/frame/terrain-sdf/ · design/validation.md\n\nPriority from player: integrate with existing cloud and atmosphere raymarching where sensible. Exercise a shared ray and first-terrain depth to bound air/cloud intervals and occlude contributions behind ground (check native/sky.metal, AirPath/path.groundEnd, units, camera-relative coordinates and separate resolutions). Compare stock vs combined, profile it, including depth and horizon artifacts, avoid full duplicate marches. If distinct step sizes or resolutions make a single march inefficient, test shared first-hit depth and explain the tradeoff.",
   "id" : "51-sdf-trial",
   "labels" : [
     "M5",
@@ -16,5 +16,5 @@
   ],
   "status" : "todo",
   "title" : "Experiment with signed distance terrain raymarching",
-  "updatedAt" : "2026-12-28T00:31:50.577Z"
+  "updatedAt" : "2026-12-28T00:33:36.616Z"
 }
