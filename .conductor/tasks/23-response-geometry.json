@@ -5,7 +5,7 @@
     "23-breakable-comparison",
     "23-breakable-cylinder-check"
   ],
-  "details" : "Check the reported 250 (tick 24, 35/34) and 500 (tick 13, 36/35) maximum published pair depths and ring floor depths (6/27 at ticks 38/51) from d8b52ee3. Use archived data and independent finite geometry where possible. Check era, actual collider shapes, groups, shortening, and clocks. Distinguish collision, visual projection, and original outlines. Compare adjacent published samples and simple known-answer controls, quantify uncertainty. If the exact pose or shape is missing, identify the smallest extra export needed instead of assuming it. No new simulation, timing or live changes.\n\nbenchmarks/encounters/crash-sweep/response-geometry/ · tracker/23.md · tracker/20.md · tracker/30.md",
+  "details" : "Check the reported 250 (tick 24, 35/34) and 500 (tick 13, 36/35) maximum published pair depths and ring floor depths (6/27 at ticks 38/51) from d8b52ee3. Use archived data and independent finite geometry where possible. Check era, actual collider shapes, groups, shortening, and clocks. Distinguish collision, visual projection, and original outlines. Compare adjacent published samples and simple known-answer controls, quantify uncertainty. If the exact pose or shape is missing, identify the smallest extra export needed instead of assuming it. No new simulation, timing or live changes.\n\nbenchmarks/encounters/crash-sweep/response-geometry/ · tracker/23.md · tracker/20.md · tracker/30.md\n\nAccepted 781425a0. Reproduced all 19 output lines from Git and 21 with retained fixtures. The independent finite-cylinder numerical bounds contain both reported depths, 0.504174 m and 0.681806 m. The two ring strikes reach 0.240831 m and 0.203517 m below the plane. Both clocks, membership, changed lengths and neighboring published poses checked. These are real endpoint overlaps. No inference about continuous motion or causal order follows.",
   "id" : "23-response-geometry",
   "labels" : [
     "M2",
@@ -15,7 +15,7 @@
     "task-30"
   ],
   "parentID" : "23-response",
-  "status" : "review",
+  "status" : "done",
   "title" : "Independently verify worst shell-arm overlaps and floor strikes",
-  "updatedAt" : "2026-12-28T03:48:57.176Z"
+  "updatedAt" : "2026-12-28T03:49:26.748Z"
 }
