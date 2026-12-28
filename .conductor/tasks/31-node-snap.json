@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-3ec229d0-c24",
   "createdAt" : "2026-12-28T00:30:52.012Z",
   "dependencies" : [
 
@@ -16,5 +17,5 @@
   "parentID" : "31-flight-update",
   "status" : "todo",
   "title" : "Show exposed attachment nodes and snap a chosen pair in the editor",
-  "updatedAt" : "2026-12-28T00:30:52.013Z"
+  "updatedAt" : "2026-12-28T00:31:48.741Z"
 }
