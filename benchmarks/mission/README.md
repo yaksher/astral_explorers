@@ -1,7 +1,7 @@
 # Headless mission replay
 
 Run [the five flights](../../examples/mission_replay.rs) from the
-repository root. The output directory receives new [KMR v17](FORMAT.md)
+repository root. The output directory receives new [KMR v18](FORMAT.md)
 recordings. The following commands also compare them with the checked-in
 inputs and compare all contact payloads from the reference run.
 
@@ -1012,3 +1012,5 @@ lunar event ticks match. The runway hop replay also passes.
 ### Workshop hardware and assembly tools
 
 Models 447 and 448 add combined aileron control, fitted hardware, shared tank volume and deployable parts. KMR v17 carries the mechanism control and KSS v49 retains each deployed copy. The five mission recordings and the short hop keep the same command bodies. Re-recording the missions with `--cpu --record-only` reproduced the reference contact groups byte for byte. The lunar vehicle landed at tick 123,469 with a touchdown speed of 0.350 m/s.
+
+Models 449 and 450 add removable structural contact welds, launch stands, offset fuselages, landing skids, adjustable ballast and scalable batteries and reaction wheels. KMR v18 accepts craft records through KSP25. KSS v51 and ALC v10 retain the new geometry and launch state. The five mission recordings and the short hop changed only in the format version, simulation model, catalogue stamp and checksum. All six lunar event ticks and the complete contact log match model 447.
