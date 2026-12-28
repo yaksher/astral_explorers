@@ -2,7 +2,9 @@
 //! capture radius can acquire a node. A hull wall uses an actual camera ray.
 use super::*;
 mod controls;
+mod guide;
 use astral_explorers::craft::{Instance, Placement, SYMMETRY};
+pub(super) use guide::outline;
 use spatial::Camera;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -205,6 +207,7 @@ pub(super) fn held_nodes(g: &mut Canvas, camera: &Camera, edit: &Candidate) {
 }
 
 pub(super) struct Candidate {
+    pub held: craft::Slots,
     pub craft: Craft,
     pub index: usize,
     pub report: Report,
@@ -425,7 +428,15 @@ impl Editor {
         } else {
             (0, grip.placement_rotation())
         };
-        let (next, index) = craft.preview_placement(source, target, ctrl, turns, tilt)?;
+        let check = |t| craft.preview_group(source, t, ctrl, turns, tilt);
+        let mut adjusted = false;
+        let (next, index, held) = match check(target) {
+            Err(e @ PlacementError::Overlap(_)) => {
+                adjusted = true;
+                guide::nearby(target, cursor, camera, grip, |t| check(t).ok()).ok_or(e)?
+            }
+            other => other?,
+        };
         let report = next.check();
         let mut view = grip.lifted.view;
         match target {
@@ -453,6 +464,7 @@ impl Editor {
             Node { index, top } if ctrl && !craft.can_node(source, index, top, false) => "Insert",
             Node { .. } => "Node",
         };
+        let kind = if adjusted { "Fit" } else { kind };
         let copies = next.copies(index);
         let angle = next.degrees(index);
         let [x, yaw, z] = next.pose(index).unwrap().rotation;
@@ -467,6 +479,7 @@ impl Editor {
             format_args!("{kind} {copies}x  {angle} deg  XYZ {x} / {yaw} / {z}"),
         );
         Ok(Candidate {
+            held,
             craft: next,
             index,
             report,

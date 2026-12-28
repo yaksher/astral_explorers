@@ -373,6 +373,20 @@ impl Craft {
         turns: u8,
         tilt: [i16; 3],
     ) -> Result<(Self, usize), PlacementError> {
+        self.preview_group(source, target, ctrl, turns, tilt)
+            .map(|(craft, index, _)| (craft, index))
+    }
+
+    /// Return every logical ID included in this placement, including
+    /// descendants whose indices changed across an axial insertion.
+    pub fn preview_group(
+        &self,
+        source: Source,
+        target: Placement,
+        ctrl: bool,
+        turns: u8,
+        tilt: [i16; 3],
+    ) -> Result<(Self, usize, Slots), PlacementError> {
         let (mut next, selected, held) = self.placement_draft(source, target, ctrl, turns)?;
         next.tilt(selected, tilt)?;
         let mut layout = next.layout();
@@ -386,7 +400,7 @@ impl Craft {
             layout.retain(|v| held.contains(v.index));
             return Err(PlacementError::Overlap(layout));
         }
-        Ok((next, selected))
+        Ok((next, selected, held))
     }
 
     /// Fit only new joints. An untapered tank also matches its free end to

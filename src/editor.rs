@@ -131,6 +131,7 @@ impl Grip {
             source,
             surface_mesh: Default::default(),
             lifted: Box::new(Candidate {
+                held: Default::default(),
                 report: craft.check(),
                 craft,
                 index,
@@ -683,6 +684,7 @@ impl Editor {
                             spatial::highlight(g, None, Some(edit.index));
                         } else {
                             spatial::preview(g, edit.index);
+                            placement::outline(g, &camera, &edit.held, work);
                         }
                         if inside {
                             placement::held_nodes(g, &camera, &edit);

@@ -457,6 +457,7 @@ impl Grip {
             [center.x, center.y, center.z].map(|x| (100. * x).round() as i32),
         )?;
         Ok(Candidate {
+            held: Default::default(),
             craft,
             index,
             report: lifted.report.clone(),

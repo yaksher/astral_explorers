@@ -4,7 +4,10 @@
 use super::{Craft, Instance, WingControl};
 use crate::flight::Vec3;
 
-const GAP: f64 = 0.001;
+// Allow a small recess for seams and brackets. Limit it by the
+// thinner body so a thin panel still has a solid interior.
+const GAP: f64 = 0.002;
+const RECESS: f64 = 0.02;
 const AXES: [Vec3; 3] = [Vec3::X, Vec3::Y, Vec3::Z];
 
 fn vec([x, y, z]: [f32; 3]) -> Vec3 {
@@ -23,6 +26,7 @@ struct Solid {
     center: Vec3,
     axes: [Vec3; 3],
     shape: Shape,
+    recess: f64,
 }
 
 impl Solid {
@@ -97,6 +101,8 @@ impl Solid {
             center,
             axes,
             shape,
+            recess: (0.08 * f64::from(v.width().min(v.height()).min(v.wall_depth())))
+                .clamp(GAP, RECESS),
         }
     }
 
@@ -137,7 +143,8 @@ impl Solid {
     }
 
     fn overlaps(&self, other: &Self) -> bool {
-        // GJK intersection with a millimetre seating tolerance. The newest
+        let tolerance = self.recess.min(other.recess);
+        // GJK intersection with a seating tolerance. The newest
         // support A is always on a face nearest the origin. Reduce each
         // simplex to that face, then search along its outward normal.
         let support = |d: Vec3| self.support(d) - other.support(d * -1.);
@@ -152,7 +159,7 @@ impl Solid {
             }
             d = d.normalized();
             let a = support(d);
-            if a.dot(d) < GAP {
+            if a.dot(d) < tolerance {
                 return false;
             }
             let ao = a * -1.;
@@ -309,12 +316,13 @@ impl Craft {
                 {
                     continue;
                 }
+                let tolerance = solids[i].recess.min(solids[j].recess);
                 if layout[i].column == layout[j].column
                     || seated[i] == Some(j)
                     || seated[j] == Some(i)
-                    || [0, 2]
+                    || [0, 1, 2]
                         .into_iter()
-                        .any(|x| a[x][0] >= b[x][1] - GAP || b[x][0] >= a[x][1] - GAP)
+                        .any(|x| a[x][0] >= b[x][1] - tolerance || b[x][0] >= a[x][1] - tolerance)
                 {
                     continue;
                 }

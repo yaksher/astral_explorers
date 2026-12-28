@@ -212,6 +212,7 @@ impl Editor {
             self.handles(g, &camera, part, false, delta);
         }
         Some(Candidate {
+            held: Default::default(),
             craft,
             index,
             report,
