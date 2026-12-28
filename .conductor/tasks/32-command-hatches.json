@@ -1,8 +1,11 @@
 {
-  "id": "32-command-hatches",
-  "title": "Provide boarding and EVA hatches on every crewed command module",
-  "details": "Show a closed hatch in the bay and a matching boarding and EVA point on every crewed command module. Check all stock rocket pods and aircraft cockpits on the pad and in orbit, plus the Swift runway hatch and guided lunar landing. See tracker/32.md#command-module-hatches, tracker/30.md, tracker/31.md, tracker/33.md and benchmarks/mission/README.md#command-module-hatches.\n\nVerified at da419129. The headless suite passed 1,179 checks and the desktop scene and UI filters passed 125. Metal showed each hatch closed and open, and the Swift runway frame replay matched byte for byte. All six recordings, 22 contact groups and six lunar event ticks matched the reference checks under the new model. The shared-checkout desktop run passed 754 tests with 55 ignored and one failure in a concurrent parachute-picker test.",
-  "labels": [
+  "createdAt" : "2026-12-27T16:30:27.836Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Show a closed hatch in the bay and a matching boarding and EVA point on every crewed command module. Check all stock rocket pods and aircraft cockpits on the pad and in orbit, plus the Swift runway hatch and guided lunar landing. See tracker/32.md#command-module-hatches, tracker/30.md, tracker/31.md, tracker/33.md and benchmarks/mission/README.md#command-module-hatches.\n\nVerified at da419129. The headless suite passed 1,179 checks and the desktop scene and UI filters passed 125. Metal showed each hatch closed and open, and the Swift runway frame replay matched byte for byte. All six recordings, 22 contact groups and six lunar event ticks matched the reference checks under the new model. The shared-checkout desktop run passed 754 tests with 55 ignored and one failure in a concurrent parachute-picker test.\n\nAccepted following 32-hatch-picker-check at 60084aab. The named picker test and the command hatch geometry check both passed in the isolated playable a1d68505 archive. The prior concurrent failure remains recorded. No new platform or full suite run claimed.",
+  "id" : "32-command-hatches",
+  "labels" : [
     "M3",
     "task-32",
     "task-30",
@@ -13,8 +16,7 @@
     "T08",
     "T09"
   ],
-  "dependencies": [],
-  "status": "review",
-  "createdAt": "2026-12-27T16:30:27.836Z",
-  "updatedAt": "2026-12-27T16:44:13.354Z"
+  "status" : "done",
+  "title" : "Provide boarding and EVA hatches on every crewed command module",
+  "updatedAt" : "2026-12-28T07:12:47.143Z"
 }

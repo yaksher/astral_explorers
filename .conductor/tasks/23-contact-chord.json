@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-28T07:12:47.142Z",
+  "dependencies" : [
+    "23-contact-pair"
+  ],
+  "details" : "Use b3bd7674’s immutable near-edge 4.0 m scene. Freeze through solve 176 and its vent and refit. Change only the fallback support for the still-loaded 46/47 at scheduled solve 177, before projection. Try the extreme compressed point and two ends of the intersection chord between the J2 face and the opposing cap plane. Respect both finite disks, round inward into loaded material, exclude exterior or clear points. Keep the other coupled contacts, friction, damage, iteration count, recast and event limit unchanged. Compare original and changed pressure, actual work, impulses, sign, residual closing over the patch, and geometry through projection, then the first 377.272 µs drift or earlier real winner. Reject if residual loaded closing, over 1 mm additional depth, net energy gain, invented wear, unsupported impulses, extra pressure events or hidden returns. Check mirrored order, the exterior endpoint at 178, sliding and release. Stop on decisive failure and save the failure, no further parameter variants, timing or game code. Share pre/post rows and poses with the independent verifier.\n\nbenchmarks/encounters/crash-sweep/contact-chord/ · tracker/23.md · tracker/14.md · tracker/20.md · design/validation.md T02/T05",
+  "id" : "23-contact-chord",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-20",
+    "task-14"
+  ],
+  "parentID" : "23-contact",
+  "status" : "todo",
+  "title" : "Check a three-point contact patch at the existing J2 pressure solve",
+  "updatedAt" : "2026-12-28T07:12:47.143Z"
+}

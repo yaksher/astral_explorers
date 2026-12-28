@@ -4,7 +4,7 @@
   "dependencies" : [
     "13-catalogue"
   ],
-  "details" : "Independent validation of the one documented desktop picker failure during 32-command-hatches. In a fresh private checkout against the playable a1d68505 source, locate and run the relevant parachute picker, hatch and associated UI tests serially with stock materials. Include both hangars and Utility/find if available and confirm tests actually ran. Check that 508dec44 and da419129 are represented. If the test has been renamed, compare historical and current coverage. If still failing, give a bounded diagnostic and earliest relevant change. Record exact counts, ignored checks, commands, sources and limits. No production or app changes and no timing.\n\ntracker/32.md · tracker/31.md · tracker/30.md · tracker/33.md · benchmarks/mission/README.md · design/validation.md T03/T06",
+  "details" : "Independent validation of the one documented desktop picker failure during 32-command-hatches. In a fresh private checkout against the playable a1d68505 source, locate and run the relevant parachute picker, hatch and associated UI tests serially with stock materials. Include both hangars and Utility/find if available and confirm tests actually ran. Check that 508dec44 and da419129 are represented. If the test has been renamed, compare historical and current coverage. If still failing, give a bounded diagnostic and earliest relevant change. Record exact counts, ignored checks, commands, sources and limits. No production or app changes and no timing.\n\ntracker/32.md · tracker/31.md · tracker/30.md · tracker/33.md · benchmarks/mission/README.md · design/validation.md T03/T06\n\nAccepted 60084aab. Reviewed the four tracker files, the actual logs and both ancestor relationships on a1d68505. 10 desktop and 36 library tests passed serially, zero failures or ignored tests. Both benches exercised in the separate Ghost interaction check. Focused only.",
   "id" : "32-hatch-picker-check",
   "labels" : [
     "M3",
@@ -15,7 +15,7 @@
     "task-33"
   ],
   "parentID" : "32-command-hatches",
-  "status" : "review",
+  "status" : "done",
   "title" : "Verify the historical parachute picker failure with the command hatches",
-  "updatedAt" : "2026-12-28T07:12:07.123Z"
+  "updatedAt" : "2026-12-28T07:12:47.143Z"
 }
