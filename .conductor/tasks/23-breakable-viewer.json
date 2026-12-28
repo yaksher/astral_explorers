@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-9c83f90f-350",
   "createdAt" : "2026-12-28T03:04:25.300Z",
   "dependencies" : [
     "23-breakable-bonds",
@@ -16,5 +17,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Compare breakup at matching times in an offline viewer",
-  "updatedAt" : "2026-12-28T03:04:25.301Z"
+  "updatedAt" : "2026-12-28T03:04:25.584Z"
 }
