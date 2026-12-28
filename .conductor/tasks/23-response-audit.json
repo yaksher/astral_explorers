@@ -1,0 +1,18 @@
+{
+  "createdAt" : "2026-12-28T03:55:05.534Z",
+  "dependencies" : [
+    "23-breakable-comparison-check"
+  ],
+  "details" : "Read the released 03:54 UTC Dec 28 timing.csv.gz (SHA-256 653f4b519c4a3cd23bd0cb34edd3491db84d943f4e77642085598c274c238279). Check the 20 balanced blocks, paired workloads, 181 endpoints, setup charge and warm sample boundaries independently. Verify tick 4, total time, p95, p99 and worst changes by speed and mode, overrun counts and sensitivity to running order. Compare against the producer's published point estimates and flag any unsupported speedup or parity claims. Include an invalid-input control and reproducible offline evidence only. No builds or new timings.\n\nbenchmarks/encounters/crash-sweep/response-audit/ · tracker/23.md · tracker/20.md",
+  "id" : "23-response-audit",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-20"
+  ],
+  "parentID" : "23-response",
+  "status" : "todo",
+  "title" : "Independently verify the paired contact-row timing results",
+  "updatedAt" : "2026-12-28T03:55:05.535Z"
+}
