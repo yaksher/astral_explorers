@@ -1,8 +1,11 @@
 {
-  "id": "32-eva-recovery",
-  "title": "Recover Yaktorons by personal parachute during atmospheric EVA",
-  "details": "Enable airborne egress, personal canopy, suit thermal loss and crew blackout. Reserve automatic ladders for the pad. Check descent, chute opening and landing, heat vs capsule, G lockout, grip and boarding, UI and replay. See design/validation.md T06 and tracker/32.md#atmospheric-eva-and-personal-parachutes with tracker/22.md, tracker/30.md, tracker/33.md and tracker/42.md.\n\nVerified at 6dc67320. See tracker/32.md#atmospheric-eva-and-personal-parachutes for flight tests and the two native captures. Reference checks are in benchmarks/mission/README.md#atmospheric-eva.",
-  "labels": [
+  "createdAt" : "2026-12-27T14:39:47.845Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Enable airborne egress, personal canopy, suit thermal loss and crew blackout. Reserve automatic ladders for the pad. Check descent, chute opening and landing, heat vs capsule, G lockout, grip and boarding, UI and replay. See design/validation.md T06 and tracker/32.md#atmospheric-eva-and-personal-parachutes with tracker/22.md, tracker/30.md, tracker/33.md and tracker/42.md.\n\nVerified at 6dc67320. See tracker/32.md#atmospheric-eva-and-personal-parachutes for flight tests and the two native captures. Reference checks are in benchmarks/mission/README.md#atmospheric-eva.\n\nAccepted after verifying ancestry in the playable a1d68505 source and reviewing the recorded checks. 6dc67320 covers exit, suit controls, descent, recovery, heating and blackout. The canopy review is complete. No physical device or network coverage inferred.",
+  "id" : "32-eva-recovery",
+  "labels" : [
     "M3",
     "task-32",
     "task-22",
@@ -13,8 +16,7 @@
     "W6",
     "T06"
   ],
-  "dependencies": [],
-  "status": "review",
-  "createdAt": "2026-12-27T14:39:47.845Z",
-  "updatedAt": "2026-12-27T14:54:02.421Z"
+  "status" : "done",
+  "title" : "Recover Yaktorons by personal parachute during atmospheric EVA",
+  "updatedAt" : "2026-12-28T07:07:06.405Z"
 }

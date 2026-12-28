@@ -1,17 +1,19 @@
 {
-  "id": "32-glide-warp",
-  "title": "Enable time warp on a settled personal canopy",
-  "details": "Advance the gliding suit on the physics clock with warp controls. Verify the rate, fixed steps and automatic return to normal speed for landing. See tracker/32.md#glide-warp for evidence. dc151e25. 18 simulation and 12 desktop checks passed including 16x step equivalence and auto slowdown. Six model 439 recordings regenerated.",
-  "labels": [
+  "createdAt" : "2026-12-27T15:21:31.899Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Advance the gliding suit on the physics clock with warp controls. Verify the rate, fixed steps and automatic return to normal speed for landing. See tracker/32.md#glide-warp for evidence. dc151e25. 18 simulation and 12 desktop checks passed including 16x step equivalence and auto slowdown. Six model 439 recordings regenerated.\n\nAccepted after verifying ancestry in the playable a1d68505 source and reviewing the recorded checks. dc151e25 covers 16× equivalence, landing slowdown and six historical reference recordings. No claim is made for future obstacles after a change of course.",
+  "id" : "32-glide-warp",
+  "labels" : [
     "M3",
     "task-32",
     "W3",
     "W5",
     "T06"
   ],
-  "dependencies": [],
-  "parentID": "32-canopy",
-  "status": "review",
-  "createdAt": "2026-12-27T15:21:31.899Z",
-  "updatedAt": "2026-12-27T15:33:32.520Z"
+  "parentID" : "32-canopy",
+  "status" : "done",
+  "title" : "Enable time warp on a settled personal canopy",
+  "updatedAt" : "2026-12-28T07:07:06.405Z"
 }

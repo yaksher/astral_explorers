@@ -1,8 +1,11 @@
 {
-  "id": "14-stack-compression",
-  "title": "Raise the adjustable separator's axial compression rating",
-  "details": "Increase the vertical stack separator's baseline axial compressive yield by 400%. Verify both faces, reinforcement scaling, tensile and shear limits, and stock mission recordings. Record evidence in tracker/14.md#stack-separator-compression and link affected task logs. See design/validation.md T03 and T09. Implemented in 9589ab3a. All 1,188 library tests passed, including the two-face compression check. All six stock recordings matched.",
-  "labels": [
+  "createdAt" : "2026-12-27T17:21:47.203Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Increase the vertical stack separator's baseline axial compressive yield by 400%. Verify both faces, reinforcement scaling, tensile and shear limits, and stock mission recordings. Record evidence in tracker/14.md#stack-separator-compression and link affected task logs. See design/validation.md T03 and T09. Implemented in 9589ab3a. All 1,188 library tests passed, including the two-face compression check. All six stock recordings matched.\n\nAccepted after verifying ancestry in the playable a1d68505 source and reviewing the recorded checks. 9589ab3a implements the requested fivefold compressive rating on both faces with unchanged tensile and shear behavior. The focused reinforcement checks and six recordings are recorded in tracker/14.md. Full coupled impact qualification stays separate.",
+  "id" : "14-stack-compression",
+  "labels" : [
     "M1",
     "task-13",
     "task-14",
@@ -12,9 +15,8 @@
     "T03",
     "T09"
   ],
-  "parentID": "14",
-  "dependencies": [],
-  "status": "review",
-  "createdAt": "2026-12-27T17:21:47.203Z",
-  "updatedAt": "2026-12-27T17:29:12.043Z"
+  "parentID" : "14",
+  "status" : "done",
+  "title" : "Raise the adjustable separator's axial compression rating",
+  "updatedAt" : "2026-12-28T07:07:06.405Z"
 }

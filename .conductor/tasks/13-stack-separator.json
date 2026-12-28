@@ -1,8 +1,11 @@
 {
-  "id": "13-stack-separator",
-  "title": "Add a configurable vertical stack separator",
-  "details": "Add a vertical stack separator to Coupling with adjustable diameter, explosive charge and reinforcement. Check socket matching, clearance, mesh, mass, contact and strength, inspector edits in both assembly rooms, undo, crossfeed, and passive and charged separation under staging and manual control. Restore the release from solo and LAN checkpoints. Compare the lunar mission, encounter contacts and runway hop against the previous model. See design/hardware.md#vertical-stack-separator and design/validation.md T03, T04, T05, T08, T09 and T10. Implementation c79b3500. Evidence in tracker/13.md#configurable-stack-separator and benchmarks/mission/README.md#adjustable-stack-separators. Linked from tracker/14.md, tracker/20.md, tracker/21.md, tracker/23.md, tracker/30.md, tracker/31.md, tracker/33.md and tracker/50.md.",
-  "labels": [
+  "createdAt" : "2026-12-27T16:38:17.819Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Add a vertical stack separator to Coupling with adjustable diameter, explosive charge and reinforcement. Check socket matching, clearance, mesh, mass, contact and strength, inspector edits in both assembly rooms, undo, crossfeed, and passive and charged separation under staging and manual control. Restore the release from solo and LAN checkpoints. Compare the lunar mission, encounter contacts and runway hop against the previous model. See design/hardware.md#vertical-stack-separator and design/validation.md T03, T04, T05, T08, T09 and T10. Implementation c79b3500. Evidence in tracker/13.md#configurable-stack-separator and benchmarks/mission/README.md#adjustable-stack-separators. Linked from tracker/14.md, tracker/20.md, tracker/21.md, tracker/23.md, tracker/30.md, tracker/31.md, tracker/33.md and tracker/50.md.\n\nAccepted after verifying ancestry in the playable a1d68505 source and reviewing the recorded checks. c79b3500 includes the two-room edits and undo, reinforcement, socket and crossfeed behavior, one-shot release, KSS/KMR and two-pilot LAN checkpoint tests. Simultaneous loaded cuts were outside this feature check.",
+  "id" : "13-stack-separator",
+  "labels" : [
     "M1",
     "task-13",
     "task-14",
@@ -22,11 +25,8 @@
     "T09",
     "T10"
   ],
-  "parentID": "13",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "status": "review",
-  "createdAt": "2026-12-27T16:38:17.819Z",
-  "updatedAt": "2026-12-27T17:05:49.383Z"
+  "parentID" : "13",
+  "status" : "done",
+  "title" : "Add a configurable vertical stack separator",
+  "updatedAt" : "2026-12-28T07:07:06.405Z"
 }

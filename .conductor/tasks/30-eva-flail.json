@@ -1,8 +1,11 @@
 {
-  "id": "30-eva-flail",
-  "title": "Animate uncontrolled Yaktoron falls and spins",
-  "details": "Drive the four arms and two legs from rapid descent in air or rapid spin in vacuum. Check six independent limbs and quiet transitions to thrust, supported motion, blackout and canopy flight. See tracker/30.md#uncontrolled-eva-motion. 17414285. Verified all six limbs over 240 poses and captured both free fall and a 5.63 rad/s orbit tumble.",
-  "labels": [
+  "createdAt" : "2026-12-27T15:26:24.268Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Drive the four arms and two legs from rapid descent in air or rapid spin in vacuum. Check six independent limbs and quiet transitions to thrust, supported motion, blackout and canopy flight. See tracker/30.md#uncontrolled-eva-motion. 17414285. Verified all six limbs over 240 poses and captured both free fall and a 5.63 rad/s orbit tumble.\n\nAccepted after verifying ancestry in the playable a1d68505 source and reviewing the recorded checks. 17414285 covers all six limbs in freefall and vacuum spin and the suppression controls. The existing pose sweep and Metal capture are recorded in tracker/30.md.",
+  "id" : "30-eva-flail",
+  "labels" : [
     "M3",
     "task-30",
     "task-32",
@@ -10,9 +13,8 @@
     "W6",
     "T08"
   ],
-  "dependencies": [],
-  "parentID": "32-canopy",
-  "status": "review",
-  "createdAt": "2026-12-27T15:26:24.268Z",
-  "updatedAt": "2026-12-27T15:33:32.520Z"
+  "parentID" : "32-canopy",
+  "status" : "done",
+  "title" : "Animate uncontrolled Yaktoron falls and spins",
+  "updatedAt" : "2026-12-28T07:07:06.405Z"
 }

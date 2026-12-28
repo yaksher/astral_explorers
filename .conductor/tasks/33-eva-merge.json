@@ -1,7 +1,9 @@
 {
   "createdAt" : "2026-12-27T13:18:09.799Z",
-  "dependencies" : [],
-  "details" : "Keep the astronaut rig, independent gear grips, saved part settings and EVA movement on the same recording model as the updated terrain and debris solver. Verify all six KMR files, the manual Saturn V map burn, desktop inspector, cabins and combined replay and restore.\n\ntracker/33.md#eva-and-individual-part-controls · tracker/30.md#suited-yaktoron-in-flight · tracker/32.md#commands-for-individual-flight-parts · tracker/15.md#collision-search-over-troughs-and-craters · benchmarks/mission/FORMAT.md",
+  "dependencies" : [
+
+  ],
+  "details" : "Keep the astronaut rig, independent gear grips, saved part settings and EVA movement on the same recording model as the updated terrain and debris solver. Verify all six KMR files, the manual Saturn V map burn, desktop inspector, cabins and combined replay and restore.\n\ntracker/33.md#eva-and-individual-part-controls · tracker/30.md#suited-yaktoron-in-flight · tracker/32.md#commands-for-individual-flight-parts · tracker/15.md#collision-search-over-troughs-and-craters · benchmarks/mission/FORMAT.md\n\nAccepted after verifying ancestry in the playable a1d68505 source and reviewing the recorded checks. b1418c85 and 1b56d017 document the inspector and EVA merge, six historical recordings, combined restores, map burn, cabin views and signed build. Vulkan and multi-machine LAN remain separate qualifications.",
   "id" : "33-eva-merge",
   "labels" : [
     "M3",
@@ -14,7 +16,7 @@
     "T09"
   ],
   "parentID" : "33",
-  "status" : "review",
+  "status" : "done",
   "title" : "Merge the suited Yaktoron and individual flight controls with the current collision model",
-  "updatedAt" : "2026-12-27T14:34:00.570Z"
+  "updatedAt" : "2026-12-28T07:07:06.405Z"
 }
