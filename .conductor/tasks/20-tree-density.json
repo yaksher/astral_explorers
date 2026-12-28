@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-482ead4d-155",
   "createdAt" : "2026-12-28T00:44:21.162Z",
   "dependencies" : [
     "20-tree-budget"
@@ -20,5 +21,5 @@
   "parentID" : "23-crash",
   "status" : "todo",
   "title" : "Qualify the shared tree cache with sustained dense forest and crash workloads",
-  "updatedAt" : "2026-12-28T00:44:21.163Z"
+  "updatedAt" : "2026-12-28T00:45:58.374Z"
 }
