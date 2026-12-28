@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-5df7253f-809",
   "createdAt" : "2026-12-28T02:40:35.890Z",
   "dependencies" : [
     "23-breakable-pilot"
@@ -15,5 +16,5 @@
   "parentID" : "23-breakable",
   "status" : "todo",
   "title" : "Prototype compliant breakable joints between rigid parts",
-  "updatedAt" : "2026-12-28T02:40:35.891Z"
+  "updatedAt" : "2026-12-28T02:40:36.198Z"
 }
