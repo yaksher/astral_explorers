@@ -19,7 +19,7 @@
     "T07"
   ],
   "parentID" : "23-crash",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Qualify the shared tree cache with sustained dense forest and crash workloads",
-  "updatedAt" : "2026-12-28T00:45:58.374Z"
+  "updatedAt" : "2026-12-28T00:47:02.597Z"
 }
