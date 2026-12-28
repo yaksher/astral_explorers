@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-28T00:44:21.162Z",
+  "dependencies" : [
+    "20-tree-budget"
+  ],
+  "details" : "Review the 20-tree-budget dense stress result using an adequately populated profile on the same pinned model and frozen implementation. Separate the original two-tick microcase from sustained dense traversals with varied paths, turns and edits, further seam/empty/occupied/adverse controls and representative launches with controls. Keep source and cache policy frozen across exact matched pairs and record cache occupancy, filter counts, allocations and time separately. Confirm ordered-list and whole-state equivalence before timing. Pre-register blocks, populations, exclusions and host status. Exercise enough independent blocks and warm ticks for a meaningful p99 and uncertainty, retain all results and report combined and per-case warm p95/p99, cold starts, maxima, stalls >16.67/33.33ms, memory limit and job count. Recheck all three stock crash trajectories with ≥10% primary p95 and ≤5% p99 loss criteria intact. No primary writes, runtime adoption, timing alongside others or tuning individual samples. The separately held quiet-host collision run remains independent.\n\nbenchmarks/encounters/crash-sweep/tree-density/ · benchmarks/encounters/crash-sweep/tree-budget/ · tracker/20.md · tracker/23.md · design/validation.md",
+  "id" : "20-tree-density",
+  "labels" : [
+    "M2",
+    "task-20",
+    "task-23",
+    "task-15",
+    "task-51",
+    "task-11",
+    "P1",
+    "W2",
+    "T02",
+    "T07"
+  ],
+  "parentID" : "23-crash",
+  "status" : "todo",
+  "title" : "Qualify the shared tree cache with sustained dense forest and crash workloads",
+  "updatedAt" : "2026-12-28T00:44:21.163Z"
+}
