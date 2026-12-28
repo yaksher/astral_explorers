@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-28T03:45:05.035Z",
+  "dependencies" : [
+    "23-breakable-comparison"
+  ],
+  "details" : "On the completed shell arm from d8b52ee3, classify tick 4 for 250/500 m/s against vent. Separate new impacts, held pressure, real releases and re-entry, shared islands and genuinely independent work for gear 23 and ring 27. Preserve time of impact, contact generation, mechanical loads, all caps and damage rules. Quantify the avoidable fraction including the cost to identify it. Try at most one bounded exact reuse or redundant-work elimination if justified. Require identical non-clock traces, chronology and pose data, guard changed neighbors, loads, revisions and unsupported intervals. Include negative controls for real returns and changing contact. Stop if not justified. Only if the full 181-step controls agree, coordinate isolated paired timings showing worst, p95, p99 and overruns. No production or orbital edits.\n\nbenchmarks/encounters/crash-sweep/response-groups/ · tracker/23.md · tracker/20.md · tracker/14.md · design/validation.md",
+  "id" : "23-response-groups",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-20",
+    "task-14"
+  ],
+  "parentID" : "23-response",
+  "status" : "todo",
+  "title" : "Measure repeated contact work and test exact reuse on independent groups",
+  "updatedAt" : "2026-12-28T03:45:05.036Z"
+}

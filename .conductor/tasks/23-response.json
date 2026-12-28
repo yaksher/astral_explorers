@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-28T03:45:05.035Z",
+  "dependencies" : [
+    "23-breakable"
+  ],
+  "details" : "Keep d8b52ee3 shell and 56932b45 vent as frozen offline controls. Separate the cost of repeated pressure solves from the physics of premature discharges, and establish whether the worst published crossings reflect real geometry. Decide on the evidence from the three bounded checks. No live solver, mission or orbital changes. Do not repeat the full variant search.\n\nbenchmarks/encounters/crash-sweep/breakable/comparison/ · tracker/23.md · design/validation.md",
+  "id" : "23-response",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-14",
+    "task-15",
+    "task-20",
+    "task-30"
+  ],
+  "status" : "inProgress",
+  "title" : "Resolve the measured contact and rupture failures of the faster crash model",
+  "updatedAt" : "2026-12-28T03:45:05.036Z"
+}
