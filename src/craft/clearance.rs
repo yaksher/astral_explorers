@@ -218,6 +218,10 @@ impl Solid {
     }
 }
 
+pub(super) fn bounds(v: Instance) -> [[f64; 2]; 3] {
+    Solid::new(v).bounds()
+}
+
 impl Craft {
     pub(super) fn clearance(&self, layout: &[Instance]) -> Result<(), &'static str> {
         self.check_fit(layout, None)
@@ -231,6 +235,7 @@ impl Craft {
         if self.rings.is_empty() {
             return Ok(());
         }
+        let sections = self.sections(layout.len());
         let mut seated = vec![None; layout.len()];
         let mut first = self.stack.len();
         for ring in &self.rings {
@@ -317,7 +322,8 @@ impl Craft {
                     continue;
                 }
                 let tolerance = solids[i].recess.min(solids[j].recess);
-                if layout[i].column == layout[j].column
+                if (sections[i] == sections[j] && super::fusion::compatible(layout[i], layout[j]))
+                    || layout[i].column == layout[j].column
                     || seated[i] == Some(j)
                     || seated[j] == Some(i)
                     || [0, 1, 2]

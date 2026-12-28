@@ -686,6 +686,7 @@ impl Editor {
                             spatial::preview(g, edit.index);
                             placement::outline(g, &camera, &edit.held, work);
                         }
+                        weld::tanks(g, &camera, &edit.report, work, Some(edit.index));
                         if inside {
                             placement::held_nodes(g, &camera, &edit);
                         }
@@ -760,6 +761,7 @@ impl Editor {
         };
         self.balance
             .markers(g, &camera, self.estimates.report(&self.report));
+        weld::tanks(g, &camera, &self.report, work, self.selected);
         self.part_click(g, &camera, inside);
         let hover = if inside && !g.i.right_down && (!g.i.down || g.i.pressed) {
             camera.pick(g)

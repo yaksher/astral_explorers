@@ -46,6 +46,42 @@ fn project(c: &spatial::Camera, p: Vec3) -> (f32, f32) {
     c.project(p.x as f32, -p.y as f32, p.z as f32)
 }
 
+/// Copper centre with a dark heat-affected edge. Keep the complete seam
+/// readable through either tank, including the hidden side of the joint.
+pub(super) fn tanks(
+    g: &mut Canvas,
+    camera: &spatial::Camera,
+    report: &Report,
+    work: Rect,
+    selected: Option<usize>,
+) {
+    let mut usable: Option<f64> = None;
+    for weld in &report.tank_welds {
+        for &[a, b] in &weld.seams {
+            let (a, b) = (project(camera, a), project(camera, b));
+            if work.has(a.0, a.1) && work.has(b.0, b.1) {
+                g.line(a, b, 4., 0x451f19d0);
+                g.line(a, b, 2., 0xffb874ff);
+            }
+        }
+        if selected == Some(report.instances()[weld.slot].index) {
+            usable = Some(usable.map_or(weld.usable, |u| u.min(weld.usable)));
+        }
+    }
+    if let Some(fraction) = usable {
+        let y = work.y + 114.;
+        g.rounded(rect(work.cx() - 130., y - 12., 260., 24.), 6., 0x251d1af5);
+        g.center(
+            work.cx(),
+            y - 8.,
+            13.,
+            0xffbf81ff,
+            BOLD,
+            format_args!("Tank weld   {:.1}% capacity", 100. * fraction),
+        );
+    }
+}
+
 impl Preview {
     fn new(c: &Craft, revision: u64) -> Self {
         let first = c.welds().is_empty();

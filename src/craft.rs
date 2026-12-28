@@ -14,6 +14,8 @@ pub use engine::{EngineCurve, EngineDesign, Propellant, Rating};
 mod fairing;
 pub use fairing::Fairing;
 mod floating;
+mod fusion;
+pub use fusion::TankWeld;
 pub mod graph;
 mod hatch;
 pub use hatch::{HatchMount, HatchPanel};
@@ -239,6 +241,9 @@ pub struct Group {
 
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Report {
+    /// Editor geometry only. Flight snapshots already retain adjusted inventories.
+    #[serde(skip)]
+    pub tank_welds: Vec<TankWeld>,
     pub(crate) routing: routing::Routing,
     pub pad: Option<Group>,
     /// Baked layouts are shared across frames until an unscheduled cut.
@@ -249,6 +254,7 @@ pub struct Report {
 }
 
 reuse_clone!(Report {
+    tank_welds,
     routing,
     pad,
     groups,

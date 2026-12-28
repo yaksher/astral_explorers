@@ -1186,8 +1186,8 @@ mod tests {
         assert_eq!([shape.top_um, shape.bottom_um], [1_250_000; 2]);
         assert_eq!(extended.removed(i).unwrap(), craft);
 
-        // A deliberate taper still extends into the core. Both copies of
-        // the overlap preview should show the fitted upper end.
+        // Matching compartments weld. Change contents to check both
+        // blocked copies still preview the fitted upper end.
         let (mut loose, i) = craft.loose_part(Part::SIC).unwrap();
         let mut config = loose.config(i).unwrap();
         let stock = TankShape::for_part(Part::SIC).unwrap();
@@ -1195,6 +1195,12 @@ mod tests {
             top_um: 2_000_000,
             ..stock
         });
+        loose.set_config(i, config).unwrap();
+        let (welded, _) = loose
+            .preview_placement(Existing(i), socket, false, 0, [0; 3])
+            .unwrap();
+        assert_eq!(welded.check().tank_welds.len(), 2);
+        config.tank.as_mut().unwrap().contents = crate::craft::Contents::Oxidizer;
         loose.set_config(i, config).unwrap();
         let error = loose
             .preview_placement(Existing(i), socket, false, 0, [0; 3])

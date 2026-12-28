@@ -180,7 +180,8 @@ impl Craft {
         }
 
         let geometry = self.layout();
-        report.routing = Routing::new(self, &geometry, &layer, &event);
+        report.tank_welds = self.tank_welds(&geometry);
+        report.routing = Routing::new(self, &geometry, &layer, &event, &report.tank_welds);
         let n = rows.len();
         let groups = std::sync::Arc::get_mut(&mut report.groups).unwrap();
         groups.reserve(n);

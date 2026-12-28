@@ -836,7 +836,13 @@ impl Routing {
         self.sites[id].dry = kg;
     }
 
-    pub(super) fn new(c: &Craft, geometry: &[Instance], cut: &[usize], event: &[usize]) -> Self {
+    pub(super) fn new(
+        c: &Craft,
+        geometry: &[Instance],
+        cut: &[usize],
+        event: &[usize],
+        welds: &[super::TankWeld],
+    ) -> Self {
         let mut routes = Self {
             tanks: Vec::with_capacity(geometry.len()),
             sites: Vec::with_capacity(geometry.len()),
@@ -940,6 +946,15 @@ impl Routing {
             .any(|p| p.curve.is_some() || p.spec.oxidizer_ratio.is_some())
         {
             routes.load_mixtures(c, geometry);
+        }
+        // Debit the new shell after sizing mixture compartments. Forecast
+        // and flight now start from the very same adjusted inventories.
+        for weld in welds {
+            let amounts = &mut routes.tanks[weld.slot];
+            for kg in amounts.iter_mut() {
+                *kg *= weld.usable;
+            }
+            routes.sites[weld.slot].loaded = amounts.iter().any(|&kg| kg > 0.);
         }
         routes
     }

@@ -220,7 +220,10 @@ mod tests {
                 },
             )
             .unwrap();
-        assert_eq!(draft.attach(Part::Tank, 0, 180, 0, 1), Err("Parts overlap"));
+        assert_eq!(
+            draft.attach(Part::Booster, 0, 180, 0, 1),
+            Err("Parts overlap")
+        );
     }
 
     #[test]
