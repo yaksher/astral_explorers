@@ -1025,7 +1025,7 @@ mod tests {
         assert_eq!(h.out, [-1., 0., 0.]);
         assert_eq!(h.up, [0., 0., 1.]);
         assert_eq!(h.threshold[1], -1.1);
-        let mut f = Flight::try_new(&c).unwrap();
+        let mut f = crate::flight::Flight::try_new(&c).unwrap();
         assert_eq!(f.pilot_slot(), Some(1));
         assert_eq!(f.electricity().seats, 2);
         assert!(f.has_control());
