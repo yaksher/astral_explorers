@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-482ead4d-155",
   "createdAt" : "2026-12-29T12:05:15.330Z",
   "dependencies" : [
     "23-probe-prepare"
@@ -20,5 +21,5 @@
   "parentID" : "23",
   "status" : "todo",
   "title" : "Build an independent field-by-field check for restored fragment trials before ground refinement",
-  "updatedAt" : "2026-12-29T12:05:15.331Z"
+  "updatedAt" : "2026-12-29T12:05:26.335Z"
 }
