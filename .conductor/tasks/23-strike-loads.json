@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-29T06:05:09.589Z",
+  "dependencies" : [
+    "23-strike-patch"
+  ],
+  "details" : "Base 745014cfc0dc218d7e23eb528278aedfe56a8138 (models 451/452). Preserve the current guided Moon mission, all low-speed limits and orbital propagation. Preserve the natural clock, common event order, time reached, mass, collision and debris accounting. No hidden stops, omitted contacts, clipping, erased geometry or artificial sleeping. Read the high-speed results in benchmarks/encounters/high-speed/README.md and relevant task logs. Record verification, limitations and reproduction in the named tracker and link from other affected task logs.\n\nThe 23-strike-patch diagnostic found 13.61 ms of work on the last workers across 203 batches at 500 tick 32, with 1.86 ms in terrain. Use fresh baseline 745014cf. In a private diagnostic export, split time on the final workers and the serial path into trial acquisition, aerodynamic forces and torque, heat and ablation, structural response, motion, contact, fragment changes and remaining overhead as feasible. Include discarded attempts, linked vs single pieces and the main 250 spikes. Identify a specific avoidable cost from measurements. Test one bounded optimization to advancing real fragments, keeping the reference loads, heat, deformation, gear, fracture, mass and momentum and exact published physics. Retain exceptions and shortened steps. Avoid work that other owners cover in trial copying, checkpoint reuse, terrain queries, wall contact and lunar spin. No old scheduler, skipped damage, changed event clocks or orbital changes. If available leverage is too small or the pilot fails, document why and stop. Keep one implementation trial independent of its evidence, with a clear original-base reproduction. Link all affected logs to tracker/22.md and benchmarks/encounters/strike/loads/.\n\nUse both primary two-Saturn V collisions (examples/saturn_crash.rs parked 500 181 and parked 250 181), fly 120 1200 and the 8 km/s small-craft and ground controls, including oblique, grazing, clear and slow. Compare uninstrumented release processes only in a reserved slot, paired and order balanced, private fresh build targets, preflight and binary identities. Separate profiles from timings. Report p95, p99, total, peaks and >16.67/33.33 ms, fixed ticks 32/33 at 500, 45/101/102 at 250 and 760 in fly. Require per-tick payload and nonclock checks at 1 and 4 workers on a pilot and 1/2/4/5 on integration. Seek a material gain with the validation gates in design/validation.md. A targeted tail win can be considered explicitly. Report weak or failed trials honestly and keep them offline. Runtime candidate and evidence in separate commits.",
+  "id" : "23-strike-loads",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-22",
+    "task-23",
+    "task-42",
+    "W2",
+    "W6",
+    "T02",
+    "T05"
+  ],
+  "parentID" : "23-strike",
+  "status" : "todo",
+  "title" : "Reduce the cost of individual fragments in the two Saturn V collisions",
+  "updatedAt" : "2026-12-29T06:05:09.590Z"
+}
