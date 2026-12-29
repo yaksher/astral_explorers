@@ -67,3 +67,34 @@ The independent lunar miss bound uses the [terrain slope envelope](../../../../s
 ## Retained evidence
 
 The [pair baseline](../pair/) is 79a9288a on 4d371a11. The ground capture is `verify1/observed`. The raw directories are `target/fast-pair` in the pair checkout and `target/fast-ground/verify1/observed` in the ground checkout. Reproduce with the two producer drivers and the commands above. Compare [input hashes](baseline/inputs.csv), summary and targets. The reducer also writes each complete ordered observation table to the specified output directory. To check the 51 retained [witness groups](baseline/witnesses.csv) without a simulation or full logs, run `python3 -B witnesses.py baseline`. This re-evaluates the selected observations only.
+
+## Fracture retries
+
+The [first trial](split-v1/summary.csv) retried a large proposed material increment. The [second trial](split-v2/summary.csv) checked accumulated compression instead. Both used the stock call sequence. These are independent measurements from accepted poses, with the peak taken across the full captures, including stressed geometry at the instant **before** separation. No per-case penetration limit entered the reduction.
+
+| Case | Stock peak (mm) | First trial (mm) | Second trial (mm) | Second trial pilot seam (mm) |
+|---|---:|---:|---:|---:|
+| Opposed | 392.392 | 161.703 | 171.854 | 155.886 |
+| Head | 240.258 | 166.804 | 166.804 | 160.179 |
+| Bulk | 240.258 | — | 166.804 | 160.179 |
+| Warp | 240.258 | — | 168.757 | 168.757 |
+| Preset | 159.901 | 163.671 | 159.901 | 159.901 |
+| Glance | 68.72–72.60 | 68.72–72.60 | 68.72–72.60 | 0 |
+
+In the second trial, the opposed pilot joint opens first. The largest intrusion is on the other craft, solids 6 and 7 at sample 15, 9.921 ms. Head and bulk also peak on that craft at sample 20, 19.564 ms. On separation the same depth is present, then falls. No later **observed** peak undoes the reduction. These axial cases exceed the preferred 100 mm. The worst sampled second trial is below 300 mm. Overshoot between samples is still possible. The low-speed cases retain the 50 µm external gate. All original sources and dry mass remain accounted for. Changes to damage, fuel loss and subsequent collisions are outside this geometric test.
+
+For each trial run the capture commands above with its own set of input directories, omitting ground. In the pair checkout the two retained inputs are `target/split-v1` and `target/split-v2`, with matching `target/split-v1.rs` and `target/split-v2.rs` for the transient response on 79a9288a. Their respective source SHA-256 values are `509ec0c381e19871600841d5a44078b93859f5b610730705ac58516bf2d94e7c` and `56c3b53d8e1601a3ed92f58e31e2853c6fb23d6f9b8ef0de4cc55db9c5ff8687`. Run `python3 -B witnesses.py split-v1` and `python3 -B witnesses.py split-v2` here to verify the retained geometries offline.
+
+### Sensitivity to the starting distance
+
+Run `python3 -B shifted.py "$PAIR_TARGET/joint-phase" "$OUT/shifted.csv"`, where `PAIR_TARGET` points to the pair checkout's target directory. The [15 checks](shifted.csv) use plain pose and clock records from the stock, second and finer trials. Hashes include the material logs for attribution. The logs do not supply the geometric answer. These are the five requested leads per arm, a subset of the wider producer sweep.
+
+| Lead (m) | Stock peak (mm) | Second trial (mm) | Finer trial (mm) |
+|---|---:|---:|---:|
+| 126.57 | 174.504 | 161.428 | 156.330 |
+| 126.58 | 174.098 | 174.098 | 155.930 |
+| 127.07 | 154.442 | 154.442 | 154.442 |
+| 127.08 | 652.906–652.907 | 167.059 | 157.265 |
+| 259.00 (opposed) | 960.882–960.883 | 173.495 | 158.602 |
+
+The 1 cm change at 126.57–126.58 m crosses the retry threshold. At 127.07–127.08 m the stock result jumps by almost half a metre. Its two deepest cases already measure 634.696 and 960.553 mm before the cut. In the second and finer trials the bracketing observations around two ticks were clear on all five leads. These 15 exact deadlines are unsampled. The finer response illustrates step sensitivity and does not supply a physical reference solution.
