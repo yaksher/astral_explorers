@@ -1,0 +1,121 @@
+{
+  "codec": "zlib-6",
+  "controls": {
+    "packed": 40465,
+    "packed_sha256": "1ec87478909a0eafcabef7f2a0d10027bf8c65d088967f1841b1b0b45f231d4f",
+    "raw": 125403,
+    "raw_sha256": "03286531cdd2af9aabc598bc07d089fcfb3d8c9b4dfa2ea29e7a3e215b7b82d9"
+  },
+  "files": {
+    "trace1-250.raw": {
+      "H": 405,
+      "K": 1319,
+      "Q": 1319,
+      "V": 23945,
+      "packed": 873870,
+      "packed_sha256": "fdcb26b2f214c4391eceb3be725cbe8ce6dcbb54e76edd91e95e7a812b6bd818",
+      "projected_raw": 12400615,
+      "raw": 7677396,
+      "raw_sha256": "4696c05a94a3b376708367010a40f402605badec49b684972c71480ab9e61a44"
+    },
+    "trace1-500.raw": {
+      "H": 1014,
+      "K": 2746,
+      "Q": 2746,
+      "V": 59405,
+      "packed": 1972255,
+      "packed_sha256": "67aeed2838c4306a81566e0ac9f51c2f1b0cfdb608e62e0070b0d81c1f9973fb",
+      "projected_raw": 29496129,
+      "raw": 17834572,
+      "raw_sha256": "3568ee19d204863af5430ec5ab27f6ce81d7a4705497834f7f92513d10ddca52"
+    },
+    "trace1-fly.raw": {
+      "H": 0,
+      "K": 0,
+      "Q": 0,
+      "V": 0,
+      "packed": 1136701,
+      "packed_sha256": "0d0259f3ef6d9fdfc8f299f063a16c06af85e12e7730f4bdcd3b451cd0de6e17",
+      "projected_raw": 11225345,
+      "raw": 11225259,
+      "raw_sha256": "703d5608a992d8192d8e485a42f6ae63bb63f9b94d7513432087134cec647e88"
+    },
+    "trace2-250.raw": {
+      "H": 405,
+      "K": 1319,
+      "Q": 1319,
+      "V": 23977,
+      "packed": 877306,
+      "packed_sha256": "b4fda332a27c5b31bdaba9c53fcbad82c68ad1ab85a89e6875f83ff3cb1b24db",
+      "projected_raw": 12409683,
+      "raw": 7680352,
+      "raw_sha256": "583501df49f331780cb1259d72bb942e7778c41aff7c97c0fbc3857c02ac6f36"
+    },
+    "trace2-500.raw": {
+      "H": 1017,
+      "K": 2746,
+      "Q": 2746,
+      "V": 59412,
+      "packed": 1974616,
+      "packed_sha256": "78b25bf6026519d8d36de96f54389666d12e3da192ec5dc179b81851afa8be34",
+      "projected_raw": 29499489,
+      "raw": 17836532,
+      "raw_sha256": "4c261acf5de8572d97c9d7cd093e5f85ab2d891ef83dd1683d49fec5a1bd273f"
+    },
+    "trace2-fly.raw": {
+      "H": 0,
+      "K": 0,
+      "Q": 0,
+      "V": 0,
+      "packed": 1137137,
+      "packed_sha256": "63908b75b8f32dfc14f889fc1305bdbef4570be711dceba3df6ec9a8c3bec32f",
+      "projected_raw": 11225265,
+      "raw": 11225179,
+      "raw_sha256": "14601e38dd5af172834069df4a377187145addd33b11ca94ba49655197d07ceb"
+    },
+    "work-250.raw": {
+      "H": 405,
+      "K": 1319,
+      "Q": 1319,
+      "V": 23960,
+      "packed": 874405,
+      "packed_sha256": "bb945fe304bf9ca2c7b19204e8f015bf7cab8b79fc6c44f6c89f3d91fe2fc611",
+      "projected_raw": 12398011,
+      "raw": 7671927,
+      "raw_sha256": "3ca7dda4ad1372e6efee749d0c0012c5327507a61206f5c3fa6a0508f843dbc0"
+    },
+    "work-500.raw": {
+      "H": 1014,
+      "K": 2746,
+      "Q": 2746,
+      "V": 59517,
+      "packed": 1972549,
+      "packed_sha256": "ddeb5cf75f43c5de7355427c4cf660c8cec3fb924d686dd8f111765cac02b246",
+      "projected_raw": 29533194,
+      "raw": 17850245,
+      "raw_sha256": "0d04add49a4e86ecc4bb17bd870b156e5028693469ca3bfeb04aa3bc9a6941bc"
+    },
+    "work-fly.raw": {
+      "H": 0,
+      "K": 0,
+      "Q": 0,
+      "V": 0,
+      "packed": 1136959,
+      "packed_sha256": "735bea0542da348e6e0ebe551d6d6db76b363eb5a62025e038299f61bdb4ca2c",
+      "projected_raw": 11224885,
+      "raw": 11224799,
+      "raw_sha256": "e6ec694a198c2c3d2096c875bc9724ca74d3c5af0a1d7757faed6fc982fd7bf1"
+    }
+  },
+  "largest_projected": 29533194,
+  "runtime": "1.2.12",
+  "total": {
+    "H": 4260,
+    "K": 12195,
+    "Q": 12195,
+    "V": 250216,
+    "packed": 11955798,
+    "projected_raw": 159412616,
+    "raw": 110226261
+  }
+}
