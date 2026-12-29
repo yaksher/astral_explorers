@@ -15,9 +15,13 @@ import json
 import math
 from pathlib import Path
 import struct
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+from art_seam import encode_seams
 
 HERE = Path(__file__).resolve().parent
 SIDE = 512
@@ -234,8 +238,8 @@ def art_record(row):
                "upper":{"radius":radius,"runs":[
                    {"first":7*step,"count":3*step,"weight":1.,"normal":"radial"},
                    {"first":side+step+1,"count":step,"weight":1.,"normal":"cap"}]}}
-        (d/"seams.json").write_text(json.dumps(seams,indent=2)+"\n")
-        md["optional_visual_seams"]="seams.json"
+        (d/"seams.toml").write_bytes(encode_seams(seams))
+        md["optional_visual_seams"]="seams.toml"
     (d/"art.json").write_text(json.dumps(md,indent=2)+"\n")
     print(f"{ident}: {len(v)} vertices, {len(i)} triangles; original 512² page, checked AEM")
 
@@ -277,8 +281,8 @@ def index():
         if ident in ART:
             for p in ("model.aem","1.rgba"):
                 files[p]=hashlib.sha256((d/p).read_bytes()).hexdigest()
-            if (d/"seams.json").is_file():
-                files["seams.json"]=hashlib.sha256((d/"seams.json").read_bytes()).hexdigest()
+            if (d/"seams.toml").is_file():
+                files["seams.toml"]=hashlib.sha256((d/"seams.toml").read_bytes()).hexdigest()
         entries.append({"record":ident,"kind":data["kind"],"folder":ident,"sha256":files})
     out={"source":"research/hardware/catalogue/{launch,spacecraft}.toml (IDs only)",
          "expected":len(all_ids),"completed":len(entries),"entries":entries,

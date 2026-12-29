@@ -4,7 +4,7 @@ An original, mildly stylized decorative shell for Astral Explorers: warm ivory, 
 
 - `model.aem`: native AEM1 game-renderer geometry, 392 vertices and 576 triangles, smooth blended side/bevel vertex normals and separate flat decorative end-plate normals.
 - `1.rgba`: opaque 512×512 original procedural diffuse artwork (RGBA8, one native texture layer).
-- `generate.py`: normalized art-only authoring mesh, exported by scaling to the existing fictional game's visual envelope; the stock manifest is read-only. Normal transformation is adjusted for that display scale.
+- `generate.py`: normalized art-only authoring mesh, exported in the original visual envelope. The renderer fits the shell and its two seam circles to the installed dimensions. Normal transformation is adjusted for that display scale.
 - `preview.png`: neutral two-angle software art proof rendered from the actual exported AEM1 and RGBA, not an in-game capture. `preview.py` uses NumPy and Pillow.
 
 Regenerate from the repository checkout:
@@ -19,7 +19,7 @@ The check confirms deterministic asset bytes, format length, texture opacity, in
 
 ## Decorative end treatment proof
 
-`seams.json` marks only the exterior side-bevel and corresponding cap-rim vertex runs for each end, including the adjacent blend normals. The ordinary model is unchanged. Each visually flush state uses the shared `tools/art_seam.py` transient morph helper to move those decorative rim vertices to the art-only circular radius and adjust their display normals. The artwork texture, UVs, original vertex/index count and axial coordinates are unchanged; cap centres and the remaining vertices are left as authored. Exposed boundary and deliberately different visual circular size leave the morph disabled.
+`seams.toml` marks only the exterior side-bevel and corresponding cap-rim vertex runs for each end, including the adjacent blend normals. The ordinary model is unchanged. Each visually flush state uses the shared `tools/art_seam.py` transient morph helper to move those decorative rim vertices to the art-only circular radius and adjust their display normals. The artwork texture, UVs, original vertex/index count and axial coordinates are unchanged; cap centres and the remaining vertices are left as authored. Exposed boundary and deliberately different visual circular size leave the morph disabled.
 
 `seam-preview.png` shows the three states and close views; `seam-detail.png` compares rounded versus flush visual states at the same scale. Both are neutral software art proofs using the same single original input AEM file. The demonstrations intentionally use explicit visual flags and aligned copies of the same circular tessellation: they are not physical placement, collision, attachment or compatibility logic. Different mesh resolutions or angular orientations are not certified as seamless. No alternate AEM meshes are saved.
 

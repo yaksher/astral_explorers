@@ -3,7 +3,7 @@
 ![Neutral visual comparison](seam-preview.png)
 
 Each art asset retains **one authored AEM1 mesh** and, optionally, a small
-`seams.json` file. The [profile transform](../../src/art_profile.rs) is shared by the desktop renderer
+`seams.toml` file. The [profile transform](../../src/art_profile.rs) is shared by the desktop renderer
 and the standalone Rust tool (`tools/art_seam.rs`). It changes
 a fresh temporary **art-owned** draw buffer; it never changes the source
 asset, the triangle topology or texture page.
@@ -12,25 +12,31 @@ asset, the triangle topology or texture page.
 
 The art's own local axis is +Y. Radii refer to the exported fictional
 visual mesh, not a physical part or an actual object. A lower and upper
-end may have different radii. Example (illustrative unit art):
+end may have different radii. This example uses unit art.
 
-```json
-{
-  "version": 1,
-  "lower": {
-    "radius": 0.5,
-    "runs": [
-      {"first": 0, "count": 65, "weight": 1.0, "normal": "radial"}
-    ]
-  },
-  "upper": {
-    "radius": 0.5,
-    "runs": [
-      {"first": 325, "count": 65, "weight": 1.0, "normal": "radial"}
-    ]
-  }
-}
+```toml
+version = 1
+
+[lower]
+radius = 0.5
+runs = [
+  { first = 0, count = 65, weight = 1.0, normal = "radial" },
+]
+
+[upper]
+radius = 0.5
+runs = [
+  { first = 325, count = 65, weight = 1.0, normal = "radial" },
+]
 ```
+
+Keep both tables even when one end has no matching surface. Use
+`runs = []` for that end. Authoring scripts share
+[`encode_seams`](../../tools/art_seam.py) for deterministic UTF-8 output
+with round-trip numeric precision. Run `python3 -B tools/test_visual_seam_checks.py`
+to verify every sidecar. The runtime reads an ordinary file of at most
+64 KiB next to the model. Unknown fields, duplicate keys, malformed
+runs or invalid geometry disable the optional morph for the whole mesh.
 
 Each run names a contiguous span of vertex indices in the original AEM:
 move its X/Z radius toward the matching end radius by the weight in
@@ -59,7 +65,7 @@ an exact topology-alignment guarantee.
 
 ## Reproduce the neutral fixture
 
-From the repository root (Rust 1.95; Python/NumPy/Pillow for images):
+From the repository root (Rust 1.95, Python 3.11+, NumPy and Pillow for images):
 
 ```sh
 mkdir -p target/art-seam
@@ -70,9 +76,9 @@ python tools/test_art_seam.py --preview content/art/seam-preview.png
 ```
 
 The Python callable is `tools/art_seam.py::morph_aem(original_bytes,
-metadata, lower_flush=False, upper_flush=False)`. It marshals JSON
-metadata to the same Rust transform via stdin/stdout. No alternate
-mesh file is written: returned bytes are temporary draw data.
+metadata, lower_flush=False, upper_flush=False)`. Pass a parsed table or
+a path to the TOML file. The helper sends a binary request to the same
+Rust transform via stdin/stdout. The returned mesh bytes stay in memory.
 The caller can optionally specify the Rust executable path with
 `binary=` or `ASTRAL_ART_SEAM_BIN`. The compact metadata is validated
 before processing and errors leave original bytes intact.
@@ -86,7 +92,7 @@ outward winding and coincident facing rims at matching aligned
 contact. Mismatched and separated art flags preserve the rounded bytes.
 The image is rendered from the same Rust-produced transient geometry.
 
-The original DockingRing artwork also has [sparse metadata](DockingRing/seams.json).
+The original DockingRing artwork also has [sparse metadata](DockingRing/seams.toml).
 Its four state outputs passed the same byte/geometry checks, and
 each transient variant passed the real source-linked AEM1 loader
 and existing CPU thumbnail fallback (`DockingRing/check_loader.rs`):
@@ -157,7 +163,7 @@ stage skins and two adapter skins exported with 48 sectors. The S-IC
 interstage fits both tanks and the covered J-2 cluster. Each edge rolls
 back to its original shape when the neighboring stage separates. Add `--write`
 to regenerate their profiles. The SLA uses the separate, hand-authored
-[LunarTaper metadata](LunarTaper/seams.json).
+[LunarTaper metadata](LunarTaper/seams.toml).
 
 A conical source uses different radii at its two ends. The innermost row
 of each end's runs maps to the corresponding 12 cm collar plane. The wall

@@ -25,7 +25,7 @@ Seventeen independent original AEM1 meshes (590 vertices and 960
 triangles each), seventeen unique opaque 512 × 512 RGBA8 albedos, and a
 neutral two-view preview per part are produced. Each asset has an
 `art.json` description. The two symmetrical decorative column motifs
-also carry optional sparse `seams.json` artwork metadata for the
+also carry optional sparse `seams.toml` artwork metadata for the
 [standalone visual morph](../SEAM_MORPH.md). No alternate mesh is stored.
 
 The six pack records have an art-only reference to one original motif and

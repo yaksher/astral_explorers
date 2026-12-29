@@ -4,7 +4,6 @@ The only stored geometry remains model.aem. No joining logic is inferred.
 """
 import argparse
 import importlib.util
-import json
 import struct
 from pathlib import Path
 
@@ -100,10 +99,10 @@ def main():
     rgba=np.frombuffer((HERE/"1.rgba").read_bytes(),dtype=np.uint8).reshape(512,512,4)
     original,idx=decode(raw)
     md=metadata(original)
-    (HERE/"seams.json").write_text(json.dumps(md,indent=2)+"\n")
-    if args.metadata_only:return
     spec=importlib.util.spec_from_file_location("art_seam",args.helper)
     helper=importlib.util.module_from_spec(spec);spec.loader.exec_module(helper)
+    (HERE/"seams.toml").write_bytes(helper.encode_seams(md))
+    if args.metadata_only:return
     none=helper.morph_aem(raw,md)
     assert none == raw, "standalone must preserve all AEM bytes"
     outputs={}

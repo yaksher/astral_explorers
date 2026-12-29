@@ -15,7 +15,7 @@ features. The model is artistic only, not a physical or engineering model.
   5,184 indices; one texture layer and material).
 - `1.rgba`: 512 × 512 opaque RGBA8 original texture; row zero maps to
   texture v=0. The texture is periodic at its duplicated UV seam.
-- `seams.json`: optional art-only end morph metadata with independently
+- `seams.toml`: optional art-only end morph metadata with independently
   authored lower and upper nominal visual circles.
 - `preview.png`: 768 × 768 static neutral preview of the exact exported
   mesh and texture, supersampled. It is an independent CPU art preview,
@@ -35,10 +35,10 @@ python3 content/art/LunarTaper/generate.py --preview
 ```
 
 The normalized artistic surface uses a unit-height shell and no actual
-hardware dimensions. Export reads only the existing fictional catalogue's
-visual width/height envelope for LunarTaper, scales the normalized decorative
-mesh to those render units, and renormalizes normals after the inverse-transpose
-scale. It does not modify the catalogue, physics, renderer, or gameplay.
+hardware dimensions. Export uses the original visual envelope for both
+the mesh and the seam radii, then renormalizes normals after the
+inverse-transpose scale. The renderer fits this artwork to the installed
+adapter dimensions. Export leaves the catalogue and gameplay unchanged.
 
 The generator validates framing and counts, finite vertices in the visual
 envelope, unit normals, bounded UVs and indices, triangle winding/nondegeneracy,

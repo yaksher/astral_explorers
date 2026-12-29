@@ -6,12 +6,12 @@ decorative preview or art-owned draw mesh. Compile tools/art_seam.rs first:
 """
 from __future__ import annotations
 
-import json
 import math
 import os
 from pathlib import Path
 import struct
 import subprocess
+import tomllib
 from typing import Mapping
 
 
@@ -40,27 +40,51 @@ def _end(data: Mapping) -> tuple[float, list[bytes]]:
     return radius, encoded
 
 
+def _ends(metadata):
+    if not isinstance(metadata, dict) or set(metadata) != {"version", "lower", "upper"} or type(metadata["version"]) is not int or metadata["version"] != 1:
+        raise ValueError("invalid art metadata version/fields")
+    lo_r, lo = _end(metadata["lower"])
+    hi_r, hi = _end(metadata["upper"])
+    if len(lo) + len(hi) > 100_000:
+        raise ValueError("too many art runs")
+    return (lo_r, lo), (hi_r, hi)
+
+
+def encode_seams(metadata: Mapping) -> bytes:
+    """Emit deterministic UTF-8 TOML for the two validated end tables."""
+    _ends(metadata)  # Also limits normal names to the three literal tokens.
+    lines = ["version = 1"]
+    for name in ("lower", "upper"):
+        end = metadata[name]
+        lines.extend(("", f"[{name}]", f"radius = {end['radius']}"))
+        if not end["runs"]:
+            lines.append("runs = []")
+            continue
+        lines.append("runs = [")
+        for run in end["runs"]:
+            lines.append('  {{ first = {first}, count = {count}, weight = {weight}, '
+                         'normal = "{normal}" }},'.format(**run))
+        lines.append("]")
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
 def morph_aem(blob: bytes, metadata: Mapping | str | Path,
               lower_flush: bool = False, upper_flush: bool = False,
               *, binary: str | Path | None = None) -> bytes:
     """Morph a fresh copy of the art AEM; state is externally decided.
 
-    metadata is a parsed JSON object or path to a JSON file. Radius and
+    metadata is a parsed TOML table or path to a TOML file. Radius and
     sparse run index ranges refer only to the exported art mesh. No contact
     detection, physical catalogue, selection or simulation is involved.
     """
     if not isinstance(blob, bytes):
         raise TypeError("authored AEM must be immutable bytes")
     if isinstance(metadata, (str, Path)):
-        metadata = json.loads(Path(metadata).read_text())
-    if not isinstance(metadata, dict) or set(metadata) != {"version", "lower", "upper"} or type(metadata["version"]) is not int or metadata["version"] != 1:
-        raise ValueError("invalid art metadata version/fields")
+        with Path(metadata).open("rb") as source:
+            metadata = tomllib.load(source)
     if type(lower_flush) is not bool or type(upper_flush) is not bool:
         raise TypeError("art seam flags must be booleans")
-    lo_r, lo = _end(metadata["lower"])
-    hi_r, hi = _end(metadata["upper"])
-    if len(lo) + len(hi) > 100_000:
-        raise ValueError("too many art runs")
+    (lo_r, lo), (hi_r, hi) = _ends(metadata)
     mode = int(lower_flush) | int(upper_flush) << 1
     request = struct.pack("<4sB3xIIff", b"MOR1", mode, len(lo), len(hi), lo_r, hi_r)
     request += b"".join(lo + hi) + blob

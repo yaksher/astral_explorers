@@ -71,7 +71,7 @@ pub(super) struct Seams {
 
 impl Seams {
     pub(super) fn load(path: &Path, art: &AssemblyArt) -> Option<Self> {
-        let file = path.with_file_name("seams.json");
+        let file = path.with_file_name("seams.toml");
         if !file.symlink_metadata().ok()?.is_file() {
             return None;
         }
@@ -79,7 +79,7 @@ impl Seams {
     }
 
     fn parse(bytes: &[u8], art: &AssemblyArt) -> Option<Self> {
-        let mut data: Self = serde_json::from_slice(bytes).ok()?;
+        let mut data: Self = toml::from_str(std::str::from_utf8(bytes).ok()?).ok()?;
         let vertices = &art.model.vertices;
         if data.version != 1 || art.center[0].hypot(art.center[2]) > 1e-5 * art.width {
             return None;
@@ -546,24 +546,92 @@ mod tests {
     }
 
     #[test]
+    fn every_stock_seam_fits_its_authored_mesh() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("content/art");
+        let mut count = 0;
+        for dir in [root.clone(), root.join("catalogue")] {
+            for child in std::fs::read_dir(dir).unwrap() {
+                let folder = child.unwrap().path();
+                if !folder.join("seams.toml").is_file() {
+                    continue;
+                }
+                let model = folder.join("model.aem");
+                let mut assets = Assets::default();
+                assets.prepare_with_visuals(std::iter::empty(), std::iter::once(model.as_path()));
+                assert!(
+                    assets.assembly_models[&model].seams.is_some(),
+                    "{}",
+                    model.display()
+                );
+                count += 1;
+            }
+        }
+        assert_eq!(count, 29);
+    }
+
+    #[test]
+    fn seam_sidecar_must_be_a_bounded_regular_toml_file() {
+        use std::fs;
+        let source = crate::visual_art::assembly_model(Part::SIC).unwrap();
+        let mut assets = Assets::default();
+        assets.prepare_with_visuals(std::iter::empty(), std::iter::once(source));
+        let art = &assets.assembly_models[source];
+        let dir = std::env::temp_dir().join(format!("astral-seam-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("model.aem");
+        let file = dir.join("seams.toml");
+        let mut bytes = fs::read(source.with_file_name("seams.toml")).unwrap();
+        bytes.resize(64 << 10, b' ');
+        fs::write(&file, &bytes).unwrap();
+        assert!(Seams::load(&path, art).is_some());
+        bytes.push(b' ');
+        fs::write(&file, bytes).unwrap();
+        assert!(Seams::load(&path, art).is_none());
+        fs::remove_file(&file).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(source.with_file_name("seams.toml"), &file).unwrap();
+            assert!(Seams::load(&path, art).is_none());
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn stale_or_missing_metadata_and_exhausted_art_budget_keep_the_free_bevel() {
         let source = crate::visual_art::assembly_model(Part::SIC).unwrap();
         let mut assets = Assets::default();
         assets.prepare_with_visuals(std::iter::empty(), std::iter::once(source));
         let art = &assets.assembly_models[source];
-        let bytes = std::fs::read(source.with_file_name("seams.json")).unwrap();
+        let bytes = std::fs::read(source.with_file_name("seams.toml")).unwrap();
         assert!(Seams::parse(&bytes, art).is_some());
         assert!(Seams::load(Path::new("missing/model.aem"), art).is_none());
-        for s in [
-            ("\"version\": 1", "\"version\": 2"),
-            ("\"count\": 147", "\"count\": 4294967295"),
-            ("\"weight\": 1.0", "\"weight\": -0.1"),
-            ("\"first\": 295", "\"first\": 0"),
-            ("\"normal\": \"cap\"", "\"normal\": \"unsupported\""),
+        let text = std::str::from_utf8(&bytes).unwrap();
+        for (before, after) in [
+            ("version = 1", "version = 2"),
+            ("version = 1", "version = true"),
+            ("version = 1", "version = 1\nversion = 1"),
+            ("version = 1", "version = 1\nextra = 0"),
+            ("[lower]", "[lower]\nshoulder = 1.0"),
+            ("[upper]", "[unused]"),
+            ("radius = 5.03000020980835", "radius = nan"),
+            ("radius = 5.03000020980835", "radius = 1.0"),
+            ("count = 147", "count = 4294967295"),
+            ("count = 147", "count = 0"),
+            ("count = 147", "count = 147.0"),
+            ("count = 147", "count = 147, unknown = 0"),
+            ("weight = 1.0", "weight = -0.1"),
+            ("weight = 1.0", "weight = inf"),
+            ("first = 295", "first = 0"),
+            ("first = 147", "first = 146"),
+            ("first = 0", "first = -1"),
+            ("normal = \"cap\"", "normal = \"unsupported\""),
         ] {
-            let malformed = std::str::from_utf8(&bytes).unwrap().replace(s.0, s.1);
-            assert!(Seams::parse(malformed.as_bytes(), art).is_none(), "{}", s.0);
+            let malformed = text.replace(before, after);
+            assert_ne!(text, malformed);
+            assert!(Seams::parse(malformed.as_bytes(), art).is_none(), "{after}");
         }
+        assert!(Seams::parse(b"\xff", art).is_none());
+        assert!(Seams::parse(&bytes[..bytes.len() - 2], art).is_none());
 
         let report = Craft::decode("KSP7 0 ~0191a~0191a").unwrap().check();
         let entries = report.instances();
