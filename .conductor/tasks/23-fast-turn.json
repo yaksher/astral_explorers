@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-29T04:13:57.702Z",
+  "dependencies" : [
+    "23-fast-ground"
+  ],
+  "details" : "Use 2866491c with a separate experiment from 4d371a11. Track why 46,983 internal motion/arrival evaluations occur in the stock ground-oblique four-tick case, 20,087 in ridge and 3,727 in normal. Identify any shared driver on both primary Saturn V cases, in particular ticks 32/33. Check Sweep::limit, repeated probes and near-ground turn limits against the actual accepted movements. Benchmark one focused improvement if counts support it. Keep contact ordering, early floor/terrain edits, fracture, rest, buildings, spin, trajectory and event coverage. See tracker/15 Rapid rotation during collapse before touching anything. No blanket skip or changing orbital physics. Bound a free segment before reusing anything. Record a physically justified compromise only with a separate candidate and controls in case exact equivalence is unavailable. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. The full Saturn V into a second, landed Saturn V is a primary optimization benchmark. Use the existing examples/saturn_crash.rs parked 500 181 and parked 250 181 on current 4d371a11 sources, with fly 120 1200 as the single-vehicle control. The 8 km/s ground and small-craft tests are additional. Report each independently so their scores cannot conceal a large-pair regression. Preserve the existing holds on the unrelated scheduling experiments. Run clean matched release comparisons at 60 Hz. Report elapsed p95/p99, peak, worst tick, ticks 32/33 at 500, counts above 16.67 ms and 33.33 ms, and total cost. Match time reached, contact history, fracture/debris and terrain at every tick. Check trace determinism separately from timings, isolating any changes to work counters from physical payloads. Document host contention, block counts and uncertainty. Separate timing window required. Record in benchmarks/encounters/high-speed/turn/ and tracker/21.md. No worker ticket edits.",
+  "id" : "23-fast-turn",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-14",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "W2",
+    "T02",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "23-fast-impact",
+  "status" : "todo",
+  "title" : "Reduce repeated ground checks on spinning fragments after an impact",
+  "updatedAt" : "2026-12-29T04:13:57.703Z"
+}

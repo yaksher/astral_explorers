@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-29T04:13:57.702Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Follow-on with Forecast performance after the two exact caches tested on 4d371a11. Median p95 savings of ~3.54/4.41% still leave the parked 500 tick 32 at ~24 ms. Look for the largest remaining exact, additive reduction in per-fragment work on the critical path, profiling post-cache totals first. Consider avoiding repeated edited-grid bucket walks across adjacent queries and stencil evaluations, exact locality or a better measured lead. Preserve complete terrain identity, stable cut order, bucket boundaries, distant/ocean/unaltered worlds, and floating-point results. Avoid cache-residency dependence and unbounded memory. Isolate changes from the Landing triangles sweep and Crash transient experiment. Keep the candidate separate and benchmark evidence mergeable on stock. The full Saturn V into a second, landed Saturn V is a primary optimization benchmark. Use the existing examples/saturn_crash.rs parked 500 181 and parked 250 181 on current 4d371a11 sources, with fly 120 1200 as the single-vehicle control. The 8 km/s ground and small-craft tests are additional. Report each independently so their scores cannot conceal a large-pair regression. Preserve the existing holds on the unrelated scheduling experiments. Run clean matched release comparisons at 60 Hz. Report elapsed p95/p99, peak, worst tick, ticks 32/33 at 500, counts above 16.67 ms and 33.33 ms, and total cost. Match time reached, contact history, fracture/debris and terrain at every tick. Check trace determinism separately from timings, isolating any changes to work counters from physical payloads. Document host contention, block counts and uncertainty. Along with each whole-run summary and actual worst tick, show the 500 m/s ticks 32/33, the 250 m/s tick 45 and 101/102, and fly 760 separately. On the baseline tick 45 at 250 and fly 760 show zero floor rejections. Keep fixed ticks distinct from observed maxima and from any costs collected by instrumentation. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. Require equivalent 1/4-worker histories, 8 km/s supplementary checks, guided mission and model parity. Plan a randomized paired confirmation of the best outcome against stock per design/validation.md after the pilot. Report limitations and all stress costs, no claim for a smaller pilot. Record under benchmarks/encounters/high-speed/work/ or stencil/ and tracker/15 and 23.",
+  "id" : "23-fast-stencil",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "W2",
+    "T02",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "23-fast-impact",
+  "status" : "inProgress",
+  "title" : "Reduce terrain work on the remaining heavy two-Saturn V ticks",
+  "updatedAt" : "2026-12-29T04:13:57.703Z"
+}
