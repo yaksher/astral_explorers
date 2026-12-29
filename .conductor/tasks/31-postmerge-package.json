@@ -5,7 +5,7 @@
     "31-postmerge-integration",
     "30-toml-deps"
   ],
-  "details" : "Build a signed arm64 playable from the combined source. Verify seam TOML, bundle identity, resources and guided lunar mission from packaged assets plus Metal smoke. Record evidence in tracker/31.md and tracker/33.md. Keep prior user-facing builds.",
+  "details" : "undefined\n\nAccepted verification 05ba43cb, merged into main at 60b8844. Playable from 4b93e8ac in wt-9f737e81-096/dist/builder-flight-4b93e8ac/Astral Explorers.app. Checked both local ad-hoc signatures, identical 210-file bundles, source parity for all 207 resources, 29 TOML profiles, three byte-identical Metal replays and guided landing at 0.35 m/s with 8.5% fuel. No notarisation or interactive keyboard, mouse or touch check. See tracker/31.md#signed-builder-and-flight-package-with-toml-artwork.",
   "id" : "31-postmerge-package",
   "labels" : [
     "M3",
@@ -16,7 +16,7 @@
     "W6"
   ],
   "parentID" : "31-postmerge",
-  "status" : "review",
+  "status" : "done",
   "title" : "Verify and package the integrated builder with TOML artwork",
-  "updatedAt" : "2026-12-29T03:22:51.905Z"
+  "updatedAt" : "2026-12-29T03:23:41.534Z"
 }

@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Keep the merged assembly geometry, contact welding and deliberate removals. Combine branch edits, socket selection, per-copy links, default symmetry and near-flush rendering. Verify in both hangars and run the guided lunar regression. See tracker/31.md and tracker/30.md.",
+  "details" : "undefined\n\nAll six child tickets accepted. Main 475eca0f integrates source 4b93e8ac, with package evidence 05ba43cb in 60b8844. Default symmetry and single copy, retained links, consistent removal, Control splicing, socket alignment, Option+A/R and near-flush artwork verified. Legacy incomplete parked groups are rejected. No active experimental solver or terrain changes. The arm64 package was delivered to the user.",
   "id" : "31-postmerge",
   "labels" : [
     "M3",
@@ -14,7 +14,7 @@
     "W5"
   ],
   "parentID" : "31",
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Restore consistent attachment editing after the upstream merge",
-  "updatedAt" : "2026-12-29T02:39:25.736Z"
+  "updatedAt" : "2026-12-29T03:23:41.534Z"
 }
