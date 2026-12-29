@@ -54,6 +54,16 @@ impl Tools {
     }
 }
 
+fn free_face(g: &Canvas) -> bool {
+    use crate::platform::{ALT, ALT_A, ALT_R, OPTION_CLICK};
+    if g.i.pressed {
+        // Use the modifier at the click, even if it changed before drawing.
+        g.i.hits[OPTION_CLICK] != 0
+    } else {
+        g.i.keys[ALT] != 0 && g.i.hits[ALT_A] == 0 && g.i.hits[ALT_R] == 0
+    }
+}
+
 fn project(camera: &Camera, [x, y, z]: [f32; 3]) -> (f32, f32) {
     camera.project(x, -y, z)
 }
@@ -253,8 +263,7 @@ impl Editor {
         let source = Source::Existing(grip.lifted.index);
         let p = craft.held_part(source).ok_or("Missing part")?;
         let ctrl = control(g);
-        let free = g.i.keys[crate::platform::ALT] != 0
-            || (g.i.pressed && g.i.hits[crate::platform::OPTION_CLICK] != 0);
+        let free = free_face(g);
         let nodes = !free && self.tools.nodes(p, ctrl);
         let radial = !free && self.tools.surface(p) && craft.can_surface(source);
         // Ctrl is an explicit request to insert an axial piece. A missed
@@ -595,6 +604,12 @@ mod tests {
             assert_eq!(free.stack_len(), 1);
             assert_eq!(free.logical_len(), 2);
             assert_eq!(Craft::decode(&free.encode()).unwrap(), free);
+            input.pressed = true;
+            // Pressing Option after the click cannot turn it into a face drop.
+            assert_eq!(attempt(&input), snapped);
+            input.keys[ALT] = 0;
+            input.hits[crate::platform::OPTION_CLICK] = 1;
+            assert_eq!(attempt(&input), free);
         }
     }
 
