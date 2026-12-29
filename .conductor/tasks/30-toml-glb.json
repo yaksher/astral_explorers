@@ -1,0 +1,17 @@
+{
+  "createdAt" : "2026-12-29T02:45:51.618Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Use the existing toml crate for test-only Yaktoron scene metadata. Encode the standard GLB JSON chunk only at the output boundary without serde_json or another JSON crate. Check face and suit exports and original binary chunks, valid metadata and escaping. See src/yaktoron/study/glb.rs and tracker/30.md.",
+  "id" : "30-toml-glb",
+  "labels" : [
+    "M3",
+    "task-30",
+    "W6"
+  ],
+  "parentID" : "30-toml",
+  "status" : "inProgress",
+  "title" : "Build character export metadata in TOML and preserve glTF compatibility",
+  "updatedAt" : "2026-12-29T02:45:51.619Z"
+}

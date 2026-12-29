@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-29T02:45:51.618Z",
+  "dependencies" : [
+    "30-toml-seams",
+    "30-toml-glb"
+  ],
+  "details" : "Remove serde_json and unused transitives, verify locked feature graphs, desktop and headless tests and standard GLB exports. Integrate tested assets in the signed builder deliverable. See Cargo.toml, Cargo.lock and tracker/30.md.",
+  "id" : "30-toml-deps",
+  "labels" : [
+    "M3",
+    "task-30",
+    "task-31",
+    "task-00",
+    "task-04",
+    "W6"
+  ],
+  "parentID" : "30-toml",
+  "status" : "todo",
+  "title" : "Remove serde_json from the manifest and lockfile and verify combined builds",
+  "updatedAt" : "2026-12-29T02:45:51.619Z"
+}

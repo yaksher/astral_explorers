@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-29T02:45:51.618Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Preserve seam geometry, packaged art and standard GLB outputs while removing serde_json from the project dependency graph. See tracker/30.md, Cargo.toml, Cargo.lock and content/art/SEAM_MORPH.md.",
+  "id" : "30-toml",
+  "labels" : [
+    "M3",
+    "task-30",
+    "task-31",
+    "task-04",
+    "task-00",
+    "W6"
+  ],
+  "status" : "inProgress",
+  "title" : "Use TOML for visual metadata and remove the serde_json dependency",
+  "updatedAt" : "2026-12-29T02:45:51.619Z"
+}
