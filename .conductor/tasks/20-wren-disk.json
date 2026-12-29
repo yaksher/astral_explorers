@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Consume per-installation casing and rotor geometry for two forward propellers and the unchanged pusher. Validate actual rear socket, conservative blade clearance and tip hits, COM and inertia, sealed casing vs non-buoyant disk and drag/exposure. Cross-check layout, runway and damaged hardware. Evidence in tracker/20.md with links in tracker/13.md, tracker/22.md and tracker/42.md.",
+  "details" : "Consume per-installation casing and rotor geometry for two forward propellers and the unchanged pusher. Validate actual rear socket, conservative blade clearance and tip hits, COM and inertia, sealed casing vs non-buoyant disk and drag/exposure. Cross-check layout, runway and damaged hardware. Evidence in tracker/20.md with links in tracker/13.md, tracker/22.md and tracker/42.md. Align the new tractors’ structural mass and COM with their rotor and casing. Verify contact, aero and structural load frames and the parallel-axis convention on tilted and translated mounts. Preserve Caravan. Also record in tracker/14.md.",
   "id" : "20-wren-disk",
   "labels" : [
     "P0",
@@ -15,10 +15,12 @@
     "task-22",
     "task-42",
     "T05",
-    "T07"
+    "T07",
+    "task-14",
+    "T03"
   ],
   "parentID" : "31-wren",
   "status" : "inProgress",
   "title" : "Align swept prop contact, mass and airflow with each installation",
-  "updatedAt" : "2026-12-29T23:29:10.133Z"
+  "updatedAt" : "2026-12-29T23:38:04.073Z"
 }

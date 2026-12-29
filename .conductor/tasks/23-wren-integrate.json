@@ -8,7 +8,7 @@
     "30-wren-controls",
     "31-wren-airframe"
   ],
-  "details" : "Combine only accepted trainer components with current local main. Resolve catalog stamps and any required version or recording updates once. Exercise Plane Hangar and example, ground clearance, takeoff, fuel, steering and a 30–60 s climb, flight saves, replays, pusher, Dove and lunar regression. Check Metal stills for silhouette and animation, full tests, all scheduled mission runs and verified arm64 build under fresh dist/wren-<sha>/ with verification. Record checks in tracker/23.md and affected logs, README and examples/wren-trainer.md. Do not replace prior apps or private saves.",
+  "details" : "Combine only accepted trainer components with current local main. Resolve catalog stamps and any required version or recording updates once. Exercise Plane Hangar and example, ground clearance, takeoff, fuel, steering and a 30–60 s climb, flight saves, replays, pusher, Dove and lunar regression. Check Metal stills for silhouette and animation, full tests, all scheduled mission runs and verified arm64 build under fresh dist/wren-<sha>/ with verification. Record checks in tracker/23.md and affected logs, README and examples/wren-trainer.md. Do not replace prior apps or private saves. Also check Wren structural mass consistency and record in tracker/14.md.",
   "id" : "23-wren-integrate",
   "labels" : [
     "P0",
@@ -29,10 +29,11 @@
     "T05",
     "T06",
     "T08",
-    "T09"
+    "T09",
+    "task-14"
   ],
   "parentID" : "31-wren",
   "status" : "todo",
   "title" : "Verify the combined Wren flight and package a fresh Mac build",
-  "updatedAt" : "2026-12-29T23:28:22.732Z"
+  "updatedAt" : "2026-12-29T23:38:04.073Z"
 }

@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "User priority. Wren Trainer is an original small, single-engine, high-wing airplane with the broad form of a Cessna light trainer. Use editable reusable parts, front-mounted working propellers, glazed cabin, struts, tapered tail and tricycle gear. Accept on real runway takeoff and sustained controlled climb, fresh Metal captures, working stock menu, mission and craft regressions and a separately verified playable build. See README.md, examples/wren-trainer.craft, examples/wren-trainer.md and tracker/31.md.",
+  "details" : "User priority. Wren Trainer is an original small, single-engine, high-wing airplane with the broad form of a Cessna light trainer. Use editable reusable parts, front-mounted working propellers, glazed cabin, struts, tapered tail and tricycle gear. Accept on real runway takeoff and sustained controlled climb, fresh Metal captures, working stock menu, mission and craft regressions and a separately verified playable build. See README.md, examples/wren-trainer.craft, examples/wren-trainer.md and tracker/31.md. Also check Wren structural mass consistency and record in tracker/14.md.",
   "id" : "31-wren",
   "labels" : [
     "P0",
@@ -19,9 +19,11 @@
     "task-31",
     "task-32",
     "task-33",
-    "task-42"
+    "task-42",
+    "task-14",
+    "T03"
   ],
   "status" : "inProgress",
   "title" : "Build and fly a high-wing light trainer with a nose propeller",
-  "updatedAt" : "2026-12-29T23:28:27.007Z"
+  "updatedAt" : "2026-12-29T23:38:04.073Z"
 }
