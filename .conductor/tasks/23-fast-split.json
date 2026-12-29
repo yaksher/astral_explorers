@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-29T03:56:09.822Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Pair owner continuation in the same worktree with a separate baseline commit first. Independent checks on 4d371a11 confirm that the first accepted stressed advance compresses attached parts before breaking their seam. Opposed 16 km/s closing reaches 392.392 mm, 8 km/s head reaches 240.258 mm and the stock preset reaches 159.901 mm. Target a narrow physically justified, deterministic reduction of the high-energy material advance before accepting an excessive displacement. No case IDs in runtime, late masking, ghosting, global tiny steps, false releases or deletion. Check time progress, first failure and order, momentum, energy, inventory, stress limits and recovery using the independent checker, with low-speed and near-threshold controls. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. Preserve all original captures. Report work and timings separately for the two full Saturn V parked 500/250 and fly controls and 8 km/s tests. Check worker/replay parity. Coordinate model revision with main and integration owner for changed shared physics before adoption. Keep a rejected runtime isolated. Record before/after under benchmarks/encounters/high-speed/split/ and tracker/20.md, link other affected trackers.",
+  "id" : "23-fast-split",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-11",
+    "task-14",
+    "task-20",
+    "task-23",
+    "task-33",
+    "W2",
+    "W6",
+    "T02",
+    "T05",
+    "T09"
+  ],
+  "parentID" : "23-fast-impact",
+  "status" : "inProgress",
+  "title" : "Bound high-speed compression before a structural break releases separate craft",
+  "updatedAt" : "2026-12-29T03:56:09.823Z"
+}
