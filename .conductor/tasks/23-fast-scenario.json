@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Extend the existing rendezvous exercise with an explicit, nondefault 8 km/s encounter, retaining existing modes, keyboard shortcuts, touch, custom designs and capture support. Use real contact physics and a reproducible compact ship. Verify actual stock impact speed, approach timing and miss via controls, progress beyond impact, HUD/camera and existing scenarios. No conic changes or model changes just for setup. Document the player option in README and verification in tracker/31.md.",
+  "details" : "Extend the existing rendezvous exercise with an explicit, nondefault 8 km/s encounter, retaining existing modes, keyboard shortcuts, touch, custom designs and capture support. Use real contact physics and a reproducible compact ship. Verify actual stock impact speed, approach timing and miss via controls, progress beyond impact, HUD/camera and existing scenarios. No conic changes or model changes just for setup. Document the player option in README and verification in tracker/31.md.\n\nApproved for integration through 412704c067af55abb300bf6186724f74ea2ffb97 including 40366848a34f002fb4bf3381b97de565ff375293 in /private/tmp/astral-23-fast-scenario-4d371a11-c79. Includes last-break HUD fit, sixth Rendezvous, KMR origin 12 in existing layout and documentation. Default unchanged. Reviewed actual Metal preview, approach and after-damage captures, 20 library, 9 UI and guided landing logs. Nominal first hit 7.999199909 s at 8,000 m/s, U at start for 3 s avoids. Rerun in combined source with any 23-fast-split change. The 159.901 mm baseline overlap is an independent physics result, no runtime contact change here. tracker/31.md#hypervelocity-rendezvous, tracker/30.md and target/fast-scenario/.",
   "id" : "23-fast-scenario",
   "labels" : [
     "M2",
@@ -18,7 +18,7 @@
     "T02"
   ],
   "parentID" : "23-fast-impact",
-  "status" : "review",
+  "status" : "done",
   "title" : "Add a playable 8 km/s small-craft rendezvous preset",
-  "updatedAt" : "2026-12-29T04:00:26.256Z"
+  "updatedAt" : "2026-12-29T04:01:45.267Z"
 }
