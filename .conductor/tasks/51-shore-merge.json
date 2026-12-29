@@ -1,0 +1,27 @@
+{
+  "createdAt" : "2026-12-29T10:41:17.599Z",
+  "dependencies" : [
+    "51-shore-time",
+    "23-water-cap"
+  ],
+  "details" : "Combine the reviewed timing branch 77a92da4f8bc1fb462992c6d646a7d3a89ebc287 and water screen b8eb48ae4fc626cb0636b1f6ff0ea688dcc580e2 by a local two-parent merge in a new minimal sparse worktree /private/tmp/astral-51-shore-merge-77a92da4-7a4. Both reports append to the end of tracker/23.md. Preserve the shared prefix plus the 23-water-cap entry and then 51-shore-time exactly once. Preserve all other trackers and evidence byte for byte in that merge. Confirm both parents, all three shoreline studies and benchmarks/encounters/probe/water against original tree IDs. Check every link introduced in these changes against Git and run whitespace and allowlist checks. The primary checkout owns .conductor. Do not import primary ticket commits. No source, asset, solver, runtime, app or build changes. No cleanup or timing.\n\nIn a small follow-up documentation commit record 51-shore-merge and the exact verification in tracker/51.md and link it from tracker/23.md. Clarify the timing report's 'changed images' and tracker/51 'four prior failure images' wording. The earlier unrestricted CPU study found four different frame packets and levels, without checking pixels. This pilot matched packet and PNG outputs at all four recreated endpoints. Make clear that 36.53 ms is the candidate median at 500 frame 32, 37.39 ms its actual peak, and frame 32 is zero based. Preserve all quantitative findings, archives, controls, original frozen plan and the decision to keep both changes offline. Verify no other deltas in either step and a clean final branch. Return both hashes, exact path and checks.",
+  "id" : "51-shore-merge",
+  "labels" : [
+    "M5",
+    "P1",
+    "task-51",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-30",
+    "task-41",
+    "W6",
+    "T07",
+    "T08"
+  ],
+  "parentID" : "51",
+  "status" : "todo",
+  "title" : "Preserve the two collision reports and reconcile the shoreline timing record",
+  "updatedAt" : "2026-12-29T10:41:17.600Z"
+}
