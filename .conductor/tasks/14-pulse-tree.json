@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-4685e3bd-2c1",
   "createdAt" : "2026-12-29T23:17:24.773Z",
   "dependencies" : [
 
@@ -19,5 +20,5 @@
   "parentID" : "23-flight-round",
   "status" : "inProgress",
   "title" : "Recover hard-impact work on branching structures after a failed iterative solve",
-  "updatedAt" : "2026-12-29T23:17:40.174Z"
+  "updatedAt" : "2026-12-29T23:18:17.806Z"
 }
