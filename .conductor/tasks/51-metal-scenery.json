@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-dac7da2c-e4a",
   "createdAt" : "2026-12-29T02:40:29.430Z",
   "dependencies" : [
     "51-terrain-throughput"
@@ -16,5 +17,5 @@
   "parentID" : "51",
   "status" : "inProgress",
   "title" : "Reuse unchanged terrain, tree and sprite uploads in Metal",
-  "updatedAt" : "2026-12-29T02:40:29.431Z"
+  "updatedAt" : "2026-12-29T02:40:39.868Z"
 }
