@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-7712e63b-7a4",
   "createdAt" : "2026-12-29T07:47:22.177Z",
   "dependencies" : [
     "23-lunar-check"
@@ -21,5 +22,5 @@
   "parentID" : "23",
   "status" : "todo",
   "title" : "Package and verify a separate local Moon impact practice build",
-  "updatedAt" : "2026-12-29T07:47:22.178Z"
+  "updatedAt" : "2026-12-29T08:31:19.567Z"
 }
