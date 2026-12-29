@@ -134,11 +134,13 @@ game library received the merged profile. Neither scored app entry point
 nor example received profiling flags. The game and application share
 the normalized Rust name, so the wrapper checks source path and crate
 type. The [coverage audit](coverage.txt) found 2,934 name and control-flow
-hash matches of 3,988 library definitions, 1,054 missing and 138 extra
-driver records. No mismatched profile or discarded-count diagnostic.
+hash matches of 3,988 library definitions and 138 driver-only profile
+records. Diagnostics for the 1,054 library definitions missing profile
+data reported zero counts discarded. The audit found no profile mismatch.
 There were 2,827 annotated trial functions including 858 with positive
-counts, versus zero annotated on stock. Entry counts for debris step,
-ground sweep measure and hull solve were 173, 989,908 and 43.
+counts, versus zero annotated on stock. Entry counts were 173,153 for
+`Debris::step_piece`, 989,908 for `Sweep::measure` and 432,700 for
+`Hull::solve_from`.
 
 The three stages took 92.4 seconds for the trainer including training
 and merge, 132.8 for trial and 130.0 for stock, plus export and final
