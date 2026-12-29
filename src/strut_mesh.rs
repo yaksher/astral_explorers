@@ -97,6 +97,7 @@ struct Fittings {
     axes: [V; 2],
     sockets: [V; 2],
     size: f32,
+    seated: bool,
 }
 
 fn xyz(p: Vec3) -> V {
@@ -107,17 +108,24 @@ impl Fittings {
     fn new(vertices: &[Vertex], indices: &[u32], (slots, points): Brace) -> Self {
         let faces = indices.as_chunks::<3>().0;
         let size = ((points[1] - points[0]).len() as f32 / 0.6).min(1.);
+        let mut seated = true;
         let axes = [0, 1].map(|i| {
-            let axis = surface(vertices, faces, slots[i] as u32, points[i])
-                .map(|(_, n)| n)
-                .unwrap_or_else(|| (points[1 - i] - points[i]).normalized());
-            xyz(axis)
+            if let Some((point, normal)) = surface(vertices, faces, slots[i] as u32, points[i]) {
+                // Allow the two roundings of a copied millimetre anchor
+                // and the final conversion through the mesh coordinates.
+                seated &= (point - points[i]).len() <= 0.002;
+                xyz(normal)
+            } else {
+                seated = false;
+                xyz((points[1 - i] - points[i]).normalized())
+            }
         });
         let sockets = [0, 1].map(|i| add(xyz(points[i]), scale(axes[i], SOCKET_HEIGHT * size)));
         Self {
             axes,
             sockets,
             size,
+            seated,
         }
     }
 
@@ -129,8 +137,9 @@ impl Fittings {
     }
 }
 
-pub(crate) fn preview_shaft(vertices: &[Vertex], indices: &[u32], brace: Brace) -> Shaft {
-    Fittings::new(vertices, indices, brace).shaft()
+pub(crate) fn preview_shaft(vertices: &[Vertex], indices: &[u32], brace: Brace) -> (Shaft, bool) {
+    let fit = Fittings::new(vertices, indices, brace);
+    (fit.shaft(), fit.seated)
 }
 
 impl Builder<'_> {
@@ -283,7 +292,7 @@ mod tests {
         build(&mut mesh, parts, false, &[], &[], None);
         let first = mesh.vertices.len();
         let hull = 0..mesh.indices.len();
-        let preview = preview_shaft(&mesh.vertices, &mesh.indices, ([0, 1], points));
+        let (preview, _) = preview_shaft(&mesh.vertices, &mesh.indices, ([0, 1], points));
         let shaft = append_strut(&mut mesh, hull, ([0, 1], points));
         assert_eq!(preview, shaft);
         let sockets = shaft.ends;

@@ -13,6 +13,7 @@ use designs::Title;
 mod floating;
 mod gizmo;
 mod legs;
+mod link_scope;
 mod loads;
 mod orbits;
 use gizmo::Tool;
@@ -2087,7 +2088,7 @@ mod tests {
     }
 
     #[test]
-    fn strut_tool_picks_one_booster_across_a_camera_move_and_undo() {
+    fn strut_tool_picks_both_boosters_across_a_camera_move_and_undo() {
         let mut e = Editor::default();
         let before = e.craft.clone();
         let instances = e.report.instances();
@@ -2123,8 +2124,9 @@ mod tests {
         assert_eq!(e.craft, before);
         place(&mut e, end, false, true);
         assert_eq!(e.undo.len(), 1);
-        assert_eq!(e.craft.struts().len(), 1);
-        let strut = e.craft.struts()[0];
+        let installed = e.craft.clone();
+        assert_eq!(installed.struts().len(), 2);
+        let strut = installed.struts()[1];
         assert_eq!(strut.slots, [core, booster]);
         let [a, b] = strut.points(e.report.instances());
         let mid = (a + b) * 0.5;
@@ -2132,7 +2134,7 @@ mod tests {
         place(&mut e, remove, false, true);
         assert_eq!(e.craft, before);
         keypress(&mut e, b'Z', false);
-        assert_eq!(e.craft.struts(), [strut]);
+        assert_eq!(e.craft, installed);
         keypress(&mut e, b'Y', false);
         assert_eq!(e.craft, before);
         keypress(&mut e, b'L', false);

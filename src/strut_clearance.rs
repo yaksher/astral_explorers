@@ -7,6 +7,7 @@ use crate::vehicle::{self, Brace, Shaft};
 pub(crate) enum StrutHit {
     Part(usize),
     Shaft(usize),
+    NewCopy,
 }
 
 fn near_segment(p: Vec3, a: Vec3, b: Vec3, r2: f64) -> bool {
@@ -115,15 +116,31 @@ impl Model {
         })
     }
 
-    pub(crate) fn preview_strut_hit(&self, (slots, points): Brace) -> Option<StrutHit> {
+    /// The seed was picked from a triangle. Check every copied foot
+    /// against fixed material on its own pad slot, including the shared
+    /// end. The envelope alone includes holes and moving components.
+    pub(crate) fn preview_struts(
+        &self,
+        proposed: impl Iterator<Item = Brace>,
+    ) -> Result<Option<StrutHit>, &'static str> {
         let parked = self.instances.iter().take_while(|p| p.floating).count();
-        let slots = slots.map(|i| i + parked);
-        let shaft = vehicle::preview_shaft(
-            &self.mesh.vertices,
-            self.hardware_triangles(),
-            (slots, points),
-        );
-        self.strut_hit(slots, shaft, None)
+        let vertices = &self.mesh.vertices;
+        let indices = self.hardware_triangles();
+        let mut shafts = Vec::new();
+        let mut warning = None;
+        for (i, (slots, points)) in proposed.enumerate() {
+            let slots = slots.map(|s| s + parked);
+            let (shaft, seated) = vehicle::preview_shaft(vertices, indices, (slots, points));
+            if i != 0 && !seated {
+                return Err("No matching surface. Try Single copy");
+            }
+            warning = warning.or_else(|| self.strut_hit(slots, shaft, None));
+            if warning.is_none() && shafts.iter().any(|&s| touches_shaft(shaft, s)) {
+                warning = Some(StrutHit::NewCopy);
+            }
+            shafts.push(shaft);
+        }
+        Ok(warning)
     }
 }
 
