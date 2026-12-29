@@ -1000,7 +1000,7 @@ mod tests {
             loose.insert(motor, 0).unwrap();
             let (fitted, _) = loose
                 .placed(
-                    New(Tank),
+                    New(Part::SparFuselage),
                     Node {
                         index: 0,
                         top: false,
