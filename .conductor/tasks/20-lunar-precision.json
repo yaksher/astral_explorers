@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-29T11:23:12.165Z",
+  "dependencies" : [
+    "20-lunar-local"
+  ],
+  "details" : "Independent offline follow-up starting at c246d0203f430916444c65447223611344b45e75 in /private/tmp/astral-20-lunar-precision-c246d020-08b. Preserve the accepted local detector as a control. The present 1 µm numerical allowance alone corresponds to about 2 µs at 0.5 m/s. Freeze derivation, tolerances, budgets and failure rules before reducing results. Investigate a defensible bound on arithmetic and motion uncertainty on the local terrain footprint, for example directed enclosures with a high-precision fallback for ambiguous point gaps. Charge the complete evaluation from stored inputs through rotating position, time, projection, atlas/noise/crater branches and solids. Separate the mathematical trajectory and executable rounding effects. Do not reduce a floor just because sampled results agree. If a conservative tighter allowance is unavailable, keep it and quantify the first obstruction. A supported negative result is valuable.\n\nUse both original approaches, rotated charts and ±0.1 mrad tilts. Test all solids in both orders, ties, changing features, flat and separating controls, tangency, shallow dips, rest, unsupported domains and deterministic exhaustion. Retain the 20/320/5120 cold read tiers and charge all setup and extra precision work separately. Independently check earliest excluded interval and witnessed upper endpoint against held evidence. Show the spatial 1 mm and temporal 1 µs checks separately on each case. Overlap with a broad reference alone cannot prove 1 µs. Preserve the separate 0.18 mm patch discrepancy. No oracle in search or new response rules. No solver, runtime, orbital, hold, build, timing, app, main or .conductor edits. Use compact raw work under target/precision under 50 MiB, keep at least 1 GiB free. Commit independent tests, reproducible code, derivation, comparisons, limits, links under benchmarks/encounters/lunar/precision/ and tracker/20.md plus affected logs.",
+  "id" : "20-lunar-precision",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-11",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "W2",
+    "W4",
+    "T02",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "20",
+  "status" : "todo",
+  "title" : "Test whether the gentle lunar contact brackets can reach one microsecond",
+  "updatedAt" : "2026-12-29T11:23:12.166Z"
+}
