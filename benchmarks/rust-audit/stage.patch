@@ -1,0 +1,22 @@
+--- a/src/flight.rs
++++ b/src/flight.rs
+@@ -274,7 +274,7 @@
+ #[path = "gear.rs"]
+ pub mod gear;
+ pub use gear::Gear;
+-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
++#[derive(Debug, serde::Serialize, serde::Deserialize)]
+ pub struct Stage {
+     /// A deliberate pause in the original sequence still takes one press.
+     had_action: bool,
+@@ -302,6 +302,10 @@
+     pub thrust: f64,
+     pub isp: f64,
+ }
++reuse_clone!(Stage {
++    had_action, radial, dry, fuel, capacity, loads, outputs, solid_mask, reaction_mask,
++    solid_thrust, solid_vertical, ion_thrust, ion_kw, cut_throttle, axis, thrust, isp,
++});
+ impl Stage {
+     pub(crate) fn new(radial: bool, cut_throttle: bool) -> Self {
+         Self {
