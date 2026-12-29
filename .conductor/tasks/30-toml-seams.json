@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Convert all 29 art seam files to TOML with exact geometry and run data. Verify strict bounds, malformed and missing data, generator round trips and packaging with new assets. See tracker/30.md, content/art/SEAM_MORPH.md, src/assembly_art.rs, Makefile and tools/ios_app.py.",
+  "details" : "Convert all 29 art seam files to TOML with exact geometry and run data. Verify strict bounds, malformed and missing data, generator round trips and packaging with new assets. See tracker/30.md, content/art/SEAM_MORPH.md, src/assembly_art.rs, Makefile and tools/ios_app.py.\n\nApproved 215c0fc1a00709e3620e621786c96b127c660d0e based on 7c91101a. All 29 assets, 113 runs, 116 mesh comparisons and 82 catalogue hashes matched. Both resource copies omit JSON, and all 12 before/after file comparisons passed for packaged and source Metal captures. See tracker/30.md#toml-seam-metadata. Physical iOS execution not covered.",
   "id" : "30-toml-seams",
   "labels" : [
     "M3",
@@ -14,7 +14,7 @@
     "W6"
   ],
   "parentID" : "30-toml",
-  "status" : "review",
+  "status" : "done",
   "title" : "Migrate seam assets, generators, desktop and iOS loaders to TOML",
-  "updatedAt" : "2026-12-29T02:56:11.813Z"
+  "updatedAt" : "2026-12-29T02:56:52.286Z"
 }

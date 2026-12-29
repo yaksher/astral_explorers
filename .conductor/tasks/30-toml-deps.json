@@ -5,7 +5,7 @@
     "30-toml-seams",
     "30-toml-glb"
   ],
-  "details" : "After both migrations remove serde_json and unused transitive dependencies from Cargo manifest and lockfile. Check locked feature graphs, desktop, headless tests and standard GLB exports. See Cargo.toml, Cargo.lock and tracker/30.md. Bundle validation is covered separately under 31-postmerge-package.",
+  "details" : "After both migrations remove serde_json and unused transitive dependencies from Cargo manifest and lockfile. Check locked feature graphs, desktop, headless tests and standard GLB exports. See Cargo.toml, Cargo.lock and tracker/30.md. Bundle validation is covered separately under 31-postmerge-package.\n\nApproved inputs on 7c91101a are 215c0fc1a00709e3620e621786c96b127c660d0e and f0b42b8d981b721c146b287d4acfac309a4453e8. Keep the tracker/30.md additions from each. Dec 29 UTC 02:58:00–02:59:00 stays exclusively with 23-metal-material-cost. Reserved 03:00:30–03:01:45 UTC for 51-metal-scenery to recheck order and unchanged buffer layout. Please keep all other builds, tests, large conversions, GPU work and timing clear of both intervals. Source and review are fine. Keep jobs off from now until 03:01:45 UTC Dec 29. Use the interval for source integration and review only.",
   "id" : "30-toml-deps",
   "labels" : [
     "M3",
@@ -18,5 +18,5 @@
   "parentID" : "30-toml",
   "status" : "todo",
   "title" : "Remove serde_json from the manifest and lockfile and verify combined builds",
-  "updatedAt" : "2026-12-29T02:46:56.941Z"
+  "updatedAt" : "2026-12-29T02:56:52.286Z"
 }
