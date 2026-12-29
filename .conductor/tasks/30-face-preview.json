@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-9c83f90f-350",
   "createdAt" : "2026-12-29T12:36:25.286Z",
   "dependencies" : [
     "30-toml-glb"
@@ -16,5 +17,5 @@
   "parentID" : "30-face",
   "status" : "todo",
   "title" : "Show the exported Yaktoron expressions and proportions in an offline player",
-  "updatedAt" : "2026-12-29T12:36:25.287Z"
+  "updatedAt" : "2026-12-29T12:36:36.026Z"
 }
