@@ -5,7 +5,7 @@
     "30-toml-seams",
     "30-toml-glb"
   ],
-  "details" : "After both migrations remove serde_json and unused transitive dependencies from Cargo manifest and lockfile. Check locked feature graphs, desktop, headless tests and standard GLB exports. See Cargo.toml, Cargo.lock and tracker/30.md. Bundle validation is covered separately under 31-postmerge-package.\n\nApproved inputs on 7c91101a are 215c0fc1a00709e3620e621786c96b127c660d0e and f0b42b8d981b721c146b287d4acfac309a4453e8. Keep the tracker/30.md additions from each. Dec 29 UTC 02:58:00–02:59:00 stays exclusively with 23-metal-material-cost. Reserved 03:00:30–03:01:45 UTC for 51-metal-scenery to recheck order and unchanged buffer layout. Please keep all other builds, tests, large conversions, GPU work and timing clear of both intervals. Source and review are fine. Keep jobs off from now until 03:01:45 UTC Dec 29. Use the interval for source integration and review only.",
+  "details" : "After both migrations remove serde_json and unused transitive dependencies from Cargo manifest and lockfile. Check locked feature graphs, desktop, headless tests and standard GLB exports. See Cargo.toml, Cargo.lock and tracker/30.md. Bundle validation is covered separately under 31-postmerge-package.\n\nApproved inputs on 7c91101a are 215c0fc1a00709e3620e621786c96b127c660d0e and f0b42b8d981b721c146b287d4acfac309a4453e8. Keep the tracker/30.md additions from each. Dec 29 UTC 02:58:00–02:59:00 stays exclusively with 23-metal-material-cost. Reserved 03:00:30–03:01:45 UTC for 51-metal-scenery to recheck order and unchanged buffer layout. Please keep all other builds, tests, large conversions, GPU work and timing clear of both intervals. Source and review are fine. Keep jobs off from now until 03:01:45 UTC Dec 29. Use the interval for source integration and review only.\n\nAccepted tested source 4b93e8acaba1df617250eb0e4552a9d3406cf79e. 2,060 default and 1,252 headless enabled checks passed, plus 29 export controls per profile, matched before/after GLB bytes under both optimization levels, eight clean Khronos reports. Frozen all-target feature graphs match, 31 packages remain. Vulkan built. No physical device or visual playback check. See tracker/30.md#combined-toml-dependency-checks.",
   "id" : "30-toml-deps",
   "labels" : [
     "M3",
@@ -16,7 +16,7 @@
     "W6"
   ],
   "parentID" : "30-toml",
-  "status" : "review",
+  "status" : "done",
   "title" : "Remove serde_json from the manifest and lockfile and verify combined builds",
-  "updatedAt" : "2026-12-29T03:15:23.699Z"
+  "updatedAt" : "2026-12-29T03:16:03.679Z"
 }
