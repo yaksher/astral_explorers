@@ -632,6 +632,8 @@ Positive incidence tilts the nose toward local +X. A negative pitch slope near z
 
 Press **P** or click **Pause** in solo flight. In the pilot view, press **7** or tap **Step 1 tick** beside **Resume** to advance once and stay paused. The flight computer shows fractional seconds so you can see short steps. Each press runs one ordinary 1× tick (up to 1/60 s), including any earlier stop. Release the key and press it again for another tick. **P** resumes normal flight.
 
+For slow motion, press **9** or tap **Slow 0.1×** above **Resume**. It requests about six ordinary ticks per second and stays paused between them. Short collision steps or a busy computer can make it slower. Press **9** again or tap **Stop 0.1×** to hold the scene. **7** stops slow motion and steps once. **P** resumes normal flight. Opening help, the map or the menu, losing focus or changing warp also stops slow motion. A saved flight always reopens with slow motion off.
+
 If the impact flash blocks your view, press **8** or tap **Hide flashes** above **Step 1 tick**. You can rotate the camera, zoom and step with the flashes hidden. Press **8** again or tap **Show flashes** to restore the effect at the current instant. Resuming flight also restores flashes.
 
 Select **1×** first if warp is set higher, even when a limit has slowed it to 1×. Finish or cancel a trip to a maneuver node before stepping. At the node, resume normally and pause again. A wreck can still move while debris, leaks or another ship keep the simulation running. Stepping stops when the ordinary clock would stop. The menu, map, help, EVA, debug camera and LAN sessions have no step control.

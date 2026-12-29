@@ -66,7 +66,10 @@ pub(crate) use world::World;
 enum Writer {
     Control(Command),
     Step,
+    Slow(Arc<paused_step::Request>),
     Checkpoint(files::Reply),
+    #[cfg(test)]
+    Inspect(Box<dyn FnOnce(&Session) + Send>),
 }
 
 #[derive(Default)]
@@ -84,12 +87,17 @@ impl physics_worker::Simulation for Session {
     fn command(&mut self, command: Writer) {
         match command {
             Writer::Control(cmd) => self.command(cmd),
-            Writer::Step => paused_step::advance(self),
+            Writer::Step => {
+                paused_step::advance(self);
+            }
+            Writer::Slow(request) => request.execute(self),
             Writer::Checkpoint(reply) => files::snapshot(self, reply),
+            #[cfg(test)]
+            Writer::Inspect(read) => read(self),
         }
     }
     fn publish_after(command: &Writer) -> bool {
-        matches!(command, Writer::Step)
+        matches!(command, Writer::Step | Writer::Slow(_))
     }
     fn running(&self) -> bool {
         self.run().running()
@@ -138,6 +146,7 @@ pub struct Mission {
     pending_ticks: f64,
     replaying: bool,
     hide_flashes: bool,
+    slow: paused_step::SlowMotion,
     hud: instruments::Instruments,
 }
 impl Mission {
@@ -305,6 +314,7 @@ impl Mission {
             pending_ticks: 0.,
             replaying: false,
             hide_flashes: false,
+            slow: Default::default(),
             hud: Default::default(),
         }
     }
@@ -363,6 +373,12 @@ impl Mission {
         {
             *sticks = sticks.fine_steering();
         }
+        if matches!(
+            command,
+            Command::Pause | Command::Suspend(_) | Command::Select(..) | Command::WarpStep { .. }
+        ) {
+            self.slow.stop();
+        }
         self.loader.on_input(&command);
         if let Some(network) = &mut self.network {
             match command {
@@ -382,6 +398,7 @@ impl Mission {
     }
 
     pub fn release_controls(&mut self) {
+        self.slow.stop();
         self.touch = Default::default();
         self.hud.dragging = false;
         self.shift = Shift::default();
@@ -456,6 +473,7 @@ impl Mission {
     }
 
     fn toggle_view(&mut self) {
+        self.slow.stop();
         self.cancel_touch();
         self.hud.parts.cancel_drag();
         self.view = match self.view {
@@ -902,6 +920,10 @@ impl Mission {
         clouds: &mut CloudQuality,
     ) -> Action {
         self.refresh(frame_stats.as_mut());
+        let playing = self.slow.active();
+        if playing && !self.can_play_slow(g) {
+            self.slow.stop();
+        }
         if !self.run.paused {
             self.hide_flashes = false;
         }
@@ -1106,6 +1128,11 @@ impl Mission {
             self.command(Command::ManeuverTarget(burn));
         }
         let action = self.draw_instruments(g);
+        // Give toolbar navigation, Resume and manual steps priority. Never
+        // charge the frame that enabled playback to the first interval.
+        if playing && self.slow.active() {
+            self.play_slow(g);
+        }
         self.network_hud(g);
         self.sync_touch();
         self.touch.paint(g);
