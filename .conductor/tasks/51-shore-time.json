@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-01d9dc14-99b",
   "createdAt" : "2026-12-29T10:22:11.634Z",
   "dependencies" : [
     "51-shore-charge"
@@ -21,5 +22,5 @@
   "parentID" : "51",
   "status" : "todo",
   "title" : "Measure shoreline grid reuse on ordinary Apple silicon Metal builds in both Saturn V collisions",
-  "updatedAt" : "2026-12-29T10:22:11.635Z"
+  "updatedAt" : "2026-12-29T10:22:28.189Z"
 }
