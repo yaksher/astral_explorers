@@ -16,7 +16,7 @@
     "W6"
   ],
   "parentID" : "30-toml",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Remove serde_json from the manifest and lockfile and verify combined builds",
-  "updatedAt" : "2026-12-29T02:56:52.286Z"
+  "updatedAt" : "2026-12-29T02:56:52.481Z"
 }
