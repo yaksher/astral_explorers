@@ -1712,18 +1712,25 @@ impl Flight {
         }
     }
 
-    pub(super) fn contact_step(&mut self, dt: f64, applied: Vec3, high_energy: bool) {
+    pub(super) fn contact_step(
+        &mut self,
+        dt: f64,
+        applied: Vec3,
+        high_energy: bool,
+        rim: Option<&contact::RimStart>,
+    ) {
         let props = self.airframe.properties(&self.stages);
         let mut arc = self.arc();
         let rover = self.rover_drive(dt);
         let hull = &mut self.ground.hulls[self.stages.len() - 1];
         let terrain = self.terrain.for_contact(high_energy);
         let contact = if let Some(patch) = arc.contact_patch(hull.radius(props.center), terrain) {
-            let hit = hull.solve(
+            let hit = hull.solve_from(
                 patch,
                 &mut arc.local,
                 &mut self.attitude,
                 props,
+                rim,
                 contact::Surface {
                     terrain,
                     wheel_brake: self.throttle <= 0.,
@@ -3318,7 +3325,7 @@ mod tests {
             at.time == end.time
         };
         assert!(!trial(&f, 0.01, 1e-5));
-        f.contact_step(1e-4, Vec3::ZERO, false);
+        f.contact_step(1e-4, Vec3::ZERO, false, None);
         assert!(trial(&f, 0.01, 1e-5));
         assert!(!trial(&f, 20., 1e-5));
         assert!(!trial(&f, 0.01, CONTROL_DT));
