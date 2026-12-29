@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Handle front-only motor attachment, existing aft motors, editor/Pilot selection, casing, prop clearance, exposure, topology, ports, fuel and access to the compact command cabin. Verify legitimate axial and mirrored arrangements or reject invalid ones, shrouds/covered nose, stage and breakup, hatch access and ordinary pusher. Evidence in tracker/31.md and links in tracker/13.md, tracker/21.md and tracker/32.md.",
+  "details" : "Handle front-only motor attachment, existing aft motors, editor/Pilot selection, casing, prop clearance, exposure, topology, ports, fuel and access to the compact command cabin. Verify legitimate axial and mirrored arrangements or reject invalid ones, shrouds/covered nose, stage and breakup, hatch access and ordinary pusher. Evidence in tracker/31.md and links in tracker/13.md, tracker/21.md and tracker/32.md.\nInclude immediate re-exit and reboarding for the pad-clamped cabin, access alignment, repeatability, untouched off-pad transfers and recording regression. Document with a separate fix and affected test logs.",
   "id" : "31-wren-fit",
   "labels" : [
     "P0",
@@ -15,10 +15,11 @@
     "task-21",
     "task-32",
     "T03",
-    "T04"
+    "T04",
+    "task-33"
   ],
   "parentID" : "31-wren",
   "status" : "inProgress",
   "title" : "Support exposed nose propellers and cabin attachment in the editor and stages",
-  "updatedAt" : "2026-12-29T23:29:09.952Z"
+  "updatedAt" : "2026-12-29T23:49:02.730Z"
 }

@@ -5,7 +5,7 @@
     "30-orbit-compare",
     "31-mount-travel"
   ],
-  "details" : "Combine accepted feature changes preserving all primary work and canonical tickets. Verify desktop layout, steps, pilot changes, save and restore, all active tests and mission recordings. Verify isolated signed arm64 Mac build, packaged launches and guided Moon landing. Use a new dist/flight-<sha>/ path with adjacent verification and report size, failures and exact source. Evidence in tracker/23.md and links in each affected tracker. Physics and terrain experiments stay separate until qualified.",
+  "details" : "Combine approved 0e1a3e3b, ab649be8 and 92668079 only. Verify paired map controls and icon placement at 70–120%, editor travel, step, pilot changes, save and restore, all active tests and mission recordings in the feature branch. Report exact commits, test results, changed paths and evidence in dist/23-flight-combine, tracker/23.md and affected logs. One fresh signed Mac build, packaged launches and guided Moon regression will be shared with 23-wren-integrate. No speculative physics or terrain changes, no version bump.",
   "id" : "23-flight-combine",
   "labels" : [
     "M3",
@@ -23,7 +23,7 @@
     "T09"
   ],
   "parentID" : "23-flight-round",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Integrate verified planning and vehicle editor improvements",
-  "updatedAt" : "2026-12-29T23:17:24.774Z"
+  "updatedAt" : "2026-12-29T23:49:02.730Z"
 }
