@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-eaa799d9-d87",
   "createdAt" : "2026-12-29T17:01:59.005Z",
   "dependencies" : [
 
@@ -15,5 +16,5 @@
   ],
   "status" : "inProgress",
   "title" : "Unstick physics after the live Earth breakup at 31 s",
-  "updatedAt" : "2026-12-29T17:01:59.007Z"
+  "updatedAt" : "2026-12-29T17:03:21.644Z"
 }
