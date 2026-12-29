@@ -1,0 +1,17 @@
+run,user_s,system_s
+0-stock-pad,0.331646,0.088104
+0-stock-orbit,0.350090,0.082096
+0-stock-flight,0.640822,0.103757
+0-stock-map,0.794758,0.084383
+1-trial-pad,0.317183,0.100339
+1-trial-orbit,0.330391,0.086983
+1-trial-flight,0.610397,0.091106
+1-trial-map,0.803412,0.088224
+2-trial-map,0.819140,0.086616
+2-trial-flight,0.623973,0.096525
+2-trial-orbit,0.333438,0.076464
+2-trial-pad,0.315174,0.082355
+3-stock-map,0.794780,0.083381
+3-stock-flight,0.645401,0.092804
+3-stock-orbit,0.347992,0.082700
+3-stock-pad,0.334580,0.093343
