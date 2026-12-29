@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-7712e63b-7a4",
   "createdAt" : "2026-12-29T12:31:36.894Z",
   "dependencies" : [
     "23-probe-check",
@@ -21,5 +22,5 @@
   "parentID" : "23",
   "status" : "todo",
   "title" : "Reconcile the immediate retry result with the merged offline observer checks",
-  "updatedAt" : "2026-12-29T12:31:36.895Z"
+  "updatedAt" : "2026-12-29T12:31:52.409Z"
 }
