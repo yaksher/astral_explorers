@@ -11,5 +11,5 @@
   "page": "512x512 RGBA8",
   "proportions": "invented normalized visual units",
   "functional": false,
-  "optional_visual_seams": "seams.json"
+  "optional_visual_seams": "seams.toml"
 }

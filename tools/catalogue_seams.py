@@ -4,11 +4,12 @@ Run with --write after a mesh export, or without arguments to check the
 authored sidecars. Only the listed stage skins use this exporter layout.
 """
 import argparse
-import json
 import math
 from pathlib import Path
 import struct
 import tomllib
+
+from art_seam import encode_seams
 
 ROOT = Path(__file__).resolve().parents[1] / "content/art"
 BARRELS = (403, 407, *range(680, 688), 696, 697, 698)
@@ -64,11 +65,11 @@ def main():
              for p in tomllib.loads((ROOT / "visuals.toml").read_text())["parts"]}
     for code in BARRELS + ADAPTERS:
         model = paths[code]
-        seam = model.with_name("seams.json")
-        data = json.dumps(metadata(model, code in ADAPTERS), indent=2) + "\n"
+        seam = model.with_name("seams.toml")
+        data = encode_seams(metadata(model, code in ADAPTERS))
         if args.write:
-            seam.write_text(data)
-        elif not seam.exists() or data != seam.read_text():
+            seam.write_bytes(data)
+        elif not seam.exists() or data != seam.read_bytes():
             raise SystemExit(f"stale or missing {seam}")
     print(f"Checked {len(BARRELS)} stage barrels and {len(ADAPTERS)} adapters")
 

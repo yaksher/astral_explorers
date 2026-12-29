@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
-import json
+import tomllib
 from pathlib import Path
 import struct
 
@@ -173,8 +173,9 @@ def main():
     # Also test the actual first-batch original art, using only its own
     # visual mesh and sparse morph metadata. No new saved mesh variants.
     source=(ART/"model.aem").read_bytes()
-    actual=json.loads((ART/"seams.json").read_text())
-    verify(source,actual,args.binary)
+    actual=tomllib.loads((ART/"seams.toml").read_text())
+    results=verify(source,actual,args.binary)
+    assert morph_aem(source, ART/"seams.toml", True, True, binary=args.binary) == results[True,True]
     print("Original decorative DockingRing: four states through the same Rust transform; immutable asset untouched")
     if args.preview:
         args.preview.parent.mkdir(parents=True,exist_ok=True)

@@ -31,6 +31,10 @@ pub const DOUBLE_CLICK: usize = 137;
 pub const ALT: usize = 138;
 pub const MIDDLE: usize = 139;
 pub const MIDDLE_DOUBLE_CLICK: usize = 140;
+/// Additional edges sampled with the ordinary key at key-down.
+pub const ALT_A: usize = 141;
+pub const ALT_R: usize = 142;
+pub const CONTROL_DELETE: usize = 149;
 
 // Logical points, in the same top-left-origin safe-area viewport as mx/my.
 pub const TOUCH_DOWN: u32 = 0;

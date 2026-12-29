@@ -257,7 +257,8 @@ impl Instance {
         self.pivot_at(self.wall_arm());
     }
 
-    fn wall_seat(self) -> V {
+    /// Position of the surface mount on this physical copy, in vehicle coordinates.
+    pub fn wall_seat(self) -> V {
         let t = self.transform();
         let d = t.direction(self.mesh_arm(self.wall_arm()));
         std::array::from_fn(|i| t.center[i] + d[i])

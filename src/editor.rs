@@ -13,6 +13,7 @@ use designs::Title;
 mod floating;
 mod gizmo;
 mod legs;
+mod link_scope;
 mod loads;
 mod orbits;
 use gizmo::Tool;
@@ -428,7 +429,10 @@ impl Editor {
         }
     }
     fn remove(&mut self, i: usize) {
-        match self.craft.removed(i) {
+        self.remove_selection(i, false);
+    }
+    fn remove_selection(&mut self, i: usize, single: bool) {
+        match self.craft.remove_selection(i, single) {
             Ok(craft) => {
                 let report = craft.check();
                 let view = self.after_pickup(i, &craft);
@@ -454,10 +458,8 @@ impl Editor {
     fn pick_up(&mut self, index: usize, copying: bool, single: bool) {
         let draft = if copying {
             self.craft.duplicated(index, [0; 3])
-        } else if single {
-            self.craft.parked(index, [0; 3], 0)
         } else {
-            self.craft.lift_assembly(index)
+            self.craft.park_selection(index, [0; 3], 0, single)
         };
         match draft {
             Ok((craft, id)) => {
@@ -485,8 +487,14 @@ impl Editor {
 
     fn discard_held(&mut self) {
         if let Some(grip) = self.grip.take()
-            && matches!(grip.source, Source::Existing(_))
+            && let Source::Existing(index) = grip.source
         {
+            // Moving the whole vehicle never creates a floating group.
+            if grip.vehicle_grab.is_some() {
+                self.remove(index);
+                return;
+            }
+            // Discard exactly what the pickup took, even if Control changed.
             let lift = grip.lifted;
             match lift.craft.discard_floating(lift.index) {
                 Ok(craft) => {
@@ -561,7 +569,7 @@ impl Editor {
         }
         if let Some(sel) = self.selected {
             if g.hit(8) || g.hit(127) {
-                self.remove(sel)
+                self.remove_selection(sel, g.i.hits[crate::platform::CONTROL_DELETE] != 0)
             } else if g.hit(b'Q') != g.hit(b'E') {
                 self.rotate(sel, g.hit(b'Q'));
             } else {
@@ -674,13 +682,7 @@ impl Editor {
                         .map(|edit| (edit, "Park"))
                         .map_err(PlacementError::Invalid)
                 } else {
-                    match self.placement_target(g, work, &camera, grip) {
-                        Err(PlacementError::Invalid(_)) if grip.can_park(g, &camera) => grip
-                            .free_preview(&camera, (g.mx, g.my))
-                            .map(|edit| (edit, "Park"))
-                            .map_err(PlacementError::Invalid),
-                        result => result,
-                    }
+                    self.placement_target(g, work, &camera, grip)
                 };
                 match candidate {
                     Ok((edit, kind)) => {
@@ -696,9 +698,7 @@ impl Editor {
                             spatial::preview(g, edit.index);
                             placement::outline(g, &camera, &edit.held, work);
                         }
-                        if inside {
-                            placement::held_nodes(g, &camera, &edit);
-                        }
+                        placement::held_nodes(g, &camera, &edit);
                         weld::tanks(g, &camera, &edit.report, work, Some(edit.index));
                         if !parked {
                             edit.placement_readout(g, work, kind);
@@ -723,6 +723,10 @@ impl Editor {
                             let mut craft = edit.craft;
                             let added = if parked {
                                 0
+                            } else if craft.copies(edit.index)
+                                > grip.lifted.craft.copies(grip.lifted.index)
+                            {
+                                craft.weld_expanded_placement(&edit.held)
                             } else {
                                 craft.weld_placement(&edit.held)
                             };
@@ -745,8 +749,15 @@ impl Editor {
                                 ghost = parts;
                                 ("Parts overlap", RED)
                             }
-                            PlacementError::Invalid(message) => (message, AMBER),
+                            PlacementError::Invalid(message) => {
+                                if let Ok(free) = grip.free_preview(&camera, (g.mx, g.my)) {
+                                    ghost = free.view.parked(&free.craft);
+                                    ghost.retain(|v| v.index == free.index);
+                                }
+                                (message, AMBER)
+                            }
                         };
+                        placement::ghost_nodes(g, &camera, &ghost);
                         let y = work.y + 87.;
                         g.rounded(rect(work.cx() - 163., y - 13., 326., 26.), 6., 0x1b1715ec);
                         g.center(work.cx(), y - 8., 13., color, BOLD, reason);
@@ -951,7 +962,7 @@ impl Editor {
                 match i {
                     0 | 1 => self.nudge(j, i == 0, control(g)),
                     2 => self.duplicate(g, j),
-                    3 => self.remove(j),
+                    3 => self.remove_selection(j, control(g)),
                     _ => {}
                 }
             }
@@ -2077,7 +2088,7 @@ mod tests {
     }
 
     #[test]
-    fn strut_tool_picks_one_booster_across_a_camera_move_and_undo() {
+    fn strut_tool_picks_both_boosters_across_a_camera_move_and_undo() {
         let mut e = Editor::default();
         let before = e.craft.clone();
         let instances = e.report.instances();
@@ -2113,8 +2124,9 @@ mod tests {
         assert_eq!(e.craft, before);
         place(&mut e, end, false, true);
         assert_eq!(e.undo.len(), 1);
-        assert_eq!(e.craft.struts().len(), 1);
-        let strut = e.craft.struts()[0];
+        let installed = e.craft.clone();
+        assert_eq!(installed.struts().len(), 2);
+        let strut = installed.struts()[1];
         assert_eq!(strut.slots, [core, booster]);
         let [a, b] = strut.points(e.report.instances());
         let mid = (a + b) * 0.5;
@@ -2122,7 +2134,7 @@ mod tests {
         place(&mut e, remove, false, true);
         assert_eq!(e.craft, before);
         keypress(&mut e, b'Z', false);
-        assert_eq!(e.craft.struts(), [strut]);
+        assert_eq!(e.craft, installed);
         keypress(&mut e, b'Y', false);
         assert_eq!(e.craft, before);
         keypress(&mut e, b'L', false);
@@ -2975,6 +2987,106 @@ mod tests {
         assert_eq!(e.undo.len(), 1);
     }
 
+    fn delete_key(e: &mut Editor, key: usize, ctrl: bool) {
+        let mut input = test_input();
+        input.hits[key] = 1;
+        // The player changed Control after the native key press.
+        input.hits[platform::CONTROL_DELETE] = u8::from(ctrl);
+        input.keys[platform::CONTROL] = u8::from(!ctrl);
+        draw(e, input);
+    }
+
+    #[test]
+    fn branch_delete_uses_the_modifier_at_key_down_or_inspector_press() {
+        let c = Craft::decode("KSP16 0 1 BaBaBaBaDa")
+            .unwrap()
+            .with_welds(vec![[0, 1], [1, 2], [2, 3]])
+            .unwrap();
+        for single in [false, true] {
+            let mut e = Editor::with_design(c.clone(), "Branch", false);
+            let expected = Craft::decode(if single {
+                "KSP16 0 1 BaBaBaDa"
+            } else {
+                "KSP16 0 1 BaBa"
+            })
+            .unwrap()
+            .with_welds(vec![[0, 1]])
+            .unwrap();
+            for key in [8, 127] {
+                e.selected = Some(2);
+                delete_key(&mut e, key, single);
+                assert_eq!(e.craft, expected);
+                e.history(true);
+                assert_eq!(e.craft, c);
+            }
+            e.selected = Some(2);
+            let remove = (test_input().width - RIGHT + 185., TOP + 140.);
+            place(&mut e, remove, single, true);
+            assert_eq!(e.craft, expected);
+        }
+    }
+
+    #[test]
+    fn branch_delete_in_hand_uses_the_pickup_even_after_control_changes() {
+        let c = Craft::decode("KSP16 0 1 BaBaBaBaDa").unwrap();
+        for single in [false, true] {
+            let mut e = Editor::with_design(c.clone(), "Branch", true);
+            let [x, y, z] = e.report.instances()[2].center();
+            let at = camera(&e).project(x, -y, z);
+            place(&mut e, at, single, true);
+            let held = e.lifted().unwrap();
+            assert_eq!(held.craft.floating_count(), if single { 1 } else { 3 });
+            keypress(&mut e, 27, false);
+            assert_eq!(e.craft, c);
+            assert!(e.undo.is_empty());
+            let expected = c.remove_selection(2, single).unwrap();
+            place(&mut e, at, single, true);
+            delete_key(&mut e, 127, !single);
+            assert_eq!(e.craft, expected);
+            e.history(true);
+            assert_eq!(e.craft, c);
+            e.history(false);
+            assert_eq!(e.craft, expected);
+            e.history(true);
+            place(&mut e, at, single, true);
+            place(&mut e, (65., TOP + 90.), !single, true);
+            assert_eq!(e.craft, expected);
+        }
+    }
+
+    #[test]
+    fn unsafe_splice_refuses_pickup_without_taking_the_lower_stage() {
+        let c = Craft::decode("KSP7 0 BaDaEaFaHa").unwrap();
+        let mut e = Editor::with_design(c.clone(), "Splice", false);
+        let [x, y, z] = e.report.instances()[2].center();
+        let at = camera(&e).project(x, -y, z);
+        place(&mut e, at, true, true);
+        assert_eq!(e.selected, Some(2));
+        assert!(e.grip.is_none());
+        assert_eq!(e.notice.map(|n| n.0), Some("Incompatible stack nodes"));
+        delete_key(&mut e, 8, true);
+        assert_eq!(e.craft, c);
+        assert!(e.undo.is_empty());
+        place(&mut e, at, false, true);
+        assert_eq!(e.lifted().unwrap().craft.floating_count(), 3);
+    }
+
+    #[test]
+    fn branch_delete_while_moving_the_root_keeps_parked_spares() {
+        let c = Craft::decode("KSP16 0 1 BaBaBaBaDa").unwrap();
+        let (c, spare) = c.duplicated(4, [600, 200, 0]).unwrap();
+        let mut e = Editor::with_design(c.clone(), "Root", false);
+        let [x, y, z] = e.report.instances()[1].center();
+        let at = camera(&e).project(x, -y, z);
+        place(&mut e, at, false, true);
+        assert!(e.grip.as_ref().unwrap().vehicle_grab.is_some());
+        delete_key(&mut e, 127, true);
+        assert!(e.craft.is_empty());
+        assert_eq!(e.craft.part(spare), c.part(4));
+        e.history(true);
+        assert_eq!(e.craft, c);
+    }
+
     #[test]
     fn pickup_defaults_to_descendants_and_discards_exactly_the_held_group() {
         let mut e = Editor::default();
@@ -3018,6 +3130,9 @@ mod tests {
         keypress(&mut e, 27, false);
         pick(&mut e);
         place(&mut e, (65., TOP + 90.), false, true);
+        assert!(e.grip.is_none());
+        pick(&mut e);
+        delete_key(&mut e, 8, false);
         assert!(e.grip.is_none());
         pick(&mut e);
         place(&mut e, (937., 315.), false, true);
@@ -3137,7 +3252,7 @@ mod tests {
         assert!(e.undo.is_empty());
 
         assert!(e.grip.is_some());
-        assert_eq!(place(&mut e, at, false, false).scene[11], -1.);
+        assert_eq!(place(&mut e, at, false, false).scene[11], BLOCKED as f32);
         place(&mut e, at, true, true);
         assert_eq!(e.craft.part(3), Some(Split));
         assert_eq!(e.report.groups.len(), stages + 1);
@@ -3373,6 +3488,98 @@ mod tests {
     }
 
     #[test]
+    fn linked_branch_survives_parking_radial_drop_and_splice_undo() {
+        // Only the back column has a weld and a brace across its last seam.
+        let craft =
+            Craft::decode("KSP9 0 Fa 0,0,0,2,0,0,BaBaBa|5,6@5,6,-590,150,0,-590,-250,0").unwrap();
+        let mut e = Editor::with_design(craft.clone(), "Linked tanks", false);
+        e.orbit.yaw = 0.;
+        let pick = |e: &mut Editor, slot: usize| {
+            let [x, y, z] = e.report.instances()[slot].center();
+            let at = camera(e).project(x, -y, z);
+            place(e, at, false, true);
+        };
+        // An axial cut would flatten the unlike columns into one pattern.
+        pick(&mut e, 2);
+        assert!(e.notice.unwrap().0.contains("Split symmetry"));
+        assert!(e.grip.is_none() && e.undo.is_empty());
+        assert_eq!(e.craft, craft);
+
+        pick(&mut e, 1);
+        place(&mut e, (937., 315.), false, true);
+        let parked = Craft::decode(&e.craft.encode()).unwrap();
+        assert_eq!(parked.floating_count(), 6);
+        assert_eq!(parked.design_links(), (1, 1));
+        let mut e = Editor::with_design(parked.clone(), "Reload", false);
+        e.orbit.yaw = 0.;
+        let visible = e.view.parked(&e.craft);
+        assert_eq!(visible.len(), 3);
+        let [x, y, z] = visible[0].center();
+        let at = camera(&e).project(x, -y, z);
+        place(&mut e, at, false, true);
+        let mut radial = test_input();
+        radial.hits[b'R' as usize] = 1;
+        radial.hits[platform::ALT_R] = 1;
+        draw(&mut e, radial);
+        let wall = core_wall(&e, 0., 0.);
+        place(&mut e, wall, false, true);
+        assert!(e.grip.is_none());
+        assert_eq!(e.craft.count(), 7);
+        assert_eq!(e.craft.struts(), craft.struts());
+        assert!(e.craft.welds().contains(&[5, 6]));
+        assert!(!e.craft.welds().contains(&[2, 3]));
+        assert!(e.craft.welds().contains(&[0, 1]));
+        assert!(e.craft.welds().contains(&[0, 4]));
+        let attached = e.craft.clone();
+
+        // Removing the first pair leaves the middle tanks' contacts with the tall
+        // core in place, along with the weld and brace on the back column.
+        keypress(&mut e, b'V', false);
+        let panel = draw(&mut e, test_input());
+        let row = panel.texts.iter().find(|t| t.text == "01 + 02").unwrap();
+        place(&mut e, (row.x + 3., row.y + 3.), false, true);
+        keypress(&mut e, 13, false);
+        assert_eq!(e.craft.welds(), [[0, 2], [0, 5], [5, 6]]);
+        assert_eq!(e.craft.struts(), craft.struts());
+        keypress(&mut e, b'Z', false);
+        assert_eq!(e.craft, attached);
+
+        for (ctrl, remaining) in [(true, 5), (false, 3)] {
+            e.selected = Some(2);
+            delete_key(&mut e, 127, ctrl);
+            assert_eq!(e.craft.count(), remaining);
+            keypress(&mut e, b'Z', false);
+            assert_eq!(e.craft, attached);
+        }
+        keypress(&mut e, b'Z', false);
+        assert_eq!(e.craft, parked);
+    }
+
+    #[test]
+    fn newly_placed_copies_weld_but_replacing_the_same_ring_keeps_removals() {
+        let mut e = Editor::with_design(Craft::decode("KSP7 0 Fa").unwrap(), "Ring", false);
+        e.orbit.yaw = 0.;
+        e.tools.grab_ring(8, false);
+        let at = core_wall(&e, 0., 0.);
+        grab(&mut e, Core);
+        place(&mut e, at, false, true);
+        assert!(e.craft.welds().contains(&[1, 2]));
+
+        let removed = e.craft.with_welds(vec![[2, 3]]).unwrap();
+        e.replace(removed.clone());
+        e.orbit.yaw = 0.;
+        e.pick_up(1, false, false);
+        let at = core_wall(&e, 0., 0.);
+        place(&mut e, at, false, true);
+        assert!(e.grip.is_none());
+        assert!(e.craft.welds().contains(&[0, 1]));
+        assert!(e.craft.welds().contains(&[2, 3]));
+        assert!(!e.craft.welds().contains(&[1, 2]));
+        keypress(&mut e, b'Z', false);
+        assert_eq!(e.craft, removed);
+    }
+
+    #[test]
     fn blocked_ring_draws_red_hardware_and_stays_held_for_a_valid_retry() {
         let mut e = Editor::default();
         let mut c = Craft::empty();
@@ -3588,6 +3795,148 @@ mod tests {
         assert_eq!(e.report.groups.len(), 4);
         press(&mut e, 1244., 447.); // reset automatic staging
         assert_eq!(e.craft, Craft::default());
+    }
+
+    #[test]
+    fn rejected_engine_face_stays_on_the_pointer_without_parking() {
+        let mut e = Editor::default();
+        start_with(&mut e, Tank);
+        e.view = e.view.frame_all(&e.report, &e.craft);
+        e.orbit.zoom = 0.47;
+        grab(&mut e, Engine);
+        let before = e.craft.clone();
+        let at = camera(&e).socket(0.);
+        let camera = camera(&e);
+        let free = e.grip.as_ref().unwrap().free_preview(&camera, at).unwrap();
+        let ghost = free.view.parked(&free.craft)[0];
+        let frame = place(&mut e, at, false, true);
+        assert_eq!(frame.scene[11], BLOCKED as f32);
+        let dot = |(x, y): (f32, f32), color| {
+            frame
+                .vertices
+                .iter()
+                .any(|v| v.color == color && (v.x - x).hypot(v.y - y) < 0.01)
+        };
+        assert!(dot(at, RED));
+        assert!(dot(camera.socket(Tank.spec().height), MINT));
+        for depth in [0., ghost.height()] {
+            let [x, y, z] = ghost.point([0., -depth, 0.]);
+            assert!(dot(camera.project(x, -y, z), BLUE));
+        }
+        assert!(
+            frame
+                .texts
+                .iter()
+                .any(|t| t.text == "Incompatible stack nodes")
+        );
+        assert!(e.grip.is_some());
+        assert_eq!(e.craft, before);
+    }
+
+    #[test]
+    fn node_pair_from_held_end_in_both_buildings() {
+        for hangar in [false, true] {
+            for top in [false, true] {
+                let mut e = if hangar {
+                    Editor::plane_bench()
+                } else {
+                    Editor::default()
+                };
+                start_with(&mut e, Tank);
+                e.orbit.yaw += 0.4;
+                e.orbit.elevation += 0.12;
+                e.view = e.view.frame_all(&e.report, &e.craft);
+                e.orbit.zoom = 0.47;
+                grab(&mut e, Tank);
+                let camera = camera(&e);
+                let host = e.report.instances()[0];
+                let target = host.point([0., if top { 0. } else { -host.height() }, 0.]);
+                let target_px = camera.project(target[0], -target[1], target[2]);
+                let grip = e.grip.as_ref().unwrap();
+                let mut at = target_px;
+                // Aim the rendered free face at the target. The grip moves in
+                // the camera plane, which need not contain the host center.
+                for _ in 0..4 {
+                    let free = grip.free_preview(&camera, at).unwrap();
+                    let part = free.view.parked(&free.craft)[0];
+                    let end = part.point([0., if top { -part.height() } else { 0. }, 0.]);
+                    let px = camera.project(end[0], -end[1], end[2]);
+                    at.0 += target_px.0 - px.0;
+                    at.1 += target_px.1 - px.1;
+                }
+                assert!(
+                    (at.0 - target_px.0).hypot(at.1 - target_px.1) > 28.,
+                    "{hangar} {top} {at:?}"
+                );
+                let mut input = test_input();
+                input.mx = at.0;
+                input.my = at.1;
+                input.hits[b'A' as usize] = 1;
+                input.hits[platform::ALT_A] = 1;
+                draw(&mut e, input);
+                assert_eq!(e.grip.as_ref().unwrap().tilt, [0; 3]);
+                let preview = place(&mut e, at, false, false);
+                assert!(e.grip.is_some());
+                assert!(preview.texts.iter().any(|t| t.text.starts_with(if top {
+                    "Bottom to top"
+                } else {
+                    "Top to bottom"
+                })));
+                // The selected target and the mating end have concentric
+                // green and blue rings. The remaining end stays blue.
+                let ring = |color, radius: f32| {
+                    preview
+                        .vertices
+                        .iter()
+                        .filter(|v| {
+                            v.color == color
+                                && ((v.x - target_px.0).hypot(v.y - target_px.1) - radius).abs()
+                                    <= 1.1
+                        })
+                        .count()
+                };
+                assert!(ring(MINT, 10.) > 30 && ring(BLUE, 14.) > 30);
+                let committed = place(&mut e, at, false, true);
+                assert_eq!(
+                    preview.model.mesh.vertices.len(),
+                    committed.model.mesh.vertices.len()
+                );
+                assert_eq!(e.craft.stack_len(), 2, "hangar={hangar} top={top}");
+                let a = e.report.instances()[0];
+                let b = e.report.instances()[1];
+                assert!(
+                    (floating::vec3(a.point([0., -a.height(), 0.]))
+                        - floating::vec3(b.point([0.; 3])))
+                    .len()
+                        < 1e-5
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn missed_ctrl_insert_cannot_become_a_radial_wall_drop() {
+        for hangar in [false, true] {
+            let mut craft = Craft::empty();
+            craft.insert(Core, 0).unwrap();
+            let mut e = Editor::with_design(craft.clone(), "Wall", hangar);
+            let at = core_wall(&e, 32., 0.26);
+            grab(&mut e, Tank);
+            for click in [false, true] {
+                let frame = place(&mut e, at, true, click);
+                assert_eq!(frame.scene[11], BLOCKED as f32);
+                assert!(e.grip.is_some() && e.undo.is_empty());
+                assert_eq!(e.craft, craft);
+            }
+            let mut input = test_input();
+            input.hits[b'R' as usize] = 1;
+            input.hits[platform::ALT_R] = 1;
+            draw(&mut e, input);
+            place(&mut e, at, false, true);
+            assert!(e.grip.is_none());
+            assert_eq!(e.craft.stack_len(), 1);
+            assert!(e.craft.count() > 1);
+        }
     }
 
     #[test]

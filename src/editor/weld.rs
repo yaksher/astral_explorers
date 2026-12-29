@@ -1,8 +1,9 @@
 //! A weld preview owns input until Apply or Cancel. Camera motion is
 //! independent of the frozen assembly. No scene mutation during hover.
 use super::*;
-use astral_explorers::craft::WeldSite;
+use astral_explorers::craft::{Instance, WeldSite};
 use astral_explorers::flight::Vec3;
+use std::collections::BTreeSet;
 
 const WIDTH: f32 = 270.;
 const PAGE: usize = 10;
@@ -40,6 +41,8 @@ pub(super) struct Preview {
     revision: u64,
     rows: Vec<Row>,
     page: usize,
+    scope: link_scope::Scope,
+    problem: Option<&'static str>,
 }
 
 fn project(c: &spatial::Camera, p: Vec3) -> (f32, f32) {
@@ -83,10 +86,30 @@ pub(super) fn tanks(
 }
 
 impl Preview {
-    fn new(c: &Craft, revision: u64) -> Self {
+    fn new(c: &Craft, parts: &[Instance], revision: u64) -> Self {
         let first = c.welds().is_empty();
-        let rows = c
-            .weld_sites()
+        let mut sites = c.weld_sites();
+        // A removed mounting weld is normally hidden until Find contacts.
+        // Show it beside its still-installed sibling so it can be restored.
+        let mut missing = BTreeSet::new();
+        for &pair in c.welds() {
+            if let Ok(pairs) = c.link_copies(parts, pair) {
+                missing.extend(
+                    pairs
+                        .into_iter()
+                        .filter(|pair| sites.binary_search_by_key(pair, |s| s.slots).is_err()),
+                );
+            }
+        }
+        if !missing.is_empty() {
+            sites.extend(
+                c.contact_sites()
+                    .into_iter()
+                    .filter(|s| missing.contains(&s.slots)),
+            );
+            sites.sort_unstable_by_key(|s| s.slots);
+        }
+        let rows = sites
             .into_iter()
             .map(|site| Row {
                 selected: !site.blocked && (site.installed || first),
@@ -97,7 +120,39 @@ impl Preview {
             revision,
             rows,
             page: 0,
+            scope: link_scope::Scope::default(),
+            problem: None,
         }
+    }
+
+    fn targets(
+        &self,
+        editor: &Editor,
+        i: usize,
+        grouped: bool,
+    ) -> Result<Vec<usize>, &'static str> {
+        if self.rows[i].site.blocked {
+            return Err("Blocked by a separator");
+        }
+        if !grouped {
+            return Ok(vec![i]);
+        }
+        editor
+            .craft
+            .link_copies(editor.report.instances(), self.rows[i].site.slots)?
+            .into_iter()
+            .map(|pair| {
+                let j = self
+                    .rows
+                    .iter()
+                    .position(|r| r.site.slots == pair)
+                    .ok_or("No matching seam. Try Single copy")?;
+                if self.rows[j].site.blocked {
+                    return Err("Copy blocked by a separator");
+                }
+                Ok(j)
+            })
+            .collect()
     }
 
     fn pending(&self) -> (usize, usize) {
@@ -141,14 +196,14 @@ impl Preview {
             .map(|v| v.0)
     }
 
-    fn markers(&self, g: &mut Canvas, c: &spatial::Camera, focus: Option<usize>, work: Rect) {
+    fn markers(&self, g: &mut Canvas, c: &spatial::Camera, targets: &[usize], work: Rect) {
         for (i, row) in self.rows.iter().enumerate() {
             let p = row.site.socket;
             let (x, y) = project(c, p);
             if !work.inset(16.).has(x, y) || c.view_point(p).z < 0.1 {
                 continue;
             }
-            let active = focus == Some(i);
+            let active = targets.contains(&i);
             let color = if active { WHITE } else { row.color() };
             let arm = row.site.normal * 0.68;
             let a = project(c, p - arm);
@@ -174,7 +229,7 @@ impl Preview {
         }
     }
 
-    fn panel(&mut self, g: &mut Canvas, c: &spatial::Camera, work: Rect) {
+    fn panel(&mut self, g: &mut Canvas, c: &spatial::Camera, work: Rect, editor: &Editor) {
         let x = g.w - WIDTH - 12.;
         let y = TOP + 14.;
         let count = self.rows.len();
@@ -247,25 +302,44 @@ impl Preview {
         }
         let blocked = self.rows.iter().filter(|r| r.site.blocked).count();
         let start = self.page * PAGE;
-        let mut focus = over_marker;
-        g.center(x + 29., y + 111., 11., STEEL, MONO, "ID");
-        g.center(x + 91., y + 111., 11., STEEL, MONO, "PARTS");
-        g.right(r.right() - 26., y + 111., 11., STEEL, MONO, "ACTION");
-        for (i, row) in self.rows.iter_mut().enumerate().skip(start).take(PAGE) {
-            let tile = rect(
+        let tile_at = |i: usize| {
+            rect(
                 x + 11.,
                 y + 131. + (i - start) as f32 * 39.,
                 WIDTH - 22.,
                 36.,
-            );
-            if g.over(tile) {
-                focus = Some(i);
+            )
+        };
+        let focus = over_marker
+            .or_else(|| (start..(start + PAGE).min(count)).find(|&i| g.over(tile_at(i))));
+        if g.i.pressed {
+            self.problem = None;
+        }
+        let mut targets = Vec::new();
+        if let Some(i) = focus {
+            match self.targets(editor, i, self.scope.grouped(g)) {
+                Ok(indices) => {
+                    self.problem = None;
+                    // A mixed group takes the clicked row's new value.
+                    // Resolve all pages before drawing any updated row.
+                    if g.i.pressed {
+                        let selected = !self.rows[i].selected;
+                        for &j in &indices {
+                            self.rows[j].selected = selected;
+                        }
+                    }
+                    targets = indices;
+                }
+                Err(why) => self.problem = Some(why),
             }
-            if !row.site.blocked && focus == Some(i) && g.i.pressed {
-                row.selected = !row.selected;
-            }
+        }
+        g.center(x + 29., y + 111., 11., STEEL, MONO, "ID");
+        g.center(x + 91., y + 111., 11., STEEL, MONO, "PARTS");
+        g.right(r.right() - 26., y + 111., 11., STEEL, MONO, "ACTION");
+        for (i, row) in self.rows.iter().enumerate().skip(start).take(PAGE) {
+            let tile = tile_at(i);
             let color = row.color();
-            if focus == Some(i) {
+            if targets.contains(&i) {
                 bevel(g, tile, 4., AMBER, AMBER);
                 well(g, tile.inset(1.));
             } else {
@@ -306,7 +380,7 @@ impl Preview {
             MONO,
             format_args!("Pending: +{add}  -{remove}"),
         );
-        self.markers(g, c, focus, work);
+        self.markers(g, c, &targets, work);
         let line = r.bottom() - 45.;
         if blocked > 0 {
             g.center(
@@ -327,14 +401,27 @@ impl Preview {
                 "Click a row or a numbered seam",
             );
         }
-        g.center(
-            r.cx(),
-            line + 19.,
-            12.,
-            STEEL,
-            NORMAL,
-            "Each copy can be welded separately",
-        );
+        if let Some(why) = self.problem {
+            g.center(r.cx(), line + 19., 12., RED, BOLD, why);
+        } else if targets.len() > 1 {
+            g.center(
+                r.cx(),
+                line + 19.,
+                12.,
+                MINT,
+                BOLD,
+                format_args!("{} matching seams", targets.len()),
+            );
+        } else {
+            g.center(
+                r.cx(),
+                line + 19.,
+                12.,
+                STEEL,
+                NORMAL,
+                "Reset restores installed welds",
+            );
+        }
     }
 }
 
@@ -342,7 +429,11 @@ impl Editor {
     pub(crate) fn open_welds(&mut self) {
         self.part_window = None;
         self.right_click = None;
-        self.welding = Some(Preview::new(&self.craft, self.revision));
+        self.welding = Some(Preview::new(
+            &self.craft,
+            self.report.instances(),
+            self.revision,
+        ));
     }
 
     pub(super) fn draw_welds(&mut self, g: &mut Canvas, time: f32, already_open: bool) {
@@ -358,7 +449,7 @@ impl Editor {
             .view
             .draw_assembly(g, bay, &self.orbit, &self.craft, &self.report);
         spatial::highlight(g, None, None);
-        plan.panel(g, &camera, work);
+        plan.panel(g, &camera, work, self);
         let selected = plan.rows.iter().filter(|r| r.selected).count();
         let changed = plan.rows.iter().any(|r| r.selected != r.site.installed);
 
@@ -402,6 +493,7 @@ impl Editor {
             changed,
         );
         let y = g.h - FOOT;
+        plan.scope.draw(g);
         for (i, (color, label)) in [
             (BLUE, "New weld"),
             (MINT, "Installed"),
@@ -511,8 +603,10 @@ mod tests {
                     .iter()
                     .all(|r| !r.site.blocked && !r.site.installed)
             );
-            for (label, remaining) in [("01", 1), ("02", 0)] {
-                let input = test_input();
+            for (label, remaining) in [("01", 0), ("02", 2)] {
+                let mut input = test_input();
+                // Alt pressed after plain mouse-down must keep the pair.
+                input.keys[crate::platform::ALT] = u8::from(label == "01");
                 let f = draw(&mut editor, test_input());
                 let marker = f
                     .texts
@@ -558,7 +652,7 @@ mod tests {
         let mut editor = Editor::default();
         editor.replace(Craft::decode(include_str!("../../examples/weld-yard.craft")).unwrap());
         let before = editor.craft.clone();
-        let live = Preview::new(&before, editor.revision);
+        let live = Preview::new(&before, editor.report.instances(), editor.revision);
         let index = live.rows[0].site.slots;
         let mut frame = Frame::default();
         let mut draw = |e: &mut Editor, input: Input| {
@@ -570,7 +664,9 @@ mod tests {
             input
         };
         draw(&mut editor, hit(b'V'));
-        let input = test_input();
+        let mut input = test_input();
+        input.hits[crate::platform::OPTION_CLICK] = 1;
+        input.released = true;
         let camera = editor.view.camera(
             rect(0., TOP, input.width, input.height - TOP - FOOT),
             &editor.orbit,
@@ -621,6 +717,7 @@ mod tests {
                 );
             };
             editor.open_welds();
+            click(&mut editor, "Symmetry on");
             click(&mut editor, "Reset");
             let row = click(&mut editor, "01");
             let expected = if craft.welds().is_empty() {
@@ -673,5 +770,77 @@ mod tests {
             assert!(preview.rows.iter().all(|r| r.site.blocked && !r.selected));
             assert_eq!(preview.pending(), (0, 0));
         }
+    }
+
+    #[test]
+    fn partial_mirror_contacts_restore_remove_and_undo_without_changing_other_seams() {
+        let empty = Craft::decode("KSP8 0 BaBa 0,90,0,m2,0,0,Ba").unwrap();
+        let partial = empty.with_welds(vec![[0, 1], [0, 2]]).unwrap();
+        let mut e = Editor::with_design(partial.clone(), "Mirrored contacts", true);
+        e.open_welds();
+        assert_eq!(e.welding.as_ref().unwrap().rows.len(), 3);
+        let f = click(&mut e, "03");
+        assert!(f.texts.iter().any(|t| t.text == "2 matching seams"));
+        assert_eq!(e.welding.as_ref().unwrap().pending(), (1, 0));
+        click(&mut e, "Reset");
+        assert_eq!(e.welding.as_ref().unwrap().pending(), (0, 0));
+        click(&mut e, "02");
+        assert_eq!(e.welding.as_ref().unwrap().pending(), (0, 1));
+        click(&mut e, "03");
+        hit(&mut e, 13);
+        assert_eq!(e.craft.welds(), [[0, 1], [0, 2], [0, 3]]);
+        let restored = e.craft.clone();
+        assert_eq!(Craft::decode(&restored.encode()).unwrap(), restored);
+        hit(&mut e, b'Z');
+        assert_eq!(e.craft, partial);
+        hit(&mut e, b'Y');
+        assert_eq!(e.craft, restored);
+        e.open_welds();
+        click(&mut e, "02");
+        hit(&mut e, 13);
+        assert_eq!(e.craft.welds(), [[0, 1]]);
+        e.open_welds();
+        click(&mut e, "Find contacts");
+        click(&mut e, "03");
+        hit(&mut e, 13);
+        assert_eq!(e.craft, restored);
+    }
+
+    #[test]
+    fn seam_groups_cross_pages_and_reject_missing_or_blocked_members() {
+        let tanks = "Ba".repeat(5);
+        let craft = Craft::decode(&format!("KSP7 0 {tanks} 0,90,0,6,0,0,{tanks}")).unwrap();
+        let mut e = Editor::with_design(craft, "Six columns", false);
+        e.open_welds();
+        click(&mut e, "Reset");
+        let plan = e.welding.as_ref().unwrap();
+        let i = (0..PAGE)
+            .find(|&i| {
+                plan.targets(&e, i, true)
+                    .is_ok_and(|v| v.len() == 6 && v.iter().any(|&j| j >= PAGE))
+            })
+            .unwrap();
+        let label = format!("{:02}", i + 1);
+        let group = plan.targets(&e, i, true).unwrap();
+        click(&mut e, &label);
+        assert_eq!(e.welding.as_ref().unwrap().pending(), (6, 0));
+        click(&mut e, &label);
+        assert_eq!(e.welding.as_ref().unwrap().pending(), (0, 0));
+        let last = *group.iter().max().unwrap();
+        e.welding.as_mut().unwrap().rows[last].site.blocked = true;
+        let f = click(&mut e, &label);
+        assert!(
+            f.texts
+                .iter()
+                .any(|t| t.text == "Copy blocked by a separator")
+        );
+        assert_eq!(e.welding.as_ref().unwrap().pending(), (0, 0));
+        e.welding.as_mut().unwrap().rows.remove(last);
+        let f = click(&mut e, &label);
+        assert!(f.texts.iter().any(|t| t.text.contains("No matching seam")));
+        assert_eq!(e.welding.as_ref().unwrap().pending(), (0, 0));
+        click(&mut e, "Symmetry on");
+        click(&mut e, &label);
+        assert_eq!(e.welding.as_ref().unwrap().pending(), (1, 0));
     }
 }

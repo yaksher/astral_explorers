@@ -1,0 +1,9 @@
+--- a/src/electric.rs
++++ b/src/electric.rs
+@@ -27 +27 @@
+-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
++#[derive(Debug, serde::Serialize, serde::Deserialize)]
+@@ -33,0 +34,3 @@
++reuse_clone!(Bus {
++    charge, command_required, last_draw,
++});

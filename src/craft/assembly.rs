@@ -399,6 +399,13 @@ impl Craft {
         }
         if next.check_fit(&layout, Some(&held)).is_err() {
             layout.retain(|v| held.contains(v.index));
+            // The renderer only gets the rejected copies, without the draft
+            // graph that distinguishes a loaded rail from an open one.
+            for v in &mut layout {
+                if v.part.rail() {
+                    v.exposed = next.open_rail(v.index);
+                }
+            }
             return Err(PlacementError::Overlap(layout));
         }
         Ok((next, selected, held))
@@ -742,25 +749,54 @@ impl Craft {
         *self = next;
         Ok(i)
     }
+    // Axial children extend away from the center root or radial anchor.
+    // A rail owns its entire stack. Picking the anchor leaves its rail behind.
+    pub(super) fn cut_span(
+        &self,
+        index: usize,
+        location: Location,
+        single: bool,
+    ) -> std::ops::Range<usize> {
+        let (base, i, root, len) = match location {
+            Center(i) => (0, i, self.root, self.stack.len()),
+            Rail(b) => return index..index + self.rings[b].len(),
+            Side(b, i) => {
+                let r = &self.rings[b];
+                if i == r.anchor {
+                    return index - i..index - i + r.stack.len();
+                }
+                (index - i, i, r.anchor, r.stack.len())
+            }
+        };
+        let first = if !single && i <= root { base } else { index };
+        let end = if !single && i >= root {
+            base + len
+        } else {
+            index + 1
+        };
+        first..end
+    }
+
+    /// Splice one stack member and remove its radial mounts.
     pub fn removed(&self, index: usize) -> Edit<Self> {
+        self.remove_selection(index, true)
+    }
+
+    /// Remove the same group a pickup would carry. A single-member cut
+    /// requires a valid splice and never widens into a branch.
+    pub fn remove_selection(&self, index: usize, single: bool) -> Edit<Self> {
         if self.is_floating(index) {
             return self.discard_floating(index);
         }
+        let location = self.locate(index).ok_or("Missing part")?;
+        let span = self.cut_span(index, location, single);
         let mut next = self.clone();
         next.begin_geometry_edit();
-        let location = self.locate(index).ok_or("Missing part")?;
-        let removed = match location {
-            Rail(b) => index..index + self.rings[b].len(),
-            Side(b, i) if i == self.rings[b].anchor => {
-                index - i..index - i + self.rings[b].stack.len()
-            }
-            _ => index..index + 1,
-        };
-        next.trim_radial(removed);
+        next.trim_radial(span.clone());
         match location {
-            Center(i) => {
-                next.stack.remove(i);
-                next.root -= usize::from(i < next.root);
+            Center(_) => {
+                next.root -= next.root.saturating_sub(span.start).min(span.len());
+                next.stack.drain(span);
                 next.root = next.root.min(next.stack.len().saturating_sub(1));
             }
             Rail(b) => {
@@ -768,13 +804,11 @@ impl Craft {
             }
             Side(b, i) => {
                 let r = &mut next.rings[b];
-                if i != r.anchor {
-                    r.stack.remove(i);
-                    r.anchor -= usize::from(r.anchor > i);
-                } else if r.rail.is_some() {
-                    r.anchor = 0;
-                    r.stack.clear();
-                } else {
+                let base = index - i;
+                let start = span.start - base;
+                r.anchor -= r.anchor.saturating_sub(start).min(span.len());
+                r.stack.drain(start..span.end - base);
+                if r.stack.is_empty() && r.rail.is_none() {
                     next.rings.remove(b);
                 }
             }

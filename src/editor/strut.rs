@@ -1,5 +1,5 @@
-//! Each click targets one physical copy. Keep the first surface point in
-//! design space so the camera can orbit between clicks.
+//! Keep the first point in design space across camera changes. Expand
+//! the resulting pair using installed copies before preview or commit.
 use super::*;
 use astral_explorers::{craft::Strut, flight::Vec3};
 
@@ -8,7 +8,15 @@ pub(super) struct Preview {
     first: Option<(usize, Vec3)>,
     // A stationary pointer may publish the same millimetre-rounded
     // anchors for many frames. Any edit changes the editor revision.
-    checked: Option<((u64, Strut), Option<spatial::StrutHit>)>,
+    checked: Option<Checked>,
+    scope: link_scope::Scope,
+    problem: Option<&'static str>,
+}
+
+struct Checked {
+    key: (u64, Strut, bool),
+    changes: Vec<Strut>,
+    warning: Option<spatial::StrutHit>,
 }
 
 impl std::fmt::Display for spatial::StrutHit {
@@ -16,6 +24,7 @@ impl std::fmt::Display for spatial::StrutHit {
         match self {
             Self::Part(i) => write!(f, "Touches part #{:02}", i + 1),
             Self::Shaft(i) => write!(f, "Touches strut #{:02}", i + 1),
+            Self::NewCopy => f.write_str("New struts touch each other"),
         }
     }
 }
@@ -75,7 +84,8 @@ impl Editor {
         let mut focus = None;
         // The visible tube joins the raised sockets. Keep its highlight
         // and removal target centered on that tube at every zoom level.
-        for i in 0..g.f.model.strut_shafts.len() {
+        // A parked assembly can contribute more shafts after the attached ones.
+        for i in 0..self.craft.struts().len() {
             let [a, b] = g.f.model.strut_shafts[i].ends;
             if c.view_point(a).z < 0.1 || c.view_point(b).z < 0.1 {
                 continue;
@@ -175,41 +185,95 @@ impl Editor {
             .view
             .draw_assembly(g, bay, &self.orbit, &self.craft, &self.report);
         let inside = already_open && g.over(bay) && !g.i.right_down;
-        let remove = self.strut_markers(g, &camera, plan.first.is_none());
+        let remove = self
+            .strut_markers(g, &camera, plan.first.is_none())
+            .filter(|_| inside);
         let hit = if inside && remove.is_none() && self.report.instances().len() >= 2 {
             camera.strut_hit(g)
         } else {
             None
         };
+        let parts = self.report.instances();
         let mut warning = None;
-        let edit = match (remove, plan.first, hit) {
-            (Some(i), _, _) if g.i.pressed => self.craft.without_strut(i).map(Some),
-            (_, Some((a, p)), Some((b, q))) => self
-                .craft
-                .preview_strut(self.report.instances(), [a, b], [p, q])
-                .and_then(|brace| {
-                    let key = (self.revision, brace);
-                    warning = match plan.checked {
-                        Some((old, hit)) if old == key => hit,
-                        _ => {
-                            let points = brace.points(self.report.instances());
-                            let hit = g.f.model.preview_strut_hit((brace.slots, points));
-                            plan.checked = Some((key, hit));
-                            hit
-                        }
-                    };
-                    g.i.pressed
-                        .then(|| self.craft.with_strut([a, b], [p, q]))
-                        .transpose()
-                }),
-            (_, _, Some((slot, point))) => {
-                Strut::anchor(self.report.instances()[slot], point).map(|_| None)
+        let mut affected = 0;
+        let edit = (|| {
+            let seed = match (remove, plan.first, hit) {
+                (Some(i), _, _) => self.craft.struts()[i],
+                (_, Some((a, p)), Some((b, q))) => {
+                    self.craft.preview_strut(parts, [a, b], [p, q])?
+                }
+                (_, _, Some((slot, point))) => {
+                    Strut::anchor(parts[slot], point)?;
+                    return Ok(None);
+                }
+                _ => return Ok(None),
+            };
+            let grouped = plan.scope.grouped(g);
+            let key = (self.revision, seed, grouped);
+            if plan.checked.as_ref().is_none_or(|old| old.key != key) {
+                let changes = if grouped {
+                    self.craft.strut_copies(parts, seed)?
+                } else {
+                    vec![seed]
+                };
+                let warning = if remove.is_none() {
+                    g.f.model
+                        .preview_struts(changes.iter().map(|s| (s.slots, s.points(parts))))?
+                } else {
+                    None
+                };
+                plan.checked = Some(Checked {
+                    key,
+                    changes,
+                    warning,
+                });
             }
-            _ => Ok(None),
-        };
-        let (hint, color) = match &edit {
-            Err(problem) => (*problem, RED),
-            _ if remove.is_some() => ("Click to remove this strut", RED),
+            let checked = plan.checked.as_ref().unwrap();
+            let changes = &checked.changes;
+            affected = changes.len();
+            warning = checked.warning;
+            for brace in &changes[1..] {
+                let ends = if remove.is_some() {
+                    let i = self.craft.struts().binary_search(brace).unwrap();
+                    g.f.model.strut_shafts[i].ends
+                } else {
+                    brace.points(parts)
+                };
+                if ends.iter().any(|&p| camera.view_point(p).z < 0.1) {
+                    continue;
+                }
+                let [a, b] = ends.map(|p| project(&camera, p));
+                let color = if remove.is_some() {
+                    RED
+                } else if warning.is_some() {
+                    AMBER
+                } else {
+                    MINT
+                };
+                g.line(a, b, 5., BLACK);
+                g.line(a, b, 2.5, color);
+                if remove.is_some() {
+                    remove_button(g, project(&camera, (ends[0] + ends[1]) * 0.5), RED);
+                } else {
+                    pin(g, a, color);
+                    pin(g, b, color);
+                }
+            }
+            if !g.i.pressed {
+                return Ok(None);
+            }
+            if remove.is_some() {
+                Ok(Some(self.craft.without_struts(changes)))
+            } else {
+                self.craft.with_struts(changes).map(Some)
+            }
+        })();
+        if g.i.pressed || hit.is_some() || remove.is_some() || g.hit(27) {
+            plan.problem = edit.as_ref().err().copied();
+        }
+        let (hint, color) = match edit.as_ref().err().copied().or(plan.problem) {
+            Some(problem) => (problem, RED),
+            _ if remove.is_some() => ("Click to remove", RED),
             _ if warning.is_some() => ("", AMBER),
             _ if self.report.instances().len() < 2 => ("Attach at least two parts first", AMBER),
             _ if plan.first.is_some() => ("Click a different part to finish", BLUE),
@@ -232,7 +296,10 @@ impl Editor {
         icon(g, 33., 31., GOLD);
         g.txt(57., 11., 18., WHITE, BOLD, "RIGID STRUT");
         let count = self.craft.struts().len();
-        let hits = g.f.model.installed_strut_hits().iter().flatten().count();
+        let hits = g.f.model.installed_strut_hits()[..count]
+            .iter()
+            .flatten()
+            .count();
         if hits == 0 {
             g.txt(
                 58.,
@@ -270,6 +337,16 @@ impl Editor {
         } else {
             g.txt(524., 22., 14., color, BOLD, hint);
         }
+        if affected > 1 {
+            g.right(
+                g.w - 416.,
+                22.,
+                14.,
+                if remove.is_some() { RED } else { MINT },
+                BOLD,
+                format_args!("{affected} struts"),
+            );
+        }
         if edit.is_ok()
             && let (Some((_, a)), Some((_, b))) = (plan.first, hit)
         {
@@ -301,8 +378,9 @@ impl Editor {
             13.,
             STEEL,
             NORMAL,
-            "Place each copy separately. Struts release when stages separate.",
+            "Struts release when stages separate.",
         );
+        plan.scope.draw(g);
         g.right(
             g.w - 22.,
             y,
@@ -546,15 +624,15 @@ mod tests {
         assert_eq!(e.craft, craft);
         assert_eq!(e.undo.len(), history);
         let (mx, my) = mid(&e, 1);
-        draw(
-            &mut e,
-            Input {
-                mx,
-                my,
-                pressed: true,
-                ..test_input()
-            },
-        );
+        let mut remove = Input {
+            mx,
+            my,
+            pressed: true,
+            ..test_input()
+        };
+        remove.hits[crate::platform::OPTION_CLICK] = 1;
+        remove.released = true;
+        draw(&mut e, remove);
         assert_eq!(e.craft.struts().len(), 1);
         assert_eq!(e.undo.len(), history + 1);
         let mut input = test_input();
@@ -563,5 +641,131 @@ mod tests {
         assert_eq!(e.craft, craft);
         assert_eq!(e.undo.len(), history);
         hover(&mut e, 1);
+    }
+
+    #[test]
+    fn rotated_and_mirrored_fittings_seat_on_the_installed_tanks() {
+        for group in ["2", "3", "4", "6", "8", "m2"] {
+            let craft = Craft::decode(&format!("KSP8 0 Ba 0,90,0,{group},0,0,Ba")).unwrap();
+            let mut e = Editor::with_design(craft, "Symmetric tanks", false);
+            e.open_struts();
+            let mut frame = Frame::default();
+            redraw(&mut e, &mut frame, test_input());
+            let parts = e.report.instances();
+            let feet = [
+                parts[0].anchor_point([625, 0, 0]),
+                parts[1].anchor_point([0, 0, 625]),
+            ];
+            let seed = e.craft.preview_strut(parts, [0, 1], feet).unwrap();
+            let copies = e.craft.strut_copies(parts, seed).unwrap();
+            assert_eq!(copies.len(), parts.len() - 1);
+            frame
+                .model
+                .preview_struts(copies.iter().map(|s| (s.slots, s.points(parts))))
+                .unwrap_or_else(|why| panic!("{group}: {why}"));
+        }
+    }
+
+    #[test]
+    fn copied_fittings_require_actual_material_and_exclude_parked_mesh_slots() {
+        let c = Craft::decode("KSP7 0 BaBa")
+            .unwrap()
+            .loose_part(Core)
+            .unwrap()
+            .0;
+        let mut e = Editor::with_design(c, "Parked neighbor", false);
+        e.open_struts();
+        let mut frame = Frame::default();
+        redraw(&mut e, &mut frame, test_input());
+        let parts = e.report.instances();
+        let foot = |slot: usize, point| parts[slot].anchor_point(point);
+        let seed = ([0, 1], [foot(0, [0, 0, 625]), foot(1, [0, 0, 625])]);
+        let copy = ([0, 1], [foot(0, [0, 0, -625]), foot(1, [0, 0, -625])]);
+        assert!(frame.model.preview_struts([seed, copy].into_iter()).is_ok());
+        // An interior anchor passes the storage envelope. There is
+        // no triangle under the copied fitting.
+        let through = ([0, 1], [copy.1[0], foot(1, [0; 3])]);
+        assert!(e.craft.preview_strut(parts, through.0, through.1).is_ok());
+        assert_eq!(
+            frame.model.preview_struts([seed, through].into_iter()),
+            Err("No matching surface. Try Single copy")
+        );
+    }
+
+    fn aim_at(e: &Editor, part: Part, pressed: bool) -> Input {
+        let p = e
+            .report
+            .instances()
+            .iter()
+            .rev()
+            .find(|p| p.part == part)
+            .unwrap();
+        let [x, y, z] = p.center();
+        let input = test_input();
+        let c = e.view.camera(
+            rect(0., TOP, input.width, input.height - TOP - FOOT),
+            &e.orbit,
+        );
+        let (mx, my) = c.project(x, -y, z);
+        Input {
+            mx,
+            my,
+            pressed,
+            ..input
+        }
+    }
+
+    #[test]
+    fn strut_commit_uses_option_at_press_even_when_the_hover_was_different() {
+        for (at_press, live, copies) in [(1, 0, 1), (0, 1, 2)] {
+            let mut e = Editor::default();
+            e.open_struts();
+            let mut frame = Frame::default();
+            let first = aim_at(&e, Booster, true);
+            redraw(&mut e, &mut frame, first);
+            e.orbit.yaw += 0.12;
+            let mut end = aim_at(&e, Core, false);
+            end.keys[crate::platform::ALT] = live;
+            redraw(&mut e, &mut frame, end.clone());
+            assert_eq!(frame.texts.iter().any(|t| t.text == "2 struts"), live == 0);
+            // Mouse-down and release both occurred before the next frame.
+            end.pressed = true;
+            end.released = true;
+            end.hits[crate::platform::OPTION_CLICK] = at_press;
+            redraw(&mut e, &mut frame, end);
+            assert_eq!(e.craft.struts().len(), copies);
+            assert_eq!(e.undo.len(), 1);
+        }
+    }
+
+    #[test]
+    fn single_copy_control_changes_the_pending_brace_without_losing_the_first_foot() {
+        let mut e = Editor::default();
+        e.open_struts();
+        let mut frame = Frame::default();
+        let first = aim_at(&e, Booster, true);
+        redraw(&mut e, &mut frame, first);
+        e.orbit.yaw += 0.12;
+        let over = aim_at(&e, Core, false);
+        redraw(&mut e, &mut frame, over);
+        assert!(frame.texts.iter().any(|t| t.text == "2 struts"));
+        let toggle = frame
+            .texts
+            .iter()
+            .find(|t| t.text == "Symmetry on")
+            .unwrap();
+        let button = Input {
+            mx: toggle.x + 3.,
+            my: toggle.y + 3.,
+            pressed: true,
+            ..test_input()
+        };
+        redraw(&mut e, &mut frame, button);
+        assert!(e.struts.as_ref().unwrap().first.is_some() && e.undo.is_empty());
+        let last = aim_at(&e, Core, true);
+        redraw(&mut e, &mut frame, last);
+        assert_eq!(e.craft.struts().len(), 1);
+        assert_eq!(Craft::decode(&e.craft.encode()).unwrap(), e.craft);
+        assert_eq!(e.undo.len(), 1);
     }
 }

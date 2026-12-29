@@ -1,0 +1,24 @@
+23-metal-material-cost
+Frozen kernel and archive revision 3108175818d81e615f92bc31135930d9a3530a57
+macOS 27.2.1 (26B131), arm64-apple-darwin27.2.0
+Apple clang 21.0.0 (clang-2100.5.3.3)
+Apple M3 Max, threadExecutionWidth=32, mode=--time
+MTLMathModeSafe
+Reserved host slot 2026-12-29 02:58:00-02:59:00 UTC, released by 02:58:20 UTC
+
+Preflight (date -u, top -l 3 -s 1 -n 0 filtered to CPU usage, pmset -g therm, date -u)
+Tue Dec 29 02:58:10 UTC 2026
+CPU usage: 9.62% user, 14.60% sys, 75.77% idle
+CPU usage: 7.43% user, 6.55% sys, 86.1% idle
+CPU usage: 6.51% user, 6.38% sys, 87.10% idle
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+Tue Dec 29 02:58:13 UTC 2026
+
+SHA-256
+800c7b2b91fe694fddbf34a5f01d68040594fe9d9d969cbc2a911c10cb850a53  time-axial
+3e0518129af46b5261409f1eb83e7e5d50d763859974881473c4a218dae3a46e  cases.txt
+a4028a3dd1b8ddb870a75cabbef00fe10e9e8a25d1264dbb8479aa31f60942b9  parity.csv
+b283bec066beb6eab98e02d228b8d05aa5559c0063a4a28c4cd403b333cc330f  raw.csv
+5fee86c59f4b8d3638fd136f0323d271ce29d3ce5e4936e37b39fa8eda07f6b2  summary.csv

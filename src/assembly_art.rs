@@ -1,17 +1,23 @@
 //! Desktop-only fitted exterior. A draw is reserved before either end is
 //! flattened so a missing model or a full art budget cannot open a seam.
-use super::super::{Collar, Instance, PartCrush, Profile, TankBands, folded_art, taper_tank, unit};
+use super::super::{
+    Collar, Instance, PartCrush, Profile, TankBands, add, folded_art, taper_tank, unit,
+};
 use super::{
     AssemblyArt, Assets, MAX_ASSEMBLY_ART_INDICES, MAX_ASSEMBLY_ART_VERTICES, TEXTURED, Vertex,
     read,
 };
-use astral_explorers::craft::Hardware;
+use astral_explorers::craft::{Hardware, Part};
 use serde::Deserialize;
 use std::path::Path;
 
 #[path = "art_profile.rs"]
 mod profile;
 use profile::{End, Run};
+
+#[path = "flush_fit.rs"]
+mod flush_fit;
+use flush_fit::FaceFit;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -65,7 +71,7 @@ pub(super) struct Seams {
 
 impl Seams {
     pub(super) fn load(path: &Path, art: &AssemblyArt) -> Option<Self> {
-        let file = path.with_file_name("seams.json");
+        let file = path.with_file_name("seams.toml");
         if !file.symlink_metadata().ok()?.is_file() {
             return None;
         }
@@ -73,7 +79,7 @@ impl Seams {
     }
 
     fn parse(bytes: &[u8], art: &AssemblyArt) -> Option<Self> {
-        let mut data: Self = serde_json::from_slice(bytes).ok()?;
+        let mut data: Self = toml::from_str(std::str::from_utf8(bytes).ok()?).ok()?;
         let vertices = &art.model.vertices;
         if data.version != 1 || art.center[0].hypot(art.center[2]) > 1e-5 * art.width {
             return None;
@@ -179,8 +185,7 @@ pub(crate) struct Exterior<'a> {
     art: &'a AssemblyArt,
     slot: u32,
     instance: Instance,
-    flush_upper: bool,
-    flush_lower: bool,
+    fit: [Option<FaceFit>; 2],
     fold: PartCrush,
     collars: [Option<Collar>; 2],
     wear: u8,
@@ -225,8 +230,7 @@ impl Assets {
             art,
             slot,
             instance,
-            flush_upper: false,
-            flush_lower: false,
+            fit: [None; 2],
             fold: PartCrush::default(),
             collars: [None; 2],
             wear: 0,
@@ -262,32 +266,28 @@ impl Exterior<'_> {
         self.instance.part.adapter() || s.lower.radius == s.upper.radius
     }
 
-    fn matches(&self, other: Instance, upper: bool) -> bool {
-        let a = self.instance;
-        let shape = a.hardware();
-        let width = if upper {
-            shape.top_width
-        } else {
-            shape.bottom_width
-        };
-        a.flush_face(upper)
-            && other.flush_face(!upper)
-            && a.part.axial()
-            && self.rim(upper)
-            && a.touching_diameter(other, upper)
-                .is_some_and(|d| (width - d).abs() <= 1e-6)
-    }
-
-    /// Analytic motor faces are full-radius discs when stacked. A free
-    /// nozzle or a turbine inlet cannot provide that surface.
-    pub(crate) fn join_motor(&mut self, other: Instance, upper: bool) {
-        if (other.part.motor() || other.part.booster()) && self.matches(other, upper) {
-            if upper {
-                self.flush_upper = true;
-            } else {
-                self.flush_lower = true;
-            }
+    /// These procedural skins already reach the socket radius. An authored
+    /// skin requires a successful reservation for both sides of its join.
+    pub(crate) fn join_procedural(&mut self, other: Instance, upper: bool) {
+        if !(other.part.motor()
+            || other.part.booster()
+            || other.part.cone()
+            || matches!(
+                other.part,
+                Part::StackSeparator
+                    | Part::SwiftCockpit
+                    | Part::Tandem
+                    | Part::Fairing
+                    | Part::SparFuselage
+                    | Part::Spine
+            ))
+            || crate::visual_art::assembly_model(other.part).is_some()
+            || self.fold != PartCrush::default()
+            || !self.rim(upper)
+        {
+            return;
         }
+        self.fit[usize::from(!upper)] = FaceFit::between(self.instance, other, upper);
     }
 
     fn crumple(
@@ -339,11 +339,20 @@ impl Exterior<'_> {
         indices: &mut Vec<u32>,
         added: &mut [usize; 2],
     ) {
-        let flush_lower = self.flush_lower
+        let flush_lower = self.fit[1].is_some()
             || next.is_some_and(|below| {
-                let flush = below.rim(true) && self.matches(below.instance, false);
-                below.flush_upper |= flush;
-                flush
+                if below.slot != self.slot + 1
+                    || self.fold != PartCrush::default()
+                    || below.fold != PartCrush::default()
+                    || !self.rim(false)
+                    || !below.rim(true)
+                {
+                    return false;
+                }
+                // Keep the upper member fixed. Both draws use the same
+                // decision, and the lower member fits to the upper circle.
+                below.fit[0] = FaceFit::between(below.instance, self.instance, true);
+                below.fit[0].is_some()
             });
         let art = self.art;
         let instance = self.instance;
@@ -354,7 +363,7 @@ impl Exterior<'_> {
 
         if let Some(seams) = &art.seams {
             for (rim, active, upper) in [
-                (&seams.upper, self.flush_upper, true),
+                (&seams.upper, self.fit[0].is_some(), true),
                 (&seams.lower, flush_lower, false),
             ] {
                 if active {
@@ -426,9 +435,17 @@ impl Exterior<'_> {
         }
         Collar::fit(self.collars, drawn, hardware.height - self.fold.axial);
         let transform = instance.transform();
+        let fits = self.fit.map(|end| end.filter(FaceFit::displaced));
         for vertex in drawn {
-            vertex.pos = transform.point(vertex.pos);
-            vertex.normal = transform.normal(vertex.normal);
+            let pos = transform.point(vertex.pos);
+            let end = usize::from(vertex.pos[1] < -0.5 * hardware.height);
+            if let Some((offset, normal)) = fits[end].and_then(|fit| fit.adjust(vertex)) {
+                vertex.pos = add(pos, transform.direction(offset));
+                vertex.normal = transform.direction(normal);
+            } else {
+                vertex.pos = pos;
+                vertex.normal = transform.normal(vertex.normal);
+            }
             vertex.slot = self.slot;
             vertex.logical = instance.index as u32;
             vertex.part |= u32::from(instance.floating) << 28;
@@ -529,24 +546,92 @@ mod tests {
     }
 
     #[test]
+    fn every_stock_seam_fits_its_authored_mesh() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("content/art");
+        let mut count = 0;
+        for dir in [root.clone(), root.join("catalogue")] {
+            for child in std::fs::read_dir(dir).unwrap() {
+                let folder = child.unwrap().path();
+                if !folder.join("seams.toml").is_file() {
+                    continue;
+                }
+                let model = folder.join("model.aem");
+                let mut assets = Assets::default();
+                assets.prepare_with_visuals(std::iter::empty(), std::iter::once(model.as_path()));
+                assert!(
+                    assets.assembly_models[&model].seams.is_some(),
+                    "{}",
+                    model.display()
+                );
+                count += 1;
+            }
+        }
+        assert_eq!(count, 29);
+    }
+
+    #[test]
+    fn seam_sidecar_must_be_a_bounded_regular_toml_file() {
+        use std::fs;
+        let source = crate::visual_art::assembly_model(Part::SIC).unwrap();
+        let mut assets = Assets::default();
+        assets.prepare_with_visuals(std::iter::empty(), std::iter::once(source));
+        let art = &assets.assembly_models[source];
+        let dir = std::env::temp_dir().join(format!("astral-seam-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("model.aem");
+        let file = dir.join("seams.toml");
+        let mut bytes = fs::read(source.with_file_name("seams.toml")).unwrap();
+        bytes.resize(64 << 10, b' ');
+        fs::write(&file, &bytes).unwrap();
+        assert!(Seams::load(&path, art).is_some());
+        bytes.push(b' ');
+        fs::write(&file, bytes).unwrap();
+        assert!(Seams::load(&path, art).is_none());
+        fs::remove_file(&file).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(source.with_file_name("seams.toml"), &file).unwrap();
+            assert!(Seams::load(&path, art).is_none());
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn stale_or_missing_metadata_and_exhausted_art_budget_keep_the_free_bevel() {
         let source = crate::visual_art::assembly_model(Part::SIC).unwrap();
         let mut assets = Assets::default();
         assets.prepare_with_visuals(std::iter::empty(), std::iter::once(source));
         let art = &assets.assembly_models[source];
-        let bytes = std::fs::read(source.with_file_name("seams.json")).unwrap();
+        let bytes = std::fs::read(source.with_file_name("seams.toml")).unwrap();
         assert!(Seams::parse(&bytes, art).is_some());
         assert!(Seams::load(Path::new("missing/model.aem"), art).is_none());
-        for s in [
-            ("\"version\": 1", "\"version\": 2"),
-            ("\"count\": 147", "\"count\": 4294967295"),
-            ("\"weight\": 1.0", "\"weight\": -0.1"),
-            ("\"first\": 295", "\"first\": 0"),
-            ("\"normal\": \"cap\"", "\"normal\": \"unsupported\""),
+        let text = std::str::from_utf8(&bytes).unwrap();
+        for (before, after) in [
+            ("version = 1", "version = 2"),
+            ("version = 1", "version = true"),
+            ("version = 1", "version = 1\nversion = 1"),
+            ("version = 1", "version = 1\nextra = 0"),
+            ("[lower]", "[lower]\nshoulder = 1.0"),
+            ("[upper]", "[unused]"),
+            ("radius = 5.03000020980835", "radius = nan"),
+            ("radius = 5.03000020980835", "radius = 1.0"),
+            ("count = 147", "count = 4294967295"),
+            ("count = 147", "count = 0"),
+            ("count = 147", "count = 147.0"),
+            ("count = 147", "count = 147, unknown = 0"),
+            ("weight = 1.0", "weight = -0.1"),
+            ("weight = 1.0", "weight = inf"),
+            ("first = 295", "first = 0"),
+            ("first = 147", "first = 146"),
+            ("first = 0", "first = -1"),
+            ("normal = \"cap\"", "normal = \"unsupported\""),
         ] {
-            let malformed = std::str::from_utf8(&bytes).unwrap().replace(s.0, s.1);
-            assert!(Seams::parse(malformed.as_bytes(), art).is_none(), "{}", s.0);
+            let malformed = text.replace(before, after);
+            assert_ne!(text, malformed);
+            assert!(Seams::parse(malformed.as_bytes(), art).is_none(), "{after}");
         }
+        assert!(Seams::parse(b"\xff", art).is_none());
+        assert!(Seams::parse(&bytes[..bytes.len() - 2], art).is_none());
 
         let report = Craft::decode("KSP7 0 ~0191a~0191a").unwrap().check();
         let entries = report.instances();

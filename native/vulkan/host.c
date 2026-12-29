@@ -15,6 +15,7 @@
 #include "../terrain_maps.h"
 #include "../sky_cache.h"
 #include "address_input.h"
+#include "key_edges.h"
 #include "packed_upload.h"
 #include "scenery_residency.h"
 #include "ui_residency.h"
@@ -1259,16 +1260,6 @@ static bool capture(Renderer *r,void *ctx,Callback cb,const char *path,Surface *
     free(first);return ok;
 }
 
-static unsigned key(SDL_Keycode k) {
-    switch(k){
-        case SDLK_LEFT:return 128;case SDLK_RIGHT:return 129;case SDLK_UP:return 130;case SDLK_DOWN:return 131;
-        case SDLK_LSHIFT:case SDLK_RSHIFT:return 132;case SDLK_LCTRL:case SDLK_RCTRL:return 133;
-        case SDLK_BACKSPACE:return 8;case SDLK_DELETE:return 127;case SDLK_RETURN:case SDLK_KP_ENTER:return 13;case SDLK_ESCAPE:return 27;
-        case SDLK_TAB:return 9;
-        case SDLK_KP_PLUS:return '+';case SDLK_KP_MINUS:return '-';
-        default:if(k>='a'&&k<='z')k-=32;return k>0&&k<128?(unsigned)k:0;
-    }
-}
 static void append(uint8_t *dst,size_t cap,const char *s,size_t n){
     size_t used=0;while(used<cap&&dst[used])used++;
     if(n<=cap-used)memcpy(dst+used,s,n);
@@ -1351,9 +1342,7 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
                     unsigned k=key(e.key.key);bool down=e.type==SDL_EVENT_KEY_DOWN;
                     if(k&&down){
                         if(!in.keys[k]){
-                            in.hits[k]=1;
-                            if(k=='.')in.hits[134]=(e.key.mod&SDL_KMOD_ALT)!=0;
-                            if(k==9)in.hits[136]=(e.key.mod&SDL_KMOD_SHIFT)!=0;
+                            key_edge(&in,k,e.key.mod);
                             if(!(e.key.mod&(SDL_KMOD_CTRL|SDL_KMOD_GUI))&&(k==8||k==127)){uint8_t c=k;append(in.addressEdits,sizeof(in.addressEdits),(char*)&c,1);}
                             if((e.key.mod&(SDL_KMOD_CTRL|SDL_KMOD_GUI))&&k=='V')address_paste(&in);
                         }
@@ -1372,7 +1361,7 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:case SDL_EVENT_MOUSE_BUTTON_UP:{
                     bool down=e.type==SDL_EVENT_MOUSE_BUTTON_DOWN;
                     if(down){in.x=e.button.x;in.y=e.button.y;}
-                    if(e.button.button==SDL_BUTTON_LEFT){in.down=down;if(down){in.pressed=true;in.hits[137]=e.button.clicks==2;SDL_Keymod mod=SDL_GetModState();in.hits[135]=(mod&SDL_KMOD_ALT)!=0;in.pressControl=(mod&SDL_KMOD_CTRL)!=0;}else in.released=true;}
+                    if(e.button.button==SDL_BUTTON_LEFT){in.down=down;if(down){left_press(&in,e.button.clicks);}else in.released=true;}
                     if(e.button.button==SDL_BUTTON_MIDDLE){in.keys[139]=down;if(down){in.hits[139]=1;in.hits[140]=e.button.clicks==2;}}
                     if(e.button.button==SDL_BUTTON_RIGHT){in.rightDown=down;if(down)in.rightPressed=true;}
                     break;}

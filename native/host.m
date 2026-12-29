@@ -282,7 +282,7 @@ typedef struct {
 @end
 // Input.hits indices shared with platform.rs.
 enum { OptionPeriod = 134, OptionClick = 135, ShiftTab = 136, DoubleClick = 137,
-       Alt = 138, Middle = 139, MiddleDoubleClick = 140 };
+       Alt = 138, Middle = 139, MiddleDoubleClick = 140, AltA = 141, AltR = 142, ControlDelete = 149 };
 static unsigned keyIndex(NSEvent *e){
     switch(e.keyCode){
         case 123:return 128; case 124:return 129; case 126:return 130; case 125:return 131;
@@ -445,6 +445,8 @@ static void textEdit(Input *input,NSEvent *e,unsigned k){
             }
         }
         // The modifier can be released before the next render callback.
+        if(k==8||k==127)_controls->hits[ControlDelete]=(e.modifierFlags&NSEventModifierFlagControl)!=0;
+        if(k=='A'||k=='R')_controls->hits[k=='A'?AltA:AltR]=(e.modifierFlags&NSEventModifierFlagOption)!=0;
         if(k=='.')_controls->hits[OptionPeriod]=(e.modifierFlags&NSEventModifierFlagOption)!=0;
         if(k=='\t')_controls->hits[ShiftTab]=(e.modifierFlags&NSEventModifierFlagShift)!=0;
     }

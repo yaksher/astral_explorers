@@ -96,11 +96,11 @@
       "kind": "decorative-exterior",
       "folder": "09-psom-xl",
       "sha256": {
-        "art.json": "656fecd5a2cafdc05e8e5cfd7678d6868ce5f4d615455eec0fb1855308af06aa",
+        "art.json": "f5ace8cd0c95989d578ccfabec2a1a38d81a307be85239f6460360ad42cbf524",
         "preview.png": "97567017cd01311082cc4c020fe035105adb26d48391a4349872a47e2b0ea8e3",
         "model.aem": "f677d28520f3b6e0ad4fc2dfff3f2065129d6e7b7996c43420ed98989c1751d8",
         "1.rgba": "7cf9be2684e09ce64ffa69d44f506a3868799a414ff7f492958220c118c1b586",
-        "seams.json": "6c6e1d691e53a0387f8847605013a6974b5dbe8109030537a298f5399d818daf"
+        "seams.toml": "dda4b71997a31acbdf82ba03160ffa26fd716b84c52a6d6301b4faa7b07f5d28"
       }
     },
     {
@@ -108,11 +108,11 @@
       "kind": "decorative-exterior",
       "folder": "10-p120c",
       "sha256": {
-        "art.json": "53d1f20fc59e31c1235398e421e97ed4dace558afb27a779cef9611dd63046c1",
+        "art.json": "38ce1d6364d6156b342e731f796d191131bc5e0104df38eaa09ec7258332d6f0",
         "preview.png": "d052f092ccacb2b2f8a74af0177dd9fc100be544fc929be3c855d74dc8a31c84",
         "model.aem": "98658be8fc002e2d158a5d2a8965eb45bbd359441a429579ba08c639f840ea70",
         "1.rgba": "3b6765a70e82794abc1755887879baca03e1bff2a580a2abe195cd45e0689e91",
-        "seams.json": "039e189c2bbcde2d98c91a0ce45a487c3b3a58cb4277b65b883c8b85438527f0"
+        "seams.toml": "8a8e8ca32ba92e6525c791a27fde8dbae4de5d2cdf328284ddfd836f0c8229a3"
       }
     },
     {

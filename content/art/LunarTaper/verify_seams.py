@@ -7,7 +7,7 @@ visual flag modes test the single authored AEM through tools/art_seam.py.
 import argparse
 import hashlib
 import importlib.util
-import json
+import tomllib
 import math
 from pathlib import Path
 import struct
@@ -140,7 +140,7 @@ def main():
     helper = load_helper(args.helper)
     blob = (art.HERE/"model.aem").read_bytes()
     rgba = (art.HERE/"1.rgba").read_bytes()
-    metadata = json.loads((art.HERE/"seams.json").read_text())
+    metadata = tomllib.loads((art.HERE/"seams.toml").read_text())
     envelope = art.visual_envelope()
     check(metadata == art.seam_metadata(envelope), "metadata no longer matches author source")
     results, indices = verify(blob, metadata, rgba, helper, envelope)

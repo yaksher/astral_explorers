@@ -75,7 +75,8 @@ fn main(){
         # and expected complete payload length, not geometry semantics.
         (art/"model.aem").write_bytes(struct.pack("<4sIII",b"AEM1",3,3,1)+bytes(108+12)+struct.pack("<I",1))
         (art/"1.rgba").write_bytes(bytes(512*512*4))
-        (art/"seams.json").write_bytes(b'{"version":1}')
+        (art/"seams.toml").write_bytes(b"version = 1\n[lower]\nradius = 0.5\nruns = []\n[upper]\nradius = 0.5\nruns = []\n")
+        (art/"art.json").write_bytes(b"excluded authoring metadata")
         (art/"preview.png").write_bytes(b"excluded authoring preview")
         (art/"2.rgba").symlink_to("1.rgba")
         binary=root/"dummy";binary.write_bytes(b"not an executable or game")
@@ -96,9 +97,10 @@ fn main(){
                 self.assertEqual(data["UIApplicationSceneManifest"]["UISceneConfigurations"]["UIWindowSceneSessionRoleApplication"][0]["UISceneDelegateClassName"],"AstralSceneDelegate")
                 self.assertEqual((output/"astral-explorers").read_bytes(),binary.read_bytes())
                 self.assertEqual((output/"astral-explorers").stat().st_mode&0o777,0o755)
-                for base in ["parts.toml","rocks.toml","suit.toml","art/visuals.toml","art/decor/model.aem","art/decor/1.rgba","art/decor/seams.json"]:
+                for base in ["parts.toml","rocks.toml","suit.toml","art/visuals.toml","art/decor/model.aem","art/decor/1.rgba","art/decor/seams.toml"]:
                     self.assertEqual(hashlib.sha256((root/"content"/base).read_bytes()).digest(),hashlib.sha256((output/"content"/base).read_bytes()).digest())
                 self.assertFalse((output/"content/art/decor/preview.png").exists())
+                self.assertFalse((output/"content/art/decor/art.json").exists())
                 self.assertFalse((output/"content/art/decor/2.rgba").exists())
                 with self.assertRaises(FileExistsError):
                     ios_app.stage(root,binary,output,target,"test.astral","17.0")

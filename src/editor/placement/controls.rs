@@ -65,7 +65,8 @@ impl Tools {
         if g.clicked(snap(g.h)) || (g.hit(b'F') && !find_shortcut(g)) {
             self.snap = !self.snap;
         }
-        let switch_mode = g.clicked(mode_button()) || g.hit(b'R');
+        let switch_mode =
+            g.clicked(mode_button()) || (g.hit(b'R') && g.i.hits[crate::platform::ALT_R] == 0);
         if self.tool != Tool::Place {
             if allow_switch && switch_mode {
                 self.axes = match self.axes {
@@ -75,7 +76,11 @@ impl Tools {
             }
             return;
         }
-        if switch_mode {
+        if g.i.hits[crate::platform::ALT_A] != 0 {
+            self.mode = Mode::Nodes;
+        } else if g.i.hits[crate::platform::ALT_R] != 0 {
+            self.mode = Mode::Surface;
+        } else if switch_mode {
             self.mode = match self.mode {
                 Mode::Auto => Mode::Nodes,
                 Mode::Nodes => Mode::Surface,
@@ -154,14 +159,30 @@ impl Tools {
         let b = mode_button();
         if self.tool == Tool::Place {
             let label = match self.mode {
-                _ if g.i.keys[crate::platform::ALT] != 0 => "Free face",
+                _ if free_face(g) => "Free face",
                 Mode::Auto => "Auto",
-                Mode::Nodes => "Nodes",
-                Mode::Surface => "Surface",
+                Mode::Nodes => "Axial",
+                Mode::Surface => "Radial",
             };
             key(g, b, "", self.mode != Mode::Auto);
             g.center(b.cx(), b.y + 6., 10., STEEL, BOLD, "R   ATTACH");
             g.center(b.cx(), b.y + 19., 15., WHITE, BOLD, label);
+            if g.over(b) {
+                let hint = rect(b.right() - 260., b.bottom() + 5., 260., 24.);
+                well(g, hint);
+                g.center(
+                    hint.cx(),
+                    hint.y + 5.,
+                    12.,
+                    WHITE,
+                    BOLD,
+                    if cfg!(target_os = "macos") {
+                        "Option+A  Axial    Option+R  Radial"
+                    } else {
+                        "Alt+A  Axial     Alt+R  Radial"
+                    },
+                );
+            }
         } else {
             let label = match self.axes {
                 gizmo::Axes::Relative => "Relative",
@@ -343,6 +364,76 @@ mod tests {
     use super::*;
     use crate::platform::{Frame, SHIFT, test_input};
     use crate::ui_scale::UiScale;
+
+    #[test]
+    fn attach_hint_names_both_native_shortcuts_at_each_ui_limit() {
+        let modifier = if cfg!(target_os = "macos") {
+            "Option"
+        } else {
+            "Alt"
+        };
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            let button = mode_button();
+            let input = crate::platform::Input {
+                mx: button.cx() * scale.factor(),
+                my: button.cy() * scale.factor(),
+                ..test_input()
+            };
+            let mut frame = Frame::default();
+            let mut canvas = Canvas::scaled(&mut frame, &input, scale);
+            Tools::default().draw(&mut canvas, &Craft::empty());
+            let axial = format!("{modifier}+A");
+            let radial = format!("{modifier}+R");
+            assert!(
+                canvas.f.texts[..canvas.text_count]
+                    .iter()
+                    .any(|t| t.text.contains(&axial) && t.text.contains(&radial))
+            );
+        }
+    }
+
+    #[test]
+    fn modifier_edges_select_modes_after_option_is_released() {
+        let mut tools = Tools::default();
+        let mut frame = Frame::default();
+        for (key, edge, expected) in [
+            (b'R', crate::platform::ALT_R, Mode::Surface),
+            (b'A', crate::platform::ALT_A, Mode::Nodes),
+            (b'A', crate::platform::ALT_A, Mode::Nodes),
+        ] {
+            let mut input = test_input();
+            input.hits[key as usize] = 1;
+            input.hits[edge] = 1;
+            tools.input(&Canvas::new(&mut frame, &input), false);
+            assert!(tools.mode == expected);
+        }
+    }
+
+    #[test]
+    fn shortcuts_leave_transform_axes_and_ordinary_rotation_alone() {
+        let mut frame = Frame::default();
+        let mut tools = Tools {
+            tool: Tool::Rotate,
+            ..Tools::default()
+        };
+        let axes = tools.axes;
+        let mut input = test_input();
+        input.hits[b'A' as usize] = 1;
+        input.hits[b'R' as usize] = 1;
+        input.hits[crate::platform::ALT_A] = 1;
+        input.hits[crate::platform::ALT_R] = 1;
+        let canvas = Canvas::new(&mut frame, &input);
+        tools.input(&canvas, true);
+        assert_eq!(tools.axes, axes);
+        assert_eq!(gizmo::keyboard(&canvas), None);
+        input.hits[crate::platform::ALT_A] = 0;
+        input.hits[crate::platform::ALT_R] = 0;
+        input.keys[crate::platform::ALT] = 1; // pressed only after the letter
+        let canvas = Canvas::new(&mut frame, &input);
+        tools.input(&canvas, true);
+        assert_ne!(tools.axes, axes);
+        assert_eq!(gizmo::keyboard(&canvas), Some((2, 1)));
+    }
 
     #[test]
     fn axis_space_is_shared_by_transform_tools_and_respects_input_ownership() {

@@ -1,7 +1,7 @@
 """Neutral art-only seam proof using a single source AEM and temporary visual morphs."""
 import argparse
 import importlib.util
-import json
+import tomllib
 from pathlib import Path
 import struct
 import sys
@@ -75,7 +75,7 @@ def main():
     p.add_argument('--seam-tool',type=Path,default=ROOT.parents[2]/'tools'/'art_seam.py')
     args=p.parse_args()
     morph=load_morph(args.seam_tool)
-    source=(ROOT/'model.aem').read_bytes();meta=json.loads((ROOT/'seams.json').read_text())
+    source=(ROOT/'model.aem').read_bytes();meta=tomllib.loads((ROOT/'seams.toml').read_text())
     tex=np.frombuffer((ROOT/'1.rgba').read_bytes(),dtype=np.uint8).reshape(512,512,4)
     original,ids=mesh_data(source);height=np.ptp(original[:,1]);radius=meta['upper']['radius']
     # Entirely explicit visual demo states; the general tool supplies the

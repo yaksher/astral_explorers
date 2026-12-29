@@ -1,0 +1,12 @@
+# Outer hoops either side of the probe, slot 15. First the near and far
+# walls. No hub, diagonals across the fuel or inferred collision thickness.
+projectile 127
+duration 0.032
+face 87 85 82
+face 89 83 84
+face 88 82 83
+face 90 84 85
+face 82 88 87
+face 83 89 88
+face 84 90 89
+face 85 87 90

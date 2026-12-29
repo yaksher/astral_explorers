@@ -3,6 +3,10 @@
 use super::{assembly::Location::*, *};
 use std::fmt::Write;
 
+#[cfg(test)]
+mod link_tests;
+mod links;
+
 type Edit<T> = Result<T, &'static str>;
 const INVALID: &str = "Invalid floating assembly";
 const MISSING: &str = "Missing floating part";
@@ -11,16 +15,10 @@ const MISSING: &str = "Missing floating part";
 // namespaces while keeping the selection ID exact in the renderer's f32.
 const FLOATING_BASE: usize = 1 << 23;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Extent {
-    Single,
-    Descendants,
-    LowerStack,
-}
-
 /// A detached column uses the same attachment rules and codec as a rocket.
-/// A detached branch keeps one copy of the path back to its central tank
-/// as a local frame. That path and any rail left on the rocket are hidden.
+/// A detached branch keeps the path back to its central tank as a local
+/// frame, with physical copies intact for independent links. The path and
+/// any rail left on the rocket are hidden.
 /// The bay shows one representative until the symmetry group is reattached.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Floating {
@@ -50,7 +48,11 @@ impl Floating {
     }
 
     fn count(&self) -> usize {
-        (self.local.count() - self.first()) * usize::from(self.copies)
+        if self.mounted() {
+            (self.local.logical_len() - self.first()) * usize::from(self.copies)
+        } else {
+            self.local.count() * usize::from(self.copies)
+        }
     }
 
     fn validate(&self) -> Edit<()> {
@@ -58,13 +60,13 @@ impl Floating {
             || self.position.iter().any(|p| p.unsigned_abs() > 100_000)
             || self.local.stack.is_empty()
             || !self.local.floating.is_empty()
-            || self.local.welds.iter().any(|w| w[0] < self.first())
-            || self.local.struts.iter().any(|s| s.slots[0] < self.first())
         {
             return Err(INVALID);
         }
         if !self.mounted() {
-            if self.local.root != self.root {
+            if self.local.root != self.root
+                || self.copies > 1 && self.local.rings.iter().any(|r| r.copies != 1)
+            {
                 return Err(INVALID);
             }
         } else {
@@ -72,7 +74,7 @@ impl Floating {
             let rings = &self.local.rings;
             if self.local.stack.len() != 1
                 || !self.local.is_mount(self.root)
-                || rings.iter().any(|r| r.copies != 1)
+                || rings.iter().any(|r| r.copies != self.copies)
                 || rings[..=b]
                     .iter()
                     .enumerate()
@@ -82,6 +84,7 @@ impl Floating {
                 return Err(INVALID);
             }
         }
+        self.validate_links()?;
         self.local.validate()
     }
 
@@ -136,6 +139,15 @@ impl Floating {
             return;
         }
         let mut layout = self.local.layout();
+        if self.mounted() && self.copies > 1 {
+            // The first physical copy of each piece is in logical order.
+            let mut first = 0;
+            layout.retain(|v| {
+                let keep = v.index == first;
+                first += usize::from(keep);
+                keep
+            });
+        }
         let origin = layout[self.root];
         let [x, y, z] = self.position.map(|v| v as f32 * 0.01);
         let center = origin.depth + origin.height() * 0.5;
@@ -144,6 +156,10 @@ impl Floating {
         // Side-mounted tanks can have other nodes above their attachment.
         layout.swap(skip, self.root);
         for mut v in layout.into_iter().skip(skip) {
+            // Once every member shares the parked ID we cannot look up its rail.
+            if v.part.rail() {
+                v.exposed = self.local.open_rail(v.index);
+            }
             v.index = index;
             v.floating = true;
             v.x += x - origin.x;
@@ -179,7 +195,14 @@ impl Craft {
         self.floating
             .iter()
             .fold((self.welds.len(), self.struts.len()), |(w, s), f| {
-                (w + f.local.welds.len(), s + f.local.struts.len())
+                // A side stack cut at an axial seam is parked as one
+                // column. Its checked link pattern applies to every copy.
+                let n = if f.mounted() {
+                    1
+                } else {
+                    usize::from(f.copies)
+                };
+                (w + n * f.local.welds.len(), s + n * f.local.struts.len())
             })
     }
 
@@ -193,6 +216,7 @@ impl Craft {
             f.local.struts.iter().filter_map(move |s| {
                 let base = visible.iter().position(|v| v.index == FLOATING_BASE + id)?;
                 let map = |slot| {
+                    let slot = f.visible_slot(slot)?;
                     let first = f.first();
                     let index = if slot == first {
                         f.root
@@ -201,10 +225,11 @@ impl Craft {
                     } else {
                         slot
                     };
-                    base + (index - first)
+                    Some(base + (index - first))
                 };
                 let mut brace = *s;
-                brace.slots = brace.slots.map(map);
+                brace.slots = [map(s.slots[0])?, map(s.slots[1])?];
+                brace.order();
                 brace
                     .slots
                     .iter()
@@ -283,7 +308,17 @@ impl Craft {
     pub(super) fn turn_floating(&mut self, index: usize, turns: u8) -> Edit<()> {
         let i = self.floating_slot(index)?;
         let f = &mut self.floating[i];
-        f.local.turn(f.root, turns)
+        f.local.turn(f.root, turns)?;
+        if turns != 0 && f.mounted() && f.copies > 1 {
+            // Turning a mirrored pair changes the distance between copies.
+            // Never publish a parked draft with a broken inter-copy link.
+            let before = f.local.design_links();
+            f.local.refit_links();
+            if f.local.design_links() != before {
+                return Err("Split symmetry before turning linked copies apart");
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn nudge_floating(&self, index: usize, up: bool) -> Edit<(Self, usize)> {
@@ -410,93 +445,30 @@ impl Craft {
             };
             first = self.logical_len();
             parent_first = original.first(b);
-            self.rings.push(Ring {
-                host,
-                copies: 1,
-                ..r.clone()
-            });
+            self.rings.push(Ring { host, ..r.clone() });
         }
         first
     }
 
-    // Links are addressed by physical copy, whereas the subtree map uses
-    // logical indices. Transfer only links with both ends on this branch.
-    fn copy_links(&mut self, source: &Self, map: &[Option<usize>]) -> Edit<()> {
-        if source.struts.is_empty() && source.welds.is_empty() {
-            return Ok(());
-        }
-        let from = source.layout();
-        let to = self.layout();
-        let mut slots = vec![Vec::new(); self.logical_len()];
-        for (i, v) in to.iter().enumerate() {
-            slots[v.index].push(i);
-        }
-        let mut seen = vec![0; map.len()];
-        let physical: Vec<_> = from
-            .iter()
-            .map(|v| {
-                let copy = seen[v.index];
-                seen[v.index] += 1;
-                map[v.index].and_then(|new| slots[new].get(copy)).copied()
-            })
-            .collect();
-        let pair = |[a, b]: [usize; 2]| Some([physical[a]?, physical[b]?]);
-        for s in &source.struts {
-            if let Some(slots) = pair(s.slots) {
-                let mut brace = *s;
-                brace.slots = slots;
-                self.struts.push(self.check_strut(brace, &to)?);
-            }
-        }
-        self.struts.sort_unstable();
-        self.welds.extend(
-            source
-                .welds
-                .iter()
-                .copied()
-                .filter_map(pair)
-                .map(|mut slots| {
-                    slots.sort_unstable();
-                    slots
-                }),
-        );
-        self.welds.sort_unstable();
-        self.refit_links();
-        Ok(())
-    }
-
-    fn copy_attachment(&self, index: usize, extent: Extent) -> Edit<Floating> {
+    fn copy_attachment(&self, index: usize, single: bool) -> Edit<Floating> {
         let mut local = Self {
             stage_count: self.stage_count,
             ..Self::empty()
         };
-        let root = match self.locate(index).ok_or(MISSING)? {
-            Center(i) => {
-                let span = match extent {
-                    Extent::Single => i..i + 1,
-                    Extent::Descendants if i < self.root => 0..i + 1,
-                    Extent::Descendants if i == self.root => 0..self.stack.len(),
-                    Extent::Descendants | Extent::LowerStack => i..self.stack.len(),
-                };
-                local.root = i - span.start;
+        let location = self.locate(index).ok_or(MISSING)?;
+        let span = self.cut_span(index, location, single);
+        let root = match location {
+            Center(_) => {
+                local.root = index - span.start;
                 local.stack.extend_from_slice(&self.stack[span]);
                 local.root
             }
             Side(b, i) if i != self.rings[b].anchor => {
-                // Children run away from the wall joint in both directions.
-                let ring = &self.rings[b];
-                let start = if extent == Extent::Descendants && i < ring.anchor {
-                    0
-                } else {
-                    i
-                };
-                let end = if extent == Extent::Descendants && i > ring.anchor {
-                    ring.stack.len()
-                } else {
-                    i + 1
-                };
-                local.root = i - start;
-                local.stack.extend_from_slice(&ring.stack[start..end]);
+                let base = index - i;
+                local.root = index - span.start;
+                local
+                    .stack
+                    .extend_from_slice(&self.rings[b].stack[span.start - base..span.end - base]);
                 local.root
             }
             Rail(b) | Side(b, _) => local.copy_mount(self, b) + (index - self.first(b)),
@@ -541,7 +513,7 @@ impl Craft {
     pub fn duplicated(&self, index: usize, position: [i32; 3]) -> Edit<(Self, usize)> {
         let group = match self.floating_slot(index) {
             Ok(slot) => self.floating[slot].clone(),
-            Err(_) => self.copy_attachment(index, Extent::Descendants)?,
+            Err(_) => self.copy_attachment(index, false)?,
         };
         self.with_floating(Floating { position, ..group })
     }
@@ -557,78 +529,29 @@ impl Craft {
     /// Lift the same subtree that a duplicate would copy. Axial children
     /// run away from the root or the anchor on either side of a mount.
     pub fn lift_assembly(&self, index: usize) -> Edit<(Self, usize)> {
-        if self.is_floating(index) {
-            return self.parked(index, [0; 3], 0);
-        }
-        let (first, i, anchor, len, ring) = match self.locate(index).ok_or(MISSING)? {
-            Center(i) => (0, i, self.root, self.stack.len(), None),
-            Side(b, i) if i != self.rings[b].anchor => {
-                let r = &self.rings[b];
-                (index - i, i, r.anchor, r.stack.len(), Some(b))
-            }
-            // Removing a rail or a side anchor already lifts its dependents.
-            _ => return self.parked(index, [0; 3], 0),
-        };
-        let span = match i.cmp(&anchor) {
-            std::cmp::Ordering::Less => 0..i + 1,
-            std::cmp::Ordering::Equal => 0..len,
-            std::cmp::Ordering::Greater => i..len,
-        };
-        let group = self.copy_attachment(index, Extent::Descendants)?;
-        let mut next = self.clone();
-        next.begin_geometry_edit();
-        next.trim_radial(first + span.start..first + span.end);
-        let (stack, root) = match ring {
-            None => (&mut next.stack, &mut next.root),
-            Some(b) => {
-                let r = &mut next.rings[b];
-                (&mut r.stack, &mut r.anchor)
-            }
-        };
-        if span.start == 0 {
-            *root = root.saturating_sub(span.end);
-        }
-        stack.drain(span);
-        next.finish_geometry_edit();
-        next.with_floating(group)
-    }
-
-    /// Park the selected piece and its mounts. If removing it leaves an
-    /// invalid axial joint, detach the column on its side of the root.
-    fn detach(&self, index: usize) -> Edit<(Self, Floating)> {
-        let mut extent = Extent::Single;
-        let remaining = match (self.removed(index), self.locate(index)) {
-            (Err(_), Some(Center(i))) => {
-                let mut next = self.clone();
-                next.begin_geometry_edit();
-                if i < self.root {
-                    let end = i + 1;
-                    next.trim_radial(0..end);
-                    next.stack.drain(..end);
-                    next.root -= end;
-                    extent = Extent::Descendants;
-                } else {
-                    next.trim_radial(i..self.stack.len());
-                    next.stack.truncate(i);
-                    next.root = next.root.min(i.saturating_sub(1));
-                    extent = Extent::LowerStack;
-                }
-                next.validate()?;
-                next.finish_geometry_edit();
-                next
-            }
-            (result, _) => result?,
-        };
-        Ok((remaining, self.copy_attachment(index, extent)?))
+        self.parked(index, [0; 3], 0)
     }
 
     /// A new drop or reposition uses centimetres from the center of the
     /// turntable. Repositioning keeps the same group and pick index.
     pub fn parked(&self, index: usize, position: [i32; 3], turns: u8) -> Edit<(Self, usize)> {
+        self.park_selection(index, position, turns, false)
+    }
+
+    /// Control requests a single stack member with its mounts. Check the
+    /// surviving joint before making a detached copy of the chosen group.
+    pub fn park_selection(
+        &self,
+        index: usize,
+        position: [i32; 3],
+        turns: u8,
+        single: bool,
+    ) -> Edit<(Self, usize)> {
         let (mut next, i) = if let Ok(slot) = self.floating_slot(index) {
             (self.clone(), slot)
         } else {
-            let (mut next, f) = self.detach(index)?;
+            let mut next = self.remove_selection(index, single)?;
+            let f = self.copy_attachment(index, single)?;
             let i = next.floating.len();
             next.floating.push(f);
             (next, i)
@@ -636,7 +559,8 @@ impl Craft {
         let id = FLOATING_BASE + i;
         next.turn_floating(id, turns)?;
         next.position_floating(id, position)?;
-        next.validate()?;
+        // The attached craft is unchanged or was validated by remove_selection.
+        next.floating[i].validate()?;
         Ok((next, id))
     }
 
@@ -717,6 +641,12 @@ impl Craft {
             let extra = stack.len() - 1;
             next.shift_hosts(id + 1, extra);
             let mut stack = stack.clone();
+            if let Placement::Node { top, .. } = target {
+                // The old translation belongs to the previous socket. Seat only
+                // the mating end, keeping its rotation and all internal poses.
+                let end = if top { stack.len() - 1 } else { 0 };
+                stack[end].pose.offset = [0; 3];
+            }
             if matches!(target, Placement::First | Placement::Node { .. }) {
                 let piece = &mut stack[root];
                 piece.turn = (piece.turn + turns % 24) % 24;
@@ -841,6 +771,56 @@ mod tests {
     }
 
     #[test]
+    fn copied_column_seats_only_the_selected_end_and_keeps_the_middle_selected() {
+        let mut source = Craft::decode("KSP16 0 1 BaBaBa").unwrap();
+        for i in 0..3 {
+            let pose = Pose {
+                offset: [5 + i as i16, 0, 3],
+                rotation: [0, 15, 0],
+            };
+            source.set_pose(i, pose).unwrap();
+        }
+        let (copy, id) = source.duplicated(source.root(), [0; 3]).unwrap();
+        for top in [true, false] {
+            let mut host = Craft::decode("KSP7 0 Ba").unwrap();
+            host.set_pose(
+                0,
+                Pose {
+                    offset: [21, 0, 15],
+                    rotation: [11, 0, 7],
+                },
+            )
+            .unwrap();
+            host.floating = copy.floating.clone();
+            let target = Node { index: 0, top };
+            let (next, selected, held) = host
+                .preview_group(Existing(id), target, false, 0, [0; 3])
+                .unwrap();
+            let start = usize::from(!top);
+            assert_eq!(selected, start + 1);
+            let end = if top { 2 } else { 0 };
+            for i in 0..3 {
+                let mut expected = source.pose(i).unwrap();
+                if i == end {
+                    expected.offset = [0; 3];
+                }
+                assert_eq!(next.pose(start + i), Some(expected));
+                assert!(held.contains(start + i));
+            }
+            let parts = next.layout();
+            let bottom = parts[end].point([0., -parts[end].height(), 0.]);
+            let above = parts[end + 1].point([0.; 3]);
+            assert!(
+                bottom
+                    .into_iter()
+                    .zip(above)
+                    .all(|(a, b)| (a - b).abs() < 1e-5)
+            );
+            assert_eq!(host.reattach(id, target, false, 0), Ok((next, selected)));
+        }
+    }
+
+    #[test]
     fn pickup_preserves_internal_braces_on_park_restore_and_attachment() {
         use crate::flight::Vec3;
         let mut c = Craft::empty();
@@ -898,13 +878,33 @@ mod tests {
             let (lift, id) = c.lift_assembly(i).unwrap();
             assert_eq!(lift.floating_count(), count);
             assert_eq!(lift.count() + count, c.count());
+            assert_eq!(lift.discard_floating(id), c.remove_selection(i, false));
             let loaded = Craft::decode(&lift.encode()).unwrap();
             assert_eq!(loaded.reattach(id, target, false, 0).unwrap().0, c);
         }
-        assert_eq!(c.parked(1, [0; 3], 0).unwrap().0.floating_count(), 1);
+        let (single, _) = c.park_selection(1, [0; 3], 0, true).unwrap();
+        assert_eq!(single.floating_count(), 1);
         let (whole, id) = c.lift_assembly(c.root()).unwrap();
         assert!(whole.is_empty());
         assert_eq!(whole.reattach(id, Placement::First, false, 0).unwrap().0, c);
+    }
+
+    #[test]
+    fn mirrored_side_cut_above_and_below_the_anchor_keeps_the_other_end() {
+        let c = Craft::decode("KSP8 0 Fa 0,90,0,m2,0,2,AaBaBaBaDa").unwrap();
+        for (index, host, top) in [(2, 1, true), (4, 3, false)] {
+            let (parked, id) = c.parked(index, [0; 3], 0).unwrap();
+            assert_eq!(parked.floating_count(), 4);
+            assert_eq!(
+                parked.discard_floating(id),
+                c.remove_selection(index, false)
+            );
+            let target = Node { index: host, top };
+            assert_eq!(parked.reattach(id, target, false, 0).unwrap().0, c);
+            let single = c.remove_selection(index, true).unwrap();
+            assert_eq!(single.count(), c.count() - 2);
+            assert!(single.mirror_group(1));
+        }
     }
 
     #[test]
@@ -963,6 +963,7 @@ mod tests {
         }
         craft.root = 4;
         assert!(craft.removed(2).is_err());
+        assert!(craft.park_selection(2, [0; 3], 0, true).is_err());
         let (parked, id) = craft.parked(2, [0; 3], 0).unwrap();
         assert_eq!(parked.root(), 1);
         assert_eq!(parked.part(parked.root()), Some(Main));
@@ -1109,6 +1110,35 @@ mod tests {
     }
 
     #[test]
+    fn parked_and_blocked_rails_show_only_empty_sockets() {
+        let mut craft = Craft::empty();
+        craft.insert(Core, 0).unwrap();
+        let rail = craft.attach(Radial, 0, 0, 0, 1).unwrap();
+        for open in [true, false] {
+            if !open {
+                craft.mount(Booster, rail).unwrap();
+            }
+            let (copy, id) = craft.duplicated(rail, [0; 3]).unwrap();
+            let parked = copy.floating_instances(0.);
+            assert_eq!(parked[0].part, Radial);
+            assert_eq!(parked[0].exposed, open);
+            let wall = Surface {
+                host: 0,
+                degrees: 0,
+                offset: 0,
+                copies: 1,
+            };
+            let Err(PlacementError::Overlap(ghost)) =
+                copy.preview_placement(Existing(id), wall, false, 0, [0; 3])
+            else {
+                panic!("duplicated rail must overlap the original");
+            };
+            assert_eq!(ghost[0].part, Radial);
+            assert_eq!(ghost[0].exposed, open);
+        }
+    }
+
+    #[test]
     fn copied_rails_and_their_parked_duplicates_are_independent() {
         let mut c = Craft::empty();
         c.insert(Core, 0).unwrap();
@@ -1170,7 +1200,7 @@ mod tests {
     #[test]
     fn center_mount_moves_with_children_and_does_not_fly_while_parked() {
         let c = Craft::default();
-        let (parked, i) = c.parked(6, [720, 430, -90], 0).unwrap();
+        let (parked, i) = c.park_selection(6, [720, 430, -90], 0, true).unwrap();
         assert_eq!(parked.part(i), Some(Core));
         assert_eq!(parked.count() + parked.floating_count(), c.count());
         assert_eq!(parked.floating_count(), 11);
@@ -1264,6 +1294,7 @@ mod tests {
             c.insert(p, c.stack_len()).unwrap();
         }
         assert!(c.removed(2).is_err());
+        assert!(c.park_selection(2, [0; 3], 0, true).is_err());
         let (p, i) = c.parked(2, [350, 590, 80], 0).unwrap();
         assert_eq!(p.count(), 2);
         assert_eq!(p.floating_count(), 3);
@@ -1272,6 +1303,48 @@ mod tests {
             top: false,
         };
         assert_eq!(p.placed(Existing(i), dock, false).unwrap().0, c);
+    }
+
+    #[test]
+    fn splice_refuses_a_new_booster_overlap_even_when_the_sockets_fit() {
+        // Removing the middle tank brings two 5 m boosters from 6 m to 4.3 m apart.
+        let c = Craft::decode("KSP7 0 FaBaFa 0,0,0,1,0,0,Ga 2,0,0,1,0,0,Ga").unwrap();
+        assert_eq!(c.remove_selection(1, true), Err("Parts overlap"));
+        assert_eq!(c.park_selection(1, [0; 3], 0, true), Err("Parts overlap"));
+        let (draft, _) = c.lift_assembly(1).unwrap();
+        assert_eq!((draft.count(), draft.floating_count()), (2, 3));
+    }
+
+    #[test]
+    fn single_member_splice_carries_staged_radial_hardware_and_its_struts() {
+        let mut c = Craft::decode("KSP16 0 0 BaBaBaDa").unwrap();
+        let rail = c.attach(Radial, 1, 90, 0, 2).unwrap();
+        let booster = c.mount(Booster, rail).unwrap();
+        let outer = c.attach(Radial, booster, 0, 100, 2).unwrap();
+        let tip = c.mount(Booster, outer).unwrap();
+        let mut config = c.config(tip).unwrap();
+        config.fuel = 45;
+        c.set_config(tip, config).unwrap();
+        let layout = c.layout();
+        for (i, part) in layout.iter().enumerate().filter(|(_, v)| v.index == tip) {
+            let points = [layout[1], *part].map(|v| v.anchor_point([0; 3]));
+            c = c.with_strut([1, i], points).unwrap();
+        }
+        let c = c.insert_stage(0).unwrap().assign_stage(outer, 0).unwrap();
+        let (parked, id) = c.park_selection(1, [0; 3], 0, true).unwrap();
+        assert_eq!(parked.discard_floating(id), c.removed(1));
+        assert_eq!(parked.floating_count(), 9);
+        assert_eq!(parked.stack_len(), 3);
+        assert_eq!(parked.design_links(), (0, 2));
+        let loaded = Craft::decode(&parked.encode()).unwrap();
+        let joint = Node {
+            index: 0,
+            top: false,
+        };
+        let (restored, selected) = loaded.reattach(id, joint, true, 0).unwrap();
+        assert_eq!(selected, 1);
+        assert_eq!(restored, c);
+        assert_eq!(restored.stage_rows(), c.stage_rows());
     }
 
     #[test]

@@ -156,13 +156,22 @@ impl Craft {
         self.welds.len() - before
     }
 
-    /// A new placement welds across the boundary of the lifted group, and
-    /// between its new symmetry copies. Keep deliberate internal removals.
+    /// Reinstalling a whole group must not restore deliberately removed
+    /// seams, even those between copies of the same logical piece.
     pub fn weld_placement(&mut self, held: &Slots) -> usize {
+        self.weld_contacts(held, false)
+    }
+
+    /// When creating additional copies their mutual contacts are new, too.
+    pub fn weld_expanded_placement(&mut self, held: &Slots) -> usize {
+        self.weld_contacts(held, true)
+    }
+
+    fn weld_contacts(&mut self, held: &Slots, expanded: bool) -> usize {
         let parts = self.layout();
         self.add_contacts(&parts, |[a, b]| {
             let (x, y) = (parts[a].index, parts[b].index);
-            held.contains(x) != held.contains(y) || x == y && held.contains(x)
+            held.contains(x) != held.contains(y) || expanded && x == y && held.contains(x)
         })
     }
 
