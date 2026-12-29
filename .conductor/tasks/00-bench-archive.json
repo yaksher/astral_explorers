@@ -13,7 +13,7 @@
     "P0"
   ],
   "parentID" : "00-bench-storage",
-  "status" : "review",
+  "status" : "done",
   "title" : "Select, preserve and verify benchmark outputs outside Git",
-  "updatedAt" : "2026-12-29T22:13:07.776Z"
+  "updatedAt" : "2026-12-29T22:13:42.303Z"
 }
