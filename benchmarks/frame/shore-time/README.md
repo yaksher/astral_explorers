@@ -2,18 +2,22 @@
 
 **Keep the renderer unchanged.** At 250 m/s, reuse lowered p95 offscreen
 time by 11.63% in the two-Saturn V crash. At 500 m/s it saved 2.40%,
-well short of the 10% target. The slowdown near breakup persists. Frame
-32 was the slowest at 500 m/s in every process, and its median fell only
-from 37.02 to 36.53 ms. One candidate process even had a slightly higher
-absolute peak than the worst stock run. The replay and publication
-step alone at frame 32 took 22.73 → 22.74 ms.
+well short of the 10% target. The slowdown near breakup persists.
+At 500 m/s, zero-based frame 32 was the slowest in every process.
+The median fell from 37.02 ms in stock to 36.53 ms with reuse. The
+candidate's actual peak was 37.39 ms at that frame, slightly above the
+stock peak. The replay and publication step alone at frame 32 took
+22.73 → 22.74 ms.
 
 The [candidate](../shore-charge/candidate.patch) lets flight reuse an
 unchanged Earth grid within a draw, charging it at its original admission.
-This preserves the order of displayed work where
-[unrestricted reuse](../shore-grid/README.md) changed images. The
-[earlier observer](../shore-charge/README.md) saw 5,434 such hits at
-250 m/s and 2,418 at 500. These counts explain why we tested both speeds.
+This preserves the order of displayed work at the four frames where
+the [unrestricted CPU study](../shore-grid/README.md) found different
+frame packets and visible levels. That study did not compare pixels.
+The Metal pilot matched frame packets and PNGs at all four recreated
+endpoints. The [earlier observer](../shore-charge/README.md) saw 5,434
+such hits at 250 m/s and 2,418 at 500. These counts explain why we tested
+both speeds.
 We did not instrument or count cache hits in the timed releases.
 
 ## Full offscreen frames
