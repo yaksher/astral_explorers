@@ -113,6 +113,7 @@ impl FlightCamera {
             separation,
             distance: 0.,
             strike_height: None,
+            lunar_impact: None,
         })
     }
 }

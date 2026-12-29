@@ -815,3 +815,116 @@ fn orbital_scenario_saves_remain_separate_from_orbital_fleet_launches() {
         assert_eq!(world.parked.as_ref().unwrap().vessels().len(), 1);
     });
 }
+
+#[test]
+fn lunar_impact_live_save_replay_retry_and_regular_lunar_orbit() {
+    use astral_explorers::recording::{LunarApproach, Start};
+
+    let editor = &mut Editor::default();
+    editor.replace(LunarApproach::craft());
+    for (angle, slot) in [
+        (Some(LunarApproach::Vertical), "lunar-vertical"),
+        (Some(LunarApproach::Angled), "lunar-angled"),
+        (None, "orbit"),
+    ] {
+        store(slot, |dir| {
+            let mut m = if let Some(a) = angle {
+                Mission::lunar_impact(a, true).unwrap()
+            } else {
+                let mut flight = Mission::practice_orbit(editor, Body::Moon, true).unwrap();
+                flight.toggle_pause();
+                wait(&mut flight, |m| m.run.paused());
+                flight
+            };
+            assert!(
+                m.files
+                    .dir
+                    .as_ref()
+                    .unwrap()
+                    .ends_with(format!("scenarios/{slot}"))
+            );
+            let opening = m.run.sim.sample();
+            m.files.dir = Some(dir.into());
+            let check = |m: &Mission| {
+                let f = &m.run.sim;
+                let offset = m.camera.lunar_site(f);
+                if angle.is_some() {
+                    let up = Vec3::Y.rotated(Vec3::Z, -f.body.angular_speed() * f.time);
+                    let ground = f.pos - f.body.position(f.time) + offset.unwrap();
+                    let baseline = Terrain::default().height(f.body, up, f.time);
+                    assert!((ground - up * (f.body.radius() + baseline)).len() < 1e-6);
+                } else {
+                    assert!(offset.is_none());
+                }
+            };
+            check(&m);
+            check(&m.retry(editor).unwrap());
+            if let Some(a) = angle {
+                let mut pressed = test_input();
+                pressed.hits[b'7' as usize] = 1;
+                for tick in 1..=4 {
+                    draw(&mut m, &pressed);
+                    wait(&mut m, |m| m.run.timing.steps == tick);
+                }
+                assert!(!m.run.sim.has_control());
+                draw(&mut m, &test_input());
+                assert!(m.run.sim.terrain().revision() > 0);
+                assert_eq!(m.retry(editor).unwrap().run.sim.sample(), opening);
+                let mut recorded =
+                    Session::recorded(LunarApproach::craft(), Start::LunarImpact(a)).unwrap();
+                recorded.command(Command::Pause);
+                for _ in 0..4 {
+                    recorded.tick();
+                }
+                let (mut playback, _) =
+                    Mission::replay_at(recorded.recording().unwrap(), 4).unwrap();
+                let mut capture = Mission::lunar_impact(a, false)
+                    .unwrap()
+                    .capture_impact(4)
+                    .unwrap();
+                for other in [&mut capture, &mut playback] {
+                    check(other);
+                    assert_eq!(other.run.sim.sample(), m.run.sim.sample());
+                    draw(other, &test_input());
+                    assert_eq!(other.camera.distance, m.camera.distance);
+                }
+            }
+            m.set_menu(true);
+            m.save_run();
+            complete(&mut m, Notice::Saved(1));
+            assert!(World::default().park(&m).is_err());
+            let snapshot = writer(&m);
+            assert_eq!(snapshot.lunar_approach(), angle);
+            let before = snapshot.snapshot().unwrap();
+            m.load_run();
+            complete(&mut m, Notice::Loaded(1));
+            check(&m);
+            assert_eq!(writer(&m).lunar_approach(), angle);
+            assert!(writer(&m).snapshot().unwrap() == before);
+            let mut retry = m.retry(editor).unwrap();
+            assert!(retry.run.paused() && !retry.run.suspended);
+            assert_eq!(retry.run.sim.sample(), m.run.sim.sample());
+            check(&retry);
+            retry.set_menu(true);
+            wait(&mut retry, |m| m.run.suspended);
+            assert!(writer(&retry).snapshot().unwrap() == before);
+            m.set_menu(false);
+            wait(&mut m, |m| !m.run.suspended);
+            if angle.is_some() {
+                let mut next = (*snapshot).clone();
+                next.command(Command::Suspend(false));
+                next.command(Command::Pause);
+                next.tick();
+                next.command(Command::Pause);
+                let mut pressed = test_input();
+                pressed.hits[b'7' as usize] = 1;
+                draw(&mut m, &pressed);
+                wait(&mut m, |m| m.run.timing.steps == 1);
+                check(&m);
+                m.set_menu(true);
+                next.command(Command::Suspend(true));
+                assert!(writer(&m).snapshot().unwrap() == next.snapshot().unwrap());
+            }
+        });
+    }
+}

@@ -13,7 +13,7 @@ use astral_explorers::{
         Status, Vec3,
         astronaut::{Motion, Pace},
     },
-    recording::{Session, Start, StrikeSpeed},
+    recording::{LunarApproach, Session, Start, StrikeSpeed},
 };
 use std::{sync::Arc, time::Instant};
 #[path = "eva_loss.rs"]
@@ -194,6 +194,15 @@ impl Mission {
         Ok(mission)
     }
 
+    pub(crate) fn lunar_impact(angle: LunarApproach, realtime: bool) -> Result<Self, &'static str> {
+        let slot = match angle {
+            LunarApproach::Vertical => "lunar-vertical",
+            LunarApproach::Angled => "lunar-angled",
+        };
+        let session = Session::new(LunarApproach::craft(), Start::LunarImpact(angle))?;
+        Self::practice(session, slot, realtime)
+    }
+
     pub(crate) fn saturn_strike(speed: StrikeSpeed, realtime: bool) -> Result<Self, &'static str> {
         let slot = match speed {
             StrikeSpeed::Mps500 => "saturn-500",
@@ -209,7 +218,9 @@ impl Mission {
     // Practice sessions keep their original craft and roster across KSS loads,
     // even if neither hull is intact. The station uses a live docking target.
     fn frame_practice(&mut self, session: &Session) {
-        if let Some(craft) = session.practice_craft()
+        if let Some(angle) = session.lunar_approach() {
+            self.camera.frame_lunar_impact(angle);
+        } else if let Some(craft) = session.practice_craft()
             && session.vessels().len() == 2
             && session.run().sim.live_target().is_none()
         {

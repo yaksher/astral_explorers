@@ -12,6 +12,8 @@ pub use recovery::Parachute;
 #[path = "electric.rs"]
 mod electric;
 mod engine_control;
+mod lunar_impact;
+pub use lunar_impact::LunarApproach;
 mod part_control;
 pub use part_control::PartAction;
 mod separation;

@@ -416,6 +416,7 @@ fn main() -> Result<(), &'static str> {
                     | "main-menu"
                     | "scenarios"
                     | "saturn"
+                    | "lunar-impact"
                     | "multiplayer"
                     | "settings"
                     | "hangar"
@@ -453,7 +454,7 @@ fn main() -> Result<(), &'static str> {
                     | "program"
             ) {
                 return Err(concat!(
-                    "Unknown view. Use main-menu, multiplayer, scenarios, saturn, settings, center, center-menu, center-fleet, tracking, bay, hangar, pad, runway, ",
+                    "Unknown view. Use main-menu, multiplayer, scenarios, saturn, lunar-impact, settings, center, center-menu, center-fleet, tracking, bay, hangar, pad, runway, ",
                     "boarding, eva, flight, chute, entry, transonic, splash, range, arm, meteors, ",
                     "asteroids, crash, crumple, broadside, tear, nose, scrape, orbit, jets, ",
                     "rendezvous, slide, program, track, terrain, map, recording, timeline or saved-flight",
@@ -721,22 +722,33 @@ fn main() -> Result<(), &'static str> {
             if mode == "multiplayer" {
                 game.main_menu();
                 game.menu.multiplayer();
-            } else if mode == "saturn" {
-                use astral_explorers::recording::StrikeSpeed;
-                let speed = match args.next().as_deref() {
-                    Some("500") => StrikeSpeed::Mps500,
-                    Some("250") => StrikeSpeed::Mps250,
-                    _ => return Err("Expected Saturn V impact speed 500 or 250 in m/s"),
-                };
+            } else if matches!(mode.as_str(), "saturn" | "lunar-impact") {
+                use astral_explorers::recording::{LunarApproach, StrikeSpeed};
+                let choice = args.next();
                 let ticks = if args.as_slice().first().is_some_and(|flag| flag == "--tick") {
                     args.next();
                     args.next()
                         .and_then(|v| v.parse::<u32>().ok())
-                        .ok_or("Expected Saturn V impact tick")?
+                        .ok_or("Expected impact tick")?
                 } else {
                     0
                 };
-                game.screen = Screen::Flight(Box::new(Mission::capture_strike(speed, ticks)?));
+                let mission = if mode == "saturn" {
+                    let speed = match choice.as_deref() {
+                        Some("500") => StrikeSpeed::Mps500,
+                        Some("250") => StrikeSpeed::Mps250,
+                        _ => return Err("Expected Saturn V impact speed 500 or 250 in m/s"),
+                    };
+                    Mission::capture_strike(speed, ticks)?
+                } else {
+                    let angle = match choice.as_deref() {
+                        Some("vertical") => LunarApproach::Vertical,
+                        Some("angled") => LunarApproach::Angled,
+                        _ => return Err("Expected Moon impact approach vertical or angled"),
+                    };
+                    Mission::lunar_impact(angle, false)?.capture_impact(ticks)?
+                };
+                game.screen = Screen::Flight(Box::new(mission));
             } else if mode == "scenarios" {
                 game.scenarios();
                 if let Some(flag) = args.next() {
@@ -1281,7 +1293,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [terrain BODY [LAT EAST [LIGHT [ZOOM]]]|main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--hypervelocity|--dock|--station|--saturn]|saturn 500|250 [--tick N]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX|--place LABEL COPIES X Y|--welds|--struts]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--debug|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|bailout [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--hypervelocity|--formation|--dock|--station]|map [--rendezvous [--impact|--hypervelocity|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--paused] [--hide-flashes] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [terrain BODY [LAT EAST [LIGHT [ZOOM]]]|main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--hypervelocity|--dock|--station|--saturn|--lunar-impact]|saturn 500|250 [--tick N]|lunar-impact vertical|angled [--tick N]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX|--place LABEL COPIES X Y|--welds|--struts]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--debug|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|bailout [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--hypervelocity|--formation|--dock|--station]|map [--rendezvous [--impact|--hypervelocity|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--paused] [--hide-flashes] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }
