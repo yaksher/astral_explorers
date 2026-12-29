@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-6c84ef56-08b",
   "createdAt" : "2026-12-29T03:42:31.008Z",
   "dependencies" : [
 
@@ -20,5 +21,5 @@
   "parentID" : "23-fast-impact",
   "status" : "inProgress",
   "title" : "Test real terrain strikes at 8 km/s and follow debris through recovery",
-  "updatedAt" : "2026-12-29T03:42:31.010Z"
+  "updatedAt" : "2026-12-29T03:43:06.528Z"
 }
