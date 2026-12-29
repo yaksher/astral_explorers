@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-639bf5cc-ae9",
   "createdAt" : "2026-12-29T23:28:22.730Z",
   "dependencies" : [
 
@@ -20,5 +21,5 @@
   "parentID" : "31-wren",
   "status" : "inProgress",
   "title" : "Assemble and trim the Wren Trainer as a stock editable example",
-  "updatedAt" : "2026-12-29T23:28:27.007Z"
+  "updatedAt" : "2026-12-29T23:29:15.094Z"
 }
