@@ -447,8 +447,16 @@ fn lan_cannot_send_a_solo_step() {
     let mut m = Mission::network(&Editor::default(), connection).unwrap();
     let end = Instant::now() + TIMEOUT;
     loop {
-        let frame = draw(&mut m, &input());
-        assert!(!frame.texts.iter().any(|t| t.text == LABEL));
+        let mut press = input();
+        press.hits[FLASHES as usize] = 1;
+        let frame = draw(&mut m, &press);
+        assert!(!m.hide_flashes);
+        assert!(
+            !frame
+                .texts
+                .iter()
+                .any(|t| t.text == LABEL || t.text.contains("FLASHES"))
+        );
         assert!(m.worker.is_none());
         if m.brief().is_some_and(|b| b.active == 1) {
             break;
@@ -456,5 +464,7 @@ fn lan_cannot_send_a_solo_step() {
         assert!(Instant::now() < end);
         thread::yield_now();
     }
-    assert!(m.pause_for_capture().is_err());
+    assert!(m.pause_for_capture(true).is_err());
 }
+
+mod flashes;

@@ -137,6 +137,7 @@ pub struct Mission {
     burn_vector: Option<Vec3>,
     pending_ticks: f64,
     replaying: bool,
+    hide_flashes: bool,
     hud: instruments::Instruments,
 }
 impl Mission {
@@ -269,6 +270,7 @@ impl Mission {
             burn_vector: None,
             pending_ticks: 0.,
             replaying: false,
+            hide_flashes: false,
             hud: Default::default(),
         }
     }
@@ -862,6 +864,9 @@ impl Mission {
         clouds: &mut CloudQuality,
     ) -> Action {
         self.refresh(frame_stats.as_mut());
+        if !self.run.paused {
+            self.hide_flashes = false;
+        }
         if let Some(action) = self.connecting(g) {
             return action;
         }

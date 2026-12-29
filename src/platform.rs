@@ -196,6 +196,14 @@ pub struct Frame {
     pub terrain: crate::landscape::Landscape,
     pub terrain_quality: crate::terrain_quality::TerrainQuality,
 }
+impl Frame {
+    /// Filter the completed visual list before both lighting and sprites.
+    /// Keep the original packet budget and order for every other effect.
+    pub(crate) fn hide_flashes(&mut self) {
+        self.effects.retain(|e| !local_lights::flash(e));
+    }
+}
+
 impl Default for Frame {
     fn default() -> Self {
         Self {
@@ -937,4 +945,11 @@ fn future_capture_output_aliases_are_recognized() {
         assert!(same_file(&slot, root.join("dangling")));
     }
     fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(test)]
+pub(crate) fn test_record(game: &mut crate::Game, i: &Input) -> RecordedFrame {
+    let mut host = Host::new(Some(|i: &Input, f: &mut Frame| game.render(i, f)));
+    host.draw(i);
+    host.into_record(Surface::new(i.width as u32, i.height as u32))
 }

@@ -1057,6 +1057,7 @@ fn main() -> Result<(), &'static str> {
             let mut graphics = false;
             let mut debug = false;
             let mut paused = false;
+            let mut hide_flashes = false;
             let mut store = None;
             // Include every live departure and restored flight. A second
             // list of destinations silently lost runway camera/input flags.
@@ -1110,6 +1111,13 @@ fn main() -> Result<(), &'static str> {
                             return Err("--paused requires a live pilot view");
                         }
                         paused = true;
+                        continue;
+                    }
+                    if flag == "--hide-flashes" {
+                        if !paused || hide_flashes {
+                            return Err("Use --hide-flashes once after --paused");
+                        }
+                        hide_flashes = true;
                         continue;
                     }
                     if flag == "--aero" && !map {
@@ -1213,7 +1221,7 @@ fn main() -> Result<(), &'static str> {
                 if menu || graphics || debug || profile_live {
                     return Err("Choose a paused flight, a menu or a live profile");
                 }
-                game.mission().pause_for_capture()?;
+                game.mission().pause_for_capture(hide_flashes)?;
             }
             let mut timing = None;
             if !platform::screenshot(&path, 1440, 900, |i, f| {
