@@ -4,6 +4,7 @@
 use super::{APRON, Body, Surface, Vec3, smooth};
 use std::{collections::HashMap, fmt, sync::Arc};
 
+mod neighborhood;
 mod patch;
 mod sweep;
 #[cfg(test)]
@@ -835,6 +836,7 @@ impl Terrain {
         struct Table {
             snapshot: Weak<Journal>,
             entries: [Option<Entry>; N],
+            tiles: neighborhood::Neighborhoods,
         }
         struct Cache {
             tables: [Table; 2],
@@ -845,6 +847,7 @@ impl Terrain {
                 tables: [const { Table {
                     snapshot: Weak::new(),
                     entries: [None; N],
+                    tiles: neighborhood::Neighborhoods::EMPTY,
                 } }; 2],
                 recent: 0,
             }) };
@@ -865,6 +868,7 @@ impl Terrain {
                 // The weak handle keeps the old address reserved even if
                 // make_mut extended a stroke without adding a new record.
                 table.entries.fill(None);
+                table.tiles.clear();
                 table.snapshot = Arc::downgrade(journal);
             }
             if let Some(entry) = &table.entries[i]
@@ -873,7 +877,10 @@ impl Terrain {
             {
                 return entry.depth;
             }
-            let (depth, _) = self.relief(body, unit, 0.);
+            let depth = table
+                .tiles
+                .depth(journal, body, unit * body.radius())
+                .unwrap_or_else(|| self.relief(body, unit, 0.).0);
             table.entries[i] = Some(Entry { body, bits, depth });
             depth
         });
