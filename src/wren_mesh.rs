@@ -446,11 +446,11 @@ mod tests {
     use super::*;
 
     #[test]
-    #[ignore = "native offscreen close-up of the installed parts"]
+    #[ignore = "record close-ups for native replay on the main thread"]
     fn wren_hangar_views() {
         use crate::{Game, platform, touch_gesture::Delta};
         use astral_explorers::craft::Craft;
-        let path = std::env::var("ASTRAL_WREN_CAPTURE").expect("PNG prefix");
+        let path = std::env::var("ASTRAL_WREN_CAPTURE").expect("KFR prefix");
         for (view, nose, yaw, elevation, zoom) in [
             ("side", "0322", -1.57, 0.06, 1.48_f32),
             ("front", "0322", -2.52, 0.26, 1.52),
@@ -468,12 +468,13 @@ mod tests {
                 pinch: (zoom / mag).ln(),
                 ..Delta::default()
             });
-            assert!(platform::screenshot(
-                &format!("{path}-{view}.png"),
-                1920,
-                1200,
-                |input, frame| game.render(input, frame)
-            ));
+            // Metal presentation needs the main thread. Export an ordinary
+            // hangar packet here and replay it with the desktop executable.
+            let mut input = platform::test_input();
+            input.width = 1920.;
+            input.height = 1200.;
+            let frame = platform::test_record(&mut game, &input);
+            std::fs::write(format!("{path}-{view}.kfr"), frame.encode().unwrap()).unwrap();
         }
     }
 

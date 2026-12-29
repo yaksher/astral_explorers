@@ -3436,11 +3436,25 @@ mod tests {
 
     #[test]
     fn turboprop_blades_replay_the_governor_pose_without_a_jet_flame_or_remesh() {
+        let c=Craft::decode("KSP15 0 ~025Da~02D1a[1.9:1.9:5:F]~02FEa 1,180,-180,1,0,0,~02D8a 1,160,120,m2,0,0,~02D8a;1,-1,0,0,0,0,0,0,false,false,8,100,100,0,M,100").unwrap();
+        check_governor_pose(c, 2, 1.29);
+    }
+
+    #[test]
+    fn wren_blades_replay_the_governor_pose_without_a_jet_flame_or_remesh() {
+        for (code, reach) in [("0322", 0.949), ("0324", 0.999)] {
+            let craft = Craft::decode(&format!(
+                "KSP19 0 1 ~{code}a~0323a~0301a[1.3:0.34:3.5:F:70:0] 1,180,-87,1,0,0,~02D8a 1,157,96,m2,0,0,~02D8a;2,-1,0,0,0,0,0,0,false,false,8,100,100,0,M,100"
+            )).unwrap();
+            check_governor_pose(craft, 0, reach);
+        }
+    }
+
+    fn check_governor_pose(c: Craft, slot: usize, reach: f32) {
         use astral_explorers::{
             pilot::Command,
             recording::{Recording, Session, Start},
         };
-        let c=Craft::decode("KSP15 0 ~025Da~02D1a[1.9:1.9:5:F]~02FEa 1,180,-180,1,0,0,~02D8a 1,160,120,m2,0,0,~02D8a;1,-1,0,0,0,0,0,0,false,false,8,100,100,0,M,100").unwrap();
         let mut session = Session::recorded(c, Start::Runway).unwrap();
         session.command(Command::Throttle(0.5));
         let mut model = Model::default();
@@ -3451,16 +3465,16 @@ mod tests {
                 .mesh
                 .vertices
                 .iter()
-                .find(|v| v.part == tag && v.pos[0].hypot(v.pos[2]) > 1.29)
+                .find(|v| v.part == tag && v.pos[0].hypot(v.pos[2]) > reach)
                 .unwrap();
-            assert_eq!((v.slot, v.logical), (2, 2));
+            assert_eq!((v.slot, v.logical), (slot as u32, slot as u32));
             assert!(streams(f).is_empty());
             let mount = f
                 .part_poses()
-                .get(2)
+                .get(slot)
                 .copied()
                 .unwrap_or(flight::PartPose::IDENTITY);
-            let angle = f.propeller_angle(2).unwrap();
+            let angle = f.propeller_angle(slot).unwrap();
             let raw = Vec3::new(v.pos[0].into(), v.pos[1].into(), v.pos[2].into());
             let (s, c) = angle.sin_cos();
             let target = mount.point(Vec3::new(
@@ -3475,7 +3489,7 @@ mod tests {
                 .mesh
                 .vertices
                 .iter()
-                .find(|v| v.slot == 2 && v.part == 0)
+                .find(|v| v.slot == slot as u32 && v.part == 0)
                 .unwrap();
             assert!((hull.vertex_point(fixed, raw) - mount.point(raw)).len() < 2e-6);
             here
@@ -3483,16 +3497,30 @@ mod tests {
         session.tick();
         let start = view(&mut model, &session.run().sim);
         let revision = model.revision;
-        for _ in 0..80 {
+        // Avoid comparing two nearly coincident azimuths at 40 Hz.
+        for _ in 0..81 {
             session.tick();
         }
         let running = view(&mut model, &session.run().sim);
+        let powered = session.run().sim.propeller_hz(slot).unwrap();
+        let drive = model.instances[slot]
+            .part
+            .spec()
+            .prop_installation()
+            .unwrap();
+        let rated = drive.rpm / 60.;
+        assert!(
+            (0.95 * rated..=rated).contains(&powered),
+            "{powered} / {rated} Hz"
+        );
+        assert!(session.run().sim.propeller_output(slot).unwrap().shaft_kw > 0.);
         assert!((start - running).len() > 0.1);
         session.command(Command::Throttle(0.));
         for _ in 0..8 {
             session.tick();
         }
         let coasting = view(&mut model, &session.run().sim);
+        assert!(session.run().sim.propeller_hz(slot).unwrap() < powered);
         assert!((running - coasting).len() > 0.1);
         assert_eq!(revision, model.revision);
         session.command(Command::Suspend(true));
@@ -3571,12 +3599,11 @@ mod tests {
     #[test]
     fn turboprop_pose_slots_precede_bells_and_are_local_to_each_hull() {
         let base = Craft::default().check().instances()[0];
-        let parts =
-            [Part::CaravanTurboprop, Part::Main, Part::CaravanTurboprop].map(|part| Instance {
-                part,
-                exposed: true,
-                ..base
-            });
+        let parts = [Part::WrenProp180, Part::Main, Part::CaravanTurboprop].map(|part| Instance {
+            part,
+            exposed: true,
+            ..base
+        });
         let mut model = Model::default();
         model.update(&parts, [], Configuration::default(), (&[0; 3], &[]), []);
         let mounts = [flight::PartPose::IDENTITY; 3];
