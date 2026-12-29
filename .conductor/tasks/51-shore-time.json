@@ -20,7 +20,7 @@
     "performance"
   ],
   "parentID" : "51",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Measure shoreline grid reuse on ordinary Apple silicon Metal builds in both Saturn V collisions",
-  "updatedAt" : "2026-12-29T10:22:28.189Z"
+  "updatedAt" : "2026-12-29T10:22:28.373Z"
 }
