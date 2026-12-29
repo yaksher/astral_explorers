@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-29T12:31:36.894Z",
+  "dependencies" : [
+    "23-probe-check",
+    "23-probe-wait"
+  ],
+  "details" : "From the exact integrated offline checker 59fde6964f95059d30a5f3f95406e9f16a379038 (matches local main outside .conductor), use a fresh sparse isolated branch in /private/tmp/astral-23-probe-merge-59fde696-7a4 with at most 10 MiB new allocation. Merge only the accepted wait evidence 2474bf3346342ef3acf4f04cc5a945272e02b3e0 on fe44308caf68ccac0d6eb75fac106753d4591f2f. Resolve the two expected append conflicts by retaining each full tracker/20.md and tracker/23.md from the checker, followed by the exact appended wait lines from the other tip. Keep every prior line, both new tracker entries once and in context and links valid. Stop for any other conflict. Verify the four-file wait tree 1f270f3232f760013155b315569adc3870a4c14a, exact visibility, compact and restore tree identities, original release tracker and all other files unchanged. Reproduce the 33 CSV rows and negative checks with Python -B from this integrated tree, using only the pinned archives in place. Record your combined verification in tracker/23.md and report checkout, parents, tip, scoped diff, pins and any outstanding work. No need to repeat any export. Preserve all artifacts and earlier checkouts. No changes to the game, scheduler, orbital physics, other benchmark folders, primary checkout or .conductor. No compilation, sim, new timing, cleanup, signing, disk release or change to existing holds. Maintain 1 GiB free throughout.",
+  "id" : "23-probe-merge",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-20",
+    "task-23",
+    "W3",
+    "W6",
+    "T02",
+    "T07",
+    "T09",
+    "performance"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Reconcile the immediate retry result with the merged offline observer checks",
+  "updatedAt" : "2026-12-29T12:31:36.895Z"
+}
