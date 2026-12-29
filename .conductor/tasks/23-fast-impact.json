@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Use 4d371a116782c2a6d87f27c48b97ba2ba857f063 as the common baseline. Measure 8 km/s relative to terrain and between small craft, including oblique, near-miss and low-speed controls. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. Compare performance and reliability on matched traces, implement useful missing features and integrate validated production improvements only. Record commands and outstanding issues in tracker/23.md and benchmarks/encounters/high-speed/.",
+  "details" : "Use 4d371a116782c2a6d87f27c48b97ba2ba857f063 as the common baseline. Measure 8 km/s relative to terrain and between small craft, including oblique, near-miss and low-speed controls. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. Compare performance and reliability on matched traces, implement useful missing features and integrate validated production improvements only. Record commands and outstanding issues in tracker/23.md and benchmarks/encounters/high-speed/.\n\nThe full Saturn V into a second, landed Saturn V is a primary optimization benchmark. Use the existing examples/saturn_crash.rs parked 500 181 and parked 250 181 on current 4d371a11 sources, with fly 120 1200 as the single-vehicle control. The 8 km/s ground and small-craft tests are additional. Report each independently so their scores cannot conceal a large-pair regression. Preserve the existing holds on the unrelated scheduling experiments. Direct optimization effort toward that dense contact and debris workload. Require a separate large-pair result in the final report.",
   "id" : "23-fast-impact",
   "labels" : [
     "M2",
@@ -23,6 +23,6 @@
   ],
   "parentID" : "23",
   "status" : "inProgress",
-  "title" : "Improve collision performance and close orbital-speed impact gaps",
-  "updatedAt" : "2026-12-29T03:42:31.010Z"
+  "title" : "Optimize two-Saturn V collisions and validate additional orbital-speed impacts",
+  "updatedAt" : "2026-12-29T03:47:06.039Z"
 }

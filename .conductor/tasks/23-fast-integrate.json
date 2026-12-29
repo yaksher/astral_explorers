@@ -9,11 +9,11 @@
     "23-fast-work",
     "23-fast-scenario"
   ],
-  "details" : "Integrate only reviewed updates from the impact, feature and optimization trials. Compare release impact and slow controls, peak and settling, verify worker/replay, guided mission, desktop, headless, and localized performance. Keep rejected candidates offline. Record the verdict in benchmarks/encounters/high-speed/README.md and tracker/23.md. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing.",
+  "details" : "Integrate only reviewed updates from the impact, feature and optimization trials. Compare release impact and slow controls, peak and settling, verify worker/replay, guided mission, desktop, headless, and localized performance. Keep rejected candidates offline. Record the verdict in benchmarks/encounters/high-speed/README.md and tracker/23.md. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing.\n\nThe full Saturn V into a second, landed Saturn V is a primary optimization benchmark. Use the existing examples/saturn_crash.rs parked 500 181 and parked 250 181 on current 4d371a11 sources, with fly 120 1200 as the single-vehicle control. The 8 km/s ground and small-craft tests are additional. Report each independently so their scores cannot conceal a large-pair regression. Preserve the existing holds on the unrelated scheduling experiments. Report before/after for the combined accepted production changes. Recheck deterministic traces across thread counts 1, 2, 4 and 5. Treat regressions in the full Saturn V pair as a decision point before any runtime adoption. Run clean matched release comparisons at 60 Hz. Report elapsed p95/p99, peak, worst tick, ticks 32/33 at 500, counts above 16.67 ms and 33.33 ms, and total cost. Match time reached, contact history, fracture/debris and terrain at every tick. Check trace determinism separately from timings, isolating any changes to work counters from physical payloads. Document host contention, block counts and uncertainty.",
   "id" : "23-fast-integrate",
   "labels" : [
     "M2",
-    "P1",
+    "P0",
     "task-11",
     "task-14",
     "task-20",
@@ -30,5 +30,5 @@
   "parentID" : "23-fast-impact",
   "status" : "todo",
   "title" : "Integrate and validate the production high-speed changes",
-  "updatedAt" : "2026-12-29T03:43:25.955Z"
+  "updatedAt" : "2026-12-29T03:47:06.039Z"
 }

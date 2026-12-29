@@ -4,11 +4,11 @@
   "dependencies" : [
 
   ],
-  "details" : "Test Stage and Bus fieldwise clone_from in production against current source using the Rust audit controls, separation, fracture and replay. Profile unchanged, shrink/regrow and actual encounter allocations. Measure clean release end-to-end costs separately. Preserve serialization and ordering, avoid a runtime change if not justified. Record benchmarks/encounters/high-speed/copies/ and tracker/00.md.",
+  "details" : "Test Stage and Bus fieldwise clone_from in production against current source using the Rust audit controls, separation, fracture and replay. Profile unchanged, shrink/regrow and actual encounter allocations. Measure clean release end-to-end costs separately. Preserve serialization and ordering, avoid a runtime change if not justified. Record benchmarks/encounters/high-speed/copies/ and tracker/00.md.\n\nThe full Saturn V into a second, landed Saturn V is a primary optimization benchmark. Use the existing examples/saturn_crash.rs parked 500 181 and parked 250 181 on current 4d371a11 sources, with fly 120 1200 as the single-vehicle control. The 8 km/s ground and small-craft tests are additional. Report each independently so their scores cannot conceal a large-pair regression. Preserve the existing holds on the unrelated scheduling experiments. Measure the copy change with both full Saturn V craft including fracture and debris. Keep allocation diagnostics separate from clean latency runs. Run clean matched release comparisons at 60 Hz. Report elapsed p95/p99, peak, worst tick, ticks 32/33 at 500, counts above 16.67 ms and 33.33 ms, and total cost. Match time reached, contact history, fracture/debris and terrain at every tick. Check trace determinism separately from timings, isolating any changes to work counters from physical payloads. Document host contention, block counts and uncertainty.",
   "id" : "23-fast-copy",
   "labels" : [
     "M2",
-    "P1",
+    "P0",
     "task-00",
     "task-14",
     "task-23",
@@ -19,5 +19,5 @@
   "parentID" : "23-fast-impact",
   "status" : "inProgress",
   "title" : "Reduce recurring allocations when copying trial flight and debris states",
-  "updatedAt" : "2026-12-29T03:43:07.048Z"
+  "updatedAt" : "2026-12-29T03:47:06.039Z"
 }

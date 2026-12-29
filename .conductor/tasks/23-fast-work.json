@@ -4,11 +4,11 @@
   "dependencies" : [
 
   ],
-  "details" : "Profile accepted and rejected trial advancement and candidate queries in the current Rust engine. Implement the best justified focused acceleration with workload counters and a release comparison using representative impacts and quiet/slow controls. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. Keep timing distinct from diagnostics. Evidence under benchmarks/encounters/high-speed/work/ and tracker/23.md.",
+  "details" : "Profile accepted and rejected trial advancement and candidate queries in the current Rust engine. Implement the best justified focused acceleration with workload counters and a release comparison using representative impacts and quiet/slow controls. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. Keep timing distinct from diagnostics. Evidence under benchmarks/encounters/high-speed/work/ and tracker/23.md.\n\nThe full Saturn V into a second, landed Saturn V is a primary optimization benchmark. Use the existing examples/saturn_crash.rs parked 500 181 and parked 250 181 on current 4d371a11 sources, with fly 120 1200 as the single-vehicle control. The 8 km/s ground and small-craft tests are additional. Report each independently so their scores cannot conceal a large-pair regression. Preserve the existing holds on the unrelated scheduling experiments. Use these cases first to choose and evaluate the runtime acceleration. Record per-tick trials, refinements, casts, batches and avoided work, especially through the burst. Run clean matched release comparisons at 60 Hz. Report elapsed p95/p99, peak, worst tick, ticks 32/33 at 500, counts above 16.67 ms and 33.33 ms, and total cost. Match time reached, contact history, fracture/debris and terrain at every tick. Check trace determinism separately from timings, isolating any changes to work counters from physical payloads. Document host contention, block counts and uncertainty.",
   "id" : "23-fast-work",
   "labels" : [
     "M2",
-    "P1",
+    "P0",
     "task-11",
     "task-20",
     "task-21",
@@ -20,6 +20,6 @@
   ],
   "parentID" : "23-fast-impact",
   "status" : "inProgress",
-  "title" : "Reduce repeated contact work in the production collision path",
-  "updatedAt" : "2026-12-29T03:43:07.240Z"
+  "title" : "Reduce repeated collision work in full Saturn V crashes and high-speed encounters",
+  "updatedAt" : "2026-12-29T03:47:06.039Z"
 }
