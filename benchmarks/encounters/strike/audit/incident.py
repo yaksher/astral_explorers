@@ -23,13 +23,13 @@ def pose(s):
     return (*s.center, *s.axis, s.length, s.base, s.top)
 
 
-def rim(s, top, count=4096):
+def rim(s, top, count=4096, indices=None):
     k = min(range(3), key=lambda i: abs(s.axis[i]))
     u = unit(cross(s.axis, tuple(float(j == k) for j in range(3))))
     v = cross(s.axis, u)
     radius = s.top if top else s.base
     mid = add(s.center, scale(s.length*(.5 if top else -.5), s.axis))
-    for i in range(count):
+    for i in range(count) if indices is None else indices:
         a = i*tau/count
         yield add(mid, add(scale(radius*cos(a), u), scale(radius*sin(a), v)))
 

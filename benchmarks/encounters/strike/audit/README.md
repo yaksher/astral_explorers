@@ -6,6 +6,11 @@ links the same public terrain field and evaluates its own material
 witnesses outside the game. It never calls collision detection, changes
 the accept/retry clock or feeds a result back to a trajectory.
 
+[Candidate and trial results](trials.md) compare the original motion,
+a wider deposit, the endpoint wall checks and the measured prior-pose
+gate on identical inputs. [The shared geometry contract](witnesses.md)
+fixes the spatial sampling rule before the comparison.
+
 ## Two distinct stock failures
 
 * At 6.250000 ms the entire posed surface of the pilot's
@@ -162,6 +167,8 @@ python3 -B "$A/review.py" "$O/sample" "$B/stock" "$O/stock" --stock --verify "$A
 python3 -B "$A/spans.py" "$O/sample" "$B/stock" "$O/stock/reports"
 python3 -B "$A/incident.py" "$O/sample" "$B/stock/ground-normal" "$O/stock/reports/response.csv"
 python3 -B "$A/support.py" "$O/sample" "$B/stock" "$O/stock/reports"
+python3 -B "$A/ground_intervals.py" "$O/sample" "$B/stock" "$O/stock"
+python3 -B "$A/lens.py" "$O/sample" "$B" "$O" stock
 diff -ru "$A/stock" "$O/stock/reports"
 (cd "$A" && python3 -B -m unittest -v)
 ```
@@ -180,3 +187,50 @@ a matching input and output manifest. For a new arm omit both
 phase. Keep stock and trial readers separate when terrain definitions
 change. The TER07 record layout alone cannot detect changed crater
 semantics.
+
+## Between observations
+
+[The interval check](ground_intervals.py) intersects a motion budget
+with the geometry sampled at each end. On a cap each point is within
+0.1875 of a sampled fractional radius. On the tapered side each axial
+fraction is within 0.0625 of a sampled station when the two rims are
+included. Add the corresponding meridional distance in quadrature
+with the angular chord for half of a 33-point sector at maximum radius.
+This covers the surface independently of the choice of basis and roll.
+For each half of the interval expand the nearest epoch's spatial cover
+by its motion budget. Query the two bed identities separately when
+they differ.
+
+In [the stock counts](stock/sweep.csv), `clear` means conditional
+positive separation throughout. `below_300mm` counts additional intervals
+whose conditional radial lower bound exceeds −0.30 m. `open` counts
+inconclusive estimates. `unknown` counts motions lacking usable endpoints,
+including 333 per-solid spans on the settled landing path. Exclude those
+from views and include them in spans. [Grid signs](stock/signs.csv) show
+changes between finite samples on unchanged beds. Entry means that a
+grid point became submerged. A positive grid alone does not prove that
+the earlier shape was entirely clear. Motion samples omit the instantaneous
+changes reported separately in the edit and response tables.
+
+A second test uses both endpoints when a released 125 kg aft singleton
+straddles a two-tick deadline. Its dry geometry must match within
+one picometre, centre and COM within 10 nm, and both logged drift and
+turn rates within 1e−10 of zero. Assume a rigid body and bound inertial
+centre speed and spin separately by 1.25 times the larger of the
+corresponding endpoint norms and chord rate. For either the centre
+or the unit axis, let L be this rate, h the interval duration, x and y
+the endpoints and f the deadline fraction. A point z at that epoch
+obeys
+
+    |z − ((1−f)x + fy)|²
+        = (1−f)|z−x|² + f|z−y|² − f(1−f)|y−x|²
+        ≤ f(1−f)((Lh)² − |y−x|²).
+
+[The second test](lens.py) enlarges the axis ball by the distance
+required to normalize its centre. Multiplying the resulting axis chord
+by the enclosing radius bounds shape displacement, since a minimal
+rotation suffices for the axisymmetric solid. Add the centre ball and
+2 µm, then check the whole expanded shape against the terrain at the
+exact deadline. This is a separate conditional estimate. The centre
+of the ball is never recorded as the actual state. The terrain query
+uses the requested epoch, so rotation of the primary is included.

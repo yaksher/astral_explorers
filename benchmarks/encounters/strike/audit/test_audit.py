@@ -96,3 +96,85 @@ class Controls(unittest.TestCase):
         q['start_s']='0.1'
         with self.assertRaises(ValueError):
             cast(f)
+
+    def test_covering_radius(self):
+        from ground_intervals import radius
+        from math import cos, pi, sin
+        s = Solid((0.,0.,0.), .625,.22,2.,(1.,0.,0.))
+        for side in (False, True):
+            for i in range(201):
+                u = i/200
+                ring = (0.,.02,.125,.25,.375,.5,.625,.75,.875,.98,1.) if side else (0.,.25,.5,.875,.98,1.)
+                v = min(ring,key=lambda x: abs(u-x))
+                r = s.base + u*(s.top-s.base) if side else u*s.base
+                q = s.base + v*(s.top-s.base) if side else v*s.base
+                self.assertLessEqual(dist((s.length*u*side,r,0),
+                                          (s.length*v*side,q*cos(pi/33),q*sin(pi/33))), radius(s))
+
+    def test_two_endpoint_lens(self):
+        from lens import lens
+        p, q = (0.,0.,0.), (3.,0.,0.)
+        c, d = lens(p,q,.5,5.,1.)
+        self.assertEqual(c,(1.5,0.,0.))
+        self.assertEqual(d,2.)
+        self.assertEqual(dist(c,(1.5,2.,0.)),d)
+        self.assertEqual(lens(p,q,.25,3.,1.), ((.75,0.,0.),0.))
+        with self.assertRaises(ValueError):
+            lens(p,q,.5,2.,1.)
+
+    def test_refinement(self):
+        rows = {(r['arm'],r['step']):r for r in records(HERE/'rims.csv')}
+        for step in ('908','995','3310'):
+            self.assertGreater(float(rows['refit',step]['lower_m']),.00018)
+        for step in ('911','996','3312'):
+            row = rows['refit',step]
+            self.assertLess(float(row['rim_local_m']),0.)
+            self.assertGreater(float(row['patch_m']),0.)
+        self.assertLess(float(rows['wall','912']['rim_local_m']),-.0006)
+        self.assertLess(abs(float(rows['refit','912']['rim_local_m'])),1e-7)
+
+    def test_shifted_deadlines(self):
+        cases = list(records(HERE/'refit-extras/recovery.csv'))
+        opened = [row for row in cases if row['status'] != 'conditional']
+        self.assertEqual([(r['case'],r['part'],r['tick']) for r in opened], [('n-plus','2-Aft','2')])
+        for arm in ('stock','refit','extras','refit-extras'):
+            for row in records(HERE/arm/'lens.csv'):
+                self.assertGreater(float(row['lower_m']),.005)
+        self.assertEqual((HERE/'stock/unresolved.csv').read_bytes(), (HERE/'refit/unresolved.csv').read_bytes())
+
+    def test_external_footprint(self):
+        def rises(arm):
+            return [float(row['max_rise_m']) for row in records(HERE/arm/'support.csv')
+                    if float(row['radial_ratio']) >= 1.75]
+        self.assertEqual(max(rises('stock')),0.)
+        self.assertGreater(max(rises('blanket')),.14)
+
+    def test_captured_arm_identity(self):
+        from controls import digest
+        linked = {r['case']: r for r in records(HERE/'prior.csv')}
+        self.assertEqual(len(linked),18)
+        self.assertEqual(sum(int(r['files']) for r in linked.values()),408)
+        self.assertEqual(sum(int(r['publications']) for r in linked.values()),186)
+        for base, trial, changed in [('stock','refit',{'ground-normal'}),
+                                     ('extras','refit-extras',{'n-minus','n-plus','n-late','groove','steep'})]:
+            def table(arm):
+                return {r['case']: r for r in records(HERE/arm/'summary.csv')}
+            old, new = table(base), table(trial)
+            self.assertEqual(set(old),set(new))
+            for case in old:
+                for key in ('ticks','truncated','reached_s','free_hi_s','free_lo_s','response_s','first_check'):
+                    self.assertEqual(old[case][key],new[case][key])
+                self.assertEqual(linked[case]['pin_table'],digest(HERE/trial/'inputs.csv'))
+            def pins(arm):
+                return {(r['case'],r['file']): r['sha256'] for r in records(HERE/arm/'inputs.csv')}
+            x, y = pins(base), pins(trial)
+            self.assertEqual({case for case,k in x.keys() | y.keys()
+                              if x.get((case,k)) != y.get((case,k))},changed)
+            self.assertEqual((HERE/base/'unresolved.csv').read_bytes(), (HERE/trial/'unresolved.csv').read_bytes())
+
+    def test_all_sweep_outcomes_counted(self):
+        for arm in ('stock','refit','wall','blanket','extras','refit-extras'):
+            for row in records(HERE/arm/'sweep.csv'):
+                self.assertEqual(sum(int(row[k]) for k in ('clear','below_300mm','open')),int(row['views']))
+                views = 2 if row['case'] == 'groove' else 1
+                self.assertEqual((int(row['spans'])-int(row['unknown']))*views,int(row['views']))

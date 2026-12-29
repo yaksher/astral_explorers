@@ -119,10 +119,11 @@ def check(reader,path,label):
 
 
 if __name__=='__main__':
-    reader,folder,out = map(Path,sys.argv[1:])
+    reader,folder,out = map(Path,sys.argv[1:4])
+    extras = sys.argv[4:] == ['--extras']
     results,issues = [],[]
-    for path in sorted(folder.glob('ground-*')):
-        result, rows = check(reader,path,path.name)
+    for path in sorted(folder.glob('*/ground-*' if extras else 'ground-*')):
+        result, rows = check(reader,path,path.parent.name if extras else path.name)
         results.append(result)
         issues.extend(rows)
     emit(out/'spans.csv',results)

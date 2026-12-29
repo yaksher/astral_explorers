@@ -93,16 +93,28 @@ def independent_site(row, shape):
             'off-solid witness')
 
 
-def frozen(path, reader, grid, stock, pin):
+def manifest_for(path):
+    # rays.csv is an optional, derived diagnostic produced after capture.
+    # The independent geometry does not depend on the other sampling grid.
     manifest = []
     for file in sorted(path.rglob('*')):
-        if file.suffix in ('.csv', '.bin'):
+        if file.suffix in ('.csv', '.bin') and file.name != 'rays.csv':
             name = str(file.relative_to(path))
             h = digest(file)
             manifest.append((name, h))
-            if stock:
-                require(h == LEGACY.get((path.name,name),h), f'changed stock file {file}')
+    names = {name for name, _ in manifest}
+    required = {'path.csv','frame.csv','frames.csv','events.csv','pairs.csv','ticks.csv'}
+    require(required <= names, 'missing observer export')
+    for record in records(path/'ticks.csv'):
+        require(f"tick-{record['tick']}.bin" in names, 'missing tick state')
+    return manifest
+
+
+def frozen(path, reader, grid, stock, pin):
+    manifest = manifest_for(path)
     if stock:
+        for name, h in manifest:
+            require(h == LEGACY.get((path.name,name),h), f'changed stock file {path/name}')
         require({name for case,name in LEGACY if case==path.name} <= {k for k,h in manifest},
                 'missing stock file')
     if grid.exists():
