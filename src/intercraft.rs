@@ -2797,6 +2797,22 @@ impl Workspace {
                                 continue;
                             }
                         }
+                        // A projected chord can still drive two separating
+                        // faces through each other at the last clock increment.
+                        // A touch without deep overlap cannot certify support
+                        // at the endpoint. Solve the actual initial contacts
+                        // with the floor once, then sweep the new motion.
+                        Cast::Unresolved(0.)
+                            if !supported
+                                && (one.projected || two.projected)
+                                && end.time == start.time.next_up()
+                                && let Some((first, _)) =
+                                    encounter::support(x.path, y.path, 0.)
+                                && initial(first).dot(first.normal) >= -CLOSING =>
+                        {
+                            self.simultaneous(start, end, dt);
+                            return Ok(0.);
+                        }
                         Cast::Unresolved(t) => {
                             unresolved = unresolved.min(t);
                             continue;
@@ -5150,6 +5166,45 @@ mod tests {
         assert_eq!(w.first(&f, &trial, dt, false), Ok(0.));
         assert!(w.contacts.iter().any(|c| c.ids == [1, 2]));
         assert!(w.first(&f, &trial, dt, true).is_err());
+    }
+
+    #[test]
+    fn shallow_touch_above_buried_debris_does_not_stall_the_fleet() {
+        // Model the steep ground tangent left by an impact. Its correction
+        // would move the lower tank into its slightly separating neighbour,
+        // changing the nearest face even on a one-increment trial.
+        let mut f = dry_tank_above_apron(5.);
+        f.step(0.001);
+        let width = f64::from(Part::ReferenceTank.spec().width);
+        let lower = &mut f.debris[0];
+        lower.pos.y = Body::Earth.radius() - 0.25 * width;
+        let mut above = lower.clone();
+        above.pos = lower.pos + Vec3::new(0., 0.8, 0.6) * (width - 1e-8);
+        above.vel.y += 0.1;
+        f.debris.push(above);
+
+        let mut w = Workspace::default();
+        let dt = f.time.next_up() - f.time;
+        w.candidates(&f, dt);
+        let trial = w.trial(&f, f.time + dt, None);
+        assert!(trial.collider(1).hull.pushed_since(f.time));
+        assert!(w.first(&f, &trial, dt, true).is_err());
+        assert_eq!(w.first(&f, &trial, dt, false), Ok(0.));
+        let touch = w.contacts.iter().find(|c| c.ids == [1, 2]).unwrap();
+        assert!(touch.hit.penetration > 0. && touch.hit.penetration < encounter::TOL);
+        let mut solved = f.clone();
+        w.resolve(&mut solved, 0., false);
+        for pair in [[1, 2], [f.body_count(), 1]] {
+            assert!(w.contacts.iter().any(|c| c.ids == pair && c.push > 0.));
+        }
+        let end = f.time + CONTROL_DT;
+        f.step(CONTROL_DT);
+        assert_eq!(f.time, end);
+        assert!(!f.encounters.limited);
+        assert_eq!(f.debris.len(), 2);
+        assert!(f.debris.iter().all(|d| d.time == end));
+        assert!(f.debris[0].vel.y > 0.);
+        assert!(f.debris[1].vel.y > -4.);
     }
 
     #[test]
