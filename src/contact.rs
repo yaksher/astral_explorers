@@ -89,6 +89,10 @@ impl GroundPatch {
     }
 }
 
+#[path = "contact/rim.rs"]
+mod rim;
+pub(super) use rim::RimStart;
+
 #[derive(Debug, Default)]
 pub(super) struct Contact {
     pub touching: bool,
@@ -2420,15 +2424,28 @@ impl Hull {
         }
     }
 
-    /// Both State fields are primary-relative. Work in rotating ground
-    /// velocity, resolved in the vehicle axes. Projection removes geometric
-    /// overlap without injecting kinetic energy into the velocity solve.
+    #[cfg(test)]
     pub fn solve(
         &mut self,
         patch: GroundPatch,
         local: &mut State,
         attitude: &mut Attitude,
         props: Properties,
+        surface: Surface<'_>,
+    ) -> Contact {
+        self.solve_from(patch, local, attitude, props, None, surface)
+    }
+
+    /// Both State fields are primary-relative. Work in rotating ground
+    /// velocity, resolved in the vehicle axes. Projection removes geometric
+    /// overlap without injecting kinetic energy into the velocity solve.
+    pub(super) fn solve_from(
+        &mut self,
+        patch: GroundPatch,
+        local: &mut State,
+        attitude: &mut Attitude,
+        props: Properties,
+        start: Option<&RimStart>,
         Surface {
             terrain,
             end_gap,
@@ -2467,7 +2484,38 @@ impl Hull {
         let gear = stroke.with_speed(1.);
         let link_scale = if gear.moving() { self.link_scale() } else { 1. };
         let buildings = self.buildings(body, local.r, time, basis, props.center, groups.view(gear));
-        if buildings.is_empty() && gap > RESPONSE_GAP && !self.carrying_load(time - dt, gap) {
+        // Keep the original gap for ordinary support, seating and gear.
+        // A curved crater wall may have crossed a real rim well before
+        // that centre-based tangent reaches the vehicle.
+        let wall = if let Some(start) = start
+            && gap > SKIN
+            && gap < rim::SEARCH_GAP
+            && previous.is_none()
+            && buildings.is_empty()
+            && gear == Gear::Missing
+            && applied == Vec3::ZERO
+        {
+            start.strike(
+                self,
+                patch,
+                local,
+                attitude,
+                props,
+                rim::Step {
+                    time,
+                    dt,
+                    field,
+                    terrain,
+                },
+            )
+        } else {
+            None
+        };
+        if wall.is_none()
+            && buildings.is_empty()
+            && gap > RESPONSE_GAP
+            && !self.carrying_load(time - dt, gap)
+        {
             // A short loss of contact on an elastic frame must not
             // accelerate the feet away from a descending vehicle.
             groups.map(actuator, |stroke| {
@@ -2484,7 +2532,10 @@ impl Hull {
             return Contact::default();
         }
         let up = local.r.normalized();
-        let position = patch.project(local.r, basis, gap, &buildings);
+        let position = wall.map_or_else(
+            || patch.project(local.r, basis, gap, &buildings),
+            |hit| local.r + hit.delta,
+        );
         let mut motion = Motion {
             mode: field.mode(),
             vel: basis.local(local.v - body.surface_velocity(position)),
@@ -2631,25 +2682,38 @@ impl Hull {
                 }
                 count += 1;
             };
-        self.shape.visit(
-            patch.body,
-            origin,
-            props.center,
-            view,
-            &self.poses,
-            |arm, n, feature, drive| {
-                add(
-                    arm,
-                    n,
-                    feature.part,
-                    feature.gear.is_some(),
-                    drive,
-                    None,
-                    feature.fin,
-                    feature.radius,
-                )
-            },
-        );
+        if let Some(hit) = wall {
+            add(
+                hit.arm,
+                hit.normal,
+                hit.slot,
+                false,
+                Vec3::ZERO,
+                None,
+                None,
+                hit.radius,
+            );
+        } else {
+            self.shape.visit(
+                patch.body,
+                origin,
+                props.center,
+                view,
+                &self.poses,
+                |arm, n, feature, drive| {
+                    add(
+                        arm,
+                        n,
+                        feature.part,
+                        feature.gear.is_some(),
+                        drive,
+                        None,
+                        feature.fin,
+                        feature.radius,
+                    )
+                },
+            );
+        }
         for p in &buildings {
             add(
                 p.arm,

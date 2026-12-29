@@ -5064,7 +5064,7 @@ mod tests {
             let mut end = start.clone();
             end.time += dt;
             end.pos = end.pos - Vec3::Y * (speed * dt + 1e-8);
-            end.contact_step(dt, Vec3::ZERO, false);
+            end.contact_step(dt, Vec3::ZERO, false, None);
             let mut w = Workspace::default();
             w.reset_proxies(&start);
             w.proxy(0, &start, &end, dt);

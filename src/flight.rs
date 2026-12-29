@@ -2700,6 +2700,17 @@ impl Flight {
                     .air(&self.airframe, props, self.gear_groups.view(self.gear));
             let old = arc;
             let high_energy = old.high_energy(mass, &self.attitude, props.inertia);
+            let rim = if old.body == Body::Moon && high_energy {
+                self.ground.hulls[row].rim_start(
+                    &old,
+                    props,
+                    self.attitude.basis,
+                    self.gear,
+                    self.terrain.for_contact(true),
+                )
+            } else {
+                None
+            };
             control.sweep_nozzles =
                 paired && sweep_end.is_some() && gimbals.capacity != Vec3::ZERO && !old.in_air();
             let (mut torque, max_force_step, axis) = self.attitude.torque(
@@ -2959,7 +2970,7 @@ impl Flight {
             if self.driving() && self.stress.damage < 1. {
                 self.advance_drives(elapsed);
             }
-            self.contact_step(elapsed, applied, high_energy);
+            self.contact_step(elapsed, applied, high_energy, rim.as_ref());
             self.refresh_pressure();
             if self.stress.damage >= 1. {
                 if let Some(end) = sweep_end {
