@@ -11,7 +11,7 @@
     "W6",
     "P0"
   ],
-  "status" : "review",
+  "status" : "done",
   "title" : "Move useful temporary benchmark data into persistent local storage and remove disposable copies",
-  "updatedAt" : "2026-12-29T22:18:18.674Z"
+  "updatedAt" : "2026-12-29T22:18:18.869Z"
 }
