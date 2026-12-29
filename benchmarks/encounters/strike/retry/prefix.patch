@@ -1,0 +1,254 @@
+diff --git a/src/debris.rs b/src/debris.rs
+index 89f6aad1..922ab9a4 100644
+--- a/src/debris.rs
++++ b/src/debris.rs
+@@ -22,6 +22,27 @@ use crate::{
+ };
+ pub(super) use parallel::workers;
+
++// A retry can share a completed piece prefix only inside one sequence of
++// discarded private snapshots. Never publish or persist these snapshots.
++#[derive(Default)]
++pub(super) struct Prefixes {
++    sequence: usize,
++    slots: Vec<std::sync::Mutex<Option<Box<Prefix>>>>,
++}
++
++struct Prefix {
++    sequence: usize,
++    paired: bool,
++    arc: Arc,
++    piece: Debris,
++}
++
++impl Prefixes {
++    pub(super) fn reset(&mut self) {
++        self.sequence += 1;
++    }
++}
++
+ #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+ enum Motion {
+     Free(Option<Coast>),
+@@ -1057,7 +1078,7 @@ impl Debris {
+         terrain: &Terrain,
+         contact: Option<&intercraft::ContactLoad>,
+     ) {
+-        self.step_piece(target, terrain, contact, None);
++        self.step_piece(target, terrain, contact, None, None);
+     }
+
+     fn step_piece(
+@@ -1066,6 +1087,7 @@ impl Debris {
+         terrain: &Terrain,
+         contact: Option<&intercraft::ContactLoad>,
+         floor_limit: Option<f64>,
++        mut save: Option<(usize, &mut Option<Box<Prefix>>)>,
+     ) {
+         if target <= self.time {
+             return;
+@@ -1077,6 +1099,17 @@ impl Debris {
+         self.hull.begin_motion();
+         let mut arc = Arc::new(self.body, self.time, self.pos, self.vel, coast);
+         let burning = self.open_releases();
++        if let Some((sequence, slot)) = &save
++            && let Some(prefix) = slot.as_deref()
++            && prefix.sequence == *sequence
++            && prefix.paired == floor_limit.is_some()
++            && prefix.arc.time < target
++        {
++            self.clone_from(&prefix.piece);
++            arc = prefix.arc;
++            save = None;
++        }
++        let mut segments = 0;
+         while arc.time < target {
+             let start = arc.time;
+             let terrain = terrain.for_contact(self.high_energy(arc));
+@@ -1226,6 +1259,12 @@ impl Debris {
+             } else {
+                 predict(arc.time)
+             };
++            // Even an identical endpoint can have come from a different
++            // ground chord, thermal prediction or material trial. Require
++            // the full requested interval on every completed segment.
++            if arc.time != until || dt == 0. {
++                save = None;
++            }
+             let applied = burn.direction * burn.force;
+             let burned = self.thermal.commit(trial);
+             self.recovery
+@@ -1371,6 +1410,27 @@ impl Debris {
+             if self.breakup_due(arc, terrain) {
+                 break;
+             }
++            // Amortize a deep copy over three uninterrupted segments.
++            segments += 1;
++            if segments == 3
++                && arc.time < target
++                && let Some((sequence, slot)) = save.take()
++            {
++                let paired = floor_limit.is_some();
++                if let Some(prefix) = slot {
++                    prefix.sequence = sequence;
++                    prefix.paired = paired;
++                    prefix.arc = arc;
++                    prefix.piece.clone_from(self);
++                } else {
++                    *slot = Some(Box::new(Prefix {
++                        sequence,
++                        paired,
++                        arc,
++                        piece: self.clone(),
++                    }));
++                }
++            }
+         }
+         let world = arc.world();
+         self.body = arc.body;
+@@ -1582,10 +1642,20 @@ impl Flight {
+     // Ok(Some(t)) retries the private fleet at an earlier absolute time.
+     // Err(dt) rejects the sweep and requests a shorter candidate window.
+     // Only Ok(None) has advanced the entire roster to the trial endpoint.
++    #[cfg(test)]
+     pub(super) fn probe_floor(
+         &mut self,
+         start: &Flight,
+         participants: &Slots,
++    ) -> Result<Option<f64>, f64> {
++        self.probe_floor_with(start, participants, &mut Prefixes::default())
++    }
++
++    pub(super) fn probe_floor_with(
++        &mut self,
++        start: &Flight,
++        participants: &Slots,
++        prefixes: &mut Prefixes,
+     ) -> Result<Option<f64>, f64> {
+         debug_assert!(!self.has_docks());
+         debug_assert_eq!(self.debris.len(), start.debris.len());
+@@ -1596,9 +1666,28 @@ impl Flight {
+             // still checks every earlier arrival before publication.
+             // A quiet suffix may be missing from this private snapshot.
+             let first = 1 + start.companions.len();
++            // Keep initial load, geometry, terrain and ownership fixed.
++            // In short trials the target enters only through min(until)
++            // and the post-step tests for arriving at the final endpoint.
++            let cache = self.time - start.time <= CONTROL_DT
++                && self.terrain.same_snapshot(&start.terrain)
++                && start.supports.is_empty();
++            if cache && prefixes.slots.len() < self.debris.len() {
++                prefixes
++                    .slots
++                    .resize_with(self.debris.len(), Default::default);
++            }
+             let probe = |i: usize, piece: &mut Debris| {
+                 let paired = participants.contains(first + i);
+-                piece.step_piece(self.time, &self.terrain, None, paired.then_some(self.time));
++                // The existing scheduler assigns each slot exactly once.
++                let mut slot = cache.then(|| prefixes.slots[i].try_lock().unwrap());
++                piece.step_piece(
++                    self.time,
++                    &self.terrain,
++                    None,
++                    paired.then_some(self.time),
++                    slot.as_deref_mut().map(|s| (prefixes.sequence, s)),
++                );
+             };
+             let stop = if parallel::active() {
+                 parallel::advance(
+@@ -1661,7 +1750,7 @@ impl Flight {
+         // would change the chord and could move its first ground root.
+         for (i, piece) in self.debris.iter_mut().enumerate().rev() {
+             if probe(i) {
+-                piece.step_piece(self.time, &self.terrain, None, Some(limit));
++                piece.step_piece(self.time, &self.terrain, None, Some(limit), None);
+                 // A continuing slide can excavate terrain without a new
+                 // contact onset. Never accept a sweep past that stop.
+                 limit = limit.min(piece.time);
+diff --git a/src/intercraft.rs b/src/intercraft.rs
+index 7519d003..a7c73be4 100644
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -3786,6 +3786,23 @@ impl Workspace {
+         step: VehicleStep<'_>,
+         warp: Option<usize>,
+         probe_floor: bool,
++    ) -> Result<(), f64> {
++        self.advance_candidate(
++            world,
++            trial,
++            step,
++            warp,
++            probe_floor.then_some(&mut Default::default()),
++        )
++    }
++
++    fn advance_candidate(
++        &mut self,
++        world: &Flight,
++        trial: &mut Flight,
++        step: VehicleStep<'_>,
++        warp: Option<usize>,
++        mut prefixes: Option<&mut debris::Prefixes>,
+     ) -> Result<(), f64> {
+         // The pilot advances even for two colliding companions. Only
+         // participants of this particular sweep use the coarser response.
+@@ -3818,7 +3835,7 @@ impl Workspace {
+                 common.as_deref_mut().map(|end| (&self.participants, end)),
+                 rebound.take(),
+             );
+-            let earlier = if probe_floor
++            let earlier = if let Some(saved) = prefixes.as_deref_mut()
+                 && until == trial.time
+                 && trial.time > world.time
+                 && trial.debris.len() == world.debris.len()
+@@ -3827,7 +3844,7 @@ impl Workspace {
+                 // The pilot and participating companions already stopped
+                 // at their first ground impulse in advance_loaded.
+                 debug_assert!(sweep || !self.participants.contains(0));
+-                trial.probe_floor(world, &self.participants)?
++                trial.probe_floor_with(world, &self.participants, saved)?
+             } else {
+                 trial.advance_debris(until, Some(world))
+             };
+@@ -4018,7 +4035,14 @@ impl Workspace {
+             world.time
+         };
+         let mut passive = 0;
++        let mut prefixes = debris::Prefixes::default();
++        let mut retrying = false;
+         while world.time < target {
++            // Reuse is local to an immediate retry before any accepted
++            // motion, collision response, wake, support change or cut.
++            if !std::mem::take(&mut retrying) {
++                prefixes.reset();
++            }
+             // The old ray ends at a fracture, including cuts accepted
+             // by a compression step or a private sweep of just the pieces.
+             if firing && world.debris.len() != pieces {
+@@ -4259,7 +4283,13 @@ impl Workspace {
+                 // repeated floor strike can reject a sweep before all
+                 // the loose parts have reached the trial endpoint.
+                 let check = self.stats.refinements > 0;
+-                let mut probe = self.advance_trial(world, &mut trial, step, warp, check);
++                let mut probe = self.advance_candidate(
++                    world,
++                    &mut trial,
++                    step,
++                    warp,
++                    check.then_some(&mut prefixes),
++                );
+                 let dt = trial.time - start;
+                 if rebound
+                     && probe.is_ok()
+@@ -4300,6 +4330,9 @@ impl Workspace {
+                             // A real ground strike can be closer than the
+                             // simultaneous-contact tolerance. Retry it if
+                             // the clock can represent a strictly shorter step.
++                            retrying = probe.is_err()
++                                && world.supports.is_empty()
++                                && world.compression.is_none();
+                             let retry = start + shorter;
+                             let progress = retry > start && retry < trial.time;
+                             limit = if progress && trial.time - retry <= FLEX_INTERVAL {
