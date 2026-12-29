@@ -74,8 +74,7 @@ fn glass(t: f32) -> u32 {
 impl Builder<'_> {
     fn end_plate(&mut self, ring: Ring, front: bool) {
         let center = [0., -ring.depth, 0.];
-        for j in 0..48 {
-            let k = if front { 47 - j } else { j };
+        for k in 0..48 {
             let point = |i| ring.point(i as f32 * TAU / 48.);
             let a = point(k);
             let b = point(k + 1);
@@ -158,6 +157,30 @@ impl Builder<'_> {
         // The twin scoops follow the conical nose. Each has a rolled lip,
         // a dark return and a recessed grille, ahead of the solid motor.
         for sign in [-1., 1.] {
+            // Three swept cooling louvres just above the red stripe.
+            // The rolled, raised edges follow the taper of the engine bay.
+            let (a, b) = (ring(3), ring(4));
+            for i in 0..3 {
+                let vent = |t: f32, depth: f32, lift: f32| {
+                    let angle = sign * (1.11 + 0.45 * t);
+                    let u = 0.10 + 0.235 * i as f32 + 0.16 * t + depth;
+                    let p = add(scale(a.point(angle), 1. - u), scale(b.point(angle), u));
+                    add(p, [sign * lift, 0., lift * (1. - t)])
+                };
+                for step in 0..4 {
+                    let t = step as f32 / 4.;
+                    let edge = |d, h| [vent(t, d, h), vent(t + 0.25, d, h)];
+                    let [p, q] = edge(0., 0.001);
+                    let [r, s] = edge(0.052, 0.011);
+                    let [u, v] = edge(0.127, 0.003);
+                    for (mut points, color) in [([p, r, s, q], STEEL), ([r, u, v, s], GASKET)] {
+                        if sign < 0. {
+                            points.reverse();
+                        }
+                        self.face(points, color);
+                    }
+                }
+            }
             let port = |a: f32, scale: f32, lift: f32| {
                 let (s, c) = a.sin_cos();
                 let x = 0.32 + 0.128 * scale * c;
@@ -168,7 +191,7 @@ impl Builder<'_> {
                 } else {
                     0.34 + (r - 0.345) * (0.13 / 0.15)
                 };
-                [sign * x, -d + lift, z]
+                [sign * x, -(d - lift).max(0.30), z]
             };
             for j in 0..20 {
                 let t = sign * TAU / 20.;
@@ -456,10 +479,19 @@ mod tests {
             ("front", "0322", -2.52, 0.26, 1.52),
             ("triple", "0324", -2.80, 0.23, 1.52),
             ("cabin", "0322", 2.05, 0.39, 1.46),
+            ("trainer", "", -2.34, 0.13, 1.47),
+            ("overhead", "", 2.62, 0.52, 1.39),
         ] {
             let mut game = Game::default();
             game.open_bench(true);
-            let craft = Craft::decode(&format!("KSP19 0 1 ~{nose}a~0323a")).unwrap();
+            let craft = if nose.is_empty() {
+                let Ok(file) = std::env::var("ASTRAL_WREN_DESIGN") else {
+                    continue;
+                };
+                crate::capture_craft(&file).unwrap()
+            } else {
+                Craft::decode(&format!("KSP19 0 1 ~{nose}a~0323a")).unwrap()
+            };
             game.editor.replace(craft);
             let (az, el, mag) = game.editor.touch_camera_values();
             game.editor.touch_camera(Delta {

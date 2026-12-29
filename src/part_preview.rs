@@ -187,6 +187,17 @@ impl Preview {
         if part == Part::WrenCabin {
             vehicle::append_hatches(&mut mesh, &[instance], &[], &[], None, None);
         }
+        if part.tractor() || part == Part::WrenCabin {
+            // In the catalogue, orbit about the aircraft's dorsal axis.
+            // Show the blade count head-on and the port door in profile.
+            let yaw = if part.tractor() { 0.20_f32 } else { -0.65 };
+            let (s, c) = yaw.sin_cos();
+            let level = |[x, y, z]: [f32; 3]| [-c * x + s * y, z, s * x + c * y];
+            for v in &mut mesh.vertices {
+                v.pos = level(v.pos);
+                v.normal = level(v.normal);
+            }
+        }
         Self::from_geometry(
             mesh.vertices,
             mesh.indices,
