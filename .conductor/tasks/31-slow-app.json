@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-29T11:42:01.039Z",
+  "dependencies" : [
+    "23-impact-review"
+  ],
+  "details" : "Package the reviewed ordinary 453/454 paused slow-motion release from 69aba3c1012d00963124a52ceed650a95abaddbd (runtime 283f3899) in the existing isolated /private/tmp/astral-23-impact-review-7bf5060d-7a4 checkout. The reviewed source is on local main 63d3862cc19e4ee887dc5b014467400a4f876990. Reuse only target/impact-review/cargo/release/astral-explorers SHA-256 7397f0de4dba2a36f90b074038b315bf9187ba59d000e36306a22ca9c67bc674 and the matching source assets. No rebuild, relink, PGO, simulator, physics, configuration or default changes. No visible GUI, external release, benchmark timing, main, ticket edits or old holds touched. Preserve all prior apps and evidence.\n\nMain authorizes reclaiming exclusively /private/tmp/astral-23-impact-review-7bf5060d-7a4/target/impact-review/cargo/release/build, the owner-reviewed 378824 KiB regenerable Cargo intermediates and private duplicate, after rechecking its canonical containment, no open use, no nested checkout, symlinks, hard links, tracked changes, unique outputs or evidence. Follow normal approval boundaries. Keep the output executable at its exact path. Check all 621 original hashes (manifest 149d1015d4feeb9bbc8b084d3474883fc9bb01526045558aadbad9b7e4a6c10e) and the executable before and after the release. Keep every other part of target/impact-review including both fixtures and all sources. Observe a 1 GiB floor on the whole host including transient signing and test outputs. Check available space repeatedly, account for an extra executable-size transient, use one same-volume staged bundle moved to the unused final location and validated distinct-inode APFS clones for matching new products where safe. Use existing controls read-only. Keep new evidence compact, aim at no more than 50 MiB of additional allocations for checks. No further cleanups. Report any genuine obstacle.\n\nDeliver a new local arm64 ad hoc signed /Users/yaksher/Library/Application Support/Conductor/Projects/4d635d695e53ffa96e90802d89a5e688/worktrees/wt-9f737e81-096/dist/slow-flight-69aba3c1/Astral Explorers.app and adjacent verification/ with private evidence under target/31-slow-app. Do not replace an existing path. Validate unsigned and signed provenance allowing only signing differences, deep strict codesign, architecture, plist, catalogue and all resource hashes. Outside the repo use private home and data paths. Verify guided Moon landing, saves/recovery and recordings, primary 500 and 250 m/s Saturn strikes, both Moon approaches and Rendezvous. Compare packaged ordinary frames and re-render all eight retained slow fixture packets via the signed executable against their Metal references. Keep fixture input distinct from unmodified packaged behavior, no claim about physical input or live cadence. Recheck earlier ordinary lunar and optional profile app hashes and signatures. Include reproducible instructions, checks, provenance and limitations in a manifest and tracker/31.md with affected tracker links. Review staged diff and commit only the verification report and tracker links on this branch. Return tip, signed executable SHA, app and verification paths, comparisons, remaining space and any gaps.",
+  "id" : "31-slow-app",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-04",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "W6",
+    "T08",
+    "T09"
+  ],
+  "parentID" : "31",
+  "status" : "todo",
+  "title" : "Package and verify the signed arm64 Mac app with paused slow motion",
+  "updatedAt" : "2026-12-29T11:42:01.041Z"
+}
