@@ -1,0 +1,5 @@
+case,file,sha256
+ground-slow,path.csv,82aa7ac155a084cd5be2cd08adc0514045ed43da0d85a074cf7be9d7baa89358
+ground-slow,frames.csv,9b893be06c9e3e5c11a48b1e4fc29e751f8c9766581990a155d52ea12f09eb97
+ground-landing,path.csv,47c105412c44468d17d228034d6f31aad01c39f8285dd5d5b871a44ce5cbc4ee
+ground-landing,frames.csv,215af2b8f7c8f0a359983635335b4000288f2214fc96b5d28e004249a6a07ba1
