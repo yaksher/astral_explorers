@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-7712e63b-7a4",
   "createdAt" : "2026-12-29T08:51:16.168Z",
   "dependencies" : [
     "31-lunar-app",
@@ -30,5 +31,5 @@
   "parentID" : "23",
   "status" : "todo",
   "title" : "Reconcile the lunar terrain and Metal performance reports with the signed build",
-  "updatedAt" : "2026-12-29T08:51:16.169Z"
+  "updatedAt" : "2026-12-29T08:51:44.600Z"
 }
