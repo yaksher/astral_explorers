@@ -1,0 +1,74 @@
+{
+  "args": "08b38c6e6af8c8e945dd6cf3ada977d208331c394fbf70ee6dbc34da8e49b24a",
+  "base": "/private/tmp/astral-23-profile-lunar-b7be6886-99b/target/lunar/build/base",
+  "direct": {
+    "bincode": "target/release/build/bincode/86adc5efa5d165ad/out/libbincode-86adc5efa5d165ad.rlib",
+    "lz4_flex": "target/release/build/lz4_flex/689b09a63a8cc50b/out/liblz4_flex-689b09a63a8cc50b.rlib",
+    "rayon_core": "target/release/build/rayon-core/df713fcfd4abaefb/out/librayon_core-df713fcfd4abaefb.rlib",
+    "serde": "target/release/build/serde/cbbeae0e7a78190e/out/libserde-cbbeae0e7a78190e.rlib",
+    "toml": "target/release/build/toml/a6d9faee5cca1503/out/libtoml-a6d9faee5cca1503.rlib"
+  },
+  "files_bytes": {
+    "Cargo.lock": [
+      1,
+      7052
+    ],
+    "Cargo.toml": [
+      1,
+      1510
+    ],
+    "build.rs": [
+      1,
+      7643
+    ],
+    "content": [
+      417,
+      107990393
+    ],
+    "examples": [
+      76,
+      244790
+    ],
+    "src": [
+      451,
+      9214869
+    ],
+    "terrain": [
+      69,
+      128237427
+    ]
+  },
+  "game_args": "77fcfebf0fbf594d652a073e21124bc4991bee1bc8eb766b42e58ca02f15d63f",
+  "libraries": {
+    "target/release/build/bincode/86adc5efa5d165ad/out/libbincode-86adc5efa5d165ad.rlib": "de5e711c4241cda85c79d632e7f2a3b5f244a625f342023c015350d8a731126e",
+    "target/release/build/bincode/86adc5efa5d165ad/out/libbincode-86adc5efa5d165ad.rmeta": "a308d7a4478fdd7f781854329cfa5cb2dbd7bd180adb42702e4cd7ee32770687",
+    "target/release/build/crossbeam-deque/b76e2a429972afe9/out/libcrossbeam_deque-b76e2a429972afe9.rlib": "8b953b494c35ed40347c2e7f722e419e4cb64c56eb5c2f4bf93125b6d5b37802",
+    "target/release/build/crossbeam-deque/b76e2a429972afe9/out/libcrossbeam_deque-b76e2a429972afe9.rmeta": "f959b32c531860e90242cd67fdecdf834b466e91435503230297866c9f6f6774",
+    "target/release/build/crossbeam-epoch/de7ddafb21ea244a/out/libcrossbeam_epoch-de7ddafb21ea244a.rlib": "b17527ec922aa6e1052b6e3f7fe286f39560fe282515b00e8f45a158b9952ae1",
+    "target/release/build/crossbeam-epoch/de7ddafb21ea244a/out/libcrossbeam_epoch-de7ddafb21ea244a.rmeta": "3ef725f5c7563132e7cffb9a8665cab41f6cca4dcf9f0eed14e27f9a80350a9f",
+    "target/release/build/crossbeam-utils/27a0066a588aa6bf/out/libcrossbeam_utils-27a0066a588aa6bf.rlib": "1f0ff65c737fb15b2a7afc82476124f1ae773e85956ae7441516e2ceb2d1b3d5",
+    "target/release/build/crossbeam-utils/27a0066a588aa6bf/out/libcrossbeam_utils-27a0066a588aa6bf.rmeta": "87a07d44c5e0e77268a59afd5f3b15cd52c76892acd27ba398b9fd19a7f27605",
+    "target/release/build/lz4_flex/689b09a63a8cc50b/out/liblz4_flex-689b09a63a8cc50b.rlib": "1372d93311a3b32d86ac71d8d9d74a2ea9f51b8fa75f848b1064bd9a3ce307e0",
+    "target/release/build/lz4_flex/689b09a63a8cc50b/out/liblz4_flex-689b09a63a8cc50b.rmeta": "c71f2055427aa9015ec0e4b3fe36e0ca58c0e304c4db09729f8583143e00e8f3",
+    "target/release/build/rayon-core/df713fcfd4abaefb/out/librayon_core-df713fcfd4abaefb.rlib": "a0f5db0e36c0cc524446aea9e52b543923f24d361ffe19e36782d3e5d0fe670d",
+    "target/release/build/rayon-core/df713fcfd4abaefb/out/librayon_core-df713fcfd4abaefb.rmeta": "2c59d3ac1a7a771aeacb2a6eb4de8a0b6c0c70d599e2ed7aa391d606043a92f6",
+    "target/release/build/serde/cbbeae0e7a78190e/out/libserde-cbbeae0e7a78190e.rlib": "4a8d2d913cb1e473bbae3722901d60f23da6b0788bd9252c2026d33dbce8e305",
+    "target/release/build/serde/cbbeae0e7a78190e/out/libserde-cbbeae0e7a78190e.rmeta": "a80cf75a0ccaad6f50b5b4d138331146bb1df38740874b0f20622946440aa737",
+    "target/release/build/serde_core/7963e475ee5e0b5a/out/libserde_core-7963e475ee5e0b5a.rlib": "91396d83e1913d041baa7ea8031cc514fa6e524a42a6260cc4649d7206a45342",
+    "target/release/build/serde_core/7963e475ee5e0b5a/out/libserde_core-7963e475ee5e0b5a.rmeta": "7fcc1420695bbcaaad3715debd923472e99706e782a405dd697d2567433c8698",
+    "target/release/build/serde_derive/0a9b0a04a80e39e8/out/libserde_derive-0a9b0a04a80e39e8.dylib": "e47f66103de6c83f097f5fe181583363282c43beb0260c877a57f8c2fec08063",
+    "target/release/build/serde_spanned/71bd1be0f39d8eef/out/libserde_spanned-71bd1be0f39d8eef.rlib": "4f6f0acbd8f09f8a97ee222f18c420bbefdffbb8ffe94aef2a52e262a409858a",
+    "target/release/build/serde_spanned/71bd1be0f39d8eef/out/libserde_spanned-71bd1be0f39d8eef.rmeta": "bd9e5b616865d7d18dd3e5ba3b0e348e8a6fca756e8c2b036e0445e1439b1829",
+    "target/release/build/toml/a6d9faee5cca1503/out/libtoml-a6d9faee5cca1503.rlib": "621bca441c1ec96056310fd949b0648812dc9587f89799172d23ac55312fdb3b",
+    "target/release/build/toml/a6d9faee5cca1503/out/libtoml-a6d9faee5cca1503.rmeta": "62ae4417ec10d52f904e6b3ec8824e708c7a4785e6192de04e23e1027449216e",
+    "target/release/build/toml_datetime/90b8a3b377ddd1e4/out/libtoml_datetime-90b8a3b377ddd1e4.rlib": "d307c385925fee9bec8bd33b807ea3698019d3e9ccfae5253848a3e1c0ea8ba8",
+    "target/release/build/toml_datetime/90b8a3b377ddd1e4/out/libtoml_datetime-90b8a3b377ddd1e4.rmeta": "53caebe0cc60b95456536bdfda1fc79550d92b3a94dfeab2b5d0991dd7782518",
+    "target/release/build/toml_parser/860e535e2eaacf75/out/libtoml_parser-860e535e2eaacf75.rlib": "0db8388b58dae148b9d73ce3e33d0716f8fd54ae58f39cfa57614cde8bab69ff",
+    "target/release/build/toml_parser/860e535e2eaacf75/out/libtoml_parser-860e535e2eaacf75.rmeta": "2d204db2c1ec51baf3831c10cf2eae47fa705ae9b1cb6b44f3191b322a69375c",
+    "target/release/build/winnow/0f4df09d55f722cf/out/libwinnow-0f4df09d55f722cf.rlib": "ed78cd513234f52fc67b1acbbf3defbfaebec46fc2021307da6059dd75a73799",
+    "target/release/build/winnow/0f4df09d55f722cf/out/libwinnow-0f4df09d55f722cf.rmeta": "7e9a9addcd7a9448420fb51a858ee96f5f2f8f1556ba25e31ad8102fec719434"
+  },
+  "ordinary": "0effed0f6ba80f2bbb35d711adf19cab1bf49b319829da95c278efccdc8b1716",
+  "ordinary_bytes": 56859504,
+  "source_listing_sha256": "059843ac85cb9a1257c97b9edc8cb7f3cf4f1cacb88aaf2e1ad8816a2b9976dd"
+}

@@ -1,0 +1,18 @@
+{
+  "comparison": "11aca6172303521c064a8cff9a5b953b8a1c4ba4",
+  "files": {
+    "examples/common/crash_trace.rs": "e266b3b07bc4f454c0265d38a2fe812a76a386c3f9116283d880877c4767d5f6",
+    "examples/probe_ledger.rs": "0194b0f0e1455bd3ca634ea36cd1797402bd017f46027735b051d25a7006e3f5",
+    "examples/saturn_crash.rs": "f161563877cf0c97d1e2b4319ed7860e506f3408679104b8255e43d6032e08dd",
+    "src/debris.rs": "16aeb1e66e2edf47c343aea8357af50973ef0b85c447d399913a5a78641df190",
+    "src/debris_parallel.rs": "abd94f30ccd1f8fb58c1e2b315b58f32a7362a1ef1840f23b1dd54900adc25ee",
+    "src/flight.rs": "752c7b565adbbf5fe3e5d2b3fe374bc454d950a71caf759f8efeedf00ad98619",
+    "src/intercraft.rs": "cb0b0b4e74f929e11d2ca061094bd611bc47ec1fda6b5f7993426de09ed7b879",
+    "src/intercraft/rest.rs": "70eb7d67bc36e2d1ea5321817e5b01122c67a908c06dee8933743bc665bdc538",
+    "src/observer.rs": "56032f7187f8533e471236d3480ab31fe0406475f5d11b074bf34b275efb49eb"
+  },
+  "plan": "31f3925a71636216f538e054e9ced043fb52ef585266c67d8503b6423e5c6831",
+  "revision": "cf31ab1f2d39a854722c9e3f9229cc919b75b7a0",
+  "schema": 1,
+  "source": "a032eb868ad38a3e5504890878f512b8c7b17d473c78523075c4f04888f41e3b"
+}
