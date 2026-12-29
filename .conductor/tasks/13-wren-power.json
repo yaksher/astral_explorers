@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Own the three new catalog entries, hardware data, governor, thrust and fuel logic. Freeze a shared per-installation contract with all other Wren workers immediately. Validate static and moving disk output, real fuel starvation, throttle, shutdown spin, atmosphere and unchanged Caravan pusher. Preserve axial thrust. Evidence in design/hardware.md, tracker/13.md, tracker/22.md and tracker/32.md.",
+  "details" : "Own the three new catalog entries, hardware data, governor, thrust and fuel logic. Freeze a shared per-installation contract with all other Wren workers immediately. Validate static and moving disk output, real fuel starvation, throttle, shutdown spin, atmosphere and unchanged Caravan pusher. Preserve axial thrust. Evidence in design/hardware.md, tracker/13.md, tracker/22.md and tracker/32.md.\nReviewed 3bac875f, 4bf5dab1, 22fba66b after fit 71ca7659 with 730acf8b and db4b61af. 89 selected checks passed, including both installed turbines and all three propellers. Retain wt-209a1f27-7bc/dist/13-wren-power.",
   "id" : "13-wren-power",
   "labels" : [
     "P0",
@@ -16,7 +16,7 @@
     "T06"
   ],
   "parentID" : "31-wren",
-  "status" : "review",
+  "status" : "done",
   "title" : "Add the Wren tractor propeller installations and compact crew cabin",
-  "updatedAt" : "2026-12-29T23:52:56.648Z"
+  "updatedAt" : "2026-12-29T23:54:11.526Z"
 }

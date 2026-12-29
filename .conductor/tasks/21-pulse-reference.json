@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Build an independent small dense or equivalent reference and failure tests for 14-pulse-tree without using its tree or CG results as the oracle. Share fixture geometry and load inputs. Verify conservation, sign, order, response split, singleton and branching limits, actual damage budget and cases that must fall back. Report counterexamples. Test or benchmark files only, no production edits. See design/validation.md, tracker/21.md, tracker/14.md, tracker/20.md and benchmarks/encounters/pulse-reference/.",
+  "details" : "Build an independent small dense or equivalent reference and failure tests for 14-pulse-tree without using its tree or CG results as the oracle. Share fixture geometry and load inputs. Verify conservation, sign, order, response split, singleton and branching limits, actual damage budget and cases that must fall back. Report counterexamples. Test or benchmark files only, no production edits. See design/validation.md, tracker/21.md, tracker/14.md, tracker/20.md and benchmarks/encounters/pulse-reference/.\nReviewed eee8cc7a only. Both arms 7/7, matched all three dense fractions, ten fold payments and the independent sign counterexample. Offline evidence with e5616a3c. Keep wt-b424b8ca-705/dist/21-pulse-reference and wt-4cd3b89c-593/dist/14-pulse-tree.",
   "id" : "21-pulse-reference",
   "labels" : [
     "M2",
@@ -16,7 +16,7 @@
     "T04"
   ],
   "parentID" : "23-flight-round",
-  "status" : "review",
+  "status" : "done",
   "title" : "Independently verify work and deformation during hard contacts",
-  "updatedAt" : "2026-12-29T23:53:18.730Z"
+  "updatedAt" : "2026-12-29T23:54:11.526Z"
 }

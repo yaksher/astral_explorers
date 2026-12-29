@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-29T23:54:11.525Z",
+  "dependencies" : [
+    "21-pulse-reference",
+    "14-pulse-tree"
+  ],
+  "details" : "Starting from stock, reproduce the 2/1 opposed lower-end case documented in benchmarks/encounters/pulse-reference at eee8cc7a. Test a physically grounded fix for zero local damage work on a crushable singleton. Keep local material and frame vibration work distinct within the one shared budget. No arbitrary minimum share, changing wear thresholds or special-casing a stock craft. Test both orders, tank/finned/rigid and mixed/oblique contacts, no starvation or overspend, spin and energy, gentle controls and actual damage, replay determinism, both primary 500/250 m/s parked Saturn and fly, fast ground and small craft. No orbit changes or new model yet. Separate experimental patch for any unqualified result with reproducible evidence in benchmarks/encounters/local-yield/, tracker/14.md and related logs. Separate from Wren.",
+  "id" : "14-local-yield",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T03",
+    "T05"
+  ],
+  "parentID" : "23-flight-round",
+  "status" : "inProgress",
+  "title" : "Let a crushable tank respond to a hard strike even when it has no internal frame modes",
+  "updatedAt" : "2026-12-29T23:54:11.526Z"
+}
