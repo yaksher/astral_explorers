@@ -21,7 +21,7 @@
     "performance"
   ],
   "parentID" : "23",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Check which in-flight fragment jobs can safely stop after a higher-priority collision report",
-  "updatedAt" : "2026-12-29T11:25:33.238Z"
+  "updatedAt" : "2026-12-29T11:32:48.506Z"
 }
