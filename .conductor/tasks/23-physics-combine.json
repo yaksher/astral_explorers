@@ -5,9 +5,11 @@
     "21-pulse-reference",
     "51-earth-night",
     "51-terrain-cost",
-    "23-flight-combine"
+    "23-flight-combine",
+    "14-local-yield",
+    "21-local-work"
   ],
-  "details" : "Integrate only qualified physics and rendering changes with accepted flight features. Review negative results separately. Coordinate any warranted simulation model increment and fixture updates, full replay, saves, paired 500 and 250 m/s traces and performance, 8 km/s ground and small encounters, strict slow controls and unchanged orbit. Test and sign fresh separate Mac build with evidence in dist/flight-<sha>/verification, tracker/23.md and affected task logs. Keep previous releases.",
+  "details" : "Integrate only qualified physics and rendering changes with accepted flight features. Review negative results separately. Coordinate any warranted simulation model increment and fixture updates, full replay, saves, paired 500 and 250 m/s traces and performance, 8 km/s ground and small encounters, strict slow controls and unchanged orbit. Test and sign fresh separate Mac build with evidence in dist/flight-<sha>/verification, tracker/23.md and affected task logs. Keep previous releases.\nInclude reviewed singleton controls separately. 14-pulse-tree and 21-pulse-reference are accepted evidence only. 51-earth-night is in 23-flight-combine. If there are no further gameplay deltas, use the same playable verification as 23-wren-integrate. Do not package the offline experiments.",
   "id" : "23-physics-combine",
   "labels" : [
     "M3",
@@ -29,5 +31,5 @@
   "parentID" : "23-flight-round",
   "status" : "todo",
   "title" : "Validate qualified physics and rendering against the playable mission",
-  "updatedAt" : "2026-12-29T23:17:24.774Z"
+  "updatedAt" : "2026-12-29T23:55:27.091Z"
 }

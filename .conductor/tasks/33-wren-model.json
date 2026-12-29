@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-29T23:55:27.089Z",
+  "dependencies" : [
+    "13-wren-power",
+    "31-wren-fit"
+  ],
+  "details" : "Use the 7b9f36d4 combined library including the installed Wren power, fit, mass, pivot and clamped transfer rules. Own the one stock/imported model increment to 457/458. Regenerate committed live mission KMRs and short hop from simulation. Compare payloads, contacts, event ticks and repeatability to 455, reject incompatible old stamps, verify hot resume, no migration. Keep historical experiment fixtures unchanged. Preserve local evidence at dist/33-wren-model and record in tracker/33.md, affected logs and benchmark guides. Final combined desktop replays and app remain with 23-wren-integrate.",
+  "id" : "33-wren-model",
+  "labels" : [
+    "P0",
+    "wren",
+    "M3",
+    "task-33",
+    "task-23",
+    "task-13",
+    "task-32",
+    "task-21",
+    "T06",
+    "T09"
+  ],
+  "parentID" : "31-wren",
+  "status" : "inProgress",
+  "title" : "Version the Wren catalog and pad transfer rules and regenerate stock flight recordings",
+  "updatedAt" : "2026-12-29T23:55:27.091Z"
+}

@@ -6,9 +6,10 @@
     "20-wren-disk",
     "30-wren-mesh",
     "30-wren-controls",
-    "31-wren-airframe"
+    "31-wren-airframe",
+    "33-wren-model"
   ],
-  "details" : "Combine only accepted trainer components with current local main. Resolve catalog stamps and any required version or recording updates once. Exercise Plane Hangar and example, ground clearance, takeoff, fuel, steering and a 30–60 s climb, flight saves, replays, pusher, Dove and lunar regression. Check Metal stills for silhouette and animation, full tests, all scheduled mission runs and verified arm64 build under fresh dist/wren-<sha>/ with verification. Record checks in tracker/23.md and affected logs, README and examples/wren-trainer.md. Do not replace prior apps or private saves. Also check Wren structural mass consistency and record in tracker/14.md.\nInclude the verified 23-flight-combine feature tip if ready, checking the combined maneuver and solo comparison views and default launch camera. Preserve older packages. Authoritative model, catalog and tape updates and signed package run here.",
+  "details" : "Combine only accepted trainer components with current local main. Resolve catalog stamps and any required version or recording updates once. Exercise Plane Hangar and example, ground clearance, takeoff, fuel, steering and a 30–60 s climb, flight saves, replays, pusher, Dove and lunar regression. Check Metal stills for silhouette and animation, full tests, all scheduled mission runs and verified arm64 build under fresh dist/wren-<sha>/ with verification. Record checks in tracker/23.md and affected logs, README and examples/wren-trainer.md. Do not replace prior apps or private saves. Also check Wren structural mass consistency and record in tracker/14.md.\nInclude the verified 23-flight-combine feature tip if ready, checking the combined maneuver and solo comparison views and default launch camera. Preserve older packages. Authoritative model, catalog and tape updates and signed package run here.\n33-wren-model now owns 457/458 on the core library and regeneration of the six live fixtures. Verify these fixtures on the final build. Use the 7b9f36d4 combined library or corresponding picks exactly once.",
   "id" : "23-wren-integrate",
   "labels" : [
     "P0",
@@ -35,5 +36,5 @@
   "parentID" : "31-wren",
   "status" : "todo",
   "title" : "Verify the combined Wren flight and package a fresh Mac build",
-  "updatedAt" : "2026-12-29T23:49:02.730Z"
+  "updatedAt" : "2026-12-29T23:55:27.091Z"
 }

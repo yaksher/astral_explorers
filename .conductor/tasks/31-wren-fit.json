@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Handle front-only motor attachment, existing aft motors, editor/Pilot selection, casing, prop clearance, exposure, topology, ports, fuel and access to the compact command cabin. Verify legitimate axial and mirrored arrangements or reject invalid ones, shrouds/covered nose, stage and breakup, hatch access and ordinary pusher. Evidence in tracker/31.md and links in tracker/13.md, tracker/21.md and tracker/32.md.\nInclude immediate re-exit and reboarding for the pad-clamped cabin, access alignment, repeatability, untouched off-pad transfers and recording regression. Document with a separate fix and affected test logs.",
+  "details" : "Handle front-only motor attachment, existing aft motors, editor/Pilot selection, casing, prop clearance, exposure, topology, ports, fuel and access to the compact command cabin. Verify legitimate axial and mirrored arrangements or reject invalid ones, shrouds/covered nose, stage and breakup, hatch access and ordinary pusher. Evidence in tracker/31.md and links in tracker/13.md, tracker/21.md and tracker/32.md.\nInclude immediate re-exit and reboarding for the pad-clamped cabin, access alignment, repeatability, untouched off-pad transfers and recording regression. Document with a separate fix and affected test logs.\nAccepted fit commits 71ca7659, 730acf8b, db4b61af, 2ebc1550, c62d4b6f and 7b9f36d4 for combined checks. 155 tests pass including immediate pad transfers, one optional import ignored. Verified clamped.log 7517ddda in wt-b6138abf-cba/dist/31-wren-fit. Static clearance cannot predict later flex or damage.",
   "id" : "31-wren-fit",
   "labels" : [
     "P0",
@@ -19,7 +19,7 @@
     "task-33"
   ],
   "parentID" : "31-wren",
-  "status" : "review",
+  "status" : "done",
   "title" : "Support exposed nose propellers and cabin attachment in the editor and stages",
-  "updatedAt" : "2026-12-29T23:54:36.620Z"
+  "updatedAt" : "2026-12-29T23:55:27.091Z"
 }
