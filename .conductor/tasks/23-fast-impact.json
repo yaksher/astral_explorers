@@ -1,0 +1,28 @@
+{
+  "createdAt" : "2026-12-29T03:42:31.008Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Use 4d371a116782c2a6d87f27c48b97ba2ba857f063 as the common baseline. Measure 8 km/s relative to terrain and between small craft, including oblique, near-miss and low-speed controls. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. Compare performance and reliability on matched traces, implement useful missing features and integrate validated production improvements only. Record commands and outstanding issues in tracker/23.md and benchmarks/encounters/high-speed/.",
+  "id" : "23-fast-impact",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-11",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-31",
+    "W1",
+    "W2",
+    "W6",
+    "T02",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "23",
+  "status" : "inProgress",
+  "title" : "Improve collision performance and close orbital-speed impact gaps",
+  "updatedAt" : "2026-12-29T03:42:31.010Z"
+}

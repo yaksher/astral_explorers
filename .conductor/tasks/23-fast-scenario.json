@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-29T03:42:31.008Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Extend the existing rendezvous exercise with an explicit, nondefault 8 km/s encounter, retaining existing modes, keyboard shortcuts, touch, custom designs and capture support. Use real contact physics and a reproducible compact ship. Verify actual stock impact speed, approach timing and miss via controls, progress beyond impact, HUD/camera and existing scenarios. No conic changes or model changes just for setup. Document the player option in README and verification in tracker/31.md.",
+  "id" : "23-fast-scenario",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-20",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-33",
+    "W5",
+    "T02"
+  ],
+  "parentID" : "23-fast-impact",
+  "status" : "inProgress",
+  "title" : "Add a playable 8 km/s small-craft rendezvous preset",
+  "updatedAt" : "2026-12-29T03:42:31.010Z"
+}

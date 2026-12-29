@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-29T03:42:31.008Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Profile accepted and rejected trial advancement and candidate queries in the current Rust engine. Implement the best justified focused acceleration with workload counters and a release comparison using representative impacts and quiet/slow controls. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. Keep timing distinct from diagnostics. Evidence under benchmarks/encounters/high-speed/work/ and tracker/23.md.",
+  "id" : "23-fast-work",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-11",
+    "task-20",
+    "task-21",
+    "task-23",
+    "W2",
+    "W6",
+    "T02",
+    "T05"
+  ],
+  "parentID" : "23-fast-impact",
+  "status" : "inProgress",
+  "title" : "Reduce repeated contact work in the production collision path",
+  "updatedAt" : "2026-12-29T03:42:31.010Z"
+}

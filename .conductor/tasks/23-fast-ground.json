@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-29T03:42:31.008Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Exercise the production Flight path on solid terrain with normal and oblique airless strikes near 8,000 m/s relative to rotating ground. Include a small multi-part craft, a low-speed landing and a clear approach control. Measure first contact, ground and external part overlap, settlement and work at native ticks. Record atmosphere and terrain edits separately when relevant. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. Deliver runnable regressions and evidence under benchmarks/encounters/high-speed/ground/ and tracker/21.md. Isolate a concrete correction if needed.",
+  "id" : "23-fast-ground",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-11",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "W2",
+    "T02",
+    "T07"
+  ],
+  "parentID" : "23-fast-impact",
+  "status" : "inProgress",
+  "title" : "Test real terrain strikes at 8 km/s and follow debris through recovery",
+  "updatedAt" : "2026-12-29T03:42:31.010Z"
+}

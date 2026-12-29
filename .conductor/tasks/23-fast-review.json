@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-29T03:42:31.008Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Define, verify and audit the measurements for ground and intercraft tests against independent geometry and chronology, without using the solver's own collision flag as the answer. Check clearly separated endpoints spanning a thin hit, negative controls, peak and two-tick residuals, distinguishing welded geometry, new fragments and unreached times. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. Publish reproducible checks and limitations in benchmarks/encounters/high-speed/checks/ and tracker/11.md.",
+  "id" : "23-fast-review",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-11",
+    "task-20",
+    "task-23",
+    "W6",
+    "T02",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "23-fast-impact",
+  "status" : "inProgress",
+  "title" : "Independently check high-speed penetration, impact timing and separation",
+  "updatedAt" : "2026-12-29T03:42:31.010Z"
+}
