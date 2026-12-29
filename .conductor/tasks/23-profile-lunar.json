@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-01d9dc14-99b",
   "createdAt" : "2026-12-29T08:51:16.168Z",
   "dependencies" : [
     "31-lunar-app",
@@ -27,5 +28,5 @@
   "parentID" : "23",
   "status" : "todo",
   "title" : "Build and validate an opt-in compiler profile for the Moon practice release",
-  "updatedAt" : "2026-12-29T08:51:16.169Z"
+  "updatedAt" : "2026-12-29T08:51:44.751Z"
 }
