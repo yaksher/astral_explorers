@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-29T09:49:53.647Z",
+  "dependencies" : [
+    "31-profile-app"
+  ],
+  "details" : "Test the hypothesis that the 8 m Earth shore padding used by Changes::affects_grid for all positive spacings discards live mesh grids that would be identical after non-manual impacts or troughs. The 500 m/s full frame 32 still exceeded 33.33 ms in all 24 original 23-profile-lunar launches. This diagnostic concerns CPU render work after publishing the step. It cannot improve physics-step time. Start from reviewed 3b68dffb29e2d50e5e9abf94077a278dd1422068, equivalent to main outside .conductor, and the stock game. Keep existing apps, trial and standard executables, data, reports and earlier timing evidence read-only.\n\nRun the two reference parked Saturn V practice recording timelines separately at 500 and 250 m/s, 30 held warmups at zero and all 181 measured frames at the same panel size and camera, using *displayed* terrain after flash delay. Keep the existing renderer order, quality, mesh spacing, full support with rims and troughs, normal halo, grove invalidation, maps, history, streaming and zero-spacing collision query semantics. Test restricting only the extra shoreline margin to manual cuts on both journal tails. Pin identical inputs and keep deterministic physics, saves, replay and ordered frame packets as controls. Separate raw exclusions from shore-only evictions that actually refill before a relevant edit, another eviction or end. Show new admissions, levels, order, per-frame counts and fractions, especially 500 frames 32/33 and 250 frames 0/45/47/101/102/169. Check avoided regeneration against fresh cold samples (including ghost ring, material, scar and normals). Include targeted negative controls for manual shore, rim, trough, mixed/removed/replaced edits and unchanged spacing zero. Reject on any packet, sample, priority or visible-level discrepancy. If no opportunity on the critical frames, stop with the negative result. No speculative runtime changes or timing.\n\nDeliver an evidence-only commit with a reproducible offline probe or patch, controls, compact per-frame records and a clear recommendation at benchmarks/frame/shore-grid/README.md and tracker/51.md with short pointers in the other affected logs. No permanent change to sources, builds, physics, game data, tickets, old worktrees or user settings. Use /private/tmp/astral-51-shore-grid-3b68dffb-e4a, watch free space and limit extra storage to approximately 1 GiB using a small checkout, a one-job build without incremental or debug output and in-memory or streamed comparisons. No new recorded timing or GPU deployment.",
+  "id" : "51-shore-grid",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-30",
+    "task-23",
+    "task-15",
+    "W4",
+    "W6",
+    "T07",
+    "T08",
+    "P1",
+    "performance"
+  ],
+  "parentID" : "51",
+  "status" : "todo",
+  "title" : "Count unnecessary terrain grid rebuilds during both Saturn V impacts",
+  "updatedAt" : "2026-12-29T09:49:53.648Z"
+}
