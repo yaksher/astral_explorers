@@ -1,7 +1,7 @@
 //! Baked part geometry with live per-instance mass and thrust.
 //! Positions are in body axes (+Y toward the nose), measured from the tip.
 use crate::{
-    craft::{Hardware, Instance, Part, Report, Slots, Spec},
+    craft::{Hardware, Instance, Part, Report, Slots},
     flight::{Gear, PartCrush, PartPose, Stage, Vec3, gear::GearView},
     inertia::{Inertia, Tensor},
     thermal::windward,
@@ -319,19 +319,14 @@ fn site_tensor(
     (nose_curve, skew): (Option<u8>, Vec3),
     panel: Option<&Panel>,
 ) -> (Vec3, Tensor) {
-    if part.spec().shaft_power_kw() > 0. {
-        // 189 kg powerplant plus 46 kg of cowling, mount and exhaust.
-        // Keep the propeller and spinner's 65 kg at the disk station.
-        let spec = part.spec();
-        let rotor_share = 65. / spec.dry;
-        let (offset, casing) = Tensor::revolved(axis, &spec.wall_profile);
-        let hub = center + axis * (0.5 * height - f64::from(Spec::PROP_DEPTH));
+    if let Some(prop) = part.spec().prop_installation() {
+        // The rotor and spinner sit at the swept disk station. Distribute
+        // the remaining dry mass through the sealed engine and cowling.
+        let rotor_share = prop.rotor_kg / part.spec().dry;
+        let (offset, casing) = Tensor::revolved(axis, prop.casing);
+        let hub = center + axis * (0.5 * height - f64::from(prop.depth));
         let body = center + axis * offset;
-        let disk = Tensor::cylinder(
-            axis,
-            spec.propeller_diameter_m() * 0.5,
-            2. * f64::from(Spec::PROP_HALF),
-        );
+        let disk = Tensor::cylinder(axis, prop.diameter_m * 0.5, 2. * f64::from(prop.half));
         let mut tensor = Tensor::default();
         tensor.accumulate(casing, 1. - rotor_share);
         tensor.accumulate(Tensor::shift(body), 1. - rotor_share);
@@ -684,11 +679,8 @@ impl Airframe {
                 }
                 // The propeller disk transmits shaft power. Only the
                 // cowling obstructs the airflow and seals its stack face.
-                let diameter = if instance.exposed && spec.shaft_power_kw() > 0. {
-                    Spec::PROP_MOUNT
-                } else {
-                    instance.width()
-                };
+                let prop = spec.prop_installation().filter(|_| instance.exposed);
+                let diameter = prop.map_or_else(|| instance.width(), |p| p.mount);
                 let radius = f64::from(diameter) * 0.5;
                 let height = f64::from(instance.height());
                 let pose = instance.transform();
@@ -755,7 +747,7 @@ impl Airframe {
                         } else if wheel {
                             0.
                         } else if matches!(spec.profile, crate::craft::Profile::Nose { .. })
-                            || instance.exposed && spec.shaft_power_kw() > 0.
+                            || prop.is_some()
                         {
                             spec.contour(&mut [[0.; 2]; 9])
                                 .windows(2)

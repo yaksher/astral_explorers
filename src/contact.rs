@@ -702,7 +702,8 @@ impl Hull {
             let r = v.width() * 0.5;
             // Every point of the profile shares this transform and bell state.
             let pose = v.transform();
-            let exposed_bell = v.exposed && spec.thrust > 0. && spec.shaft_power_kw() == 0.;
+            let prop = spec.prop_installation().filter(|_| v.exposed);
+            let exposed_bell = v.exposed && spec.thrust > 0. && prop.is_none();
             let nose = matches!(spec.profile, Profile::Pod)
                 && spec.crush_depth > 0.
                 && spec.model.is_empty();
@@ -894,22 +895,22 @@ impl Hull {
                     }
                     ring(h, shell[8][1]);
                 }
-                Profile::Engine { .. } if v.exposed && spec.shaft_power_kw() > 0. => {
-                    for &[depth, radius] in &spec.wall_profile {
+                Profile::Engine { .. } if prop.is_some() => {
+                    let prop = prop.unwrap();
+                    for &[depth, radius] in prop.casing {
                         ring(depth, radius);
                     }
-                    let radius = spec.propeller_diameter_m() * 0.5;
-                    for d in [
-                        Spec::PROP_DEPTH - Spec::PROP_HALF,
-                        Spec::PROP_DEPTH + Spec::PROP_HALF,
-                    ] {
+                    // Separate from the watertight rings. Even with a stopped
+                    // shaft, reserve the entire blade envelope for contact.
+                    let radius = prop.diameter_m * 0.5;
+                    for d in [prop.depth - prop.half, prop.depth + prop.half] {
                         add([0., -d, 0.], radius as f32, None, None);
                     }
                     solid(
                         Piece::tapered(
-                            at(0., Spec::PROP_DEPTH, 0.),
+                            at(0., prop.depth, 0.),
                             axis,
-                            2. * f64::from(Spec::PROP_HALF),
+                            2. * f64::from(prop.half),
                             radius,
                             radius,
                         ),
@@ -3629,6 +3630,85 @@ mod tests {
         assert!((gap(radius + 0.25) - 0.25).abs() < 1e-6);
         assert!((gap(1.) + 0.2954).abs() < 1e-6);
         assert!(parts[0].hardware().top_width < 1.);
+    }
+
+    #[test]
+    fn propeller_tip_clearance_and_sweeps_survive_loss_of_power() {
+        use crate::encounter::{Path, Sweep, sweep};
+        // Independent stations from the nose, including the aft-facing control.
+        for (part, depth, half, radius, volume) in [
+            (Part::WrenProp, 0.24, 0.055, 0.95, 0.90235549),
+            (Part::WrenProp180, 0.24, 0.055, 1., 0.90235549),
+            (Part::CaravanTurboprop, 1.72, 0.075, 1.2954, 0.84329775),
+        ] {
+            let mut craft = Craft::empty();
+            craft.insert(part, 0).unwrap();
+            let report = craft.check();
+            let parts = report.instances();
+            let mut hull = Hull::new(parts);
+            let tip = vec3(parts[0].point([0.; 3]));
+            for failed in [false, true] {
+                if failed {
+                    assert!(hull.apply_damage(&[1.]));
+                }
+                let water: f64 = hull.cells().iter().map(|(_, c)| c.volume()).sum();
+                assert!((water - volume).abs() < 1e-6, "{part:?}: {water}");
+                // Minimum height of a cylinder on a tangent plane. Reversing
+                // pitch swaps its supporting edge. Roll cannot change the gap.
+                for pitch in [-0.16_f64, 0., 0.16] {
+                    let (s, c) = pitch.sin_cos();
+                    let contact = s * depth + s.abs() * half + c * radius;
+                    for roll in [0., 0.83_f64, 2.4] {
+                        let (u, v) = roll.sin_cos();
+                        let basis = Basis {
+                            nose: Vec3::new(c, s, 0.),
+                            right: Vec3::new(-u * s, u * c, v),
+                        };
+                        for gap in [-0.005, 0.005] {
+                            let height = Body::Earth.radius() + contact + gap;
+                            let actual = hull.clearance(
+                                GroundPatch::level(Body::Earth),
+                                Vec3::Y * height,
+                                basis,
+                                tip,
+                                Gear::Missing,
+                            );
+                            assert!((actual - gap).abs() < 1e-6, "{part:?}: {actual}");
+                        }
+                    }
+                }
+                // Approach either face 5 mm inside the swept radius, well
+                // outside the cowling. A second pass clears the tips by 1 cm.
+                for sign in [-1., 1.] {
+                    for (offset, hits) in [(-0.005, true), (0.02, false)] {
+                        let probe = Path {
+                            piece: Piece::sphere(Vec3::ZERO, 0.01),
+                            center: tip + Vec3::new(radius + offset, sign * 0.5 - depth, 0.),
+                            velocity: Vec3::Y * (-2. * sign),
+                            spin: Vec3::ZERO,
+                        };
+                        let mut count = 0;
+                        for solid in &hull.shape.solids {
+                            let path = Path {
+                                piece: solid.piece,
+                                center: Vec3::ZERO,
+                                velocity: Vec3::ZERO,
+                                spin: Vec3::ZERO,
+                            };
+                            match sweep(path, probe, 0.5) {
+                                Sweep::Clear => {}
+                                Sweep::Hit(h) => {
+                                    assert!((h.time - (0.49 - half) / 2.).abs() < 1e-6);
+                                    count += 1;
+                                }
+                                Sweep::Unresolved(t) => panic!("{part:?} stopped at {t}"),
+                            }
+                        }
+                        assert_eq!(count, usize::from(hits), "{part:?}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

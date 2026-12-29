@@ -631,6 +631,79 @@ mod tests {
     }
 
     #[test]
+    fn propeller_mass_and_loads_follow_the_installation_after_a_turn() {
+        // Midpoint integration with 32,768 thin circular slices per casing
+        // band, plus the rotor at its own station. See tracker/20.md.
+        for (part, kg, depth, pitch, roll, diameter, side) in [
+            (
+                Part::WrenProp,
+                140.,
+                0.74208253,
+                27.24714,
+                28.78389,
+                1.3,
+                1.06419,
+            ),
+            (
+                Part::WrenProp180,
+                165.,
+                0.73235515,
+                33.59027,
+                35.87915,
+                1.3,
+                1.06419,
+            ),
+            (
+                Part::CaravanTurboprop,
+                300.,
+                0.97979545,
+                138.88902,
+                73.18307,
+                0.9,
+                1.41903,
+            ),
+        ] {
+            let mut c = Craft::empty();
+            c.insert(part, 0).unwrap();
+            let report = c.check();
+            let mut frame = Airframe::fragment(report.instances());
+            let spec = part.spec();
+            let front = spec.face_cd * PI * (diameter * diameter / 4.);
+            for axis in [Vec3::Y, Vec3::new(0., 0.8, 0.6)] {
+                let center = Vec3::new(-1., 0.7, 0.3);
+                frame.reposition(0, 0, center, axis, Vec3::X);
+                let p = frame.moments(0, [0.].into_iter());
+                assert_eq!(p.mass, kg);
+                let tip = center + axis * (0.5 * f64::from(spec.height));
+                assert!((p.center - (tip - axis * depth)).len() < 1e-6, "{part:?}");
+                let inertia = p.inertia.body;
+                for (direction, moment) in
+                    [(axis, roll), (Vec3::X, pitch), (Vec3::X.cross(axis), pitch)]
+                {
+                    assert!(
+                        (inertia.apply(direction) - direction * moment).len() < 2e-5,
+                        "{part:?}"
+                    );
+                }
+                // Unit dynamic pressure. The swept blades neither obstruct
+                // incoming air nor enlarge the side silhouette.
+                for (velocity, area) in [(axis, front), (Vec3::X, side * spec.side_cd)] {
+                    let flow = Flow {
+                        density: 2.,
+                        inverse_sound: 1. / 340.,
+                        velocity,
+                        omega: Vec3::ZERO,
+                        fins: Default::default(),
+                    };
+                    let f = frame.loads(p, Gear::Missing, flow, None);
+                    assert!((f.force + velocity * area).len() < 1e-6, "{part:?}");
+                    assert!((f.torque - (center - p.center).cross(f.force)).len() < 1e-8);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn sealed_tapers_keep_the_projected_skirt_in_both_directions() {
         let c = Craft::decode("KSP15 0 BaIa[1.25:2.5:1.5:M]Ia[2.5:1.25:1.5:M]Ba").unwrap();
         let a = Airframe::new(&c.check());
