@@ -127,6 +127,7 @@ fn build_vulkan(out: &std::path::Path) {
         "audio.c",
         "bridge.h",
         "address_input.h",
+        "key_edges.h",
         "packed_upload.h",
         "scenery_residency.h",
         "ui_residency.h",
