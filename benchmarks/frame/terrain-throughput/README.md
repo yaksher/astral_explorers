@@ -2,6 +2,8 @@
 
 **Decision.** Keep this candidate on its experimental branch. Disjoint views refill substantially faster, at the cost of more processor time. The ordinary-flight control and limited panel data do not support enabling it by default.
 
+See the [second trial](narrow/README.md) for a narrower trigger and exact job counts.
+
 ## Why batch the misses
 
 * Losasso and Hoppe's geometry clipmaps retain nested grids and incrementally update the newly exposed terrain. The merged renderer already keeps a body-fixed cube-sphere patch cache. The part that still repeats on zoom, high-speed travel and disjoint views is filling missing 9 × 9 patches and their normal halos. [Geometry clipmaps, SIGGRAPH 2004](https://hhoppe.com/proj/geomclipmap/) · [GPU-based geometry clipmaps](https://hhoppe.com/gpugcm.pdf)

@@ -1,13 +1,11 @@
 """Reduce wall, process and backend clocks separately. Keep full series for review."""
 import csv
 import gzip
-from pathlib import Path
+from locations import work, report
 import math
 from collections import defaultdict
 import hashlib
 
-here=Path(__file__).resolve().parent
-work=here.parents[2]/'target/study/pilot'
 def stats(ns):
     vals=sorted(ns)
     return [len(ns),*[round(vals[math.ceil(q*len(vals))-1],6) for q in (.5,.95,.99,1)],
@@ -15,7 +13,7 @@ def stats(ns):
 
 groups=defaultdict(list)
 out=[]
-for path in sorted(work.glob('*.csv')):
+for path in sorted((work/"pilot").glob('*.csv')):
     i,arm,job=path.stem.split('-')
     with path.open() as f:
         rows=list(csv.DictReader(f))
@@ -32,11 +30,11 @@ for path in sorted(work.glob('*.csv')):
         out.append([path.stem,hashlib.sha256(path.with_suffix('.png').read_bytes()).hexdigest()])
     for r in rows:
         assert r['patches'].isdigit(),r
-with (here/'images.csv').open('w') as f:
+with (report/'images.csv').open('w') as f:
     w=csv.writer(f,lineterminator='\n')
     w.writerow(['draw','sha256'])
     w.writerows(out)
-with (here/'summary.csv').open('w') as f:
+with (report/'summary.csv').open('w') as f:
     w=csv.writer(f,lineterminator='\n')
     w.writerow('case phase clock arm n p50_ms p95_ms p99_ms worst_ms over16 over33 total_ms'.split())
     for k,values in sorted(groups.items()):
@@ -47,9 +45,9 @@ with (here/'summary.csv').open('w') as f:
             print(*k[:3],*[f'{x:.3f}/{y:.3f}' for x,y in zip(a[1:4],b[1:4])])
 for name in ('cpu','metal'):
     data=[]
-    for p in sorted(work.glob('*.csv')):
+    for p in sorted((work/"pilot").glob('*.csv')):
         if (name=='cpu')!=p.name.endswith('cpu.csv'):continue
         lines=p.read_text().splitlines()
         if not data:data.append('run,'+lines[0])
         data.extend(p.stem+','+row for row in lines[1:])
-    (here/(name+'.csv.gz')).write_bytes(gzip.compress(('\n'.join(data)+'\n').encode(),mtime=0))
+    (report/(name+'.csv.gz')).write_bytes(gzip.compress(('\n'.join(data)+'\n').encode(),mtime=0))
