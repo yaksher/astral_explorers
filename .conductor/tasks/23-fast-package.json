@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-29T04:34:25.120Z",
+  "dependencies" : [
+    "23-fast-integrate"
+  ],
+  "details" : "Package the reviewed 23-fast-integrate source as a separate local signed arm64 macOS playable. Use the existing offline packaging workflow and the accepted source commit, without unreviewed edits. Preserve all older builds, especially dist/builder-flight-4b93e8ac and the verification files in wt-9f737e81-096. Use dist/impact-flight-<source-short-SHA>/Astral Explorers.app and a sibling verification/ directory there. Keep staging, matching source comparisons and controls under target/23-fast-package/ in the fresh integration tree. Verify deep strict ad-hoc signature, architecture, resource manifest, expected save/replay model numbers and launch from outside the project. Exercise the packaged Scenarios → Rendezvous → 8 km/s entry, approach, impact and steering or replay controls, compare a packaged run to the source build at the same simulation ticks and run the guided lunar regression. Check the last-break HUD in a capture and preserve a useful preview. Record source, commands, hashes, artifacts, observed results and limitations in tracker/31.md with links to tracker/23.md and the verification evidence. Keep the evidence commit separate. Local only. No publication or replacement of a previous deliverable.",
+  "id" : "23-fast-package",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-04",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-33",
+    "W6",
+    "T02",
+    "T09"
+  ],
+  "parentID" : "23-fast-impact",
+  "status" : "todo",
+  "title" : "Package and verify a separate Apple silicon build with the 8 km/s encounter",
+  "updatedAt" : "2026-12-29T04:34:25.121Z"
+}

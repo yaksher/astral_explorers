@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Define, verify and audit the measurements for ground and intercraft tests against independent geometry and chronology, without using the solver's own collision flag as the answer. Check clearly separated endpoints spanning a thin hit, negative controls, peak and two-tick residuals, distinguishing welded geometry, new fragments and unreached times. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. Publish reproducible checks and limitations in benchmarks/encounters/high-speed/checks/ and tracker/11.md.",
+  "details" : "Define, verify and audit the measurements for ground and intercraft tests against independent geometry and chronology, without using the solver's own collision flag as the answer. Check clearly separated endpoints spanning a thin hit, negative controls, peak and two-tick residuals, distinguishing welded geometry, new fragments and unreached times. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. Publish reproducible checks and limitations in benchmarks/encounters/high-speed/checks/ and tracker/11.md.\n\nAccepted independent evidence series through 2bda66d02ef06be823634ad4ae926a4a7d9f93d6 on 4d371a11 (fast-review-155), no runtime changes. Use Python 3.10+ for checks/ (verified with /opt/homebrew/bin/python3, Xcode 3.9 lacks union type support). Rechecked 25 tests, 51+17+32 witnesses, both 12-case deadline tables and the corrected guard hashes for 14 trajectories including 600 positive ticks and 422 motion records. These conditional bounds apply to matching inputs only. Head, opposed and preset measured 166.804, 171.854 and 159.901 mm. Shifted and ground deadlines are sampled only. No continuous earlier maximum established. See tracker/11.md, benchmarks/encounters/high-speed/checks/deadline and links.csv.",
   "id" : "23-fast-review",
   "labels" : [
     "M2",
@@ -18,7 +18,7 @@
     "T07"
   ],
   "parentID" : "23-fast-impact",
-  "status" : "review",
+  "status" : "done",
   "title" : "Independently check high-speed penetration, impact timing and separation",
-  "updatedAt" : "2026-12-29T04:31:21.163Z"
+  "updatedAt" : "2026-12-29T04:34:25.120Z"
 }
