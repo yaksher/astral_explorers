@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-271d3121-c79",
   "createdAt" : "2026-12-29T05:41:09.198Z",
   "dependencies" : [
     "23-fast-integrate"
@@ -21,5 +22,5 @@
   "parentID" : "23-strike",
   "status" : "todo",
   "title" : "Add a playable two-Saturn V collision to Scenarios",
-  "updatedAt" : "2026-12-29T05:41:09.199Z"
+  "updatedAt" : "2026-12-29T05:41:55.925Z"
 }
