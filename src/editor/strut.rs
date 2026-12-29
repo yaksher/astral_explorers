@@ -630,7 +630,8 @@ mod tests {
             pressed: true,
             ..test_input()
         };
-        remove.keys[crate::platform::ALT] = 1;
+        remove.hits[crate::platform::OPTION_CLICK] = 1;
+        remove.released = true;
         draw(&mut e, remove);
         assert_eq!(e.craft.struts().len(), 1);
         assert_eq!(e.undo.len(), history + 1);
@@ -691,37 +692,61 @@ mod tests {
         );
     }
 
+    fn aim_at(e: &Editor, part: Part, pressed: bool) -> Input {
+        let p = e
+            .report
+            .instances()
+            .iter()
+            .rev()
+            .find(|p| p.part == part)
+            .unwrap();
+        let [x, y, z] = p.center();
+        let input = test_input();
+        let c = e.view.camera(
+            rect(0., TOP, input.width, input.height - TOP - FOOT),
+            &e.orbit,
+        );
+        let (mx, my) = c.project(x, -y, z);
+        Input {
+            mx,
+            my,
+            pressed,
+            ..input
+        }
+    }
+
+    #[test]
+    fn strut_commit_uses_option_at_press_even_when_the_hover_was_different() {
+        for (at_press, live, copies) in [(1, 0, 1), (0, 1, 2)] {
+            let mut e = Editor::default();
+            e.open_struts();
+            let mut frame = Frame::default();
+            let first = aim_at(&e, Booster, true);
+            redraw(&mut e, &mut frame, first);
+            e.orbit.yaw += 0.12;
+            let mut end = aim_at(&e, Core, false);
+            end.keys[crate::platform::ALT] = live;
+            redraw(&mut e, &mut frame, end.clone());
+            assert_eq!(frame.texts.iter().any(|t| t.text == "2 struts"), live == 0);
+            // Mouse-down and release both occurred before the next frame.
+            end.pressed = true;
+            end.released = true;
+            end.hits[crate::platform::OPTION_CLICK] = at_press;
+            redraw(&mut e, &mut frame, end);
+            assert_eq!(e.craft.struts().len(), copies);
+            assert_eq!(e.undo.len(), 1);
+        }
+    }
+
     #[test]
     fn single_copy_control_changes_the_pending_brace_without_losing_the_first_foot() {
         let mut e = Editor::default();
         e.open_struts();
         let mut frame = Frame::default();
-        let at = |e: &Editor, part, pressed| {
-            let p = e
-                .report
-                .instances()
-                .iter()
-                .rev()
-                .find(|p| p.part == part)
-                .unwrap();
-            let [x, y, z] = p.center();
-            let input = test_input();
-            let c = e.view.camera(
-                rect(0., TOP, input.width, input.height - TOP - FOOT),
-                &e.orbit,
-            );
-            let (mx, my) = c.project(x, -y, z);
-            Input {
-                mx,
-                my,
-                pressed,
-                ..input
-            }
-        };
-        let first = at(&e, Booster, true);
+        let first = aim_at(&e, Booster, true);
         redraw(&mut e, &mut frame, first);
         e.orbit.yaw += 0.12;
-        let over = at(&e, Core, false);
+        let over = aim_at(&e, Core, false);
         redraw(&mut e, &mut frame, over);
         assert!(frame.texts.iter().any(|t| t.text == "2 struts"));
         let toggle = frame
@@ -737,7 +762,7 @@ mod tests {
         };
         redraw(&mut e, &mut frame, button);
         assert!(e.struts.as_ref().unwrap().first.is_some() && e.undo.is_empty());
-        let last = at(&e, Core, true);
+        let last = aim_at(&e, Core, true);
         redraw(&mut e, &mut frame, last);
         assert_eq!(e.craft.struts().len(), 1);
         assert_eq!(Craft::decode(&e.craft.encode()).unwrap(), e.craft);
