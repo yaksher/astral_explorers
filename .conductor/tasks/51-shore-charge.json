@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-dac7da2c-e4a",
   "createdAt" : "2026-12-29T10:05:17.712Z",
   "dependencies" : [
     "51-shore-grid"
@@ -21,5 +22,5 @@
   "parentID" : "51",
   "status" : "todo",
   "title" : "Reuse identical Earth terrain grids without changing streaming order or level of detail",
-  "updatedAt" : "2026-12-29T10:05:17.713Z"
+  "updatedAt" : "2026-12-29T10:05:47.591Z"
 }
