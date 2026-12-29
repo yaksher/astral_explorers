@@ -1,0 +1,195 @@
+--- a/src/ground.rs
++++ b/src/ground.rs
+@@ -12,6 +12,8 @@
+ #[cfg(test)]
+ #[path = "ground/fast_ground.rs"]
+ pub(super) mod fast_ground;
++#[path = "ground/spin.rs"]
++mod spin;
+ #[path = "ground/trace.rs"]
+ mod trace;
+
+@@ -579,6 +581,9 @@
+                 && start.ground_bound(range, self.terrain) > range
+                 && end.ground_bound(range, self.terrain) > range)
+         {
++            return Ok((end, None));
++        }
++        if start.body == Body::Moon && self.clear_turn(start, end) {
+             return Ok((end, None));
+         }
+         let a = self.gap(start, 0.);
+@@ -1718,7 +1723,16 @@
+         let rover = self.rover_drive(dt);
+         let hull = &mut self.ground.hulls[self.stages.len() - 1];
+         let terrain = self.terrain.for_contact(high_energy);
+-        let contact = if let Some(patch) = arc.contact_patch(hull.radius(props.center), terrain) {
++        let contact = if arc.body == Body::Moon
++            && hull.clear_turn_contact(
++                arc,
++                terrain,
++                props.center,
++                &mut self.attitude,
++                self.gear_groups.view(self.gear),
++            ) {
++            None
++        } else if let Some(patch) = arc.contact_patch(hull.radius(props.center), terrain) {
+             let hit = hull.solve(
+                 patch,
+                 &mut arc.local,
+--- a/src/contact.rs
++++ b/src/contact.rs
+@@ -2420,6 +2420,14 @@
+         }
+     }
+
++    // The effects of the early return in solve() above 1 cm, for
++    // a hull without gear, buildings or a reacting contact.
++    pub(super) fn clear_airborne(&mut self, attitude: &mut Attitude) {
++        attitude.parts.fill(Loads::default());
++        self.stamp = None;
++        self.points.clear();
++    }
++
+     /// Both State fields are primary-relative. Work in rotating ground
+     /// velocity, resolved in the vehicle axes. Projection removes geometric
+     /// overlap without injecting kinetic energy into the velocity solve.
+--- a/src/debris.rs
++++ b/src/debris.rs
+@@ -1401,6 +1401,16 @@
+         let surface = if let Some((patch, gap)) = measured {
+             debug_assert_eq!(Some(patch), arc.contact_patch(self.radius(), terrain));
+             Some((patch, Some(gap)))
++        } else if arc.body == Body::Moon
++            && self.hull.clear_turn_contact(
++                *arc,
++                terrain,
++                self.props.center,
++                &mut self.attitude,
++                self.gear_groups.view(self.gear),
++            )
++        {
++            None
+         } else {
+             arc.contact_patch(self.radius(), terrain)
+                 .map(|patch| (patch, None))
+--- /dev/null
++++ b/src/ground/spin.rs
+@@ -0,0 +1,117 @@
++//! Clearance between fast turns on dry, unedited lunar ground. The exact
++//! centre height, turn cap, pose, trajectory and radial events are unchanged.
++use super::*;
++use std::cell::Cell;
++
++fn rigid(b: rotation::Basis) -> bool {
++    (b.right.dot(b.right) - 1.).abs() < 1e-10
++        && (b.nose.dot(b.nose) - 1.).abs() < 1e-10
++        && b.right.dot(b.nose).abs() < 1e-10
++}
++
++impl Arc {
++    // Return a lower bound for the actual translated sphere only when
++    // stock would build a solid patch. An absent patch has other effects.
++    fn dry_gap(self, radius: f64, terrain: &Terrain) -> Option<f64> {
++        let body = self.body;
++        let r = self.local.r;
++        let h = self.elevation_gap(terrain);
++        if !(radius < 64.
++            && h < 4000.
++            && h > 2. * radius + 0.05
++            && h <= contact_range(body, radius, terrain))
++        {
++            return None;
++        }
++        let up = r.normalized();
++        let fixed = body.rotation().carry(up, -self.time);
++        // Stay on the global survey, away from poles, basis switches and
++        // the two western landing tiles. Exclude edits at all five sites
++        // on the CURRENT selected snapshot, even for the same epoch.
++        if !(fixed.y > 0.5 && fixed.z.abs() < 0.5 && terrain.sweep_slope(body, fixed, 0.5) == 0.) {
++            return None;
++        }
++        // Every anchor describes only the immutable, uncut Moon. The
++        // stencil axes rotate with the body about Z. At a fresh anchor
++        // cos(tilt) > 0.8 means the two-slope vector has length < 0.75.
++        thread_local! { static ANCHOR: Cell<Option<Vec3>> = const { Cell::new(None) }; }
++        let d = ANCHOR
++            .get()
++            .map_or(f64::INFINITY, |p| (fixed - p).len() * body.radius());
++        // Over this band the global field varies by <64 m/m, including
++        // cubic survey, all 32 crater sites and five noise bands. Each
++        // projected 1 m offset travels <1.01 d + 10 µm. A centred
++        // difference therefore changes by <65 d + 1 mm on either axis.
++        let tilt = 1.1 + 128. * d;
++        let lower = h / (1. + tilt * tilt).sqrt() - radius - 0.01;
++        if d <= 0.25 && lower > 0.01 {
++            // For r - offset = R n + h up, the distance above the
++            // tangent sphere is at least h (n·up). Allow 1 cm for
++            // projection and local basis roundoff, leaving >1 cm.
++            return Some(lower);
++        }
++        let patch = GroundPatch::at(self.into(), h, terrain);
++        if patch.tangent(r - up * h).0.dot(up) > 0.8 {
++            ANCHOR.set(Some(fixed));
++            Some(0.79 * h - radius - 0.01)
++        } else {
++            None
++        }
++    }
++}
++
++impl Sweep<'_> {
++    pub(super) fn clear_turn(&self, start: Arc, end: Arc) -> bool {
++        let dt = end.time - start.time;
++        if start.body != Body::Moon
++            || end.body != Body::Moon
++            || dt > 0.0001
++            || self.torque != Some(Vec3::ZERO)
++            || self.attitude.water.is_some()
++            || self.hull.damage.len() != 1
++            || self.gear.summary() != Gear::Missing
++            || self.gear.mixed()
++            || !rigid(self.attitude.basis)
++            || !rigid(self.attitude.pose_at(Vec3::ZERO, self.inertia, dt))
++        {
++            return false;
++        }
++        let Some(a) = start.dry_gap(self.radius, self.terrain) else {
++            return false;
++        };
++        let Some(b) = end.dry_gap(self.radius, self.terrain) else {
++            return false;
++        };
++        // Above skin, no support, gentle return or retry is possible.
++        // This is the ordinary immediate Clear test over the whole arc.
++        let (envelope, _) = self.envelope(start, end, false);
++        let e = dt * (2. * envelope.rate + 0.5 * dt * envelope.curvature);
++        e < a.min(b)
++    }
++}
++
++impl Hull {
++    // Check the current hull and local coordinates again after committing
++    // the motion. World round-tripping can change the pilot's stencil.
++    pub(in crate::flight) fn clear_turn_contact(
++        &mut self,
++        arc: Arc,
++        terrain: &Terrain,
++        center: Vec3,
++        attitude: &mut Attitude,
++        gear: GearView<'_>,
++    ) -> bool {
++        if arc.body != Body::Moon
++            || self.damage.len() != 1
++            || attitude.water.is_some()
++            || gear.summary() != Gear::Missing
++            || gear.mixed()
++            || !rigid(attitude.basis)
++            || arc.dry_gap(self.radius(center), terrain).is_none()
++        {
++            return false;
++        }
++        self.clear_airborne(attitude);
++        true
++    }
++}

@@ -1,0 +1,9 @@
+source,case,owner,contacts,eligible,distant,level_reads
+original,orbit,pilot,600,600,600,600
+original,orbit,debris,600,600,600,600
+original,guided,pilot,102801,0,0,0
+original,guided,debris,38951,0,0,0
+range,orbit,pilot,600,600,600,0
+range,orbit,debris,600,600,600,0
+range,guided,pilot,102801,0,0,0
+range,guided,debris,38951,0,0,0
