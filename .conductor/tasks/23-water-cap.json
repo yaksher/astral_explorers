@@ -1,0 +1,28 @@
+{
+  "createdAt" : "2026-12-29T09:58:15.437Z",
+  "dependencies" : [
+    "23-probe-screen",
+    "31-profile-app"
+  ],
+  "details" : "Screen the water-crossing hypothesis on verified 3b68dffb29e2d50e5e9abf94077a278dd1422068 (same runtime as b7be6886), offline and untimed. No game, scheduler, model, default, save, app or .conductor changes. Do not resume held 23-crash or contact work. Main priorities are the parked two-Saturn V 500 and 250 m/s examples separately. Preserve fast and slow impact behavior and orbital motion. No changes to active binaries, packages, previous inputs or old worktrees. Use /private/tmp/astral-23-water-cap-3b68dffb-267 as a fresh small isolated tree.\n\nIdentify which cap actually selects each relevant Debris::step_piece segment before thermal prediction and what ends its advance. Include target, control, feed, ablation, air, turn, thermal, event and structure limits, crossing, 240 Hz floor and damping rate ×4, explicit ties and shorter retries. Include passive singletons with no forces or moving structure outside normal dynamics. Distinguish no immersion sample, zero volume water sample and wet loads. Focus on 500 frames 32/33 (notably S-IC/F-1 jobs previously tagged 11/30/31/41/46) and 250 frames 0/45/47/101/102/169 (tags 12/21/32), identify slots by trace, not constants. Verify clocks and fallback cases including no floor probes at 45. Preserve all 181 steps per speed and compare state and work to matching stock controls. Diagnostic exports can omit unused frames. No new wall timings.\n\nFor an optimistic opportunity only, compare the current |v·n| + radius|ω| with the maximum absolute water-relative normal velocity over all posed displacement cells using v·n + (n×ω)·(p−COM). Check sign, axes and units, all box corners, both round end disks, dry cases and spherical probes without displacement. Keep 4 cm, 4× load damping, 240 Hz and all other limits. An instantaneous tighter value is not an interval bound. Keep this counterfactual outside the live solver. Do not infer safe advances across torque, spin, frame change, acceleration, edits, hit or material events. Report approximate removable segments before intervening stops, assumptions, match coverage and unknowns. Combine with already retained 453/454 ledger timelines from benchmarks/encounters/probe/ledger/ and screen/, recompute the latest lane within each scope including the next worker and original gaps and reports. Resolve speculative differences honestly and bound unknowns separately. Attribute contributions separately from diagnostic ceilings, no claims of release gain. Stop after evidence. If crossing rarely wins, damping or other limits dominate, the bound barely tightens, or even optimistic exposure falls under about one diagnostic millisecond at 500 tick 32, recommend rejecting this path. A positive result only supports later design with interval safety and T07 refinement. Commit only a reproducible observer or patch, compact results, controls and limits under benchmarks/encounters/probe/water/, tracker/23.md and short pointers in affected trackers. Main owns ticket writes.",
+  "id" : "23-water-cap",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-23",
+    "task-20",
+    "task-21",
+    "task-41",
+    "W2",
+    "W4",
+    "W6",
+    "T02",
+    "T05",
+    "T07",
+    "performance"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Identify which water and motion limits drive repeated Saturn V fragment advances",
+  "updatedAt" : "2026-12-29T09:58:15.438Z"
+}
