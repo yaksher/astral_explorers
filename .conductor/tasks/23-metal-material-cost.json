@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-29T02:52:44.595Z",
+  "dependencies" : [
+    "23-metal-material"
+  ],
+  "details" : "Time the frozen 31081758 axial kernel on Apple silicon. Use matched original backward Euler and split cases in separate homogeneous dispatches for tensile failure, crushing and elastic control at 64 subdivisions, with a lower subdivision comparison. Include single-pair dispatch and a representative batch of independent bonds, warm paired device and host costs, raw samples, output parity and the limit of extrapolation to a shared-node vehicle. Separate the cost of the entire method from any attributable fracture cost. Coordinate a timing window on #build. Offline only. See benchmarks/encounters/gpu-collapse/material/ and tracker/14.md, link from tracker/23.md.",
+  "id" : "23-metal-material-cost",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-14",
+    "task-20",
+    "W1",
+    "W2"
+  ],
+  "parentID" : "23",
+  "status" : "inProgress",
+  "title" : "Measure the Metal cost of locating yield and fracture inside a substep",
+  "updatedAt" : "2026-12-29T02:52:44.596Z"
+}
