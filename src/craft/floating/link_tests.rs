@@ -200,7 +200,7 @@ fn single_axial_pick_keeps_the_braced_nested_mates_with_ctrl() {
     let c = Craft::decode("KSP7 0 Fa 0,90,0,2,0,0,BaBa 2,0,0,2,0,0,Ba").unwrap();
     let c = c.with_welds(vec![[2, 5], [4, 6]]).unwrap();
     let c = brace(&brace(&c, [2, 5], 600), [4, 6], 600);
-    let (p, id) = c.parked(2, [0; 3], 0).unwrap();
+    let (p, id) = c.park_selection(2, [0; 3], 0, true).unwrap();
     assert_eq!(p.design_links(), (2, 2));
     let p = Craft::decode(&p.encode()).unwrap();
     let node = Placement::Node {
@@ -230,6 +230,29 @@ fn unchanged_ring_keeps_a_removed_intercopy_seam_off() {
     );
     assert!(back.welds().contains(&[0, 1]));
     assert_eq!(back.check().tank_welds.len(), 8);
+}
+
+#[test]
+fn parked_copies_show_only_the_empty_rail_after_a_nested_lift() {
+    let mut c = Craft::decode("KSP7 0 Fa 0,0,0,2,0,0,Ba").unwrap();
+    let inner = c.attach(Radial, 1, 15, 0, 2).unwrap();
+    let booster = c.mount(Booster, inner).unwrap();
+    c.attach(Radial, booster, 0, 100, 2).unwrap();
+    let (p, id) = c.lift_assembly(inner).unwrap();
+    let p = Craft::decode(&p.encode()).unwrap();
+    assert_eq!(p.floating_count(), 6);
+    let visible = p.floating_instances(0.);
+    assert_eq!(visible.len(), 3);
+    assert!(visible.iter().all(|v| v.index == id));
+    assert_eq!([visible[0].part, visible[2].part], [Radial; 2]);
+    assert!(!visible[0].exposed);
+    assert!(visible[2].exposed);
+}
+
+#[test]
+fn parked_ring_rejects_a_single_representative_for_two_copies() {
+    let single = "KSP7 0 -\n0,0,0,2,1,KSP7 0 Fa 0,90,0,1,0,0,Ba";
+    assert_eq!(Craft::decode(single), Err(INVALID));
 }
 
 #[test]

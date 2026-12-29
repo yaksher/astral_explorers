@@ -3488,6 +3488,74 @@ mod tests {
     }
 
     #[test]
+    fn linked_branch_survives_parking_radial_drop_and_splice_undo() {
+        // Only the back column has a weld and a brace across its last seam.
+        let craft =
+            Craft::decode("KSP9 0 Fa 0,0,0,2,0,0,BaBaBa|5,6@5,6,-590,150,0,-590,-250,0").unwrap();
+        let mut e = Editor::with_design(craft.clone(), "Linked tanks", false);
+        e.orbit.yaw = 0.;
+        let pick = |e: &mut Editor, slot: usize| {
+            let [x, y, z] = e.report.instances()[slot].center();
+            let at = camera(e).project(x, -y, z);
+            place(e, at, false, true);
+        };
+        // An axial cut would flatten the unlike columns into one pattern.
+        pick(&mut e, 2);
+        assert!(e.notice.unwrap().0.contains("Split symmetry"));
+        assert!(e.grip.is_none() && e.undo.is_empty());
+        assert_eq!(e.craft, craft);
+
+        pick(&mut e, 1);
+        place(&mut e, (937., 315.), false, true);
+        let parked = Craft::decode(&e.craft.encode()).unwrap();
+        assert_eq!(parked.floating_count(), 6);
+        assert_eq!(parked.design_links(), (1, 1));
+        let mut e = Editor::with_design(parked.clone(), "Reload", false);
+        e.orbit.yaw = 0.;
+        let visible = e.view.parked(&e.craft);
+        assert_eq!(visible.len(), 3);
+        let [x, y, z] = visible[0].center();
+        let at = camera(&e).project(x, -y, z);
+        place(&mut e, at, false, true);
+        let mut radial = test_input();
+        radial.hits[b'R' as usize] = 1;
+        radial.hits[platform::ALT_R] = 1;
+        draw(&mut e, radial);
+        let wall = core_wall(&e, 0., 0.);
+        place(&mut e, wall, false, true);
+        assert!(e.grip.is_none());
+        assert_eq!(e.craft.count(), 7);
+        assert_eq!(e.craft.struts(), craft.struts());
+        assert!(e.craft.welds().contains(&[5, 6]));
+        assert!(!e.craft.welds().contains(&[2, 3]));
+        assert!(e.craft.welds().contains(&[0, 1]));
+        assert!(e.craft.welds().contains(&[0, 4]));
+        let attached = e.craft.clone();
+
+        // Removing the first pair leaves the middle tanks' contacts with the tall
+        // core in place, along with the weld and brace on the back column.
+        keypress(&mut e, b'V', false);
+        let panel = draw(&mut e, test_input());
+        let row = panel.texts.iter().find(|t| t.text == "01 + 02").unwrap();
+        place(&mut e, (row.x + 3., row.y + 3.), false, true);
+        keypress(&mut e, 13, false);
+        assert_eq!(e.craft.welds(), [[0, 2], [0, 5], [5, 6]]);
+        assert_eq!(e.craft.struts(), craft.struts());
+        keypress(&mut e, b'Z', false);
+        assert_eq!(e.craft, attached);
+
+        for (ctrl, remaining) in [(true, 5), (false, 3)] {
+            e.selected = Some(2);
+            delete_key(&mut e, 127, ctrl);
+            assert_eq!(e.craft.count(), remaining);
+            keypress(&mut e, b'Z', false);
+            assert_eq!(e.craft, attached);
+        }
+        keypress(&mut e, b'Z', false);
+        assert_eq!(e.craft, parked);
+    }
+
+    #[test]
     fn newly_placed_copies_weld_but_replacing_the_same_ring_keeps_removals() {
         let mut e = Editor::with_design(Craft::decode("KSP7 0 Fa").unwrap(), "Ring", false);
         e.orbit.yaw = 0.;
