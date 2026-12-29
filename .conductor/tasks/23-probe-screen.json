@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-29T06:38:27.117Z",
+  "dependencies" : [
+    "23-probe-ledger",
+    "23-strike-integrate"
+  ],
+  "details" : "These are offline diagnostics for the ongoing user priority of reducing two-Saturn V collision stalls. Never resume the previous 23-crash or 23-crash-quiet holds, overlap scheduler or contact studies. No changes to runtime, orbital physics, recording formats, app, tickets or fixed benchmark scenes. Keep both parked hits separate, fly as stress control and all 8 km/s cases in the actual runtime acceptance suite. No timing comparisons of instrumented executables. All private builds and analysis must respect exclusive timing windows.\n\nUse the verified combined 23-strike-integrate code and 23-probe-ledger collector. Reproduce traces and summarize four-worker joined costs, including all serial and unchanged work. First quantify a generous oracle bound in which uninterrupted frame-free singleton tasks on rejected trials can be removed without delaying other bodies. Model the attainable queue order separately, include delayed work through the final join on all successful trials, permit filling otherwise idle lanes, lock the original priority among uncertain jobs. The oracle may never be a production predicate. Report differences with stock, bracket uncertainty, vary collection/scheduling effects, include unrecoverable open eligibility cases, service lower bound and negative results. Focus on 500 row 32, report both large cases and all fixed peaks separately. Stop before runtime work. If even optimistic net savings fall below 10% of 500 row 32 or harm 250, say so. A positive signal still needs an actual whole-horizon no-onset proof including all later force and rotational changes, edits, other releases, structural marks, surfaces and buildings before any new solver ticket. Require preservation of error and stop order, intervening times and older-slot restoration. Reproducible checks, limitations and records under benchmarks/encounters/probe/screen and tracker/23.md. No integration or package prerequisite.",
+  "id" : "23-probe-screen",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-20",
+    "task-21",
+    "task-23",
+    "W6",
+    "T02",
+    "T05"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Bound the best possible gain from deferring clear higher-priority fragments",
+  "updatedAt" : "2026-12-29T06:38:27.118Z"
+}
