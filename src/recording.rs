@@ -349,6 +349,7 @@ impl Recording {
             Start::Rendezvous(_, Approach::Impact) => 5,
             Start::Rendezvous(_, Approach::Dock) => 8,
             Start::Rendezvous(_, Approach::Station) => 11,
+            Start::Rendezvous(_, Approach::Hypervelocity) => 12,
         };
         if let Start::Rendezvous(target, _) = &self.start {
             write(target)?;
@@ -400,6 +401,10 @@ impl Recording {
             2 if other.is_empty() => Start::Splash,
             9 if other.is_empty() => Start::Meteors,
             10 if other.is_empty() => Start::Asteroids,
+            12 => Start::Rendezvous(
+                Craft::decode(other).map_err(|_| Error::Design)?,
+                Approach::Hypervelocity,
+            ),
             11 => Start::Rendezvous(
                 Craft::decode(other).map_err(|_| Error::Design)?,
                 Approach::Station,

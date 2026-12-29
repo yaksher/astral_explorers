@@ -33,7 +33,7 @@ mod vehicle;
 mod view_bytes;
 mod visual_art;
 
-use astral_explorers::flight::{Body, Status};
+use astral_explorers::flight::{Approach, Body, Status};
 use controls::Controls;
 use draw::Canvas;
 use editor::{Departure, Destination, Editor};
@@ -798,7 +798,7 @@ fn main() -> Result<(), &'static str> {
                 if pair_map {
                     args.next();
                 }
-                let mut station_approach = false;
+                let mut approach = Approach::default();
                 let departure = match if pair_map {
                     "rendezvous"
                 } else {
@@ -813,19 +813,17 @@ fn main() -> Result<(), &'static str> {
                     }
                     "rendezvous" => {
                         game.editor.load_jets();
-                        if let Some(flag @ ("--impact" | "--formation" | "--dock" | "--station")) =
-                            args.as_slice().first().map(String::as_str)
-                        {
-                            station_approach = flag == "--station";
-                            game.editor.set_approach(if station_approach {
-                                astral_explorers::flight::Approach::Station
-                            } else if flag == "--dock" {
-                                astral_explorers::flight::Approach::Dock
-                            } else if flag == "--impact" {
-                                astral_explorers::flight::Approach::Impact
-                            } else {
-                                astral_explorers::flight::Approach::Formation
-                            });
+                        let mode = match args.as_slice().first().map(String::as_str) {
+                            Some("--impact") => Some(Approach::Impact),
+                            Some("--hypervelocity") => Some(Approach::Hypervelocity),
+                            Some("--formation") => Some(Approach::Formation),
+                            Some("--dock") => Some(Approach::Dock),
+                            Some("--station") => Some(Approach::Station),
+                            _ => None,
+                        };
+                        if let Some(mode) = mode {
+                            approach = mode;
+                            game.editor.set_approach(mode);
                             args.next();
                         }
                         Departure::Rendezvous
@@ -997,7 +995,7 @@ fn main() -> Result<(), &'static str> {
                             "tear" => 0.5,
                             "nose" => 0.22,
                             "splash" => 5.,
-                            _ if station_approach => 25.,
+                            _ if approach == Approach::Station => 25.,
                             "map" if pair_map => 1.,
                             "jets" | "rendezvous" | "orbit" => 1.,
                             "slide" | "program" => 6.,
@@ -1011,9 +1009,14 @@ fn main() -> Result<(), &'static str> {
                     // Headless flight has no intermediate draw calls. Sample
                     // at the same tick cadence for any requested load trace.
                     let trace = args.as_slice().iter().any(|arg| arg == "--loads");
-                    while m.run.sim.time < stop
+                    let hypervelocity = approach == Approach::Hypervelocity;
+                    // At 8 km/s an extra tick for rounding error would skip
+                    // 133 m of approach or advance beyond the first strike.
+                    let end = if hypervelocity { stop - 1e-9 } else { stop };
+                    while m.run.sim.time < end
                         && m.run.running()
                         && (drop_test
+                            || hypervelocity
                             || matches!(mode.as_str(), "meteors" | "bailout")
                             || (mode == "range" && range_charge)
                             || m.run.sim.status == Status::Flying)
@@ -1024,8 +1027,19 @@ fn main() -> Result<(), &'static str> {
                         {
                             m.run.command(astral_explorers::pilot::Command::Fire);
                         }
-                        if drop_test || matches!(mode.as_str(), "meteors" | "range") {
+                        if drop_test
+                            || hypervelocity
+                            || matches!(mode.as_str(), "meteors" | "range")
+                        {
+                            let before = m.run.sim.time;
                             m.advance(1. / 60.);
+                            if hypervelocity
+                                && (m.run.sim.time <= before || m.run.sim.encounters.limited)
+                            {
+                                return Err(
+                                    "Hypervelocity capture stopped before the requested frame",
+                                );
+                            }
                         } else {
                             m.advance_preview(stop);
                         }
@@ -1228,7 +1242,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [terrain BODY [LAT EAST [LIGHT [ZOOM]]]|main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--dock|--station]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX|--place LABEL COPIES X Y|--welds|--struts]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--debug|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|bailout [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [terrain BODY [LAT EAST [LIGHT [ZOOM]]]|main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--hypervelocity|--dock|--station]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX|--place LABEL COPIES X Y|--welds|--struts]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--debug|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|bailout [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--hypervelocity|--formation|--dock|--station]|map [--rendezvous [--impact|--hypervelocity|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }
