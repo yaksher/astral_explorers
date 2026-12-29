@@ -1,0 +1,18 @@
+{
+  "createdAt" : "2026-12-29T16:34:19.017Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Use the primary checkout’s target for Cargo outputs and intermediates across all local agents in this project. Configure the project-specific Conductor worktree ancestor on this host, with no global Cargo changes. Document how agents use the same absolute path when running in temporary worktrees or source exports. Keep packaged apps, pinned executables, benchmark data and captures distinct, and preserve all existing target directories and holds. Account for the Apple module cache and the desktop and iOS helpers that currently assume a worktree-local binary.\n\nCheck all registered local agent working directories using cargo metadata --no-deps --frozen --format-version 1, including final and intermediate paths and source roots. Verify the temporary worktree rule, an explicit override, packaging path lookup with spaces, and no runtime changes. Record the procedure and limitations in AGENTS.md and tracker/00.md with a reference in tracker/04.md. No Rust build, benchmark, signing, cleanup or modification of earlier evidence required.",
+  "id" : "00-shared-target",
+  "labels" : [
+    "M0",
+    "task-00",
+    "task-04",
+    "W6",
+    "P0"
+  ],
+  "status" : "todo",
+  "title" : "Share the primary Cargo target across project agents",
+  "updatedAt" : "2026-12-29T16:34:19.020Z"
+}
