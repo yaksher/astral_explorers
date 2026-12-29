@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-29T04:43:54.522Z",
+  "dependencies" : [
+    "23-fast-stencil",
+    "23-fast-turn"
+  ],
+  "details" : "Independent follow-up on accepted performance baseline ca15797d53561ce7579c6f7efecae920a0ab21f6 including ce8a3689. Leave current integration, older branches and holds unaffected. In an isolated worktree test whether, after measuring both gaps on the existing Earth apron branch, using Terrain::slope(body) as an upper bound on sweep_slope can prove the very same immediate Clear in trace.rs before walking the bucket and five stencil paths. Preserve all original curvature, lever, gear, edit speed, geometry, endpoint and load exclusions. Fall back to the original unmodified path on every ambiguity. No relaxation of contact resolution, step, clock, water, building, deformation, release or orbital physics. Count actual verification passes, missed opportunities, potential visits on accepted and discarded trials and any state differences before attempting a candidate. Focus on 500 tick 32, 250 tick 45 and 101/102. Use nominal scenarios with the exact post-cache baseline. Verify the upper bound including bucket, trough and rounding behavior. Stop if unsafe or the expected benefit is small. A promising pilot should save at least ~1 ms at tick 32 and improve 250 p95 with no changed physics, trace, budget or replay/slow behavior. Seek a separate timing slot only after controls pass. A small pilot cannot qualify adoption. Keep implementation as a separate patch or source commit and put isolated evidence under benchmarks/encounters/high-speed/slope/ and tracker/21.md with links for 15 and 23. The full Saturn V into a second, landed Saturn V is a primary optimization benchmark. Use the existing examples/saturn_crash.rs parked 500 181 and parked 250 181 on ca15797d sources, with fly 120 1200 as the single-vehicle control. The 8 km/s ground and small-craft tests are additional. Report each independently so their scores cannot conceal a large-pair regression. Preserve the existing holds on the unrelated scheduling experiments. Run clean matched release comparisons at 60 Hz. Report elapsed p95/p99, peak, worst tick, ticks 32/33 at 500, counts above 16.67 ms and 33.33 ms, and total cost. Match time reached, contact history, fracture/debris and terrain at every tick. Check trace determinism separately from timings, isolating any changes to work counters from physical payloads. Document host contention, block counts and uncertainty. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing.",
+  "id" : "23-fast-slope",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-15",
+    "task-21",
+    "task-23",
+    "W4",
+    "W6",
+    "T02",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Measure the cost of detailed terrain slope searches on clear Saturn V motion",
+  "updatedAt" : "2026-12-29T04:43:54.523Z"
+}
