@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-29T23:17:24.773Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Select, switch or clear an eligible other crewed or controllable solo ship via the map, show its path and valid closest approaches for coast and plan. Use existing track prediction and mark unsupported intervals honestly. Display only, no change to targeting commands, docking, SAS, propagation, saves, LAN or practice. Verify stale target and pin invalidation, overlapping icons, pilot changes and snapshot parity. Evidence in tracker/30.md with links from tracker/32.md and tracker/12.md, controls in README.md.",
+  "id" : "30-orbit-compare",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-30",
+    "task-32",
+    "task-12",
+    "T02",
+    "T06"
+  ],
+  "parentID" : "23-flight-round",
+  "status" : "todo",
+  "title" : "Compare a solo ship’s orbit against a second craft on the map",
+  "updatedAt" : "2026-12-29T23:17:24.774Z"
+}

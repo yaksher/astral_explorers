@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-29T23:17:24.773Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Build an independent small dense or equivalent reference and failure tests for 14-pulse-tree without using its tree or CG results as the oracle. Share fixture geometry and load inputs. Verify conservation, sign, order, response split, singleton and branching limits, actual damage budget and cases that must fall back. Report counterexamples. Test or benchmark files only, no production edits. See design/validation.md, tracker/21.md, tracker/14.md, tracker/20.md and benchmarks/encounters/pulse-reference/.",
+  "id" : "21-pulse-reference",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-21",
+    "task-14",
+    "task-20",
+    "T03",
+    "T04"
+  ],
+  "parentID" : "23-flight-round",
+  "status" : "todo",
+  "title" : "Independently verify work and deformation during hard contacts",
+  "updatedAt" : "2026-12-29T23:17:24.774Z"
+}

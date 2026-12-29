@@ -1,0 +1,29 @@
+{
+  "createdAt" : "2026-12-29T23:17:24.773Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Group the resumed work from local main 517a4c4c. Keep orbital propagation unchanged, retain individual holds and the guided Moon landing. Accept tested slices separately, combine qualified changes with replays, verify runnable local Mac build and report unqualified experiments separately. See WORK_PLAN.md, design/validation.md, tracker/23.md, tracker/30.md and tracker/32.md.",
+  "id" : "23-flight-round",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-12",
+    "task-13",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "task-40",
+    "task-51",
+    "task-04",
+    "task-M6"
+  ],
+  "status" : "todo",
+  "title" : "Improve flight planning, rendering and impact physics",
+  "updatedAt" : "2026-12-29T23:17:24.774Z"
+}

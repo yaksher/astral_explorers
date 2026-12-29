@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-29T23:17:24.773Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Prove a real fallback on an offset hard collision first. For eligible failed linear solves only, try a bounded, residual-checked tree solve from the original balanced source, preserving successful estimates, gentle contacts, unsupported walls or cycles and safe fallback. Check unequal branches, singleton, fin, tank crush, both orders, spin and energy through physical damage. Check both parked Saturn V speeds, flyby, no orbital changes. Qualify only on credible outcomes with independent reference. Evidence in tracker/14.md with links from tracker/20.md, tracker/21.md and tracker/23.md and benchmarks/encounters/pulse-tree/.",
+  "id" : "14-pulse-tree",
+  "labels" : [
+    "M1",
+    "P0",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T03",
+    "T04",
+    "T05"
+  ],
+  "parentID" : "23-flight-round",
+  "status" : "todo",
+  "title" : "Recover hard-impact work on branching structures after a failed iterative solve",
+  "updatedAt" : "2026-12-29T23:17:24.774Z"
+}

@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-29T23:17:24.773Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Offer Warp to Burn alongside the existing node action. Derive its destination from the exact same valid full-throttle estimate as the existing gauge. Handle edited, late, stale, marker-only, active or infeasible plans. Test fractional stops at high warp, cancellation and earlier encounter stops, existing node action, zero auto-thrust, UI layout, map and flight clocks. No orbital or save changes. Evidence in tracker/32.md and links in tracker/12.md and tracker/30.md, plus player steps in README.md.",
+  "id" : "32-burn-start",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-32",
+    "task-12",
+    "task-30",
+    "T06"
+  ],
+  "parentID" : "23-flight-round",
+  "status" : "todo",
+  "title" : "Warp to the start of a planned maneuver burn",
+  "updatedAt" : "2026-12-29T23:17:24.774Z"
+}

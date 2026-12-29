@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-29T23:17:24.773Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Find a production-quality reduction in CPU terrain draw preparation beyond the earlier shoreline pilot on current source. Require exact full packet parity including saturated frames, unchanged terrain edit/stream order and cold/warm correctness, Metal image checks. Compare paired ordinary releases on both parked 500 and 250 m/s plus an unchanged flight control in an exclusive window. Predeclare gates using benchmarks/frame/shore-time/PLAN.md, include p95/p99, stalls and frame 32. Keep failed changes separate. Evidence in benchmarks/frame/terrain-cost/ and linked tracker/51.md, tracker/30.md, tracker/04.md, tracker/23.md and tracker/M6.md.",
+  "id" : "51-terrain-cost",
+  "labels" : [
+    "M6",
+    "P0",
+    "task-51",
+    "task-30",
+    "task-04",
+    "task-23",
+    "T08",
+    "performance",
+    "task-M6"
+  ],
+  "parentID" : "23-flight-round",
+  "status" : "todo",
+  "title" : "Reduce terrain preparation costs in both large impact scenes",
+  "updatedAt" : "2026-12-29T23:17:24.774Z"
+}
