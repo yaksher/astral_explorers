@@ -12,7 +12,6 @@
     "W5",
     "T03"
   ],
-  "parentID": "32",
   "dependencies": [
     "13-catalogue"
   ],
