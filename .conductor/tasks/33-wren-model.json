@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-cf51dace-c6e",
   "createdAt" : "2026-12-29T23:55:27.089Z",
   "dependencies" : [
     "13-wren-power",
@@ -21,5 +22,5 @@
   "parentID" : "31-wren",
   "status" : "inProgress",
   "title" : "Version the Wren catalog and pad transfer rules and regenerate stock flight recordings",
-  "updatedAt" : "2026-12-29T23:55:27.091Z"
+  "updatedAt" : "2026-12-29T23:55:37.849Z"
 }
