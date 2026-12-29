@@ -1,0 +1,4 @@
+saturn-coarse-probe.scene d1ef5b16c40240d4a15f2925aed6af98edbb11b3e1c98208bcb0287c8d3b7ab5 nodes 128 minimum unimpeded gap, index (0.39467936000000003, 91) expected first entry, index None
+device Apple M3 Max ticks 4 first external []
+saturn-fine-probe.scene a3eb5851bb1b0eaa5b2725e921a0903358e3367461064cc5f54dbe9b8dd4e093 nodes 245 minimum unimpeded gap, index (-1.8082894308, 168) expected first entry, index (0.012290551123106723, 168)
+device Apple M3 Max ticks 4 first external [{'tick': 1, 'step': 23, 'time': 0.0122905503951, 'kind': 'contact', 'a': 168, 'b': 244, 'bond': -1, 'gap': -1.19209289551e-07, 'vn': -499.839294434, 'impulse': 2498.7355957, 'nx': -0.999678611755, 'ny': 0.0253515206277, 'nz': 1.83703891502e-15, 'work': 624483.1875}]
