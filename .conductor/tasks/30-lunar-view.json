@@ -1,0 +1,27 @@
+{
+  "createdAt" : "2026-12-29T07:47:22.177Z",
+  "dependencies" : [
+    "30-strike-view",
+    "23-strike"
+  ],
+  "details" : "Start from clean local main 04ffed92d58354c07bd4daaa8f0612dd26bc92c1, same runtime as the signed e7f8db9b app, models 453/454. Work on an isolated branch. No changes to orbital dynamics, collision tolerances, low-speed limits, control times, step ordering, simulation rates, signed applications, original evidence or earlier manual holds. Preserve the guided lunar mission. Do not edit .conductor. Only local main owns ticket writes. Keep new builds private, frozen/offline and single-job. Coordinate CPU isolation with main before timing. Keep the two large Saturn V crashes primary, with fast ground and small craft as additional controls. Record scope, reproducible results, unresolved limits and links from affected tracker logs.\n\nClose the 90 ms crater display gap documented in benchmarks/encounters/strike/view/README.md when the player explicitly hides flashes in paused solo inspection. The same paused frame should display the matching published contact terrain even during flash rise. Showing flashes again must recover the original displayed terrain, effects and lighting at that epoch. No change to ordinary play, map policy, resume, networking, the authoritative terrain, history, elapsed time, simulation, audio, settings or schema. Check no stale terrain reuse or cache contamination on toggle, stepping, saving/restoring, camera changes or resumption. Use an actual ground excavation with one or more overlapping events inside and at the flash boundary, include negative controls and check same-writer packets and Metal replays before, hidden and restored. Retain 479/480/482 Rendezvous and both Saturn practices, direct CLI restrictions and guided regression. Work against the existing source and use a test-only meteor or ground case where needed. No scenario code, CLI syntax or registration edits. Coordinate with the practice owner on the display path. Record results under benchmarks/encounters/lunar/view/ and tracker/30.md, cross-link related logs.",
+  "id" : "30-lunar-view",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-15",
+    "task-23",
+    "task-30",
+    "task-32",
+    "task-33",
+    "W5",
+    "W6",
+    "T07",
+    "T08",
+    "T09"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Reveal freshly excavated terrain when inspecting a paused impact with flashes hidden",
+  "updatedAt" : "2026-12-29T07:47:22.178Z"
+}

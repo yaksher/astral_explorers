@@ -1,0 +1,28 @@
+{
+  "createdAt" : "2026-12-29T07:47:22.177Z",
+  "dependencies" : [
+    "11-strike-audit",
+    "20-strike-bed",
+    "23-strike"
+  ],
+  "details" : "Start from clean local main 04ffed92d58354c07bd4daaa8f0612dd26bc92c1, same runtime as the signed e7f8db9b app, models 453/454. Work on an isolated branch. No changes to orbital dynamics, collision tolerances, low-speed limits, control times, step ordering, simulation rates, signed applications, original evidence or earlier manual holds. Preserve the guided lunar mission. Do not edit .conductor. Only local main owns ticket writes. Keep new builds private, frozen/offline and single-job. Coordinate CPU isolation with main before timing. Keep the two large Saturn V crashes primary, with fast ground and small craft as additional controls. Record scope, reproducible results, unresolved limits and links from affected tracker logs.\n\nUse the verified stock and combined inputs under benchmarks/encounters/strike/audit and the high-speed/ground controls. Check ground-slow and ground-landing, both at 0.5 m/s, in the actual accepted trajectory. These are lunar tank ground checks, separate from the moving pair tank-slow. Resolve why the radial samples see about 0.53 and 0.875 mm submergence while the selected solver patch sees ~0.06 mm. Distinguish geometric shape, slope and local transform, any settling or projection, terrain identity, errors in the audit, and physical intrusion. Follow the supported feature through sliding and settling, including the 333 missing per-solid spans, and both one/two tick deadlines measured from the original free upper endpoint. Use independent geometry and controlled negative cases. Separate exact, sampled, conditional and unknown observations. Do not require a resting contact to lift off. Retain the 0.18 mm patch limit and 0.05 mm interpart check. Never treat a shortened tick or output from the solver as independent motion evidence. Use existing data first. If necessary, a private export may add observers strictly outside runtime with original uninstrumented controls. Verify clocks, state, edits, mass, landing and identity. Quantify a specific next correction only if evidence warrants it. No game, app, model or fixture edits and no timing. Publish scripts and findings under benchmarks/encounters/lunar/support/ and tracker/20.md. Link related logs.",
+  "id" : "20-lunar-support",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-11",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "W2",
+    "W4",
+    "T02",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "20",
+  "status" : "todo",
+  "title" : "Check the two slow lunar contact surfaces and settled support through the ordinary step",
+  "updatedAt" : "2026-12-29T07:47:22.178Z"
+}
