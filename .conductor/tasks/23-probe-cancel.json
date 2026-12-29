@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-29T11:25:32.925Z",
+  "dependencies" : [
+    "23-probe-ledger",
+    "23-probe-screen",
+    "23-pool-small"
+  ],
+  "details" : "In a separate sparse branch at /private/tmp/astral-23-probe-cancel-7bf5060d-267 from 7bf5060d14cb3b40180cf3e3128e68395a02a728, perform a read-only replay of the existing three combined model 453/454 ledger captures. This is a separate offline study. Keep the overlap trial, 23-crash, 23-crash-quiet, contact work and all manual holds untouched. No build, fresh timing, live scheduler, app, source, physics, orbital, version, main or .conductor changes. Use under 40 MiB in the private target/cancel, guard 1 GiB free and keep all prior inputs read-only.\n\nRead src/debris_parallel.rs::advance, src/debris.rs::step_piece, intercraft floor probes and probe/ledger, screen and water results. Evaluate only already-claimed Newest floor jobs strictly lower in priority than an actual stop reported by that time. No future winner oracle. Poll at the start of an additional segment. Treat a canceled job as discarded work, never as a new stop. Preserve every required job, higher-priority and superseding reports, serial selection, restoration of originals before refinement, and untouched slots. Keep Oldest and serial passes and complete rosters as controls. Check stale observations, ties, simultaneous reports in both orders, terminal segments and a missing record. Test reconstructing winner and visible roster from a scratch replay, with partial canceled slots poisoned until restored. Distinguish available checks from unobserved full game state. Reject on any mismatch.\n\nFreeze rules before reducing. Compare instantaneous upper estimate, next boundary assuming equal segment cost, delayed visibility and nonuniform segment sensitivities. Honor claim, start, stop report and join ordering and charge original overhead, including the gap after last completion. Count poll opportunities on completed probes and required calls too. Separate diagnostic elapsed exposure from worker sums. Identify a break-even poll cost. Report three captures separately with parked 500 ticks 32/33 and parked 250 ticks 0/45/47/101/102/169, both full histories and fly 120. Mark missing observations without interpolating them into evidence. Stop below 1 diagnostic ms exposure on 500/32 or on any uncertainty affecting selection. A higher estimate can only justify later observation. No speedup claim, no new run. Commit small reproducible code, tests, data and limitations in benchmarks/encounters/probe/cancel/ and tracker/23.md with task 20 link. Send main the commit for review.",
+  "id" : "23-probe-cancel",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-20",
+    "task-23",
+    "W3",
+    "W6",
+    "T02",
+    "T07",
+    "T09",
+    "performance"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Check which in-flight fragment jobs can safely stop after a higher-priority collision report",
+  "updatedAt" : "2026-12-29T11:25:32.926Z"
+}
