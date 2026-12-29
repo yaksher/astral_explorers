@@ -16,6 +16,7 @@ mod command;
 mod snapshot;
 mod strike;
 mod world;
+pub use crate::flight::LunarApproach;
 pub use snapshot::MAX_SNAPSHOT_BYTES;
 pub use strike::StrikeSpeed;
 pub use world::{Edit, Vessel, cull_indices};
@@ -75,6 +76,7 @@ pub enum Start {
     Asteroids,
     Rendezvous(Craft, Approach),
     SaturnStrike(StrikeSpeed),
+    LunarImpact(LunarApproach),
 }
 
 impl Start {
@@ -86,6 +88,7 @@ impl Start {
                 | Self::Meteors
                 | Self::Asteroids
                 | Self::SaturnStrike(_)
+                | Self::LunarImpact(_)
         )
     }
 
@@ -95,7 +98,13 @@ impl Start {
         } else {
             Flight::try_new(craft)?
         };
-        sim.set_autopilot(!matches!(self, Self::Runway | Self::SaturnStrike(_)));
+        if matches!(self, Self::LunarImpact(_)) {
+            if *craft != LunarApproach::craft() {
+                return Err("Moon impact requires the stock dry capsule and tank");
+            }
+        } else {
+            sim.set_autopilot(!matches!(self, Self::Runway | Self::SaturnStrike(_)));
+        }
         match self {
             Self::Runway | Self::Pad => {}
             Self::Boarding => sim.disembark(true),
@@ -103,11 +112,12 @@ impl Start {
             Self::Splash => sim.drop_offshore(),
             Self::Meteors => sim.meteor_watch(),
             Self::Asteroids => sim.asteroid_flyby(),
+            Self::LunarImpact(angle) => angle.place(&mut sim),
             Self::SaturnStrike(speed) => speed.place(&mut sim, craft)?,
             Self::Rendezvous(target, approach) => sim.rendezvous_test(target, *approach)?,
         }
         let mut run = Run::new(sim);
-        if matches!(self, Self::SaturnStrike(_)) {
+        if matches!(self, Self::SaturnStrike(_) | Self::LunarImpact(_)) {
             run.command(Command::Pause);
         }
         Ok(run)
@@ -134,7 +144,22 @@ pub struct Session {
     practice_craft: Option<Craft>,
 }
 
+impl LunarApproach {
+    fn vessel_name(self) -> &'static str {
+        match self {
+            Self::Vertical => "Moon impact - vertical",
+            Self::Angled => "Moon impact - angled",
+        }
+    }
+}
+
 fn initial_roster(f: &Flight, start: Option<&Start>) -> Vec<Vessel> {
+    if let Some(Start::LunarImpact(angle)) = start {
+        return vec![Vessel {
+            name: angle.vessel_name().into(),
+            ..Vessel::default()
+        }];
+    }
     if let Some(Start::SaturnStrike(speed)) = start {
         return vec![
             Vessel {
@@ -194,6 +219,19 @@ impl Session {
 
     pub fn run(&self) -> &Run {
         &self.run
+    }
+
+    /// The practice roster survives a snapshot and pilot loss. The same
+    /// design can also be taken into ordinary orbit without this identity.
+    pub fn lunar_approach(&self) -> Option<LunarApproach> {
+        let [pilot] = &self.vessels[..] else {
+            return None;
+        };
+        let angle = [LunarApproach::Vertical, LunarApproach::Angled]
+            .into_iter()
+            .find(|a| pilot.name == a.vessel_name())?;
+        (self.run.sim.body == Body::Moon && *self.practice_craft()? == LunarApproach::craft())
+            .then_some(angle)
     }
 
     pub fn practice_craft(&self) -> Option<&Craft> {
@@ -381,6 +419,8 @@ impl Recording {
             Start::Rendezvous(_, Approach::Hypervelocity) => 12,
             Start::SaturnStrike(StrikeSpeed::Mps500) => 13,
             Start::SaturnStrike(StrikeSpeed::Mps250) => 14,
+            Start::LunarImpact(LunarApproach::Vertical) => 15,
+            Start::LunarImpact(LunarApproach::Angled) => 16,
         };
         if let Start::Rendezvous(target, _) = &self.start {
             write(target)?;
@@ -434,6 +474,13 @@ impl Recording {
             10 if other.is_empty() => Start::Asteroids,
             13 if other.is_empty() => Start::SaturnStrike(StrikeSpeed::Mps500),
             14 if other.is_empty() => Start::SaturnStrike(StrikeSpeed::Mps250),
+            n @ (15 | 16) if other.is_empty() && craft == LunarApproach::craft() => {
+                Start::LunarImpact(if n == 15 {
+                    LunarApproach::Vertical
+                } else {
+                    LunarApproach::Angled
+                })
+            }
             12 => Start::Rendezvous(
                 Craft::decode(other).map_err(|_| Error::Design)?,
                 Approach::Hypervelocity,

@@ -5,7 +5,7 @@ use crate::{Departure, Destination, Editor, Mission};
 use astral_explorers::{
     craft::Part,
     flight::Approach,
-    recording::{Start, StrikeSpeed},
+    recording::{LunarApproach, Start, StrikeSpeed},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -18,10 +18,16 @@ pub(super) enum Scenario {
     Rendezvous,
     Dock,
     Station,
+    Moon,
     Strike,
 }
 
-const ALL: [Scenario; 9] = [
+pub(super) enum ImpactPreview {
+    Saturn(Box<Flight>),
+    Moon([Box<Flight>; 2]),
+}
+
+const ALL: [Scenario; 10] = [
     Scenario::Track,
     Scenario::Sea,
     Scenario::Meteors,
@@ -30,6 +36,7 @@ const ALL: [Scenario; 9] = [
     Scenario::Rendezvous,
     Scenario::Dock,
     Scenario::Station,
+    Scenario::Moon,
     Scenario::Strike,
 ];
 
@@ -53,6 +60,10 @@ impl Scenario {
             Self::Rendezvous => ("Rendezvous", "Match another craft's orbit and speed."),
             Self::Dock => ("Docking", "Guide two capsules to a soft capture."),
             Self::Station => ("Station Docking", "Approach a powered station and dock."),
+            Self::Moon => (
+                "Moon impact",
+                "Inspect a vertical or angled impact at 8 km/s.",
+            ),
             Self::Strike => (
                 "Saturn V impact",
                 "Drop one Saturn V onto another at 500 or 250 m/s.",
@@ -126,6 +137,13 @@ impl Scenario {
                     g.line((x + 12. * d, y - 6.), (x + 12. * d, y + 6.), 2., c);
                 }
             }
+            Self::Moon => {
+                g.ring(x - 3., y + 3., 9., 2., c);
+                g.ring(x - 6., y + 4., 2., 1.5, c);
+                g.line((x + 2., y - 2.), (x + 12., y - 12.), 2., c);
+                g.line((x + 2., y - 2.), (x + 9., y - 2.), 2., c);
+                g.line((x + 2., y - 2.), (x + 2., y - 9.), 2., c);
+            }
             Self::Strike => {
                 g.ring(x, y, 2.6, 1.8, c);
                 for d in [-1., 1.] {
@@ -149,15 +167,30 @@ impl Scenario {
     }
 
     fn prepare(self, rendezvous: Approach) -> Result<Page, &'static str> {
+        if self == Self::Moon {
+            let craft = LunarApproach::craft();
+            let preview = |angle| {
+                Start::LunarImpact(angle)
+                    .run(&craft)
+                    .map(|r| Box::new(r.sim))
+            };
+            return Ok(Page::Strike {
+                focus: 0,
+                preview: ImpactPreview::Moon([
+                    preview(LunarApproach::Vertical)?,
+                    preview(LunarApproach::Angled)?,
+                ]),
+            });
+        }
         if self == Self::Strike {
             // Both speeds start in the same pose. Never advance the preview.
             return Ok(Page::Strike {
                 focus: 0,
-                preview: Box::new(
+                preview: ImpactPreview::Saturn(Box::new(
                     Start::SaturnStrike(StrikeSpeed::Mps500)
                         .run(&Craft::lunar())?
                         .sim,
-                ),
+                )),
             });
         }
         let mut ship = if self == Self::Sea {
@@ -192,9 +225,10 @@ impl Menu {
             "--dock" => Scenario::Dock,
             "--station" => Scenario::Station,
             "--saturn" => Scenario::Strike,
+            "--lunar-impact" => Scenario::Moon,
             _ => {
                 return Err(
-                    "Expected --sea, --meteors, --asteroids, --orbit, --rendezvous, --hypervelocity, --dock, --station or --saturn",
+                    "Expected --sea, --meteors, --asteroids, --orbit, --rendezvous, --hypervelocity, --dock, --station, --saturn or --lunar-impact",
                 );
             }
         };
@@ -272,34 +306,55 @@ impl Game {
         let Page::Strike { focus, preview } = &mut self.menu.page else {
             unreachable!()
         };
-        let mut camera = spatial::FlightCamera::default();
-        camera.frame_strike(preview.display_group().size.height());
-        g.scene(1, rect(0., 0., g.w, g.h), self.elapsed);
-        let area = rect(g.w * 0.4, 0., g.w * 0.6, g.h);
-        spatial::pilot(g, area, &mut camera, preview.display_group(), preview);
-        g.f.scene[18] = self.clouds as u8 as f32;
-
         let r = rect(54., g.h * 0.5 - 210., 444., 420.);
-        panel(g, r);
         let x = r.x + 24.;
         let y = r.y + 24.;
+        let button = |i: usize| rect(x, y + 199. + 64. * i as f32, r.w - 48., 56.);
+        navigate(g, focus, 2);
+        if pointer_moved(&mut self.menu.pointer, g)
+            && let Some(i) = (0..2).find(|&i| g.over(button(i)))
+        {
+            *focus = i;
+        }
+        let mut camera = spatial::FlightCamera::default();
+        let (ship, scenario, intro, heading, labels) = match preview {
+            ImpactPreview::Saturn(ship) => {
+                camera.frame_strike(ship.display_group().size.height());
+                (
+                    ship,
+                    Scenario::Strike,
+                    "Two Saturn Vs, nose to nose, one metre apart.",
+                    "IMPACT SPEED",
+                    ["500 m/s", "250 m/s"],
+                )
+            }
+            ImpactPreview::Moon(ships) => {
+                camera.frame_lunar_impact([LunarApproach::Vertical, LunarApproach::Angled][*focus]);
+                (
+                    &mut ships[*focus],
+                    Scenario::Moon,
+                    "8 km/s into the hillside. Contact on the first tick.",
+                    "APPROACH RELATIVE TO THE SLOPE",
+                    ["Vertical", "Angled"],
+                )
+            }
+        };
+        g.scene(1, rect(0., 0., g.w, g.h), self.elapsed);
+        let area = rect(g.w * 0.4, 0., g.w * 0.6, g.h);
+        spatial::pilot(g, area, &mut camera, ship.display_group(), ship);
+        g.f.scene[18] = self.clouds as u8 as f32;
+
+        panel(g, r);
         g.txt(x, y, 14., GOLD, BOLD, "SCENARIOS");
-        g.txt(x, y + 25., 30., WHITE, BOLD, Scenario::Strike.label().0);
-        g.txt(
-            x,
-            y + 78.,
-            16.,
-            WHITE,
-            NORMAL,
-            "Two Saturn Vs, nose to nose, one metre apart.",
-        );
+        g.txt(x, y + 25., 30., WHITE, BOLD, scenario.label().0);
+        g.txt(x, y + 78., 16., WHITE, NORMAL, intro);
         g.txt(
             x,
             y + 108.,
             15.,
             MUTED,
             NORMAL,
-            "Start paused. Drag to orbit and pinch or scroll",
+            "Start paused. Drag to orbit, pinch or scroll to zoom.",
         );
         g.txt(
             x,
@@ -307,39 +362,42 @@ impl Game {
             15.,
             MUTED,
             NORMAL,
-            "to zoom. Press P or tap Resume to run.",
+            "7   Step one tick      8   Toggle flashes      P   Play",
         );
-        g.txt(x, y + 175., 13., GOLD, BOLD, "IMPACT SPEED");
-        let speeds = [StrikeSpeed::Mps500, StrikeSpeed::Mps250];
-        let button = |i: usize| rect(x, y + 199. + 64. * i as f32, r.w - 48., 56.);
-        navigate(g, focus, speeds.len());
-        if pointer_moved(&mut self.menu.pointer, g)
-            && let Some(i) = (0..speeds.len()).find(|&i| g.over(button(i)))
-        {
-            *focus = i;
-        }
+        g.txt(x, y + 175., 13., GOLD, BOLD, heading);
         let mut selected = None;
-        for (i, speed) in speeds.into_iter().enumerate() {
+        for (i, label) in labels.into_iter().enumerate() {
             let b = button(i);
             let ink = plate(g, b, i == *focus);
             g.txt(x + 20., b.y + 18., 16., ink, BOLD, &(i + 1).to_string());
-            g.txt(
-                x + 60.,
-                b.y + 14.,
-                22.,
-                ink,
-                BOLD,
-                &format!("{} m/s", speed.metres_per_second()),
-            );
+            g.txt(x + 60., b.y + 14., 22., ink, BOLD, label);
+            if scenario == Scenario::Moon {
+                g.txt(
+                    x + 182.,
+                    b.y + 18.,
+                    15.,
+                    ink,
+                    NORMAL,
+                    ["8 m clearance", "4.8 m clearance"][i],
+                );
+            }
             if g.clicked(b) || g.hit(b'1' + i as u8) || *focus == i && g.hit(13) {
-                selected = Some(speed);
+                selected = Some(i);
             }
         }
         if back(g, x, y + 328.) {
             self.scenarios();
-        } else if let Some(speed) = selected {
+        } else if let Some(i) = selected {
             self.menu.show(Page::Scenarios);
-            self.enter_flight(Mission::saturn_strike(speed, self.realtime));
+            let launch = if scenario == Scenario::Moon {
+                Mission::lunar_impact(
+                    [LunarApproach::Vertical, LunarApproach::Angled][i],
+                    self.realtime,
+                )
+            } else {
+                Mission::saturn_strike([StrikeSpeed::Mps500, StrikeSpeed::Mps250][i], self.realtime)
+            };
+            self.enter_flight(launch);
         }
     }
 

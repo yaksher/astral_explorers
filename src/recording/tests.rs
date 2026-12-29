@@ -444,7 +444,7 @@ fn saturn_strike_origins_preserve_both_ships_without_a_docking_target() {
         let mut bad = tape.encode().unwrap();
         let origin = bad.len() - 9;
         assert_eq!(bad[origin], tag);
-        bad[origin] = 15;
+        bad[origin] = 17;
         assert_eq!(recheck(bad), Err(Error::Design));
         let mut paired = tape.clone();
         paired.start = Start::Rendezvous(target(), Approach::Impact);
@@ -1429,4 +1429,41 @@ fn astronaut_armed_bailout_replays_and_restores_during_inflation() {
     }
     same(s.run(), saved.run());
     same(s.run(), replayed.run());
+}
+
+#[test]
+fn lunar_impact_origins_require_empty_target_and_the_dry_stack() {
+    let craft = LunarApproach::craft();
+    let wet = Craft::decode("KSP7 0 AaBa").unwrap();
+    assert_ne!(craft, wet);
+    for (angle, tag) in [(LunarApproach::Vertical, 15), (LunarApproach::Angled, 16)] {
+        let start = Start::LunarImpact(angle);
+        assert!(start.run(&wet).is_err());
+        let live = Session::recorded(craft.clone(), start.clone()).unwrap();
+        assert_eq!(live.lunar_approach(), Some(angle));
+        assert!(live.run().can_step_paused());
+        let f = &live.run().sim;
+        assert_eq!(f.time, 0.);
+        assert_eq!(f.body, Body::Moon);
+        assert_eq!(f.terrain().revision(), 0);
+        let approach =
+            f.vel - f.body.velocity(0.) - f.body.surface_velocity(f.pos - f.body.position(0.));
+        assert!((approach.len() - 8000.).abs() < 1e-8);
+        assert_eq!(restore(&live).lunar_approach(), Some(angle));
+        let tape = live.recording().unwrap();
+        let mut bad = tape.encode().unwrap();
+        let idx = bad.len() - 9;
+        assert_eq!(bad[idx], tag);
+        bad[idx] = 17;
+        assert_eq!(recheck(bad), Err(Error::Design));
+        let mut invalid = tape.clone();
+        invalid.craft = wet.clone();
+        assert_eq!(recheck(invalid.encode().unwrap()), Err(Error::Design));
+        invalid.craft = craft.clone();
+        invalid.start = Start::Rendezvous(target(), Approach::Impact);
+        let mut bad = invalid.encode().unwrap();
+        let idx = bad.len() - 9;
+        bad[idx] = tag;
+        assert_eq!(recheck(bad), Err(Error::Design));
+    }
 }

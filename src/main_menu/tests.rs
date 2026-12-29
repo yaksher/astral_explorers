@@ -616,3 +616,100 @@ fn practice_browsing_copies_a_workbench_and_never_edits_either_bench_or_the_flee
     press(&mut g, b'Z');
     assert_eq!(g.editor.craft, rocket);
 }
+
+#[test]
+fn lunar_impact_picker_and_live_controls_fit_small_screens() {
+    use astral_explorers::recording::{LunarApproach, Start};
+    let small = Input {
+        width: 800.,
+        height: 450.,
+        ..test_input()
+    };
+    for scale in [UiScale::MIN, UiScale::default(), UiScale::MAX] {
+        for (angle, label, key) in [
+            (LunarApproach::Vertical, "Vertical", b'1'),
+            (LunarApproach::Angled, "Angled", b'2'),
+        ] {
+            let mut game = Game {
+                ui_scale: scale,
+                realtime: true,
+                ..Game::default()
+            };
+            game.editor.load_jets();
+            let bench = game.editor.craft.clone();
+            game.scenarios();
+            let checked = |game: &mut Game| {
+                let f = render(game, small.clone());
+                for t in &f.texts[..f.active_labels] {
+                    assert!(
+                        t.x >= 0.
+                            && t.y >= 0.
+                            && t.x + measure(&t.text, t.size, t.font) <= small.width
+                            && t.y + t.size <= small.height,
+                        "Clipped {} at {} {}",
+                        t.text,
+                        t.x,
+                        t.y
+                    );
+                }
+                f
+            };
+            assert!(has(&checked(&mut game), "Moon impact"));
+            press(&mut game, platform::UP as u8);
+            press(&mut game, platform::UP as u8);
+            press(&mut game, 13);
+            let preview = checked(&mut game);
+            assert!(has(&preview, "Vertical") && has(&preview, "Angled"));
+            press(&mut game, 27);
+            click(&mut game, "Moon impact");
+            if scale == UiScale::MIN {
+                click(&mut game, label);
+            } else if scale == UiScale::MAX {
+                let t = preview.texts[..preview.active_labels]
+                    .iter()
+                    .find(|t| t.text == label)
+                    .unwrap();
+                let tap = platform::TouchEvent {
+                    id: 1,
+                    phase: platform::TOUCH_DOWN,
+                    x: t.x + 2.,
+                    y: t.y + t.size * 0.5,
+                    _reserved: 0,
+                };
+                game.render_with_touches(&small, &mut Frame::default(), &[tap], Some(1), false);
+                game.render_with_touches(
+                    &small,
+                    &mut Frame::default(),
+                    &[platform::TouchEvent {
+                        phase: platform::TOUCH_UP,
+                        ..tap
+                    }],
+                    Some(1),
+                    false,
+                );
+            } else {
+                press(&mut game, key);
+            }
+            let frame = checked(&mut game);
+            assert!(has(&frame, "STEP 1 TICK   7") && has(&frame, "HIDE FLASHES  8"));
+            let start = Start::LunarImpact(angle)
+                .run(&LunarApproach::craft())
+                .unwrap();
+            assert_eq!(game.mission().run.sim.sample(), start.sim.sample());
+            assert!(game.mission().run.can_step_paused());
+            press(&mut game, b'V');
+            assert!(game.mission().camera.lunar_site(&start.sim).is_none());
+            press(&mut game, b'C');
+            assert!(game.mission().camera.lunar_site(&start.sim).is_some());
+            press(&mut game, 27);
+            click(&mut game, "RESTART SCENARIO");
+            assert!(game.mission().run.can_step_paused());
+            assert_eq!(game.mission().run.sim.sample(), start.sim.sample());
+            press(&mut game, 27);
+            click(&mut game, "BACK TO SCENARIOS");
+            assert!(matches!(game.menu.page, Page::Scenarios));
+            assert_eq!(game.editor.craft, bench);
+            assert!(game.world.parked.is_none());
+        }
+    }
+}
