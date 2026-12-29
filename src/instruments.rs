@@ -2103,7 +2103,11 @@ impl Mission {
         let (warp_mode, warp_index) = self.warp_selection();
         let x = g.w - 244.;
         panel(g, rect(x, y, 252., 127.));
-        g.txt(x + 18., y + 9., 11., MUTED, BOLD, "FLIGHT COMPUTER");
+        if self.inspecting_pause() && !self.hud.help && self.run.can_step_paused() {
+            g.txt(x + 18., y + 9., 11., MINT, BOLD, "PAUSED");
+        } else {
+            g.txt(x + 18., y + 9., 11., MUTED, BOLD, "FLIGHT COMPUTER");
+        }
         if self.run.paused && self.view == View::Pilot && self.worker.is_some() {
             // Early collision stops can be shorter than a millisecond.
             // Leave room for the whole seconds on a longer mission.

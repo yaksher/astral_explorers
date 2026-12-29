@@ -1,14 +1,90 @@
-//! One input edge inspects one normal writer tick, even at a contact stop.
+//! Inspect ordinary writer ticks one at a time, even at a contact stop.
 use super::{Command, Mission, Session, View, Warp, Writer, physics_worker::Simulation};
 use crate::draw::{Canvas, MONO, MUTED, NORMAL, Rect, key, rect, well};
+use std::sync::{
+    Arc, OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
 
+const SLOW: u8 = b'9';
 const STEP: u8 = b'7';
 const FLASHES: u8 = b'8';
 
-pub(super) fn advance(session: &mut Session) {
+/// Only the pilot owns the cadence. A queued request can be withdrawn up
+/// to the point at which the writer accepts it. A tick in progress finishes.
+#[derive(Default)]
+pub(super) struct Request {
+    cancelled: AtomicBool,
+    completed: OnceLock<Option<u64>>,
+}
+
+impl Request {
+    pub(super) fn execute(&self, session: &mut Session) {
+        self.completed.get_or_init(|| {
+            if self.cancelled.load(Ordering::Acquire) {
+                return None;
+            }
+            advance(session)
+        });
+    }
+}
+
+#[derive(Default)]
+pub(super) struct SlowMotion {
+    elapsed: Option<f64>,
+    pending: Option<Arc<Request>>,
+}
+
+impl SlowMotion {
+    pub(super) fn active(&self) -> bool {
+        self.elapsed.is_some()
+    }
+
+    pub(super) fn stop(&mut self) {
+        self.elapsed = None;
+        if let Some(request) = &self.pending {
+            request.cancelled.store(true, Ordering::Release);
+        }
+    }
+
+    fn toggle(&mut self) {
+        if self.active() {
+            self.stop();
+        } else {
+            self.elapsed = Some(0.);
+        }
+    }
+
+    fn frame(&mut self, dt: f32, visible: u64) -> Option<Writer> {
+        let elapsed = self.elapsed.as_mut()?;
+        if let Some(request) = &self.pending {
+            // Completion precedes the mailbox swap. Neither an earlier
+            // manual tick nor an unrelated publication can release this gate.
+            match request.completed.get()? {
+                Some(step) if visible < *step => return None,
+                None if !request.cancelled.load(Ordering::Acquire) => {
+                    self.stop();
+                    return None;
+                }
+                _ => self.pending = None,
+            }
+        }
+        *elapsed += f64::from(dt.max(0.));
+        if *elapsed < 1. / 6. {
+            return None;
+        }
+        // Skip missed deadlines. No burst after a late frame or busy writer.
+        *elapsed = 0.;
+        let request = Arc::new(Request::default());
+        self.pending = Some(request.clone());
+        Some(Writer::Slow(request))
+    }
+}
+
+pub(super) fn advance(session: &mut Session) -> Option<u64> {
     // The reader may still show a pause after a queued resume or suspension.
     if !session.run().can_step_paused() {
-        return;
+        return None;
     }
     // Commit canonical KMR edges on either side of the ordinary timed tick.
     // No intermediate running state is published. Never fill the remaining
@@ -16,6 +92,7 @@ pub(super) fn advance(session: &mut Session) {
     session.command(Command::Pause);
     Simulation::tick(session);
     session.command(Command::Pause);
+    Some(session.run().timing.steps)
 }
 
 fn flash_button(status: Rect) -> Rect {
@@ -51,6 +128,24 @@ impl Mission {
             && self.network.is_none()
             && !self.replaying
             && self.worker.is_some()
+    }
+
+    pub(super) fn can_play_slow(&self, g: &Canvas) -> bool {
+        self.inspecting_pause()
+            && self.run.can_step_paused()
+            && !self.free_cam.enabled()
+            && !self.hud.help
+            && !g.i.focus_lost
+    }
+
+    pub(super) fn play_slow(&mut self, g: &Canvas) {
+        if !self.can_play_slow(g) {
+            self.slow.stop();
+        } else if let Some(worker) = &self.worker
+            && let Some(request) = self.slow.frame(g.i.dt, self.run.timing.steps)
+        {
+            worker.send(request);
+        }
     }
 
     // Navigation keys have already run, but the writer may still present
@@ -93,15 +188,36 @@ impl Mission {
         let right = |row: Rect| rect(row.x + 100., row.y, row.w - 100., row.h);
         let available = !self.run.suspended && !self.hud.help;
         let ready = self.paused_input_ready(g);
-        well(g, left(status));
-        g.center(
-            left(status).cx(),
-            status.cy() - 8.,
-            14.,
-            super::instruments::MINT,
-            MONO,
-            "PAUSED",
-        );
+        let step = right(action);
+        let eligible = available && self.run.can_step_paused();
+        if eligible {
+            let slow = left(status);
+            if ready && (g.clicked(step) || !g.i.pressed && g.hit(STEP)) {
+                self.slow.stop();
+                if let Some(worker) = &self.worker {
+                    worker.send(Writer::Step);
+                }
+            } else if ready && (g.clicked(slow) || !g.i.pressed && g.hit(SLOW)) {
+                self.slow.toggle();
+            }
+            let label = if self.slow.active() {
+                "STOP 0.1x  9"
+            } else {
+                "SLOW 0.1x  9"
+            };
+            key(g, slow, label, self.slow.active());
+            key(g, step, "STEP 1 TICK   7", false);
+        } else {
+            well(g, left(status));
+            g.center(
+                left(status).cx(),
+                status.cy() - 8.,
+                14.,
+                super::instruments::MINT,
+                MONO,
+                "PAUSED",
+            );
+        }
         if available {
             let toggle = flash_button(status);
             let label = if self.hide_flashes {
@@ -111,16 +227,7 @@ impl Mission {
             };
             key(g, toggle, label, self.hide_flashes);
         }
-        let step = right(action);
-        if available && self.run.can_step_paused() {
-            key(g, step, "STEP 1 TICK   7", false);
-            if ready
-                && (g.clicked(step) || !g.i.pressed && g.hit(STEP))
-                && let Some(worker) = &self.worker
-            {
-                worker.send(Writer::Step);
-            }
-        } else if available {
+        if available && !eligible {
             let hint = if self.run.warp() != Warp::REALTIME {
                 "Set warp to 1x"
             } else {

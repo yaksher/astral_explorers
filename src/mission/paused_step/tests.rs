@@ -449,13 +449,14 @@ fn lan_cannot_send_a_solo_step() {
     loop {
         let mut press = input();
         press.hits[FLASHES as usize] = 1;
+        press.hits[SLOW as usize] = 1;
         let frame = draw(&mut m, &press);
-        assert!(!m.hide_flashes);
+        assert!(!m.hide_flashes && !m.slow.active());
         assert!(
             !frame
                 .texts
                 .iter()
-                .any(|t| t.text == LABEL || t.text.contains("FLASHES"))
+                .any(|t| t.text == LABEL || t.text.contains("FLASHES") || t.text.contains("0.1x"))
         );
         assert!(m.worker.is_none());
         if m.brief().is_some_and(|b| b.active == 1) {
@@ -470,3 +471,4 @@ fn lan_cannot_send_a_solo_step() {
 mod flashes;
 mod lunar;
 mod saturn;
+mod slow;
