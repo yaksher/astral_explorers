@@ -93,7 +93,9 @@ pub(super) fn keyboard(g: &Canvas) -> Option<(usize, i16)> {
         .into_iter()
         .enumerate()
         .find_map(|(axis, (negative, positive))| {
-            let sign = i16::from(g.hit(positive)) - i16::from(g.hit(negative));
+            let positive_hit =
+                g.hit(positive) && !(positive == b'A' && g.i.hits[crate::platform::ALT_A] != 0);
+            let sign = i16::from(positive_hit) - i16::from(g.hit(negative));
             (sign != 0).then_some((axis, sign))
         })
 }
