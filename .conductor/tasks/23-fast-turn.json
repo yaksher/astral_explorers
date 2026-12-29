@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-6c84ef56-08b",
   "createdAt" : "2026-12-29T04:13:57.702Z",
   "dependencies" : [
     "23-fast-ground"
@@ -21,5 +22,5 @@
   "parentID" : "23-fast-impact",
   "status" : "todo",
   "title" : "Reduce repeated ground checks on spinning fragments after an impact",
-  "updatedAt" : "2026-12-29T04:13:57.703Z"
+  "updatedAt" : "2026-12-29T04:14:12.990Z"
 }
