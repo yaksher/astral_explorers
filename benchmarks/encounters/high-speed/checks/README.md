@@ -102,3 +102,5 @@ The 1 cm change at 126.57–126.58 m crosses the retry threshold. At 127.07–12
 ## What happens between the samples at two ticks
 
 The [deadline check](deadline/) covers the natural accepted interval containing `free_hi + 2/60` in all 12 positive small-pair cases on stock and the second trial. Under the recorded motion assumptions, the preset retains at least 51.887 mm clearance throughout the interval. The original sampled observations above remain unchanged. The interval calculation is specific to those poses, coefficients and calls. It does not bound earlier unsampled peaks, shifted leads or terrain.
+
+The [corrected guard](deadline/README.md#linking-the-corrected-guard) reproduced every recorded step, pose, body, event and interval coefficient in those 14 small-pair captures, including the two clear controls without deadlines. The 12 conditional deadline bounds apply to those matching trajectories. The separate shifted-distance table remains specific to its original trials.

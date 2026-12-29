@@ -57,3 +57,25 @@ For an interval of length *h* and fraction *u*, use the fitted chord velocity. F
 For each eligible pair take the minimum of its two endpoint **chord** gaps along a fixed axis and subtract both margins. A positive result on any one axis suffices throughout. Also report the minimum X bound separately. When all three Cartesian tests overlap, try a fixed separating plane radial to a round solid at the start. Four such pairs per stock head, bulk and warp involve a tank beside two detached jets. Negative X bounds represent overlapping projected ranges and cannot diagnose physical penetration.
 
 The two dry tanks in the glancing test followed a free coast with no candidate trial. Each had a single 250 kg unpowered body. Check the mass and geometry centres coincide, then use a 1.06 m enclosing sphere per tank for every possible orientation. Bound departure of each centre from its chord by 11 m/s² × *h²*/8 for an orbital coast above 6,000 km radius, with no thrust or atmosphere. The Y bound alone exceeds 77 m. This argument would not apply to an off-centre or deforming assembly.
+
+## Linking the corrected guard
+
+The third trial keeps the original material step for an assembly that already has a reseated joint. Reusing any earlier bound requires identical motion at the same accepted epochs. In particular, equal published endpoints alone do not establish equal swept motion. The historical second trial's geometric results do not qualify its handling of other damaged assemblies.
+
+To repeat the cross-check, prepare the corrected capture with the pair producer, then run the following commands in the parent checks directory. The reference in the first command is intentionally the earlier trial. A changed publication stops the export. The independent reader checks the new raw captures against the four earlier input hashes per case. It also checks freshly exported motion against the **uncompressed ordered coefficients**, including the per-solid angular polynomial and flex fields. For the dry tank glance the unforced argument uses the centre and body records instead.
+
+```sh
+python3 -B deadline/export.py "$PAIR_TARGET/split-v2" split-v2 "$OUT/v3" \
+  --transient "$PAIR_TARGET/v3-plain/src/transient.rs"
+python3 -B deadline/match.py "$PAIR_TARGET/paths-v3" "$OUT/v3" "$OUT/links.csv"
+```
+
+All 56 original step, path, event and body files matched for the 14 cases in `paths-v3`. The [independent comparison](match.py) and [hash table](links.csv) also confirm 600 step records from the 12 positive cases and 422 per-solid motion records. Both clear controls have no deadline. Repacking with the third trial as input reproduced the same bounds and both complete compressed CSV files.
+
+```sh
+python3 -B deadline/check.py --pack "$PAIR_TARGET/paths-v3" "$OUT/v3" \
+  --evidence "$OUT/v3-report"
+cmp deadline/bounds.csv "$OUT/v3-report/bounds.csv"
+```
+
+The review worktree retains `target/fast-review/interval-v3` and `target/fast-review/packed-guard`. The transient source in the independent export has SHA-256 `072bad18b91447d236dac093d6be746944c899893e03fcd137c67652c953c285`. The pair producer's `probe-v3/src/transient.rs` also has an appended test for reseated and reversed collars. The conditional bounds apply to the 12 matching positive cases only. This comparison does not transfer results to other leads, vehicles, model versions or the integrated build.

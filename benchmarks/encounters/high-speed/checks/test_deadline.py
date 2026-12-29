@@ -80,3 +80,18 @@ class DeadlineTests(unittest.TestCase):
         self.assertFalse(same_geometry([row],[dict(row,owner='42')]))
         self.assertFalse(same_geometry([row],[dict(row,x=str(float(row['x'])+.0001))]))
         self.assertTrue(same_geometry([row],[dict(row,fuel='0')]))
+
+    def test_guard_link_requires_identical_motion(self):
+        from deadline.match import correspond
+        steps = {'steps.csv':'base'}
+        trial = {**steps,'motion.csv':'recorded'}
+        correspond('pair-head',steps,trial,'recorded')
+        for edited in ({'steps.csv':'changed'},{'motion.csv':'changed'}):
+            with self.assertRaises(ValueError):
+                correspond('pair-head',steps,{**trial,**edited},'recorded')
+        with self.assertRaises(ValueError):
+            correspond('pair-head',steps,steps,None)
+        with self.assertRaises(ValueError):
+            correspond('tank-glance',steps,trial,None)
+        with self.assertRaises(ValueError):
+            correspond('pair-head',steps,steps,'recorded')
