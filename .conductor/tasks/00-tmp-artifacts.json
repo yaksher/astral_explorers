@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "User asks to avoid leaving hundreds of GB of artifacts in /tmp. Establish an end-of-task cleanup rule for local agents and use the common target from 00-shared-target. Audit this project's own /private/tmp/astral-* worktrees for idle, regenerable Rust build intermediates and redundant files. Do not touch other projects, pinned executable paths, inputs, verification manifests, user-linked demos and artifacts, captures, measurements, sources, pending work, the shared target or active workloads. No broad deletion or pruning. Preserve working trees and their history. Use bounded paths and check live use, Git state, provenance, evidence and filesystem safety before reclaiming anything. Record measured before/after usage, skipped items and limits in tracker/00.md.",
+  "details" : "User asks to avoid leaving hundreds of GB of artifacts in /tmp. Establish an end-of-task cleanup rule for local agents and use the common target from 00-shared-target. Audit this project's own /private/tmp/astral-* worktrees for idle, regenerable Rust build intermediates and redundant files. Do not touch other projects, pinned executable paths, inputs, verification manifests, user-linked demos and artifacts, captures, measurements, sources, pending work, the shared target or active workloads. No broad deletion or pruning. Preserve working trees and their history. Use bounded paths and check live use, Git state, provenance, evidence and filesystem safety before reclaiming anything. Record measured before/after usage, skipped items and limits in tracker/00.md.\n\nAccepted bf25e84c. Verified idle Rust intermediates only, 16,751 files on 32 clean worktrees. Project /tmp allocation fell from 160.84 to 127.68 GiB. Remaining file inventory matched across all 66 worktrees and 48 selected hashes passed. See tracker/00.md and AGENTS.md. All user-linked outputs and earlier holds retained.",
   "id" : "00-tmp-artifacts",
   "labels" : [
     "M0",
@@ -11,7 +11,7 @@
     "W6",
     "P0"
   ],
-  "status" : "review",
+  "status" : "done",
   "title" : "Prevent temporary artifact buildup and reclaim idle compiler intermediates",
-  "updatedAt" : "2026-12-29T16:49:04.734Z"
+  "updatedAt" : "2026-12-29T16:49:04.975Z"
 }
