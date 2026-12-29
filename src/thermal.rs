@@ -658,6 +658,34 @@ mod tests {
     }
 
     #[test]
+    fn wren_preserves_legacy_reverse_column_exposure_for_thermal_ends() {
+        for craft in [Craft::default(), Craft::direct_boosters(), Craft::lunar()] {
+            let report = craft.check();
+            for group in report.groups.iter().chain(report.pad.iter()) {
+                for skip in [None, Some(0), Some(1), Some(2)] {
+                    let mut kept: Vec<_> = group
+                        .instances
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| Some(i % 3) != skip)
+                        .map(|(_, v)| *v)
+                        .collect();
+                    Instance::refit_exposure(&mut kept);
+                    let mut seen = Slots::new();
+                    for (slot, v) in kept.iter().enumerate().rev() {
+                        let old = seen.insert(v.column);
+                        if skip.is_none() {
+                            assert_eq!(group.instances[slot].exposed, old);
+                        }
+                        assert_eq!(v.exposed, old);
+                        assert_eq!(Instance::last_in_column(&kept, slot), old);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn torn_taper_cooling_geometry() {
         for (code, adapter) in [
             ("KSP15 0 Ia[1.25:0.2:1.7:M]", true),

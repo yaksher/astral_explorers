@@ -81,8 +81,11 @@ impl Instance {
     }
 
     /// Compaction keeps pre-cut slot order, including one contiguous run
-    /// per physical column. The two ends may expose different motors.
+    /// per physical column. Layout gives each rail and each payload its
+    /// own increasing number. Retain and the ascending fragment mask only
+    /// remove slots, so the two ends can expose different motors.
     pub(crate) fn refit_exposure(parts: &mut [Self]) {
+        debug_assert!(parts.windows(2).all(|w| w[0].column <= w[1].column));
         for column in parts.chunk_by_mut(|a, b| a.column == b.column) {
             let len = column.len();
             for (i, v) in column.iter_mut().enumerate() {
@@ -980,6 +983,17 @@ mod tests {
             c.insert(Part::Fuselage, 2).unwrap();
             c.insert(Part::CaravanTurboprop, 3).unwrap();
             assert_eq!(Craft::decode(&c.encode()).unwrap(), c);
+            let (parked, loose) = c.lift_assembly(0).unwrap();
+            assert_eq!(parked.part(0), Some(Part::WrenCabin));
+            assert!(!parked.can_node(Existing(loose), 2, false, false));
+            let target = Node {
+                index: 0,
+                top: true,
+            };
+            assert_eq!(
+                parked.placed(Existing(loose), target, false),
+                Ok((c.clone(), 0))
+            );
             for cap in [motor, Part::StackSeparator, Part::Fairing, Tank] {
                 assert!(!c.can_node(New(cap), 0, true, true));
                 assert!(c.insert(cap, 0).is_err());
