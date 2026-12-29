@@ -1,5 +1,8 @@
 # Earth sky checks
 
+See [Earth after dusk](night.md) for the map and flight settlement checks,
+the Metal camera and longitude probes and the shared Vulkan shader build.
+
 For shadows cast by the Moon on Earth or by Earth on the Moon, see
 [eclipse captures, reference rays and timings](eclipse.md).
 
