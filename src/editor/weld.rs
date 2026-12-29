@@ -604,7 +604,9 @@ mod tests {
                     .all(|r| !r.site.blocked && !r.site.installed)
             );
             for (label, remaining) in [("01", 0), ("02", 2)] {
-                let input = test_input();
+                let mut input = test_input();
+                // Alt pressed after plain mouse-down must keep the pair.
+                input.keys[crate::platform::ALT] = u8::from(label == "01");
                 let f = draw(&mut editor, test_input());
                 let marker = f
                     .texts
@@ -663,7 +665,8 @@ mod tests {
         };
         draw(&mut editor, hit(b'V'));
         let mut input = test_input();
-        input.keys[crate::platform::ALT] = 1;
+        input.hits[crate::platform::OPTION_CLICK] = 1;
+        input.released = true;
         let camera = editor.view.camera(
             rect(0., TOP, input.width, input.height - TOP - FOOT),
             &editor.orbit,
