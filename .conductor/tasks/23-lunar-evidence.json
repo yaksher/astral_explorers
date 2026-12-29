@@ -6,7 +6,7 @@
     "20-lunar-refine",
     "23-profile-desktop"
   ],
-  "details" : "From 0d80ceecbe31cdb866f7d05251f84e1298d16162 in a fresh isolated checkout, combine exact reviewed tips cdcbbe6e9b45ca8fb9c916ed03e3df674c1ba007 (crossing and refinement) and 24966e1539181072dca76c82cb2978dc3ac1ba19 (pilot, confirmation, desktop). Preserve the entire contribution of every branch and original ancestry. Only resolve overlaps in tracker/*.md by retaining both sides in context once. Add a small reproducible integration note to tracker/23.md, with links to benchmarks/encounters/lunar/{crossing,refine}/ and benchmarks/encounters/{profile-crash,profile-confirm,profile-desktop}/. All five directories must match the respective source trees byte for byte. Verify ancestry, no entries lost or duplicated in tracker, all changed relative links valid, whitespace, no other changes. No changes to app, game sources, builds, signed worktrees, original evidence or .conductor. No timing or build. Return exact isolated tip to main for review.",
+  "details" : "From 0d80ceecbe31cdb866f7d05251f84e1298d16162 in a fresh isolated checkout, combine exact reviewed tips cdcbbe6e9b45ca8fb9c916ed03e3df674c1ba007 (crossing and refinement) and 24966e1539181072dca76c82cb2978dc3ac1ba19 (pilot, confirmation, desktop). Preserve the entire contribution of every branch and original ancestry. Only resolve overlaps in tracker/*.md by retaining both sides in context once. Add a small reproducible integration note to tracker/23.md, with links to benchmarks/encounters/lunar/{crossing,refine}/ and benchmarks/encounters/{profile-crash,profile-confirm,profile-desktop}/. All five directories must match the respective source trees byte for byte. Verify ancestry, no entries lost or duplicated in tracker, all changed relative links valid, whitespace, no other changes. No changes to app, game sources, builds, signed worktrees, original evidence or .conductor. No timing or build. Return exact isolated tip to main for review.\n\nAccepted 403c8a3bf9de0144da0b5a226230687c16d72851 and merged on local main at b69c2b9df0669952a670d027dcee731fce43b2f1. Verified original ancestry, all five benchmark trees, all 11 tracker unions, 162 relative links and no diff outside the reviewed locations. Main ticket tree unchanged by merge. Retain the isolated worktree and verifier. No game, app, default or solver changes.",
   "id" : "23-lunar-evidence",
   "labels" : [
     "M3",
@@ -29,7 +29,7 @@
     "task-15"
   ],
   "parentID" : "23",
-  "status" : "review",
+  "status" : "done",
   "title" : "Reconcile the lunar terrain and Metal performance reports with the signed build",
-  "updatedAt" : "2026-12-29T08:54:05.740Z"
+  "updatedAt" : "2026-12-29T08:54:59.199Z"
 }
