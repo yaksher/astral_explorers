@@ -1,0 +1,200 @@
+million-verified
+running 11 tests
+test flight::intercept::fixture::million::million_interior_hazards ... interior endpoints_alt_m=16064065.731 floor_s=7652.926314517 reference_s=7652.926314517 air_stop_s=8331.940611669 peri_s=8333.333333333 ticks_after_save=208
+unresolved frontier_s=2903.952464871 restored_retry_s=2903.969131537
+ok
+test flight::intercept::fixture::million::million_lunar_entry ... moon maximum ticks=134 sphere_s=217945.250196883 oracle_s=217945.250196883 end_s=217946.250196883 dr_m=0.000000000 dv_mps=0.000000000000
+moon restored ticks=134 sphere_s=217945.250196883 oracle_s=217945.250196883 end_s=217946.250196883 dr_m=0.000000000 dv_mps=0.000000000000
+moon lower ticks=250 sphere_s=217945.250196883 oracle_s=217945.250196883 end_s=217946.250196883 dr_m=0.000000000 dv_mps=0.000000000000
+ok
+test flight::intercept::fixture::million::million_node_yields_to_contact_between_clear_endpoints ... node interrupted at 7999.999223333 s, impact 7999.999223333 s at 1609.441611 m/s, 1 contacts, 1 pieces
+ok
+test flight::intercept::fixture::million::million_remote_contact_preempts_the_pilots_node ... remote pair [1, 2] at 31.999913863 s, reference 31.999913863 s, ticks=2
+remote pair [1, 2] at 34.429666310 s, reference 34.429666310 s, ticks=1
+ok
+test flight::intercept::fixture::million::million_terrain_approach ... terrain Vesta start_alt_m=200100.0 ticks=14 proximity_s=173.333759701 reductions=[(0.10000004307948984, 100000.0), (99.63046968186954, 10000.0), (139.11483247027815, 1000.0), (158.76524515919402, 100.0), (173.33375970125653, 1.0)]
+ok
+test flight::intercept::fixture::million::million_transfer_schedules ... schedule fast ticks=1342 days=258.865826745 max_dr_m=0.090673632 max_dv_mps=0.000000010805 direct_dr_m=0.000109129 direct_dv_mps=0.000000000013
+schedule restored ticks=1342 days=258.865826745 max_dr_m=0.090673632 max_dv_mps=0.000000010805 direct_dr_m=0.000109129 direct_dv_mps=0.000000000013
+schedule reduced ticks=13420 days=258.865826745 max_dr_m=0.095294760 max_dv_mps=0.000000011328 direct_dr_m=0.000109129 direct_dv_mps=0.000000000013
+ok
+test flight::intercept::fixture::million_warp_matches_partitioned_coasts_contact_and_rotating_clamp ... ok
+test flight::tests::million_warp_at_the_inbound_floor_slows_and_recovers_after_periapsis ... ok
+test pilot::multiplayer::lan::tests::t10_million_warp_vote_and_clock_survive_checkpoint_and_journal ... ok
+test recording::tests::t09_million_warp_replays_and_resumes_on_the_rotating_pad ... ok
+test recording::tests::t09_restored_million_warp_stops_at_the_same_fractional_node ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 1372 filtered out
+
+guards
+running 136 tests
+test control::authority::rover_order::t01_rover_order_format ... ok
+test control::authority::rover_order::t01_stale_order_round_trip ... ok
+test control::program::tests::t06_program_rejects_partial_writes_on_nested_queries_and_each_quota ... ok
+test control::program::tests::t06_program_uses_a_single_snapshot_and_commits_memory_once ... ok
+test encounter::tests::t02_rotating_tip_frames ... ok
+test epoch::tests::t01_epoch_control_ticks_keep_the_fractional_remainder ... ok
+test epoch::tests::t01_epoch_rollover_and_microseconds_round_trip ... ok
+test flight::astronaut::escape_tests::astronaut_glide_warp_requires_a_conscious_pilot_and_an_open_wing ... ok
+test flight::astronaut::escape_tests::astronaut_glide_warp_uses_the_same_steps_and_stops_for_the_flare ... ok
+test flight::combustion::tests::warp_hit_only_spends_the_preexisting_leak_before_contact ... ok
+test flight::cutoff_fixture::t01_live_cutoff_uses_actual_exhaustion_or_interruption ... ok
+test flight::cutoff_fixture::t01_manufactured_cutoff_moving_patch_and_entry ... ok
+test flight::debris::t02_cutoff_inside_an_encounter ... ok
+test flight::fleet::tests::t07_stationary_hulls_allow_fleet_time_warp_in_either_slot ... ok
+test flight::gear::sweep::t02_tank_in_the_middle_of_the_swing_clears_after_staging ... ok
+test flight::ground::tests::physics_warp_continues_through_touchdown_but_node_warp_stops ... ok
+test flight::ground::tests::physics_warp_follows_a_wreck_after_a_ground_strike ... ok
+test flight::intercept::fixture::million_warp_matches_partitioned_coasts_contact_and_rotating_clamp ... ok
+test flight::intercept::fixture::t02_controlled_fleet_schedules_and_path_change ... ok
+test flight::intercept::fixture::t02_fleet_catches_an_offscreen_counter_orbit_in_both_planes ... ok
+test flight::intercept::fixture::t02_fleet_warp_schedules_share_the_same_first_hit ... ok
+test flight::intercept::fixture::t02_formation_with_a_shallow_inclined_crossing ... ok
+test flight::intercept::fixture::t02_live_ships_match_sampled_tracks ... ok
+test flight::intercept::fixture::t02_long_coasts_keep_future_hits_and_patch_changes ... ok
+test flight::intercept::fixture::t02_mixed_coast_preserves_spin_cooling_and_accepted_time ... ok
+test flight::intercept::fixture::t02_remote_fleet ... ok
+test flight::intercept::fixture::t02_reversal_matches_sampled_tracks ... ok
+test flight::intercept::fixture::t02_reversed_companion_can_lead_one_clear_warp ... ok
+test flight::intercept::fixture::warp_assembly_saved_states ... ignored, save every ship after each request with multi-part bystanders
+test flight::intercept::fixture::warp_assembly_workload ... ignored, paired multi-part timings for benchmarks/encounters/fleet_compare.py --assembly-warp
+test flight::intercept::fixture::warp_population ... ignored
+test flight::intercept::fixture::warp_population_trace ... ignored
+test flight::intercept::fixture::warp_ship_saved_states ... ignored, check every ship's complete saved state outside the timing runs
+test flight::intercept::fixture::warp_ship_trace ... ignored, 1,000 independent vehicles over 64 seconds
+test flight::intercept::fixture::warp_ship_workload ... ignored, paired live fleet timings for benchmarks/encounters/fleet_compare.py --warp
+test flight::intercept::fixture::warp_sustained ... ignored
+test flight::intercept::tests::t02_trial_clearance_matches_the_exact_horizon_at_every_boundary ... ok
+test flight::intercraft::companion::tests::t02_inert_bounds_recheck_the_orbit_at_each_epoch ... ok
+test flight::intercraft::companion::tests::t04_idle_assembly_can_finish_warming_as_the_only_warp_leader ... ok
+test flight::intercraft::companion::tests::t04_idle_assembly_checks_electrical_parts_at_warp ... ok
+test flight::intercraft::companion::tests::t04_idle_assembly_retains_its_state_at_warp ... ok
+test flight::intercraft::companion::tests::t04_idle_assembly_warms_directly_at_warp_and_after_restore ... ok
+test flight::intercraft::companion::tests::t04_inert_warp_renews_clearance_and_publishes_across_reload ... ok
+test flight::intercraft::companion::tests::t04_only_a_bystander_keeps_its_inert_hull_during_a_warp_sweep ... ok
+test flight::intercraft::drag_pass::t02_drag_both_centres_can_separate_before_the_caps_touch ... ok
+test flight::intercraft::drag_pass::t02_drag_refine_again_after_an_unrelated_impact ... ok
+test flight::intercraft::drag_pass::t02_drag_resume_after_impact ... ok
+test flight::intercraft::drag_pass::t02_drag_reversal_needs_relative_braking ... ok
+test flight::intercraft::drag_pass::t02_drag_short_prefixes_reach_the_same_epoch ... ok
+test flight::intercraft::drag_pass::t02_drag_slide_needs_a_gap_that_can_close ... ok
+test flight::intercraft::drag_pass::t02_drag_sliding_across_the_cap ... ok
+test flight::intercraft::drag_pass::t02_drag_sliding_with_different_stack_axes ... ok
+test flight::intercraft::drag_pass::t02_drag_turns_a_closing_pair_apart_within_a_tick ... ok
+test flight::intercraft::fast_pair::t02_fast_pair_closed_cylinders_and_five_mm_miss ... ok
+test flight::intercraft::fast_pair::t02_fast_pair_collar_travel_and_recovery_across_tick_boundaries ... ok
+test flight::intercraft::fast_pair::t02_fast_pair_stock_first_contact_and_warp_frontier ... ok
+test flight::intercraft::swing::tests::t02_both_moving_links_stop_at_the_ground_limit ... ok
+test flight::intercraft::swing::tests::t02_cubic_sweep_with_reversing_acceleration ... ok
+test flight::intercraft::swing::tests::t02_moving_sole_grazes_a_tank_between_clear_endpoints ... ok
+test flight::intercraft::swing::tests::t02_moving_target_clears_both_ends_but_touches_as_the_gear_stops ... ok
+test flight::intercraft::swing::tests::t02_off_center_quarter_hit ... ok
+test flight::intercraft::swing::tests::t02_off_center_quarter_miss ... ok
+test flight::intercraft::swing::tests::t02_off_center_three_quarter_hit ... ok
+test flight::intercraft::swing::tests::t02_off_center_three_quarter_miss ... ok
+test flight::intercraft::swing::tests::t02_precession_grazes_a_second_tank ... ok
+test flight::intercraft::swing::tests::t02_reversal_with_linearly_increasing_acceleration ... ok
+test flight::intercraft::swing::tests::t02_reversing_spin_reaches_a_second_tank_between_equal_poses ... ok
+test flight::intercraft::swing::tests::t02_slewing_bystanders_keep_their_free_step ... ok
+test flight::intercraft::swing::tests::t02_slewing_rocket_at_closest_approach ... ok
+test flight::intercraft::swing::tests::t02_slewing_settled_nozzle_keeps_the_full_interval ... ok
+test flight::intercraft::swing::tests::t02_thrust_reverses_a_rocket_between_clear_endpoints ... ok
+test flight::intercraft::swing::tests::t02_tumbling_tanks_brush_a_flat_cap ... ok
+test flight::intercraft::swing::tests::t02_vibrating_stack_can_touch_and_withdraw_within_one_frame_step ... ok
+test flight::intercraft::swing::tests::t02_weld_flex_on_the_first_turn ... ok
+test flight::intercraft::tests::remote_fragment_rocking_limits_warp_until_clear_or_parked ... ok
+test flight::intercraft::tests::t02_clear_fleet_keeps_vehicle_updates_and_rechecks_controls ... ok
+test flight::intercraft::tests::t02_clear_warp_honors_the_first_ships_altitude_stop ... ok
+test flight::intercraft::tests::t02_inert_companions_match_full_steps_and_recheck_activity ... ok
+test flight::intercraft::tests::t02_short_free_trials_keep_docking_and_instant_releases_on_the_common_clock ... ok
+test flight::intercraft::tests::t02_short_sweeps_keep_a_changing_passive_suffix_on_its_original_orbit ... ok
+test flight::intercraft::tests::t02_short_trials_keep_high_ship_ids_and_replay_a_remote_cutoff ... ok
+test flight::intercraft::tests::t02_short_trials_keep_released_body_ids_across_a_quiet_suffix ... ok
+test flight::intercraft::tests::t02_single_part_warps_match_vehicle_steps_on_both_primaries ... ok
+test flight::intercraft::tests::t05_dry_debris_excavates_during_a_warped_step ... ok
+test flight::intercraft::tests::warp_reuses_only_a_matching_clear_interval_and_stops_before_unresolved_work ... ok
+test flight::intercraft::tests::warp_stops_on_a_fast_off_center_hit_and_preserves_the_momentum_budget ... ok
+test flight::leak::tests::centered_loss_preserves_the_original_coast_across_warp ... ok
+test flight::mechanism::motion_replay::t01_simultaneous_contacts_share_an_id_and_support_does_not_consume_one ... ok
+test flight::orbit_fixture::t01_brief_lunar_patch_between_clear_endpoints ... ok
+test flight::orbit_fixture::t01_cartesian_coasts ... ok
+test flight::orbit_fixture::t01_coast_and_moving_primary_resolve_a_microsecond_after_a_trillion_seconds ... ok
+test flight::orbit_fixture::t01_coast_queries_preserve_the_epoch ... ok
+test flight::orbit_fixture::t01_phase_keeps_a_fractional_cutoff_epoch ... ok
+test flight::rendezvous::tests::physics_warp_keeps_the_contact_and_advances_both_bodies ... ok
+test flight::rotation::tests::t02_driven_turn_and_free_tumble ... ok
+test flight::rotation::tests::t02_precessing_tank_keeps_phase_at_warp ... ok
+test flight::system::tests::catalog_has_disjoint_nested_spheres_and_safe_test_orbits ... ok
+test flight::system::tests::distant_warp_floors_stop_inside_the_slower_band ... ok
+test flight::system::tests::local_air_drives_pressure_drag_and_entry_warp_limits ... ok
+test flight::tests::guided_landing ... ok
+test flight::tests::million_warp_at_the_inbound_floor_slows_and_recovers_after_periapsis ... ok
+test flight::tests::rising_terrain_stops_warp_above_the_radial_band ... ok
+test flight::tests::t01_quiet_warp_matches_short_steps_for_a_spinning_pair ... ok
+test flight::tests::time_warp_detects_a_brief_pass_inside_an_altitude_threshold ... ok
+test flight::tests::time_warp_matches_stock_altitude_bands ... ok
+test flight::tests::time_warp_stops_at_descending_altitude_threshold ... ok
+test pilot::flight_program::tests::t06_program_aborts_before_spending_fuel_and_relinquishes_manual_controls ... ok
+test pilot::flight_program::tests::t06_program_failure_releases_live_steering_and_jet_demand ... ok
+test pilot::flight_program::tests::t06_program_revision_expires_at_separation_without_cutting_loose_motors ... ok
+test pilot::flight_program::tests::t06_slide_wakes_at_the_same_epoch_then_brakes_under_changed_mass ... ok
+test pilot::flight_program::tests::t07_program_can_wait_through_touchdown_and_relaunch ... ok
+test pilot::multiplayer::lan::checkpoint::tests::t10_checkpoint_rejects_corruption_and_invalid_authority ... ok
+test pilot::multiplayer::lan::host::t10_only_a_clock_brake_clears_the_vote_on_a_held_view ... ignored, opens loopback TCP sockets
+test pilot::multiplayer::lan::prediction::tests::t10_a_held_forecast_cannot_show_a_vote_past_its_node ... ok
+test pilot::multiplayer::lan::prediction::tests::t10_a_node_stop_predicts_queued_controls_without_filling_idle_ticks ... ok
+test pilot::multiplayer::lan::prediction::tests::t10_an_anticipated_collision_holds_the_complete_view_but_not_over_a_vote ... ok
+test pilot::multiplayer::lan::prediction::tests::t10_display_steps_stop_at_a_vote_or_a_refusal ... ok
+test pilot::multiplayer::lan::prediction::tests::t10_warp_votes_wait_for_authority_and_acceleration_bounds_world_time ... ok
+test pilot::multiplayer::lan::tests::t10_million_warp_vote_and_clock_survive_checkpoint_and_journal ... ok
+test pilot::multiplayer::lan::tests::t10_replay_applies_host_physics_warp_reduction_at_the_same_tick ... ok
+test pilot::multiplayer::tests::t10_a_delayed_brake_reduces_the_effective_rate ... ok
+test pilot::multiplayer::tests::t10_a_waiting_ship_allows_time_warp_and_launch_brakes_the_fleet ... ok
+test pilot::multiplayer::tests::t10_fleet_warp_stops_at_the_guest_program_wake ... ok
+test pilot::multiplayer::tests::t10_guest_touchdown_keeps_physics_warp_and_clears_the_vote ... ok
+test pilot::multiplayer::tests::t10_impaired_link_cannot_reuse_a_vote_or_a_lease ... ok
+test pilot::multiplayer::tests::t10_only_the_displayed_vote_counts_and_any_pilot_can_brake ... ok
+test pilot::multiplayer::tests::t10_tracking_warp_requires_an_empty_cockpit_and_a_current_host_order ... ok
+test recording::tests::all_commands_have_bounded_unambiguous_records ... ok
+test recording::tests::physics_warp_does_not_charge_gear_motion_or_on_time_ticks_to_overload ... ok
+test recording::tests::physics_warp_ignores_two_hitches_and_replays_sustained_reductions ... ok
+test recording::tests::physics_warp_uses_fresh_samples_after_pause_rate_changes_and_restore ... ok
+test recording::tests::t09_formation_and_impact_replay_each_control_tick ... ok
+test recording::tests::t09_million_warp_replays_and_resumes_on_the_rotating_pad ... ok
+test recording::tests::t09_program_state_and_fractional_warp_are_rebuilt_without_the_source_file ... ok
+test recording::tests::t09_restore_before_a_command_then_branch_at_the_same_boundary ... ok
+test recording::tests::t09_restored_million_warp_stops_at_the_same_fractional_node ... ok
+
+test result: ok. 127 passed; 0 failed; 9 ignored; 0 measured; 1247 filtered out
+
+loopback
+running 1 test
+test pilot::multiplayer::lan::host::t10_only_a_clock_brake_clears_the_vote_on_a_held_view ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1382 filtered out
+
+ui
+running 21 tests
+test center::station::station_selects_million_warp_by_click_and_key ... ok
+test mission::camera_keys_do_not_steer_throttle_or_cancel_warp_in_either_view ... ok
+test mission::files::tests::t09_parked_flight_restores_the_fractional_warp_stop ... ok
+test mission::files::tests::t09_save_follows_suspension_and_carries_terrain_debris_and_the_next_input ... ok
+test mission::instruments::astronaut_glide_warp_clock_and_keys_follow_the_suit ... ok
+test mission::node_warp_holds_exact_epoch_and_discards_unused_ticks ... ok
+test mission::physics_worker::tests::live_ticks_continue_while_drawing_and_accept_ordered_edges ... ok
+test mission::physics_worker::tests::readers_never_see_mixed_or_replayed_states ... ok
+test mission::physics_worker::tests::reset_retires_a_busy_writer_without_waiting_for_the_tick ... ok
+test mission::physics_worker::tests::timely_contacts_keep_cadence_and_late_stops_end_catch_up ... ok
+test mission::physics_worker::tests::waiting_for_a_tick_keeps_ordered_commands_and_disconnects ... ok
+test mission::t01_display_cadence_does_not_move_cutoff ... ok
+test mission::t06_pilot_input_ends_node_warp_and_new_selection_clears_the_reason ... ok
+test mission::warp_blocks_time_warp_for_lit_solids_with_throttle_cut ... ok
+test mission::warp_controls::million_warp_pending_commands_precede_the_checkpoint ... ok
+test mission::warp_keys_follow_atmosphere_and_option_with_distinct_ladders ... ok
+test mission::warp_stops_time_warp_at_atmosphere_entry ... ok
+test mission::warp_thrust_interlock_allows_powered_physics_warp ... ok
+test mission::world::station_time::tests::an_airborne_companion_limits_warp_even_when_the_primary_is_in_orbit ... ok
+test mission::world::station_time::tests::clamped_time_advances_only_on_request_and_survives_a_cold_restart ... ok
+test mission::world::station_time::tests::tracking_warp_resumes_paused_flights_and_uses_the_fleet_limit ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 850 filtered out
