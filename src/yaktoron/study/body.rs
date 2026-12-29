@@ -3,7 +3,7 @@
 #[cfg(test)]
 use super::motion::{CHEST, PAIRS, PELVIS};
 use super::motion::{DIGITS, FEELER, HEAD, LIMBS, Pair};
-use super::{Mesh, Pose, Vec3, Vertex};
+use super::{Accent, Mesh, Pose, Vec3, Vertex};
 use std::f64::consts::{PI, TAU};
 
 const P: fn(f64, f64, f64) -> Vec3 = Vec3::new;
@@ -31,6 +31,7 @@ impl Vertex {
             pos,
             normal: Vec3::ZERO,
             color: [color.x as f32, color.y as f32, color.z as f32],
+            accent: None,
             joints: [joint as u16, 0, 0, 0],
             weights: [1., 0., 0., 0.],
         }
@@ -457,7 +458,8 @@ impl Mesh {
                 let height = (h - r * a.cos()).max(0.);
                 let pos = P(side * (x + u * spread), height, z + reach * u)
                     + lateral * (w * width * a.sin());
-                let base = mix(IRIS, BERRY, fade(0.36, 0.92, u));
+                let tip = fade(0.36, 0.92, u);
+                let base = mix(IRIS, BERRY, tip);
                 let pad = fade(0.47, 0.72, u) * fade(0.032, 0.012, height);
                 let ridges = 0.83 + 0.17 * (u * 76.).cos();
                 let digit = DIGITS + (index - LIMBS) / 3 * 4 + (i + 1) as usize;
@@ -466,7 +468,17 @@ impl Mesh {
                 } else {
                     mix(base, APRICOT * ridges, pad)
                 };
-                Vertex::skin(local(pos), color, index).blend(digit, fade(0.06, 0.49, u))
+                let mut v =
+                    Vertex::skin(local(pos), color, index).blend(digit, fade(0.06, 0.49, u));
+                // Both pairs of hands include thumbs. Leave the boot soles
+                // alone and carry the grip's original ridges into the tint.
+                if !foot && tip > 0. {
+                    v.accent = Some(Accent::Fingertip {
+                        amount: (tip + (1. - tip) * pad) as f32,
+                        shade: (1. - 0.45 * pad * (1. - ridges)) as f32,
+                    });
+                }
+                v
             });
         }
     }

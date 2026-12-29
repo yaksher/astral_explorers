@@ -25,6 +25,7 @@ struct Compiled {
     vertices: Vec<HullVertex>,
     indices: Vec<u32>,
     patch: std::ops::Range<usize>,
+    accents: Vec<(usize, Accent)>,
     pieces: Costume,
 }
 
@@ -71,10 +72,21 @@ fn compile() -> Compiled {
     skin.head(rest);
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
+    // Keep sparse paint weights on the CPU, outside the shared GPU layout.
+    let mut accents = Vec::new();
+    let mut bake = |mesh: &Mesh, start: usize| {
+        accents.extend(
+            mesh.vertices
+                .iter()
+                .enumerate()
+                .filter_map(|(i, v)| v.accent.map(|paint| (start + i, paint))),
+        );
+    };
     // Group by joint for the independently pivoting head and antennae.
     // The suit from the collar down shares a single skinned draw.
     let mut batches: [Vec<u32>; 6] = Default::default();
     let mut add = |mesh: &Mesh, part: u32, alpha: u8| {
+        bake(mesh, vertices.len());
         let start = vertices.len() as u32;
         vertices.extend(mesh.vertices.iter().map(|v| vertex(v, part, alpha)));
         for tri in mesh.indices.chunks_exact(3) {
@@ -104,6 +116,7 @@ fn compile() -> Compiled {
         start..indices.len() as u32
     });
     let mut append = |mesh: Mesh, part: u32, glass: bool| {
+        bake(&mesh, vertices.len());
         let base = vertices.len() as u32;
         let start = indices.len() as u32;
         vertices.extend(mesh.vertices.iter().map(|v| {
@@ -132,6 +145,7 @@ fn compile() -> Compiled {
         vertices,
         indices,
         patch,
+        accents,
         pieces: Costume {
             base: 0,
             skin: Skin::default(),
@@ -167,6 +181,14 @@ fn costume() -> &'static Compiled {
     COSTUME.get_or_init(compile)
 }
 
+impl Compiled {
+    fn paint_accents(&self, out: &mut [HullVertex], skin: Skin) {
+        for &(index, accent) in &self.accents {
+            out[index].color = skin.accent(self.vertices[index].color, accent);
+        }
+    }
+}
+
 impl Costume {
     // Use the shared, untinted mesh as the source, even when two pilots
     // have identical equipment and reuse one retained vertex buffer.
@@ -175,14 +197,13 @@ impl Costume {
             return false;
         }
         self.skin = skin;
-        for (v, source) in out.vertices[self.base..]
-            .iter_mut()
-            .zip(&costume().vertices)
-        {
+        let mesh = costume();
+        for (v, source) in out.vertices[self.base..].iter_mut().zip(&mesh.vertices) {
             if source.part == VISOR_LIGHT {
                 v.color = skin.paint(source.color);
             }
         }
+        mesh.paint_accents(&mut out.vertices[self.base..], skin);
         true
     }
 }
@@ -193,6 +214,7 @@ pub(crate) fn install(out: &mut Hull) -> Costume {
     let offset = out.indices.len() as u32;
     let page = flag_layer(out);
     out.vertices.extend_from_slice(&mesh.vertices);
+    mesh.paint_accents(&mut out.vertices[base..], Skin::default());
     for v in &mut out.vertices[base + mesh.patch.start..base + mesh.patch.end] {
         if let Some(layer) = page {
             v.part = imported::TEXTURED | (layer << 8);
@@ -301,7 +323,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn skin_switches_repaint_every_expression_without_touching_the_suit() {
+    fn skin_switches_repaint_all_cheeks_and_only_the_fingertips_on_the_suit() {
         let mut hull = Hull::default();
         let mut suit = install(&mut hull);
         let original: Vec<_> = hull.vertices.iter().map(|v| v.color).collect();
@@ -319,8 +341,39 @@ mod tests {
                     .any(|&i| hull.vertices[i as usize].color != original[i as usize])
             );
         }
-        for (v, &old) in hull.vertices.iter().zip(&original) {
-            if v.part != VISOR_LIGHT {
+        let mut fingers = std::collections::BTreeSet::new();
+        let mut tips = vec![false; hull.vertices.len()];
+        let mut cheeks = vec![false; hull.vertices.len()];
+        for &(i, accent) in &costume().accents {
+            let v = &hull.vertices[i];
+            match accent {
+                Accent::Fingertip { amount, .. } => {
+                    tips[i] = true;
+                    if amount == 1. {
+                        assert_ne!(v.color, original[i]);
+                        fingers.insert(v.slot as usize);
+                    }
+                }
+                Accent::Blush(w) if w == 1. => {
+                    assert_ne!(v.color, original[i]);
+                    cheeks[i] = true;
+                }
+                _ => {}
+            }
+        }
+        // Four digits on each palm and hand, none on the two feet.
+        let first = motion::DIGITS;
+        let expected = (first..first + 24).filter(|i| (i - first) % 12 >= 4);
+        assert!(fingers.into_iter().eq(expected));
+        for span in &suit.mouth {
+            let centres = hull.indices[span.start as usize..span.end as usize]
+                .iter()
+                .filter(|&&i| cheeks[i as usize])
+                .collect::<std::collections::BTreeSet<_>>();
+            assert_eq!(centres.len(), 2);
+        }
+        for (i, (v, &old)) in hull.vertices.iter().zip(&original).enumerate() {
+            if v.part != VISOR_LIGHT && !tips[i] {
                 assert_eq!(v.color, old);
             }
         }

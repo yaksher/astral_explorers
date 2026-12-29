@@ -15,6 +15,13 @@ const motion = rig(asset);
 assert.equal(motion.duration, 8);
 assert.equal(performance.channels.length, 95);
 assert.equal(asset.doc.skins[0].joints.length, 47);
+// The shader uses the hand and palm joints while leaving the toes alone.
+const bones = asset.doc.skins[0].joints.map(j => asset.doc.nodes[j].name);
+for (const [start, side] of [[23, "L"], [35, "R"]]) {
+  assert.deepEqual(bones.slice(start, start + 12),
+    ["Inner toe", "Toe", "Outer toe", "Hallux", "Inner pad", "Pad", "Outer pad", "Hook",
+     "Index", "Middle", "Little", "Thumb"].map(name => name + "." + side));
+}
 assert.deepEqual(asset.doc.meshes.map(m => m.primitives[0].targets?.length ?? 0), [0, 7]);
 assert.equal(asset.doc.meshes.reduce((total, mesh) =>
   total + asset.doc.accessors[mesh.primitives[0].indices].count / 3, 0), 153904);

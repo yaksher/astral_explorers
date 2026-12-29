@@ -34,11 +34,18 @@ async function start() {
   const landmarks = [...document.querySelectorAll("[data-time]")];
 
   const swatches = [...document.querySelectorAll("[data-hex]")];
-  const palettes = swatches.map(button => button.dataset.hex.match(/../g).map(hex => parseInt(hex, 16)));
-  let tint = [0, 0, 0];
+  const channels = hex => hex.match(/../g).map(byte => parseInt(byte, 16));
+  const palettes = swatches.map(button => channels(button.dataset.hex));
+  let pigments;
 
   function selectTone({index, rgb}) {
-    tint = rgb.map((value, channel) => value - palettes[0][channel]);
+    const {blush, tips} = swatches[index].dataset;
+    pigments = [...rgb, ...channels(blush), ...channels(tips)];
+    for (const id of ["blush", "tips"]) {
+      const color = "#" + swatches[index].dataset[id];
+      get(id).textContent = color;
+      get(id).parentElement.style.setProperty("--pigment", color);
+    }
     const hex = "#" + rgb.map(v => v.toString(16).padStart(2, "0")).join("").toUpperCase();
     get("tone").textContent = swatches[index].title.split(" · ")[0] + " · " + hex;
     swatches.forEach((button, i) => button.setAttribute("aria-pressed", i === index));
@@ -52,7 +59,7 @@ async function start() {
   get("reroll").onclick = () => selectTone(rollPilot(palettes));
 
   function paint() {
-    draw(motion.sample(time), fullBody, oblique ? 0.42 : 0, tint);
+    draw(motion.sample(time), fullBody, oblique ? 0.42 : 0, pigments);
     slider.value = time;
     slider.setAttribute("aria-valuetext", time.toFixed(2) + " seconds");
     get("clock").textContent = time.toFixed(2) + " / " + motion.duration.toFixed(2) + " s";
@@ -126,8 +133,8 @@ async function start() {
     status.textContent = "The browser paused WebGL. Reload to reopen the model.";
     status.hidden = false;
   });
+  selectTone({index: 0, rgb: palettes[0]});
   new ResizeObserver(paint).observe(canvas);
-  paint();
   document.querySelectorAll("button, input, select").forEach(control => { control.disabled = false; });
   status.hidden = true;
 }

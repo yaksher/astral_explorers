@@ -1,4 +1,5 @@
 //! Shared sculpt, skeletal animation and expression shapes for the game and glTF exports.
+use super::skin::Accent;
 use astral_explorers::flight::Vec3;
 pub(crate) use motion::Joint;
 use motion::Pose;
@@ -25,6 +26,7 @@ struct Vertex {
     pos: Vec3,
     normal: Vec3,
     color: [f32; 3],
+    accent: Option<Accent>,
     joints: [u16; 4],
     weights: [f32; 4],
 }

@@ -14,6 +14,14 @@ sRGB channel. The remaining 1% use unmodified lime `#BADA55`. The selected
 tone stays fixed while scrubbing or changing cameras. The first swatch
 restores the original lilac.
 
+Each palette includes a blush and a fingertip color. Their swatches show
+the center of the cheek and the unshaded tip in sRGB. Randomizing the
+skin keeps these two colors tied to the selected palette. Choose **Full
+body** and **Three-quarter** to see the fingertips. The preview follows
+the bare fingers and thumbs on both pairs of hands. In flight the same
+accents appear on the glove tips. The original pearl spots, antenna
+tips and toes keep their own markings.
+
 The player uses the validated 30-toml-glb face export from
 `/private/tmp/astral-30-toml-glb-a1de8060/target/30-toml-glb/after/face.glb`.
 It decodes to 11,120,492 bytes with SHA-256
@@ -59,6 +67,10 @@ joints. `test-browser.cjs` opens the local file with reduced motion
 enabled and checks the paused start, replay, 1× and quarter speed,
 scrubbing, keyboard seek, all five landmarks, camera reset,
 and visible face and full-body bounds at desktop and 390 px widths.
-It also checks eight distinct rendered palettes, the rare selection
-and the randomize button. An optional output directory saves the four
-original views plus blue and rare lime previews. The browser check uses the installed Chrome binary.
+It also checks eight distinct sets of skin, blush and fingertip colors,
+the rare selection and the randomize button. With the pose and base
+color fixed, changing each accent alone must change the rendered pixels
+and preserve the silhouette. Restoring it must reproduce the first frame.
+An optional output directory saves the four original views, eight face
+previews and a full-body lime view. The browser check uses the installed
+Chrome binary.

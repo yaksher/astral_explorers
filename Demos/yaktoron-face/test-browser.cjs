@@ -122,21 +122,45 @@ const timeout = setTimeout(() => { console.error('Chrome check timed out'); chro
     if (time === 2.63 || time === 6.4) await snap(time === 2.63 ? "blink" : "wink");
   }
   assert.equal(appearances.size, 5);
-  const colours = new Set();
+  const colours = new Set(), blushes = new Set(), fingertips = new Set();
   for (const hex of ["C987E6", "DE5C64", "ECC955", "66C085", "5EA3E3", "936CD2", "EB934E", "BADA55"]) {
     const b = await silhouette('[data-hex="' + hex + '"]');
     assert.equal(b.error, 0);
     assert.equal(await clock(), 6.4);
     assert((await run('document.getElementById("tone").textContent')).endsWith("#" + hex));
+    const [blush, tips] = await run('[document.getElementById("blush").textContent, document.getElementById("tips").textContent]');
+    assert.match(blush, /^#[0-9A-F]{6}$/);
+    assert.match(tips, /^#[0-9A-F]{6}$/);
+    blushes.add(blush);
+    fingertips.add(tips);
     colours.add(b.checksum);
-    if (hex === "BADA55" || hex === "5EA3E3") await snap(hex);
+    await snap(hex);
   }
   assert.equal(colours.size, 8);
+  assert.equal(blushes.size, 8);
+  assert.equal(fingertips.size, 8);
+
+  // Vary each pigment alone on a stationary lime pilot. This catches
+  // disconnected shaders even when the skin swatch and text look correct.
+  const lime = '[data-hex="BADA55"]';
+  const baseline = await silhouette("#body");
+  await snap("lime-body");
+  for (const field of ["blush", "tips"]) {
+    const data = `document.querySelector('${lime}').dataset.${field}`;
+    const original = await run(data);
+    await run(data + ' = "301037"');
+    const changed = await silhouette(lime);
+    assert.equal(changed.count, baseline.count);
+    assert.notEqual(changed.checksum, baseline.checksum, field);
+    await run(data + ' = "' + original + '"');
+    assert.equal((await silhouette(lime)).checksum, baseline.checksum, field);
+  }
   assert(await run('rollPilot([[1,2,3],[186,218,85]], () => 0.0099).rgb.join() === "186,218,85"'));
   await click("#reroll");
-  const chosen = await run('document.getElementById("tone").textContent');
-  await click("#body");
-  assert.equal(await run('document.getElementById("tone").textContent'), chosen);
+  const selected = '["tone", "blush", "tips"].map(id => document.getElementById(id).textContent)';
+  const chosen = await run(selected);
+  await click("#face");
+  assert.deepEqual(await run(selected), chosen);
   await click('[data-hex="C987E6"]');
   await click("#angle");
   const body = await silhouette("#body");
@@ -171,5 +195,6 @@ const timeout = setTimeout(() => { console.error('Chrome check timed out'); chro
   clearTimeout(timeout);
   chrome.kill();
   await exited;
-  rmSync(profile, {recursive: true, force: true});
+  // A Chrome helper can finish writing its cache just after the parent exits.
+  rmSync(profile, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 });

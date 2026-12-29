@@ -2,7 +2,7 @@
 //! a new target before the lower pair converge and the head follows.
 use super::body::skull;
 use super::motion::HEAD;
-use super::{Joint, Mesh, Vec3, Vertex};
+use super::{Accent, Joint, Mesh, Vec3, Vertex};
 #[cfg(test)]
 use super::{Pose, motion::FEELER};
 use std::f64::consts::{PI, TAU};
@@ -111,6 +111,18 @@ struct Face {
 }
 impl Face {
     fn patch(&mut self, nx: usize, ny: usize, sample: impl Fn(f64, f64) -> (Vec3, Vec3)) {
+        self.painted_patch(nx, ny, |s, t| {
+            let (p, color) = sample(s, t);
+            (p, color, None)
+        });
+    }
+
+    fn painted_patch(
+        &mut self,
+        nx: usize,
+        ny: usize,
+        sample: impl Fn(f64, f64) -> (Vec3, Vec3, Option<Accent>),
+    ) {
         // Preserve each numbered iris/lip band and the curved eyelid
         // edge while economising on circumferential detail in the game.
         let nx = if self.mesh.live {
@@ -121,14 +133,16 @@ impl Face {
         let start = self.mesh.vertices.len();
         for j in 0..=ny {
             for i in 0..=nx {
-                let (v, color) = sample(i as f64 / nx as f64, j as f64 / ny as f64);
+                let (v, color, accent) = sample(i as f64 / nx as f64, j as f64 / ny as f64);
                 let depth = 0.257
                     * (1. - (v.x / 0.316).powi(2) - (v.y / 0.273).powi(2))
                         .max(0.)
                         .sqrt();
                 let shell = skull(v + Vec3::Z * depth);
                 let pos = self.head.at(shell + Vec3::Z * throat(v.x, v.y));
-                self.mesh.vertices.push(Vertex::skin(pos, color, HEAD));
+                let mut vertex = Vertex::skin(pos, color, HEAD);
+                vertex.accent = accent;
+                self.mesh.vertices.push(vertex);
             }
         }
         let index = |i, j| start + j * (nx + 1) + i;
@@ -378,7 +392,7 @@ impl Face {
         });
         for side in [-1., 1.] {
             let y = -0.123 + side * smirk * 0.27;
-            self.patch(22, 10, |u, v| {
+            self.painted_patch(22, 10, |u, v| {
                 let x = u * 2. - 1.;
                 let dy = v * 2. - 1.;
                 let bump = (1. - x * x - dy * dy).max(0.);
@@ -389,6 +403,7 @@ impl Face {
                         0.0018 * bump - 0.0003,
                     ),
                     mix(LILAC, PINK, 0.65 * bump * bump),
+                    Some(Accent::Blush((bump * bump) as f32)),
                 )
             });
             for (x, dy, r) in [

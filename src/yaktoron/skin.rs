@@ -1,24 +1,47 @@
-//! Choose one sRGB skin tone per pilot. Neither animation nor the physics
-//! clock consumes random numbers.
+//! One coordinated sRGB palette per pilot, independent of the physics clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Skin([u8; 3]);
+pub(crate) struct Skin {
+    base: [u8; 3],
+    blush: [u8; 3],
+    fingertips: [u8; 3],
+}
 
-// The first entry is the sRGB encoding of body::LILAC. The seven common
-// choices divide the remaining 99% evenly.
-const COMMON: [[u8; 3]; 7] = [
-    [201, 135, 230], // lilac
-    [222, 92, 100],  // red
-    [236, 201, 85],  // yellow
-    [102, 192, 133], // green
-    [94, 163, 227],  // blue
-    [147, 108, 210], // purple
-    [235, 147, 78],  // orange
+const fn palette(base: u32, blush: u32, fingertips: u32) -> Skin {
+    const fn rgb(hex: u32) -> [u8; 3] {
+        let [_, r, g, b] = hex.to_be_bytes();
+        [r, g, b]
+    }
+    Skin {
+        base: rgb(base),
+        blush: rgb(blush),
+        fingertips: rgb(fingertips),
+    }
+}
+
+// Base skin, centre of the cheek, end of each finger. The first row
+// matches the authored lilac, rose blush and berry pigment.
+const COMMON: [Skin; 7] = [
+    palette(0xc987e6, 0xeb8cc7, 0xd673a0), // lilac
+    palette(0xde5c64, 0xffab89, 0xa63655), // red
+    palette(0xecc955, 0xf58b58, 0xc36a32), // yellow
+    palette(0x66c085, 0xf4a686, 0x238578), // green
+    palette(0x5ea3e3, 0xc69bea, 0x5062ac), // blue
+    palette(0x936cd2, 0xeb87bd, 0x774292), // purple
+    palette(0xeb934e, 0xe85f57, 0xb4493a), // orange
 ];
-const RARE: Skin = Skin([0xba, 0xda, 0x55]);
+const RARE: Skin = palette(0xbada55, 0xf6a047, 0x639434);
+
+// Only the sculpt knows where the cheeks and fingertips are. Bake these
+// weights once and never infer them from other pink or orange materials.
+#[derive(Clone, Copy)]
+pub(super) enum Accent {
+    Blush(f32),
+    Fingertip { amount: f32, shade: f32 },
+}
 
 impl Default for Skin {
     fn default() -> Self {
-        Self(COMMON[0])
+        COMMON[0]
     }
 }
 
@@ -47,9 +70,24 @@ impl Skin {
         }
         let index = ((roll - 0.01) * (COMMON.len() as f64 / 0.99)) as usize;
         let noise = perturbation(&mut seed);
-        Self(std::array::from_fn(|c| {
-            (f64::from(COMMON[index][c]) + 255. * noise[c]).round() as u8
-        }))
+        let mut skin = COMMON[index];
+        for (value, offset) in skin.base.iter_mut().zip(noise) {
+            *value = (f64::from(*value) + 255. * offset).round() as u8;
+        }
+        skin
+    }
+
+    pub(super) fn accent(self, original: u32, accent: Accent) -> u32 {
+        let [r, g, b, alpha] = original.to_be_bytes();
+        let (from, to, amount, shade) = match accent {
+            Accent::Blush(w) => (self.base, self.blush, w, 1.),
+            Accent::Fingertip { amount, shade } => ([r, g, b], self.fingertips, amount, shade),
+        };
+        let [r, g, b] = std::array::from_fn(|i| {
+            let a = f32::from(from[i]);
+            (a + amount * (f32::from(to[i]) * shade - a)).round() as u8
+        });
+        u32::from_be_bytes([r, g, b, alpha])
     }
 
     // Work from the original paint on every switch. The blue excess marks
@@ -64,7 +102,7 @@ impl Skin {
             .min((b - 112.) / 20.)
             .clamp(0., 1.);
         for (c, value) in rgba[..3].iter_mut().enumerate() {
-            let delta = f32::from(self.0[c]) - f32::from(COMMON[0][c]);
+            let delta = f32::from(self.base[c]) - f32::from(COMMON[0].base[c]);
             *value = (f32::from(*value) + weight * delta).round() as u8;
         }
         u32::from_be_bytes(rgba)
@@ -92,6 +130,8 @@ mod tests {
             }
             let index = ((roll - 0.01) / 0.99 * 7.) as usize;
             bins[index] += 1;
+            assert_eq!(skin.blush, COMMON[index].blush);
+            assert_eq!(skin.fingertips, COMMON[index].fingertips);
             let offset = perturbation(&mut state);
             for c in 0..3 {
                 let x = offset[c];
@@ -99,8 +139,8 @@ mod tests {
                 squares[c] += x * x;
                 products[c] += x * offset[(c + 1) % 3];
                 assert_eq!(
-                    skin.0[c],
-                    (f64::from(COMMON[index][c]) + 255. * x).round() as u8
+                    skin.base[c],
+                    (f64::from(COMMON[index].base[c]) + 255. * x).round() as u8
                 );
             }
         }
@@ -111,6 +151,23 @@ mod tests {
             assert!((sum[c] / n).abs() < 0.001);
             assert!(((squares[c] / n).sqrt() - 0.05).abs() < 0.001);
             assert!((products[c] / n).abs() < 0.00005);
+        }
+    }
+
+    #[test]
+    fn palette_accents_are_distinct_and_keep_the_original_alpha() {
+        let mut cheeks = std::collections::BTreeSet::new();
+        let mut tips = std::collections::BTreeSet::new();
+        for skin in COMMON.into_iter().chain([RARE]) {
+            let rgba = |[r, g, b]: [u8; 3]| u32::from_be_bytes([r, g, b, 91]);
+            let vertex = rgba([34, 70, 98]);
+            assert!(cheeks.insert(skin.blush));
+            assert!(tips.insert(skin.fingertips));
+            assert_eq!(skin.accent(vertex, Accent::Blush(0.)), rgba(skin.base));
+            assert_eq!(skin.accent(vertex, Accent::Blush(1.)), rgba(skin.blush));
+            let tip = |amount| Accent::Fingertip { amount, shade: 1. };
+            assert_eq!(skin.accent(vertex, tip(0.)), vertex);
+            assert_eq!(skin.accent(vertex, tip(1.)), rgba(skin.fingertips));
         }
     }
 
