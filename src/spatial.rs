@@ -476,8 +476,9 @@ impl<'a> HullArt<'a> {
                 for (j, upper) in [(i.wrapping_sub(1), true), (i + 1, false)] {
                     if let Some(&mate) = self.instances.get(j)
                         && self.damage.get(j).copied().unwrap_or(0) == 0
+                        && self.folds.get(j).copied().unwrap_or_default() == PartCrush::default()
                     {
-                        skin.join_motor(mate, upper);
+                        skin.join_procedural(mate, upper);
                     }
                 }
                 if instance.part.spec().hub_nm > 0. {
@@ -2219,7 +2220,9 @@ mod tests {
             let joined = [[92, 100], [100, 100], [100, 92]];
             assert_eq!(render(&installed, &[]), joined);
             let mut mismatch = installed.clone();
-            mismatch[0].tank.as_mut().unwrap().bottom_um -= 1000;
+            mismatch[0].tank.as_mut().unwrap().bottom_um -= 1_000;
+            assert_eq!(render(&mismatch, &[]), joined);
+            mismatch[0].tank.as_mut().unwrap().bottom_um -= 9_000;
             assert_eq!(render(&mismatch, &[]), [[92, 92], [95, 100], [100, 92]]);
             let mut gap = installed.clone();
             gap[2].depth += 0.01;
@@ -2227,6 +2230,139 @@ mod tests {
             assert_eq!(render(&installed[1..2], &[])[0], [95, 95]);
             assert_eq!(render(&installed, &[0, 1, 0]), [[92, 92], [0, 0], [92, 92]]);
             assert_eq!(render(&installed, &[]), joined);
+        }
+    }
+
+    #[test]
+    fn flush_fit_closes_offset_tapered_rims_at_the_same_station() {
+        let craft = Craft::decode("KSP15 0 ~0191a[3:1.905:2:M]~0191a[1.906:4:2:M]").unwrap();
+        let mut parts = craft.check().instances().to_vec();
+        let mut model = Model::default();
+        for assembly in [true, false] {
+            for gap in [-0.001, 0.001] {
+                parts[1].x = 0.0005;
+                parts[1].depth = 2. + gap;
+                let mut plain = Mesh::default();
+                vehicle::build(&mut plain, &parts, false, &[], &[], None);
+                let cfg = Configuration {
+                    assembly,
+                    ..Default::default()
+                };
+                model.update(&parts, [], cfg, (&[], &[]), []);
+                assert_eq!(model.hardware_triangles(), plain.indices);
+                let skin = &model.mesh.vertices[plain.vertices.len()..];
+                for slot in [0, 1] {
+                    let mut rim = Vec::new();
+                    for v in skin.iter().filter(|v| v.slot == slot) {
+                        let [x, y, z] = v.pos;
+                        if (y + 2.).abs() < 0.00001 && x.hypot(z) > 0.90 {
+                            rim.push(x.hypot(z));
+                        }
+                        if slot == 0 {
+                            assert!(y >= -2.00001);
+                        } else {
+                            assert!(y <= -1.99999);
+                        }
+                    }
+                    assert!(rim.len() >= 48);
+                    assert!(rim.iter().all(|r| (r - 1.905 / 2.).abs() < 0.00001));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn flush_fit_procedural_faces_close_both_tank_skins() {
+        for design in [
+            "KSP15 0 ~0191a[3:1.905:2:M]~0302a~0191a[1.899:2:2:M]",
+            "KSP21 0 0 ~0191a[3:1.251:2:M:100:0]~0305a[1.25:20:100]~0191a[1.249:2:2:M:100:0]",
+            "KSP15 0 ~0191a[3:1.251:2:M]~031Da~0191a[1.249:2:2:M]",
+            "KSP15 0 ~0191a[3:1.905:2:M]~0301a~0191a[1.899:2:2:M]",
+        ] {
+            let report = Craft::decode(design).unwrap().check();
+            let parts = report.instances();
+            for assembly in [true, false] {
+                let rims = skin_diameters(&mut Model::default(), parts, assembly, &[]);
+                for d in [rims[0][1], rims[2][0]] {
+                    assert!((d - parts[1].width()).abs() < 1e-5, "{design}: {rims:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn flush_fit_uses_offset_fuselage_ends_without_moving_the_cones_or_repainting() {
+        // The two wide cone sockets lie 80 cm apart in X and 45 cm in Z.
+        // Move just the fitted barrel slightly along Y. Applying this correction
+        // before its skew would slide the seam sideways on both ends.
+        let report = Craft::decode(concat!(
+            "KSP24 0 0 ~031Aa[0.12:1.9:1:M:100:45:0:0]",
+            "~02D2a[1.901:1.6:6:F:100:0:80:-45]",
+            "~031Ca[1.599:0.05:1:M:100:60:0:0]"
+        ))
+        .unwrap()
+        .check();
+        let mut parts = report.instances().to_vec();
+        let top = parts[0].point([0., -parts[0].height(), 0.]);
+        let base = parts[2].point([0.; 3]);
+        assert!((base[0] - top[0] - 0.8).abs() < 1e-5);
+        assert!((base[2] - top[2] + 0.45).abs() < 1e-5);
+        parts[1].depth += 0.001;
+        // Reference the same fully joined barrel with exactly matching caps.
+        // Its two inner rows are beyond the correction's 12 cm reach.
+        let mut exact = parts.clone();
+        exact[0].tank.as_mut().unwrap().bottom_um = 1_901_000;
+        exact[2].tank.as_mut().unwrap().top_um = 1_600_000;
+        exact[0].depth += 0.001;
+        exact[2].depth += 0.001;
+        let mut model = Model::default();
+        for assembly in [true, false] {
+            let cfg = Configuration {
+                assembly,
+                ..Default::default()
+            };
+            model.update(&exact, [], cfg, (&[], &[]), []);
+            let control = model.mesh.vertices.clone();
+            let mut physical = Mesh::default();
+            vehicle::build(&mut physical, &parts, false, &[], &[], None);
+            model.update(&parts, [], cfg, (&[], &[]), []);
+            assert_eq!(model.hardware_triangles(), physical.indices);
+            let first = physical.vertices.len();
+            assert_eq!(model.mesh.vertices[..first], physical.vertices);
+            assert_eq!(model.mesh.vertices.len(), control.len());
+            let mut seen = [0; 2];
+            let mut unchanged = 0;
+            for (v, original) in model.mesh.vertices[first..].iter().zip(&control[first..]) {
+                assert_eq!(
+                    (v.color, v.part, v.slot, v.logical),
+                    (
+                        original.color,
+                        original.part,
+                        original.slot,
+                        original.logical
+                    )
+                );
+                assert_ne!(v.part & (1 << 24), 0);
+                assert!((v.normal.iter().map(|n| n * n).sum::<f32>() - 1.).abs() < 1e-5);
+                let [x, y, z] = v.pos;
+                if y < top[1] - 0.12 && y > base[1] + 0.12 {
+                    assert_eq!(v, original);
+                    unchanged += 1;
+                }
+                for (i, (center, diameter)) in [(top, 1.9), (base, 1.599)].into_iter().enumerate() {
+                    let radius = (x - center[0]).hypot(z - center[2]);
+                    if (y - center[1]).abs() < 1e-5 && radius > 0.45 * diameter {
+                        assert!((radius * 2. - diameter).abs() < 1e-5);
+                        seen[i] += 1;
+                    }
+                }
+            }
+            assert!(
+                seen.into_iter().all(|n| n >= 48) && unchanged > 0,
+                "{seen:?}"
+            );
+            model.update(&exact, [], cfg, (&[], &[]), []);
+            assert_eq!(model.mesh.vertices, control);
         }
     }
 
