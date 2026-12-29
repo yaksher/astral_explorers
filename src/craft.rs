@@ -285,6 +285,7 @@ impl Report {
             return Err("The bay is empty");
         }
         self.fairing_clearance()?;
+        clearance::rotor::check(self.instances())?;
         Ok(self.groups.iter().map(|g| g.stage.clone()).collect())
     }
     pub fn twr(&self) -> f64 {

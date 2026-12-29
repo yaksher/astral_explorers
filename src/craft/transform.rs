@@ -92,14 +92,29 @@ impl Craft {
         if self.is_floating(index) {
             return self.set_floating_pose(index, pose);
         }
+        let old = self.install_pose(index, pose)?;
+        // The transform tool allows deliberate overlap of static skins.
+        // A propeller still has to turn through a full revolution.
+        if std::iter::once(&self.stack)
+            .chain(self.rings.iter().map(|r| &r.stack))
+            .any(|column| column.first().is_some_and(|p| p.part.tractor()))
+            && let Err(err) = super::clearance::rotor::check(&self.layout())
+        {
+            self.install_pose(index, old)?;
+            return Err(err);
+        }
+        self.refit_links();
+        Ok(())
+    }
+
+    // Decode restores all poses before checking the assembled geometry.
+    pub(super) fn install_pose(&mut self, index: usize, pose: Pose) -> Result<Pose, &'static str> {
         let slot = match self.locate(index).ok_or("Missing part")? {
             Location::Center(i) => &mut self.stack[i].pose,
             Location::Rail(b) => &mut self.rings[b].rail_pose,
             Location::Side(b, i) => &mut self.rings[b].stack[i].pose,
         };
-        *slot = pose;
-        self.refit_links();
-        Ok(())
+        Ok(std::mem::replace(slot, pose))
     }
 }
 
