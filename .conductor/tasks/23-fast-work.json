@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-315cdfa2-b7b",
   "createdAt" : "2026-12-29T03:42:31.008Z",
   "dependencies" : [
 
@@ -20,5 +21,5 @@
   "parentID" : "23-fast-impact",
   "status" : "inProgress",
   "title" : "Reduce repeated contact work in the production collision path",
-  "updatedAt" : "2026-12-29T03:42:31.010Z"
+  "updatedAt" : "2026-12-29T03:43:07.240Z"
 }
