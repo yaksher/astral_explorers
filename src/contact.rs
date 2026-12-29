@@ -2170,6 +2170,14 @@ impl Hull {
         slow
     }
 
+    // The effects of the early return in solve() above 1 cm, for
+    // a hull without gear, buildings or a reacting contact.
+    pub(super) fn clear_airborne(&mut self, attitude: &mut Attitude) {
+        attitude.parts.fill(Loads::default());
+        self.stamp = None;
+        self.points.clear();
+    }
+
     /// Use the manifold margin only to maintain a real, consecutive
     /// contact. Neither a close flyby nor a new shape can claim it.
     pub fn carrying_load(&self, time: f64, gap: f64) -> bool {
