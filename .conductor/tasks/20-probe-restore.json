@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-29T12:05:15.330Z",
+  "dependencies" : [
+    "23-probe-prepare"
+  ],
+  "details" : "Independently prepare the private restoration check from 4078fbfcd03e6b4f4e0fced4ee103f73a124cc91 in a fresh sparse isolated branch at /private/tmp/astral-20-probe-restore-4078fbfc-155. Only benchmarks/encounters/probe/restore/ and tracker/20.md with link in tracker/23.md. Use the visibility/later.md checklist and frozen protocol. No compiler, Rust tools, sim, pilot, captures, timing, cleanup, edits to main, .conductor, earlier artifacts, production, observer, packages or holds. Guard 1 GiB free host-wide, at most 20 MiB additional including checkout. Use Git blobs directly, keep compact generated assets under target/restore. This is a source and offline negative-test slice only.\n\nProduce a usable source-pinned private validation generator and field coverage tests for the Newest floor trial. First focus on enumerating and checking every mutable or skipped field reachable through Debris, recursively including terrain marks, motion, attitude scratch, feed, hull/contact caches, airframe, structural, thermal and history. Distinguish shared immutable inputs from mutable state and explicitly list unresolved types, aliases or effects. Use exact float bits including signed zero, enum variants and ordered collections. Prefer exhaustive field matches with no wildcard, fail closed when a field changes. Avoid raw object bytes, serialization alone or Debug comparisons. Include an independent descending serial traversal and a checked plan or private harness for comparing the real restored roster before refine_ground, including untouched, suppressed, interrupted and full paths, both time conventions and each affected refinement read. Do not rely on the observer for expected outcomes. No cancellation or changed queue in production. Pending any compile, keep generated Rust explicitly unverified.\n\nExercise static and synthetic acceptance and rejection on a missing restore, changed transient value, skipped field, changed slot order, late report, wrong time convention and source drift. Use saved fixtures as useful without new measurements. Document coverage, reproducible checks and remaining barriers to executable equivalence. Avoid expanding to unrelated subsystems or writing large generated trees. Review staged diff, commit with tracker links, report exact tip, gaps and free space.",
+  "id" : "20-probe-restore",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-20",
+    "task-23",
+    "W3",
+    "W6",
+    "T02",
+    "T07",
+    "T09",
+    "performance"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Build an independent field-by-field check for restored fragment trials before ground refinement",
+  "updatedAt" : "2026-12-29T12:05:15.331Z"
+}
