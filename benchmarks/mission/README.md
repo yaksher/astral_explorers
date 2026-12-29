@@ -1035,3 +1035,17 @@ event ticks and the complete contact log matched. The optional 8 km/s
 Rendezvous start (origin 12) has a separate [recording and suspended
 restore test](../../src/recording/tests.rs) across first contact. See the
 [combined checks](../../tracker/33.md#high-speed-recordings-and-saves).
+
+### Strike practice and node warp
+
+`23-strike-integrate` advances the stock and imported model IDs to 453
+and 454. A previous-pose test can change impacts on excavated lunar walls,
+and Warp to Node can now request 1,000,000×. Saturn V starts consume two
+new values of the existing origin byte. KMR v18, KSS v51 and the LAN craft
+handshake keep their layouts. Peers and local readers check the model ID.
+
+The regeneration procedure above produced six recordings with identical
+inputs and lengths. Only the model field and final CRC changed from 451.
+All 80 replay schedules and 128 pre-event restores passed. The contact log
+matched byte for byte, as did all six guided event ticks. The short hop
+also replayed successfully. See the [model checks](../../tracker/33.md#strike-practice-models).
