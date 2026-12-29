@@ -1,7 +1,7 @@
 //! Baked part geometry with live per-instance mass and thrust.
 //! Positions are in body axes (+Y toward the nose), measured from the tip.
 use crate::{
-    craft::{Hardware, Instance, Part, Report, Slots},
+    craft::{Hardware, Instance, Part, PropInstallation, Report, Slots, Spec},
     flight::{Gear, PartCrush, PartPose, Stage, Vec3, gear::GearView},
     inertia::{Inertia, Tensor},
     thermal::windward,
@@ -310,6 +310,36 @@ fn end_offset([dx, dz]: [f32; 2], axis: Vec3, right: Vec3) -> Vec3 {
     right * f64::from(dx) + right.cross(axis) * f64::from(dz)
 }
 
+impl PropInstallation {
+    /// Mass centre and specific inertia about the model origin, including
+    /// the parallel-axis terms of both the rotor and the sealed casing.
+    fn moments(&self, center: Vec3, axis: Vec3, height: f64, dry: f64) -> (Vec3, Tensor) {
+        let share = self.rotor_kg / dry;
+        let (offset, casing) = Tensor::revolved(axis, self.casing);
+        let hub = center + axis * (0.5 * height - f64::from(self.depth));
+        let body = center + axis * offset;
+        let disk = Tensor::cylinder(axis, self.diameter_m * 0.5, 2. * f64::from(self.half));
+        let mut tensor = Tensor::default();
+        tensor.accumulate(casing, 1. - share);
+        tensor.accumulate(Tensor::shift(body), 1. - share);
+        tensor.accumulate(disk, share);
+        tensor.accumulate(Tensor::shift(hub), share);
+        (body + (hub - body) * share, tensor)
+    }
+}
+
+impl Spec {
+    /// The tractor's elastic node follows its mass centre. Return the axial
+    /// offset from the geometric centre and the intrinsic tensor per kg.
+    /// The existing pusher retains its geometric structural node.
+    pub(crate) fn tractor_frame(&self, axis: Vec3) -> Option<(f64, Tensor)> {
+        let prop = self.prop_installation().filter(|p| p.tractor)?;
+        let (at, mut own) = prop.moments(Vec3::ZERO, axis, f64::from(self.height), self.dry);
+        own.accumulate(Tensor::shift(at), -1.);
+        Some((at.dot(axis), own))
+    }
+}
+
 fn site_tensor(
     center: Vec3,
     axis: Vec3,
@@ -320,19 +350,7 @@ fn site_tensor(
     panel: Option<&Panel>,
 ) -> (Vec3, Tensor) {
     if let Some(prop) = part.spec().prop_installation() {
-        // The rotor and spinner sit at the swept disk station. Distribute
-        // the remaining dry mass through the sealed engine and cowling.
-        let rotor_share = prop.rotor_kg / part.spec().dry;
-        let (offset, casing) = Tensor::revolved(axis, prop.casing);
-        let hub = center + axis * (0.5 * height - f64::from(prop.depth));
-        let body = center + axis * offset;
-        let disk = Tensor::cylinder(axis, prop.diameter_m * 0.5, 2. * f64::from(prop.half));
-        let mut tensor = Tensor::default();
-        tensor.accumulate(casing, 1. - rotor_share);
-        tensor.accumulate(Tensor::shift(body), 1. - rotor_share);
-        tensor.accumulate(disk, rotor_share);
-        tensor.accumulate(Tensor::shift(hub), rotor_share);
-        return (body + (hub - body) * rotor_share, tensor);
+        return prop.moments(center, axis, height, part.spec().dry);
     }
     if skew != Vec3::ZERO {
         let (shift, mut tensor) = Tensor::skewed_frustum(axis, skew, a, b, height);
@@ -395,10 +413,12 @@ impl Site {
     fn end_offset(&self) -> Vec3 {
         end_offset(self.skew, self.axis, self.right)
     }
-    /// The pressure solve acts at the geometric site. A tapered tank or
-    /// adapter transmits that force to the frame at its mass centroid.
+    /// The pressure solve acts at the geometric site. Transport the
+    /// wrench to the elastic node when it follows the mass centre.
     fn shift_load(&self) -> bool {
-        self.taper != 0. && self.part.can_tear() || self.covered
+        self.taper != 0. && self.part.can_tear()
+            || self.covered
+            || self.center != self.mass_center && self.part.tractor()
     }
 
     /// Axial pressure on an end cap belongs to that end. The inclined

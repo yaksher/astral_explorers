@@ -704,6 +704,43 @@ mod tests {
     }
 
     #[test]
+    fn propeller_rear_seal_leaves_the_front_inlet_open_after_installation() {
+        for part in [Part::WrenProp, Part::WrenProp180] {
+            let mut c = Craft::empty();
+            c.insert(Part::WrenCabin, 0).unwrap();
+            c.insert(part, 0).unwrap();
+            c.insert(Part::Fuselage, 2).unwrap();
+            let mut report = c.check().at_pressure(1.);
+            let nose = report.instances()[0];
+            assert!(nose.exposed && nose.flush_face(false));
+            assert_eq!(nose.hardware().bottom_width, 1.30);
+            let mut frame = Airframe::new(&report);
+            let mut stages = report.stages().unwrap();
+            let state = frame.properties(&stages);
+            let area = PI * 0.65_f64.powi(2);
+            let sites = &frame.stacks[0].sites;
+            assert_eq!(sites[0].aft, 0.);
+            assert_eq!(sites[1].fore, f64::from(sites[1].profile.fore));
+            assert!((sites[0].fore - area * part.spec().face_cd).abs() < 1e-6);
+            assert!((frame.thrust_axis(0) - Vec3::Y).len() < 1e-10);
+            assert!((stages[0].outputs[0] - part.spec().thrust).abs() < 0.1);
+
+            // A failed shaft stops producing thrust. It still carries the
+            // same rotor and holds the same seal until physically detached.
+            let loss = [100, 0, 0];
+            report.routing.apply_damage(0, &loss);
+            report.routing.update(0, &mut stages[0]);
+            frame.apply_damage(0, &mut stages[0], &loss);
+            assert_eq!(frame.thrust_axis(0), Vec3::ZERO);
+            let after = frame.properties(&stages);
+            assert_eq!((state.center, state.inertia), (after.center, after.inertia));
+            assert_eq!(frame.stacks[0].sites[0].aft, 0.);
+            let loose = Airframe::fragment(&report.instances()[..1]);
+            assert!((loose.stacks[0].sites[0].aft - BASE_DRAG * area).abs() < 1e-6);
+        }
+    }
+
+    #[test]
     fn sealed_tapers_keep_the_projected_skirt_in_both_directions() {
         let c = Craft::decode("KSP15 0 BaIa[1.25:2.5:1.5:M]Ia[2.5:1.25:1.5:M]Ba").unwrap();
         let a = Airframe::new(&c.check());

@@ -162,7 +162,8 @@ struct Frame {
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 enum Fit {
     Stock,
-    Fairing {
+    // A rigid shell or tractor has its elastic node off the mid-plane.
+    AxialMass {
         offset: f64,
         dry: f64,
     },
@@ -181,7 +182,7 @@ struct Leg(u8);
 
 impl Frame {
     fn flex_center(self) -> Vec3 {
-        if let Fit::Fairing { offset, .. } = self.fit {
+        if let Fit::AxialMass { offset, .. } = self.fit {
             self.center + self.axis * offset
         } else {
             self.center
@@ -194,7 +195,7 @@ impl Frame {
         if fold.section != ShellSection::Whole {
             return fold.torn_mass(self.hardware(), self.right, self.axis).0;
         }
-        if let Fit::Fairing { offset, .. } = self.fit {
+        if let Fit::AxialMass { offset, .. } = self.fit {
             return self.axis * offset;
         }
         if !self.kind.can_tear() {
@@ -223,8 +224,12 @@ impl Frame {
         if let Fit::Separator(ring) = self.fit {
             ring.fit(&mut hardware);
         }
-        if let Fit::Fairing { dry, .. } = self.fit {
+        if let Fit::AxialMass { dry, .. } = self.fit {
             hardware.dry = dry;
+            if let Some(prop) = hardware.prop_installation() {
+                hardware.top_width = prop.mount;
+                hardware.bottom_width = prop.mount;
+            }
         }
         if let Fit::Engine {
             height,
@@ -702,6 +707,7 @@ impl Hull {
             let r = v.width() * 0.5;
             // Every point of the profile shares this transform and bell state.
             let pose = v.transform();
+            let axis = vec3(pose.direction([0., 1., 0.])).normalized();
             let prop = spec.prop_installation().filter(|_| v.exposed);
             let exposed_bell = v.exposed && spec.thrust > 0. && prop.is_none();
             let nose = matches!(spec.profile, Profile::Pod)
@@ -714,8 +720,13 @@ impl Hull {
                 host: None,
                 kind: v.part,
                 fit: if let Some(shell) = v.fairing {
-                    Fit::Fairing {
+                    Fit::AxialMass {
                         offset: shell.mass_shape()[0],
+                        dry: v.dry(),
+                    }
+                } else if let Some((offset, _)) = spec.tractor_frame(axis) {
+                    Fit::AxialMass {
+                        offset,
                         dry: v.dry(),
                     }
                 } else if let Some(ring) = v.separator {
@@ -752,7 +763,7 @@ impl Hull {
                 },
                 id: part,
                 center: vec3(pose.center()),
-                axis: vec3(pose.direction([0., 1., 0.])).normalized(),
+                axis,
                 right: vec3(pose.direction([1., 0., 0.])).normalized(),
             });
             let mut add = |local, radius: f32, gear, fin| {
@@ -777,7 +788,6 @@ impl Hull {
             // Envelope of the load-bearing profiles in vehicle.rs. Cosmetic
             // detail and steering leave the contact shape unchanged.
             let frame = frames[part];
-            let axis = frame.axis;
             let at = |x: f32, depth: f32, z: f32| vec3(pose.point([x, -depth, z]));
             let mut solid = |piece, gear, end, fin| {
                 solids.push(Solid {
@@ -3708,6 +3718,93 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn propeller_clearance_when_the_runway_seats_three_wheels() {
+        // Trainer nose, cabin, fuel spine and wheel stations. Keep the rig
+        // independent of the example's wing planform and control tuning.
+        for (code, radius) in [("0322", 0.95), ("0324", 1.)] {
+            let craft = Craft::decode(&format!(
+                "KSP19 0 1 ~{code}a~0323a~0301a[1.3:0.34:3.5:F:70:0] \
+                 1,180,-87,1,0,0,~02D8a 1,157,96,m2,0,0,~02D8a;2,-1,0,0,0,0,0,0,false,false,8,100,100,0,M,100"
+            )).unwrap();
+            let f = super::super::Flight::runway(&craft).unwrap();
+            let (hull, center) = f.geometry(f.airframe.properties(&f.stages));
+            let origin = f.attitude.basis.local(f.pos) - center;
+            let height = |p: &Feature| {
+                (origin + p.nearest(origin, &hull.shape.frames[p.part])).len()
+                    - Body::Earth.radius()
+            };
+            let min_gap = |slot| {
+                hull.shape
+                    .features
+                    .iter()
+                    .filter(|p| p.part == slot)
+                    .map(height)
+                    .fold(f64::INFINITY, f64::min)
+            };
+            let mut wheels = 0;
+            for (i, frame) in hull.shape.frames.iter().enumerate() {
+                if frame.kind.spec().undercarriage.is_some() {
+                    assert!((min_gap(i) - 0.002).abs() < 1e-5);
+                    wheels += 1;
+                }
+            }
+            assert_eq!(wheels, 3);
+            let sin = f.up().dot(f.direction());
+            let tip = f.center_altitude() + f.model_tip_offset().dot(f.up());
+            let bottom = tip - 0.24 * sin - 0.055 * sin.abs() - radius * (1. - sin * sin).sqrt();
+            let disk = min_gap(0);
+            assert!(
+                disk > 0.1 && (disk - bottom).abs() < 1e-5,
+                "{disk} vs {bottom}"
+            );
+            println!("rotor radius {radius} m, clearance {disk:.6} m");
+        }
+    }
+
+    #[test]
+    fn propeller_tractor_contact_and_air_loads_share_the_flex_pivot() {
+        use crate::airframe::{Flow, Readings};
+        for part in [Part::WrenProp, Part::WrenProp180] {
+            let mut c = Craft::empty();
+            c.insert(part, 0).unwrap();
+            let report = c.check();
+            let mut hull = Hull::new(report.instances());
+            let mut air = Airframe::fragment(report.instances());
+            let center = air.moments(0, [0.].into_iter()).center;
+            assert_eq!(hull.shape.frames[0].hardware().bottom_width, 1.3);
+            let flex = Deflection {
+                translation: Vec3::new(0.12, -0.03, 0.02),
+                rotation: Vec3::new(0.12, 0.06, -0.09),
+            };
+            assert!(hull.update_geometry(&[flex], &[], &mut air, 0));
+            let p = air.moments(0, [0.].into_iter());
+            assert!((p.center - center - flex.translation).len() < 1e-12);
+            assert!((hull.load_center(0) - p.center).len() < 1e-12);
+            assert!((air.load_center(0, 0) - p.center).len() < 1e-12);
+            let mut loads = [Loads::default()];
+            let total = air.loads(
+                p,
+                Gear::Missing,
+                Flow {
+                    density: 1.225,
+                    inverse_sound: 1. / 340.,
+                    velocity: Vec3::new(18., 25., 4.),
+                    omega: Vec3::ZERO,
+                    fins: Default::default(),
+                },
+                Some(Readings {
+                    entry: None,
+                    sites: &mut loads,
+                    watts: &mut [0.],
+                    stalled: &mut 0,
+                }),
+            );
+            assert!(total.torque.len() > 1.);
+            assert!((loads[0].torque - total.torque).len() < 1e-10);
         }
     }
 
