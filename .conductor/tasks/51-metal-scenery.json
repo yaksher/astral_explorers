@@ -4,7 +4,7 @@
   "dependencies" : [
     "51-terrain-throughput"
   ],
-  "details" : "Isolate a Metal upload variant on merged source f3ccbff8. Use immutable scenery generations with explicit per-buffer lifetime, layout, capacity and invalidation. Keep moving flight, streamed partial views, terrain edits, speed, picture and mesh semantics. Verify exact bytes against forced uploads, coverage of every frame slot including empty frames and changing HUD payload, then compare representative static and moving native frames and CPU transfer costs. No terrain quality reduction, experimental refill or flight physics changes. Record checks, caveats and measured tradeoffs in tracker/51.md and benchmarks/frame/metal-scenery/. No integration without review.",
+  "details" : "Isolate a Metal upload variant on merged source f3ccbff8. Use immutable scenery generations with explicit per-buffer lifetime, layout, capacity and invalidation. Keep moving flight, streamed partial views, terrain edits, speed, picture and mesh semantics. Verify exact bytes against forced uploads, coverage of every frame slot including empty frames and changing HUD payload, then compare representative static and moving native frames and CPU transfer costs. No terrain quality reduction, experimental refill or flight physics changes. Record checks, caveats and measured tradeoffs in tracker/51.md and benchmarks/frame/metal-scenery/. No integration without review.\n\nAccepted benchmark only c12785e3674012698aa7a11a0e5a704385c8e10a. No production edits. Recomputed 2,880 reversed pilot frames, matching patch counts and all 24 image hashes. Both 216-command slot controls passed. Warm pad saves 4,135,040 bytes per upload with p95 submission 162 to 94/89 µs. No reliable whole-frame improvement across pad, map, ascent and orbit. Shared desktop load and two pairs per campaign, no physical presentation or iOS timing. Keep stock renderer.",
   "id" : "51-metal-scenery",
   "labels" : [
     "M5",
@@ -15,7 +15,7 @@
     "T08"
   ],
   "parentID" : "51",
-  "status" : "review",
+  "status" : "done",
   "title" : "Reuse unchanged terrain, tree and sprite uploads in Metal",
-  "updatedAt" : "2026-12-29T03:03:51.432Z"
+  "updatedAt" : "2026-12-29T03:04:41.173Z"
 }
