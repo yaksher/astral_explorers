@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Use the authored color and red, yellow, green, blue, purple and orange palettes with independent Gaussian RGB offsets of sigma 0.05. Select exact #BADA55 for 1% of draws and never perturb it. Keep individual colors consistent across the portrait, cabin, EVA and expressions. Give the local face viewer a way to inspect them. Test distribution, stability and rendering. Document in tracker/30.md and tracker/32.md. No changes to proportions, suit fit or the separate face review.",
+  "details" : "Use the authored color and red, yellow, green, blue, purple and orange palettes with independent Gaussian RGB offsets of sigma 0.05. Select exact #BADA55 for 1% of draws and never perturb it. Keep individual colors consistent across the portrait, cabin, EVA and expressions. Give the local face viewer a way to inspect them. Test distribution, stability and rendering. Document in tracker/30.md and tracker/32.md. No changes to proportions, suit fit or the separate face review.\n\nRequested extension to this same feature: give all eight palettes their own blush and fingertip colors. Match the live rig and local preview, preserving the selected pilot, expression gradients, original base draws, rare lime and unrelated materials. Verify palette switches and both render paths in the same logs.",
   "id" : "30-crew-colors",
   "labels" : [
     "M3",
@@ -13,7 +13,7 @@
     "art",
     "P1"
   ],
-  "status" : "done",
+  "status" : "inProgress",
   "title" : "Vary Yaktoron skin tones by pilot and preview all eight palettes",
-  "updatedAt" : "2026-12-29T17:25:44.743Z"
+  "updatedAt" : "2026-12-29T17:54:53.601Z"
 }
