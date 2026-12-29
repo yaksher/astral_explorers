@@ -1,9 +1,12 @@
 """Original decorative catalogue airframe artwork. Fictional visual units, no functional geometry."""
 from pathlib import Path
 from math import cos, sin, tau, sqrt
-import argparse, json, struct
+import argparse, struct, sys
 import numpy as np
 from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+from art_seam import encode_seams
 
 ROOT=Path(__file__).resolve().parent
 N=40
@@ -228,10 +231,10 @@ def build(record,check=False):
     data=m.encode();rgba=texture(family,style);assert len(rgba)==512*512*4 and all(x==255 for x in rgba[3::4])
     if check:
         assert (d/'model.aem').read_bytes()==data and (d/'1.rgba').read_bytes()==rgba,record
-        if seams:assert json.loads((d/'seams.json').read_text())==seams
+        if seams:assert (d/'seams.toml').read_bytes()==encode_seams(seams)
     else:
         d.mkdir(exist_ok=True);(d/'model.aem').write_bytes(data);(d/'1.rgba').write_bytes(rgba)
-        if seams:(d/'seams.json').write_text(json.dumps(seams,indent=2)+'\n')
+        if seams:(d/'seams.toml').write_bytes(encode_seams(seams))
     print(record,len(m.v),len(m.i)//3)
 
 if __name__=='__main__':

@@ -5,7 +5,6 @@ both ends free, providing a rounded control independent of the missing
 and malformed metadata fallbacks.
 """
 import argparse
-import json
 import os
 from pathlib import Path
 import shutil
@@ -13,6 +12,7 @@ import struct
 import tempfile
 import tomllib
 
+from art_seam import encode_seams
 from test_visual_art_route import STRIDES, parse, run
 
 
@@ -98,16 +98,16 @@ def prepare_content(dest, stock, mode):
             for src in source.iterdir():
                 if src.name == "model.aem" or src.suffix == ".rgba":
                     shutil.copyfile(src, folder / src.name)
-            metadata = folder / "seams.json"
+            metadata = folder / "seams.toml"
             if mode == "on":
                 shutil.copyfile(source / metadata.name, metadata)
             elif mode == "off":
-                free = json.loads((source / metadata.name).read_text())
+                free = tomllib.loads((source / metadata.name).read_text())
                 for end in ("lower", "upper"):
                     free[end]["runs"] = []
-                metadata.write_text(json.dumps(free))
+                metadata.write_bytes(encode_seams(free))
             elif mode == "invalid":
-                metadata.write_text('{"version":1,"lower":{}}')
+                metadata.write_text("version = 1\n[lower]\n")
     return manifest
 
 

@@ -34,7 +34,7 @@ def copy_assets(root, content):
     for source in sorted(art.rglob("*")):
         if source.is_symlink() or not source.is_file():
             continue
-        if source.name not in ("model.aem", "seams.json", "visuals.toml") and not re.fullmatch(r"[0-9]+\.rgba", source.name):
+        if source.name not in ("model.aem", "seams.toml", "visuals.toml") and not re.fullmatch(r"[0-9]+\.rgba", source.name):
             continue
         dst = content / "art" / source.relative_to(art)
         dst.parent.mkdir(parents=True, exist_ok=True)

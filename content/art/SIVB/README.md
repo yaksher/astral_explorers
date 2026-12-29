@@ -14,7 +14,7 @@ The generator checks the written AEM1 header, byte counts, indices, material, un
 
 ## Single mesh, decorative end morph
 
-`seams.json` declares only the lower and upper decorative bevel runs of this same AEM1 mesh. Each full-weight side run targets a cylindrical radial normal and the corresponding cap-rim run targets its existing axial normal. Centers, UVs, Y coordinates and unrelated panel vertices remain untouched. Radius is taken from the existing authored full-radius collar in exported visual coordinates. No mechanical pairing or other gameplay decision is inferred; the renderer supplies independent visual-only lower/upper flags.
+`seams.toml` declares only the lower and upper decorative bevel runs of this same AEM1 mesh. Each full-weight side run targets a cylindrical radial normal and the corresponding cap-rim run targets its existing axial normal. Centers, UVs, Y coordinates and unrelated panel vertices remain untouched. Radius is taken from the existing authored full-radius collar in exported visual coordinates. No mechanical pairing or other gameplay decision is inferred; the renderer supplies independent visual-only lower/upper flags.
 
 After integrating the shared visual helper, reproduce metadata and the neutral two-copy comparison with:
 

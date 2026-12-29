@@ -8,11 +8,13 @@ standard library; optional neutral PNG preview requires numpy and Pillow.
 """
 import argparse
 import hashlib
-import json
 import math
 from pathlib import Path
 import struct
-import tomllib
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+from art_seam import encode_seams
 
 SIDE = 512
 SEGMENTS = 48
@@ -132,15 +134,9 @@ def texture():
 
 
 def visual_envelope():
-    # The game renderer uses the existing catalogue's visual bounding
-    # width/height. Read only those two fictional render-envelope values;
-    # the normalized art profile above is unrelated to actual hardware.
-    catalogue = tomllib.loads((HERE.parents[1] / "parts.toml").read_text())
-    part = next(part for part in catalogue["parts"] if part["name"] == "LunarTaper")
-    width, height = float(part["width"]), float(part["height"])
-    if not all(math.isfinite(v) and v > 0 for v in (width, height)):
-        raise ValueError("invalid game visual envelope")
-    return width, height
+    # The checked-in AEM and its seams share this authored coordinate system.
+    # The renderer fits it to the current catalogue dimensions at draw time.
+    return 6.61, 5.85
 
 
 def seam_metadata(envelope):
@@ -316,11 +312,11 @@ def main():
     exported_vertices, indices = validate(data, rgba, envelope)
     (args.out / "model.aem").write_bytes(data)
     (args.out / "1.rgba").write_bytes(rgba)
-    (args.out / "seams.json").write_text(json.dumps(seam_metadata(envelope), indent=2) + "\n")
+    (args.out / "seams.toml").write_bytes(encode_seams(seam_metadata(envelope)))
     if args.preview:
         preview(exported_vertices, indices, rgba, envelope, args.out / "preview.png")
     print(f"{len(vertices)} vertices, {len(triangles)} triangles, {len(indices)} indices, one opaque {SIDE}x{SIDE} layer")
-    for name in ("model.aem", "1.rgba", "seams.json") + (("preview.png",) if args.preview else ()):
+    for name in ("model.aem", "1.rgba", "seams.toml") + (("preview.png",) if args.preview else ()):
         p = args.out / name
         print(f"{name}: {p.stat().st_size} bytes, sha256={hashlib.sha256(p.read_bytes()).hexdigest()}")
 

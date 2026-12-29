@@ -3,8 +3,10 @@ from pathlib import Path
 from math import cos, sin, sqrt, tau
 import argparse
 import struct
-import tomllib
-import json
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+from art_seam import encode_seams
 
 ROOT = Path(__file__).resolve().parent
 N = 48
@@ -86,11 +88,9 @@ def texture():
 
 
 def visual_envelope():
-    # Existing game-only visual envelope. No engineering values are
-    # authored here, and the source manifest is read-only.
-    manifest=tomllib.loads((ROOT.parents[1]/'parts.toml').read_text())
-    spec=next(p for p in manifest['parts'] if p['name']=='SIC')
-    return float(spec['width']),float(spec['height'])
+    # The checked-in AEM and its seams share this authored coordinate system.
+    # The renderer fits it to the current catalogue dimensions at draw time.
+    return 10.06, 36.4
 
 
 def exported_mesh():
@@ -123,7 +123,7 @@ def write_assets():
     data+=b''.join(struct.pack('<8fI',*v) for v in vertices)
     data+=struct.pack(f'<{len(indices)}I',*indices)+struct.pack('<I',1)
     (ROOT/'model.aem').write_bytes(data);(ROOT/'1.rgba').write_bytes(tex)
-    (ROOT/'seams.json').write_text(json.dumps(seams_metadata(),indent=2)+'\n')
+    (ROOT/'seams.toml').write_bytes(encode_seams(seams_metadata()))
     validate(data,tex)
     print(f'{len(vertices)} vertices, {len(indices)//3} triangles, {len(data)} mesh bytes, {len(tex)} texture bytes')
 
@@ -155,6 +155,6 @@ if __name__=='__main__':
         data=(ROOT/'model.aem').read_bytes();tex=(ROOT/'1.rgba').read_bytes();validate(data,tex)
         vs,ids=exported_mesh(); expected=struct.pack('<4sIII',b'AEM1',len(vs),len(ids),1)+b''.join(struct.pack('<8fI',*v) for v in vs)+struct.pack(f'<{len(ids)}I',*ids)+struct.pack('<I',1)
         assert data==expected and tex==texture()
-        assert json.loads((ROOT/'seams.json').read_text())==seams_metadata()
+        assert (ROOT/'seams.toml').read_bytes()==encode_seams(seams_metadata())
         print('Exact regeneration and AEM1 structural validation passed.')
     else: write_assets()

@@ -3,13 +3,35 @@ import argparse
 from pathlib import Path
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
+from art_seam import encode_seams
 import test_visual_seam_route as seam
 
 
 class SeamChecks(unittest.TestCase):
+    def test_stock_toml_round_trip(self):
+        art = Path(__file__).resolve().parents[1] / "content/art"
+        files = sorted(art.rglob("seams.toml"))
+        self.assertEqual(len(files), 29)
+        for path in files:
+            with self.subTest(path=path):
+                data = path.read_bytes()
+                self.assertEqual(encode_seams(tomllib.loads(data.decode())), data)
+
+    def test_small_weights_empty_ends_and_invalid_fields(self):
+        run = dict(first=0, count=1, weight=1e-12, normal="keep")
+        source = dict(version=1, lower=dict(radius=0.125, runs=[run]),
+                      upper=dict(radius=0.25, runs=[]))
+        self.assertEqual(tomllib.loads(encode_seams(source).decode()), source)
+        for bad in (dict(count=True), dict(weight=float("nan")),
+                    dict(normal="invalid"), dict(extra=1)):
+            source["lower"]["runs"] = [dict(run, **bad)]
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                encode_seams(source)
+
     def test_frame_count(self):
         for value in ("2", "5", "36000"):
             self.assertEqual(seam.frame_count(value), int(value))

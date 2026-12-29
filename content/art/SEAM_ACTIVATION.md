@@ -37,7 +37,7 @@ done
 The [current renderer](../../src/assembly_art.rs) checks neighboring fitted
 ends when both meshes fit the draw budget. Eligible artwork uses
 `assembly = true` in [visuals.toml](visuals.toml) and valid adjacent
-`seams.json` files. The [profile guide](SEAM_MORPH.md#fitted-reversible-joins-in-the-editor-and-flight)
+`seams.toml` files. The [profile guide](SEAM_MORPH.md#fitted-reversible-joins-in-the-editor-and-flight)
 also covers adapters, motor faces and one-ended parts.
 
 The [native check](../../tools/test_visual_seam_route.py) places an Electron
