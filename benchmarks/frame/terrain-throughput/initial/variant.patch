@@ -1,0 +1,50 @@
+--- a/src/landscape.rs
++++ b/src/landscape.rs
+@@ -1273,9 +1273,7 @@
+         stream.level.extend_from_slice(roots);
+         while !stream.level.is_empty() {
+             stream.next.clear();
+-            // A moving, resident view often exposes just a few grids.
+-            // Wait for a fourth real miss before scanning the suffix once.
+-            let mut misses = 0;
++            let mut checked_batch = false;
+             for (index, &tile) in stream.level.iter().enumerate() {
+                 let patch = match cache.entry(tile) {
+                     std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+@@ -1284,12 +1282,12 @@
+                         if *remaining == 0 && tile.level > 0 {
+                             return tile.level - 1;
+                         }
+-                        misses += 1;
+                         let suffix = &stream.level[index..];
+-                        if misses == 4
++                        if !checked_batch
+                             && *remaining >= refill::MIN_BATCH
+                             && suffix.len() >= refill::MIN_BATCH
+                         {
++                            checked_batch = true;
+                             refill::batch(self.terrain, self.body, cache, suffix, remaining);
+                             cache.entry(tile).or_insert_with(|| {
+                                 *remaining -= 1;
+--- a/src/landscape/refill.rs
++++ b/src/landscape/refill.rs
+@@ -13,9 +13,7 @@
+     WORKERS
+         .get_or_init(|| {
+             let cores = std::thread::available_parallelism().ok()?.get();
+-            // Leave capacity for the existing four debris workers, the render
+-            // caller and a driver thread. Small machines keep the serial path.
+-            let helpers = cores.saturating_sub(6).min(3);
++            let helpers = cores.saturating_sub(2).min(3);
+             if helpers == 0 {
+                 return None;
+             }
+@@ -42,7 +40,6 @@
+     }
+ }
+-
++
+-#[inline(never)]
+ pub(super) fn batch(
+     terrain: &Terrain,
+     body: Body,
