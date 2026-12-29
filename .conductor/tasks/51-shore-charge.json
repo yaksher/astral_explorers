@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-29T10:05:17.712Z",
+  "dependencies" : [
+    "51-shore-grid"
+  ],
+  "details" : "Use reviewed 3d6d5dc01038c3300313d3b7cdabfd8c3ce52dec as the parent. Investigate a separate offline candidate only. Unrestricted narrowing failed on four intermediate frames. Keep stock logical grid eviction and admission, including the same stream budget charge, timing within the callback, level cap, roots and deferrals. Only skip physical recomputation of unchanged Earth mesh data for a shore-only eviction that is readmitted in that callback. Discard any outstanding candidates before another view. Keep residency, trim, grove and material invalidation, impacts, troughs, manual edits, normal halo, zero spacing, collision and spacecraft behavior exactly as stock. Minimize storage and hot-path overhead, including unchanged views. Restrict to streamed flight if useful and ensure map, other bodies, hidden Earth, camera changes and unstreamed paths do not leak state. Prefer a bounded, deterministic implementation with a cheap fallback on limits or uncertainty. Carry no tile entitlement, lifetime or generation across callbacks.\n\nDo a CPU-only untimed experiment with original 51-shore-grid stock controls from both parked Saturn V speeds, 30 held plus 181 advancing frames each. Compare every ordered packet, level, branch and recharge decision, admissions, drops, physical and displayed journals, states, saves and regenerated grids including ghost samples and surface normals. Require the stock order and budgets throughout, especially 500 frames 32/33/37–40 and 250 frames 0/45/47/98/101/102/169. Verify scratch neighbor reuse and count actual procedural samples as well as generation calls. The original stock streams show an upper opportunity of 2,418 same-frame refills at 500 and 5,434 at 250. Report realized counts and any extra overhead as operations, never as speedup. Test relevant negative controls such as manual shores, overlapping real edits and both journal tails, saturation, unseen or deferred candidates, no leftover data after draw and a changed subsequent view. Preserve any failures. Stop at evidence and recommend whether a timed study would be justified. No timing, shipping, builds of release candidates, game or ticket edits. Deliver a reviewable candidate patch separated from observer code, reproducible checks, compact data and limitations in benchmarks/frame/shore-charge/README.md with tracker/51.md and pointers. Keep /private/tmp/astral-51-shore-charge-3d6d5dc0-e4a and artifacts separate from earlier work.",
+  "id" : "51-shore-charge",
+  "labels" : [
+    "M5",
+    "P1",
+    "task-51",
+    "task-30",
+    "task-23",
+    "task-15",
+    "W4",
+    "W6",
+    "T07",
+    "T08",
+    "performance"
+  ],
+  "parentID" : "51",
+  "status" : "todo",
+  "title" : "Reuse identical Earth terrain grids without changing streaming order or level of detail",
+  "updatedAt" : "2026-12-29T10:05:17.713Z"
+}
