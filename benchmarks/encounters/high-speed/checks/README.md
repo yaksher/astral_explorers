@@ -98,3 +98,7 @@ Run `python3 -B shifted.py "$PAIR_TARGET/joint-phase" "$OUT/shifted.csv"`, where
 | 259.00 (opposed) | 960.882–960.883 | 173.495 | 158.602 |
 
 The 1 cm change at 126.57–126.58 m crosses the retry threshold. At 127.07–127.08 m the stock result jumps by almost half a metre. Its two deepest cases already measure 634.696 and 960.553 mm before the cut. In the second and finer trials the bracketing observations around two ticks were clear on all five leads. These 15 exact deadlines are unsampled. The finer response illustrates step sensitivity and does not supply a physical reference solution.
+
+## What happens between the samples at two ticks
+
+The [deadline check](deadline/) covers the natural accepted interval containing `free_hi + 2/60` in all 12 positive small-pair cases on stock and the second trial. Under the recorded motion assumptions, the preset retains at least 51.887 mm clearance throughout the interval. The original sampled observations above remain unchanged. The interval calculation is specific to those poses, coefficients and calls. It does not bound earlier unsampled peaks, shifted leads or terrain.
