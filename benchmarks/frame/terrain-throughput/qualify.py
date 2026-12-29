@@ -4,10 +4,9 @@ import gzip
 import math
 import random
 from collections import defaultdict
-from pathlib import Path
+from locations import work, report
 
-here = Path(__file__).resolve().parent
-folder=here.parents[2]/'target/study/qualify'
+folder = work / 'qualify'
 cases='cut flight fast camera map hold edits'.split()
 clocks=['wall_ns','main_ns','process_ns']
 
@@ -51,12 +50,12 @@ def main():
                 assert len(values)==336
                 rows.append([pair,order,arm,case,clock,*stats(values),sum(values)*1e-6])
                 blocks[case,clock,arm].append(values)
-    (here/'qualification.csv.gz').write_bytes(gzip.compress(('\n'.join(lines)+'\n').encode(),mtime=0))
-    with (here/'blocks.csv').open('w') as f:
+    (report/'qualification.csv.gz').write_bytes(gzip.compress(('\n'.join(lines)+'\n').encode(),mtime=0))
+    with (report/'blocks.csv').open('w') as f:
         writer=csv.writer(f,lineterminator='\n')
         writer.writerow('pair order arm case clock p50_ms p95_ms p99_ms worst_ms sum_ms'.split())
         writer.writerows(rows)
-    with (here/'qualification.csv').open('w') as f:
+    with (report/'qualification.csv').open('w') as f:
         writer=csv.writer(f,lineterminator='\n')
         writer.writerow('case clock arm n p50_ms p95_ms p99_ms worst_ms sum_ms gt16 gt33 p95_pct low95 high95 p99_pct low99 high99'.split())
         for case in cases:

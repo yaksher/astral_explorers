@@ -1,12 +1,9 @@
 """Link the identical camera driver to both copies of the renderer."""
-from pathlib import Path
+from locations import here, root, narrow, work
 import shutil
 import subprocess
 
-here = Path(__file__).resolve().parent
-root = here.parents[2]
 target = root / 'target'
-study = target / 'study'
 rlibs = list((target/'release').rglob('*.rlib'))
 search = [arg for p in sorted({r.parent for r in rlibs} | {p.parent for p in (target/"release").rglob("*.dylib")}) for arg in ('-L',f'dependency={p}')]
 deps = []
@@ -14,8 +11,8 @@ for crate in ('astral_explorers','rayon_core'):
     libs = [p for p in rlibs if p.name.startswith(f'lib{crate}-')]
     assert len(libs)==1, libs
     deps.extend(['--extern',f'{crate}={libs[0]}'])
-for arm in ('base','trial'):
-    folder = study/arm
+for arm in (['trial'] if narrow else ['base','trial']):
+    folder = work/arm
     folder.mkdir(exist_ok=True,parents=True)
     for name in ['landscape.rs','trees.rs','landscape/eclipse.rs','landscape/refill.rs']:
         if arm=='base' and name.endswith('refill.rs'):

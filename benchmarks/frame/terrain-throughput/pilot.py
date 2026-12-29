@@ -1,5 +1,6 @@
 """Paired release CPU and offscreen GPU pilot. Run only during a reserved window."""
-from pathlib import Path
+from locations import root, work, narrow, report
+import resource
 import subprocess
 import os
 import csv
@@ -7,12 +8,18 @@ import random
 import sys
 import time
 
-root=Path(__file__).resolve().parents[3]
-work=root/'target/study'
 def invoke(cmd,path,**opts):
     print(time.strftime('%H:%M:%S',time.gmtime()),path.name,flush=True)
     with path.with_suffix('.csv').open('wb') as out,path.with_suffix('.log').open('wb') as err:
+        before = resource.getrusage(resource.RUSAGE_CHILDREN)
         subprocess.run(cmd,cwd=root,stdout=out,stderr=err,check=True,env=dict(os.environ,**opts))
+
+        if narrow and '--capture' in cmd:
+            after = resource.getrusage(resource.RUSAGE_CHILDREN)
+            user = after.ru_utime - before.ru_utime
+            system = after.ru_stime - before.ru_stime
+            with (report / 'process.csv').open('a') as f:
+                f.write(f'{path.stem},{user:.6f},{system:.6f},{user + system:.6f}\n')
 
 cases='flight hold cut fast camera forest orbit seam map edits'.split()
 def check():
@@ -30,6 +37,8 @@ def check():
         out.writerows(result[0])
 
 def pilot(initial=False):
+    if narrow:
+        (report / 'process.csv').write_text('run,user_s,system_s,total_s\n')
     out=work/('initial' if initial else 'pilot')
     out.mkdir(exist_ok=True)
     for i,arm in enumerate(('base','trial','trial','base')):
