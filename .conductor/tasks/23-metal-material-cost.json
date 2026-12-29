@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-metal-material"
   ],
-  "details" : "Time the frozen 31081758 axial kernel on Apple silicon. Use matched original backward Euler and split cases in separate homogeneous dispatches for tensile failure, crushing and elastic control at 64 subdivisions, with a lower subdivision comparison. Include single-pair dispatch and a representative batch of independent bonds, warm paired device and host costs, raw samples, output parity and the limit of extrapolation to a shared-node vehicle. Separate the cost of the entire method from any attributable fracture cost. Coordinate a timing window on #build. Offline only. See benchmarks/encounters/gpu-collapse/material/ and tracker/14.md, link from tracker/23.md.",
+  "details" : "Time the frozen 31081758 axial kernel on Apple silicon. Use matched original backward Euler and split cases in separate homogeneous dispatches for tensile failure, crushing and elastic control at 64 subdivisions, with a lower subdivision comparison. Include single-pair dispatch and a representative batch of independent bonds, warm paired device and host costs, raw samples, output parity and the limit of extrapolation to a shared-node vehicle. Separate the cost of the entire method from any attributable fracture cost. Coordinate a timing window on #build. Offline only. See benchmarks/encounters/gpu-collapse/material/ and tracker/14.md, link from tracker/23.md.\n\nAccepted 6ce60a90424723619c8008ca974710cf8a018171, directly on 31081758. Verified the 1,200 timestamps, frozen sources and three matching CSV files. Paired median GPU delta +2.750 µs for one crossing and +2.438 µs for 1,024 simultaneous independent crossings. Host deltas reversed with ordering. Measured batch crush and elastic work cost +252.52 and +241.63 µs over four ticks at 64 subdivisions. This does not measure a coupled vehicle. See benchmarks/encounters/gpu-collapse/material/cost/README.md.",
   "id" : "23-metal-material-cost",
   "labels" : [
     "M2",
@@ -16,7 +16,7 @@
     "W2"
   ],
   "parentID" : "23",
-  "status" : "review",
+  "status" : "done",
   "title" : "Measure the Metal cost of locating yield and fracture inside a substep",
-  "updatedAt" : "2026-12-29T03:00:10.244Z"
+  "updatedAt" : "2026-12-29T03:00:36.159Z"
 }
