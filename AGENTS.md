@@ -30,6 +30,12 @@ export CARGO_TARGET_DIR="$(dirname "$common_dir")/target"
 
 Read compiled binaries from `$CARGO_TARGET_DIR`. Check scripts for overrides that would start a separate cache. Coordinate builds that replace the same executable and copy any pinned binary before another build can overwrite it. Give apps, reports and captures their own task paths. Never run `cargo clean` or delete the shared directory as worktree cleanup.
 
+## Keep temporary files small
+
+Use the project’s worktree directory for new checkouts. For small jobs, start with `git worktree add --no-checkout` and set sparse paths before checkout. Keep large builds, source copies, captures and benchmark data out of `/tmp` and `/private/tmp`. Use the shared Cargo target above. Save required outputs and evidence in a durable, task-specific location outside the build cache.
+
+Scope disposable scratch to one job and clean it up on success or failure. Before handoff, check for active users, preserve unfinished work and evidence, remove your own unused intermediates and report the location and size of anything retained. Never sweep a whole temporary directory or a worktree’s `target` directory.
+
 ## Keep commits atomic
 
 Commit changes regularly as you work.
