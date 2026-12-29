@@ -1,0 +1,22 @@
+Initial assertion, before timeline frame -30. Only the synthetic control changed.
+Original tile parameters were level 21 and both indices (1<<20)+offset.
+Original expected cap was 20. Final values are level 24, (1<<23)+offset and level-1.
+Initial binary SHA-256 e19c5f0f13b0d466bf34437637a03a6f0369f159dcb1e7894266b713d04d378e
+
+controls: 21 bidirectional cases + spacing zero + real manual material passed
+
+thread 'main' (53147764) panicked at src/landscape.rs:3009:5:
+assertion `left == right` failed
+  left: 9
+ right: 97
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+Second rejection, before using the paired runs for any conclusion.
+Run 2 used the corrected fixture but only the build-time flag in content/art.
+Both paired KFR digests matched one another on all 422 callbacks but the
+first 500 stock KFR failed against the external reference. Missing runtime
+art lowered the albedo revision from 2 to 1. The complete four streams
+remain separate under target/charge/run2/incomplete-art.tar.xz, SHA-256
+2c94d5a99e8f778b6335f6c05e83bf2e1b94a8e44f7cc1ddd4728ea9a3e9ced1.
+Run 3 retained the same software and controls and populated content/art.
+ValueError: ((500, -30), 'packet', 0, [b'dac5449e69989ecbfa4a5b143569fc516bc435504f5493a628239a352bebc832 24999172 7 0 0 1 2 0 false 29ede5f88604f0f66fbe9900ca69588bdca8db0b1acc2698f0d6d871135ff2a7'], [b'c3aa16e66e25c631c26f40589dffb1deb4c35993972910f0175ffedc402f7942 17960124 7 0 0 1 1 0 false 29ede5f88604f0f66fbe9900ca69588bdca8db0b1acc2698f0d6d871135ff2a7'])
