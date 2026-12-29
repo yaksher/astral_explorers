@@ -809,7 +809,7 @@ fn installed_catalogue_is_required_only_for_tapes_using_local_hardware() {
     assert_eq!(recheck(data), Err(Error::Model));
 }
 
-// Wall contact and warp policy change replay. Reject earlier models even
+// Joint ground and debris contact can change accepted motion. Reject earlier models even
 // with a valid checksum and the right hardware catalogue.
 fn check_model(saved: &Session, tape: &Recording, model: u32) -> Session {
     let checkpoint = saved.snapshot().unwrap();
@@ -817,7 +817,7 @@ fn check_model(saved: &Session, tape: &Recording, model: u32) -> Session {
     assert_eq!(&checkpoint[4..8], &model.to_le_bytes());
     assert_eq!(&recording[20..24], &model.to_le_bytes());
     assert_eq!(&Recording::decode(&recording).unwrap(), tape);
-    for old in [1_u32, 449, 450, 451, 452] {
+    for old in [1_u32, 449, 450, 451, 452, 453, 454] {
         let mut stale = checkpoint.clone();
         stale[4..8].copy_from_slice(&old.to_le_bytes());
         assert_eq!(Session::from_snapshot(&stale).map(drop), Err(Error::Model));
