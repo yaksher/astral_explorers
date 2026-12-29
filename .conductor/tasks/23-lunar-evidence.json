@@ -1,0 +1,34 @@
+{
+  "createdAt" : "2026-12-29T08:51:16.168Z",
+  "dependencies" : [
+    "31-lunar-app",
+    "20-lunar-refine",
+    "23-profile-desktop"
+  ],
+  "details" : "From 0d80ceecbe31cdb866f7d05251f84e1298d16162 in a fresh isolated checkout, combine exact reviewed tips cdcbbe6e9b45ca8fb9c916ed03e3df674c1ba007 (crossing and refinement) and 24966e1539181072dca76c82cb2978dc3ac1ba19 (pilot, confirmation, desktop). Preserve the entire contribution of every branch and original ancestry. Only resolve overlaps in tracker/*.md by retaining both sides in context once. Add a small reproducible integration note to tracker/23.md, with links to benchmarks/encounters/lunar/{crossing,refine}/ and benchmarks/encounters/{profile-crash,profile-confirm,profile-desktop}/. All five directories must match the respective source trees byte for byte. Verify ancestry, no entries lost or duplicated in tracker, all changed relative links valid, whitespace, no other changes. No changes to app, game sources, builds, signed worktrees, original evidence or .conductor. No timing or build. Return exact isolated tip to main for review.",
+  "id" : "23-lunar-evidence",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-00",
+    "task-04",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "W6",
+    "T02",
+    "T05",
+    "T08",
+    "T09",
+    "task-11",
+    "task-15"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Reconcile the lunar terrain and Metal performance reports with the signed build",
+  "updatedAt" : "2026-12-29T08:51:16.169Z"
+}

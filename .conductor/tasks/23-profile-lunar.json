@@ -1,0 +1,31 @@
+{
+  "createdAt" : "2026-12-29T08:51:16.168Z",
+  "dependencies" : [
+    "31-lunar-app",
+    "23-profile-desktop"
+  ],
+  "details" : "Test the measured speedup on the exact lunar game b7be68861df16804e8f021db398f20d0155891eb in a separate worktree. Create a reproducible, optional, isolated arm64 Mac build tool under tools/ with usage and focused tests. Preserve all regular build commands, defaults, previous packages, game and renderer sources, 453/454, saves, orbital physics, original reference fixtures and contact limits. Only main owns .conductor. No package publication. Use an explicit local compatible LLVM tool and Rust compiler, no downloads or global configuration. Only profile the game library with the existing release settings. Train a fresh profile solely on parked Saturn V 350/450 m/s examples, never carry over previous counts or mix held-out runs. Audit build inputs, compiler flags and profile application with independent stock reference, coverage and mismatches, guard against accidental overwrites or stale inputs. No generated profiles or toolchain binaries in source. Test refusal of unsafe reuse. Keep private targets single-job, offline/frozen. Show a repeatable command, time and space costs and limitations.\n\nRequire parity before measuring. Compare independent stock Moon release history for the two 181-step parked Saturn cases and flight with 1/2/4/5 workers, replay and save states before collision, guided Moon mission, representative small fast-craft and both 8 km/s Moon practice approaches, event stops, KMR/KFR and offscreen Metal frame checks, including hidden craters, in private homes. Preserve all observations and describe the extent of each check. No use of old binaries as a proxy for new performance. Reuse verified ordinary lunar release binaries as read-only controls if equivalent and prove the match. If that is infeasible choose a matched fresh stock control with explicit parity to the signed build and check disk headroom first.\n\nFreeze a balanced, matched protocol and ask main for an exclusive timing window after controls pass. Never time instrumentation. Compare both primaries separately at 500 and 250 m/s on offscreen Metal and an independent transfer case. Match settings, tick/step mapping, warmups, all nonclock fields and capture identities to previous method in 24966e1539181072dca76c82cb2978dc3ac1ba19. Report paired p95 and p99, fixed 32/33 and 0/45/101/102, full frames, 16.67/33.33 misses, worst, order and intervals. Retain adverse results. Aim for 10% step p95 savings in each, positive full-frame transfer, no material fixed-step or >5% stress p99 regression. Log any unresolved risks. Recommend or decline a separate opt-in release based on actual evidence. No changes to default builds. Publish tools and independent checks plus benchmarks/encounters/profile-lunar/ report, tracker/23.md and affected logs, with readable links and exact source and executable provenance. Keep source/tool and results distinguishable in commits.",
+  "id" : "23-profile-lunar",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-00",
+    "task-04",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "W6",
+    "T02",
+    "T05",
+    "T08",
+    "T09"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Build and validate an opt-in compiler profile for the Moon practice release",
+  "updatedAt" : "2026-12-29T08:51:16.169Z"
+}

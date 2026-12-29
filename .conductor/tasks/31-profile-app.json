@@ -1,0 +1,31 @@
+{
+  "createdAt" : "2026-12-29T08:51:16.168Z",
+  "dependencies" : [
+    "23-profile-lunar",
+    "23-lunar-evidence"
+  ],
+  "details" : "Conditional on main reviewing the exact source, independent replay and timing results in benchmarks/encounters/profile-lunar/ and explicitly accepting the opt-in candidate. If it fails, do not package. Recheck free space before staging. Use the exact verified profile-use executable, no rebuilding, to create a separate ad hoc signed local arm64 bundle in wt-9f737e81-096/dist/profile-flight-<approved short SHA>/Astral Explorers.app with verification/ alongside it. Preserve the standard lunar-flight-b7be6886 app and every older build, original and evidence directory. Confirm strict signature, exact resource identity, signed executable provenance, saved-generation recovery, guided landing and KMR/KFR/PNG parity vs ordinary Moon practice. Include two Saturn V collisions, fast Rendezvous, both 8 km/s lunar approaches, same-frame crater inspection, timing caveats and no unsupported live FPS claims. Provide an integrity manifest and concise reproducible smoke test. Document in tracker/31.md and related logs. No source or .conductor edits outside those logs. No further timing without an exclusive grant.",
+  "id" : "31-profile-app",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-00",
+    "task-04",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "W6",
+    "T02",
+    "T05",
+    "T08",
+    "T09"
+  ],
+  "parentID" : "31",
+  "status" : "todo",
+  "title" : "Verify a separate signed Mac app if the profiled Moon release qualifies",
+  "updatedAt" : "2026-12-29T08:51:16.169Z"
+}
