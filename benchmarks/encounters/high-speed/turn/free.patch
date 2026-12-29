@@ -1,0 +1,189 @@
+--- a/src/ground.rs
++++ b/src/ground.rs
+@@ -441,8 +441,41 @@
+     pub gap: f64,
+ }
+
++// A completed contact evaluation provides a centre-to-bed distance.
++// Retain it for one loop iteration only. The next hull may have folded
++// or moved internally, so no piece, support or orientation is carried.
++pub(super) struct FreeStart {
++    at: Location,
++    terrain: Terrain,
++    height: f64,
++}
++
++impl FreeStart {
++    pub(super) fn new(arc: Arc, patch: GroundPatch, terrain: &Terrain) -> Self {
++        Self {
++            at: arc.into(),
++            terrain: terrain.clone(),
++            height: patch.tangent(arc.local.r).1,
++        }
++    }
++
++    fn lower(&self, start: Arc, terrain: &Terrain, radius: f64) -> Option<f64> {
++        if self.at.time != start.time || self.at.r != start.local.r
++            || self.at.body != start.body || !terrain.same_snapshot(&self.terrain)
++        {
++            return None;
++        }
++        // The translated sphere is a solid patch. Account for an earlier
++        // crossing of the visible ocean, or a centre outside patch range.
++        let radial = start.elevation_gap(terrain);
++        let gap = self.height.min(radial) - radius - 1e-5;
++        (gap > contact::SKIN).then_some(gap)
++    }
++}
++
+ #[derive(Clone, Copy)]
+ pub(super) struct Sweep<'a> {
++    previous: Option<&'a FreeStart>,
+     hull: &'a Hull,
+     terrain: &'a Terrain,
+     center: Vec3,
+@@ -479,6 +512,7 @@
+         torque: Option<Vec3>,
+     ) -> Self {
+         Self {
++            previous: None,
+             hull,
+             terrain,
+             center,
+@@ -489,6 +523,11 @@
+             radius: hull.radius(center),
+             field: impulse::Field::default(),
+         }
++    }
++
++    pub(super) fn with_previous(mut self, previous: Option<&'a FreeStart>) -> Self {
++        self.previous = previous;
++        self
+     }
+
+     pub(super) fn for_motion(mut self, start: Arc, mass: f64) -> Self {
+@@ -581,8 +620,22 @@
+         {
+             return Ok((end, None));
+         }
++        let b = self.measure(end.into(), dt, endpoint);
++        if b > contact::SKIN
++            && let Some(lower) = self.previous.and_then(|p| p.lower(start, self.terrain, self.radius))
++        {
++            // As in Envelope::search, every site is above its chord
++            // minus e*u*(1-u). The current enclosing sphere lower-bounds
++            // the first endpoint even if the previous assembly changed.
++            // Prove the full interval clear before eliding any site test.
++            let (bound, _) = self.envelope(start, end, false);
++            let e = dt * (2. * bound.rate + 0.5 * dt * bound.curvature);
++            if e <= lower.min(b) {
++                debug_assert!(self.gap(start, 0.) >= lower);
++                return Ok((end, None));
++            }
++        }
+         let a = self.gap(start, 0.);
+-        let b = self.measure(end.into(), dt, endpoint);
+         // A prefix returned by the ground search may end close to
+         // first touch. A positive gap above its 1 nm resolution still
+         // needs a sweep even inside the response tolerance.
+@@ -1712,13 +1765,15 @@
+         }
+     }
+
+-    pub(super) fn contact_step(&mut self, dt: f64, applied: Vec3, high_energy: bool) {
++    pub(super) fn contact_step(&mut self, dt: f64, applied: Vec3, high_energy: bool) -> Option<FreeStart> {
+         let props = self.airframe.properties(&self.stages);
+         let mut arc = self.arc();
+         let rover = self.rover_drive(dt);
+         let hull = &mut self.ground.hulls[self.stages.len() - 1];
+         let terrain = self.terrain.for_contact(high_energy);
+-        let contact = if let Some(patch) = arc.contact_patch(hull.radius(props.center), terrain) {
++        let at = arc;
++        let bed = arc.contact_patch(hull.radius(props.center), terrain);
++        let contact = if let Some(patch) = bed {
+             let hit = hull.solve(
+                 patch,
+                 &mut arc.local,
+@@ -1764,10 +1819,11 @@
+         let Some((patch, hit)) = contact else {
+             if folded {
+                 self.apply_wear();
+-                return;
+-            }
++                return None;
++            }
++            let next = bed.map(|patch| FreeStart::new(at, patch, terrain));
+             self.check_rest(arc, props, dt, None);
+-            return;
++            return next;
+         };
+         if hit.wheel_work > 0.
+             && let Some(drive) = rover
+@@ -1818,9 +1874,10 @@
+                     self.gear_groups.view(self.gear),
+                     hit.seated,
+                 );
+-            return;
++            return None;
+         }
+         self.check_rest(arc, props, dt, Some(&hit));
++        None
+     }
+ }
+
+--- a/src/flight.rs
++++ b/src/flight.rs
+@@ -2612,6 +2612,7 @@
+             }
+         }
+         self.refresh_pressure();
++        let mut previous = None;
+         while self.time < target && matches!(self.status, Status::Flying | Status::Crashed) {
+             let lost = self.status == Status::Crashed;
+             let initial = self.electricity();
+@@ -2763,7 +2764,7 @@
+             let until_empty = pulse.duration;
+             let transient =
+                 contact.is_some() || self.ground.transmitting || self.structure.vibrating();
+-            let sweep = self.sweep(props, Some(torque));
++            let sweep = self.sweep(props, Some(torque)).with_previous(previous.as_ref());
+             let warp_floor = warp_band
+                 .map(|index| old.body.time_warp_altitudes()[index])
+                 .filter(|&altitude| altitude > 0.);
+@@ -2959,7 +2960,7 @@
+             if self.driving() && self.stress.damage < 1. {
+                 self.advance_drives(elapsed);
+             }
+-            self.contact_step(elapsed, applied, high_energy);
++            previous = self.contact_step(elapsed, applied, high_energy);
+             self.refresh_pressure();
+             if self.stress.damage >= 1. {
+                 if let Some(end) = sweep_end {
+--- a/src/debris.rs
++++ b/src/debris.rs
+@@ -1077,6 +1077,7 @@
+         self.hull.begin_motion();
+         let mut arc = Arc::new(self.body, self.time, self.pos, self.vel, coast);
+         let burning = self.open_releases();
++        let mut previous = None;
+         while arc.time < target {
+             let start = arc.time;
+             let terrain = terrain.for_contact(self.high_energy(arc));
+@@ -1122,7 +1123,7 @@
+                 self.props.inertia,
+                 Some(torque),
+             )
+-            .with_field(self.contact_field());
++            .with_field(self.contact_field()).with_previous(previous.as_ref());
+             let old = arc;
+             let transient =
+                 contact.is_some() || self.frame.as_deref().is_some_and(Frame::transient);
+@@ -1346,6 +1347,8 @@
+             }
+             // Recheck clearance for a slow rigid contact after recession.
+             let measured = measured.filter(|_| ablation == 0.);
++            previous = measured.filter(|(_, gap)| arc.time < target && *gap > contact::SKIN)
++                .map(|(patch, _)| ground::FreeStart::new(arc, patch, terrain));
+             let settled = self.contact(&mut arc, dt, terrain, applied, measured);
+             // Only an unpublished sweep can stop here. Keep the
+             // original chord through the first discontinuity.
