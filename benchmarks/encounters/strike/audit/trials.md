@@ -72,7 +72,7 @@ entries if the body path is continuous. Ring IDs are local to one pose.
 | Returning aft 3312 | 35.831459 | 6.196 | −2.117 | 5.018 | 0.000121 |
 
 The [first endpoint trial](wall/response.csv) left the aft rim 0.639 mm
-underwater at step 912. The refined search reduces that residual to
+below lunar terrain at step 912. The refined search reduces that residual to
 the numerical allowance. At 912 the 4,096-angle scan is +9.76 nm
 and local refinement gives −2.54 nm. Both lie inside the arithmetic
 allowance. A positive sampled value alone cannot establish clearance.
@@ -154,7 +154,7 @@ python3 -B "$A/controls.py" "$O/source-pairs" --collect --candidate 114f2fb7e55c
 (cd benchmarks/encounters/high-speed/checks && python3 -B -m unittest -q)
 ```
 
-The [producer's profile patch](../bed/blanket.patch) also works for P.
+For P, use the member `blanket.patch` in the [producer’s archive](../bed/variants.zip).
 The separate reader accepts only its pinned digest.
 Stock and final nominal input sets were also independently resampled
 from scratch and matched their grid hashes and reduced tables. The candidate command verifies baseline inputs and applies the
