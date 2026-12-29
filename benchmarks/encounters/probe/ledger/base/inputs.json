@@ -1,0 +1,31 @@
+{
+  "binary": {
+    "control": "9f2bba17dc31b37f35819ccf7072913b2a6fe20d38b5c2ae62216924753273ee",
+    "probe": "a9e23788b2bb6e7b6434a77d550bded24f08e1dbaddb6e8600e41c7a794c43ea"
+  },
+  "controls": "03286531cdd2af9aabc598bc07d089fcfb3d8c9b4dfa2ea29e7a3e215b7b82d9",
+  "private": {
+    "examples/probe_ledger.rs": "831fda18f08e350dc6073e8af503f0867a9a5e9b428fbe605dd5ceda295fc0fb",
+    "src/debris.rs": "b1db6b6d4aee547d164636ca93bddbbec808ef0f2f238f403278fb47a312a72a",
+    "src/debris_parallel.rs": "cfe657fa45a10da06104eb0feb9dbeb25feebd63d52f49454f4e1a3c4e1e737f",
+    "src/flight.rs": "a031fbfec6bec1a38bea4ba6e94979317b16064f977bb8345c47b537392131b6",
+    "src/intercraft.rs": "d876b605f1f389d0d026ec4fc207374ae1584f0c03120dcdcabb781a6cbf4422",
+    "src/intercraft/rest.rs": "70eb7d67bc36e2d1ea5321817e5b01122c67a908c06dee8933743bc665bdc538",
+    "src/observer.rs": "7d0d2b9f2075484a6f31c8a8f10a114504a711aebae60d520b054e3a87f61400"
+  },
+  "revision": "745014cfc0dc218d7e23eb528278aedfe56a8138",
+  "runs": {
+    "trace1-250.raw": "55dfacb15d36d6129d4511407f97f6cf228ec35f4bb3e339b08376f0120581cf",
+    "trace1-500.raw": "012c750c53b33b866bd9035baa98ee2aca8f0c7e99d3767e17aee2feb2c1f53d",
+    "trace1-fly.raw": "d60303f9ad614cb8434c087bab23fa84a01a73b49f50ff21f8f8ac5f0e9e1d12",
+    "trace2-250.raw": "b7119d53afe4f4b0bb9b29d3f77f074412aec955665bceadefd4a308169b5498",
+    "trace2-500.raw": "29cb852817da4b860d6b45a018a768f6c7868d7fb55b74e35d4ac819c5df5439",
+    "trace2-fly.raw": "ed80fbfd18f7a0e6376c08ab9ef3dc204ae167b5cbcd9d7a8c3ac1e4f3476e61",
+    "work-250.raw": "a4b0093f00c177e002e2c0eefdbd559681c2d83f31dde1622e3c737f22a4805d",
+    "work-500.raw": "8ab53d578cc44e525918376ae9094b605b41acecf0c5f5da57a0fd1b58cd14ff",
+    "work-fly.raw": "9d6d02e8e764b6c5c62452b8bf205cf07fd3f90d9081497d75a690c611ec7bbd"
+  },
+  "scene": "f161563877cf0c97d1e2b4319ed7860e506f3408679104b8255e43d6032e08dd",
+  "source": "ab128e8290100df62c0cfc7de79583778a97bb1316aab7ddccf60e4384fe759e",
+  "threads": 4
+}

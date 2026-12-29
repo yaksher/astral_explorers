@@ -1,0 +1,20 @@
+{
+  "binary": "cb9da4fbf230ba475db6f85a47aa930fb164428bcf6c8983685d9ca702a88c71",
+  "private": {
+    "examples/probe_ledger.rs": "04e20cbcc27460a493aa45fa15f232eb55bffd75693e47466e3922626c9132dc",
+    "src/debris_parallel.rs": "cd2df8a6a43ddaece846375fcf0ff94dd4fa67ec1653b90f45f3a8c15bb0f722"
+  },
+  "revision": "745014cfc0dc218d7e23eb528278aedfe56a8138",
+  "runs": {
+    "trace1-250.raw": "5f9d1e97a91054c5c63842a61056eb2b0398ec03550162f0917ccb8f5e892fba",
+    "trace1-500.raw": "d07c03ec89919ac4c601383ae974bd4ff375502630636ccd91ea5116295af035",
+    "trace1-fly.raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "trace2-250.raw": "b0d873cc8ad3dada69aac0b26907734a5ac6be7dafa3a43f5c29e4b4b85407ce",
+    "trace2-500.raw": "3f7de7ddfb473d52ac21ca3ad038583fb05eaa6ba5dc4b28c29ceba52d6cf4d7",
+    "trace2-fly.raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "work-250.raw": "5eb7fb942dff47c02301aa529ce83fce67d91b1bcb7068744033f4e6f0408a5b",
+    "work-500.raw": "3ad4e701ceb416a0f3cd58b8266844f5fcf64ae4fd1e7d3a84a98cf29352aea5",
+    "work-fly.raw": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "source": "ab128e8290100df62c0cfc7de79583778a97bb1316aab7ddccf60e4384fe759e"
+}
