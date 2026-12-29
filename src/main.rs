@@ -1056,6 +1056,7 @@ fn main() -> Result<(), &'static str> {
             let mut menu = false;
             let mut graphics = false;
             let mut debug = false;
+            let mut paused = false;
             let mut store = None;
             // Include every live departure and restored flight. A second
             // list of destinations silently lost runway camera/input flags.
@@ -1102,6 +1103,13 @@ fn main() -> Result<(), &'static str> {
                     }
                     if flag == "--save-flight" && mode == "recording" && store.is_none() {
                         store = Some(args.next().ok_or("Missing save directory")?);
+                        continue;
+                    }
+                    if flag == "--paused" {
+                        if map || replay || paused {
+                            return Err("--paused requires a live pilot view");
+                        }
+                        paused = true;
                         continue;
                     }
                     if flag == "--aero" && !map {
@@ -1201,6 +1209,12 @@ fn main() -> Result<(), &'static str> {
             // drawable, after shader compilation and scene setup.
             let profile_live = std::env::var_os("ASTRAL_EXPLORERS_PROFILE").is_some()
                 && std::env::var("ASTRAL_EXPLORERS_PRESENT").is_ok_and(|s| s == "uncapped");
+            if paused {
+                if menu || graphics || debug || profile_live {
+                    return Err("Choose a paused flight, a menu or a live profile");
+                }
+                game.mission().pause_for_capture()?;
+            }
             let mut timing = None;
             if !platform::screenshot(&path, 1440, 900, |i, f| {
                 if profile_live

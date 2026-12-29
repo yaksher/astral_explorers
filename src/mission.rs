@@ -47,6 +47,7 @@ use astral_explorers::pilot::{self, Command, Run, Sticks, Warp, WarpMode};
 pub(crate) mod drive;
 #[path = "network_flight.rs"]
 mod network_flight;
+mod paused_step;
 #[path = "physics_worker.rs"]
 mod physics_worker;
 use astral_explorers::pilot::multiplayer::Input as NetworkInput;
@@ -64,6 +65,7 @@ pub(crate) use world::World;
 
 enum Writer {
     Control(Command),
+    Step,
     Checkpoint(files::Reply),
 }
 
@@ -82,8 +84,12 @@ impl physics_worker::Simulation for Session {
     fn command(&mut self, command: Writer) {
         match command {
             Writer::Control(cmd) => self.command(cmd),
+            Writer::Step => paused_step::advance(self),
             Writer::Checkpoint(reply) => files::snapshot(self, reply),
         }
+    }
+    fn publish_after(command: &Writer) -> bool {
+        matches!(command, Writer::Step)
     }
     fn running(&self) -> bool {
         self.run().running()

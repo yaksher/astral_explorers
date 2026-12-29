@@ -2047,6 +2047,15 @@ impl Mission {
         let x = g.w - 244.;
         panel(g, rect(x, y, 252., 127.));
         g.txt(x + 18., y + 9., 11., MUTED, BOLD, "FLIGHT COMPUTER");
+        if self.run.paused && self.view == View::Pilot && self.worker.is_some() {
+            // Early collision stops can be shorter than a millisecond.
+            // Leave room for the whole seconds on a longer mission.
+            let digits = if f.time < 10_000. { 4 } else { 3 };
+            let elapsed = format!("{:.digits$} s", f.time);
+            if crate::platform::measure(&elapsed, 11., MONO) <= 85. {
+                g.right(x + 207., y + 9., 11., MINT, MONO, elapsed);
+            }
+        }
         lamp(
             g,
             x + 222.,
@@ -2149,9 +2158,7 @@ impl Mission {
         );
         let action = rect(x + 11., y + 79., 222., 38.);
         if self.run.paused {
-            if key(g, action, "RESUME    P", true) {
-                self.toggle_pause();
-            }
+            self.paused_actions(g, action);
             return;
         }
         let hint = if self.run.warp() == Warp::AtNode {

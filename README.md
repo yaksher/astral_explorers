@@ -621,6 +621,10 @@ Positive incidence tilts the nose toward local +X. A negative pitch slope near z
 
 ## Follow the craft
 
+Press **P** or click **Pause** in solo flight. In the pilot view, press **7** or tap **Step 1 tick** beside **Resume** to advance once and stay paused. The flight computer shows fractional seconds so you can see short steps. Each press runs one ordinary 1× tick (up to 1/60 s), including any earlier stop. Release the key and press it again for another tick. **P** resumes normal flight.
+
+Select **1×** first if warp is set higher, even when a limit has slowed it to 1×. Finish or cancel a trip to a maneuver node before stepping. At the node, resume normally and pause again. A wreck can still move while debris, leaks or another ship keep the simulation running. Stepping stops when the ordinary clock would stop. The menu, map, help, EVA, debug camera and LAN sessions have no step control.
+
 Right-drag or use the **arrow keys** to orbit the craft, even while paused. Left-dragging open space also works. Scroll or hold **+** or **−** to change distance. Hold **Option** on macOS or **Alt** on other keyboards while zooming to change the field of view instead. Middle-drag to look off center. Double-click the middle button to recenter the lens and restore its 60° field of view. **C** or **backtick** resets the flight camera to Auto.
 
 Press **V** or click the camera name to cycle modes. As the frame changes, the view keeps its bearing while the horizon rolls into place.
