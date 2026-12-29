@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-29T17:14:56.369Z",
+  "dependencies" : [
+    "23-freeze-check"
+  ],
+  "details" : "Separate from the fixed Save #1 case. The 20 m artificial crater rim or direct burial can leave a second unresolved projection on two very slow tanks with a 10 nm initial overlap. Preserve the stop until a coupled position correction certifies third bodies and terrain across the full movement. Reproduce the remaining slow conditions and the positive-gap controls, measure overlap and progress, retain the Save #1 regression, mission, strict low-speed bounds and no change to orbital propagation. Inputs in wt-a4d4148c-438/target/freeze-82027/{slow.rs,slow-retry.log,check.rs,check.log}, report in tracker/23.md.",
+  "id" : "23-buried-rim",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-20",
+    "task-21",
+    "W5",
+    "P1"
+  ],
+  "status" : "todo",
+  "title" : "Check slow, deeply buried contacts after a large terrain edit",
+  "updatedAt" : "2026-12-29T17:14:56.371Z"
+}
