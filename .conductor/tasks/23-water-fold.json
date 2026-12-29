@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0cfca606-267",
   "createdAt" : "2026-12-29T10:45:31.637Z",
   "dependencies" : [
     "23-water-cap",
@@ -25,5 +26,5 @@
   "parentID" : "23",
   "status" : "todo",
   "title" : "Check water substeps on large, actively crumpling fragments against recorded impact events",
-  "updatedAt" : "2026-12-29T10:45:31.639Z"
+  "updatedAt" : "2026-12-29T10:45:47.905Z"
 }
