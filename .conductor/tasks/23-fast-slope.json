@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-6c84ef56-08b",
   "createdAt" : "2026-12-29T04:43:54.522Z",
   "dependencies" : [
     "23-fast-stencil",
@@ -21,5 +22,5 @@
   "parentID" : "23",
   "status" : "todo",
   "title" : "Measure the cost of detailed terrain slope searches on clear Saturn V motion",
-  "updatedAt" : "2026-12-29T04:43:54.523Z"
+  "updatedAt" : "2026-12-29T04:43:54.675Z"
 }
