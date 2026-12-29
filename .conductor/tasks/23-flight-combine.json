@@ -3,9 +3,10 @@
   "dependencies" : [
     "32-burn-start",
     "30-orbit-compare",
-    "31-mount-travel"
+    "31-mount-travel",
+    "51-earth-night"
   ],
-  "details" : "Combine approved 0e1a3e3b, ab649be8 and 92668079 only. Verify paired map controls and icon placement at 70–120%, editor travel, step, pilot changes, save and restore, all active tests and mission recordings in the feature branch. Report exact commits, test results, changed paths and evidence in dist/23-flight-combine, tracker/23.md and affected logs. One fresh signed Mac build, packaged launches and guided Moon regression will be shared with 23-wren-integrate. No speculative physics or terrain changes, no version bump.",
+  "details" : "Combine approved 0e1a3e3b, ab649be8, 92668079 and 90c1a28b only. Verify paired map controls and icon placement at 70–120%, editor travel, Earth night lighting, step, pilot changes, save and restore, all active tests and mission recordings in the feature branch. Report exact commits, test results, changed paths and evidence in dist/23-flight-combine, tracker/23.md and affected logs. One fresh signed Mac build, packaged launches and guided Moon regression will be shared with 23-wren-integrate. No speculative physics or terrain optimizations, no version bump.",
   "id" : "23-flight-combine",
   "labels" : [
     "M3",
@@ -20,10 +21,11 @@
     "task-33",
     "task-04",
     "T06",
-    "T09"
+    "T09",
+    "task-51"
   ],
   "parentID" : "23-flight-round",
   "status" : "inProgress",
   "title" : "Integrate verified planning and vehicle editor improvements",
-  "updatedAt" : "2026-12-29T23:49:02.730Z"
+  "updatedAt" : "2026-12-29T23:49:36.093Z"
 }

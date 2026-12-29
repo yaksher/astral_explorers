@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Design a subtle, original pattern of concentrated settlements and connecting lights over habitable dry Earth lowlands, anchored to the rotating surface. Integrate map and flight with twilight, clouds and altitude filtering, avoiding floating lights, flicker, polar seams, repeated tiling and false daylight. No lights on bare ocean, other worlds, near-terrain flight or a changed physical surface. Compare real Metal captures through dusk/night/zoom and neutral controls, validate shared Vulkan compilation, bound cost. See tracker/51.md, tracker/30.md, tracker/04.md and benchmarks/sky/.",
+  "details" : "Design a subtle, original pattern of concentrated settlements and connecting lights over habitable dry Earth lowlands, anchored to the rotating surface. Integrate map and flight with twilight, clouds and altitude filtering, avoiding floating lights, flicker, polar seams, repeated tiling and false daylight. No lights on bare ocean, other worlds, near-terrain flight or a changed physical surface. Compare real Metal captures through dusk/night/zoom and neutral controls, validate shared Vulkan compilation, bound cost. See tracker/51.md, tracker/30.md, tracker/04.md and benchmarks/sky/.\nAccepted 90c1a28b. 27 Metal comparisons, motion and exclusions, 72 SPIR-V checks and shader operation bounds passed. GPU times unmeasured due host load. Retain wt-01eefe4f-c1d/dist/51-earth-night/ for a separate clock check.",
   "id" : "51-earth-night",
   "labels" : [
     "M5",
@@ -15,7 +15,7 @@
     "T08"
   ],
   "parentID" : "23-flight-round",
-  "status" : "review",
+  "status" : "done",
   "title" : "Show grounded settlement lights on the night side of Earth",
-  "updatedAt" : "2026-12-29T23:49:07.276Z"
+  "updatedAt" : "2026-12-29T23:49:36.093Z"
 }
