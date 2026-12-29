@@ -84,10 +84,15 @@ cadence, frame-rate performance and other platforms remain unmeasured.
 Use an ordinary Apple silicon build and a Metal-capable session for the
 offscreen steps. Run from the integration checkout. Existing evidence
 lives under `target/impact-review`. Choose a fresh private output for
-new runs. The fixture linker reads the exact ordinary Cargo command for
+new runs on a volume with room for about 1.2 GiB of artifacts and
+transient compiler output in addition to the host’s 1 GiB reserve.
+The fixture linker reads the exact ordinary Cargo command for
 the desktop binary and changes the entry source to a private test copy.
 Its saved command and output identify the inputs. No alternate compiler
-profile is used.
+profile is used. Keep the calling shell’s home for Cargo and rustc so
+rustup and the offline cache stay available. Private temporary files
+are used throughout. Game and test processes get a private home
+after compilation.
 
 ```bash
 set -euo pipefail
@@ -103,37 +108,43 @@ export CARGO_TARGET_DIR="$run/cargo" CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0
 export CARGO_NET_OFFLINE=true RUSTC_WRAPPER= ASTRAL_KSP_PARTS=
 export ASTRAL_STOCK_PARTS="$repo/content/parts.toml"
 export ASTRAL_PHYSICS_THREADS=4
-export HOME="$run/home" TMPDIR="$run/tmp"
+export TMPDIR="$run/tmp"
+git merge-base --is-ancestor 283f3899 HEAD
+git diff --exit-code 283f3899 -- src native content Cargo.toml Cargo.lock build.rs Makefile
 git rev-parse 283f3899 > "$run/logs/source"
 cargo build --frozen --offline --release -j 1 --bin astral-explorers -vv > "$run/logs/build" 2>&1
 app="$run/cargo/release/astral-explorers"
 "$python" -B "$review/fixture.py" "$run"
 bash "$review/counters.sh" "$run"
 
+with_private_home() {
+    env HOME="$run/home" "$@"
+}
+
 for item in 1:serial 4:parallel; do
     ASTRAL_PHYSICS_THREADS="${item%:*}" REVIEW_EXPORT="$run/${item#*:}" \
-        "$run/fixture-tests" paused_step::tests::slow:: --skip review_slow_ \
+        with_private_home "$run/fixture-tests" paused_step::tests::slow:: --skip review_slow_ \
         --test-threads=1 --nocapture > "$run/logs/slow-${item%:*}" 2>&1
 done
 diff -rq "$run/serial" "$run/parallel"
-REVIEW_SLOT="$run/controls/menu-save" "$run/fixture-tests" review_slow_stops --test-threads=1
-"$run/fixture-tests" paused_step physics_worker:: flight_touch:: lunar_impact_live_save \
+REVIEW_SLOT="$run/controls/menu-save" with_private_home "$run/fixture-tests" review_slow_stops --test-threads=1
+with_private_home "$run/fixture-tests" paused_step physics_worker:: flight_touch:: lunar_impact_live_save \
     hypervelocity_worker_publishes saturn_strike_chooser lunar_impact_picker \
     flight_computer_keeps data_switch_hides practice_restarts_the_selected_scenario \
     t09_live_flight_reloads warp_keys_follow_atmosphere --skip review_slow_ --test-threads=1
-"$run/fixture-tests" --ignored --exact mission::paused_step::tests::lan_cannot_send_a_solo_step \
+with_private_home "$run/fixture-tests" --ignored --exact mission::paused_step::tests::lan_cannot_send_a_solo_step \
     --test-threads=1
 lib="$lunar/build/release/build/astral-explorers/83163102a1ad31b7/out/astral_explorers-83163102a1ad31b7"
-"$lib" million_ --include-ignored --test-threads=1
-"$python" -B "$review/parity.py" benchmarks/encounters/lunar/verify.py "$strike" "$reference" \
+with_private_home "$lib" million_ --include-ignored --test-threads=1
+with_private_home "$python" -B "$review/parity.py" benchmarks/encounters/lunar/verify.py "$strike" "$reference" \
     "$lib" "$run/fixture-tests" "$run/counters" "$run/counters" "$run/parity" > "$run/logs/parity.csv"
-"$python" -B "$review/release.py" "$app" "$run" "$lunar/../31-lunar-app" "$repo/content"
-bash "$review/replay.sh" "$run" "$lunar" "$strike/../23-strike-package"
-REVIEW_CAPTURES="$run/visual" "$run/fixture-tests" review_slow_native_frames --test-threads=1
+with_private_home "$python" -B "$review/release.py" "$app" "$run" "$lunar/../31-lunar-app" "$repo/content"
+with_private_home bash "$review/replay.sh" "$run" "$lunar" "$strike/../23-strike-package"
+REVIEW_CAPTURES="$run/visual" with_private_home "$run/fixture-tests" review_slow_native_frames --test-threads=1
 for frame in "$run/visual/"*.kfr; do
-    "$app" --replay-frame "$frame" "${frame%.kfr}.png"
+    with_private_home "$app" --replay-frame "$frame" "${frame%.kfr}.png"
 done
-"$python" -B "$review/verify.py" "$run" "$lunar/../31-lunar-app"
+with_private_home "$python" -B "$review/verify.py" "$run" "$lunar/../31-lunar-app"
 ```
 
 [SHA-256 manifest](outputs.sha256) covers 621 retained artifacts, including
