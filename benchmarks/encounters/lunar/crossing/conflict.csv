@@ -1,0 +1,3 @@
+case,start_s,end_s,condition,field_bound_m,patch_bound_m
+ground-landing,0.001,0.0018,field-inside-patch-clear,-0.00028456907291629874,9.489771485328674e-05
+ground-slow,0.0026,0.003,patch-inside-field-clear,0.002000050146385478,-0.0002974292764320819
