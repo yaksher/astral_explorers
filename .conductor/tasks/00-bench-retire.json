@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-61a861fb-8cd",
   "createdAt" : "2026-12-29T22:02:27.503Z",
   "dependencies" : [
     "00-bench-archive"
@@ -14,5 +15,5 @@
   "parentID" : "00-bench-storage",
   "status" : "inProgress",
   "title" : "Retire the verified idle project scratch and recheck the local archive",
-  "updatedAt" : "2026-12-29T22:13:42.303Z"
+  "updatedAt" : "2026-12-29T22:13:42.521Z"
 }
