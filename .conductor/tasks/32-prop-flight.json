@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-29T23:52:15.106Z",
+  "dependencies" : [
+    "30-wren-controls"
+  ],
+  "details" : "A climbing Wren currently sees EARTH IMPACT T−10 in the upper-left panel because orbit prediction ignores sustained powered lift. Show useful airspeed, bank direction and propeller speed or power for winged propeller flight in atmosphere. Preserve access to ballistic information, label it as an unpowered estimate where needed, do not suppress existing stall, landing or collision cues. Keep existing map, rocket, target, water and crew views. Read-only, no change to forecasts, physics, controls or serialized state. Test real Wren roll/climb, signed bank, engine shutdown, empty/invalid readings, both UI scales, other controllers. Metal previews and tracker/32.md with links in tracker/30.md, tracker/42.md and tracker/22.md. Separate from Wren delivery until verified.",
+  "id" : "32-prop-flight",
+  "labels" : [
+    "P1",
+    "M3",
+    "task-32",
+    "task-30",
+    "task-42",
+    "task-22",
+    "T06",
+    "T08"
+  ],
+  "parentID" : "23-flight-round",
+  "status" : "inProgress",
+  "title" : "Give propeller pilots airspeed and bank guidance on the flight HUD",
+  "updatedAt" : "2026-12-29T23:52:15.107Z"
+}

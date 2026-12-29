@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Ensure reusable tractor parts and cabin are findable and honestly labeled. Correct mount size, limits, air and fuel requirements, shaft RPM/power and blade beat rate for each installation on load, spin-up and shutdown. Retain four-blade Caravan, aircraft and rocket behavior. Evidence in tracker/30.md and links from tracker/31.md, tracker/32.md and tracker/22.md.",
+  "details" : "Ensure reusable tractor parts and cabin are findable and honestly labeled. Correct mount size, limits, air and fuel requirements, shaft RPM/power and blade beat rate for each installation on load, spin-up and shutdown. Retain four-blade Caravan, aircraft and rocket behavior. Evidence in tracker/30.md and links from tracker/31.md, tracker/32.md and tracker/22.md.\nReviewed 4b31bf07 and 4f11d977. 82 active checks, two and three blade frequencies, 0–2400 rpm, Metal scale limits, both power limits, jet and pusher controls passed. Keep wt-2e29c83c-48c/dist/30-wren-controls. 30-wren-mesh owns final thumbnail angles.",
   "id" : "30-wren-controls",
   "labels" : [
     "P0",
@@ -18,7 +18,7 @@
     "T08"
   ],
   "parentID" : "31-wren",
-  "status" : "review",
+  "status" : "done",
   "title" : "Expose tractor installations in the catalogue, engine instruments and sound",
-  "updatedAt" : "2026-12-29T23:50:39.471Z"
+  "updatedAt" : "2026-12-29T23:52:15.107Z"
 }
