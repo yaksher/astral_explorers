@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-ff1d667f-a32",
   "createdAt" : "2026-12-29T23:17:24.773Z",
   "dependencies" : [
 
@@ -16,5 +17,5 @@
   "parentID" : "23-flight-round",
   "status" : "inProgress",
   "title" : "Warp to the start of a planned maneuver burn",
-  "updatedAt" : "2026-12-29T23:17:40.174Z"
+  "updatedAt" : "2026-12-29T23:18:23.204Z"
 }
