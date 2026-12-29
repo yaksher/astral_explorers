@@ -1,13 +1,107 @@
-//! Pusher installation based on the four-blade Caravan EX option.
+//! Exposed pusher and tractor installations.
 //! Only the spinner and blades follow the shaft. The nacelle stays on
 //! the parent transform for picking, flex and damage.
 use super::*;
 
 pub(crate) fn has_rotor(v: &Instance) -> bool {
-    v.part == Part::CaravanTurboprop && v.exposed && !v.floating
+    v.exposed && !v.floating && v.part.spec().prop_installation().is_some()
 }
 
 impl Builder<'_> {
+    pub(super) fn tractor(&mut self, prop: &astral_explorers::craft::PropInstallation, tag: u32) {
+        // The bearing stays fixed. A narrow dark gap separates it from the
+        // spinning, polished nose cone and the red spinner backplate.
+        let axis = prop.depth;
+        self.sides = 32;
+        self.lathe(&[
+            (axis + 0.044, 0., IRON),
+            (axis + 0.044, 0.126, INK),
+            (0.30, 0.126, STEEL),
+            (0.30, 0., 0),
+        ]);
+        self.part |= tag;
+        let [[d, r], [e, s], [f, t]] = prop.casing[..3] else {
+            unreachable!()
+        };
+        self.lathe(&[
+            (d, 0., PANEL),
+            (d, r, HULL),
+            (e, s, PANEL),
+            (f, t, STEEL),
+            (axis + 0.026, t, 0xd93622ff),
+            (axis + 0.041, t, IRON),
+            (axis + 0.041, 0., 0),
+        ]);
+        let three = prop.blades == 3;
+        for j in 0..prop.blades {
+            let angle = TAU * j as f32 / f32::from(prop.blades) + if three { 0.16 } else { 0.68 };
+            let root = |r| at(angle, axis, r);
+            self.tube(root(0.131), root(0.212), 0.041, IRON);
+            self.tube(root(0.155), root(0.177), 0.046, STEEL);
+            self.tractor_blade(angle, axis, 0.5 * prop.diameter_m as f32, three);
+        }
+    }
+
+    fn tractor_blade(&mut self, angle: f32, axis: f32, radius: f32, three: bool) {
+        // The faster tip needs less pitch. Use a narrower, swept planform
+        // on the three-blade prop and a broad rounded tip on the two-blade.
+        let stations = [
+            (0.18, 0.069, 0., INK),
+            (0.22, 0.086, 0., BLACK),
+            (0.33, 0.136, -0.008, INK),
+            (0.48, 0.155, -0.012, INK),
+            (0.65, 0.142, -0.004, INK),
+            (0.81, 0.121, 0.009, INK),
+            (0.85, 0.116, 0.013, IVORY_TIP),
+            (0.884, 0.112, 0.018, INK),
+            (0.913, 0.107, 0.023, GOLD),
+            (0.97, 0.090, 0.037, GOLD),
+            (0.99, 0.065, 0.041, GOLD),
+            (1., 0.035, 0.044, GOLD),
+        ];
+        const IVORY_TIP: u32 = 0xfffbebff;
+        let section = |(r, chord, sweep, _): (f32, f32, f32, u32)| {
+            let (s, c) = (0.76 - 0.56 * r).sin_cos();
+            let width = if three { 0.87 * chord } else { chord };
+            let thickness = width * (0.24 - 0.16 * r);
+            [
+                (-0.5, 0.),
+                (-0.40, -0.38),
+                (-0.2, -0.54),
+                (0.19, -0.31),
+                (0.5, 0.),
+                (0.19, 0.37),
+                (-0.2, 0.64),
+                (-0.40, 0.45),
+            ]
+            .map(|(x, y)| {
+                let along = x * width;
+                let up = y * thickness;
+                let tangent = along * c - up * s - sweep * if three { 2.2 } else { 0.65 };
+                let depth = axis - along * s - up * c;
+                let reach = ((radius * r).powi(2) - tangent * tangent).sqrt();
+                add(at(angle, depth, reach), at(angle + FRAC_PI_2, 0., tangent))
+            })
+        };
+        let mut inner = section(stations[0]);
+        for pair in stations.windows(2) {
+            let outer = section(pair[1]);
+            for i in 0..8 {
+                let j = (i + 1) % 8;
+                let color = if i == 3 && pair[0].3 == INK {
+                    IRON
+                } else {
+                    pair[0].3
+                };
+                self.face([inner[i], inner[j], outer[j], outer[i]], color);
+            }
+            inner = outer;
+        }
+        for i in 1..7 {
+            self.facet([inner[0], inner[i], inner[i + 1]], GOLD);
+        }
+    }
+
     pub(super) fn turboprop(&mut self, radius: f32, tag: u32) {
         const BLUE: u32 = 0x284669ff;
         let casing = Spec::PROP_CASING;

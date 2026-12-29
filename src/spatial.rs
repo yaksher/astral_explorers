@@ -335,7 +335,8 @@ fn append_poses(
         let mount = poses.get(i).copied().unwrap_or(flight::PartPose::IDENTITY);
         let t = v.transform();
         let vector = |[x, y, z]: [f32; 3]| Vec3::new(x.into(), y.into(), z.into());
-        let pivot = vector(t.point([0., -Spec::PROP_DEPTH, 0.]));
+        let prop = Spec::prop_installation(v.part.spec()).unwrap();
+        let pivot = vector(t.point([0., -prop.depth, 0.]));
         let axis = vector(t.direction([0., 1., 0.])).normalized();
         let mut pose = mount
             .rotated_about(
@@ -2801,7 +2802,13 @@ mod tests {
                     .sum::<f32>()
             };
             let reach = along(hatch.out) - hatch.panel.depth(along(hatch.up));
-            assert!((0.10..0.18).contains(&reach), "{name} {reach}");
+            // The flush Wren pull sits closer than a raised pressure hatch.
+            let fitting = if part == Part::WrenCabin {
+                0.025..0.065
+            } else {
+                0.10..0.18
+            };
+            assert!(fitting.contains(&reach), "{name} {reach}");
             let bay_hull = model.hardware_triangles().to_vec();
             let configuration = |eva| Configuration {
                 cockpit: Some(0),

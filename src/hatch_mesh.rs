@@ -25,7 +25,11 @@ pub(crate) fn append_hatches(
             part: u32::from(instance.floating) << 28,
             sides: 8,
         };
-        b.pressure_door(instance, hatch, fold, open == Some(slot));
+        if instance.part == Part::WrenCabin {
+            b.wren_door(instance, open == Some(slot));
+        } else {
+            b.pressure_door(instance, hatch, fold, open == Some(slot));
+        }
         for v in &mut b.out.vertices[first..] {
             v.slot = slot as u32;
             v.logical = instance.index as u32;

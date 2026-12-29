@@ -184,6 +184,9 @@ impl Preview {
             floating: false,
         };
         vehicle::build(&mut mesh, &[instance], false, &[], &[], None);
+        if part == Part::WrenCabin {
+            vehicle::append_hatches(&mut mesh, &[instance], &[], &[], None, None);
+        }
         Self::from_geometry(
             mesh.vertices,
             mesh.indices,

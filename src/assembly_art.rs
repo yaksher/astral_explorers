@@ -276,6 +276,7 @@ impl Exterior<'_> {
                 other.part,
                 Part::StackSeparator
                     | Part::SwiftCockpit
+                    | Part::WrenCabin
                     | Part::Tandem
                     | Part::Fairing
                     | Part::SparFuselage
@@ -485,6 +486,7 @@ mod tests {
                     part,
                     Part::SparFuselage
                         | Part::SwiftCockpit
+                        | Part::WrenCabin
                         | Part::Fairing
                         | Part::StackSeparator
                         | Part::Lattice

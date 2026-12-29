@@ -40,6 +40,8 @@ pub(crate) mod spaceport;
 mod undercarriage;
 #[path = "workshop_mesh.rs"]
 mod workshop_mesh;
+#[path = "wren_mesh.rs"]
+mod wren;
 #[path = "yaktoron.rs"]
 pub mod yaktoron;
 
@@ -2740,7 +2742,7 @@ fn generate(
         let first_index = out.indices.len();
         if assembly
             .as_deref_mut()
-            .is_some_and(|cache| cache.reuse(out, slot, instance, flap_tag))
+            .is_some_and(|cache| cache.reuse(out, slot, instances, flap_tag))
         {
             continue;
         }
@@ -2850,7 +2852,10 @@ fn generate(
             Profile::Engine { .. } if spec.ion_kw > 0. && instance.exposed => {
                 b.ion_grid(r, spec.nozzles().shoulder, instance.bell_radius(), rim);
             }
-            Profile::Engine { .. } if spec.shaft_power_kw() > 0. && instance.exposed => {
+            Profile::Engine { .. }
+                if instance.exposed
+                    && let Some(prop) = spec.prop_installation() =>
+            {
                 let tag = if has_rotor(instance) {
                     let pose = if live { rotor } else { slot };
                     rotor += 1;
@@ -2858,7 +2863,12 @@ fn generate(
                 } else {
                     0
                 };
-                b.turboprop(0.5 * spec.propeller_diameter_m() as f32, tag);
+                if prop.tractor {
+                    b.wren_cowl(prop, wren::round_socket(instances, slot));
+                    b.tractor(prop, tag);
+                } else {
+                    b.turboprop(0.5 * prop.diameter_m as f32, tag);
+                }
             }
             Profile::Engine { .. } if spec.airbreathing && instance.exposed => {
                 b.turbine(r, rim, part);
@@ -2979,6 +2989,9 @@ fn generate(
             Profile::Module { .. } if part == Part::Elbow => b.elbow_housing(r, h),
             Profile::Module { .. } if part == Part::Ram => b.ram_housing(r, h),
             Profile::Module { .. } if part == Part::SwiftCockpit => b.swift_cockpit(r, h),
+            Profile::Module { .. } if part == Part::WrenCabin => {
+                b.wren_cabin(r, h, wren::round_socket(instances, slot))
+            }
             Profile::Module { .. } if instance.wing.is_some() => {
                 let wing = instance.wing.unwrap();
                 b.lifting_panel(wing, flap_tag);

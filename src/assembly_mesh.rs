@@ -225,14 +225,16 @@ impl AssemblyCache {
         &mut self,
         out: &mut Mesh,
         slot: usize,
-        instance: &Instance,
+        instances: &[Instance],
         flap_tag: u32,
     ) -> bool {
+        let instance = &instances[slot];
         if !self
             .instances
             .get(slot)
             .is_some_and(|old| old.same_assembly_geometry(*instance))
             || !crate::part_preview::civilian(instance.part)
+            || wren::round_socket(&self.instances, slot) != wren::round_socket(instances, slot)
         {
             return false;
         }
