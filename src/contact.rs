@@ -53,12 +53,9 @@ impl GroundPatch {
         terrain: &crate::terrain::Terrain,
     ) -> Self {
         let body = arc.body;
-        let up = arc.r.normalized();
-        let ground = arc.r - up * clearance;
-        let normal = terrain.normal(body, up, ground, arc.time);
         Self {
             body,
-            offset: ground - normal * body.radius(),
+            offset: terrain.tangent_offset(body, arc.r, arc.time, clearance),
         }
     }
 

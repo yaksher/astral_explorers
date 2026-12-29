@@ -4,6 +4,7 @@
 use super::{APRON, Body, Surface, Vec3, smooth};
 use std::{collections::HashMap, fmt, sync::Arc};
 
+mod patch;
 mod sweep;
 #[cfg(test)]
 mod sweep_tests;
