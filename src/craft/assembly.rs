@@ -399,6 +399,13 @@ impl Craft {
         }
         if next.check_fit(&layout, Some(&held)).is_err() {
             layout.retain(|v| held.contains(v.index));
+            // The renderer only gets the rejected copies, without the draft
+            // graph that distinguishes a loaded rail from an open one.
+            for v in &mut layout {
+                if v.part.rail() {
+                    v.exposed = next.open_rail(v.index);
+                }
+            }
             return Err(PlacementError::Overlap(layout));
         }
         Ok((next, selected, held))

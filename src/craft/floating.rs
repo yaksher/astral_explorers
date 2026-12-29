@@ -144,6 +144,10 @@ impl Floating {
         // Side-mounted tanks can have other nodes above their attachment.
         layout.swap(skip, self.root);
         for mut v in layout.into_iter().skip(skip) {
+            // Once every member shares the parked ID we cannot look up its rail.
+            if v.part.rail() {
+                v.exposed = self.local.open_rail(v.index);
+            }
             v.index = index;
             v.floating = true;
             v.x += x - origin.x;
@@ -717,6 +721,12 @@ impl Craft {
             let extra = stack.len() - 1;
             next.shift_hosts(id + 1, extra);
             let mut stack = stack.clone();
+            if let Placement::Node { top, .. } = target {
+                // The old translation belongs to the previous socket. Seat only
+                // the mating end, keeping its rotation and all internal poses.
+                let end = if top { stack.len() - 1 } else { 0 };
+                stack[end].pose.offset = [0; 3];
+            }
             if matches!(target, Placement::First | Placement::Node { .. }) {
                 let piece = &mut stack[root];
                 piece.turn = (piece.turn + turns % 24) % 24;
@@ -838,6 +848,56 @@ mod tests {
         let held = Source::Existing(id);
         assert!(!c.can_node(held, 0, true, false)); // nozzle cannot support a tank
         assert!(c.can_node(held, 0, false, false));
+    }
+
+    #[test]
+    fn copied_column_seats_only_the_selected_end_and_keeps_the_middle_selected() {
+        let mut source = Craft::decode("KSP16 0 1 BaBaBa").unwrap();
+        for i in 0..3 {
+            let pose = Pose {
+                offset: [5 + i as i16, 0, 3],
+                rotation: [0, 15, 0],
+            };
+            source.set_pose(i, pose).unwrap();
+        }
+        let (copy, id) = source.duplicated(source.root(), [0; 3]).unwrap();
+        for top in [true, false] {
+            let mut host = Craft::decode("KSP7 0 Ba").unwrap();
+            host.set_pose(
+                0,
+                Pose {
+                    offset: [21, 0, 15],
+                    rotation: [11, 0, 7],
+                },
+            )
+            .unwrap();
+            host.floating = copy.floating.clone();
+            let target = Node { index: 0, top };
+            let (next, selected, held) = host
+                .preview_group(Existing(id), target, false, 0, [0; 3])
+                .unwrap();
+            let start = usize::from(!top);
+            assert_eq!(selected, start + 1);
+            let end = if top { 2 } else { 0 };
+            for i in 0..3 {
+                let mut expected = source.pose(i).unwrap();
+                if i == end {
+                    expected.offset = [0; 3];
+                }
+                assert_eq!(next.pose(start + i), Some(expected));
+                assert!(held.contains(start + i));
+            }
+            let parts = next.layout();
+            let bottom = parts[end].point([0., -parts[end].height(), 0.]);
+            let above = parts[end + 1].point([0.; 3]);
+            assert!(
+                bottom
+                    .into_iter()
+                    .zip(above)
+                    .all(|(a, b)| (a - b).abs() < 1e-5)
+            );
+            assert_eq!(host.reattach(id, target, false, 0), Ok((next, selected)));
+        }
     }
 
     #[test]
@@ -1106,6 +1166,35 @@ mod tests {
         assert_eq!(built.rings[3..], expected);
         assert_eq!(built.count(), c.count() + 14);
         assert_eq!(built.floating_count(), 0);
+    }
+
+    #[test]
+    fn parked_and_blocked_rails_show_only_empty_sockets() {
+        let mut craft = Craft::empty();
+        craft.insert(Core, 0).unwrap();
+        let rail = craft.attach(Radial, 0, 0, 0, 1).unwrap();
+        for open in [true, false] {
+            if !open {
+                craft.mount(Booster, rail).unwrap();
+            }
+            let (copy, id) = craft.duplicated(rail, [0; 3]).unwrap();
+            let parked = copy.floating_instances(0.);
+            assert_eq!(parked[0].part, Radial);
+            assert_eq!(parked[0].exposed, open);
+            let wall = Surface {
+                host: 0,
+                degrees: 0,
+                offset: 0,
+                copies: 1,
+            };
+            let Err(PlacementError::Overlap(ghost)) =
+                copy.preview_placement(Existing(id), wall, false, 0, [0; 3])
+            else {
+                panic!("duplicated rail must overlap the original");
+            };
+            assert_eq!(ghost[0].part, Radial);
+            assert_eq!(ghost[0].exposed, open);
+        }
     }
 
     #[test]

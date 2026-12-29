@@ -3,8 +3,10 @@
 use super::*;
 mod controls;
 mod guide;
+mod nodes;
 use astral_explorers::craft::{Instance, Placement, SYMMETRY};
 pub(super) use guide::outline;
+pub(super) use nodes::{ghost_nodes, held_nodes};
 use spatial::Camera;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -50,7 +52,7 @@ impl Tools {
         p.axial() && (ctrl || self.mode != Mode::Surface)
     }
     fn surface(self, p: Part) -> bool {
-        p.surface() && (!p.axial() || self.mode != Mode::Nodes)
+        p.surface() && self.mode != Mode::Nodes
     }
 }
 
@@ -190,57 +192,6 @@ fn marker(g: &mut Canvas, x: f32, y: f32, color: Color, hot: bool) {
     g.circle(x, y, if hot { 4. } else { 2. }, color);
 }
 
-pub(super) fn held_nodes(g: &mut Canvas, camera: &Camera, edit: &Candidate) {
-    let parked;
-    let parts = if edit.craft.is_floating(edit.index) {
-        parked = edit.view.parked(&edit.craft);
-        &parked[..]
-    } else {
-        edit.report.instances()
-    };
-    let node = |g: &mut Canvas, point| {
-        let (x, y) = project(camera, point);
-        if x >= LEFT && x < g.w - RIGHT && y >= TOP && y < g.h - FOOT {
-            g.ring(x, y, 8., 2., INK);
-            g.ring(x, y, 7., 1.5, BLUE);
-            g.circle(x, y, 2., WHITE);
-        }
-    };
-    // Show the outside ends only. A parked group shares a selection ID
-    // across its columns, while a graft has one ID per logical member.
-    let mut columns = std::collections::BTreeMap::new();
-    for v in parts
-        .iter()
-        .filter(|v| v.index == edit.index || edit.held.contains(v.index))
-    {
-        if v.part.axial() {
-            let [first, last] = columns.entry(v.column).or_insert([v, v]);
-            if v.depth < first.depth {
-                *first = v;
-            }
-            if v.bottom() > last.bottom() {
-                *last = v;
-            }
-        }
-        if v.index == edit.index && v.part.surface() {
-            node(g, v.point([0., -v.height() * 0.5, -0.5 * v.wall_depth()]));
-        }
-    }
-    for [first, last] in columns.into_values() {
-        if !first.part.docking_port()
-            && !matches!(
-                first.part.spec().profile,
-                craft::Profile::Nose { socket: false }
-            )
-        {
-            node(g, first.point([0.; 3]));
-        }
-        if last.part != Part::TailSpike {
-            node(g, last.point([0., -last.height(), 0.]));
-        }
-    }
-}
-
 pub(super) struct Candidate {
     pub held: craft::Slots,
     pub craft: Craft,
@@ -264,14 +215,15 @@ impl Editor {
         let p = craft.held_part(source).ok_or("Missing part")?;
         let ctrl = control(g);
         let free = free_face(g);
-        let nodes = !free && self.tools.nodes(p, ctrl);
-        let radial = !free && self.tools.surface(p) && craft.can_surface(source);
-        // Ctrl is an explicit request to insert an axial piece. A missed
-        // seam should leave it in hand rather than stick it onto a wall.
-        let skin = (free || (self.tools.mode != Mode::Nodes && !(nodes && ctrl))) && !p.separator();
+        let axial = !free && self.tools.nodes(p, ctrl);
+        // Ctrl on an axial part requests insertion. A missed seam must
+        // leave it in hand, including over a cylindrical wall or a rail.
+        let insert = axial && ctrl;
+        let radial = !free && !insert && self.tools.surface(p) && craft.can_surface(source);
+        let skin = (free || (self.tools.mode != Mode::Nodes && !insert)) && !p.separator();
         // Project both endpoints of the loose ghost at the actual depth
         // of the parking plane. Compare the mating end to each socket.
-        let endpoints = if nodes && !craft.is_empty() {
+        let endpoints = if axial && !craft.is_empty() {
             let ends = craft.floating_ends(grip.lifted.index, grip.placement_rotation())?;
             let center =
                 camera.bay_point(g.mx, g.my, grip.lifted.view.focus) - grip.lifted.view.tip;
@@ -282,75 +234,77 @@ impl Editor {
         } else {
             None
         };
-        let mut best = 28.;
-        let mut target = None;
+        let mut best = (2, f32::INFINITY);
+        let mut selected = None;
         let mut surface = None;
         let cursor = (g.mx, g.my);
         let mut seen = vec![false; craft.logical_len()];
-        for &v in report.instances() {
+        for (slot, &v) in report.instances().iter().enumerate() {
             let mirrored_host = seen[v.index] && craft.mirror_group(v.index);
             seen[v.index] = true;
-            let mut socket = |x: f32, y: f32, point: Placement, color: Color| {
+            let mut socket = |point, placement, color, compatible: bool| {
+                let (x, y) = project(camera, point);
                 if !work.has(x, y) {
                     return;
                 }
-                marker(g, x, y, color, false);
-                let mut distance = (cursor.0 - x).hypot(cursor.1 - y);
-                if let Node { top, .. } = point
-                    && let Some(ends) = endpoints
-                {
-                    let (ex, ey) = ends[usize::from(top)];
-                    let miss = (ex - x).hypot(ey - y);
-                    // Keep a direct click on a marked socket precise.
-                    if distance > 11. {
-                        distance = miss;
-                    }
+                marker(g, x, y, if compatible { color } else { STEEL }, false);
+                let end = match placement {
+                    Node { top, .. } => endpoints.map(|ends| ends[usize::from(top)]),
+                    _ => None,
+                };
+                // Inactive modes still show sockets. An incompatible axial
+                // pair is an explicit rejection only when targeting nodes.
+                if !compatible && end.is_none() {
+                    return;
                 }
-                if distance < best {
-                    best = distance;
-                    target = Some((x, y, point, color));
+                if let Some(rank) = nodes::rank(cursor, (x, y), end)
+                    && rank < best
+                {
+                    best = rank;
+                    selected = Some(nodes::Pick {
+                        at: (x, y),
+                        placement,
+                        end,
+                        compatible,
+                        color,
+                    });
                 }
             };
-            if nodes {
-                // Only draw one marker per occupied seam (its lower piece's top).
+            if v.part.axial() {
                 for top in [true, false] {
-                    if !top && !v.exposed {
+                    if (!top && !v.exposed) || !nodes::has_face(v.part, top) {
                         continue;
                     }
-                    if !craft.can_node(source, v.index, top, ctrl) {
+                    let occupied =
+                        top && slot > 0 && report.instances()[slot - 1].column == v.column;
+                    if occupied && !insert {
                         continue;
                     }
-                    let local_y = if top { 0. } else { -v.height() };
-                    let (x, y) = project(camera, v.point([0., local_y, 0.]));
-                    let color = if top
-                        && report
-                            .instances()
-                            .iter()
-                            .any(|u| u.column == v.column && u.depth < v.depth)
-                    {
-                        GOLD
-                    } else {
-                        MINT
-                    };
+                    let compatible = axial && craft.can_node(source, v.index, top, ctrl);
+                    if occupied && !compatible {
+                        continue;
+                    }
                     socket(
-                        x,
-                        y,
+                        nodes::face(v, top),
                         Node {
                             index: v.index,
                             top,
                         },
-                        color,
+                        if occupied { GOLD } else { MINT },
+                        compatible,
                     );
                 }
             }
             if !free && ctrl && p.rail() && craft.direct_mount(v.index) {
-                let (x, y) = project(camera, v.center());
-                socket(x, y, UnderRing(v.index), GOLD);
+                socket(v.center(), UnderRing(v.index), GOLD, true);
             }
-            if radial && v.part.rail() && !p.rail() && craft.open_rail(v.index) {
-                let face = v.point([0., -v.height() * 0.5, v.part.spec().mount_depth * 0.5]);
-                let (x, y) = project(camera, face);
-                socket(x, y, Rail(v.index), BLUE);
+            if v.part.rail() && craft.open_rail(v.index) {
+                socket(
+                    nodes::rail_face(v),
+                    Rail(v.index),
+                    BLUE,
+                    radial && !p.rail(),
+                );
             }
             if radial
                 && v.part.radial_host()
@@ -375,7 +329,7 @@ impl Editor {
                 surface = Some((rank, point));
             }
         }
-        if skin && target.is_none() && !craft.is_empty() {
+        if skin && selected.is_none() && !craft.is_empty() {
             let mesh = grip
                 .surface_mesh
                 .get_or_init(|| spatial::Model::placement_mesh(report.instances()));
@@ -424,9 +378,20 @@ impl Editor {
                 }
             }
         }
+        // Park only a clear-space miss. An explicitly targeted socket that
+        // rejects the preview must leave the original design and grip intact.
+        let empty_space = |g: &Canvas, message| {
+            if grip.can_park(g, camera) {
+                grip.free_preview(camera, cursor)
+                    .map(|edit| (edit, "Park"))
+                    .map_err(PlacementError::Invalid)
+            } else {
+                Err(PlacementError::Invalid(message))
+            }
+        };
         let target = if craft.is_empty() {
             if !p.axial() {
-                return Err("Start with a stack part".into());
+                return empty_space(g, "Start with a stack part");
             }
             // New parts start a live vehicle anywhere in the work area.
             // A detached part can still be parked or returned to its socket.
@@ -435,29 +400,37 @@ impl Editor {
                 let hot = (g.mx - x).hypot(g.my - y) < 64.;
                 marker(g, x, y, MINT, hot);
                 if !hot {
-                    return Err(if g.pointer.touch() {
-                        "Drop on the green socket to restart the stack"
-                    } else {
-                        "Click the green socket to restart the stack"
-                    }
-                    .into());
+                    return empty_space(
+                        g,
+                        if g.pointer.touch() {
+                            "Drop on the green socket to restart the stack"
+                        } else {
+                            "Click the green socket to restart the stack"
+                        },
+                    );
                 }
             }
             First
-        } else if let Some((x, y, point, color)) = target {
-            marker(g, x, y, color, true);
-            point
+        } else if let Some(socket) = selected {
+            if !socket.compatible {
+                socket.highlight(g, false);
+                return Err("Incompatible stack nodes".into());
+            }
+            socket.placement
         } else if let Some((_, point)) = surface {
             point
         } else {
-            return Err(PlacementError::Invalid(match (nodes, radial) {
-                (true, true) => "Aim at a node or hull wall",
-                (false, true) if p.rail() => "Aim at a hull wall",
-                (false, true) => "Aim at a hull wall or blue rail",
-                _ if p.inline() && g.pointer.touch() => "Drop on a free node",
-                _ if p.inline() && !ctrl => "Aim at a free node or hold Ctrl to insert",
-                _ => "Aim at a compatible node",
-            }));
+            return empty_space(
+                g,
+                match (axial, radial) {
+                    (true, true) => "Aim at a node or hull wall",
+                    (false, true) if p.rail() => "Aim at a hull wall",
+                    (false, true) => "Aim at a hull wall or blue rail",
+                    _ if p.inline() && g.pointer.touch() => "Drop on a free node",
+                    _ if p.inline() && !ctrl => "Aim at a free node or hold Ctrl to insert",
+                    _ => "Aim at a compatible node",
+                },
+            );
         };
         // Coarse turns change a mount's azimuth. Keep the socket under
         // the pointer and turn the part within its attachment frame instead.
@@ -468,13 +441,17 @@ impl Editor {
         };
         let check = |t| craft.preview_group(source, t, ctrl, turns, tilt);
         let mut adjusted = false;
-        let (next, index, held) = match check(target) {
+        let preview = match check(target) {
             Err(e @ PlacementError::Overlap(_)) => {
                 adjusted = true;
-                guide::nearby(target, cursor, camera, grip, |t| check(t).ok()).ok_or(e)?
+                guide::nearby(target, cursor, camera, grip, |t| check(t).ok()).ok_or(e)
             }
-            other => other?,
+            other => other,
         };
+        if let Some(socket) = selected {
+            socket.highlight(g, preview.is_ok());
+        }
+        let (next, index, held) = preview?;
         let report = next.check();
         let mut view = grip.lifted.view;
         match target {
@@ -500,7 +477,8 @@ impl Editor {
             Surface { .. } => "Surface",
             Mirror { .. } => "Mirror",
             Node { index, top } if ctrl && !craft.can_node(source, index, top, false) => "Insert",
-            Node { .. } => "Node",
+            Node { top: true, .. } => "Bottom to top",
+            Node { top: false, .. } => "Top to bottom",
         };
         let kind = if adjusted { "Fit" } else { kind };
         Ok((
@@ -525,7 +503,7 @@ impl Candidate {
         let angle = self.craft.degrees(index);
         let [x, yaw, z] = self.craft.pose(index).unwrap().rotation;
         let y = work.y + 87.;
-        g.rounded(rect(work.cx() - 176., y - 13., 352., 26.), 6., 0x0b2023ee);
+        g.rounded(rect(work.cx() - 208., y - 13., 416., 26.), 6., 0x0b2023ee);
         g.center(
             work.cx(),
             y - 8.,

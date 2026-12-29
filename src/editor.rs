@@ -674,13 +674,7 @@ impl Editor {
                         .map(|edit| (edit, "Park"))
                         .map_err(PlacementError::Invalid)
                 } else {
-                    match self.placement_target(g, work, &camera, grip) {
-                        Err(PlacementError::Invalid(_)) if grip.can_park(g, &camera) => grip
-                            .free_preview(&camera, (g.mx, g.my))
-                            .map(|edit| (edit, "Park"))
-                            .map_err(PlacementError::Invalid),
-                        result => result,
-                    }
+                    self.placement_target(g, work, &camera, grip)
                 };
                 match candidate {
                     Ok((edit, kind)) => {
@@ -696,9 +690,7 @@ impl Editor {
                             spatial::preview(g, edit.index);
                             placement::outline(g, &camera, &edit.held, work);
                         }
-                        if inside {
-                            placement::held_nodes(g, &camera, &edit);
-                        }
+                        placement::held_nodes(g, &camera, &edit);
                         weld::tanks(g, &camera, &edit.report, work, Some(edit.index));
                         if !parked {
                             edit.placement_readout(g, work, kind);
@@ -745,8 +737,15 @@ impl Editor {
                                 ghost = parts;
                                 ("Parts overlap", RED)
                             }
-                            PlacementError::Invalid(message) => (message, AMBER),
+                            PlacementError::Invalid(message) => {
+                                if let Ok(free) = grip.free_preview(&camera, (g.mx, g.my)) {
+                                    ghost = free.view.parked(&free.craft);
+                                    ghost.retain(|v| v.index == free.index);
+                                }
+                                (message, AMBER)
+                            }
                         };
+                        placement::ghost_nodes(g, &camera, &ghost);
                         let y = work.y + 87.;
                         g.rounded(rect(work.cx() - 163., y - 13., 326., 26.), 6., 0x1b1715ec);
                         g.center(work.cx(), y - 8., 13., color, BOLD, reason);
@@ -3137,7 +3136,7 @@ mod tests {
         assert!(e.undo.is_empty());
 
         assert!(e.grip.is_some());
-        assert_eq!(place(&mut e, at, false, false).scene[11], -1.);
+        assert_eq!(place(&mut e, at, false, false).scene[11], BLOCKED as f32);
         place(&mut e, at, true, true);
         assert_eq!(e.craft.part(3), Some(Split));
         assert_eq!(e.report.groups.len(), stages + 1);
@@ -3588,6 +3587,148 @@ mod tests {
         assert_eq!(e.report.groups.len(), 4);
         press(&mut e, 1244., 447.); // reset automatic staging
         assert_eq!(e.craft, Craft::default());
+    }
+
+    #[test]
+    fn rejected_engine_face_stays_on_the_pointer_without_parking() {
+        let mut e = Editor::default();
+        start_with(&mut e, Tank);
+        e.view = e.view.frame_all(&e.report, &e.craft);
+        e.orbit.zoom = 0.47;
+        grab(&mut e, Engine);
+        let before = e.craft.clone();
+        let at = camera(&e).socket(0.);
+        let camera = camera(&e);
+        let free = e.grip.as_ref().unwrap().free_preview(&camera, at).unwrap();
+        let ghost = free.view.parked(&free.craft)[0];
+        let frame = place(&mut e, at, false, true);
+        assert_eq!(frame.scene[11], BLOCKED as f32);
+        let dot = |(x, y): (f32, f32), color| {
+            frame
+                .vertices
+                .iter()
+                .any(|v| v.color == color && (v.x - x).hypot(v.y - y) < 0.01)
+        };
+        assert!(dot(at, RED));
+        assert!(dot(camera.socket(Tank.spec().height), MINT));
+        for depth in [0., ghost.height()] {
+            let [x, y, z] = ghost.point([0., -depth, 0.]);
+            assert!(dot(camera.project(x, -y, z), BLUE));
+        }
+        assert!(
+            frame
+                .texts
+                .iter()
+                .any(|t| t.text == "Incompatible stack nodes")
+        );
+        assert!(e.grip.is_some());
+        assert_eq!(e.craft, before);
+    }
+
+    #[test]
+    fn node_pair_from_held_end_in_both_buildings() {
+        for hangar in [false, true] {
+            for top in [false, true] {
+                let mut e = if hangar {
+                    Editor::plane_bench()
+                } else {
+                    Editor::default()
+                };
+                start_with(&mut e, Tank);
+                e.orbit.yaw += 0.4;
+                e.orbit.elevation += 0.12;
+                e.view = e.view.frame_all(&e.report, &e.craft);
+                e.orbit.zoom = 0.47;
+                grab(&mut e, Tank);
+                let camera = camera(&e);
+                let host = e.report.instances()[0];
+                let target = host.point([0., if top { 0. } else { -host.height() }, 0.]);
+                let target_px = camera.project(target[0], -target[1], target[2]);
+                let grip = e.grip.as_ref().unwrap();
+                let mut at = target_px;
+                // Aim the rendered free face at the target. The grip moves in
+                // the camera plane, which need not contain the host center.
+                for _ in 0..4 {
+                    let free = grip.free_preview(&camera, at).unwrap();
+                    let part = free.view.parked(&free.craft)[0];
+                    let end = part.point([0., if top { -part.height() } else { 0. }, 0.]);
+                    let px = camera.project(end[0], -end[1], end[2]);
+                    at.0 += target_px.0 - px.0;
+                    at.1 += target_px.1 - px.1;
+                }
+                assert!(
+                    (at.0 - target_px.0).hypot(at.1 - target_px.1) > 28.,
+                    "{hangar} {top} {at:?}"
+                );
+                let mut input = test_input();
+                input.mx = at.0;
+                input.my = at.1;
+                input.hits[b'A' as usize] = 1;
+                input.hits[platform::ALT_A] = 1;
+                draw(&mut e, input);
+                assert_eq!(e.grip.as_ref().unwrap().tilt, [0; 3]);
+                let preview = place(&mut e, at, false, false);
+                assert!(e.grip.is_some());
+                assert!(preview.texts.iter().any(|t| t.text.starts_with(if top {
+                    "Bottom to top"
+                } else {
+                    "Top to bottom"
+                })));
+                // The selected target and the mating end have concentric
+                // green and blue rings. The remaining end stays blue.
+                let ring = |color, radius: f32| {
+                    preview
+                        .vertices
+                        .iter()
+                        .filter(|v| {
+                            v.color == color
+                                && ((v.x - target_px.0).hypot(v.y - target_px.1) - radius).abs()
+                                    <= 1.1
+                        })
+                        .count()
+                };
+                assert!(ring(MINT, 10.) > 30 && ring(BLUE, 14.) > 30);
+                let committed = place(&mut e, at, false, true);
+                assert_eq!(
+                    preview.model.mesh.vertices.len(),
+                    committed.model.mesh.vertices.len()
+                );
+                assert_eq!(e.craft.stack_len(), 2, "hangar={hangar} top={top}");
+                let a = e.report.instances()[0];
+                let b = e.report.instances()[1];
+                assert!(
+                    (floating::vec3(a.point([0., -a.height(), 0.]))
+                        - floating::vec3(b.point([0.; 3])))
+                    .len()
+                        < 1e-5
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn missed_ctrl_insert_cannot_become_a_radial_wall_drop() {
+        for hangar in [false, true] {
+            let mut craft = Craft::empty();
+            craft.insert(Core, 0).unwrap();
+            let mut e = Editor::with_design(craft.clone(), "Wall", hangar);
+            let at = core_wall(&e, 32., 0.26);
+            grab(&mut e, Tank);
+            for click in [false, true] {
+                let frame = place(&mut e, at, true, click);
+                assert_eq!(frame.scene[11], BLOCKED as f32);
+                assert!(e.grip.is_some() && e.undo.is_empty());
+                assert_eq!(e.craft, craft);
+            }
+            let mut input = test_input();
+            input.hits[b'R' as usize] = 1;
+            input.hits[platform::ALT_R] = 1;
+            draw(&mut e, input);
+            place(&mut e, at, false, true);
+            assert!(e.grip.is_none());
+            assert_eq!(e.craft.stack_len(), 1);
+            assert!(e.craft.count() > 1);
+        }
     }
 
     #[test]
