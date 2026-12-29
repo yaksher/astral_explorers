@@ -5,7 +5,7 @@
     "23-lunar-evidence",
     "23-profile-submit"
   ],
-  "details" : "Integrate the reviewed opt-in build tool at 99b99a9afaba7bf1a66ca396139683164d4d258b plus reviewed confirmation tip into the tested history at 403c8a3bf9de0144da0b5a226230687c16d72851, which matches local main outside .conductor. Keep direct ancestry. Resolve all shared tracker edits as a union with each existing entry preserved and valid links. No edits to game, content, compilers, saved data, app packages or .conductor. Ensure tools/collision_pgo, benchmarks/encounters/profile-lunar and the new benchmarks/encounters/profile-submit match the approved branches byte for byte. Leave the earlier five evidence trees unchanged. Record the actual decisions on the original exception and independent study in tracker/23.md, without pooling results. Verify ancestry, file allowlist, SHA identities, links and whitespace. No new builds/timing. Return exact clean tip for main's review regardless of whether the opt-in app qualifies.",
+  "details" : "Integrate the reviewed opt-in build tool at 99b99a9afaba7bf1a66ca396139683164d4d258b plus reviewed confirmation tip into the tested history at 403c8a3bf9de0144da0b5a226230687c16d72851, which matches local main outside .conductor. Keep direct ancestry. Resolve all shared tracker edits as a union with each existing entry preserved and valid links. No edits to game, content, compilers, saved data, app packages or .conductor. Ensure tools/collision_pgo, benchmarks/encounters/profile-lunar and the new benchmarks/encounters/profile-submit match the approved branches byte for byte. Leave the earlier five evidence trees unchanged. Record the actual decisions on the original exception and independent study in tracker/23.md, without pooling results. Verify ancestry, file allowlist, SHA identities, links and whitespace. No new builds/timing. Return exact clean tip for main's review regardless of whether the opt-in app qualifies.\n\nAccepted 683b7744ebf2fbf437ff819240bea7a6d31ba623 and merged into local main e785e8d322cdf8aac7c1311882f19b0c522ed38c. Merge 0c596bd2 has both exact reviewed parents. Verified all eight directory identities, all nine tracker unions and 68 new relative links, whitespace, exact incoming paths and unchanged main tickets. Main equals the accepted tip outside .conductor. No change to the game, default build or signed packages. The original failed screen and independent confirmation remain distinct.",
   "id" : "23-profile-merge",
   "labels" : [
     "M3",
@@ -26,7 +26,7 @@
     "T09"
   ],
   "parentID" : "23",
-  "status" : "review",
+  "status" : "done",
   "title" : "Reconcile compiler tooling and independent Metal results with the verified lunar reports",
-  "updatedAt" : "2026-12-29T09:40:06.818Z"
+  "updatedAt" : "2026-12-29T09:41:12.814Z"
 }
