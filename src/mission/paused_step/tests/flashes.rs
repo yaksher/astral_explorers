@@ -207,3 +207,36 @@ fn no_flash_input_on_focus_loss_help_map_menu_or_replay() {
     assert!(!frame.texts.iter().any(|t| t.text == HIDE || t.text == SHOW));
     assert!(!offline.hide_flashes);
 }
+
+#[test]
+fn saturn_strike_flashes_restore_the_same_frame_on_the_live_writer() {
+    use astral_explorers::recording::StrikeSpeed::{Mps250, Mps500};
+    for speed in [Mps500, Mps250] {
+        let mut game = Game {
+            screen: Screen::Flight(Box::new(Mission::saturn_strike(speed, true).unwrap())),
+            ..Default::default()
+        };
+        draw(game.mission(), &input());
+        reached(game.mission(), 1);
+        let time = game.mission().run.sim.time;
+        let shown = still(&mut game, test_input());
+        let hidden = still(&mut game, toggle());
+        assert!(game.mission().hide_flashes);
+        let restored = still(&mut game, toggle());
+        assert!(!game.mission().hide_flashes);
+        assert_eq!(game.mission().run.sim.time, time);
+        assert_eq!(game.mission().run.timing.steps, 1);
+        assert!(shown == restored);
+        let mut expected = shown.effects.clone();
+        expected.retain(|e| !matches!(e.kind, Effect::EXPLOSION | Effect::EJECTA));
+        assert_eq!(hidden.effects, expected);
+        assert!(hidden.effects.len() < shown.effects.len());
+        for (label, frame) in [
+            ("shown", &shown),
+            ("hidden", &hidden),
+            ("restored", &restored),
+        ] {
+            save(speed.metres_per_second().into(), label, frame);
+        }
+    }
+}
