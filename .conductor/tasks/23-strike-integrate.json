@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-7712e63b-7a4",
   "createdAt" : "2026-12-29T05:41:09.198Z",
   "dependencies" : [
     "23-strike-retry",
@@ -39,5 +40,5 @@
   "parentID" : "23-strike",
   "status" : "todo",
   "title" : "Verify the combined collision and practice changes with mission and replay controls",
-  "updatedAt" : "2026-12-29T06:45:16.450Z"
+  "updatedAt" : "2026-12-29T06:45:16.606Z"
 }
