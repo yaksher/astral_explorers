@@ -2182,6 +2182,27 @@ mod tests {
     }
 
     #[test]
+    fn wren_limit_uses_installed_power_and_survives_reload() {
+        for (part, half) in [(Part::WrenProp, "70.0 kW"), (Part::WrenProp180, "90.0 kW")] {
+            let mut craft = Craft::empty();
+            craft.insert(Part::WrenCabin, 0).unwrap();
+            craft.insert(part, 0).unwrap();
+            for hangar in [false, true] {
+                let mut e = Editor::with_design(craft.clone(), "Nose engine", hangar);
+                let panel = open(&mut e, 0);
+                let frame = click(&mut e, track(panel, part, 0));
+                for text in ["Shaft power limit", half, "50%"] {
+                    assert!(frame.texts.iter().any(|t| t.text == text), "{text}");
+                }
+                let restored = Craft::decode(&e.craft.encode()).unwrap();
+                assert_eq!(restored.config(0).unwrap().limit, 50);
+                hit(&mut e, b'Z');
+                assert_eq!(e.craft, craft);
+            }
+        }
+    }
+
+    #[test]
     fn caravan_limiter_displays_the_selected_shaft_power() {
         let part = Part::CaravanTurboprop;
         let mut craft = Craft::empty();

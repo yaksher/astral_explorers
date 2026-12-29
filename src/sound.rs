@@ -18,6 +18,10 @@ use rocket::Rocket;
 
 const RATE: usize = 48_000;
 const LOSS: usize = 5;
+// Separate shaft voices keep a mixed installation's blade passes distinct.
+// The compressor occupies the last slot.
+const ROTOR_BLADES: [u8; 3] = [2, 3, 4];
+const DRIVES: usize = ROTOR_BLADES.len() + 1;
 
 /// Accumulate power so opposing sources can share one voice without cancelling.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -81,7 +85,7 @@ impl Channel {
 pub struct Mix {
     pub engine: Channel,
     pub fire: Channel,
-    pub rotor: Tone,
+    rotors: [Tone; ROTOR_BLADES.len()],
     pub turbine: Tone,
     pub jet: Channel,
     pub air: Channel,
@@ -99,6 +103,14 @@ pub struct Mix {
 }
 
 impl Mix {
+    pub(crate) fn rotor(&mut self, blades: u8) -> &mut Tone {
+        let index = ROTOR_BLADES
+            .iter()
+            .position(|&count| count == blades)
+            .expect("stock propeller blade count");
+        &mut self.rotors[index]
+    }
+
     /// Replace the flight mix while the EVA loss screen is up. Submit the
     /// cue once and let device time carry the tail through later frames.
     pub fn eva_loss(&mut self, first_frame: bool) {
@@ -113,7 +125,7 @@ impl Mix {
 struct Controls {
     rocket: AtomicU64,
     steady: [AtomicU64; 7],
-    aviation: [AtomicU64; 2],
+    aviation: [AtomicU64; DRIVES],
     hits: [AtomicU64; LOSS + 1],
     updated: AtomicBool,
     stop: AtomicBool,
@@ -128,7 +140,8 @@ impl Controls {
         for (slot, level) in self.steady.iter().zip(levels) {
             slot.store(level.word(), Ordering::Relaxed);
         }
-        for (slot, tone) in self.aviation.iter().zip([m.rotor, m.turbine]) {
+        let drives = m.rotors.into_iter().chain([m.turbine]);
+        for (slot, tone) in self.aviation.iter().zip(drives) {
             slot.store(tone.word(), Ordering::Relaxed);
         }
         for (slot, hit) in
@@ -450,7 +463,7 @@ struct Mixer {
     noise: Noise,
     bed: Bed,
     rocket: Rocket,
-    drives: [Drive; 2],
+    drives: [Drive; DRIVES],
     /// Three overlapping voices per transient type.
     bursts: [[Burst; 3]; LOSS + 1],
     stale: usize,
@@ -537,7 +550,8 @@ impl Mixer {
             } else {
                 0
             };
-            active |= drive.render(i == 0, word, muted || !live, &mut self.noise, output);
+            let blades = ROTOR_BLADES.get(i).copied();
+            active |= drive.render(blades, word, muted || !live, &mut self.noise, output);
         }
         for (kind, voices) in self.bursts.iter_mut().enumerate() {
             for voice in voices.iter_mut().filter(|v| v.body > 0.) {
@@ -935,9 +949,46 @@ mod tests {
     }
 
     #[test]
+    fn wren_blade_passes_stay_separate_at_full_speed_and_on_the_coast() {
+        let mut mixer = Mixer::new(Arc::default());
+        for (shaft, load) in [(40., 1.), (20., 0.)] {
+            let mut mix = Mix::default();
+            mix.rotor(2).add(0.8, -1., false, shaft, load);
+            mix.rotor(3).add(0.8, 1., false, shaft, load);
+            let mut audio = Vec::new();
+            let mut block = [[0.; 2]; 480];
+            for i in 0..50 {
+                mixer.controls.update(mix);
+                mixer.fill(&mut block);
+                if i >= 20 {
+                    audio.extend_from_slice(&block);
+                }
+            }
+            for (channel, passes) in [(0, 2.), (1, 3.)] {
+                let hz = shaft * passes;
+                let beat = component(&audio, hz, channel);
+                assert!(beat > 0.1 && beat > 6. * component(&audio, hz, 1 - channel));
+            }
+        }
+        mixer.controls.update(Mix::default());
+        listen(&mut mixer, 32);
+        assert_eq!(listen(&mut mixer, 1), 0.);
+    }
+
+    fn component(audio: &[[f32; 2]], hz: f32, channel: usize) -> f32 {
+        let (mut x, mut y) = (0., 0.);
+        for (i, v) in audio.iter().enumerate() {
+            let (s, c) = (std::f32::consts::TAU * hz * i as f32 / RATE as f32).sin_cos();
+            x += s * v[channel];
+            y += c * v[channel];
+        }
+        x.hypot(y) * 2. / audio.len() as f32
+    }
+
+    #[test]
     fn aviation_voice_has_four_blade_passes_and_an_independent_spool() {
         let mut mix = Mix::default();
-        mix.rotor.add(0.8, -1., false, 30., 1.);
+        mix.rotor(4).add(0.8, -1., false, 30., 1.);
         mix.turbine.add(0.82, 1., false, 720., 1.);
         let mut mixer = Mixer::new(Arc::default());
         let mut frame = [[0.; 2]; 480];
@@ -949,15 +1000,7 @@ mod tests {
                 audio.extend_from_slice(&frame);
             }
         }
-        let component = |hz: f32, channel: usize| {
-            let (mut x, mut y) = (0., 0.);
-            for (i, v) in audio.iter().enumerate() {
-                let (s, c) = (std::f32::consts::TAU * hz * i as f32 / RATE as f32).sin_cos();
-                x += s * v[channel];
-                y += c * v[channel];
-            }
-            x.hypot(y) * 2. / audio.len() as f32
-        };
+        let component = |hz, channel| component(&audio, hz, channel);
         assert!(component(120., 0) > 0.1);
         assert!(component(120., 0) > 8. * component(120., 1));
         assert!(component(360., 0) > 0.025);

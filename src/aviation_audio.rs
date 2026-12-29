@@ -1,5 +1,5 @@
-//! Two sustained aircraft voices. The game publishes the power-weighted
-//! rotor and compressor frequencies. Phase and filtering run at device rate,
+//! The game publishes the power-weighted compressor frequency and a shaft
+//! frequency per blade count. Phase and filtering run at device rate,
 //! independent of how often the host draws or the camera changes.
 use super::{Channel, Level, Noise, RATE, follow};
 use std::f32::consts::TAU;
@@ -34,6 +34,11 @@ impl Tone {
     pub(crate) fn frequency(self) -> f32 {
         (self.word() >> 48) as f32 / 16.
     }
+
+    #[cfg(test)]
+    pub(crate) fn gain(self) -> f32 {
+        self.channel.gain()
+    }
 }
 
 #[derive(Default)]
@@ -54,7 +59,7 @@ pub(super) struct Drive {
 impl Drive {
     pub(super) fn render(
         &mut self,
-        rotor: bool,
+        blades: Option<u8>,
         control: u64,
         muted: bool,
         noise: &mut Noise,
@@ -68,7 +73,7 @@ impl Drive {
         self.stopped = (self.stopped || muted) && control == 0;
         let pitch = (control >> 48) as f32 / 16.;
         let demand = Channel::intensity(control);
-        let rundown = !self.stopped && !rotor && control == 0;
+        let rundown = !self.stopped && blades.is_none() && control == 0;
         if rundown {
             level.cabin = self.level.cabin;
         }
@@ -76,7 +81,7 @@ impl Drive {
         for frame in output {
             // Prop speed already includes acceleration and rundown. Jets
             // use a separate slow spool response to the thrust estimate.
-            let response = if rotor {
+            let response = if blades.is_some() {
                 0.004
             } else if rundown {
                 0.000013
@@ -91,11 +96,11 @@ impl Drive {
             let bass = follow(&mut self.bass, random, 0.035);
             let wash = follow(&mut self.exhaust, random, 0.34);
             let gust = follow(&mut self.gust, noise.next(), 0.00054).clamp(-0.035, 0.035);
-            let value = if rotor {
-                // Four blades. Loading sharpens each pass and adds a burst
+            let value = if let Some(blades) = blades {
+                // Loading sharpens each blade pass and adds a burst
                 // of turbulent air. The shaft can still turn on the coast.
                 let angle = TAU * self.phase;
-                let (s, c) = (4. * angle).sin_cos();
+                let (s, c) = (f32::from(blades) * angle).sin_cos();
                 let ripple = angle.sin();
                 let third = s * (4. * c * c - 1.);
                 let beat = 0.18 * s

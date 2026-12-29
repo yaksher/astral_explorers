@@ -90,6 +90,9 @@ impl Controls {
                 self.rows.push(match action {
                     A::Engine(true) => Button("Activate engine", cmd),
                     A::Engine(false) => Button("Deactivate engine", cmd),
+                    A::Thrust(n) if part.spec().prop_installation().is_some() => {
+                        Adjust("Power limit", Setting::Thrust, n)
+                    }
                     A::Thrust(n) => Adjust("Thrust limit", Setting::Thrust, n),
                     A::Gimbal(n) => Adjust("Gimbal limit", Setting::Gimbal, n),
                     A::Authority(n) => Adjust("Authority", Setting::Authority, n),

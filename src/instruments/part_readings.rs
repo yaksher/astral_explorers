@@ -62,6 +62,11 @@ impl Readings {
         let s = v.wing.map_or(v.part, |wing| wing.preset).spec();
         let ion = s.ion_kw > 0.;
         let prop = f.propeller_output(i);
+        let rpm = prop
+            .as_ref()
+            .and_then(|_| f.propeller_hz(i))
+            .unwrap_or_default()
+            * 60.;
         let supply = f.part_supply(i).unwrap();
         let heat = f.part_heat(i).unwrap_or_default();
         let impact = f.impact_damage().get(i).copied().unwrap_or(0);
@@ -90,6 +95,8 @@ impl Readings {
             && f.electricity().ion_scale() < 1.
         {
             ("POWER LIMIT", AMBER)
+        } else if prop.is_some() && thrust > 0. {
+            ("RUNNING", LAMP)
         } else if thrust > 0. {
             ("FIRING", LAMP)
         } else if s.thrust > 0. || prop.is_some() {
@@ -107,6 +114,8 @@ impl Readings {
                 ("NO XENON", AMBER)
             } else if !ion && !supply.supplied {
                 ("NO FUEL", AMBER)
+            } else if rpm >= 0.5 {
+                ("COASTING", SILVER)
             } else {
                 ("IDLE", MINT)
             }
@@ -167,9 +176,8 @@ impl Readings {
             if leak > 0. {
                 self.line("Xenon leak", format_args!("{leak:.2} kg/s"), RED);
             }
-        } else if let Some(p) = prop {
-            let rated = s.shaft_power_kw();
-            let rpm = f.propeller_hz(i).unwrap_or_default() * 60.;
+        } else if let (Some(p), Some(installation)) = (prop, s.prop_installation()) {
+            let rated = installation.shaft_kw;
             self.meter(
                 "Shaft power",
                 format_args!("{:.1} / {rated:.0} kW", p.shaft_kw),
@@ -178,7 +186,7 @@ impl Readings {
             );
             self.line(
                 "Propeller",
-                format_args!("{rpm:.0} rpm / {:.4} m", s.propeller_diameter_m()),
+                format_args!("{rpm:.0} rpm / {:.4} m", installation.diameter_m),
                 SILVER,
             );
             self.line("Thrust", format_args!("{:.2} kN", p.thrust * 0.001), MINT);
@@ -188,6 +196,15 @@ impl Readings {
                 format_args!("{:.1}%", p.efficiency * 100.),
                 p.efficiency,
                 MINT,
+            );
+            self.line(
+                if installation.tractor {
+                    "Nose tractor"
+                } else {
+                    "Aft pusher"
+                },
+                format_args!("{} blades", installation.blades),
+                SILVER,
             );
         } else if s.thrust > 0. {
             let role = match supply.role {
@@ -665,6 +682,95 @@ fn liquid_engine_readout_tracks_stock_and_custom_mixtures() {
             value(&data, oxidizer_label),
             format!("{:.2} kg/s", flow * ratio / (1. + ratio))
         );
+    }
+}
+
+#[test]
+fn wren_inspector_tracks_limited_output_and_measured_spin_after_reload() {
+    use crate::{
+        platform::{Frame, measure, test_input},
+        ui_scale::UiScale,
+    };
+    use astral_explorers::craft::{Craft, Part};
+
+    for (part, rated, blades, diameter) in [
+        (Part::WrenProp, 140, 2, "1.9000"),
+        (Part::WrenProp180, 180, 3, "2.0000"),
+    ] {
+        let mut craft = Craft::empty();
+        for p in [part, Part::WrenCabin, Part::DoveLfFuselage] {
+            craft.insert(p, craft.stack_len()).unwrap();
+        }
+        let mut config = craft.config(0).unwrap();
+        config.limit = 50;
+        craft.set_config(0, config).unwrap();
+        let mut f = Flight::try_new(&Craft::decode(&craft.encode()).unwrap()).unwrap();
+        let mut window = Window {
+            id: f.part_id(0).unwrap(),
+            pinned: false,
+            bounds: rect(302., 112., WIDTH, 300.),
+            data: Readings::default(),
+            controls: Controls::default(),
+            first: 0,
+        };
+        let mut check = |f: &Flight, state, kw| {
+            window.data.refresh(f, 0);
+            window.controls.refresh(f, 0, true, false);
+            let data = &window.data;
+            assert_eq!(data.state, state);
+            let rpm = f.propeller_hz(0).unwrap() * 60.;
+            for (name, value) in [
+                ("Shaft power", format!("{kw:.1} / {rated} kW")),
+                ("Propeller", format!("{rpm:.0} rpm / {diameter} m")),
+                ("Nose tractor", format!("{blades} blades")),
+                (
+                    "Fuel flow",
+                    format!("{:.4} kg/s", f.propeller_output(0).unwrap().fuel_kg_s),
+                ),
+            ] {
+                let row = data.rows.iter().find(|r| r.label == name).unwrap();
+                assert_eq!(row.value, value);
+            }
+            for scale in [UiScale::MIN, UiScale::MAX] {
+                let input = test_input();
+                let mut frame = Frame::default();
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                window.draw(&mut g, false);
+                let texts = &g.f.texts[..g.text_count];
+                let label = texts.iter().find(|t| t.text == "Power limit").unwrap();
+                assert!(
+                    label.x + measure(&label.text, label.size, label.font)
+                        < (window.bounds.x + 95.) * g.scale
+                );
+                assert!(texts.iter().any(|t| t.text == "50%"));
+                assert!(
+                    texts
+                        .iter()
+                        .any(|t| t.text == format!("{rpm:.0} rpm / {diameter} m"))
+                );
+            }
+            rpm
+        };
+        assert_eq!(check(&f, "STAGED", 0.), 0.);
+        f.launch();
+        f.step(1. / 60.);
+        let rpm = check(&f, "RUNNING", f64::from(rated) / 2.);
+        assert!((0.1..2400.).contains(&rpm));
+        f.set_throttle(0.);
+        f.step(0.1);
+        let coast = check(&f, "COASTING", 0.);
+        assert!(coast > 0. && coast < rpm);
+
+        let mut vacuum = Flight::try_new(&craft).unwrap();
+        vacuum.orbit_test();
+        vacuum.set_throttle(1.);
+        assert_eq!(check(&vacuum, "ATMOSPHERE ONLY", 0.), 0.);
+        let mut tank = craft.config(2).unwrap();
+        tank.fuel = 0;
+        craft.set_config(2, tank).unwrap();
+        let mut dry = Flight::try_new(&craft).unwrap();
+        dry.launch();
+        assert_eq!(check(&dry, "NO FUEL", 0.), 0.);
     }
 }
 
