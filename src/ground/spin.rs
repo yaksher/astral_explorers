@@ -10,20 +10,27 @@ fn rigid(b: rotation::Basis) -> bool {
 }
 
 impl Arc {
+    // Use the same distant rejection as Location::patch. A singleton in
+    // orbit can reach the response check on every tick, far above any bed.
+    fn dry_sample(self, range: f64, terrain: &Terrain) -> Option<(Vec3, f64)> {
+        let altitude = self.local.r.len() - self.body.radius();
+        if altitude - self.body.terrain_bounds().1 > range {
+            return None;
+        }
+        let up = self.local.r.normalized();
+        Some((up, altitude - terrain.height(self.body, up, self.time)))
+    }
+
     // Return a lower bound for the actual translated sphere only when
     // stock would build a solid patch. An absent patch has other effects.
     fn dry_gap(self, radius: f64, terrain: &Terrain) -> Option<f64> {
         let body = self.body;
         let r = self.local.r;
-        let h = self.elevation_gap(terrain);
-        if !(radius < 64.
-            && h < 4000.
-            && h > 2. * radius + 0.05
-            && h <= contact_range(body, radius, terrain))
-        {
+        let range = contact_range(body, radius, terrain);
+        let (up, h) = self.dry_sample(range, terrain)?;
+        if !(radius < 64. && h < 4000. && h > 2. * radius + 0.05 && h <= range) {
             return None;
         }
-        let up = r.normalized();
         let fixed = body.rotation().carry(up, -self.time);
         // Stay on the global survey, away from poles, basis switches and
         // the two western landing tiles. Exclude edits at all five sites
@@ -123,6 +130,33 @@ impl Hull {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distant_rejection_is_strict_at_the_outer_shell() {
+        let body = Body::Moon;
+        let terrain = Terrain::default();
+        let range = 64.;
+        let high = body.terrain_bounds().1;
+        let shell = body.radius() + high + range;
+        for distance in [shell.next_down(), shell, shell.next_up()] {
+            let mut arc = lunar(&terrain, Vec3::Y, 0., 0.);
+            arc.local.r = Vec3::Y * distance;
+            let bound = distance - body.radius() - high;
+            let measured = arc.dry_sample(range, &terrain);
+            let stock = Location::from(arc)
+                .patch(range, true, &terrain)
+                .err()
+                .unwrap();
+            if distance <= shell {
+                let (_, h) = measured.unwrap();
+                assert_eq!(stock, h);
+                assert_ne!(stock, bound);
+            } else {
+                assert!(measured.is_none());
+                assert_eq!(stock, bound);
+            }
+        }
+    }
 
     #[test]
     fn global_band_uses_the_bounded_survey() {
