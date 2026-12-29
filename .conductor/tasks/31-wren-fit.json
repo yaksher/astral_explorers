@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-cf51dace-c6e",
   "createdAt" : "2026-12-29T23:28:22.730Z",
   "dependencies" : [
 
@@ -19,5 +20,5 @@
   "parentID" : "31-wren",
   "status" : "inProgress",
   "title" : "Support exposed nose propellers and cabin attachment in the editor and stages",
-  "updatedAt" : "2026-12-29T23:28:27.007Z"
+  "updatedAt" : "2026-12-29T23:29:09.952Z"
 }
