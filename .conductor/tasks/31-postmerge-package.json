@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-7712e63b-7a4",
   "createdAt" : "2026-12-29T02:46:48.885Z",
   "dependencies" : [
     "31-postmerge-integration",
@@ -17,5 +18,5 @@
   "parentID" : "31-postmerge",
   "status" : "todo",
   "title" : "Verify and package the integrated builder with TOML artwork",
-  "updatedAt" : "2026-12-29T02:46:48.886Z"
+  "updatedAt" : "2026-12-29T02:48:24.757Z"
 }
