@@ -32,6 +32,9 @@ impl Instance {
 }
 
 impl Strut {
+    // Each extra link adds six rows to the dense loop solve.
+    pub(super) const LIMIT: usize = 64;
+
     /// Axial yield loads in newtons. A slender rod buckles well before
     /// the same material would yield in tension.
     pub const COMPRESSION: f64 = 200_000.;
@@ -175,9 +178,7 @@ impl Craft {
         mut strut: Strut,
         parts: &[Instance],
     ) -> Result<Strut, &'static str> {
-        // Each extra link adds six rows to the dense loop solve.
-        const MAX_STRUTS: usize = 64;
-        if self.struts.len() >= MAX_STRUTS {
+        if self.struts.len() >= Strut::LIMIT {
             return Err("Strut limit reached");
         }
         strut.order();

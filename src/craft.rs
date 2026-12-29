@@ -21,6 +21,7 @@ pub use fusion::TankWeld;
 pub mod graph;
 mod hatch;
 pub use hatch::{HatchMount, HatchPanel};
+mod link_symmetry;
 pub(crate) mod routing;
 mod save;
 mod separator;
