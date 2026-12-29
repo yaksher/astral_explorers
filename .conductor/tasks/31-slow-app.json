@@ -20,7 +20,7 @@
     "T09"
   ],
   "parentID" : "31",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Package and verify the signed arm64 Mac app with paused slow motion",
-  "updatedAt" : "2026-12-29T11:42:01.382Z"
+  "updatedAt" : "2026-12-29T11:47:31.472Z"
 }
