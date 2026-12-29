@@ -3,6 +3,10 @@
 use super::{assembly::Location::*, *};
 use std::fmt::Write;
 
+#[cfg(test)]
+mod link_tests;
+mod links;
+
 type Edit<T> = Result<T, &'static str>;
 const INVALID: &str = "Invalid floating assembly";
 const MISSING: &str = "Missing floating part";
@@ -19,8 +23,9 @@ enum Extent {
 }
 
 /// A detached column uses the same attachment rules and codec as a rocket.
-/// A detached branch keeps one copy of the path back to its central tank
-/// as a local frame. That path and any rail left on the rocket are hidden.
+/// A detached branch keeps the path back to its central tank as a local
+/// frame, with physical copies intact for independent links. The path and
+/// any rail left on the rocket are hidden.
 /// The bay shows one representative until the symmetry group is reattached.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Floating {
@@ -50,7 +55,11 @@ impl Floating {
     }
 
     fn count(&self) -> usize {
-        (self.local.count() - self.first()) * usize::from(self.copies)
+        if self.mounted() {
+            (self.local.logical_len() - self.first()) * usize::from(self.copies)
+        } else {
+            self.local.count() * usize::from(self.copies)
+        }
     }
 
     fn validate(&self) -> Edit<()> {
@@ -58,13 +67,13 @@ impl Floating {
             || self.position.iter().any(|p| p.unsigned_abs() > 100_000)
             || self.local.stack.is_empty()
             || !self.local.floating.is_empty()
-            || self.local.welds.iter().any(|w| w[0] < self.first())
-            || self.local.struts.iter().any(|s| s.slots[0] < self.first())
         {
             return Err(INVALID);
         }
         if !self.mounted() {
-            if self.local.root != self.root {
+            if self.local.root != self.root
+                || self.copies > 1 && self.local.rings.iter().any(|r| r.copies != 1)
+            {
                 return Err(INVALID);
             }
         } else {
@@ -72,7 +81,7 @@ impl Floating {
             let rings = &self.local.rings;
             if self.local.stack.len() != 1
                 || !self.local.is_mount(self.root)
-                || rings.iter().any(|r| r.copies != 1)
+                || rings.iter().any(|r| r.copies != self.copies)
                 || rings[..=b]
                     .iter()
                     .enumerate()
@@ -82,6 +91,7 @@ impl Floating {
                 return Err(INVALID);
             }
         }
+        self.validate_links()?;
         self.local.validate()
     }
 
@@ -136,6 +146,15 @@ impl Floating {
             return;
         }
         let mut layout = self.local.layout();
+        if self.mounted() && self.copies > 1 {
+            // The first physical copy of each piece is in logical order.
+            let mut first = 0;
+            layout.retain(|v| {
+                let keep = v.index == first;
+                first += usize::from(keep);
+                keep
+            });
+        }
         let origin = layout[self.root];
         let [x, y, z] = self.position.map(|v| v as f32 * 0.01);
         let center = origin.depth + origin.height() * 0.5;
@@ -179,7 +198,14 @@ impl Craft {
         self.floating
             .iter()
             .fold((self.welds.len(), self.struts.len()), |(w, s), f| {
-                (w + f.local.welds.len(), s + f.local.struts.len())
+                // A side stack cut at an axial seam is parked as one
+                // column. Its checked link pattern applies to every copy.
+                let n = if f.mounted() {
+                    1
+                } else {
+                    usize::from(f.copies)
+                };
+                (w + n * f.local.welds.len(), s + n * f.local.struts.len())
             })
     }
 
@@ -193,6 +219,7 @@ impl Craft {
             f.local.struts.iter().filter_map(move |s| {
                 let base = visible.iter().position(|v| v.index == FLOATING_BASE + id)?;
                 let map = |slot| {
+                    let slot = f.visible_slot(slot)?;
                     let first = f.first();
                     let index = if slot == first {
                         f.root
@@ -201,10 +228,11 @@ impl Craft {
                     } else {
                         slot
                     };
-                    base + (index - first)
+                    Some(base + (index - first))
                 };
                 let mut brace = *s;
-                brace.slots = brace.slots.map(map);
+                brace.slots = [map(s.slots[0])?, map(s.slots[1])?];
+                brace.order();
                 brace
                     .slots
                     .iter()
@@ -283,7 +311,17 @@ impl Craft {
     pub(super) fn turn_floating(&mut self, index: usize, turns: u8) -> Edit<()> {
         let i = self.floating_slot(index)?;
         let f = &mut self.floating[i];
-        f.local.turn(f.root, turns)
+        f.local.turn(f.root, turns)?;
+        if turns != 0 && f.mounted() && f.copies > 1 {
+            // Turning a mirrored pair changes the distance between copies.
+            // Never publish a parked draft with a broken inter-copy link.
+            let before = f.local.design_links();
+            f.local.refit_links();
+            if f.local.design_links() != before {
+                return Err("Split symmetry before turning linked copies apart");
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn nudge_floating(&self, index: usize, up: bool) -> Edit<(Self, usize)> {
@@ -410,59 +448,9 @@ impl Craft {
             };
             first = self.logical_len();
             parent_first = original.first(b);
-            self.rings.push(Ring {
-                host,
-                copies: 1,
-                ..r.clone()
-            });
+            self.rings.push(Ring { host, ..r.clone() });
         }
         first
-    }
-
-    // Links are addressed by physical copy, whereas the subtree map uses
-    // logical indices. Transfer only links with both ends on this branch.
-    fn copy_links(&mut self, source: &Self, map: &[Option<usize>]) -> Edit<()> {
-        if source.struts.is_empty() && source.welds.is_empty() {
-            return Ok(());
-        }
-        let from = source.layout();
-        let to = self.layout();
-        let mut slots = vec![Vec::new(); self.logical_len()];
-        for (i, v) in to.iter().enumerate() {
-            slots[v.index].push(i);
-        }
-        let mut seen = vec![0; map.len()];
-        let physical: Vec<_> = from
-            .iter()
-            .map(|v| {
-                let copy = seen[v.index];
-                seen[v.index] += 1;
-                map[v.index].and_then(|new| slots[new].get(copy)).copied()
-            })
-            .collect();
-        let pair = |[a, b]: [usize; 2]| Some([physical[a]?, physical[b]?]);
-        for s in &source.struts {
-            if let Some(slots) = pair(s.slots) {
-                let mut brace = *s;
-                brace.slots = slots;
-                self.struts.push(self.check_strut(brace, &to)?);
-            }
-        }
-        self.struts.sort_unstable();
-        self.welds.extend(
-            source
-                .welds
-                .iter()
-                .copied()
-                .filter_map(pair)
-                .map(|mut slots| {
-                    slots.sort_unstable();
-                    slots
-                }),
-        );
-        self.welds.sort_unstable();
-        self.refit_links();
-        Ok(())
     }
 
     fn copy_attachment(&self, index: usize, extent: Extent) -> Edit<Floating> {

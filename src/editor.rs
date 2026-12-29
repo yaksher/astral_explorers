@@ -723,6 +723,10 @@ impl Editor {
                             let mut craft = edit.craft;
                             let added = if parked {
                                 0
+                            } else if craft.copies(edit.index)
+                                > grip.lifted.craft.copies(grip.lifted.index)
+                            {
+                                craft.weld_expanded_placement(&edit.held)
                             } else {
                                 craft.weld_placement(&edit.held)
                             };
@@ -3370,6 +3374,30 @@ mod tests {
         assert!(e.report.mass < c.check().mass * 9.);
         keypress(&mut e, b'Z', false);
         assert_eq!(e.craft, c);
+    }
+
+    #[test]
+    fn newly_placed_copies_weld_but_replacing_the_same_ring_keeps_removals() {
+        let mut e = Editor::with_design(Craft::decode("KSP7 0 Fa").unwrap(), "Ring", false);
+        e.orbit.yaw = 0.;
+        e.tools.grab_ring(8, false);
+        let at = core_wall(&e, 0., 0.);
+        grab(&mut e, Core);
+        place(&mut e, at, false, true);
+        assert!(e.craft.welds().contains(&[1, 2]));
+
+        let removed = e.craft.with_welds(vec![[2, 3]]).unwrap();
+        e.replace(removed.clone());
+        e.orbit.yaw = 0.;
+        e.pick_up(1, false, false);
+        let at = core_wall(&e, 0., 0.);
+        place(&mut e, at, false, true);
+        assert!(e.grip.is_none());
+        assert!(e.craft.welds().contains(&[0, 1]));
+        assert!(e.craft.welds().contains(&[2, 3]));
+        assert!(!e.craft.welds().contains(&[1, 2]));
+        keypress(&mut e, b'Z', false);
+        assert_eq!(e.craft, removed);
     }
 
     #[test]
