@@ -1,0 +1,14 @@
+{
+  "runtime": "25136534195e54fc415ea2ce9c08ab4260d4bd85",
+  "integrated": "e7f8db9b8484ef589b5aadcede4f24b84f5c3475",
+  "observer": "caa3acec2ea97612b95a3fdeedf69f41c23acd6f",
+  "test_only_delta": [
+    "src/mission/paused_step/tests.rs",
+    "src/mission/paused_step/tests/flashes.rs",
+    "src/mission/paused_step/tests/saturn.rs"
+  ],
+  "other_inputs": 1404,
+  "runtime_sha256": "a0c952ee71366667df44b3897e4aeb125afe2f8d0cb90cb2ede7fbf314025553",
+  "capture_manifest_sha256": "200211e4d98d27881f9f3c4056d7c1109e2636c1bb7229b688fbbec0aed5c842",
+  "controls": "03286531cdd2af9aabc598bc07d089fcfb3d8c9b4dfa2ea29e7a3e215b7b82d9"
+}
