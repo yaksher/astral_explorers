@@ -1,0 +1,26 @@
+first stage cut: tick 9111 matches
+second stage cut: tick 41719 matches
+third stage cut: tick 59128 matches
+Moon entry: tick 61302 matches
+descent ignition: tick 83577 matches
+touchdown: tick 123469 matches
+lune 123469 Moon Landed t=468990.841666421 stages=1 topology=4 thrust=false contacts=22
+lune touchdown=0.3495809667833964 fuel=0.08539771032372077 peak=4.68694509646364
+avoid closest sampled range=10.684181 m t=21.516667 s
+workers=1 schedules=[24, 60, 120, 144] runs=20 pre_event_restores=32
+workers=2 schedules=[24, 60, 120, 144] runs=20 pre_event_restores=32
+workers=4 schedules=[24, 60, 120, 144] runs=20 pre_event_restores=32
+workers=8 schedules=[24, 60, 120, 144] runs=20 pre_event_restores=32
+first stage cut: tick 9111 matches
+second stage cut: tick 41719 matches
+third stage cut: tick 59128 matches
+Moon entry: tick 61302 matches
+descent ignition: tick 83577 matches
+touchdown: tick 123469 matches
+lune 123469 Moon Landed t=468990.841666421 stages=1 topology=4 thrust=false contacts=22
+lune touchdown=0.3495809667833964 fuel=0.08539771032372077 peak=4.68694509646364
+avoid closest sampled range=10.684181 m t=21.516667 s
+workers=1 schedules=[24, 60, 120, 144] runs=20 pre_event_restores=32
+workers=2 schedules=[24, 60, 120, 144] runs=20 pre_event_restores=32
+workers=4 schedules=[24, 60, 120, 144] runs=20 pre_event_restores=32
+workers=8 schedules=[24, 60, 120, 144] runs=20 pre_event_restores=32
