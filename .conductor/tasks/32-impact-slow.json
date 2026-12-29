@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-7ba178fd-28d",
   "createdAt" : "2026-12-29T10:58:45.622Z",
   "dependencies" : [
     "32-strike-step",
@@ -24,5 +25,5 @@
   "parentID" : "23",
   "status" : "todo",
   "title" : "Play paused collisions in slow motion with the existing solo flight controls",
-  "updatedAt" : "2026-12-29T10:58:45.623Z"
+  "updatedAt" : "2026-12-29T10:59:08.752Z"
 }
