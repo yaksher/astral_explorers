@@ -1,0 +1,248 @@
+module.type	kind	variant	fields in source order (! means serde skip)
+airframe.Airframe	struct	-	stacks: Vec<Stack> | canopy_trim: !Option<CanopyTrim>
+airframe.CanopyTrim	struct	-	drag: f64 | lift_axis: Vec3
+airframe.Fins	struct	-	throw: f64 | angles: [f64; 4] | targets: !Option<[f64; 4]> | locked: bool | lost: [u8; 4] | site: usize | center: Vec3 | axis: Vec3 | radial: [Vec3; 4]
+airframe.Loads	struct	-	force: Vec3 | torque: Vec3
+airframe.Properties	struct	-	mass: f64 | inertia: Inertia | center: Vec3 | stack: usize
+airframe.Site	struct	-	covered: bool | mass_center: Vec3 | taper: f32 | part: crate::craft::Part | nose_curve: Option<u8> | skew: [f32; 2] | center: Vec3 | axis: Vec3 | right: Vec3 | dry: f64 | half: f64 | tensor: Tensor | profile: ProfileDrag | fore: f64 | aft: f64 | side: f64 | transfer: f64 | radius: f32 | gear_area: f64 | canopy: f64 | thrust_share: f64
+airframe.Stack	struct	-	sites: Vec<Site> | shell: Option<Box<Shell>> | pressure_bound: f64 | seams: std::sync::Arc<[Seam]> | shoulders: Vec<Shoulder> | sides: std::sync::Arc<[Side]> | cone: !Option<std::sync::Arc<exposure::WakeCone>> | shifted: Slots | unbounded: Slots | thrust_moment: Vec3 | thrust_axis: Vec3 | reaction_mask: Slots | gimbals: Vec<(usize, f64)> | has_gear: bool | fins: Option<Fins> | panels: Vec<Panel>
+body_wave.ProfileDrag	struct	-	fore: f32 | aft: f32 | rise: f32 | far: [f32; 2]
+closure.Closure	struct	-	legs: Vec<Leg> | offsets: Vec<usize> | cycles: Cycles | factor: Factor
+closure.Cycles	struct	-	tree: usize | paths: Vec<Vec<usize>>
+closure.Leg	struct	-	index: usize | arm: Vec3 | sign: f64
+contact.BuildingPair	struct	-	block: u16 | solid: usize
+contact.End	enum	Fixed	-
+contact.End	enum	Bell	-
+contact.End	enum	Shell	-
+contact.End	enum	Nose	-
+contact.End	enum	Ram	-
+contact.Feature	struct	-	at: Vec3 | radius: f64 | part: usize | gear: Option<Link> | moving_end: bool | fin: Option<Fin>
+contact.Fit	enum	Stock	-
+contact.Fit	enum	Fairing	offset: f64 | dry: f64
+contact.Fit	enum	Tank	0: crate::craft::TankShape
+contact.Fit	enum	Separator	0: crate::craft::SeparationRing
+contact.Fit	enum	Engine	height: f32 | crush_depth: f32 | dry: f64
+contact.Frame	struct	-	column: usize | exposed: bool | nose: bool | host: Option<usize> | center: Vec3 | axis: Vec3 | right: Vec3 | kind: Part | fit: Fit | reach: f64 | id: usize
+contact.Hull	struct	-	shape: std::sync::Arc<Shape> | damage: Vec<u8> | midpoint: Vec3 | extent: f64 | points: Vec<Point> | stamp: Option<Stamp> | last_push: f64 | onset: f64 | fold_center: Option<Vec3> | fuel_shift: Vec3 | excursion: [f64; 2] | last_probe: Option<(f64, Recheck)> | poses: Vec<PartPose> | growth: f64 | dirty_sites: bool | transient_pose: bool
+contact.Leg	struct	-	0: u8
+contact.Link	enum	Sole	0: Leg
+contact.Link	enum	Strut	0: Leg
+contact.Link	enum	Wheel	-
+contact.Point	struct	-	yielding: Yield | building: Option<BuildingPair> | drive: Vec3 | axis: Vec3 | part: usize | arm: Vec3 | normal: Vec3 | normal_mass: f64 | tangent_mass: f64 | roll: Vec3 | motor: !Option<super::rover::Hub> | soil_share: !f64 | rim_radius: f64 | grip: f64 | push: f64 | friction: Vec3 | cushion: f64 | rebound: f64 | separating: bool
+contact.Recheck	enum	First	-
+contact.Recheck	enum	Repeated	-
+contact.Shape	struct	-	folds: Vec<PartCrush> | shifts: Vec<Vec3> | frames: Vec<Frame> | features: Vec<Feature> | solids: Vec<Solid> | coast_extent: f64 | half: Vec3 | gear_stop: !std::sync::OnceLock<f64> | cells: Vec<(usize, Cell)>
+contact.Solid	struct	-	slot: usize | piece: Piece | gear: Option<Link> | end: End | fin: Option<Fin>
+contact.Stamp	struct	-	time: f64 | dt: f64 | body: Body | mass: f64 | gear: Gear | position: Vec3 | basis: Basis
+craft.Instance	struct	-	index: usize | part: Part | wing: Option<Wing> | tank: Option<TankShape> | engine: Option<EngineDesign> | fairing: Option<Fairing> | separator: Option<SeparationRing> | gimbal_limit: u8 | x: f32 | z: f32 | depth: f32 | angle: f32 | column: usize | capped: bool | shroud_width: f32 | exposed: bool | firing: bool | pose: Pose | mount: Option<Mount> | deployed: bool | floating: bool
+craft/airfoil.Airfoil	struct	-	upper: [i8; 5] | lower: [i8; 5]
+craft/catalog.Part	struct	-	0: NonZeroU16
+craft/catalog/burn.Band	struct	-	end: f64 | power: f64
+craft/catalog/burn.BurnCurve	struct	-	knots: Box<[[f64; 2]]> | bands: Box<[Band]> | average: f64
+craft/catalog/intake.Turbine	enum	Turbojet	-
+craft/catalog/intake.Turbine	enum	LowBypass	-
+craft/catalog/intake.Turbine	enum	LightFan	-
+craft/catalog/intake.Turbine	enum	GearedFan	-
+craft/catalog/intake.Turbine	enum	Turboprop	-
+craft/catalog/intake.Turbine	enum	Reheat	-
+craft/catalog/isp.Curve	struct	-	0: Box<[Knot]>
+craft/catalog/isp.Knot	struct	-	pressure: f64 | isp: f64 | cubic: [f64; 3]
+craft/catalog/nozzles.Nozzles	struct	-	count: u8 | fixed_center: bool | offset: f32 | diameter: f32 | shoulder: f32
+craft/catalog/spec.FlushEnds	enum	None	-
+craft/catalog/spec.FlushEnds	enum	Top	-
+craft/catalog/spec.FlushEnds	enum	Bottom	-
+craft/catalog/spec.FlushEnds	enum	Both	-
+craft/catalog/spec.PartCategory	enum	Pods	-
+craft/catalog/spec.PartCategory	enum	FuelTanks	-
+craft/catalog/spec.PartCategory	enum	Engines	-
+craft/catalog/spec.PartCategory	enum	Control	-
+craft/catalog/spec.PartCategory	enum	Structural	-
+craft/catalog/spec.PartCategory	enum	Coupling	-
+craft/catalog/spec.PartCategory	enum	Aerodynamics	-
+craft/catalog/spec.PartCategory	enum	Ground	-
+craft/catalog/spec.PartCategory	enum	Electrical	-
+craft/catalog/spec.PartCategory	enum	Utility	-
+craft/catalog/spec.Profile	enum	Module	radial: bool
+craft/catalog/spec.Profile	enum	Pod	-
+craft/catalog/spec.Profile	enum	Nose	socket: bool
+craft/catalog/spec.Profile	enum	Tank	banded: bool
+craft/catalog/spec.Profile	enum	Legs	-
+craft/catalog/spec.Profile	enum	Engine	cluster: bool
+craft/catalog/spec.Profile	enum	Separator	-
+craft/catalog/spec.Profile	enum	Adapter	top_width: f32
+craft/catalog/spec.Profile	enum	Rail	-
+craft/catalog/spec.Profile	enum	Booster	-
+craft/catalog/spec.Profile	enum	Jet	-
+craft/catalog/spec.Spec	struct	-	dry: f64 | fuel: f64 | thrust: f64 | isp: f64 | height: f32 | width: f32 | profile: Profile | flush_ends: FlushEnds | wall_offset_cm: i16 | code: u16 | stageable: !bool | imported: !bool | solid: bool | burn_curve: burn::BurnCurve | monopropellant: bool | oxidizer_ratio: Option<f64> | ion_kw: f64 | nozzles: Option<nozzles::Nozzles> | fins: bool | airbreathing: bool | turbine: Option<intake::Turbine> | intake_kg_s: f64 | air_draw_kg_s: f64 | liquid_only: bool | skin_cd: f64 | wing_area: f64 | wing_sweep_deg: i16 | control_surface: bool | runway_wheel: bool | undercarriage: Option<Undercarriage> | hub_nm: f64 | hub_speed: f64 | category: Option<PartCategory> | docking: bool | crush_depth: f32 | mount_crush: f32 | mount_strength: f32 | flex: f32 | impact: f64 | heat_limit: f64 | heat_conductivity: Option<f64> | face_cd: f64 | side_cd: f64 | chute_area: f64 | ejection_energy: f64 | beam_energy: f64 | burst_energy: f64 | deploy_altitude: f64 | min_pressure: f64 | crew: u16 | probe: bool | cabin: bool | mount_depth: f32 | wall_profile: Box<[[f32; 2]]> | charge: f64 | capacity: f64 | drain: f64 | solar: f64 | generator: f64 | alternator: f64 | torque: f64 | roll_torque: f64 | wheel_drain: f64 | model: Box<str> | thumbnail: Box<str> | name: Box<str> | label: Box<str> | title: Box<str> | kind: Box<str> | gimbal_degrees: f64 | isp_curve: isp::Curve | isp_sea_level: Option<f64> | booster_titles: Option<[Box<str>; 2]>
+craft/catalog/spec.Undercarriage	struct	-	radius: f32 | tread: f32 | twin: bool | rolling: f64 | braking: f64
+craft/config.EngineRole	enum	Main	-
+craft/config.EngineRole	enum	Reaction	-
+craft/config.EngineRole	enum	Shared	-
+craft/engine.EngineCurve	struct	-	flow: f64 | mixture: [f64; 2] | exit_atm: f64 | vacuum: f64 | back_pressure: f64 | chamber_atm: f64 | separated: [f64; POINTS]
+craft/engine.EngineDesign	struct	-	propellant: Propellant | pressure_bar: u16 | throat: u8 | exit: u8 | length: u8 | contour: u8
+craft/engine.Propellant	enum	Kerosene	-
+craft/engine.Propellant	enum	Methane	-
+craft/engine.Propellant	enum	Hydrogen	-
+craft/fairing.Fairing	struct	-	diameter_cm: u16 | barrel_cm: u16 | nose_cm: u16 | sides: u8 | clamshell: bool | ejection: u8 | staged: bool
+craft/routing.Device	enum	Open	-
+craft/routing.Device	enum	Motor	0: usize
+craft/routing.Device	enum	Fairing	0: usize
+craft/routing.Device	enum	Charged	-
+craft/routing.Device	enum	Countdown	0: f64
+craft/routing.Device	enum	Discharging	-
+craft/routing.Device	enum	Closed	-
+craft/routing.Device	enum	Gradual	-
+craft/routing.Device	enum	Sudden	-
+craft/routing.Device	enum	Magazine	rounds: u8 | ready: f64
+craft/routing.InletAir	struct	-	mach: f64 | velocity: Vec3 | density: f64
+craft/routing.Line	struct	-	site: Site | tank: [f64; 3] | rates: [f64; 3] | output: f64
+craft/routing.ReleasedFeed	struct	-	lines: Vec<Line> | pressure_atm: f64 | inlet_air: Option<InletAir> | thrust: f64 | flow: f64 | duration: f64
+craft/routing.Rotor	struct	-	epoch: f64 | turns: f64 | hz: f64
+craft/routing.Site	struct	-	dry: f64 | network: usize | rank: (i8, usize) | cut: usize | device: Device | solid: bool | rotor: Option<Box<Rotor>> | charge_kg: f64 | role: EngineRole | thrust: f64 | rated: f64 | curve: Option<Arc<EngineCurve>> | tank_mix: [f64; 2] | spec: &'static Spec | axis: Vec3 | loss: u8 | loaded: bool | incoming_leak: f64
+craft/separator.SeparationRing	struct	-	diameter_um: i32 | charge_g: u16 | reinforcement_pct: u8
+craft/tank.Contents	enum	Mixture	-
+craft/tank.Contents	enum	Fuel	-
+craft/tank.Contents	enum	Oxidizer	-
+craft/tank.TankShape	struct	-	top_um: i32 | bottom_um: i32 | height_um: i32 | contents: Contents | frame_pct: u8 | nose_curve: u8 | skew_cm: [i16; 2]
+craft/transform.Mount	struct	-	axes: [V; 3] | shift: V
+craft/transform.Pose	struct	-	offset: [i16; 3] | rotation: [i16; 3]
+craft/transform.V	type	-	0: [f32; 3]
+craft/weld.Panel	struct	-	center: Vec3 | axis: Vec3 | radius: f64 | slope: f64 | half: f64 | column: usize | barrier: usize | direct_parent: Option<usize>
+craft/wing.Wing	struct	-	preset: Part | span_cm: u16 | root_cm: u16 | tip_cm: u16 | sweep_deg: i16 | control: WingControl | airfoil: Option<Airfoil>
+craft/wing.WingControl	enum	Fixed	-
+craft/wing.WingControl	enum	Movable	-
+craft/wing.WingControl	enum	Aileron	-
+crumple.Crush	struct	-	travel: Vec<Fold> | forming: Slots
+crumple.Fin	enum	Control0	-
+crumple.Fin	enum	Control1	-
+crumple.Fin	enum	Control2	-
+crumple.Fin	enum	Control3	-
+crumple.Fold	struct	-	section: ShellSection | fins: [f64; 4] | wall: Wall | axial: Stroke | floor_paid: u8 | floor_spent: u8 | shift: Vec3
+crumple.PartCrush	struct	-	axial: f32 | pod_floor: u8 | section: ShellSection | inset: [f32; 2] | fins: [u8; 4]
+crumple.ShellSection	enum	Whole	-
+crumple.ShellSection	enum	Fore	-
+crumple.ShellSection	enum	Aft	-
+crumple.Stroke	struct	-	paid: f64 | spent: f64 | delay: f64 | rate: f64
+crumple.Wall	struct	-	inward: [f32; 2] | stroke: Stroke
+crumple.Yield	enum	Rigid	-
+crumple.Yield	enum	Fin	0: Fin
+crumple.Yield	enum	Casing	0: f64
+debris.Debris	struct	-	pos: Vec3 | vel: Vec3 | time: f64 | born_at: f64 | body: Body | motion: Motion | rock: Option<meteors::Rock> | attitude: Attitude | instances: Vec<Instance> | props: Properties | airframe: Airframe | feed: ReleasedFeed | recovery: recovery::Recovery | hull: Hull | gear: Gear | gear_groups: gear::GearGroups | frame: Option<Box<Frame>> | loss: Vec<f64> | crush: contact::Crush | thermal: crate::thermal::Thermal | feedback: feedback::History | earthworks: !Vec<ground_damage::Mark> | quiet: f64
+debris.Frame	struct	-	structure: Structure | stress: Stress | pending: Vec<Impact> | transmitting: bool
+debris.Motion	enum	Free	0: Option<Coast>
+debris.Motion	enum	Rest	0: Parked
+displacement.Cell	struct	-	center: Vec3 | axial: Vec3 | half: f64 | section: Section | radius: f64 | volume: f64 | shift: f64
+displacement.Section	enum	Rect	u: Vec3 | v: Vec3
+displacement.Section	enum	Round	u: Vec3 | base: f64 | top: f64
+encounter.Form	enum	Sphere	0: f64
+encounter.Form	enum	Box	axes: [Vec3; 3] | half: Vec3
+encounter.Form	enum	Taper	axis: Vec3 | half: f64 | base: f64 | top: f64
+encounter.Piece	struct	-	offset: Vec3 | form: Form
+exposure.Face	struct	-	slot: usize | radius: f64 | disk: f64 | cd: f64
+exposure.Seam	struct	-	0: Face | 1: Face
+exposure.Shoulder	struct	-	slot: usize | offset: Vec3 | area: f64 | front: bool
+exposure.Side	struct	-	radius: f64 | half: f64 | nearby: Slots | other_columns: Slots | clear_slope2: [f64; 2] | shallow: [u64; 2] | center: Vec3 | axis: Vec3
+exposure.WakeCone	struct	-	flow: Vec3 | rows: Vec<WakeRow> | ids: Vec<usize>
+exposure.WakeRow	struct	-	wind: Vec3 | slope: f64 | ids: std::ops::Range<usize>
+factor.Factor	struct	-	rows: Vec<f64>
+fairing_air.Shell	struct	-	slot: usize | shape: [f64; 3] | axial: f64 | reverse: f64 | side: f64 | arm: f64 | transfer: f64
+feedback.Cue	enum	Impact	normal: Vec3 | part: Part | other: Option<Part> | closing: f64 | impulse: f64
+feedback.Cue	enum	Slide	normal: Vec3 | slip: Vec3 | part: Part | other: Option<Part>
+feedback.Cue	enum	Fracture	-
+feedback.Cue	enum	Shot	axis: Vec3
+feedback.Cue	enum	Leak	part: Part | direction: Vec3 | rate: f64
+feedback.Cue	enum	Fire	part: Part
+feedback.Cue	enum	Explosion	part: Part | kg: f64
+feedback.Cue	enum	Failure	part: Part
+feedback.Event	struct	-	id: u64 | time: f64 | pos: Vec3 | vel: Vec3 | cockpit: bool | radius: f32 | cue: Cue
+feedback.History	struct	-	events: Vec<Event> | cursor: u64
+flight.Coast	struct	-	epoch: f64 | initial: State | mu: f64
+flight.State	struct	-	r: Vec3 | v: Vec3
+flight.Vec3	struct	-	x: f64 | y: f64 | z: f64
+flight/gear_groups.GearGroups	struct	-	0: Vec<Group>
+flight/gear_groups.Group	struct	-	index: usize | slots: Vec<usize> | stroke: Gear
+frame.Compliance	struct	-	linear: Tensor | angular: Tensor | coupling: Vec3
+frame.Deflection	struct	-	translation: Vec3 | rotation: Vec3
+frame.Limits	struct	-	lever: f64 | jam: f64 | fracture: f64
+frame.PartPose	struct	-	vector: Vec3 | scalar: f64 | offset: Vec3
+frame.Set	struct	-	seam: Deflection | wall: Deflection | dissipated: f64 | elastic: f64
+frame.Stiffness	struct	-	inverse: Tensor | schur: Tensor | coupling: Vec3
+gear.Drive	enum	Extend	0: f64
+gear.Drive	enum	Retract	0: f64
+gear.Drive	enum	Blocked	extending: bool
+gear.Drive	enum	Jammed	-
+gear.Gear	enum	Missing	-
+gear.Gear	enum	Stowed	-
+gear.Gear	enum	Deployed	-
+gear.Gear	enum	Travel	0: Stroke
+gear.Stroke	struct	-	phase: f64 | drive: Drive | speed: f64
+ground.Parked	struct	-	epoch: f64 | position: Vec3 | basis: rotation::Basis
+ground_damage.Mark	enum	Crater	0: Body | 1: Vec3 | 2: f64
+ground_damage.Mark	enum	Trough	body: Body | start: Vec3 | end: Vec3 | radius: f64 | depth: f64
+inertia.Inertia	struct	-	body: Tensor | inverse: Tensor
+inertia.PanelMass	struct	-	chord: f64 | thickness: f64 | span: f64 | sweep: f64 | centroid: f64 | variance: f64
+inertia.Tensor	struct	-	diag: Vec3 | off: Vec3
+meteors.Rock	enum	Intact	-
+meteors.Rock	enum	Splitting	0: f64
+meteors.Rock	enum	Fragment	-
+meteors.Rock	enum	Impact	0: Strike
+meteors.Rock	enum	Spent	-
+meteors.Strike	struct	-	joules: f64 | rim_radius: f64
+panels.Panel	struct	-	site: usize | movable: bool | aileron_gain: f64 | locked: bool | throw: f64 | deflection: f64 | target: !Option<f64> | area: f64 | polar: Polar | mass: crate::inertia::PanelMass | chord: Vec3 | normal: Vec3 | span_axis: Vec3 | hinge: f64 | setback: f64 | strips: [Strip; 2] | pressure: Vec3 | line: Vec3
+panels.Polar	struct	-	section: Option<Section> | inv_section: f64 | slope: f64 | induced: f64 | edge_cos: f64 | edge_sin: f64 | wave_peak: f64 | vortex: f64
+panels.Strip	struct	-	offset: f64 | area: f64
+panels/section.Section	struct	-	bias: f64 | profile: f64 | stall: f64 | wave: f64 | quarter_moment: f64 | mid_moment_beta: f64
+recovery.Parachute	struct	-	armed: bool | opening: f64 | spent: bool
+recovery.Recovery	struct	-	0: Vec<(usize, Parachute)>
+rotation.Attitude	struct	-	basis: Basis | wheel_limit: Vec3 | wheel_fraction: f64 | wheel_axes: Vec3 | momentum: Vec3 | aim: Option<Vec3> | stability: Option<Basis> | axes: Vec3 | sas: bool | stalled: u8 | drag: f64 | aero_force: Vec3 | water: Option<Immersion> | gimbals: Vec<(usize, Vec3)> | targets_committed: !bool | gimbal_targets: !Vec<(usize, Vec3)> | gimbal_sample: !Vec<(usize, Vec3)> | parts: Vec<Loads> | absorbed: Vec<f64> | incident: !Vec<crate::thermal::Zones> | density: f64
+rotation.Basis	struct	-	right: Vec3 | nose: Vec3
+rover.Hub	struct	-	speed: f64 | impulse: f64
+slots.Slots	struct	-	first: u64 | rest: Vec<u64>
+splash.Immersion	struct	-	volume: f64 | depth: f64 | fraction: f64 | buoyancy: f64 | force: Vec3 | max_step: f64
+structure.Impact	struct	-	force: Vec3 | torque: Vec3 | joules: f64
+structure.Joint	struct	-	id: usize | reversed: bool | continuous: bool | stack_separator: bool | reseated: bool | child: usize | parent: usize | part: Part | release: Option<usize> | socket: Vec3 | normal: Vec3 | strut_length: f64 | inv_force: f64 | inv_moment: f64 | flexibility: Compliance | shell: Compliance | limits: Limits | wall_scale: f64 | mount_crush: f64
+structure.Member	struct	-	id: usize | center: Vec3 | dry: f64 | own: Tensor | inv_force: f64 | inv_moment: f64 | pod: bool
+structure.Moments	struct	-	mass: f64 | first: Vec3 | tensor: Tensor
+structure.Stack	struct	-	members: Vec<Member> | joints: Vec<Joint> | closure: closure::Closure | springs: Vec<transient::Spring> | walls: Walls | dry: Moments
+structure.Stress	struct	-	utilization: f64 | flex: f64 | elastic_energy: f64 | wall_force: f64 | vibration_energy: f64 | contact_transfer: f64 | pulse_work: f64 | pulse_loss: f64 | damping_loss: f64 | permanent: f64 | plastic_energy: f64 | seized: Slots | damage: f64 | part: Option<Part> | cabin_g: f64
+structure.Structure	struct	-	stacks: std::sync::Arc<Vec<Stack>> | response_factor: !PressureFactor | pulse_factor: !PressureFactor | damage: Vec<f64> | scratch: Vec<f64> | pose: Vec<Deflection> | rig: Vec<PartPose> | reference: Deflection | rates: Vec<Deflection> | quiet: f64 | history: Vec<Set> | jammed: Slots
+system.Body	enum	Earth	-
+system.Body	enum	Moon	-
+system.Body	enum	Sun	-
+system.Body	enum	Mercury	-
+system.Body	enum	Venus	-
+system.Body	enum	Phobos	-
+system.Body	enum	Enceladus	-
+system.Body	enum	Mars	-
+system.Body	enum	Deimos	-
+system.Body	enum	Ceres	-
+system.Body	enum	Jupiter	-
+system.Body	enum	Titan	-
+system.Body	enum	Europa	-
+system.Body	enum	Ganymede	-
+system.Body	enum	Callisto	-
+system.Body	enum	Io	-
+system.Body	enum	Pluto	-
+system.Body	enum	Saturn	-
+system.Body	enum	Uranus	-
+system.Body	enum	Neptune	-
+system.Body	enum	Vesta	-
+system.Body	enum	Iapetus	-
+system.Body	enum	Miranda	-
+system.Body	enum	Titania	-
+system.Body	enum	Triton	-
+system.Body	enum	Charon	-
+thermal.Network	struct	-	stores: Vec<Store> | links: Vec<Link>
+thermal.PartHeat	struct	-	kelvin: f64 | damage: f64 | zones: Zones
+thermal.Store	struct	-	id: usize | dry_capacity: f64 | area: f64 | limit: f64 | conductance: [f64; 3]
+thermal.Thermal	struct	-	stacks: std::sync::Arc<Vec<Network>> | cells: Vec<PartHeat> | failed: Slots | quiet: bool | light: Vec<(usize, Zones)>
+thermal.Zones	type	-	0: [f64; 8]
+thermal/grid.Link	struct	-	slots: [usize; 2] | pairs: [[u8; 2]; 4] | conductance: f64
+transient.Ends	struct	-	a: usize | b: usize | ra: Vec3 | rb: Vec3
+transient.Normal	struct	-	ends: Ends | normal: Vec3 | gap: f64 | stiffness: f64
+transient.PreparedTree	struct	-	stacks: Weak<Vec<Stack>> | row: usize | fuel: Box<[f64]> | h: f64 | blocks: Box<[tree_solve::Block]>
+transient.PressureFactor	struct	-	0: Option<Arc<PreparedTree>>
+transient.Spring	struct	-	id: usize | ends: Ends | k: Stiffness | orientation: f64
+tree_solve.Block	struct	-	lower: [Row; 6] | gain: [Row; 6]
+tree_solve.Row	type	-	0: [f64; 6]
+wall.Walls	struct	-	panels: Vec<(usize, Panel)> | rows: Vec<Normal> | compliance: Vec<f64>
