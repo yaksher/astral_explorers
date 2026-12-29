@@ -6,7 +6,7 @@ use crate::encounter::{self, Path};
 
 #[path = "drive_sweep.rs"]
 mod clearance;
-pub use clearance::JointTravel;
+pub use clearance::{JointTravel, MountTravel};
 
 #[cfg(test)]
 #[path = "motor_fixture.rs"]
@@ -17,6 +17,7 @@ const BEARING_SLOP: f64 = 2e-5;
 // Joint commands carry a u32. The low bits are the permanent physical
 // member ordinal. Reserve the high bit for the second axis on that member.
 const PITCH: usize = 1 << 31;
+const SWIVEL_ZERO: f64 = 0.5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DriveStatus {
@@ -49,7 +50,7 @@ impl Drive {
         };
         for (id, member) in report.instances().iter().enumerate() {
             if member.part == Part::Turret {
-                drives.push(locked(id, 0.5));
+                drives.push(locked(id, SWIVEL_ZERO));
                 drives.push(locked(id | PITCH, 0.));
             } else if member.part.robotic() {
                 drives.push(locked(id, 0.));
@@ -84,7 +85,7 @@ impl JointReading {
     /// SI travel, including the quarter turn of the folding plate.
     pub fn travel(self) -> f64 {
         let zero = if self.part == Part::Turret && self.id & PITCH == 0 {
-            0.5
+            SWIVEL_ZERO
         } else {
             0.
         };
@@ -184,6 +185,60 @@ impl Step {
         })
     }
 
+    fn mount(
+        group: &Group,
+        structure: &Structure,
+        row: usize,
+        base: usize,
+        id: usize,
+        pitch: f64,
+        amount: f64,
+    ) -> Result<Self, DriveLock> {
+        // A ball mount moves its own shell and bore. A second attachment
+        // (including a brace) locks it to the surrounding assembly.
+        let mut seams = structure
+            .attachments(row)
+            .filter(|&(a, b, _)| a == base || b == base);
+        seams.next().ok_or(DriveLock::NoOutput)?;
+        if seams.next().is_some() {
+            return Err(DriveLock::Braced);
+        }
+        let part = group.instances[base];
+        let member = id & !PITCH;
+        let rest = structure
+            .rig
+            .get(member)
+            .copied()
+            .unwrap_or(PartPose::IDENTITY);
+        let vector = |[x, y, z]: [f32; 3]| Vec3::new(x.into(), y.into(), z.into());
+        let pivot = rest.point(vector(part.center()));
+        let axis = if id & PITCH != 0 {
+            // The trunnion turns with the swivel.
+            rest.direction(vector(part.direction([1., 0., 0.])))
+        } else {
+            // Undo the current elevation to recover the pedestal normal
+            // even when the whole assembly rides on another powered joint.
+            let (s, c) = (pitch * stroke(part.part, member | PITCH)).sin_cos();
+            rest.direction(
+                vector(part.direction([0., 1., 0.])) * s + vector(part.direction([0., 0., 1.])) * c,
+            )
+        }
+        .normalized();
+        let travel = stroke(part.part, id) * amount;
+        Ok(Self {
+            ids: Slots::one(member),
+            base,
+            head: base,
+            pivot,
+            down: axis * -1.,
+            pose: PartPose::IDENTITY.rotated_about(pivot, axis, travel),
+            change: Deflection {
+                rotation: axis * travel,
+                ..Default::default()
+            },
+        })
+    }
+
     fn path(&self, hull: &contact::Hull, gear: Gear, s: &contact::Solid, moving: bool) -> Path {
         let piece = hull.member_piece(s, gear).deformed(hull.pose(s.slot));
         Path {
@@ -258,52 +313,22 @@ impl Flight {
         if part.part != Part::Turret {
             return self.joint_step(base, amount);
         }
-        // A ball mount moves its own shell and bore. A second attachment
-        // (including a brace) locks it to the surrounding assembly.
         let row = self.stages.len() - 1;
-        let mut seams = self
-            .structure
-            .attachments(row)
-            .filter(|&(a, b, _)| a == base || b == base);
-        seams.next()?;
-        if seams.next().is_some() {
-            return None;
-        }
-        let member = self.hardware_id(base);
-        let rest = self
-            .structure
-            .rig
-            .get(member)
-            .copied()
-            .unwrap_or(PartPose::IDENTITY);
-        let vector = |[x, y, z]: [f32; 3]| Vec3::new(x.into(), y.into(), z.into());
-        let pivot = rest.point(vector(part.center()));
-        let axis = if id & PITCH != 0 {
-            // The trunnion turns with the swivel.
-            rest.direction(vector(part.direction([1., 0., 0.])))
+        let pitch = if id & PITCH == 0 {
+            self.drives.iter().find(|d| d.id == (id | PITCH))?.position
         } else {
-            // Undo the current elevation to recover the pedestal normal
-            // even when the whole assembly rides on another powered joint.
-            let pitch = self.drives.iter().find(|d| d.id == (member | PITCH))?;
-            let (s, c) = (pitch.position * stroke(part.part, pitch.id)).sin_cos();
-            rest.direction(
-                vector(part.direction([0., 1., 0.])) * s + vector(part.direction([0., 0., 1.])) * c,
-            )
-        }
-        .normalized();
-        let travel = stroke(part.part, id) * amount;
-        Some(Step {
-            ids: Slots::one(member),
+            0.
+        };
+        Step::mount(
+            self.display_group(),
+            &self.structure,
+            row,
             base,
-            head: base,
-            pivot,
-            down: axis * -1.,
-            pose: PartPose::IDENTITY.rotated_about(pivot, axis, travel),
-            change: Deflection {
-                rotation: axis * travel,
-                ..Default::default()
-            },
-        })
+            id,
+            pitch,
+            amount,
+        )
+        .ok()
     }
 
     fn joint_step(&self, base: usize, amount: f64) -> Option<Step> {
@@ -866,6 +891,175 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn mount_travel_follows_the_copy_and_cut() {
+        let design = include_str!("../examples/mount-fit.craft");
+        let c = Craft::decode(design).unwrap();
+        assert_eq!(c.encode().trim(), design.trim());
+        assert!(Flight::try_new(&c).is_ok());
+        let report = c.check();
+        let Some(MountTravel::Axes([Some(hit), None, None])) =
+            MountTravel::check(&c, &report, 1, 3)
+        else {
+            panic!("missed the pad rail")
+        };
+        assert_eq!(hit.slots, [4, 5]);
+        assert!(hit.point.is_some());
+        assert!((hit.radians.to_degrees() - 47.62665).abs() < 1e-4);
+        assert_eq!(
+            MountTravel::check(&c, &report, 0, 3),
+            Some(MountTravel::Axes([None; 3]))
+        );
+        assert_eq!(MountTravel::check(&c, &report, 2, 3), None);
+        assert_eq!(MountTravel::check(&c, &report, 0, 1), None);
+
+        // Mirror the pair and place the rail beside the first copy on
+        // the opposite side of its bore.
+        let mirror = design
+            .replace(",2,0,0,", ",m2,0,0,")
+            .replace(",301,", ",59,")
+            .replace("KSP7", "KSP8");
+        let c = Craft::decode(&mirror).unwrap();
+        let Some(MountTravel::Axes([None, Some(other), None])) =
+            MountTravel::check(&c, &c.check(), 1, 3)
+        else {
+            panic!("missed reflected rail")
+        };
+        assert_eq!(other.slots, [3, 5]);
+        assert!((other.radians - hit.radians).abs() < 1e-5);
+
+        let mut c = build(&[Part::Capsule, Part::Split, Part::Tank]);
+        let index = c.attach(Part::Turret, 2, 50, 0, 1).unwrap();
+        let report = c.check();
+        assert!(MountTravel::check(&c, &report, 1, index).is_some());
+        assert_eq!(MountTravel::check(&c, &report, 0, index), None);
+    }
+
+    #[test]
+    fn mount_travel_brace_locks_both_axes_on_its_copy() {
+        let mut c = Craft::decode("KSP7 0 AaFaHa").unwrap();
+        c.attach(Part::Turret, 1, 90, 0, 2).unwrap();
+        let report = c.check();
+        let parts = report.instances();
+        let c = c
+            .with_strut(
+                [1, 4],
+                [
+                    parts[1].anchor_point([-1250, 500, 0]),
+                    parts[4].anchor_point([380, 0, 0]),
+                ],
+            )
+            .unwrap();
+        assert_eq!(
+            MountTravel::check(&c, &c.check(), 0, 3),
+            Some(MountTravel::Braced { copy: 2 })
+        );
+        let mut f = fly(&c);
+        for id in [4, 4 | PITCH] {
+            assert!(f.command_joint(id, Some(100)));
+        }
+        f.step_to(0.1);
+        for d in f.joints().filter(|d| d.part_id() == 4) {
+            assert_eq!((d.status, d.travel()), (DriveStatus::Blocked, 0.));
+        }
+    }
+
+    #[test]
+    fn mount_travel_checks_interior_contacts_against_powered_stops() {
+        use crate::craft::Pose;
+        let ranges = MountTravel::ranges();
+        assert_eq!(ranges.map(f64::to_degrees), [-180., 180., 90.]);
+        for (i, (azimuth, goal)) in [(299, 0), (241, 100), (90, 100)].into_iter().enumerate() {
+            let mut c = Craft::decode("KSP7 0 AaFaHa").unwrap();
+            let pitch = i == 2;
+            let index = c.attach(Part::Turret, 1, 90, 0, 2).unwrap();
+            let slot = if pitch { 3 } else { 4 };
+            let id = if pitch { slot | PITCH } else { slot };
+            assert_eq!(
+                MountTravel::check(&c, &c.check(), 0, index),
+                Some(MountTravel::Axes([None; 3]))
+            );
+            let mut f = fly(&c);
+            assert!(f.command_joint(id, Some(goal)));
+            f.step_to(2.5);
+            let d = f.joints().find(|d| d.id == id).unwrap();
+            assert_eq!((d.status, d.travel()), (DriveStatus::Locked, ranges[i]));
+
+            if pitch {
+                let other = c.attach(Part::Cannon, 1, azimuth, -165, 1).unwrap();
+                c.set_pose(
+                    other,
+                    Pose {
+                        offset: [0, -50, 89],
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            } else {
+                c.attach(Part::Cannon, 1, azimuth, 0, 1).unwrap();
+            }
+            let report = c.check();
+            let Some(MountTravel::Axes(mut arcs)) = MountTravel::check(&c, &report, 0, index)
+            else {
+                panic!()
+            };
+            let hit = arcs[i].take().unwrap();
+            assert_eq!(arcs, [None; 3]);
+            assert_eq!(hit.slots, [slot, 5]);
+            if pitch {
+                // The near wall lies 0.51 m outward. The leading edge of
+                // the muzzle reaches it at .75 sin(a) + .13 cos(a) = .51.
+                let expected = (0.51 / 0.75_f64.hypot(0.13)).asin() - 0.13_f64.atan2(0.75);
+                assert!((hit.radians - expected).abs() < 1e-6);
+            }
+            let mut f = fly(&c);
+            let hull = &f.ground.hulls[0];
+            let amount = if pitch {
+                1.
+            } else {
+                f64::from(goal) * 0.01 - 0.5
+            };
+            let step = f.drive_step(slot, id, amount).unwrap();
+            let point = hit.point.unwrap();
+            let t = hit.radians / ranges[i].abs();
+            for member in hit.slots {
+                assert!(hull.solids().iter().filter(|s| s.slot == member).any(|s| {
+                    let path = step.path(hull, Gear::Stowed, s, member == slot).at(t);
+                    path.piece.nearest(point - path.center).0.abs() < 1e-6
+                }));
+            }
+            for a in hull.solids().iter().filter(|s| s.slot == slot) {
+                let p = step.path(hull, Gear::Stowed, a, true);
+                for b in hull.solids().iter().filter(|s| s.slot == 5) {
+                    let q = step.path(hull, Gear::Stowed, b, false);
+                    for t in [0., 1.] {
+                        assert!(encounter::support(p.at(t), q, 0.).is_none());
+                    }
+                }
+            }
+
+            assert!(f.command_joint(id, Some(goal)));
+            f.step_to(2.5);
+            let d = f.joints().find(|d| d.id == id).unwrap();
+            let predicted = hit.radians.copysign(ranges[i]);
+            eprintln!(
+                "{} preview {:.6} deg, powered {:.6} deg",
+                d.label(),
+                predicted.to_degrees(),
+                d.travel().to_degrees()
+            );
+            assert_eq!(d.status, DriveStatus::Blocked);
+            // Flight rejects the whole obstructed control tick. The last
+            // accepted angle must be short of contact by at most one tick.
+            let rate = if pitch { 60_f64 } else { 90_f64 }.to_radians();
+            let remaining = (predicted - d.travel()) * predicted.signum();
+            assert!(
+                (0. ..=rate * CONTROL_DT).contains(&remaining),
+                "{d:?} vs {predicted}"
+            );
         }
     }
 

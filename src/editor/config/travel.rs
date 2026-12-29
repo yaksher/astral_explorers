@@ -4,13 +4,13 @@ use super::*;
 use astral_explorers::{
     craft::Instance,
     encounter::CrossSection,
-    flight::{HingeLimit, JointTravel, PanelClearance, Vec3},
+    flight::{HingeLimit, JointTravel, MountTravel, PanelClearance, Vec3},
 };
 
 pub(super) const PANEL_HEIGHT: f32 = 76.;
 pub(super) const DRIVE_HEIGHT: f32 = 124.;
 
-pub(super) fn axial(part: Part) -> bool {
+fn axial(part: Part) -> bool {
     matches!(part, Part::Slew | Part::Ram | Part::Elbow)
 }
 
@@ -27,6 +27,10 @@ enum Check {
         copies: [usize; 2],
     },
     Drive(Option<JointTravel>),
+    Mount {
+        clearance: Option<MountTravel>,
+        copies: [usize; 3],
+    },
 }
 
 fn last(report: &Report) -> usize {
@@ -66,19 +70,35 @@ impl Preview {
                 check: Check::Drive(limit),
             });
         }
-        if !editor.craft.config(index)?.wing?.movable() {
-            return None;
-        }
         let parts = instances(report, row);
-        let clearance = PanelClearance::check(parts, index);
-        let copies = clearance.unwrap_or_default().limits.map(|limit| {
+        let copy = |limit: Option<HingeLimit>| {
             limit.map_or(0, |l| {
                 1 + parts[..l.slots[0]]
                     .iter()
                     .filter(|p| p.index == index)
                     .count()
             })
-        });
+        };
+        if part == Part::Turret {
+            let clearance = if editor.craft.is_floating(index) {
+                None
+            } else {
+                MountTravel::check(&editor.craft, report, row, index)
+            };
+            let copies = match clearance {
+                Some(MountTravel::Axes(limits)) => limits.map(copy),
+                _ => [0; 3],
+            };
+            return Some(Self {
+                row,
+                check: Check::Mount { clearance, copies },
+            });
+        }
+        if !editor.craft.config(index)?.wing?.movable() {
+            return None;
+        }
+        let clearance = PanelClearance::check(parts, index);
+        let copies = clearance.unwrap_or_default().limits.map(copy);
         Some(Self {
             row,
             check: Check::Wing { clearance, copies },
@@ -114,6 +134,7 @@ impl Preview {
         let (title, attach) = match self.check {
             Check::Drive(_) => ("Motor travel", "Attach the joint to check travel"),
             Check::Wing { .. } => ("Hinge travel", "Attach the panel to check travel"),
+            Check::Mount { .. } => ("Mount travel", "Attach the mount to check travel"),
         };
         g.txt(x, y + 5., 13., WHITE, BOLD, title);
         if parked {
@@ -144,35 +165,98 @@ impl Preview {
             );
         }
         let parts = instances(report, self.row);
-        let (check, copies) = match self.check {
-            Check::Drive(limit) => return drive(g, r, editor, parts, limit),
-            Check::Wing { clearance, copies } => (clearance, copies),
+        let (limits, copies): (&[Option<HingeLimit>], &[usize]) = match &self.check {
+            Check::Drive(limit) => return drive(g, r, editor, parts, *limit),
+            Check::Wing { clearance, copies } => {
+                let Some(check) = clearance else {
+                    g.txt(x, y + 34., 13., STEEL, NORMAL, "Panel absent in this stage");
+                    return;
+                };
+                (&check.limits, copies)
+            }
+            Check::Mount { clearance, copies } => match clearance {
+                None => {
+                    g.txt(x, y + 34., 13., STEEL, NORMAL, "Mount absent in this stage");
+                    return;
+                }
+                Some(MountTravel::Unattached { copy }) => {
+                    g.txt(
+                        x,
+                        y + 34.,
+                        13.,
+                        AMBER,
+                        NORMAL,
+                        format_args!("Copy {copy} has no attachment"),
+                    );
+                    return;
+                }
+                Some(MountTravel::Braced { copy }) => {
+                    g.txt(
+                        x,
+                        y + 34.,
+                        13.,
+                        AMBER,
+                        NORMAL,
+                        format_args!("Copy {copy} locked at 0 deg on both axes"),
+                    );
+                    g.txt(
+                        x,
+                        y + 58.,
+                        12.,
+                        STEEL,
+                        NORMAL,
+                        "Check for a second attachment or brace",
+                    );
+                    return;
+                }
+                Some(MountTravel::Axes(limits)) => (limits, copies),
+            },
         };
-        let Some(check) = check else {
-            g.txt(x, y + 34., 13., STEEL, NORMAL, "Panel absent in this stage");
-            return;
-        };
-        let mut selected = check
-            .limits
-            .into_iter()
+        let mount = matches!(self.check, Check::Mount { .. });
+        let label_x = x + if mount { 132. } else { 87. };
+        let mut selected = limits
+            .iter()
+            .copied()
             .flatten()
             .filter(|l| l.point.is_some())
             .min_by(|a, b| a.radians.total_cmp(&b.radians));
-        for (i, limit) in check.limits.into_iter().enumerate() {
-            let angle = limit
-                .map_or(PanelClearance::THROW, |v| v.radians)
-                .to_degrees();
+        for (i, &limit) in limits.iter().enumerate() {
+            let range = if mount {
+                MountTravel::ranges()[i].abs()
+            } else {
+                PanelClearance::THROW
+            };
+            let angle = limit.map_or(range, |v| v.radians).to_degrees();
             let sign = if i == 0 { '-' } else { '+' };
             let tint = if limit.is_none() { MINT } else { AMBER };
             let top = y + 31. + 18. * i as f32;
-            g.txt(
-                x,
-                top,
-                12.,
-                tint,
-                MONO,
-                format_args!("{sign}{angle:.2} deg"),
-            );
+            if mount {
+                g.txt(
+                    x,
+                    top,
+                    12.,
+                    WHITE,
+                    NORMAL,
+                    if i == 2 { "Pitch" } else { "Swivel" },
+                );
+                g.right(
+                    label_x - 8.,
+                    top,
+                    12.,
+                    tint,
+                    MONO,
+                    format_args!("{sign}{angle:.2} deg"),
+                );
+            } else {
+                g.txt(
+                    x,
+                    top,
+                    12.,
+                    tint,
+                    MONO,
+                    format_args!("{sign}{angle:.2} deg"),
+                );
+            }
             if g.over(rect(x, top - 2., r.w - 28., 17.)) {
                 selected = limit;
             }
@@ -182,10 +266,21 @@ impl Preview {
                 ..
             }) = limit
             else {
-                g.txt(x + 87., top, 12., STEEL, NORMAL, "Clear");
+                g.txt(label_x, top, 12., STEEL, NORMAL, "Clear");
                 continue;
             };
             let copy = copies[i];
+            if mount && point.is_none() {
+                g.txt(
+                    label_x,
+                    top,
+                    12.,
+                    tint,
+                    NORMAL,
+                    format_args!("Copy {copy} unresolved"),
+                );
+                continue;
+            }
             // Reserve three digits for a u8 copy number. Write directly
             // into the canvas's reusable text buffer each frame.
             let (what, prefix) = if point.is_none() {
@@ -197,9 +292,9 @@ impl Preview {
             let name = other.wing.map_or(other.part, |w| w.preset);
             let label = &name.spec().label;
             let width = |s| crate::platform::measure(s, 12., NORMAL);
-            if width(prefix) + width(label) <= r.w - 115. {
+            if width(prefix) + width(label) <= r.right() - 14. - label_x {
                 g.txt(
-                    x + 87.,
+                    label_x,
                     top,
                     12.,
                     tint,
@@ -208,7 +303,7 @@ impl Preview {
                 );
             } else {
                 g.txt(
-                    x + 87.,
+                    label_x,
                     top,
                     12.,
                     tint,
@@ -216,6 +311,16 @@ impl Preview {
                     format_args!("Copy {copy} {what} #{}", obstacle + 1),
                 );
             }
+        }
+        if mount {
+            g.txt(
+                x,
+                y + 91.,
+                12.,
+                STEEL,
+                NORMAL,
+                "One axis from neutral, gear stowed",
+            );
         }
         if let Some(HingeLimit {
             point: Some(point), ..
@@ -389,4 +494,32 @@ fn drive(g: &mut Canvas, r: Rect, editor: &Editor, parts: &[Instance], limit: Op
         NORMAL,
         "From zero with the gear stowed",
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::{Frame, test_input};
+
+    #[test]
+    fn mount_travel_never_marks_an_unresolved_cast_as_contact() {
+        let c = Craft::decode(include_str!("../../../examples/mount-fit.craft")).unwrap();
+        let e = Editor::with_design(c, "Mount fit", false);
+        let mut preview = Preview::new(&e, 3, None).unwrap();
+        let Check::Mount {
+            clearance: Some(MountTravel::Axes([Some(limit), ..])),
+            ..
+        } = &mut preview.check
+        else {
+            panic!()
+        };
+        limit.point = None;
+        let mut f = Frame::default();
+        let input = test_input();
+        let mut g = Canvas::new(&mut f, &input);
+        preview.draw(&mut g, rect(318., 176., WIDTH, 246.), &e, false);
+        let has = |label: &str| f.texts.iter().any(|t| t.text == label);
+        assert!(has("-47.63 deg") && has("Copy 2 unresolved"));
+        assert!(!has("First contact") && !has("Copy 2 hits PSLV rail"));
+    }
 }

@@ -216,7 +216,11 @@ To release a timed payload, put the charge on the discarded side and assign it t
 
 ## Try the range equipment
 
-In a disposable design, attach a **Pivot** robotic cannon from **Utility** to the side of an empty tank under a powered capsule. Choose **Debug → Earth orbit**. Use the arrows below **FIRE B** to select **Swivel** or **Pitch**, then click the travel bar. Swivel turns through a full circle with forward at 50%. Pitch raises the barrel from parallel to the hull at 0% to straight outward at 100%. Try 65% swivel and 40% pitch. **STOP** brakes the selected axis. Both motors draw battery charge.
+In a disposable design, attach a **Pivot** robotic cannon from **Utility** to the side of an empty tank under a powered capsule. Before launch, right-click **Pivot** in either hangar to see **Mount travel**. Use **−** and **+** to change stages. Each row checks one direction from neutral, with the other axis fixed and the gear stowed. Hover over a row to mark the first contact. **Unresolved** gives the angle checked so far. A second attachment can lock both axes.
+
+In the [mount clearance example](examples/mount-fit.craft), the second Pivot hits the PSLV rail at −47.63° of swivel on the pad. Select **Stage 00** to see the full ±180° of swivel and 90° of pitch after the rail drops. A combined turn and lift can have different limits.
+
+Choose **Debug → Earth orbit**. Use the arrows below **FIRE B** to select **Swivel** or **Pitch**, then click the travel bar. Swivel turns through a full circle with forward at 50%. Pitch raises the barrel from parallel to the hull at 0% to straight outward at 100%. Try 65% swivel and 40% pitch. **STOP** brakes the selected axis. Both motors draw battery charge.
 
 Aim into clear space and press **B** or click **FIRE B**. Every ready cannon fires one of its six spikes point-first at Mach 3 relative to the muzzle. In vacuum the game uses Earth's sea-level rating of about 1,021 m/s. **Jolt** has the same speed and a fixed forward barrel. Watch **ROUNDS** drop and the craft drift and turn from recoil. **HOLD** lasts 0.4 seconds between shots. **EMPTY** appears after the sixth. Each spike enters the fleet and uses the normal contact rules.
 
