@@ -1,0 +1,17 @@
+{
+  "createdAt" : "2026-12-29T22:02:27.503Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Project housekeeping requested for the existing Astral Explorers temporary inventory in tracker/00.md. Retain useful benchmark material privately on this Mac outside version control and remove the remaining idle temporary project assets once verified. No game changes or new measurements. Keep the archive, manifest and measurements out of Git. Verify through the local archive index, integrity checks, Git worktree registrations and final disk inventory.",
+  "id" : "00-bench-storage",
+  "labels" : [
+    "M0",
+    "task-00",
+    "W6",
+    "P0"
+  ],
+  "status" : "inProgress",
+  "title" : "Move useful temporary benchmark data into persistent local storage and remove disposable copies",
+  "updatedAt" : "2026-12-29T22:02:27.504Z"
+}

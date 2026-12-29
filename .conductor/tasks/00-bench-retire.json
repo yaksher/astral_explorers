@@ -1,0 +1,18 @@
+{
+  "createdAt" : "2026-12-29T22:02:27.503Z",
+  "dependencies" : [
+    "00-bench-archive"
+  ],
+  "details" : "After archive review, recheck the verified list from tracker/00.md for unchanged identity, no live users, clean checkouts and preserved commits. Retire exactly those in-scope worktrees and temporary files, retaining branches. Preserve all unrelated paths, original delivered apps, pending work, the shared build cache and the archive. Verify the local archive and post-cleanup filesystem and Git state. Keep measurements, detailed records and any benchmark files in the local archive only.",
+  "id" : "00-bench-retire",
+  "labels" : [
+    "M0",
+    "task-00",
+    "W6",
+    "P0"
+  ],
+  "parentID" : "00-bench-storage",
+  "status" : "todo",
+  "title" : "Retire the verified idle project scratch and recheck the local archive",
+  "updatedAt" : "2026-12-29T22:02:27.504Z"
+}

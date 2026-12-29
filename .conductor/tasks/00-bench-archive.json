@@ -1,0 +1,18 @@
+{
+  "createdAt" : "2026-12-29T22:02:27.503Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Classify the existing temporary project paths from tracker/00.md. Retain useful data, provenance and reproduction material under ~/Library/Application Support/Astral Explorers Benchmarks/2026-12-29 with a readable guide and manifest. Verify data integrity and check the scope before cleanup, including all active or uncommitted work. No changes to sources or deletion in this slice. Keep all benchmark content and supporting local metadata out of Git.",
+  "id" : "00-bench-archive",
+  "labels" : [
+    "M0",
+    "task-00",
+    "W6",
+    "P0"
+  ],
+  "parentID" : "00-bench-storage",
+  "status" : "inProgress",
+  "title" : "Select, preserve and verify benchmark outputs outside Git",
+  "updatedAt" : "2026-12-29T22:02:27.504Z"
+}
