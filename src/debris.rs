@@ -1245,7 +1245,7 @@ impl Debris {
             let measured = if changed || force > 0. || self.gear.requested() {
                 None
             } else {
-                endpoint.and_then(|p| p.bed.map(|patch| (patch, p.gap)))
+                endpoint.and_then(|p| p.bed)
             };
             if self.gear.requested()
                 && self.instances.iter().enumerate().any(|(i, instance)| {
@@ -1401,6 +1401,16 @@ impl Debris {
         let surface = if let Some((patch, gap)) = measured {
             debug_assert_eq!(Some(patch), arc.contact_patch(self.radius(), terrain));
             Some((patch, Some(gap)))
+        } else if arc.body == Body::Moon
+            && self.hull.clear_turn_contact(
+                *arc,
+                terrain,
+                self.props.center,
+                &mut self.attitude,
+                self.gear_groups.view(self.gear),
+            )
+        {
+            None
         } else {
             arc.contact_patch(self.radius(), terrain)
                 .map(|patch| (patch, None))

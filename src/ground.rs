@@ -12,6 +12,8 @@ mod facility_tests;
 #[cfg(test)]
 #[path = "ground/fast_ground.rs"]
 pub(super) mod fast_ground;
+#[path = "ground/spin.rs"]
+mod spin;
 #[path = "ground/trace.rs"]
 mod trace;
 
@@ -432,13 +434,12 @@ impl Location {
     }
 }
 
-/// The full-step pose and solid clearance. An air-water crossing can
-/// predict splashdown but cannot supply a solid floor for the solver.
+/// Full-step pose and optional measured solid clearance. Neither a
+/// water crossing nor a clearance bound can seed the contact solver.
 #[derive(Clone, Copy)]
 pub(super) struct Endpoint {
     pub basis: rotation::Basis,
-    pub bed: Option<GroundPatch>,
-    pub gap: f64,
+    pub bed: Option<(GroundPatch, f64)>,
 }
 
 #[derive(Clone, Copy)]
@@ -581,6 +582,12 @@ impl<'a> Sweep<'a> {
         {
             return Ok((end, None));
         }
+        if start.body == Body::Moon
+            && let Some(basis) = self.clear_turn(start, end)
+        {
+            *endpoint = Some(Endpoint { basis, bed: None });
+            return Ok((end, None));
+        }
         let a = self.gap(start, 0.);
         let b = self.measure(end.into(), dt, endpoint);
         // A prefix returned by the ground search may end close to
@@ -610,8 +617,7 @@ impl<'a> Sweep<'a> {
             && self.hull.recent_rigid_support(start.time)
             && let Some(Endpoint {
                 basis,
-                bed: Some(bed),
-                ..
+                bed: Some((bed, _)),
             }) = *endpoint
             && let Ok((first, true)) =
                 Location::from(start).patch(range, self.attitude.water.is_some(), self.terrain)
@@ -917,8 +923,7 @@ impl<'a> Sweep<'a> {
         let gap = self.hull.clearance(patch, arc.r, basis, self.center, gear);
         *endpoint = Some(Endpoint {
             basis,
-            bed: bed.then_some(patch),
-            gap,
+            bed: bed.then_some((patch, gap)),
         });
         gap
     }
@@ -1718,7 +1723,16 @@ impl Flight {
         let rover = self.rover_drive(dt);
         let hull = &mut self.ground.hulls[self.stages.len() - 1];
         let terrain = self.terrain.for_contact(high_energy);
-        let contact = if let Some(patch) = arc.contact_patch(hull.radius(props.center), terrain) {
+        let contact = if arc.body == Body::Moon
+            && hull.clear_turn_contact(
+                arc,
+                terrain,
+                props.center,
+                &mut self.attitude,
+                self.gear_groups.view(self.gear),
+            ) {
+            None
+        } else if let Some(patch) = arc.contact_patch(hull.radius(props.center), terrain) {
             let hit = hull.solve(
                 patch,
                 &mut arc.local,
