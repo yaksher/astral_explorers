@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Extend the stage-aware joint clearance preview to Part::Turret in VAB and plane hangar. Test swivel and pitch separately from neutral using installed geometry and existing runtime rules. Show the obstruction and angle or an honest unresolved indication. Verify interior hits, both directions, braces, stage separation, symmetry copies, edit and undo and compare to powered limits. No live motion or physics edits. See tracker/31.md 31-S9 and 31-S10, tracker/13.md, tracker/40.md and README.md.",
+  "details" : "Extend the stage-aware joint clearance preview to Part::Turret in VAB and plane hangar. Test swivel and pitch separately from neutral using installed geometry and existing runtime rules. Show the obstruction and angle or an honest unresolved indication. Verify interior hits, both directions, braces, stage separation, symmetry copies, edit and undo and compare to powered limits. No live motion or physics edits. See tracker/31.md 31-S9 and 31-S10, tracker/13.md, tracker/40.md and README.md.\n\nReady for review in ab649be8c2f76a5d7a43a44bb1f558bf873ed412. Verify per tracker/31.md#pivot-travel-in-both-hangars-31-mount-travel with examples/mount-fit.craft. 34 library and seven desktop checks passed, two timing cases ignored. Six validated Metal views at 70%, 100% and 120%. Evidence under wt-7e8535de-792/dist/31-mount-travel/ including final-tests.log, final/ and SHA-256 manifests. Axes tested individually with gear stowed. Combined movements, native touch and Vulkan remain outside these checks.",
   "id" : "31-mount-travel",
   "labels" : [
     "M3",
@@ -16,7 +16,7 @@
     "T05"
   ],
   "parentID" : "23-flight-round",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Preview the two powered mount axes in the assembly rooms",
-  "updatedAt" : "2026-12-29T23:18:23.561Z"
+  "updatedAt" : "2026-12-29T23:42:03.661Z"
 }
