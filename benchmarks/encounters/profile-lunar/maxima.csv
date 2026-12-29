@@ -1,0 +1,145 @@
+case,span,first,arm,peak_frames
+500,step_ns,overall,base,32x12
+500,step_ns,overall,trial,32x12
+500,step_cpu_ns,overall,base,0x12
+500,step_cpu_ns,overall,trial,0x12
+500,callback_ms,overall,base,32x12
+500,callback_ms,overall,trial,32x12
+500,callback_cpu_ms,overall,base,0x12
+500,callback_cpu_ms,overall,trial,0x12
+500,submit_ms,overall,base,0x12
+500,submit_ms,overall,trial,0x12
+500,submit_cpu_ms,overall,base,0x12
+500,submit_cpu_ms,overall,trial,0x12
+500,gpu_ms,overall,base,18x1 38x1 39x1 40x5 102x1 105x2 106x1
+500,gpu_ms,overall,trial,40x3 41x2 97x1 106x1 108x4 110x1
+500,end_to_end_ms,overall,base,32x12
+500,end_to_end_ms,overall,trial,32x12
+500,step_ns,base,base,32x6
+500,step_ns,base,trial,32x6
+500,step_cpu_ns,base,base,0x6
+500,step_cpu_ns,base,trial,0x6
+500,callback_ms,base,base,32x6
+500,callback_ms,base,trial,32x6
+500,callback_cpu_ms,base,base,0x6
+500,callback_cpu_ms,base,trial,0x6
+500,submit_ms,base,base,0x6
+500,submit_ms,base,trial,0x6
+500,submit_cpu_ms,base,base,0x6
+500,submit_cpu_ms,base,trial,0x6
+500,gpu_ms,base,base,18x1 40x4 102x1
+500,gpu_ms,base,trial,40x1 41x1 97x1 108x2 110x1
+500,end_to_end_ms,base,base,32x6
+500,end_to_end_ms,base,trial,32x6
+500,step_ns,trial,base,32x6
+500,step_ns,trial,trial,32x6
+500,step_cpu_ns,trial,base,0x6
+500,step_cpu_ns,trial,trial,0x6
+500,callback_ms,trial,base,32x6
+500,callback_ms,trial,trial,32x6
+500,callback_cpu_ms,trial,base,0x6
+500,callback_cpu_ms,trial,trial,0x6
+500,submit_ms,trial,base,0x6
+500,submit_ms,trial,trial,0x6
+500,submit_cpu_ms,trial,base,0x6
+500,submit_cpu_ms,trial,trial,0x6
+500,gpu_ms,trial,base,38x1 39x1 40x1 105x2 106x1
+500,gpu_ms,trial,trial,40x2 41x1 106x1 108x2
+500,end_to_end_ms,trial,base,32x6
+500,end_to_end_ms,trial,trial,32x6
+250,step_ns,overall,base,0x12
+250,step_ns,overall,trial,0x12
+250,step_cpu_ns,overall,base,0x12
+250,step_cpu_ns,overall,trial,0x12
+250,callback_ms,overall,base,169x12
+250,callback_ms,overall,trial,169x12
+250,callback_cpu_ms,overall,base,169x12
+250,callback_cpu_ms,overall,trial,0x2 162x1 169x9
+250,submit_ms,overall,base,0x12
+250,submit_ms,overall,trial,0x12
+250,submit_cpu_ms,overall,base,0x12
+250,submit_cpu_ms,overall,trial,0x12
+250,gpu_ms,overall,base,66x1 67x1 70x1 71x2 72x1 73x3 74x3
+250,gpu_ms,overall,trial,72x4 73x2 74x5 152x1
+250,end_to_end_ms,overall,base,169x12
+250,end_to_end_ms,overall,trial,169x12
+250,step_ns,base,base,0x6
+250,step_ns,base,trial,0x6
+250,step_cpu_ns,base,base,0x6
+250,step_cpu_ns,base,trial,0x6
+250,callback_ms,base,base,169x6
+250,callback_ms,base,trial,169x6
+250,callback_cpu_ms,base,base,169x6
+250,callback_cpu_ms,base,trial,0x1 162x1 169x4
+250,submit_ms,base,base,0x6
+250,submit_ms,base,trial,0x6
+250,submit_cpu_ms,base,base,0x6
+250,submit_cpu_ms,base,trial,0x6
+250,gpu_ms,base,base,66x1 67x1 70x1 72x1 73x1 74x1
+250,gpu_ms,base,trial,72x2 73x2 74x1 152x1
+250,end_to_end_ms,base,base,169x6
+250,end_to_end_ms,base,trial,169x6
+250,step_ns,trial,base,0x6
+250,step_ns,trial,trial,0x6
+250,step_cpu_ns,trial,base,0x6
+250,step_cpu_ns,trial,trial,0x6
+250,callback_ms,trial,base,169x6
+250,callback_ms,trial,trial,169x6
+250,callback_cpu_ms,trial,base,169x6
+250,callback_cpu_ms,trial,trial,0x1 169x5
+250,submit_ms,trial,base,0x6
+250,submit_ms,trial,trial,0x6
+250,submit_cpu_ms,trial,base,0x6
+250,submit_cpu_ms,trial,trial,0x6
+250,gpu_ms,trial,base,71x2 73x2 74x2
+250,gpu_ms,trial,trial,72x2 74x4
+250,end_to_end_ms,trial,base,169x6
+250,end_to_end_ms,trial,trial,169x6
+lune,step_ns,overall,base,0x12
+lune,step_ns,overall,trial,0x10 2x1 56x1
+lune,step_cpu_ns,overall,base,0x11 142x1
+lune,step_cpu_ns,overall,trial,0x10 2x1 56x1
+lune,callback_ms,overall,base,0x1 2x1 5x1 18x1 20x1 24x1 58x2 110x1 135x1 158x1 167x1
+lune,callback_ms,overall,trial,0x1 16x1 26x1 46x1 102x1 116x1 158x2 163x1 170x1 174x1 180x1
+lune,callback_cpu_ms,overall,base,0x1 2x1 5x1 18x1 20x1 24x1 58x2 110x1 135x1 158x1 167x1
+lune,callback_cpu_ms,overall,trial,0x1 16x1 26x1 46x1 102x1 116x1 158x2 163x1 170x1 174x1 180x1
+lune,submit_ms,overall,base,0x1 18x1 20x1 24x1 30x1 58x2 69x1 82x1 110x1 135x1 179x1
+lune,submit_ms,overall,trial,0x1 6x1 11x1 15x1 26x1 89x1 116x1 127x1 145x1 155x1 159x1 174x1
+lune,submit_cpu_ms,overall,base,0x1 18x1 20x1 24x1 30x1 58x2 69x1 82x1 110x1 135x1 179x1
+lune,submit_cpu_ms,overall,trial,1x1 6x1 11x1 15x1 26x1 89x1 116x1 127x1 145x1 155x1 159x1 174x1
+lune,gpu_ms,overall,base,112x1 131x1 133x1 135x1 136x1 141x1 142x1 144x1 151x1 153x1 163x2
+lune,gpu_ms,overall,trial,129x2 131x1 133x3 135x2 138x1 140x1 145x1 150x1
+lune,end_to_end_ms,overall,base,24x1 110x1 133x2 134x2 144x1 160x1 163x1 166x1 176x1 180x1
+lune,end_to_end_ms,overall,trial,46x1 127x1 132x1 134x1 136x1 148x1 150x1 168x1 170x1 171x1 178x1 180x1
+lune,step_ns,base,base,0x6
+lune,step_ns,base,trial,0x4 2x1 56x1
+lune,step_cpu_ns,base,base,0x6
+lune,step_cpu_ns,base,trial,0x4 2x1 56x1
+lune,callback_ms,base,base,0x1 5x1 18x1 58x1 158x1 167x1
+lune,callback_ms,base,trial,16x1 46x1 102x1 158x2 170x1
+lune,callback_cpu_ms,base,base,0x1 5x1 18x1 58x1 158x1 167x1
+lune,callback_cpu_ms,base,trial,16x1 46x1 102x1 158x2 170x1
+lune,submit_ms,base,base,0x1 18x1 30x1 58x1 82x1 179x1
+lune,submit_ms,base,trial,0x1 11x1 15x1 89x1 155x1 159x1
+lune,submit_cpu_ms,base,base,0x1 18x1 30x1 58x1 82x1 179x1
+lune,submit_cpu_ms,base,trial,1x1 11x1 15x1 89x1 155x1 159x1
+lune,gpu_ms,base,base,131x1 135x1 141x1 142x1 163x2
+lune,gpu_ms,base,trial,129x1 133x2 135x1 140x1 150x1
+lune,end_to_end_ms,base,base,134x2 160x1 163x1 176x1 180x1
+lune,end_to_end_ms,base,trial,46x1 132x1 134x1 136x1 150x1 171x1
+lune,step_ns,trial,base,0x6
+lune,step_ns,trial,trial,0x6
+lune,step_cpu_ns,trial,base,0x5 142x1
+lune,step_cpu_ns,trial,trial,0x6
+lune,callback_ms,trial,base,2x1 20x1 24x1 58x1 110x1 135x1
+lune,callback_ms,trial,trial,0x1 26x1 116x1 163x1 174x1 180x1
+lune,callback_cpu_ms,trial,base,2x1 20x1 24x1 58x1 110x1 135x1
+lune,callback_cpu_ms,trial,trial,0x1 26x1 116x1 163x1 174x1 180x1
+lune,submit_ms,trial,base,20x1 24x1 58x1 69x1 110x1 135x1
+lune,submit_ms,trial,trial,6x1 26x1 116x1 127x1 145x1 174x1
+lune,submit_cpu_ms,trial,base,20x1 24x1 58x1 69x1 110x1 135x1
+lune,submit_cpu_ms,trial,trial,6x1 26x1 116x1 127x1 145x1 174x1
+lune,gpu_ms,trial,base,112x1 133x1 136x1 144x1 151x1 153x1
+lune,gpu_ms,trial,trial,129x1 131x1 133x1 135x1 138x1 145x1
+lune,end_to_end_ms,trial,base,24x1 110x1 133x2 144x1 166x1
+lune,end_to_end_ms,trial,trial,127x1 148x1 168x1 170x1 178x1 180x1
