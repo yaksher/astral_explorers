@@ -1687,6 +1687,19 @@ pub fn pilot(
     pilot_scene(g, area, camera, group, f).0
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum PilotTerrain {
+    Flight,
+    RevealCraters,
+    RestoreFlashTerrain,
+}
+
+impl PilotTerrain {
+    pub(crate) fn hides_flashes(self) -> bool {
+        matches!(self, Self::RevealCraters)
+    }
+}
+
 /// Return the instrument projection and the actual local observer. The
 /// latter stays in metres about the current mass centre even after a cut.
 pub fn pilot_scene(
@@ -1696,8 +1709,19 @@ pub fn pilot_scene(
     group: &Group,
     f: &Flight,
 ) -> (Camera, Camera) {
+    pilot_scene_with_terrain(g, area, camera, group, f, PilotTerrain::Flight)
+}
+
+pub(crate) fn pilot_scene_with_terrain(
+    g: &mut Canvas,
+    area: Rect,
+    camera: &mut FlightCamera,
+    group: &Group,
+    f: &Flight,
+    terrain_view: PilotTerrain,
+) -> (Camera, Camera) {
     let cam = camera.view(area, group.size, f, f64::from(g.i.dt.clamp(0., 0.1)));
-    draw_pilot(g, cam, group, f, Some((camera, area)))
+    draw_pilot(g, cam, group, f, terrain_view, Some((camera, area)))
 }
 
 fn draw_pilot(
@@ -1705,6 +1729,7 @@ fn draw_pilot(
     mut cam: Camera,
     group: &Group,
     f: &Flight,
+    terrain_view: PilotTerrain,
     mut follow: Option<(&mut FlightCamera, Rect)>,
 ) -> (Camera, Camera) {
     let up = f.up();
@@ -1719,7 +1744,16 @@ fn draw_pilot(
     // The same remote position suppresses both the deck mesh and
     // the terrain shader's cutout for the recessed exhaust trench.
     let site = local(Vec3::new(sv, cv, 0.) * flight::EARTH_RADIUS - f.pos);
-    let terrain = f.display_terrain(g.f.terrain.snapshot());
+    let previous = g.f.terrain.snapshot();
+    let terrain = if terrain_view.hides_flashes() {
+        f.terrain().clone()
+    } else {
+        f.display_terrain(previous)
+    };
+    // A paused terrain change must finish on this frame in both
+    // directions. Camera motion over the same snapshot can still stream.
+    let resolve_cut =
+        !matches!(terrain_view, PilotTerrain::Flight) && !terrain.same_snapshot(previous);
     let pad = if f.body == Body::Earth && terrain.has_launch_deck() {
         site
     } else {
@@ -1756,7 +1790,7 @@ fn draw_pilot(
     let offset = inertial(cam.eye);
     let eyes = Body::ALL.map(|body| (f.pos - body.position(f.time)) + offset);
     // A single-frame capture must resolve all requested detail immediately.
-    if g.i.dt > 0. {
+    if g.i.dt > 0. && !resolve_cut {
         g.f.terrain.stream_flight();
     }
     let sky = g.f.terrain.draw_system(&terrain, eyes, &view);

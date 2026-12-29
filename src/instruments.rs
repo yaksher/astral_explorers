@@ -2088,6 +2088,15 @@ impl Mission {
         }
     }
 
+    pub(super) fn flight_computer_status(&self, g: &Canvas) -> Rect {
+        rect(
+            g.w - 233.,
+            crew::pilot_top(g.h, &self.run.sim) - 98.,
+            222.,
+            43.,
+        )
+    }
+
     fn readout(&mut self, g: &mut Canvas, y: f32) {
         use super::pilot::Computer;
         let f = &self.run.sim;
@@ -2119,7 +2128,7 @@ impl Mission {
         let status_slot = rect(x + 11., y + 29., 222., 43.);
         let action = rect(x + 11., y + 79., 222., 38.);
         if self.inspecting_pause() {
-            self.paused_actions(g, status_slot, action);
+            self.paused_actions(g, self.flight_computer_status(g), action);
             return;
         }
         well(g, status_slot);

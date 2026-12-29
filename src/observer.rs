@@ -125,7 +125,7 @@ pub(crate) fn free_scene(
         let frame = Tangent::pilot(f);
         if (pose.eye - frame.origin).len() < spaceport::RANGE {
             let cam = frame.camera(pose, f.model_tip_offset());
-            return Some(draw_pilot(g, cam, f.display_group(), f, None).1);
+            return Some(draw_pilot(g, cam, f.display_group(), f, PilotTerrain::Flight, None).1);
         }
     }
     if g.i.dt > 0. {

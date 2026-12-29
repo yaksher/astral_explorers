@@ -935,6 +935,11 @@ impl Mission {
             self.draw_loss(g, viewport, time);
             return Action::Stay;
         }
+        let terrain_view = if self.free_cam.enabled() {
+            spatial::PilotTerrain::Flight
+        } else {
+            self.inspection_terrain(g)
+        };
         let group = self.run.sim.display_group();
         self.effects.begin(
             &self.run,
@@ -1003,7 +1008,16 @@ impl Mission {
                     self.camera.update(g, cycle, self.flight_control_pressed(g));
                 }
                 let sim = &self.run.sim;
-                let mut prepare = || spatial::pilot_scene(g, area, &mut self.camera, group, sim);
+                let mut prepare = || {
+                    spatial::pilot_scene_with_terrain(
+                        g,
+                        area,
+                        &mut self.camera,
+                        group,
+                        sim,
+                        terrain_view,
+                    )
+                };
                 let (projection, observer) = if sim.status == Status::Flying && !sim.grounded() {
                     self.chart.refresh_during(sim, true, prepare)
                 } else {
@@ -1020,6 +1034,9 @@ impl Mission {
                 );
                 self.effects.listen(&observer, sim);
                 self.effects.draw(g, &observer, sim);
+                if terrain_view.hides_flashes() {
+                    g.f.hide_flashes();
+                }
                 if sim.eva().is_none() {
                     self.hud.draw_forces(g, &projection, group, sim);
                 }
