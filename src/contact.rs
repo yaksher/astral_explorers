@@ -1448,7 +1448,14 @@ impl Hull {
 
     pub fn member(&self, slot: usize) -> (Part, Vec3) {
         let frame = self.shape.frames[slot];
-        (frame.kind, self.pose(slot).point(frame.center))
+        // The intercraft excursion bound measures angular reach from here.
+        // A tractor rotates about its elastic node, aft of the mid-plane.
+        let pivot = if matches!(frame.fit, Fit::AxialMass { .. }) && frame.kind.tractor() {
+            frame.flex_center()
+        } else {
+            frame.center
+        };
+        (frame.kind, self.pose(slot).point(pivot))
     }
 
     pub(super) fn wheel_scale(&self, slot: usize) -> f64 {
@@ -3805,6 +3812,25 @@ mod tests {
             );
             assert!(total.torque.len() > 1.);
             assert!((loads[0].torque - total.torque).len() < 1e-10);
+
+            // Measure the lever used by the angular excursion bound, then
+            // turn the tilted rotor farther without translating its node.
+            let (hub, radius) = hull.solids().last().unwrap().piece.bounds();
+            let witness = Vec3::new(part.spec().propeller_diameter_m() * 0.5, -0.185, 0.);
+            let old = hull.pose(0);
+            let pivot = hull.member(0).1;
+            assert!((pivot - p.center).len() < 1e-12);
+            let reach = (old.point(hub) - pivot).len() + radius;
+            let turn = 0.025;
+            let next = Deflection {
+                rotation: flex.rotation + Vec3::Z * turn,
+                ..flex
+            };
+            assert!(hull.deform(&[next]));
+            assert!((hull.member(0).1 - pivot).len() < 1e-12);
+            let tip = hull.pose(0).point(witness);
+            assert!((tip - old.point(witness)).len() <= turn * reach);
+            assert!((tip - PartPose::new(center, next).point(witness)).len() < 1e-12);
         }
     }
 
