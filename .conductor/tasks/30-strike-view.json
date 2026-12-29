@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-7ba178fd-28d",
   "createdAt" : "2026-12-29T06:09:26.407Z",
   "dependencies" : [
     "32-strike-step"
@@ -18,5 +19,5 @@
   "parentID" : "23-strike",
   "status" : "todo",
   "title" : "Let players see both ships through an impact flash while paused",
-  "updatedAt" : "2026-12-29T06:09:26.408Z"
+  "updatedAt" : "2026-12-29T06:09:26.576Z"
 }
