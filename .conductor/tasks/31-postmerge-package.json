@@ -16,7 +16,7 @@
     "W6"
   ],
   "parentID" : "31-postmerge",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Verify and package the integrated builder with TOML artwork",
-  "updatedAt" : "2026-12-29T03:16:03.843Z"
+  "updatedAt" : "2026-12-29T03:22:51.905Z"
 }
