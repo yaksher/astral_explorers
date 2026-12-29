@@ -37,7 +37,7 @@ impl Input {
             enabled: u32::from(self.enabled),
             budget: self.budget,
             skin: self.skin as f32,
-            reserved: 0,
+            query_only: 0,
         }
     }
 }

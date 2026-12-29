@@ -9,7 +9,7 @@ struct Query {
     float4 window;            // duration, cut times for AB, BC, CA
     uint enabled, budget;
     float skin;               // optional isotropic material reach in metres
-    uint reserved;
+    uint queryOnly;
 };
 struct Result {
     uint4 state;              // disposition, intervals visited, pruned, feature/why
@@ -88,20 +88,21 @@ inline void resolve(device const Query &q, thread const Sweep &s, float pad,
     float3 n = w.offset / max(d, pad);
     float3 b = w.weights;
     float vn = dot(n, b.x*s.va + b.y*s.vb + b.z*s.vc);
-    float inv = 1.f/q.v[0].w + b.x*b.x/q.v[1].w + b.y*b.y/q.v[2].w + b.z*b.z/q.v[3].w;
+    float inv = q.queryOnly ? 0.f : 1.f/q.v[0].w + b.x*b.x/q.v[1].w + b.y*b.y/q.v[2].w + b.z*b.z/q.v[3].w;
     // A coincident, nearly collapsed, opening or inconsistent witness cannot
     // select an impulse. The caller must retry from the unmodified sweep.
     if (!(d > pad && abs(d-radius) <= pad && w.altitude2 > pad*pad &&
-          lower(s,n,hi,hi) >= d-pad && vn < 0 && isfinite(inv) && inv > 0)) {
+          lower(s,n,hi,hi) >= d-pad && vn < 0 && (q.queryOnly || (isfinite(inv) && inv > 0)))) {
         r.state.w = ILL_CONDITIONED;
         return;
     }
-    float j = -vn / inv;
+    float j = q.queryOnly ? 0.f : -vn / inv;
     r.state.x = HIT;
     r.state.w = uint(b.x > 1e-6f) + uint(b.y > 1e-6f) + uint(b.z > 1e-6f);
     r.event.zw = float2(hi, j);
     r.axis = float4(n, vn);
     r.bary = float4(b, inv);
+    if (q.queryOnly) return; // Virtual corners have no defined masses or impulse map.
     r.after[0].xyz += (j / q.v[0].w) * n;
     for (uint i = 1; i <= 3; ++i)
         r.after[i].xyz -= (b[i-1] * j / q.v[i].w) * n;
