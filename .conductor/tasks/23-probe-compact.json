@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0cfca606-267",
   "createdAt" : "2026-12-29T12:05:15.330Z",
   "dependencies" : [
     "23-probe-prepare"
@@ -19,5 +20,5 @@
   "parentID" : "23",
   "status" : "todo",
   "title" : "Prepare a low-disk observer build and test lossless archiving on retained crash data",
-  "updatedAt" : "2026-12-29T12:05:15.331Z"
+  "updatedAt" : "2026-12-29T12:05:26.505Z"
 }
