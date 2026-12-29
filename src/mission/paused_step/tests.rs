@@ -468,4 +468,5 @@ fn lan_cannot_send_a_solo_step() {
 }
 
 mod flashes;
+mod lunar;
 mod saturn;

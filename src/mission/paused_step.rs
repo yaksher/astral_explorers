@@ -18,6 +18,10 @@ pub(super) fn advance(session: &mut Session) {
     session.command(Command::Pause);
 }
 
+fn flash_button(status: Rect) -> Rect {
+    rect(status.x + 100., status.y, status.w - 100., status.h)
+}
+
 impl Mission {
     /// Capture the same parked writer and HUD as interactive flight.
     pub(crate) fn pause_for_capture(&mut self, hide_flashes: bool) -> Result<(), &'static str> {
@@ -49,23 +53,46 @@ impl Mission {
             && self.worker.is_some()
     }
 
+    // Navigation keys have already run, but the writer may still present
+    // the paused publication after a resume was queued.
+    fn paused_input_ready(&self, g: &Canvas) -> bool {
+        !self.run.suspended
+            && !self.hud.help
+            && !g.i.focus_lost
+            && !g.i.right_pressed
+            && ![27, 13, b' ', b'P', b'M', b'/', b'R', b'.', b',', b'5']
+                .into_iter()
+                .any(|k| g.hit(k))
+    }
+
+    pub(super) fn inspection_terrain(&mut self, g: &Canvas) -> super::spatial::PilotTerrain {
+        use super::spatial::PilotTerrain;
+        if !self.inspecting_pause() || self.run.sim.eva().is_some() {
+            return PilotTerrain::Flight;
+        }
+        let button = flash_button(self.flight_computer_status(g));
+        let click = g.clicked(button)
+            && (self.camera.mode == super::spatial::Follow::Cabin || !self.hud.parts.captures(g));
+        let toggle = self.paused_input_ready(g) && (click || !g.i.pressed && g.hit(FLASHES));
+        if toggle {
+            self.hide_flashes = !self.hide_flashes;
+        }
+        if self.hide_flashes {
+            PilotTerrain::RevealCraters
+        } else if toggle {
+            PilotTerrain::RestoreFlashTerrain
+        } else {
+            PilotTerrain::Flight
+        }
+    }
+
     pub(super) fn paused_actions(&mut self, g: &mut Canvas, status: Rect, action: Rect) {
         // Reuse both reserved flight-computer rows. Keep Resume in place
         // even if the last piece comes to rest between pointer events.
         let left = |row: Rect| rect(row.x, row.y, 95., row.h);
         let right = |row: Rect| rect(row.x + 100., row.y, row.w - 100., row.h);
         let available = !self.run.suspended && !self.hud.help;
-        // Commands earlier in this frame can change the view or pause
-        // before the writer's next publication.
-        let ready = available
-            && !g.i.focus_lost
-            && !g.i.right_pressed
-            && ![27, 13, b' ', b'P', b'M', b'/', b'R', b'.', b',', b'5']
-                .into_iter()
-                .any(|k| g.hit(k));
-        let pressed = |g: &Canvas, r: Rect, shortcut: u8| {
-            ready && (g.clicked(r) || !g.i.pressed && g.hit(shortcut))
-        };
+        let ready = self.paused_input_ready(g);
         well(g, left(status));
         g.center(
             left(status).cx(),
@@ -76,10 +103,7 @@ impl Mission {
             "PAUSED",
         );
         if available {
-            let toggle = right(status);
-            if pressed(g, toggle, FLASHES) {
-                self.hide_flashes = !self.hide_flashes;
-            }
+            let toggle = flash_button(status);
             let label = if self.hide_flashes {
                 "SHOW FLASHES  8"
             } else {
@@ -87,13 +111,11 @@ impl Mission {
             };
             key(g, toggle, label, self.hide_flashes);
         }
-        if self.hide_flashes {
-            g.f.hide_flashes();
-        }
         let step = right(action);
         if available && self.run.can_step_paused() {
             key(g, step, "STEP 1 TICK   7", false);
-            if pressed(g, step, STEP)
+            if ready
+                && (g.clicked(step) || !g.i.pressed && g.hit(STEP))
                 && let Some(worker) = &self.worker
             {
                 worker.send(Writer::Step);

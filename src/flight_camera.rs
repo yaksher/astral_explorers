@@ -313,6 +313,7 @@ pub(crate) struct FlightCamera {
     pub distance: f64,
     // Derived from the practice origin on launch, replay and load.
     strike_height: Option<f64>,
+    lunar_impact: Option<flight::LunarApproach>,
 }
 
 fn ease(t: f64) -> f64 {
@@ -320,6 +321,21 @@ fn ease(t: f64) -> f64 {
 }
 
 impl FlightCamera {
+    pub(crate) fn frame_lunar_impact(&mut self, angle: flight::LunarApproach) {
+        self.lunar_impact = Some(angle);
+    }
+
+    pub(crate) fn lunar_site(&self, f: &Flight) -> Option<Vec3> {
+        self.lunar_impact?;
+        if self.mode != Follow::Auto || f.body != Body::Moon || f.eva().is_some() {
+            return None;
+        }
+        // Anchor the shot to the original terrain, even after excavation.
+        let (s, c) = (f.body.angular_speed() * f.time).sin_cos();
+        let radius = f.body.radius() + astral_explorers::terrain::height(f.body, Vec3::Y, 0.);
+        Some((f.body.position(f.time) - f.pos) + Vec3::new(s, c, 0.) * radius)
+    }
+
     pub(crate) fn frame_strike(&mut self, height: f32) {
         self.strike_height = Some(f64::from(height));
     }
@@ -394,6 +410,7 @@ impl FlightCamera {
         if g.hit(b'C') || g.hit(b'`') {
             *self = Self {
                 strike_height: self.strike_height,
+                lunar_impact: self.lunar_impact,
                 ..Self::default()
             };
         }
@@ -499,6 +516,10 @@ impl FlightCamera {
             self.transition = self.basis.map(|prev| (prev, 0.));
             if self.basis.is_none() {
                 match mode {
+                    Follow::Free if self.mode == Follow::Auto && self.lunar_impact.is_some() => {
+                        self.orbit.elevation = 0.62;
+                        self.orbit.yaw = -0.35;
+                    }
                     Follow::Pair => {
                         self.orbit.yaw = -0.32;
                         self.orbit.elevation = 0.42;
@@ -643,7 +664,22 @@ impl FlightCamera {
         let strike = self
             .strike_height
             .filter(|_| self.mode == Follow::Auto && f.body == Body::Earth && f.eva().is_none());
-        if let Some(height) = strike {
+        let lunar_site = self.lunar_site(f);
+        if let Some(site) = lunar_site {
+            // Include the pilot and the detached tank in the opening shot.
+            // At long range stay near the crater. V still follows the pilot.
+            let mut extent = Vec3::ZERO - site;
+            for d in f.debris() {
+                let offset = (d.pos - f.pos) - site;
+                if offset.len() > extent.len() {
+                    extent = offset;
+                }
+            }
+            let span = extent.len();
+            let nearby = 1. - ease(((span - 12.) / 30.).clamp(0., 1.));
+            target = site + extent * (0.5 * nearby);
+            near = (1.85 * span + 4.).clamp(15., 42.);
+        } else if let Some(height) = strike {
             // Anchor to the rotating launch deck. Tracking the pilot would
             // chase the severed nose and lose the rest of the collision.
             let (s, c) = (Body::Earth.angular_speed() * f.time).sin_cos();
@@ -765,6 +801,12 @@ impl FlightCamera {
             near = near.max(b * 3.1).max(span * (2.24 * aspect).max(0.96));
         }
         self.distance = self.orbit.range(near, dt);
+        if let Some(site) = lunar_site {
+            // Zoom towards the intact craft before impact and the site
+            // afterwards, rather than through empty space between them.
+            let anchor = if f.has_control() { Vec3::ZERO } else { site };
+            target = anchor + (target - anchor) * (self.distance / near).min(1.);
+        }
         if riser_offset != Vec3::ZERO {
             // Frame the full canopy at normal range. Follow the eased zoom
             // down the lines to the pilot's hands for close views.
@@ -1054,6 +1096,54 @@ mod tests {
         f.pos = Vec3::Y * (astral_explorers::flight::EARTH_RADIUS + 100_000.);
         f.vel = Vec3::X * (flight::EARTH_G * flight::EARTH_RADIUS.powi(2) / f.pos.len()).sqrt();
         f
+    }
+
+    #[test]
+    fn lunar_impact_frames_the_approach_first_split_and_rotating_site() {
+        use flight::LunarApproach::{Angled, Vertical};
+        for angle in [Vertical, Angled] {
+            let m = Mission::lunar_impact(angle, false).unwrap();
+            let mut camera = m.camera.clone();
+            let mut run = (*m.run).clone();
+            run.command(Command::Pause);
+            for tick in 0..=8 {
+                let f = &run.sim;
+                let site = camera.lunar_site(f).unwrap();
+                let east = f.east();
+                let up = f.up();
+                let lens_for = |camera: &mut FlightCamera| {
+                    let mut lens = camera.view(AREA, f.display_group().size, f, 0.);
+                    // As in aim(), use the full window for the focal length.
+                    lens.focal *= 850. / f64::from(AREA.h);
+                    lens
+                };
+                let project = |lens: &Camera, offset: Vec3| {
+                    let p = Vec3::new(offset.dot(east), offset.dot(up), offset.dot(east.cross(up)));
+                    let v = lens.view_vector(p - lens.eye);
+                    assert!(v.z > 0.);
+                    let (x, y) = lens.screen(v);
+                    assert!(
+                        (250.0..1090.0).contains(&x) && (77.0..597.0).contains(&y),
+                        "{angle:?} tick {tick} projected at ({x}, {y})"
+                    );
+                };
+                let lens = &lens_for(&mut camera);
+                project(lens, site);
+                if tick <= 1 {
+                    project(lens, Vec3::ZERO);
+                    for piece in f.debris() {
+                        project(lens, piece.pos - f.pos);
+                    }
+                }
+                let mut zoom = camera.clone();
+                zoom.set_view("auto", 3.).unwrap();
+                project(
+                    &lens_for(&mut zoom),
+                    if tick == 0 { Vec3::ZERO } else { site },
+                );
+                run.tick();
+            }
+        }
     }
 
     #[test]

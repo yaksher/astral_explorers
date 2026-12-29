@@ -36,7 +36,7 @@ enum Page {
     Prepare(Scenario, Box<editor::Editor>),
     Strike {
         focus: usize,
-        preview: Box<Flight>,
+        preview: scenarios::ImpactPreview,
     },
     Settings,
 }
