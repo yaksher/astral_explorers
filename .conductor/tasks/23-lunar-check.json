@@ -28,7 +28,7 @@
     "T09"
   ],
   "parentID" : "23",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Verify the lunar practice scenes and terrain display against the recorded solver",
-  "updatedAt" : "2026-12-29T08:09:53.752Z"
+  "updatedAt" : "2026-12-29T08:09:54.178Z"
 }
