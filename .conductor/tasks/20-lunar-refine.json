@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-6c84ef56-08b",
   "createdAt" : "2026-12-29T08:30:48.289Z",
   "dependencies" : [
     "20-lunar-crossing"
@@ -22,5 +23,5 @@
   "parentID" : "20",
   "status" : "todo",
   "title" : "Test a bounded adaptive first-contact search on smooth lunar terrain",
-  "updatedAt" : "2026-12-29T08:30:48.290Z"
+  "updatedAt" : "2026-12-29T08:31:19.885Z"
 }
