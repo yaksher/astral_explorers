@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0cfca606-267",
   "createdAt" : "2026-12-29T03:42:31.008Z",
   "dependencies" : [
 
@@ -18,5 +19,5 @@
   "parentID" : "23-fast-impact",
   "status" : "inProgress",
   "title" : "Test small spacecraft at 8 km/s relative speed, plus opposed 8 km/s each",
-  "updatedAt" : "2026-12-29T03:42:31.010Z"
+  "updatedAt" : "2026-12-29T03:43:06.703Z"
 }
