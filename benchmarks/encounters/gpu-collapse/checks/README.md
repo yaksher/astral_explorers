@@ -2,6 +2,21 @@
 
 Task `23-metal-checks` uses local SI fixtures and Python double-precision references. The checked solver runs on an Apple M3 Max. All captures use the trace path with device readback. The control programs use the standard library and import no engine implementation. These are correctness observations. [Input cases](controls.py) · [Tolerances](protocol.md) · [Analytic solutions](reference.py)
 
+## Revised GPU version
+
+**66 of 66 discrete controls passed on Metal.** V2 reports gravity integration work and damper losses separately. At rest the support work and gravity error are equal, so both corrected residuals are zero. The recorded support work cannot be treated as heat or material damage. Over the full set, the largest discrepancy in the independently reconstructed energy ledger was 0.981 parts per million of the declared scale. Every published depth matched an independent all-pairs and plane check to 10 µm. [V2 program IDs](v2/inputs.sha256) · [Full results](v2/summary.csv) · [Raw traces](v2/traces.tar.gz)
+
+| Three-body symmetric collision | 16 subdivisions | 32 subdivisions | 64 subdivisions |
+|---|---:|---:|---:|
+| V1 final overlap, µm | 327.41 | 324.25 | 121.95 |
+| V2 final overlap, µm | 2.50 | 2.44 | 0.89 |
+
+The revised solver uses 24 iterations by default. Both order checks still matched exactly. For the crush pair at 64 subdivisions, the GPU reported 33.55404 J of viscous loss and 22.22969 J of numerical loss. Independent scalar predictions were 33.55403 and 22.22972 J. Permanent shortening remained 9.6743 mm at 64 subdivisions, **29.60% below the continuous target**. The control result establishes agreement with the chosen discretization. A converged physical damage response remains an open requirement. [Material derivation and comparison](#discrete-agreement-and-material-error)
+
+### Saturn geometric coverage
+
+An independent straight-line check of every stationary target sphere predicts the full-rank coarse vehicle's closest clearance as +394.67936 mm at bead 91. The same radius-0.25 m, 500 m/s probe on the finer vehicle should hit bead 168 at 12.290551123 ms. The engine owner's four-tick device captures gave uninterrupted travel on the coarse model and first contact at 12.290550395 ms on the fine model, 0.728 ns early. The probe travels between sampled beads on the coarse surface. This is a geometric coverage gap even with exact sphere detection. These two controls test first-hit geometry separately from the 66 small controls. [Inputs from 5f614cce and raw v2 captures](v2/probes.tar.gz) · [Independent check](probes.py)
+
 ## First GPU version
 
 **64 of 66 controls passed.** Both resting checks failed the energy criterion. All 66 processes returned their complete tick sets with a Metal device identifier. Initial sandbox launches reported no Metal device and exited before simulation. The measurements here use the same binary with device access. [Device and program IDs](v1/inputs.sha256) · [Results, including failures](v1/summary.csv) · [All four CSVs and run logs per case](v1/traces.tar.gz)
@@ -45,3 +60,17 @@ python3 -B compare.py ../../../../target/verify-v1
 ```
 
 The v1 audit deliberately exits 1 after collecting the two energy failures. The exact CSV comparison and permutation checks run separately. The synthetic tests exercise corrupt clocks, motion, labels, missing and duplicate impacts, hidden work, invalid bond transitions, and device mismatch. They never contribute GPU observations. To regenerate the small inputs run `python3 -B controls.py`. For a fresh untimed capture with an engine build, run `python3 -B run.py NEW_DIR --solver /path/to/solver` with the matching `advance.h` beside the executable. Pass `--backend cpu` only for an explicitly labelled CPU control. Retain the device captures separately.
+
+For v2, use a new extraction directory and the following checks.
+
+```sh
+dest=../../../../target/verify-v2
+mkdir -p "$dest"
+tar -xzf v2/traces.tar.gz -C "$dest"
+tar -xzf v2/probes.tar.gz -C "$dest"
+python3 -B run.py "$dest"
+cmp v2/summary.csv "$dest/summary.csv"
+python3 -B compare.py "$dest"
+python3 -B probes.py "$dest/saturn-coarse-probe.scene" "$dest/saturn-coarse-probe"
+python3 -B probes.py "$dest/saturn-fine-probe.scene" "$dest/saturn-fine-probe"
+```

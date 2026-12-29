@@ -108,6 +108,8 @@ def balance(scene, case, steps, backend, frames, bonds, stats, events):
     broken = set()
     floor_j = 0.
     floor_l = ORIGIN
+    v2 = "kick_error_j" in stats[0]
+    kick = previous_lost = 0.
     logged_contact = previous_contact = 0.
     grouped = event_groups(scene, case, steps, events)
     for tick, nodes in enumerate(frames):
@@ -175,9 +177,41 @@ def balance(scene, case, steps, backend, frames, bonds, stats, events):
         previous_contact = row["contact_j"]
         accounted = energy + row["contact_j"] + row["plastic_j"] + row["fracture_j"]
         residual = initial_k + initial_u - accounted
+        if v2:
+            if tick:
+                # The total vertical momentum before each gravity kick follows
+                # from the tick start, uniform acceleration and earlier floor rows.
+                py = fsum(n.mass*n.vel[1] for n in frames[tick-1])
+                dv = scene.gravity/60
+                kick += .5*initial_mass*dv*dv - dv*py
+                kick -= dv/steps * fsum(e["impulse"]*(steps-1-e["step"])
+                                       for e in grouped[tick] if e["kind"]=="floor")
+            expected_error = kick + u-initial_u
+            close(row["kick_error_j"], expected_error, 1e-5*scale, "gravity work")
+            residual += expected_error
+            close(row["integration_j"]+row["dashpot_j"], residual, .0001*scale, "split residual")
+            require(row["dashpot_j"] >= previous_lost - 1e-6, "dashpot reversal")
+            previous_lost = row["dashpot_j"]
+            if not any(edge.damping for edge in scene.bonds):
+                close(previous_lost, 0., 1e-6, "unattached damper")
+            # The end-frame overlap can be checked without any solver broad phase.
+            depths = [0.]
+            if scene.floor:
+                depths.extend(n.radius-n.pos[1] for n in nodes)
+            excluded = {tuple(sorted((edge.a,edge.b))) for i,edge in enumerate(scene.bonds)
+                        if i not in broken}
+            for i,a in enumerate(nodes):
+                for j,b in enumerate(nodes[:i]):
+                    if (j,i) not in excluded:
+                        depths.append(a.radius+b.radius-dist(a.pos,b.pos))
+            close(row["end_depth"], max(depths), 1e-5, "published depth")
         closure = max(closure, abs(row["residual_j"]-residual))
         gain = max(gain, -residual)
-    return dict(p_error=max_p, l_error=max_l, p_fraction=max_p/abs_p, l_fraction=max_l/abs_l,
+    extra = {}
+    if v2:
+        extra = {field:stats[-1][field] for field in ("kick_error_j","integration_j","dashpot_j")}
+        extra.update(max_path=max(s["path_depth"] for s in stats), max_end=max(s["end_depth"] for s in stats))
+    return dict(**extra,p_error=max_p, l_error=max_l, p_fraction=max_p/abs_p, l_fraction=max_l/abs_l,
                 gain_j=gain, gain_fraction=gain/scale, closure_j=closure, closure_fraction=closure/scale,
                 residual_j=stats[-1]["residual_j"], contact_j=previous_contact,
                 plastic_j=stats[-1]["plastic_j"], fracture_j=stats[-1]["fracture_j"])
@@ -303,6 +337,9 @@ def specialized(scene, case, steps, frames, bonds, stats, events, metrics):
             close(bonds[tick][0]["rest"], rest, .0001, "plastic shortening")
             close(stats[tick]["plastic_j"], work, .001*max(1.,work), "return work")
             close(stats[tick]["residual_j"], damping+numerical, .081, "unassigned loss")
+            if "dashpot_j" in stats[tick]:
+                close(stats[tick]["dashpot_j"], damping, .081, "viscous work")
+                close(stats[tick]["integration_j"], numerical, .081, "numerical damping")
             metrics.update(viscous_j=damping, numerical_j=numerical, reference_plastic_j=work)
     if name == "compress" and case.mode == "crush":
         require(yields and not breaks and final["plastic_j"] > 0, "missing crush")

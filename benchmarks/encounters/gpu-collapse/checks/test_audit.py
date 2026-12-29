@@ -79,6 +79,18 @@ class Controls(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "backend"):
             run_trace(synthetic(), "metal")
 
+    def test_v2_account_corruptions(self):
+        for field, error in [("kick_error_j","gravity work"), ("end_depth","published depth"),
+                             ("dashpot_j","unattached damper"), ("integration_j","split residual")]:
+            data = synthetic()
+            for r in data["stats"]:
+                r.update(kick_error_j=0.,end_depth=0.,path_depth=0.,dashpot_j=0.,integration_j=0.)
+            data["stats"][1][field] = 1e6
+            if field=="dashpot_j":
+                data["stats"][1]["integration_j"] = -1e6
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError,error):
+                run_trace(data)
+
     def test_corruptions(self):
         for table, row, field, value, expected in [
             ("nodes",3,"vx",float("nan"),"nonfinite"),
