@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-6c84ef56-08b",
   "createdAt" : "2026-12-29T08:00:11.066Z",
   "dependencies" : [
     "20-lunar-support"
@@ -22,5 +23,5 @@
   "parentID" : "20",
   "status" : "todo",
   "title" : "Bracket first contact on both undisturbed slow lunar approaches",
-  "updatedAt" : "2026-12-29T08:00:11.067Z"
+  "updatedAt" : "2026-12-29T08:09:53.612Z"
 }
