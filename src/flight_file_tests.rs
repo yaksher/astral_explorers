@@ -634,6 +634,119 @@ fn practice_restarts_the_selected_scenario_and_keeps_its_own_save_slot() {
 }
 
 #[test]
+fn saturn_strike_capture_and_replay_stop_on_the_requested_control_tick() {
+    use astral_explorers::{
+        craft::Craft,
+        recording::{Start, StrikeSpeed},
+    };
+    for (speed, tick) in [(StrikeSpeed::Mps500, 21), (StrikeSpeed::Mps250, 40)] {
+        let mut session = Session::recorded(Craft::lunar(), Start::SaturnStrike(speed)).unwrap();
+        session.command(Command::Pause);
+        for _ in 0..tick {
+            session.tick();
+        }
+        let tape = Recording::decode(&session.recording().unwrap().encode().unwrap()).unwrap();
+        let (mut replay, _) = Mission::replay_at(&tape, tick).unwrap();
+        let mut capture = Mission::capture_strike(speed, tick).unwrap();
+        assert!(capture.run.paused() && !capture.run.suspended);
+        assert_eq!(capture.run.sim.time, session.run().sim.time);
+        assert_eq!(
+            capture.run.sim.collision_count,
+            session.run().sim.collision_count
+        );
+        assert!(capture.run.sim.collision_count > 0);
+        assert_eq!(capture.run.sim.sample(), replay.run.sim.sample());
+        let mut still = test_input();
+        still.dt = 0.;
+        draw(&mut capture, &still);
+        draw(&mut replay, &still);
+        assert!(capture.camera.distance > 200.);
+        assert_eq!(capture.camera.distance, replay.camera.distance);
+        capture.start_live();
+        capture.set_menu(true);
+        wait(&mut capture, |m| m.run.suspended);
+        let saved = writer(&capture);
+        assert_eq!(saved.vessels().len(), 2);
+        assert!(saved.practice_craft().is_some());
+        assert!(Session::from_snapshot(&saved.snapshot().unwrap()).is_ok());
+    }
+}
+
+#[test]
+fn saturn_strike_live_writer_keeps_both_ships_and_the_pause_across_save_load_restart() {
+    use astral_explorers::{
+        craft::Craft,
+        recording::{Start, StrikeSpeed},
+    };
+    for speed in [StrikeSpeed::Mps500, StrikeSpeed::Mps250] {
+        let slot = format!("saturn-{}", speed.metres_per_second());
+        store(&slot, |dir| {
+            let mut m = Mission::saturn_strike(speed, true).unwrap();
+            assert!(
+                m.files
+                    .dir
+                    .as_ref()
+                    .unwrap()
+                    .ends_with(format!("scenarios/{slot}"))
+            );
+            m.files.dir = Some(dir.into());
+            let mut direct = Session::recorded(Craft::lunar(), Start::SaturnStrike(speed)).unwrap();
+            let initial = m.run.sim.sample();
+            for generation in [1, 2] {
+                draw(&mut m, &test_input());
+                assert!(m.run.paused());
+                assert!(m.camera.distance > 200.);
+                m.set_menu(true);
+                m.save_run();
+                complete(&mut m, Notice::Saved(generation));
+                assert!(World::default().park(&m).is_err());
+                let saved = writer(&m);
+                let bytes = saved.snapshot().unwrap();
+                assert_eq!(saved.vessels().len(), 2);
+                assert_eq!(saved.run().sim.ships().count(), 2);
+                assert_eq!(saved.vessels()[1].name, "Saturn V - deck");
+                assert!(saved.run().sim.live_target().is_none());
+                direct.command(Command::Suspend(true));
+                let replay = Recording::decode(&direct.recording().unwrap().encode().unwrap())
+                    .unwrap()
+                    .resume()
+                    .unwrap();
+                assert!(bytes == direct.checkpoint().snapshot().unwrap());
+                assert!(bytes == replay.checkpoint().snapshot().unwrap());
+                m.load_run();
+                complete(&mut m, Notice::Loaded(generation));
+                assert!(bytes == writer(&m).snapshot().unwrap());
+                let mut retry = m.retry(&Editor::default()).unwrap();
+                assert!(retry.in_scenario() && retry.run.paused() && !retry.run.suspended);
+                assert_eq!(retry.run.sim.sample(), m.run.sim.sample());
+                retry.set_menu(true);
+                wait(&mut retry, |m| m.run.suspended);
+                assert!(bytes == writer(&retry).snapshot().unwrap());
+
+                m.set_menu(false);
+                wait(&mut m, |m| !m.run.suspended);
+                direct.command(Command::Suspend(false));
+                assert!(m.run.paused() && m.run.timing.steps == 0);
+                if generation == 1 {
+                    assert_eq!(m.run.sim.sample(), initial);
+                    m.toggle_pause();
+                    wait(&mut m, |m| m.run.timing.steps >= 3);
+                    m.toggle_pause();
+                    wait(&mut m, |m| m.run.paused());
+                    direct.command(Command::Pause);
+                    for _ in 0..m.run.timing.steps {
+                        direct.tick();
+                    }
+                    direct.command(Command::Pause);
+                    assert!(m.run.sim.collision_count > 0);
+                    assert_eq!(direct.run().sim.time, m.run.sim.time);
+                }
+            }
+        });
+    }
+}
+
+#[test]
 fn orbital_scenario_saves_remain_separate_from_orbital_fleet_launches() {
     store("orbit-practice", |dir| {
         let mut pilot = Editor::default();

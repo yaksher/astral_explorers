@@ -311,6 +311,8 @@ pub(crate) struct FlightCamera {
     parts: Option<usize>,
     separation: Option<(Framing, f64)>,
     pub distance: f64,
+    // Derived from the practice origin on launch, replay and load.
+    strike_height: Option<f64>,
 }
 
 fn ease(t: f64) -> f64 {
@@ -318,6 +320,10 @@ fn ease(t: f64) -> f64 {
 }
 
 impl FlightCamera {
+    pub(crate) fn frame_strike(&mut self, height: f32) {
+        self.strike_height = Some(f64::from(height));
+    }
+
     pub(crate) fn center_grip(&mut self) {
         let home = FlightOrbit::default();
         self.orbit.yaw = home.yaw;
@@ -386,7 +392,10 @@ impl FlightCamera {
             self.orbit.pan = [0.; 2];
         }
         if g.hit(b'C') || g.hit(b'`') {
-            *self = Self::default();
+            *self = Self {
+                strike_height: self.strike_height,
+                ..Self::default()
+            };
         }
         self.orbit.navigate(g, captured);
     }
@@ -631,7 +640,18 @@ impl FlightCamera {
         let mut near = fit.range;
         let mut suit_view = None;
         let mut riser_offset = Vec3::ZERO;
-        if let Some((point, range)) = self.meteor_subject(f) {
+        let strike = self
+            .strike_height
+            .filter(|_| self.mode == Follow::Auto && f.body == Body::Earth && f.eva().is_none());
+        if let Some(height) = strike {
+            // Anchor to the rotating launch deck. Tracking the pilot would
+            // chase the severed nose and lose the rest of the collision.
+            let (s, c) = (Body::Earth.angular_speed() * f.time).sin_cos();
+            let breakup = ease(((f.time - 0.08) / 0.6).clamp(0., 1.));
+            let aim = height * (1. - 0.36 * breakup);
+            target = Vec3::new(s, c, 0.) * (flight::EARTH_RADIUS + aim) - f.pos;
+            near = height * 2.35;
+        } else if let Some((point, range)) = self.meteor_subject(f) {
             target = point;
             near = range;
         } else if let Some(eva) = f.eva()
@@ -771,7 +791,13 @@ impl FlightCamera {
             forward: local(look.back * -1.),
             right: local(look.right),
             up: local(look.back.cross(look.right)),
-            center: (area.cx(), area.cy()),
+            // Keep the tall pair clear of the navball. The preview has
+            // its own right-hand viewport and no instruments.
+            center: if strike.is_some() && area.x == 0. {
+                (area.w * 0.30, area.cy() + area.y)
+            } else {
+                (area.cx(), area.cy())
+            },
             focal: 0.5 * f64::from(area.h) / (0.5 * self.orbit.fov.to_radians()).tan(),
             tip: local(tip),
         }

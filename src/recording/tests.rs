@@ -422,6 +422,56 @@ fn t09_program_state_and_fractional_warp_are_rebuilt_without_the_source_file() {
 }
 
 #[test]
+fn saturn_strike_origins_preserve_both_ships_without_a_docking_target() {
+    for (speed, tag) in [(StrikeSpeed::Mps500, 13), (StrikeSpeed::Mps250, 14)] {
+        let start = Start::SaturnStrike(speed);
+        assert!(start.run(&vernier()).is_err());
+        let mut live = Session::recorded(Craft::lunar(), start.clone()).unwrap();
+        assert!(live.run().paused() && !live.run().suspended);
+        assert!(!live.run().running());
+        assert_eq!(live.vessels().len(), 2);
+        let f = &live.run().sim;
+        assert!(f.live_target().is_none());
+        let deck = f.ships().nth(1).unwrap();
+        assert_eq!(f.time, 1. / 60.);
+        assert_eq!(f.time, deck.time);
+        assert_eq!(deck.status, crate::flight::Status::Landed);
+        assert_eq!(f.collision_count, 0);
+        let relative = f.vel - f.body.surface_velocity(f.pos);
+        assert!((relative.len() - f64::from(speed.metres_per_second())).abs() < 1e-8);
+
+        let tape = live.recording().unwrap();
+        let mut bad = tape.encode().unwrap();
+        let origin = bad.len() - 9;
+        assert_eq!(bad[origin], tag);
+        bad[origin] = 15;
+        assert_eq!(recheck(bad), Err(Error::Design));
+        let mut paired = tape.clone();
+        paired.start = Start::Rendezvous(target(), Approach::Impact);
+        let mut bad = paired.encode().unwrap();
+        let origin = bad.len() - 9;
+        bad[origin] = tag;
+        assert_eq!(recheck(bad), Err(Error::Design));
+        assert!(restore(&live).run().paused());
+
+        live.command(Command::Pause);
+        for _ in 0..3 {
+            live.tick();
+        }
+        assert!(live.run().sim.collision_count > 0 && !live.run().sim.debris().is_empty());
+        let replay = restore(&live);
+        assert_eq!(replay.recording().unwrap().start(), &start);
+        assert_eq!(replay.vessels().len(), 2);
+        assert_eq!(replay.vessels()[1].name, "Saturn V - deck");
+        assert_eq!(replay.practice_craft(), Some(&Craft::lunar()));
+        assert_eq!(
+            replay.run().sim.ships().nth(1).unwrap().sample(),
+            live.run().sim.ships().nth(1).unwrap().sample()
+        );
+    }
+}
+
+#[test]
 fn hypervelocity_tape_and_suspended_checkpoint_recover_the_stock_hit() {
     let pilot = Craft::rcs_trainer();
     let start = Start::Rendezvous(Craft::rcs_target(), Approach::Hypervelocity);

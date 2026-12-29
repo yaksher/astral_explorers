@@ -319,6 +319,7 @@ impl Mission {
             session.command(Command::Suspend(false));
         }
         let mut m = Self::from_run(session.run().clone());
+        m.frame_practice(&origin);
         m.origin = Some(origin);
         m.resumed = resumed;
         if realtime {
