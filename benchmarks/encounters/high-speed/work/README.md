@@ -228,7 +228,7 @@ an empty output path and paths to the two corresponding executables. Pass
 checks in each export with the following filters.
 
 ```sh
-(cd "$out/both-saturn" && CARGO_PROFILE_TEST_OPT_LEVEL=0 cargo test --jobs 1 --offline --frozen --no-default-features --lib terrain::edits t05_dry_debris a_projection_through an_earlier_remote_fracture fleet_probe t02_short guided_landing -- --test-threads=1)
+(cd "$out/both-saturn" && CARGO_PROFILE_TEST_OPT_LEVEL=0 cargo test --jobs 1 --offline --frozen --no-default-features --lib -- terrain::edits t05_dry_debris a_projection_through an_earlier_remote_fracture fleet_probe t02_short guided_landing --test-threads=1)
 ```
 
 For diagnostic reruns use export.py with `stock observer` or any arm and
