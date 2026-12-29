@@ -26,7 +26,7 @@
     "T09"
   ],
   "parentID" : "23",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Reconcile compiler tooling and independent Metal results with the verified lunar reports",
-  "updatedAt" : "2026-12-29T09:37:56.842Z"
+  "updatedAt" : "2026-12-29T09:40:06.818Z"
 }
