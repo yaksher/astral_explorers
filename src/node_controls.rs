@@ -7,14 +7,14 @@ use super::{
 use crate::draw::*;
 use astral_explorers::flight::Maneuver;
 
-pub(super) const PANEL: Rect = rect(12., 102., 228., 386.);
+pub(super) const PANEL: Rect = rect(12., 102., 228., 424.);
 const COLORS: [Color; 4] = [
     direction::AXES[0].2,
     direction::AXES[1].2,
     direction::AXES[2].2,
     GOLD,
 ];
-const LABELS: [&str; 4] = ["PROGRADE", "NORMAL", "RADIAL OUT", "BURN TIME"];
+const LABELS: [&str; 4] = ["PROGRADE", "NORMAL", "RADIAL OUT", "NODE TIME"];
 const TIME: usize = 3;
 const STEPS: [f64; 4] = [0.1, 1., 10., 100.];
 const DARK: Color = 0x09111aff;
@@ -23,7 +23,7 @@ pub(super) enum Action {
     None,
     Select(usize),
     Remove,
-    Warp,
+    Warp(f64),
     Cancel,
     Edit(Maneuver),
 }
@@ -290,11 +290,11 @@ impl Controls {
     pub(super) fn panel(
         &mut self,
         g: &mut Canvas,
-        nodes: &[Maneuver],
-        selected: usize,
+        (nodes, selected): (&[Maneuver], usize),
         now: f64,
         warping: bool,
         reachable: bool,
+        burn_start: Option<f64>,
     ) -> Action {
         let step = self.step.unwrap_or(1);
         let mut action = Action::None;
@@ -473,33 +473,47 @@ impl Controls {
                 self.step = Some(i);
             }
         }
-        let warp = rect(x, y + 338., 129., 36.);
+        let warp = rect(x, y + 338., 206., 36.);
         if warping {
             if key(g, warp, "CANCEL WARP", false) {
                 action = Action::Cancel;
             }
-        } else if reachable && node.time > now {
-            if key(g, warp, "WARP TO NODE", true) {
-                action = Action::Warp;
-            }
         } else {
-            well(g, warp);
-            g.center(
-                warp.cx(),
-                warp.cy() - 7.,
-                12.,
-                DIM,
-                BOLD,
-                if node.time < now {
+            let to_node = rect(x, warp.y, 101., warp.h);
+            let to_burn = rect(x + 105., warp.y, 101., warp.h);
+            let start = burn_start.filter(|&time| time > now);
+            if reachable && node.time > now {
+                if key(g, to_node, "WARP TO NODE", start.is_none()) {
+                    action = Action::Warp(node.time);
+                }
+            } else {
+                let reason = if node.time < now {
                     "PASSED"
                 } else if !reachable {
                     "OFF PATH"
                 } else {
                     "AT NODE"
-                },
-            );
+                };
+                well(g, to_node);
+                g.center(to_node.cx(), to_node.cy() - 7., 12., DIM, BOLD, reason);
+            }
+            if let Some(time) = start {
+                if key(g, to_burn, "WARP TO BURN", true) {
+                    action = Action::Warp(time);
+                }
+            } else {
+                well(g, to_burn);
+                g.center(
+                    to_burn.cx(),
+                    to_burn.cy() - 7.,
+                    12.,
+                    DIM,
+                    BOLD,
+                    "WARP TO BURN",
+                );
+            }
         }
-        if key(g, rect(x + 133., y + 338., 73., 36.), "REMOVE", false) {
+        if key(g, rect(x + 133., y + 380., 73., 32.), "REMOVE", false) {
             action = Action::Remove;
         }
         action

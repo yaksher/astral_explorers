@@ -1779,6 +1779,9 @@ fn rcs_flight_deck_releases_keys_and_never_maps_a_held_jet_to_throttle() {
 }
 
 #[cfg(test)]
+mod burn_warp;
+
+#[cfg(test)]
 #[path = "warp_controls.rs"]
 mod warp_controls;
 

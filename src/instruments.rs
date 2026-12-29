@@ -2188,14 +2188,29 @@ impl Mission {
             }
             return;
         }
+        // A shared warp has only an epoch. Another pilot's plan, a changed
+        // estimate or a deleted node may no longer identify that instant.
+        let destination = |time, node, burn, other| {
+            if self.chart.burn_start() == Some(time) {
+                burn
+            } else if self
+                .chart
+                .selected_node()
+                .is_some_and(|(_, n)| n.time == time)
+            {
+                node
+            } else {
+                other
+            }
+        };
         let status = if self.run.warp() == Warp::AtNode {
-            "Node reached"
+            destination(f.time, "Node reached", "Burn start", "Time reached")
         } else if self.run.paused {
             "Flight paused"
         } else if blackout {
             "Crew blackout"
-        } else if matches!(self.run.warp(), Warp::ToNode(_)) {
-            "Warp to node"
+        } else if let Warp::ToNode(time) = self.run.warp() {
+            destination(time, "Warp to node", "Warp to burn", "Warp to time")
         } else if let Computer::Active(p) = self.run.computer() {
             if p.sleeping() {
                 "Program waiting"

@@ -1,6 +1,7 @@
 //! The same coast and selected maneuver as the map. Only an actual event
 //! on the current patch gets a time next to its osculating altitude.
 use super::*;
+use crate::chart::Chart;
 use flight::Sample;
 use std::fmt;
 
@@ -183,16 +184,15 @@ impl Mission {
         let remaining = node.time - f.time;
         let planned = node.magnitude();
         let target = self.chart.target().map(|(_, v)| v);
-        let marker = planned < 1e-6;
-        let (active, duration) = self.chart.burn_estimate();
+        let marker = planned < Chart::MIN_BURN;
+        let (active, timing) = self.chart.burn_estimate();
         let dv = active.map_or(planned, |v| v.len());
-        let lead = remaining - 0.5 * duration.unwrap_or_default();
         let r = maneuver_panel(g.w, g.h);
         let (x, y, right) = (r.x + 12., r.y, r.right() - 12.);
         let unavailable = target.is_none() && remaining >= 0. && active.is_none();
         let ink = if unavailable || marker {
             MUTED
-        } else if duration.is_none() {
+        } else if timing.is_none() {
             AMBER
         } else {
             0xb4f653ff
@@ -237,7 +237,7 @@ impl Mission {
             format_args!("T{sign} {}", BurnClock(remaining)),
         );
         g.fill(rect(x, y + 97., right - x, 1.), 0xffffff21);
-        if marker || unavailable || duration.is_none() {
+        if marker || unavailable || timing.is_none() {
             let label = if marker {
                 "TIME MARKER"
             } else if unavailable {
@@ -246,7 +246,8 @@ impl Mission {
                 "STAGE LIMIT"
             };
             g.center(r.cx(), y + 120., 12., ink, BOLD, label);
-        } else if let Some(seconds) = duration {
+        } else if let Some(timing) = timing {
+            let seconds = timing.duration;
             g.txt(
                 x,
                 y + 108.,
@@ -278,6 +279,7 @@ impl Mission {
                     format_args!("{planned:.1} m/s"),
                 );
             } else {
+                let lead = timing.start - f.time;
                 g.txt(
                     x,
                     y + 133.,
