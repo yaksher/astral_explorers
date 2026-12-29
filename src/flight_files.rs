@@ -59,10 +59,11 @@ impl Mission {
             m.worker = Some(Worker::<Session>::try_start(&m.run, (*saved).clone())?);
         }
         m.resumed = true;
-        m.origin = Some(saved);
         m.menu = true;
         m.view = display.view;
         m.camera = display.camera;
+        m.frame_practice(&saved);
+        m.origin = Some(saved);
         m.chart = display.chart;
         m.effects = display.effects;
         m.hud = display.hud;

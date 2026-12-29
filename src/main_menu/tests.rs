@@ -353,6 +353,98 @@ fn hypervelocity_menu_keys_touch_and_camera_follow_the_real_approach() {
 }
 
 #[test]
+fn saturn_strike_chooser_supports_small_screens_keyboard_touch_and_mouse() {
+    for scale in [UiScale::MIN, UiScale::default(), UiScale::MAX] {
+        let mut game = Game {
+            ui_scale: scale,
+            ..Game::default()
+        };
+        game.editor.load_jets();
+        let bench = game.editor.craft.clone();
+        game.scenarios();
+        let small = Input {
+            width: 800.,
+            height: 450.,
+            ..test_input()
+        };
+        let checked = |game: &mut Game| {
+            let frame = render(game, small.clone());
+            for t in &frame.texts[..frame.active_labels] {
+                assert!(
+                    t.x >= 0.
+                        && t.y >= 0.
+                        && t.x + measure(&t.text, t.size, t.font) <= small.width
+                        && t.y + t.size <= small.height,
+                    "Clipped {}",
+                    t.text
+                );
+            }
+            frame
+        };
+        assert!(has(&checked(&mut game), "Saturn V impact"));
+        press(&mut game, platform::UP as u8); // wrap from Rover Track
+        press(&mut game, 13);
+        let preview = checked(&mut game);
+        assert!(has(&preview, "500 m/s") && has(&preview, "250 m/s"));
+        press(&mut game, 27);
+        assert!(matches!(game.menu.page, Page::Scenarios));
+
+        click(&mut game, "Saturn V impact");
+        let speed = if scale == UiScale::MIN {
+            click(&mut game, "500 m/s");
+            500.
+        } else if scale == UiScale::MAX {
+            let t = preview.texts[..preview.active_labels]
+                .iter()
+                .find(|t| t.text == "250 m/s")
+                .unwrap();
+            let tap = platform::TouchEvent {
+                id: 1,
+                phase: platform::TOUCH_DOWN,
+                x: t.x + 2.,
+                y: t.y + t.size * 0.5,
+                _reserved: 0,
+            };
+            game.render_with_touches(&small, &mut Frame::default(), &[tap], Some(1), false);
+            250.
+        } else {
+            press(&mut game, b'2');
+            250.
+        };
+        let hud = render(&mut game, small.clone());
+        assert!(has(&hud, "Flight paused"));
+        assert!(has(&hud, &format!("{speed:.1} m/s")));
+        let m = game.mission();
+        assert!(m.in_scenario() && m.run.paused() && !m.run.suspended);
+        assert!(m.camera.distance > 200.);
+        let opening = m.run.sim.sample();
+        m.advance(1.);
+        assert_eq!(m.run.sim.sample(), opening);
+        assert_eq!(m.run.sim.collision_count, 0);
+        press(&mut game, b'V');
+        assert_eq!(game.mission().camera.mode, spatial::Follow::Free);
+        press(&mut game, b'C');
+        assert_eq!(game.mission().camera.mode, spatial::Follow::Auto);
+        assert_eq!(game.mission().run.sim.sample(), opening);
+        press(&mut game, b'P');
+        game.mission().advance(1. / 60.);
+        assert!(game.mission().run.sim.collision_count > 0);
+        let damage = render(&mut game, test_input());
+        assert!(has(&damage, "VEHICLE DAMAGE"));
+        assert!(game.mission().camera.distance > 200.);
+        press(&mut game, 27);
+        click(&mut game, "RESTART SCENARIO");
+        assert!(game.mission().run.paused());
+        assert_eq!(game.mission().run.sim.sample(), opening);
+        press(&mut game, 27);
+        click(&mut game, "BACK TO SCENARIOS");
+        assert!(matches!(game.menu.page, Page::Scenarios));
+        assert_eq!(game.editor.craft, bench);
+        assert!(game.world.parked.is_none());
+    }
+}
+
+#[test]
 fn scenarios_run_from_the_title_screen_and_return_to_the_list_without_a_world() {
     for scale in [UiScale::MIN, UiScale::MAX] {
         let mut game = Game {

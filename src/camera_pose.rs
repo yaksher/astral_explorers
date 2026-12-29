@@ -112,6 +112,7 @@ impl FlightCamera {
             fit,
             separation,
             distance: 0.,
+            strike_height: None,
         })
     }
 }

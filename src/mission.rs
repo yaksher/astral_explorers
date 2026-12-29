@@ -13,7 +13,7 @@ use astral_explorers::{
         Status, Vec3,
         astronaut::{Motion, Pace},
     },
-    recording::{Session, Start},
+    recording::{Session, Start, StrikeSpeed},
 };
 use std::{sync::Arc, time::Instant};
 #[path = "eva_loss.rs"]
@@ -187,6 +187,29 @@ impl Mission {
         Ok(mission)
     }
 
+    pub(crate) fn saturn_strike(speed: StrikeSpeed, realtime: bool) -> Result<Self, &'static str> {
+        let slot = match speed {
+            StrikeSpeed::Mps500 => "saturn-500",
+            StrikeSpeed::Mps250 => "saturn-250",
+        };
+        let session = Session::new(
+            astral_explorers::craft::Craft::lunar(),
+            Start::SaturnStrike(speed),
+        )?;
+        Self::practice(session, slot, realtime)
+    }
+
+    // Practice sessions keep their original craft and roster across KSS loads,
+    // even if neither hull is intact. The station uses a live docking target.
+    fn frame_practice(&mut self, session: &Session) {
+        if let Some(craft) = session.practice_craft()
+            && session.vessels().len() == 2
+            && session.run().sim.live_target().is_none()
+        {
+            self.camera.frame_strike(craft.check().size.height());
+        }
+    }
+
     pub fn practice_orbit(
         editor: &Editor,
         body: astral_explorers::flight::Body,
@@ -282,10 +305,14 @@ impl Mission {
 
     pub fn start_live(&mut self) {
         assert!(self.worker.is_none() && self.network.is_none());
-        self.worker = Some(Worker::<Session>::start(
-            &self.run,
-            Session::unrecorded((*self.run).clone()),
-        ));
+        // A prepared capture may already have a practice roster. A parked
+        // second ship is independent of the pilot's docking target.
+        let run = (*self.run).clone();
+        let session = match &self.origin {
+            Some(origin) => origin.preview(run),
+            None => Session::unrecorded(run),
+        };
+        self.worker = Some(Worker::<Session>::start(&self.run, session));
     }
     /// Hold L across the fixed steps before a jet demonstration capture.
     pub(crate) fn preview_translation(&mut self) {
