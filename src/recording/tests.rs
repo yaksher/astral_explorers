@@ -1096,6 +1096,56 @@ fn astronaut_orbit_jetpack_braking_pause_and_return() {
 }
 
 #[test]
+fn wren_pad_transfers_hold_the_sill_through_immediate_reboarding_and_replay() {
+    use crate::flight::astronaut::{Motion, half_height};
+    let mut craft = Craft::empty();
+    craft.insert(Part::WrenCabin, 0).unwrap();
+    for mounted in [false, true] {
+        if mounted {
+            craft.insert(Part::WrenProp, 0).unwrap();
+            craft.insert(Part::SparFuselage, 2).unwrap();
+        }
+        let mut s = Session::recorded(craft.clone(), Start::Pad).unwrap();
+        let start = &s.run().sim;
+        let occupied = start.sample();
+        let (nose, right) = (start.direction(), start.right());
+        let sill = start.hatch().unwrap();
+        let mass = start.mass();
+        let check_arm = |f: &Flight| {
+            let h = f.hatch().unwrap();
+            let eva = f.eva().unwrap();
+            let suit = f.suit().unwrap();
+            assert!(f.can_board() && eva.motion == Motion::AccessArm);
+            assert_eq!((f.direction(), f.right()), (nose, right));
+            assert!(f.surface_velocity().len() < 1e-8);
+            assert!((h.sill - sill.sill).len() < 1e-8);
+            assert!((h.velocity - sill.velocity).len() < 1e-8);
+            assert!((eva.feet - h.sill).len() < 1e-8);
+            assert!((eva.velocity - h.velocity).len() < 1e-8);
+            assert!((suit.pos - h.sill - f.up() * half_height()).len() < 1e-8);
+            assert!(suit.surface_velocity().len() < 1e-8);
+            assert!((suit.mass() + f.mass() - mass).abs() < 1e-8);
+        };
+        for _ in 0..16 {
+            s.command(Command::Eva);
+            check_arm(&s.run().sim);
+            s.command(Command::Board);
+            let f = &s.run().sim;
+            assert!(f.has_control() && f.eva().is_none());
+            assert_eq!(f.sample(), occupied);
+            assert_eq!(f.mass(), mass);
+        }
+        s.command(Command::Eva);
+        let mut s = restore(&s);
+        check_arm(&s.run().sim);
+        s.tick();
+        check_arm(&s.run().sim);
+        s.command(Command::Board);
+        assert_eq!(restore(&s).run().sim.sample(), occupied);
+    }
+}
+
+#[test]
 fn astronaut_boards_and_exits_every_crewed_command_module() {
     use crate::craft::parts;
     use crate::flight::astronaut::Motion;
