@@ -1,0 +1,28 @@
+offset 16 max absolute component change after undoing ID permutation 0.0
+offset 32 max absolute component change after undoing ID permutation 0.0
+offset 64 max absolute component change after undoing ID permutation 0.0
+simultaneous 16 max absolute component change after undoing ID permutation 0.0
+simultaneous 32 max absolute component change after undoing ID permutation 0.0
+simultaneous 64 max absolute component change after undoing ID permutation 0.0
+case,steps,field,measured,continuous,relative_error_percent
+compress,16,shortening_m,0.0021612644199999753,0.013741347956231623,-84.27182
+compress,16,plastic_j,5.55551195145,34.35336989057906,-83.82833
+compress,32,shortening_m,0.006586074828999977,0.013741347956231623,-52.07112
+compress,32,plastic_j,17.5110855103,34.35336989057906,-49.02659
+compress,64,shortening_m,0.009674251079999974,0.013741347956231623,-29.59751
+compress,64,plastic_j,25.2154445648,34.35336989057906,-26.59979
+tension,16,first_break_s,0.00208333333333,0.0008595508626090554,142.37464
+tension,16,fracture_j,1495.5904541,625.0000000000001,139.29447
+tension,32,first_break_s,0.00104166666667,0.0008595508626090554,21.18732
+tension,32,fracture_j,751.12677002,625.0000000000001,20.18028
+tension,64,first_break_s,0.00104166666667,0.0008595508626090554,21.18732
+tension,64,fracture_j,824.966308594,625.0000000000001,31.99461
+recontact,16,first_break_s,0.00104166666667,0.0005053605102841573,106.12348
+recontact,16,fracture_j,1678.50891113,625.0000000000001,168.56143
+recontact,16,first_s,0.00476725223291,0.003861946076997252,23.44171
+recontact,32,first_break_s,0.00104166666667,0.0005053605102841573,106.12348
+recontact,32,fracture_j,2086.46240234,625.0000000000001,233.83398
+recontact,32,first_s,0.00451116313098,0.003861946076997252,16.81062
+recontact,64,first_break_s,0.000520833333333,0.0005053605102841573,3.06174
+recontact,64,fracture_j,634.062255859,625.0000000000001,1.44996
+recontact,64,first_s,0.00393613801706,0.003861946076997252,1.9211

@@ -1,0 +1,2 @@
+backend=metal device=Apple M3 Max width=256 nodes=8 bonds=12 bytes=12460 batch=1
+solver: stopped before publishing tick 1, scene 0, completed substeps 9, device fault mask 1, last query 4/6, consecutive queries 1, remaining ns 520833.360497, proposed ns 312499.963911
