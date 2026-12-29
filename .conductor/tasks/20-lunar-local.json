@@ -1,0 +1,27 @@
+{
+  "createdAt" : "2026-12-29T10:58:45.622Z",
+  "dependencies" : [
+    "20-lunar-refine",
+    "23-lunar-evidence"
+  ],
+  "details" : "Start a distinct sparse worktree at /private/tmp/astral-20-lunar-local-750d4828-08b from 750d48284f627835dc38b1920085a995864a3465, identical to local main 83fccd6aa798dbd58b7740b1f7f8e9d61e37fafb outside .conductor. Main alone manages tickets and integration. Protect all earlier worktrees, signed apps, evidence and manual holds. Keep models 453/454, recording and save formats, the guided lunar mission, orbital propagation, collision tolerances and existing step and event rules. Do not edit .conductor. Keep at least 1 GiB free across the host.\n\nAddress the 0.5 m/s lunar landing that the tangent approximation detects late and the slope it detects early. Try an independent local bound over the actual rotating terrain, offline only. Use the retained field reader, unforced trajectories, immutable full-solid inputs and comparisons in benchmarks/encounters/lunar/{support,crossing,refine}. Do not build or time, touch the previous detectors, change the game or apply responses. No new impulse, seating or altered placement. Target under 80 MiB new data, in target/local. Respect earlier contact holds.\n\nTest deriving a much tighter spatial bound from the actual atlas cells, contributing crater profiles and smooth noise cells on a bounded footprint. Consider subtracting the local affine part and enclosing the residual and angular derivative, or verified monotonicity to tighten wide flat regions. Use original geometry and projection, not sample-based guesses of smoothness. Split or reject across unsupported domains, branch thresholds, discontinuities, exhausted work or numerical ambiguity. Account for fixed precomputation, storage and evaluation cost. Distinguish conditional estimates, witnessed penetration and a proven clear prefix. Maintain the existing numerical allowance unless a tighter one is independently justified. No case labels, reference times or favored witnesses in search, and no combined minimum of patch and field. Include all solids, cap interiors, sides, rims, changing feature and ties, moving frame and the original corrections. A local approximation must never declare an unresolved interval clear.\n\nFreeze design and tiers including 20/320/5120 field evaluations before testing. Compare both directions, rotated chart, ±0.1 mrad tilts, flat, grazing and separating controls, reversed solid order and deterministic budget exhaustion against the independent references. Report signed gaps, spatial and temporal error including the 1 µs limit, earliest excluded times, residuals, costs, work vs prior 81,920-read ceiling, and first remaining failure. A reproducible negative result is valid. No production claims. Commit compact evidence, implementation and tests under benchmarks/encounters/lunar/local/ and tracker/20.md plus affected links.",
+  "id" : "20-lunar-local",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-11",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "W2",
+    "W4",
+    "T02",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "20",
+  "status" : "todo",
+  "title" : "Bound gentle Moon contact using the local terrain under the whole craft",
+  "updatedAt" : "2026-12-29T10:58:45.623Z"
+}
