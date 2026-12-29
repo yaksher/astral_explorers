@@ -1,0 +1,18 @@
+{
+  "createdAt" : "2026-12-29T02:39:25.735Z",
+  "dependencies" : [
+    "51-terrain-throughput"
+  ],
+  "details" : "Measure previous-budget exhaustion with fewer helpers. Preserve 800 geometry fingerprints, picture parity, serial steady flight, mission and fallback checks. Separate total CPU, frame and terrain costs. See benchmarks/frame/terrain-throughput/ and tracker/51.md.",
+  "id" : "51-terrain-narrow",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-30",
+    "W6"
+  ],
+  "parentID" : "51",
+  "status" : "inProgress",
+  "title" : "Restrict parallel terrain work to sustained streaming pressure",
+  "updatedAt" : "2026-12-29T02:39:25.736Z"
+}

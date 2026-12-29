@@ -1,0 +1,18 @@
+{
+  "createdAt" : "2026-12-29T02:39:25.735Z",
+  "dependencies" : [
+
+  ],
+  "details" : "e6ae65fd and dadba10d. Verify symmetric groups, single-copy toggle, Option at press, touch, missing counterparts and undo. 39 library and 29 desktop checks passed. See tracker/31.md and tracker/13.md.",
+  "id" : "31-postmerge-symmetric",
+  "labels" : [
+    "M3",
+    "task-31",
+    "task-13",
+    "W5"
+  ],
+  "parentID" : "31-postmerge",
+  "status" : "done",
+  "title" : "Edit struts and manual welds symmetrically by default",
+  "updatedAt" : "2026-12-29T02:39:25.736Z"
+}

@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-29T02:39:25.735Z",
+  "dependencies" : [
+    "31-postmerge-snap",
+    "31-postmerge-links",
+    "31-postmerge-symmetric",
+    "31-postmerge-fit"
+  ],
+  "details" : "Combine the four editor fixes with 0d7e230e for selected and held deletion and safe Control extraction. Check cross-tool undo and reload, desktop and library suites, guided landing, native edge probes, Vulkan compile and packaging. Record the combined checks in tracker/31.md and README.md.",
+  "id" : "31-postmerge-integration",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-31",
+    "task-13",
+    "task-30",
+    "task-33",
+    "W5",
+    "W6"
+  ],
+  "parentID" : "31-postmerge",
+  "status" : "inProgress",
+  "title" : "Test the combined builder and flight update",
+  "updatedAt" : "2026-12-29T02:39:25.736Z"
+}

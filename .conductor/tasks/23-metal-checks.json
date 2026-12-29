@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-29T02:39:25.735Z",
+  "dependencies" : [
+
+  ],
+  "details" : "ffc0ad58 and c52cbfc4. Check analytic impacts, contact energy, return, material convergence and two coverage probes. Version 2 passed all 66 discrete checks. Version 3 was independently verified against the same limits. See benchmarks/encounters/gpu-collapse/checks/README.md and tracker/23.md.",
+  "id" : "23-metal-checks",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-20",
+    "task-14",
+    "W2"
+  ],
+  "parentID" : "23-metal",
+  "status" : "done",
+  "title" : "Check Metal impacts and deformation independently",
+  "updatedAt" : "2026-12-29T02:39:25.736Z"
+}

@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-29T02:39:25.735Z",
+  "dependencies" : [
+
+  ],
+  "details" : "5f614cce. Verify mass, inertia, bracing, surface gaps and deterministic regeneration. 22 scenes reproduced and ten checks passed. See benchmarks/encounters/gpu-collapse/fixtures/README.md and tracker/23.md.",
+  "id" : "23-metal-parts",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-20",
+    "task-14",
+    "W1",
+    "task-13"
+  ],
+  "parentID" : "23-metal",
+  "status" : "done",
+  "title" : "Build coarse and fine bonded spacecraft from the installed catalogue",
+  "updatedAt" : "2026-12-29T02:39:25.736Z"
+}

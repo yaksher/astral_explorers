@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-29T02:39:25.735Z",
+  "dependencies" : [
+    "23-metal-checks"
+  ],
+  "details" : "31081758. Check a free axial pair against analytical motion, energy and rupture-to-contact timing. All 156 comparisons and four expected rejections passed. No shared-node claim. See benchmarks/encounters/gpu-collapse/material/README.md and tracker/23.md.",
+  "id" : "23-metal-material",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-20",
+    "task-14",
+    "W1"
+  ],
+  "parentID" : "23-metal",
+  "status" : "done",
+  "title" : "Locate yield, release and fracture inside a GPU substep",
+  "updatedAt" : "2026-12-29T02:39:25.736Z"
+}

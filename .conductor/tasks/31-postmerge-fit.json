@@ -1,0 +1,18 @@
+{
+  "createdAt" : "2026-12-29T02:39:25.735Z",
+  "dependencies" : [
+
+  ],
+  "details" : "8562ed21. Verify minor visual joins and preserve offsets and intentional steps. 83 checks passed and Metal captured 1 mm joins and unchanged controls. See tracker/30.md and tracker/31.md.",
+  "id" : "31-postmerge-fit",
+  "labels" : [
+    "M3",
+    "task-31",
+    "task-30",
+    "W6"
+  ],
+  "parentID" : "31-postmerge",
+  "status" : "done",
+  "title" : "Fit near-flush circular joints in the hangar and flight",
+  "updatedAt" : "2026-12-29T02:39:25.736Z"
+}

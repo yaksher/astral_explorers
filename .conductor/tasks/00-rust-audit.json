@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-29T02:39:25.735Z",
+  "dependencies" : [
+
+  ],
+  "details" : "cf516989. Compare existing build data and directly count warmed flight-copy allocations on f3ccbff8. Six streams agreed. Storage reuse eliminated 144 of 144 fixed-shape requests over 16 copies. No frame-time claim or language change. See research/rust-audit-f3ccbff8.md and tracker/00.md.",
+  "id" : "00-rust-audit",
+  "labels" : [
+    "M0",
+    "task-00",
+    "task-14",
+    "task-23",
+    "task-50",
+    "task-51",
+    "W6"
+  ],
+  "status" : "done",
+  "title" : "Audit Rust runtime costs and iteration time before considering a port",
+  "updatedAt" : "2026-12-29T02:39:25.736Z"
+}

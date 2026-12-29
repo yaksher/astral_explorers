@@ -1,0 +1,18 @@
+{
+  "createdAt" : "2026-12-29T02:39:25.735Z",
+  "dependencies" : [
+
+  ],
+  "details" : "eed39274. Test reflected, radial and nested links through pickup, save and return, including omitted welds. Unsafe lossy folds must refuse. 48 library and five desktop checks passed. See tracker/31.md and src/craft/floating/link_tests.rs.",
+  "id" : "31-postmerge-links",
+  "labels" : [
+    "M3",
+    "task-31",
+    "task-13",
+    "W5"
+  ],
+  "parentID" : "31-postmerge",
+  "status" : "done",
+  "title" : "Retain physical links through symmetry pickup and reattachment",
+  "updatedAt" : "2026-12-29T02:39:25.736Z"
+}

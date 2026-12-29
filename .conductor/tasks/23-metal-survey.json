@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-29T02:39:25.735Z",
+  "dependencies" : [
+
+  ],
+  "details" : "cdeb6a05. Rank methods and fill gaps using primary sources and old incidents. The 42-source survey identifies missing shell coverage and inaccurate material timing. See research/physics-gpu-collapse.md. See benchmarks/encounters/gpu-collapse/checks/README.md and tracker/23.md.",
+  "id" : "23-metal-survey",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-20",
+    "task-14",
+    "W1",
+    "W2"
+  ],
+  "parentID" : "23-metal",
+  "status" : "done",
+  "title" : "Review collision and fracture literature and existing engines",
+  "updatedAt" : "2026-12-29T02:39:25.736Z"
+}

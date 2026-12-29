@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-29T02:39:25.735Z",
+  "dependencies" : [
+    "23-metal-parts"
+  ],
+  "details" : "f5b78fb1. Check 5,718 queries against independent roots, cut eligibility, momentum and energy. Seven unresolved. Thickened faces falsely seal a tear. Offline evidence only. See benchmarks/encounters/gpu-collapse/panels/README.md and tracker/23.md.",
+  "id" : "23-metal-panel",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-20",
+    "task-14",
+    "W2"
+  ],
+  "parentID" : "23-metal",
+  "status" : "done",
+  "title" : "Check moving panels and torn spacecraft openings on Metal",
+  "updatedAt" : "2026-12-29T02:39:25.736Z"
+}

@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-29T02:39:25.735Z",
+  "dependencies" : [
+    "23-metal-panel"
+  ],
+  "details" : "Compare intact, singly and doubly opened bands at multiple resolutions and in reversed order. Account for missed and unresolved queries, staging, and false closures. Geometry only. See benchmarks/encounters/gpu-collapse/panels/README.md and tracker/23.md.",
+  "id" : "23-metal-curved",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-20",
+    "task-14",
+    "W2"
+  ],
+  "parentID" : "23-metal",
+  "status" : "inProgress",
+  "title" : "Check thin curved panels at the nominal tank radius",
+  "updatedAt" : "2026-12-29T02:39:25.736Z"
+}

@@ -1,0 +1,18 @@
+{
+  "createdAt" : "2026-12-29T02:39:25.735Z",
+  "dependencies" : [
+
+  ],
+  "details" : "7f420272. Check image parity and run paired camera paths with CPU cost, ordinary flight and full-resolution Metal controls. The broad approach accelerated cuts and regressed steady flight. Retain as evidence only. See benchmarks/frame/terrain-throughput/README.md and tracker/51.md.",
+  "id" : "51-terrain-throughput",
+  "labels" : [
+    "M5",
+    "task-51",
+    "task-30",
+    "W6"
+  ],
+  "parentID" : "51",
+  "status" : "done",
+  "title" : "Measure ordered terrain patch generation during camera motion",
+  "updatedAt" : "2026-12-29T02:39:25.736Z"
+}

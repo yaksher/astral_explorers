@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-29T02:39:25.735Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Compare elastic, brittle and crushing spacecraft, including collisions after breakage. Require real Metal execution, component references, coverage and matched CPU settings. Keep the experiment separate from production physics. See benchmarks/encounters/gpu-collapse/README.md and tracker/23.md.",
+  "id" : "23-metal",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-20",
+    "task-14",
+    "W1",
+    "W2"
+  ],
+  "parentID" : "23",
+  "status" : "inProgress",
+  "title" : "Evaluate a new GPU collision and intracraft collapse engine",
+  "updatedAt" : "2026-12-29T02:39:25.736Z"
+}
