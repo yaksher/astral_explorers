@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-7712e63b-7a4",
   "createdAt" : "2026-12-29T08:51:16.168Z",
   "dependencies" : [
     "23-profile-lunar",
@@ -29,5 +30,5 @@
   "parentID" : "31",
   "status" : "todo",
   "title" : "Verify a separate signed Mac app if the profiled Moon release qualifies",
-  "updatedAt" : "2026-12-29T09:41:12.814Z"
+  "updatedAt" : "2026-12-29T09:41:42.739Z"
 }
