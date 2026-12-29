@@ -222,10 +222,7 @@ impl Debris {
             loss.push(p.loss[p.hull.id(i)]);
             instances.push(p.instances[i]);
         }
-        let mut columns = Slots::new();
-        for v in instances.iter_mut().rev() {
-            v.exposed = columns.insert(v.column);
-        }
+        Instance::refit_exposure(&mut instances);
         let crush = p.crush.fragment(p.hull, mask, shared);
         let torn = shared
             .first()

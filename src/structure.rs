@@ -2039,12 +2039,11 @@ impl Structure {
             group.count = kept - previous;
             previous = kept;
             group.size = Default::default();
-            let mut columns = Slots::new();
+            Instance::refit_exposure(&mut group.instances);
             for v in group.instances.iter_mut().rev() {
                 let (top, bottom) = v.depth_bounds();
                 group.size.axial = group.size.axial.max(bottom);
                 group.size.overhang = group.size.overhang.max(-top);
-                v.exposed = columns.insert(v.column);
             }
             stack.joints.retain_mut(|j| {
                 let (Some(parent), Some(child)) = (next[j.parent], next[j.child]) else {

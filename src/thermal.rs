@@ -174,6 +174,7 @@ impl Network {
         for (i, v) in parts.iter().enumerate() {
             let spec = v.hardware();
             let top = i == 0 || parts[i - 1].column != v.column;
+            let bottom = Instance::last_in_column(parts, i);
             let cut = section(ids[i]);
             let mut size = grid::dimensions(*v);
             let area = if let Some(w) = v.wing {
@@ -197,13 +198,13 @@ impl Network {
                     } else {
                         0.
                     }
-                    + if v.exposed || cut == ShellSection::Fore {
+                    + if bottom || cut == ShellSection::Fore {
                         b * b
                     } else {
                         0.
                     })
             } else {
-                let ends = u8::from(top) + u8::from(v.exposed);
+                let ends = u8::from(top) + u8::from(bottom);
                 let width = size[0];
                 PI * width * (f64::from(spec.height) + f64::from(ends) * width * 0.25)
             };

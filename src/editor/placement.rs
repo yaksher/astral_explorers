@@ -272,7 +272,8 @@ impl Editor {
             };
             if v.part.axial() {
                 for top in [true, false] {
-                    if (!top && !v.exposed) || !nodes::has_face(v.part, top) {
+                    let aft_occupied = !top && !Instance::last_in_column(report.instances(), slot);
+                    if aft_occupied || !nodes::has_face(v.part, top) {
                         continue;
                     }
                     let occupied =

@@ -4,7 +4,9 @@ use super::*;
 
 pub(super) fn has_face(part: Part, top: bool) -> bool {
     if top {
-        !part.docking_port() && !matches!(part.spec().profile, Profile::Nose { socket: false })
+        !part.tractor()
+            && !part.docking_port()
+            && !matches!(part.spec().profile, Profile::Nose { socket: false })
     } else {
         part != Part::TailSpike
     }
@@ -79,7 +81,7 @@ pub(in crate::editor) fn held_nodes(g: &mut Canvas, camera: &Camera, edit: &Cand
             if (slot == 0 || parts[slot - 1].column != v.column) && has_face(v.part, true) {
                 blue(g, camera, face(v, true));
             }
-            if v.exposed && has_face(v.part, false) {
+            if Instance::last_in_column(parts, slot) && has_face(v.part, false) {
                 blue(g, camera, face(v, false));
             }
         }
@@ -127,6 +129,15 @@ impl Pick {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wren_only_offers_the_aft_socket() {
+        for p in [Part::WrenProp, Part::WrenProp180] {
+            assert!(!has_face(p, true) && has_face(p, false));
+        }
+        assert!(has_face(Part::WrenCabin, true) && has_face(Part::WrenCabin, false));
+        assert!(has_face(Part::CaravanTurboprop, true));
+    }
 
     #[test]
     fn direct_target_beats_a_perfect_projected_match() {

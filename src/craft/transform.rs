@@ -238,15 +238,15 @@ impl Instance {
         }
     }
 
+    fn top_mount(self) -> bool {
+        (self.part.motor() && !self.part.tractor()) || self.part == Part::TailSpike
+    }
+
     fn wall_arm(self) -> V {
         if !self.part.surface() {
             return [
                 0.,
-                if self.part.motor() || self.part == Part::TailSpike {
-                    0.5
-                } else {
-                    -0.5
-                } * self.height(),
+                if self.top_mount() { 0.5 } else { -0.5 } * self.height(),
                 0.,
             ];
         }
@@ -269,7 +269,7 @@ impl Instance {
         // Wall equipment uses its back face, including the wing root.
         let axes = if self.part.surface() {
             [x, y, z]
-        } else if self.part.motor() || self.part == Part::TailSpike {
+        } else if self.top_mount() {
             [x, z.map(|v| -v), y]
         } else {
             [x, z, y.map(|v| -v)]
