@@ -4,7 +4,7 @@
     "30-toml-seams",
     "30-toml-glb"
   ],
-  "details" : "Remove serde_json and unused transitives, verify locked feature graphs, desktop and headless tests and standard GLB exports. Integrate tested assets in the signed builder deliverable. See Cargo.toml, Cargo.lock and tracker/30.md.",
+  "details" : "After both migrations remove serde_json and unused transitive dependencies from Cargo manifest and lockfile. Check locked feature graphs, desktop, headless tests and standard GLB exports. See Cargo.toml, Cargo.lock and tracker/30.md. Bundle validation is covered separately under 31-postmerge-package.",
   "id" : "30-toml-deps",
   "labels" : [
     "M3",
@@ -17,5 +17,5 @@
   "parentID" : "30-toml",
   "status" : "todo",
   "title" : "Remove serde_json from the manifest and lockfile and verify combined builds",
-  "updatedAt" : "2026-12-29T02:45:51.619Z"
+  "updatedAt" : "2026-12-29T02:46:48.886Z"
 }

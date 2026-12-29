@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-29T02:46:48.885Z",
+  "dependencies" : [
+    "31-postmerge-integration",
+    "30-toml-deps"
+  ],
+  "details" : "Build a signed arm64 playable from the combined source. Verify seam TOML, bundle identity, resources and guided lunar mission from packaged assets plus Metal smoke. Record evidence in tracker/31.md and tracker/33.md. Keep prior user-facing builds.",
+  "id" : "31-postmerge-package",
+  "labels" : [
+    "M3",
+    "task-31",
+    "task-30",
+    "task-04",
+    "task-33",
+    "W6"
+  ],
+  "parentID" : "31-postmerge",
+  "status" : "todo",
+  "title" : "Verify and package the integrated builder with TOML artwork",
+  "updatedAt" : "2026-12-29T02:46:48.886Z"
+}

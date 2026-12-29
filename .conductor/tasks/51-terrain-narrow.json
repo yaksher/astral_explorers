@@ -3,7 +3,7 @@
   "dependencies" : [
     "51-terrain-throughput"
   ],
-  "details" : "Measure previous-budget exhaustion with fewer helpers. Preserve 800 geometry fingerprints, picture parity, serial steady flight, mission and fallback checks. Separate total CPU, frame and terrain costs. See benchmarks/frame/terrain-throughput/ and tracker/51.md.",
+  "details" : "Measure previous-budget exhaustion with fewer helpers. Preserve 800 geometry fingerprints, picture parity, serial steady flight, mission and fallback checks. Separate total CPU, frame and terrain costs. See benchmarks/frame/terrain-throughput/ and tracker/51.md.\n\nAccepted evidence only at c8aa97ee. Rejected runtime 85d524ed. All 800 geometry digests and 16 final images matched. Cuts improved 40.28% but CPU rose 14.5%, ordinary flight p95 rose 3.19%. Keep serial terrain.",
   "id" : "51-terrain-narrow",
   "labels" : [
     "M5",
@@ -12,7 +12,7 @@
     "W6"
   ],
   "parentID" : "51",
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Restrict parallel terrain work to sustained streaming pressure",
-  "updatedAt" : "2026-12-29T02:39:25.736Z"
+  "updatedAt" : "2026-12-29T02:46:48.886Z"
 }

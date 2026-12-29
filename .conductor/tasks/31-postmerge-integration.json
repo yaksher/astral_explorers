@@ -7,7 +7,7 @@
     "31-postmerge-symmetric",
     "31-postmerge-fit"
   ],
-  "details" : "Combine the four editor fixes with 0d7e230e for selected and held deletion and safe Control extraction. Check cross-tool undo and reload, desktop and library suites, guided landing, native edge probes, Vulkan compile and packaging. Record the combined checks in tracker/31.md and README.md.",
+  "details" : "Combine the four editor fixes with 0d7e230e for selected and held deletion and safe Control extraction. Check cross-tool undo and reload, desktop and library suites, guided landing, native edge probes, Vulkan compile and packaging. Record the combined checks in tracker/31.md and README.md.\n\nSource accepted 7c91101a with 4963640f. Combined serial tests passed 1,249 library and 804 desktop with 163 ignored. Guided landing and both synthetic native probes passed. Vulkan built. The new TOML request moves the signed package to 31-postmerge-package before delivery.",
   "id" : "31-postmerge-integration",
   "labels" : [
     "M3",
@@ -20,7 +20,7 @@
     "W6"
   ],
   "parentID" : "31-postmerge",
-  "status" : "review",
+  "status" : "done",
   "title" : "Test the combined builder and flight update",
-  "updatedAt" : "2026-12-29T02:45:07.012Z"
+  "updatedAt" : "2026-12-29T02:46:48.886Z"
 }
