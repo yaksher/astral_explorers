@@ -1,0 +1,40 @@
+small bead control: gap=0.110000000 m, direct hit=0.0044200000 s
+S-IC bead control: coarse gap=0.394679360 m, fine hit=0.0122905511 s
+device=Apple M3 Max queries=5718 stride=160/128 group=64 repeats=3 identical guards=ok
+center state=2/3 work=33/13 cpu=0.0049200000 gpu=0.0049200002 lower=0.0049199676 J=48.387104 w=[0.333333, 0.333333, 0.333333]
+direct-bead state=2/1 work=33/13 cpu=0.0049200000 gpu=0.0049200002 lower=0.0049199676 J=45.454544 w=[1.000000, 0.000000, 0.000000]
+edge state=2/2 work=35/12 cpu=0.0049307180 gpu=0.0049307183 lower=0.0049306867 J=41.239250 w=[0.000000, 0.500000, 0.500000]
+corner state=2/1 work=32/10 cpu=0.0049396344 gpu=0.0049396348 lower=0.0049395752 J=34.298531 w=[1.000000, 0.000000, 0.000000]
+grazing state=2/2 work=45/13 cpu=0.0049822236 gpu=0.0049822237 lower=0.0049821092 J=10.581114 w=[0.000000, 0.500000, 0.500000]
+tangent state=3/6 work=79/13 cpu=0.0050000000 gpu=0.0000000000 lower=0.0049982071 J=0.000000 w=[0.000000, 0.000000, 0.000000]
+miss state=1/0 work=1/1 cpu=inf gpu=0.0000000000 lower=0.0099999998 J=0.000000 w=[0.000000, 0.000000, 0.000000]
+subpad-miss state=3/6 work=79/13 cpu=inf gpu=0.0000000000 lower=0.0049982453 J=0.000000 w=[0.000000, 0.000000, 0.000000]
+outside state=1/0 work=1/1 cpu=inf gpu=0.0000000000 lower=0.0099999998 J=0.000000 w=[0.000000, 0.000000, 0.000000]
+wall-sweeps state=2/3 work=38/13 cpu=0.0049200000 gpu=0.0049200002 lower=0.0049199676 J=48.387104 w=[0.333333, 0.333333, 0.333333]
+deforming state=2/3 work=34/11 cpu=0.0049879169 gpu=0.0049879174 lower=0.0049878689 J=39.913418 w=[0.484669, 0.259078, 0.256253]
+reversed state=2/3 work=34/11 cpu=0.0049879169 gpu=0.0049879174 lower=0.0049878689 J=39.913418 w=[0.484669, 0.256253, 0.259078]
+off-axis-load state=2/3 work=33/13 cpu=0.0049200000 gpu=0.0049200002 lower=0.0049199676 J=0.499853 w=[0.333333, 0.506538, 0.160128]
+20km-s state=2/3 work=43/15 cpu=0.0004994500 gpu=0.0004994500 lower=0.0004994469 J=1935.484131 w=[0.333333, 0.333333, 0.333333]
+torn state=4/0 work=0/0 cpu=inf gpu=0.0000000000 lower=0.0000000000 J=0.000000 w=[0.000000, 0.000000, 0.000000]
+cut-first state=1/0 work=1/1 cpu=inf gpu=0.0000000000 lower=0.0040000002 J=0.000000 w=[0.000000, 0.000000, 0.000000]
+cut-tie state=3/6 work=35/17 cpu=inf gpu=0.0000000000 lower=0.0049199625 J=0.000000 w=[0.000000, 0.000000, 0.000000]
+cut-later state=2/3 work=29/9 cpu=0.0049200000 gpu=0.0049200002 lower=0.0049199830 J=48.387104 w=[0.333333, 0.333333, 0.333333]
+disabled state=4/0 work=0/0 cpu=inf gpu=0.0000000000 lower=0.0000000000 J=0.000000 w=[0.000000, 0.000000, 0.000000]
+budget state=3/5 work=3/1 cpu=0.0049200000 gpu=0.0000000000 lower=0.0024999999 J=0.000000 w=[0.000000, 0.000000, 0.000000]
+overlap state=3/4 work=0/0 cpu=0.0000000000 gpu=0.0000000000 lower=0.0000000000 J=0.000000 w=[0.000000, 0.000000, 0.000000]
+collapsed state=3/7 work=33/13 cpu=0.0049200000 gpu=0.0000000000 lower=0.0049199676 J=0.000000 w=[0.000000, 0.000000, 0.000000]
+unplanned refinement lane=379 kind=6 work=90 lower=0.0202979129 cpu=Some(0.02029841760744674)
+clear=2969 hits=2740 refine=7 disabled=2 unplanned_refine=1 vertex=3 edge=767 face=1970
+intervals=119277 pruned=44040 max=90 peaks=Peaks { bracket_s: 6.565824151039124e-7, time_s: 2.9443063126466384e-9, gap_m: 3.6725741930534657e-6, weight: 2.63294884700338e-7, normal: 5.815668860083509e-6, impulse_relative: 6.793198392762712e-5, momentum: 0.0003096212857927319, angular: 0.0018650983417892036, velocity_m_s: 0.0031534928151271307, energy_relative: 4.803939423064323e-7 }
+S-IC intact first=[0] t=0.0085268123 candidate_J=2472.120850 cylinder=0.0054416000
+S-IC entry-open first=[1] t=0.0224619415 candidate_J=2472.122803 cylinder=0.0054416000
+S-IC through first=[] t=inf candidate_J=0.000000 cylinder=0.0054416000
+S-IC oblique first=[4] t=0.0116833895 candidate_J=1748.072021 cylinder=0.0067005478
+S-IC retained face=5 skin=false angle=36.562500 deg offset=2.5 m first=0.0102038430
+cylinder comparison skin=false detected=32 missed=32 early=0 false_hit=0 clear=32 unresolved=0 max_late=0.005006332
+S-IC skin first=[0] t=0.0060856440 candidate_J=2472.117188 cylinder=0.0054416000
+S-IC skin-through first=[4, 7] t=0.0064525614 candidate_J=2103.574951 cylinder=0.0054416000
+S-IC skin-all-cut first=[] t=inf candidate_J=0.000000 cylinder=0.0054416000
+S-IC oblique-skin first=[4] t=0.0082310569 candidate_J=1748.066895 cylinder=0.0067005478
+cylinder comparison skin=true detected=44 missed=20 early=0 false_hit=0 clear=32 unresolved=0 max_late=0.005374270
+varied sweeps hits=2470 clear=1626 retained=0

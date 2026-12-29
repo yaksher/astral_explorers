@@ -1,0 +1,3 @@
+# Dynamic sphere and triangle node IDs. All three bonds are required.
+projectile 0
+face 1 2 3
