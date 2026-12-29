@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-29T17:01:59.005Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Inspect PID 82027 in the signed slow-flight build at runtime 283f3899. Reproduce from live flight data where possible and identify the first event blocking forward motion. Fix that path with regression coverage for real progress and intact contacts, test replay and the single-craft mission, and leave user saves, existing apps, physics holds and orbital propagation untouched. Evidence in tracker/23.md and local target/freeze-82027. No personal save data in commits.",
+  "id" : "23-freeze-82027",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-20",
+    "task-21",
+    "W5",
+    "P0"
+  ],
+  "status" : "inProgress",
+  "title" : "Unstick physics after the live Earth breakup at 31 s",
+  "updatedAt" : "2026-12-29T17:01:59.007Z"
+}

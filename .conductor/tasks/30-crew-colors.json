@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-29T17:01:59.005Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Use the authored color and red, yellow, green, blue, purple and orange palettes with independent Gaussian RGB offsets of sigma 0.05. Select exact #BADA55 for 1% of draws and never perturb it. Keep individual colors consistent across the portrait, cabin, EVA and expressions. Give the local face viewer a way to inspect them. Test distribution, stability and rendering. Document in tracker/30.md and tracker/32.md. No changes to proportions, suit fit or the separate face review.",
+  "id" : "30-crew-colors",
+  "labels" : [
+    "M3",
+    "task-30",
+    "task-32",
+    "W6",
+    "art",
+    "P1"
+  ],
+  "status" : "inProgress",
+  "title" : "Vary Yaktoron skin tones by pilot and preview all eight palettes",
+  "updatedAt" : "2026-12-29T17:01:59.007Z"
+}
