@@ -28,14 +28,19 @@ fn vector([x, y, z]: [f32; 3]) -> Vec3 {
     Vec3::new(x.into(), y.into(), z.into())
 }
 
+// Directional explosions are the cannon's short exhaust pulse.
+pub(super) fn flash(e: &Effect) -> bool {
+    let delta = vector(e.direction);
+    e.kind == Effect::EJECTA || (e.kind == Effect::EXPLOSION && delta.dot(delta) <= 0.5)
+}
+
 impl Source {
     fn from_effect(e: &Effect) -> Option<Self> {
         let center = vector(e.center);
         let delta = vector(e.direction);
         let r = f64::from(e.scale);
         let ground = e.kind == Effect::EJECTA;
-        // Directional explosions are the cannon's short exhaust pulse.
-        if ground || (e.kind == Effect::EXPLOSION && delta.dot(delta) <= 0.5) {
+        if flash(e) {
             let air = e.air.sqrt();
             let flash = (1. - e.age / 0.16).max(0.).powi(2);
             let glow = (1. - e.age / (0.45 + 0.5 * air)).max(0.).powi(2);
@@ -209,6 +214,48 @@ mod tests {
             seed: 2,
             air: 1.,
         }
+    }
+
+    #[test]
+    fn hide_flashes_keeps_nonflash_packets_and_lights_in_order() {
+        let mut frame = super::super::Frame::default();
+        frame.scene[2] = 1.;
+        frame.scene[68] = 1.;
+        let burst = Effect {
+            kind: Effect::EXPLOSION,
+            age: 0.,
+            direction: [0.; 3],
+            ..jet(8.)
+        };
+        let ejecta = Effect {
+            kind: Effect::EJECTA,
+            ..burst
+        };
+        let pulse = Effect {
+            direction: [0., 1., 0.],
+            ..burst
+        };
+        let spark = Effect {
+            kind: Effect::SPARKS,
+            ..burst
+        };
+        let fragment = Effect {
+            kind: Effect::FRAGMENTS,
+            ..burst
+        };
+        let keep = [pulse, spark, jet(-8.), fragment];
+        let expected = collect(&frame.scene, &keep);
+        assert!(expected.count > 0.);
+        frame
+            .effects
+            .extend([pulse, burst, spark, jet(-8.), ejecta, fragment]);
+        assert!(collect(&frame.scene, &frame.effects).count > expected.count);
+        frame.hide_flashes();
+        assert_eq!(frame.effects, keep);
+        let lights = collect(&frame.scene, &frame.effects);
+        assert_eq!(lights.records, expected.records);
+        assert_eq!(lights.count, expected.count);
+        assert_eq!(lights.distortion, expected.distortion);
     }
 
     #[test]

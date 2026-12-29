@@ -28,7 +28,7 @@ mod target;
 mod trajectory;
 use skin::{key, lamp, panel, screw, well};
 
-const MINT: Color = 0xa8ffd0ff;
+pub(super) const MINT: Color = 0xa8ffd0ff;
 const TELEMETRY_NAME_SIZE: f32 = 11.;
 
 fn fitted_telemetry_name<'a>(title: &'a str, label: &'a str, width: f32) -> Cow<'a, str> {
@@ -417,6 +417,34 @@ pub(super) fn remove_maneuver(width: f32, height: f32) -> Rect {
     rect(panel.right() - 29., panel.y + 3., 25., 24.)
 }
 
+// A tick can end a few ulps below a whole second. Round to the
+// inspection display precision once, then take MET from the same value.
+fn inspection_time(time: f64) -> (f64, usize) {
+    let (scale, digits) = if time < 10_000. {
+        (10_000., 4)
+    } else {
+        (1_000., 3)
+    };
+    ((time * scale).round() / scale, digits)
+}
+
+#[test]
+fn paused_flash_clock_keeps_met_and_fractional_seconds_together() {
+    for (time, met, label) in [
+        (7.99994, 7, "7.9999"),
+        (7.99996, 8, "8.0000"),
+        (8_f64.next_down(), 8, "8.0000"),
+        (59.99999, 60, "60.0000"),
+        (9999.99999, 10000, "10000.0000"),
+        (10000.9994, 10000, "10000.999"),
+        (10000.9996, 10001, "10001.000"),
+    ] {
+        let (seconds, digits) = inspection_time(time);
+        assert_eq!(seconds as u64, met);
+        assert_eq!(format!("{seconds:.digits$}"), label);
+    }
+}
+
 impl Mission {
     /// The instruments above the right side of the scene form one stack.
     /// Its bottom depends on the vehicle's available controls.
@@ -557,7 +585,11 @@ impl Mission {
     }
     fn clock(&mut self, g: &mut Canvas) {
         panel(g, rect(-7., -10., 267., 92.));
-        let secs = self.run.sim.time as u64;
+        let secs = if self.inspecting_pause() {
+            inspection_time(self.run.sim.time).0 as u64
+        } else {
+            self.run.sim.time as u64
+        };
         well(g, rect(10., 7., 165., 29.));
         g.txt(21., 14., 11., AMBER, MONO, "MET");
         g.right(
@@ -2063,6 +2095,15 @@ impl Mission {
         let x = g.w - 244.;
         panel(g, rect(x, y, 252., 127.));
         g.txt(x + 18., y + 9., 11., MUTED, BOLD, "FLIGHT COMPUTER");
+        if self.run.paused && self.view == View::Pilot && self.worker.is_some() {
+            // Early collision stops can be shorter than a millisecond.
+            // Leave room for the whole seconds on a longer mission.
+            let (time, digits) = inspection_time(f.time);
+            let elapsed = format!("{time:.digits$} s");
+            if crate::platform::measure(&elapsed, 11., MONO) <= 85. {
+                g.right(x + 207., y + 9., 11., MINT, MONO, elapsed);
+            }
+        }
         lamp(
             g,
             x + 222.,
@@ -2075,7 +2116,13 @@ impl Mission {
                 AMBER
             },
         );
-        well(g, rect(x + 11., y + 29., 222., 43.));
+        let status_slot = rect(x + 11., y + 29., 222., 43.);
+        let action = rect(x + 11., y + 79., 222., 38.);
+        if self.inspecting_pause() {
+            self.paused_actions(g, status_slot, action);
+            return;
+        }
+        well(g, status_slot);
         let blackout = f.blacked_out() && f.status != Status::Crashed;
         if let Some(notice) = self.loader.notice
             && !blackout
@@ -2163,7 +2210,6 @@ impl Mission {
             MONO,
             status,
         );
-        let action = rect(x + 11., y + 79., 222., 38.);
         if self.run.paused {
             if key(g, action, "RESUME    P", true) {
                 self.toggle_pause();

@@ -47,6 +47,7 @@ use astral_explorers::pilot::{self, Command, Run, Sticks, Warp, WarpMode};
 pub(crate) mod drive;
 #[path = "network_flight.rs"]
 mod network_flight;
+mod paused_step;
 #[path = "physics_worker.rs"]
 mod physics_worker;
 use astral_explorers::pilot::multiplayer::Input as NetworkInput;
@@ -64,6 +65,7 @@ pub(crate) use world::World;
 
 enum Writer {
     Control(Command),
+    Step,
     Checkpoint(files::Reply),
 }
 
@@ -82,8 +84,12 @@ impl physics_worker::Simulation for Session {
     fn command(&mut self, command: Writer) {
         match command {
             Writer::Control(cmd) => self.command(cmd),
+            Writer::Step => paused_step::advance(self),
             Writer::Checkpoint(reply) => files::snapshot(self, reply),
         }
+    }
+    fn publish_after(command: &Writer) -> bool {
+        matches!(command, Writer::Step)
     }
     fn running(&self) -> bool {
         self.run().running()
@@ -131,6 +137,7 @@ pub struct Mission {
     burn_vector: Option<Vec3>,
     pending_ticks: f64,
     replaying: bool,
+    hide_flashes: bool,
     hud: instruments::Instruments,
 }
 impl Mission {
@@ -286,6 +293,7 @@ impl Mission {
             burn_vector: None,
             pending_ticks: 0.,
             replaying: false,
+            hide_flashes: false,
             hud: Default::default(),
         }
     }
@@ -883,6 +891,9 @@ impl Mission {
         clouds: &mut CloudQuality,
     ) -> Action {
         self.refresh(frame_stats.as_mut());
+        if !self.run.paused {
+            self.hide_flashes = false;
+        }
         if let Some(action) = self.connecting(g) {
             return action;
         }

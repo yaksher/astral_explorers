@@ -1073,6 +1073,8 @@ fn main() -> Result<(), &'static str> {
             let mut menu = false;
             let mut graphics = false;
             let mut debug = false;
+            let mut paused = false;
+            let mut hide_flashes = false;
             let mut store = None;
             // Include every live departure and restored flight. A second
             // list of destinations silently lost runway camera/input flags.
@@ -1119,6 +1121,20 @@ fn main() -> Result<(), &'static str> {
                     }
                     if flag == "--save-flight" && mode == "recording" && store.is_none() {
                         store = Some(args.next().ok_or("Missing save directory")?);
+                        continue;
+                    }
+                    if flag == "--paused" {
+                        if map || replay || paused {
+                            return Err("--paused requires a live pilot view");
+                        }
+                        paused = true;
+                        continue;
+                    }
+                    if flag == "--hide-flashes" {
+                        if !paused || hide_flashes {
+                            return Err("Use --hide-flashes once after --paused");
+                        }
+                        hide_flashes = true;
                         continue;
                     }
                     if flag == "--aero" && !map {
@@ -1218,6 +1234,12 @@ fn main() -> Result<(), &'static str> {
             // drawable, after shader compilation and scene setup.
             let profile_live = std::env::var_os("ASTRAL_EXPLORERS_PROFILE").is_some()
                 && std::env::var("ASTRAL_EXPLORERS_PRESENT").is_ok_and(|s| s == "uncapped");
+            if paused {
+                if menu || graphics || debug || profile_live {
+                    return Err("Choose a paused flight, a menu or a live profile");
+                }
+                game.mission().pause_for_capture(hide_flashes)?;
+            }
             let mut timing = None;
             if !platform::screenshot(&path, 1440, 900, |i, f| {
                 if profile_live
@@ -1259,7 +1281,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [terrain BODY [LAT EAST [LIGHT [ZOOM]]]|main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--hypervelocity|--dock|--station|--saturn]|saturn 500|250 [--tick N]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX|--place LABEL COPIES X Y|--welds|--struts]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--debug|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|bailout [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--hypervelocity|--formation|--dock|--station]|map [--rendezvous [--impact|--hypervelocity|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--paused] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [terrain BODY [LAT EAST [LIGHT [ZOOM]]]|main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--hypervelocity|--dock|--station|--saturn]|saturn 500|250 [--tick N]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX|--place LABEL COPIES X Y|--welds|--struts]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--debug|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|bailout [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--hypervelocity|--formation|--dock|--station]|map [--rendezvous [--impact|--hypervelocity|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--paused] [--hide-flashes] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

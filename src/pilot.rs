@@ -707,14 +707,26 @@ impl Run {
     }
 
     pub fn running(&self) -> bool {
+        !self.paused() && self.clock_active()
+    }
+
+    /// An explicit solo flight pause, with no requested acceleration or
+    /// node target. A governor temporarily clamping warp to 1× is not enough.
+    pub fn can_step_paused(&self) -> bool {
+        self.paused
+            && !self.suspended
+            && self.warp == Warp::REALTIME
+            && self.sim.eva().is_none()
+            && self.clock_active()
+    }
+
+    // A wreck may still have a flying companion, loose pieces or a leak.
+    // An inspection tick follows the same terminal boundary as live flight.
+    fn clock_active(&self) -> bool {
         if self.sim.eva().is_some() || !self.sim.companions.is_empty() || self.time_selected() {
-            return !self.paused();
+            return true;
         }
-        !self.paused()
-            && (!self.sim.waiting_on_pad()
-                || self.sim.eva().is_some()
-                || self.sticks.throttle != 0
-                || self.sim.gear().moving())
+        (!self.sim.waiting_on_pad() || self.sticks.throttle != 0 || self.sim.gear().moving())
             && (self.sim.status != Status::Crashed
                 || !self.sim.grounded()
                 || self.sim.rupturing()

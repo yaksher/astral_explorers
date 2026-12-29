@@ -247,6 +247,46 @@ fn t09_flight_menu_restores_the_map_and_both_launch_designs_from_another_flight(
 }
 
 #[test]
+fn paused_step_survives_menu_save_load_and_another_press() {
+    use astral_explorers::{craft::Craft, recording::Start};
+
+    store("step", |dir| {
+        let start = Start::Rendezvous(Craft::rcs_target(), Approach::Hypervelocity);
+        let mut expected = Session::new(Craft::rcs_trainer(), start).unwrap();
+        for _ in 0..479 {
+            expected.tick();
+        }
+        let mut origin = expected.checkpoint();
+        origin.command(Command::Pause);
+        let mut m = Mission::from_origin(Arc::new(origin), true, false).unwrap();
+        m.files.dir = Some(dir.into());
+        let mut key = test_input();
+        key.hits[b'7' as usize] = 1;
+        for generation in 1..=2 {
+            // Suspend and enqueue Save before reading the step publication.
+            draw(&mut m, &key);
+            m.set_menu(true);
+            m.save_run();
+            complete(&mut m, Notice::Saved(generation));
+            expected.tick();
+            let mut frozen = expected.checkpoint();
+            frozen.command(Command::Pause);
+            frozen.command(Command::Suspend(true));
+            let bytes = frozen.snapshot().unwrap();
+            assert!(writer(&m).snapshot().unwrap() == bytes);
+            m.load_run();
+            complete(&mut m, Notice::Loaded(generation));
+            assert!(writer(&m).snapshot().unwrap() == bytes);
+            m.set_menu(false);
+            wait(&mut m, |m| !m.run.suspended);
+            assert!(m.run.can_step_paused());
+            assert_eq!(m.run.timing.steps, 0);
+            assert_eq!(m.run.sim.sample(), expected.run().sim.sample());
+        }
+    });
+}
+
+#[test]
 fn t09_save_follows_suspension_and_carries_terrain_debris_and_the_next_input() {
     store("stages", |dir| {
         let mut m = Mission::depart(&Editor::default(), Departure::Pad, true).unwrap();
