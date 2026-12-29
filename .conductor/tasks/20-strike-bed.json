@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-29T05:41:09.198Z",
+  "dependencies" : [
+    "23-fast-integrate"
+  ],
+  "details" : "Base 745014cfc0dc218d7e23eb528278aedfe56a8138 (models 451/452). Preserve the current guided Moon mission, all low-speed limits and orbital propagation. Preserve the natural clock, common event order, time reached, mass, collision and debris accounting. No hidden stops, omitted contacts, clipping, erased geometry or artificial sleeping. Read the high-speed results in benchmarks/encounters/high-speed/README.md and relevant task logs. Record verification, limitations and reproduction in the named tracker and link from other affected task logs.\n\nMeasure the normal 210.796 mm tank rim excursion and the 130.473 mm oblique step at 8 km/s against real post-excavation geometry on the accepted clock. Use the #20-strike-bed physics notes. Separate high-energy substrate, full current terrain, tangent patch, cut order, crater bowl and rim placement at fixed pose. Pursue a bounded physical improvement in contact or deposition where this evidence warrants it, including creation under another body. Aim for ≤100 mm and maintain ≤300 mm with clearance inside two ticks. No post-hoc teleportation, artificial missing rims or uncharged energy. Compare same-pose edits with prior and new beds, earliest onset, split mass, energy, torque, back reaction, actual motion and slow/near-miss/air/water controls. Include a range of nearby initial heights, impact angles and phases. Coordinate independent witnesses with 11-strike-audit. Separate any change of physical histories for review. Do not assign model IDs here. Evidence benchmarks/encounters/strike/bed/ and tracker/20.md.\n\nUse both primary two-Saturn V collisions (examples/saturn_crash.rs parked 500 181 and parked 250 181), fly 120 1200 and the 8 km/s small-craft and ground controls, including oblique, grazing, clear and slow. Compare uninstrumented release processes only in a reserved slot, paired and order balanced, private fresh build targets, preflight and binary identities. Separate profiles from timings. Report p95, p99, total, peaks and >16.67/33.33 ms, fixed ticks 32/33 at 500, 45/101/102 at 250 and 760 in fly. Require per-tick payload and nonclock checks at 1 and 4 workers on a pilot and 1/2/4/5 on integration. Seek a material gain with the validation gates in design/validation.md. A targeted tail win can be considered explicitly. Report weak or failed trials honestly and keep them offline. Runtime candidate and evidence in separate commits.",
+  "id" : "20-strike-bed",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-11",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "W2",
+    "W4",
+    "T02",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "23-strike",
+  "status" : "todo",
+  "title" : "Resolve high-speed part contact with the edited crater surface",
+  "updatedAt" : "2026-12-29T05:41:09.199Z"
+}

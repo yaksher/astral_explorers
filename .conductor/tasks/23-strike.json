@@ -1,0 +1,28 @@
+{
+  "createdAt" : "2026-12-29T05:41:09.198Z",
+  "dependencies" : [
+    "23-fast-impact"
+  ],
+  "details" : "Base 745014cfc0dc218d7e23eb528278aedfe56a8138 (models 451/452). Preserve the current guided Moon mission, all low-speed limits and orbital propagation. Preserve the natural clock, common event order, time reached, mass, collision and debris accounting. No hidden stops, omitted contacts, clipping, erased geometry or artificial sleeping. Read the high-speed results in benchmarks/encounters/high-speed/README.md and relevant task logs. Record verification, limitations and reproduction in the named tracker and link from other affected task logs. Continue physics and feature work from the signed impact build. The two-Saturn 500 and 250 m/s cases remain primary. Measure and reduce the remaining 23 ms spike at 500, pursue robust high-speed ground contact and improve fast spin cost. Aim below 10 cm brief overlap with 30 cm ceiling and resolution in two ticks. Add hands-on ways to run and inspect a large collision, and restore the requested selectable million-fold warp on safe trajectories. Keep distinct experiments isolated from any previously held work. Verify and package a fresh signed app, saving performance and correctness records in benchmarks/encounters/strike/, tracker/23.md and tracker/31.md.",
+  "id" : "23-strike",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-11",
+    "task-12",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-31",
+    "task-32",
+    "task-33",
+    "T02",
+    "T05",
+    "T09"
+  ],
+  "parentID" : "23",
+  "status" : "inProgress",
+  "title" : "Improve collision response and remaining stalls and make large impacts playable",
+  "updatedAt" : "2026-12-29T05:41:09.199Z"
+}

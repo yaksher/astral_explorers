@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-29T05:41:09.198Z",
+  "dependencies" : [
+    "23-fast-integrate"
+  ],
+  "details" : "Base 745014cfc0dc218d7e23eb528278aedfe56a8138 (models 451/452). Preserve the current guided Moon mission, all low-speed limits and orbital propagation. Preserve the natural clock, common event order, time reached, mass, collision and debris accounting. No hidden stops, omitted contacts, clipping, erased geometry or artificial sleeping. Read the high-speed results in benchmarks/encounters/high-speed/README.md and relevant task logs. Record verification, limitations and reproduction in the named tracker and link from other affected task logs.\n\nReprofile the merged runtime. Find and implement a fresh optimization in the point, surface and normal path used on the actual dense debris steps, especially Earth apron. Test batching the normal probes and reusing immutable journal lookups or a conservative near-flat fast path with full fallback. Measure frequency, phase cost, rebuild and memory. Preserve exact sample order, arithmetic, normal, revised cut selection, boundary behavior, water and support semantics. Cover negative and edge coordinates, rotations, same-count edits, warm and cold caches and loaded contact. No slope-only rerun, list-size-only treatment of tick 32 or reuse of rejected turn/copy candidates. Own src/terrain.rs and terrain/edits for this separate trial. Document in benchmarks/encounters/strike/patch/ and tracker/15.md.\n\nUse both primary two-Saturn V collisions (examples/saturn_crash.rs parked 500 181 and parked 250 181), fly 120 1200 and the 8 km/s small-craft and ground controls, including oblique, grazing, clear and slow. Compare uninstrumented release processes only in a reserved slot, paired and order balanced, private fresh build targets, preflight and binary identities. Separate profiles from timings. Report p95, p99, total, peaks and >16.67/33.33 ms, fixed ticks 32/33 at 500, 45/101/102 at 250 and 760 in fly. Require per-tick payload and nonclock checks at 1 and 4 workers on a pilot and 1/2/4/5 on integration. Seek a material gain with the validation gates in design/validation.md. A targeted tail win can be considered explicitly. Report weak or failed trials honestly and keep them offline. Runtime candidate and evidence in separate commits.",
+  "id" : "23-strike-patch",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-15",
+    "task-20",
+    "task-23",
+    "W4",
+    "W6",
+    "T02",
+    "T07"
+  ],
+  "parentID" : "23-strike",
+  "status" : "todo",
+  "title" : "Reduce repeated terrain work in the dense pair of Saturn V wrecks",
+  "updatedAt" : "2026-12-29T05:41:09.199Z"
+}

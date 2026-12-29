@@ -1,0 +1,41 @@
+{
+  "createdAt" : "2026-12-29T05:41:09.198Z",
+  "dependencies" : [
+    "23-strike-retry",
+    "23-strike-patch",
+    "20-strike-bed",
+    "23-strike-spin",
+    "11-strike-audit",
+    "31-strike-scene",
+    "32-strike-step",
+    "12-strike-warp"
+  ],
+  "details" : "Base 745014cfc0dc218d7e23eb528278aedfe56a8138 (models 451/452). Preserve the current guided Moon mission, all low-speed limits and orbital propagation. Preserve the natural clock, common event order, time reached, mass, collision and debris accounting. No hidden stops, omitted contacts, clipping, erased geometry or artificial sleeping. Read the high-speed results in benchmarks/encounters/high-speed/README.md and relevant task logs. Record verification, limitations and reproduction in the named tracker and link from other affected task logs.\n\nCombine only reviewed changes from this round in a fresh source tree. Keep rejected experiments offline. Own the coordinated model and schema version decisions, update current recording/save identifiers sequentially as needed and regenerate reference recordings from matched inputs with stale-version controls. No compatibility branches. Confirm scenario and solo step together with 1M warp, worker suspension, restart, LAN safety, motion checks across 1/2/4/5 workers, guided landing and offscreen feature captures. Recompute the applicable 14 pair and 8 ground references and extend on changed trajectories, including impacts, residuals, chronology, material consequences, slow limits and true terrain after edits. Run full headless and desktop suites, report exact build IDs. Use both primary two-Saturn V collisions (examples/saturn_crash.rs parked 500 181 and parked 250 181), fly 120 1200 and the 8 km/s small-craft and ground controls, including oblique, grazing, clear and slow. Compare uninstrumented release processes only in a reserved slot, paired and order balanced, private fresh build targets, preflight and binary identities. Separate profiles from timings. Report p95, p99, total, peaks and >16.67/33.33 ms, fixed ticks 32/33 at 500, 45/101/102 at 250 and 760 in fly. Require per-tick payload and nonclock checks at 1 and 4 workers on a pilot and 1/2/4/5 on integration. Seek a material gain with the validation gates in design/validation.md. A targeted tail win can be considered explicitly. Report weak or failed trials honestly and keep them offline. Runtime candidate and evidence in separate commits. Keep new summary and usable raw evidence under benchmarks/encounters/strike/README.md and tracker/23.md. No prior app, .conductor or primary edits.",
+  "id" : "23-strike-integrate",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-10",
+    "task-11",
+    "task-12",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "task-50",
+    "W6",
+    "T01",
+    "T02",
+    "T05",
+    "T07",
+    "T09"
+  ],
+  "parentID" : "23-strike",
+  "status" : "todo",
+  "title" : "Verify the combined collision and practice changes with mission and replay controls",
+  "updatedAt" : "2026-12-29T05:41:09.199Z"
+}

@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-29T05:41:09.198Z",
+  "dependencies" : [
+    "23-fast-integrate"
+  ],
+  "details" : "Base 745014cfc0dc218d7e23eb528278aedfe56a8138 (models 451/452). Preserve the current guided Moon mission, all low-speed limits and orbital propagation. Preserve the natural clock, common event order, time reached, mass, collision and debris accounting. No hidden stops, omitted contacts, clipping, erased geometry or artificial sleeping. Read the high-speed results in benchmarks/encounters/high-speed/README.md and relevant task logs. Record verification, limitations and reproduction in the named tracker and link from other affected task logs.\n\nImplement a clearly labelled, unobtrusive control in the paused solo flight HUD plus an accessible unused key for stepping one normal physics tick. Allow camera inspection and repeat single presses while staying paused, including the new collision practice. Use the ordinary authoritative writer with FIFO command ordering and normal publication, stop boundaries, suspension and reload. No tick on input auto-repeat, menu navigation, focus loss, multiplayer or unrelated paused states. No hidden advance on the renderer, no wall-time debt when resuming, and no broad change of paused behavior. Explain guards at warp, nodes and game over. Verify equivalence to natural steps and replay using the current hypervelocity case at 479, 480, 482, the lunar mission and live worker. Test click, key, touch, layouts, rapid events, checkpoints and invalid contexts. Coordinate the new paused scenario with 31-strike-scene. Keep old shortcuts and pacing and avoid recording format changes where existing canonical inputs suffice. Integration owns version bumps. Document controls in the flight section of README.md and tracker/32.md with captures and checks in benchmarks/encounters/strike/step/.",
+  "id" : "32-strike-step",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-23",
+    "task-30",
+    "task-32",
+    "task-33",
+    "W5",
+    "W6",
+    "T09"
+  ],
+  "parentID" : "23-strike",
+  "status" : "todo",
+  "title" : "Inspect a paused flight or collision one simulation tick at a time",
+  "updatedAt" : "2026-12-29T05:41:09.199Z"
+}
