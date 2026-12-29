@@ -1853,9 +1853,7 @@ impl Mission {
             MINT
         };
         g.txt(x + 19., y - 17., 10., SILVER, BOLD, "JOINT");
-        if let Some(part) = stress.part {
-            g.txt(x + 64., y - 18., 11., WHITE, NORMAL, &part.spec().title);
-        }
+        let percent = g.text_count;
         g.right(
             x + 224.,
             y - 19.,
@@ -1864,6 +1862,13 @@ impl Mission {
             MONO,
             format_args!("{:.0}%", stress.utilization * 100.),
         );
+        if let Some(part) = stress.part {
+            let spec = part.spec();
+            let name_x = x + 64.;
+            let width = g.f.texts[percent].x / g.scale - name_x - 6.;
+            let name = fitted_telemetry_name(&spec.title, &spec.label, width);
+            g.txt(name_x, y - 18., TELEMETRY_NAME_SIZE, WHITE, NORMAL, name);
+        }
         if stress.damage > 0. {
             g.fill(rect(x + 12., y - 2., 220. * stress.damage as f32, 3.), RED);
         }
@@ -2636,6 +2641,34 @@ fn flight_computer_keeps_slide_and_cut_without_file_prompts() {
         m.keys(&Canvas::new(&mut frame, &input));
         assert_eq!(m.run.sim.throttle, 0.);
         assert!(!m.run.computer().active());
+    }
+}
+
+#[test]
+fn joint_name_leaves_space_for_the_measured_stress_percentage() {
+    use crate::{
+        platform::{Frame, measure, test_input},
+        ui_scale::UiScale,
+    };
+    use astral_explorers::craft::Part;
+
+    let mut mission = Mission::new(&Editor::default()).unwrap();
+    mission.run.sim.stress.part = Some(Part::LunarDescentPlatformTank);
+    let input = test_input();
+    for scale in [UiScale::MIN, UiScale::default(), UiScale::MAX] {
+        for percent in [85, 100, 1234] {
+            mission.run.sim.stress.utilization = f64::from(percent) / 100.;
+            let mut frame = Frame::default();
+            let mut g = Canvas::scaled(&mut frame, &input, scale);
+            mission.draw_instruments(&mut g);
+            let labels = &g.f.texts[..g.text_count];
+            let joint = labels.iter().position(|t| t.text == "JOINT").unwrap();
+            let value = &labels[joint + 1];
+            let name = &labels[joint + 2];
+            assert_eq!(value.text, format!("{percent}%"));
+            assert!(name.text.starts_with("LM descent"));
+            assert!(name.x + measure(&name.text, name.size, name.font) + 5. * g.scale <= value.x);
+        }
     }
 }
 
