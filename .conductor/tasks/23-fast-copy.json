@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-01d9dc14-99b",
   "createdAt" : "2026-12-29T03:42:31.008Z",
   "dependencies" : [
 
@@ -18,5 +19,5 @@
   "parentID" : "23-fast-impact",
   "status" : "inProgress",
   "title" : "Reduce recurring allocations when copying trial flight and debris states",
-  "updatedAt" : "2026-12-29T03:42:31.010Z"
+  "updatedAt" : "2026-12-29T03:43:07.048Z"
 }
