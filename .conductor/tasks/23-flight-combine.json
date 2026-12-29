@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-007c1046-246",
   "createdAt" : "2026-12-29T23:17:24.773Z",
   "dependencies" : [
     "32-burn-start",
@@ -27,5 +28,5 @@
   "parentID" : "23-flight-round",
   "status" : "inProgress",
   "title" : "Integrate verified planning and vehicle editor improvements",
-  "updatedAt" : "2026-12-29T23:49:36.093Z"
+  "updatedAt" : "2026-12-29T23:49:39.914Z"
 }
