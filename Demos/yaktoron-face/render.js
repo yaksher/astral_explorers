@@ -12,6 +12,7 @@ layout(location=4) in vec4 skinWeights;
 
 uniform mat4 jointMatrix[47];
 uniform mat4 camera;
+uniform vec3 tint;
 uniform float morphWeights[7];
 uniform int morphCount;
 uniform sampler2DArray morphs;
@@ -33,6 +34,16 @@ void main() {
             + skinWeights.z * jointMatrix[joints.z] + skinWeights.w * jointMatrix[joints.w];
   worldNormal = mat3(skin) * n;
   vertexColour = colour;
+  // Match the retained game mesh's sRGB palette, including the dark lid
+  // and warm accent masks. Zero tint preserves the original linear GLB.
+  if (any(notEqual(tint, vec3(0.0)))) {
+    vec3 s = round(255.0 * (1.055 * pow(colour, vec3(1.0/2.4)) - 0.055));
+    float w = min(min((s.b-s.g)/95.0, s.b/230.0), min((s.b-s.r+16.0)/32.0, (s.b-112.0)/20.0));
+    if (w > 0.0) {
+      vec3 c = clamp(round(s + min(w, 1.0) * tint) / 255.0, 0.0, 1.0);
+      vertexColour = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+    }
+  }
   gl_Position = camera * skin * vec4(p, 1.0);
 }
 `;
@@ -129,7 +140,7 @@ function renderer(canvas, asset) {
   if (!gl) throw new Error("WebGL 2 is unavailable. Open the file in a browser with WebGL enabled.");
   const program = buildProgram(gl);
   const uniform = name => gl.getUniformLocation(program, name);
-  const camera = uniform("camera"), joints = uniform("jointMatrix[0]");
+  const camera = uniform("camera"), joints = uniform("jointMatrix[0]"), tint = uniform("tint");
   const weights = uniform("morphWeights[0]"), morphCount = uniform("morphCount");
   const primitives = asset.doc.meshes.flatMap(mesh => mesh.primitives);
   const meshes = primitives.map(p => upload(gl, p, asset.read));
@@ -138,7 +149,8 @@ function renderer(canvas, asset) {
   gl.clearColor(0, 0, 0, 0);
   if (gl.getError() !== gl.NO_ERROR) throw new Error("The browser could not upload the exported mesh");
 
-  return function render(pose, fullBody, angle) {
+  return function render(pose, fullBody, angle, tone) {
+    gl.uniform3fv(tint, tone);
     const dpr = Math.min(devicePixelRatio || 1, 2);
     const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
     const height = Math.max(1, Math.round(canvas.clientHeight * dpr));

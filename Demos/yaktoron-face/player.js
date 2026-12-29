@@ -8,6 +8,20 @@ async function decode() {
   return readGLB(await new Response(stream).arrayBuffer());
 }
 
+// The game draws in normalized sRGB. Pick the palette once, then use an
+// independent Box–Muller draw per component, never per vertex or frame.
+function rollPilot(palettes, random = Math.random) {
+  const p = random();
+  const rare = palettes.length - 1;
+  if (p < .01) return {index: rare, rgb: palettes[rare]};
+  const index = Math.floor((p - .01) * rare / .99);
+  const rgb = palettes[index].map(channel => {
+    const z = Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+    return Math.max(0, Math.min(255, Math.round(channel + 255 * .05 * z)));
+  });
+  return {index, rgb};
+}
+
 async function start() {
   const get = id => document.getElementById(id);
   const status = get("status");
@@ -19,8 +33,26 @@ async function start() {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const landmarks = [...document.querySelectorAll("[data-time]")];
 
+  const swatches = [...document.querySelectorAll("[data-hex]")];
+  const palettes = swatches.map(button => button.dataset.hex.match(/../g).map(hex => parseInt(hex, 16)));
+  let tint = [0, 0, 0];
+
+  function selectTone({index, rgb}) {
+    tint = rgb.map((value, channel) => value - palettes[0][channel]);
+    const hex = "#" + rgb.map(v => v.toString(16).padStart(2, "0")).join("").toUpperCase();
+    get("tone").textContent = swatches[index].title.split(" · ")[0] + " · " + hex;
+    swatches.forEach((button, i) => button.setAttribute("aria-pressed", i === index));
+    paint();
+  }
+
+  swatches.forEach((button, index) => {
+    button.style.setProperty("--tone", "#" + button.dataset.hex);
+    button.onclick = () => selectTone({index, rgb: palettes[index]});
+  });
+  get("reroll").onclick = () => selectTone(rollPilot(palettes));
+
   function paint() {
-    draw(motion.sample(time), fullBody, oblique ? 0.42 : 0);
+    draw(motion.sample(time), fullBody, oblique ? 0.42 : 0, tint);
     slider.value = time;
     slider.setAttribute("aria-valuetext", time.toFixed(2) + " seconds");
     get("clock").textContent = time.toFixed(2) + " / " + motion.duration.toFixed(2) + " s";

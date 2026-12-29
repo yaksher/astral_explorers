@@ -118,6 +118,7 @@ pub struct Model {
     canopy: std::ops::Range<u32>,
     petals: fairing_scene::Panels,
     rig: Option<vehicle::yaktoron::Rig>,
+    pub(crate) pilot_skin: vehicle::yaktoron::Skin,
     friendship_window: bool,
     debris: Vec<DebrisMesh>,
     peers: Vec<Debris>,

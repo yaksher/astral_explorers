@@ -7,6 +7,13 @@ angle. Front and Three-quarter change the viewing angle. Reset camera
 returns to the front face view. Space plays or pauses and the arrow keys
 seek by 0.1 s outside form controls. All controls are reachable by Tab.
 
+Select a swatch to inspect an exact base color. **Randomize pilot** draws
+one of seven standard palettes with equal probability within their 99%
+share and adds independent normal noise (σ = 0.05) to each normalized
+sRGB channel. The remaining 1% use unmodified lime `#BADA55`. The selected
+tone stays fixed while scrubbing or changing cameras. The first swatch
+restores the original lilac.
+
 The player uses the validated 30-toml-glb face export from
 `/private/tmp/astral-30-toml-glb-a1de8060/target/30-toml-glb/after/face.glb`.
 It decodes to 11,120,492 bytes with SHA-256
@@ -52,5 +59,6 @@ joints. `test-browser.cjs` opens the local file with reduced motion
 enabled and checks the paused start, replay, 1× and quarter speed,
 scrubbing, keyboard seek, all five landmarks, camera reset,
 and visible face and full-body bounds at desktop and 390 px widths.
-Pass a local output directory as an argument to save the four
-review images. The browser check uses the installed Chrome binary.
+It also checks eight distinct rendered palettes, the rare selection
+and the randomize button. An optional output directory saves the four
+original views plus blue and rare lime previews. The browser check uses the installed Chrome binary.

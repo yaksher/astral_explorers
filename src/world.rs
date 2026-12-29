@@ -318,7 +318,7 @@ impl Mission {
         if session.run().suspended {
             session.command(Command::Suspend(false));
         }
-        let mut m = Self::from_run(session.run().clone());
+        let mut m = Self::from_session(&session);
         m.frame_practice(&origin);
         m.origin = Some(origin);
         m.resumed = resumed;

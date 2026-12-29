@@ -165,6 +165,7 @@ fn initial_roster(f: &Flight, start: Option<&Start>) -> Vec<Vessel> {
             Vessel {
                 name: format!("Saturn V - {} m/s", speed.metres_per_second()),
                 launched: f.time,
+                ..Vessel::default()
             },
             Vessel {
                 name: "Saturn V - deck".into(),
@@ -183,12 +184,20 @@ fn initial_roster(f: &Flight, start: Option<&Start>) -> Vec<Vessel> {
 }
 
 impl Session {
+    // Live launches use independent cosmetic seeds. Input-only KMR sessions
+    // keep their deterministic initial roster and never draw from this source.
+    fn with_pilots(mut self) -> Self {
+        self.vessels.iter_mut().for_each(Vessel::assign_pilot);
+        self
+    }
+
     pub fn new(craft: Craft, start: Start) -> std::result::Result<Self, &'static str> {
         let run = start.run(&craft)?;
         Ok(Self {
             practice_craft: start.practice().then_some(craft),
             ..Self::from_run(run, Some(&start))
-        })
+        }
+        .with_pilots())
     }
 
     /// Free orbit uses the ordinary orbital start but owns a private roster,
@@ -198,7 +207,8 @@ impl Session {
         Ok(Self {
             practice_craft: Some(craft),
             ..Self::unrecorded(run)
-        })
+        }
+        .with_pilots())
     }
 
     /// Opt into KMR recording from launch. Checkpoints never include this log.

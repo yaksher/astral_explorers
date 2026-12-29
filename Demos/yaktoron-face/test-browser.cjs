@@ -122,6 +122,22 @@ const timeout = setTimeout(() => { console.error('Chrome check timed out'); chro
     if (time === 2.63 || time === 6.4) await snap(time === 2.63 ? "blink" : "wink");
   }
   assert.equal(appearances.size, 5);
+  const colours = new Set();
+  for (const hex of ["C987E6", "DE5C64", "ECC955", "66C085", "5EA3E3", "936CD2", "EB934E", "BADA55"]) {
+    const b = await silhouette('[data-hex="' + hex + '"]');
+    assert.equal(b.error, 0);
+    assert.equal(await clock(), 6.4);
+    assert((await run('document.getElementById("tone").textContent')).endsWith("#" + hex));
+    colours.add(b.checksum);
+    if (hex === "BADA55" || hex === "5EA3E3") await snap(hex);
+  }
+  assert.equal(colours.size, 8);
+  assert(await run('rollPilot([[1,2,3],[186,218,85]], () => 0.0099).rgb.join() === "186,218,85"'));
+  await click("#reroll");
+  const chosen = await run('document.getElementById("tone").textContent');
+  await click("#body");
+  assert.equal(await run('document.getElementById("tone").textContent'), chosen);
+  await click('[data-hex="C987E6"]');
   await click("#angle");
   const body = await silhouette("#body");
   assert(body.count > 1500 && body.x0 > 12 && body.x1 < body.width - 12 &&

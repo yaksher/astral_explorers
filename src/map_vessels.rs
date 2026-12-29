@@ -384,7 +384,7 @@ mod tests {
         (input.mx, input.my) = icons[0].point;
         let names = ["Pioneer", "Scout", "Kestrel", "Pad Alpha"].map(|s| Vessel {
             name: s.into(),
-            launched: 0.,
+            ..Vessel::default()
         });
         let mut g = Canvas::new(&mut frame, &input);
         chart.draw_fleet(&mut g, &f, false, Roster::Solo(&names));

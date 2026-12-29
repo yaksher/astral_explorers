@@ -1,6 +1,6 @@
 //! Convert the sculpture into retained native mesh ranges once. The camera,
 //! skeletal transforms and expression selection stay out of the mesh.
-use super::super::{Mesh as Hull, Span, VISOR_LIGHT, Vertex as HullVertex, imported};
+use super::super::{Mesh as Hull, Skin, Span, VISOR_LIGHT, Vertex as HullVertex, imported};
 use super::*;
 use astral_explorers::render::{ALBEDO_BYTES, MemberPose};
 use motion::{CHEST, FEELER, HEAD};
@@ -10,6 +10,8 @@ pub(in crate::vehicle::yaktoron) const BLEND: u32 = 0x4000_0004;
 const LOOKS: usize = face::SHAPES.len() + 1;
 
 pub(crate) struct Costume {
+    base: usize,
+    skin: Skin,
     pub body: Span,
     pub helmet: Span,
     pub antenna: [Span; 2],
@@ -131,6 +133,8 @@ fn compile() -> Compiled {
         indices,
         patch,
         pieces: Costume {
+            base: 0,
+            skin: Skin::default(),
             body,
             helmet,
             antenna: [left, right],
@@ -158,9 +162,33 @@ fn flag_layer(out: &mut Hull) -> Option<u32> {
     Some((images.pixels.len() / ALBEDO_BYTES) as u32)
 }
 
-pub(crate) fn install(out: &mut Hull) -> Costume {
+fn costume() -> &'static Compiled {
     static COSTUME: OnceLock<Compiled> = OnceLock::new();
-    let mesh = COSTUME.get_or_init(compile);
+    COSTUME.get_or_init(compile)
+}
+
+impl Costume {
+    // Use the shared, untinted mesh as the source, even when two pilots
+    // have identical equipment and reuse one retained vertex buffer.
+    pub(crate) fn recolor(&mut self, out: &mut Hull, skin: Skin) -> bool {
+        if self.skin == skin {
+            return false;
+        }
+        self.skin = skin;
+        for (v, source) in out.vertices[self.base..]
+            .iter_mut()
+            .zip(&costume().vertices)
+        {
+            if source.part == VISOR_LIGHT {
+                v.color = skin.paint(source.color);
+            }
+        }
+        true
+    }
+}
+
+pub(crate) fn install(out: &mut Hull) -> Costume {
+    let mesh = costume();
     let base = out.vertices.len();
     let offset = out.indices.len() as u32;
     let page = flag_layer(out);
@@ -177,6 +205,8 @@ pub(crate) fn install(out: &mut Hull) -> Costume {
     let shift = |r: &Span| r.start + offset..r.end + offset;
     let p = &mesh.pieces;
     Costume {
+        base,
+        skin: Skin::default(),
         body: shift(&p.body),
         helmet: shift(&p.helmet),
         antenna: p.antenna.each_ref().map(shift),
@@ -269,6 +299,39 @@ pub(crate) fn animate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skin_switches_repaint_every_expression_without_touching_the_suit() {
+        let mut hull = Hull::default();
+        let mut suit = install(&mut hull);
+        let original: Vec<_> = hull.vertices.iter().map(|v| v.color).collect();
+        let tone = Skin::for_pilot(15);
+        assert!(suit.recolor(&mut hull, tone));
+        assert!(!suit.recolor(&mut hull, tone));
+        for span in [&suit.helmet]
+            .into_iter()
+            .chain(&suit.eyes)
+            .chain(&suit.mouth)
+        {
+            assert!(
+                hull.indices[span.start as usize..span.end as usize]
+                    .iter()
+                    .any(|&i| hull.vertices[i as usize].color != original[i as usize])
+            );
+        }
+        for (v, &old) in hull.vertices.iter().zip(&original) {
+            if v.part != VISOR_LIGHT {
+                assert_eq!(v.color, old);
+            }
+        }
+        assert!(suit.recolor(&mut hull, Skin::default()));
+        assert!(
+            hull.vertices
+                .iter()
+                .zip(original)
+                .all(|(v, old)| v.color == old)
+        );
+    }
 
     #[test]
     fn native_skin_follows_the_same_six_limbs_as_the_export() {

@@ -11,6 +11,8 @@ pub(super) const LAST_EDIT: u8 = 32;
 pub struct Vessel {
     pub name: String,
     pub launched: f64,
+    /// Cosmetic identity follows the pilot across switches, retries and saves.
+    pub pilot_seed: u64,
 }
 
 impl Default for Vessel {
@@ -18,6 +20,7 @@ impl Default for Vessel {
         Self {
             name: "Craft".into(),
             launched: 0.,
+            pilot_seed: 0,
         }
     }
 }
@@ -77,6 +80,13 @@ fn rank_cull(
     ids
 }
 
+impl Vessel {
+    pub(super) fn assign_pilot(&mut self) {
+        use std::hash::{BuildHasher, RandomState};
+        self.pilot_seed = RandomState::new().hash_one(());
+    }
+}
+
 impl Session {
     /// Empty after deletion of the last ship. The suspended simulation
     /// still owns the epoch, terrain and released bodies for the next launch.
@@ -103,7 +113,12 @@ impl Session {
     pub fn edit(&mut self, edit: Edit) -> std::result::Result<(), &'static str> {
         edit.validate().map_err(|_| "Invalid fleet change")?;
         if matches!(self.log, Err(Error::Unrecorded)) {
-            return edit.apply(&mut self.run, &mut self.vessels);
+            let launch = matches!(edit, Edit::Launch { .. } | Edit::Runway { .. });
+            edit.apply(&mut self.run, &mut self.vessels)?;
+            if launch {
+                self.vessels[0].assign_pilot();
+            }
+            return Ok(());
         }
         let Ok(log) = &mut self.log else {
             return Err("Flight recording unavailable");
@@ -268,6 +283,7 @@ impl Edit {
                 vessels.push(Vessel {
                     name,
                     launched: sim.time,
+                    pilot_seed: 0,
                 });
                 vessels.swap(0, slot);
                 run.reset_pilot();
@@ -326,6 +342,21 @@ mod tests {
             name: name.into(),
         })
         .unwrap();
+    }
+
+    #[test]
+    fn pilot_appearance_survives_fleet_edits_and_snapshot() {
+        let mut s = Session::new(Craft::default(), Start::Orbit(Body::Earth)).unwrap();
+        s.command(Command::Suspend(true));
+        let first = s.vessels[0].pilot_seed;
+        launch(&mut s, "Second", None);
+        let second = s.vessels[0].pilot_seed;
+        assert_ne!(first, second);
+        s.edit(Edit::Name("Renamed".into())).unwrap();
+        s.edit(Edit::Pilot(1)).unwrap();
+        let copy = Session::from_snapshot(&s.snapshot().unwrap()).unwrap();
+        assert_eq!(copy.vessels[0].pilot_seed, first);
+        assert_eq!(copy.vessels[1].pilot_seed, second);
     }
 
     #[test]

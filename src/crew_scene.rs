@@ -60,10 +60,13 @@ impl Frame {
 }
 
 fn retain_rig(model: &mut Model, inset: impl FnOnce() -> f32) {
-    model.rig.get_or_insert_with(|| {
+    let rig = model.rig.get_or_insert_with(|| {
         model.revision += 1;
         vehicle::yaktoron::build(&mut model.mesh, inset(), model.friendship_window)
     });
+    if rig.suit.recolor(&mut model.mesh, model.pilot_skin) {
+        model.revision += 1;
+    }
 }
 
 pub(super) fn portrait(g: &mut Canvas, bounds: Rect, f: &Flight) {

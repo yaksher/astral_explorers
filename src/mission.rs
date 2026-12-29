@@ -115,6 +115,7 @@ impl physics_worker::Simulation for Session {
 
 pub struct Mission {
     pub run: Visible<Run>,
+    pilot_skin: crate::vehicle::yaktoron::Skin,
     worker: Option<Worker<Session>>,
     network: Option<Box<network_flight::Network>>,
     files: files::Files,
@@ -196,7 +197,7 @@ impl Mission {
         if let Some(slot) = scenario {
             return Self::practice(session, slot, realtime);
         }
-        let mut mission = Self::from_run(session.run().clone());
+        let mut mission = Self::from_session(&session);
         if realtime {
             mission.worker = Some(Worker::<Session>::start(&mission.run, session));
         }
@@ -278,6 +279,14 @@ impl Mission {
         Ok(retry)
     }
 
+    fn from_session(session: &Session) -> Self {
+        let mut m = Self::from_run(session.run().clone());
+        if let Some(vessel) = session.vessels().first() {
+            m.pilot_skin = crate::vehicle::yaktoron::Skin::for_pilot(vessel.pilot_seed);
+        }
+        m
+    }
+
     fn from_run(run: Run) -> Self {
         let eva = run.sim.eva();
         Self {
@@ -287,6 +296,7 @@ impl Mission {
             translation_keys: run.sim.uses_translation_keys(),
             joint_selection: 0,
             run: Visible::new(run),
+            pilot_skin: Default::default(),
             worker: None,
             network: None,
             files: files::Files::new(format!(
@@ -938,6 +948,7 @@ impl Mission {
             self.poll_files();
         }
         self.pilot_files(g.i);
+        g.f.model.pilot_skin = self.pilot_skin;
         let moved_suit_camera = self.suit_controls(g);
         // A click can cancel or edit the target. Let the controls handle it
         // before a high-warp frame could advance past the requested stop.

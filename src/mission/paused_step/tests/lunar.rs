@@ -28,7 +28,8 @@ fn lunar_impact_steps_follow_the_frozen_ground_cases() {
         let mut inspected =
             Session::recorded(LunarApproach::craft(), Start::LunarImpact(angle)).unwrap();
         let mut natural = inspected.clone();
-        let mut m = Mission::lunar_impact(angle, true).unwrap();
+        // Start the live writer with the same pilots as the replay control.
+        let mut m = live(inspected.checkpoint());
         reached(&mut m, 0);
         assert_eq!(m.run.warp(), Warp::REALTIME);
         assert!(m.run.can_step_paused());

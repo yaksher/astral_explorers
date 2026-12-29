@@ -54,7 +54,7 @@ impl Mission {
     }
 
     fn restored(saved: Arc<Session>, display: save::Display, realtime: bool) -> io::Result<Self> {
-        let mut m = Self::from_run(saved.run().clone());
+        let mut m = Self::from_session(&saved);
         if realtime {
             m.worker = Some(Worker::<Session>::try_start(&m.run, (*saved).clone())?);
         }

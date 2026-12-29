@@ -751,12 +751,27 @@ fn saturn_strike_live_writer_keeps_both_ships_and_the_pause_across_save_load_res
                     .unwrap()
                     .resume()
                     .unwrap();
-                assert!(bytes == direct.checkpoint().snapshot().unwrap());
-                assert!(bytes == replay.checkpoint().snapshot().unwrap());
+                // KMR replays the launch inputs. Only the live roster has
+                // random appearance seeds. Check the remaining fields before
+                // comparing full checkpoints with those same pilots.
+                let origin = m.origin.as_ref().unwrap();
+                for control in [&direct, &replay] {
+                    assert_eq!(origin.practice_craft(), control.practice_craft());
+                    assert_eq!(origin.vessels().len(), control.vessels().len());
+                    for (a, b) in origin.vessels().iter().zip(control.vessels()) {
+                        assert_eq!(a.name, b.name);
+                        assert_eq!(a.launched, b.launched);
+                    }
+                    let expected = origin.preview(control.checkpoint().run().clone());
+                    assert!(bytes == expected.snapshot().unwrap());
+                }
+                let skin = m.pilot_skin;
                 m.load_run();
                 complete(&mut m, Notice::Loaded(generation));
                 assert!(bytes == writer(&m).snapshot().unwrap());
                 let mut retry = m.retry(&Editor::default()).unwrap();
+                assert_eq!(m.pilot_skin, skin);
+                assert_eq!(retry.pilot_skin, skin);
                 assert!(retry.in_scenario() && retry.run.paused() && !retry.run.suspended);
                 assert_eq!(retry.run.sim.sample(), m.run.sim.sample());
                 retry.set_menu(true);

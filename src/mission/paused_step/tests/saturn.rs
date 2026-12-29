@@ -15,7 +15,8 @@ fn saturn_strike_steps_follow_continuous_contact_and_resume() {
         // the suspend sequence with and without a snapshot round-trip.
         let mut direct = inspected.clone();
         let mut reloaded = direct.clone();
-        let mut m = Mission::saturn_strike(speed, true).unwrap();
+        // Start the live writer with the same pilots as the replay control.
+        let mut m = live(inspected.checkpoint());
         assert!(natural.run().can_step_paused());
         assert_eq!(m.run.sim.time, natural.run().sim.time);
         assert_eq!(m.run.sim.collision_count, 0);

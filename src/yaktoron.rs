@@ -7,6 +7,10 @@ use std::ops::Range;
 mod study;
 pub(crate) use study::{Gait, Joint, Look, Support, live::animate, relaxed, toggle};
 
+#[path = "yaktoron/skin.rs"]
+mod skin;
+pub(crate) use skin::Skin;
+
 type Span = Range<u32>;
 #[path = "yaktoron/paraglider.rs"]
 pub(crate) mod paraglider;

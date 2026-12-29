@@ -243,6 +243,10 @@ impl Mission {
     pub(crate) fn network(editor: &Editor, connection: Connection) -> Result<Self, &'static str> {
         let run = Run::new(Flight::formation(&editor.craft, connection.site)?);
         let mut mission = Self::from_run(run.clone());
+        // The network view has no local vessel roster. Pick once on join.
+        use std::hash::{BuildHasher, RandomState};
+        mission.pilot_skin =
+            crate::vehicle::yaktoron::Skin::for_pilot(RandomState::new().hash_one(()));
         let initial = Snapshot {
             run,
             status: Ok(None),

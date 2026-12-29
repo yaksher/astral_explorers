@@ -40,6 +40,15 @@ button.primary { min-width: 70px; }
 aside { display: grid; gap: 12px; }
 aside section { border-radius: 12px; padding: 14px; }
 h2 { font-size: .93rem; margin: 0 0 10px; }
+.tone-row { display: flex; align-items: baseline; justify-content: space-between; }
+#tone { color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
+.swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; margin: -2px -2px 9px; }
+.swatches button { display: grid; place-items: center; padding: 0; min-height: 34px; background: transparent; border: 0; }
+.swatches button::before { content: ""; width: 21px; height: 21px; border-radius: 50%; background: var(--tone); box-shadow: inset 0 0 0 1px #ffffff26; }
+.swatches button:hover::before { transform: scale(1.09); }
+.swatches button[aria-pressed="true"]::before { outline: 2px solid #eefafa; outline-offset: 2px; }
+.swatches button:last-child::before { content: "✦"; color: #34450b; line-height: 21px; }
+#reroll { display: flex; align-items: center; justify-content: center; width: 100%; gap: 8px; }
 .segmented { margin-bottom: 8px; }
 .quiet { background: transparent; }
 .landmarks { display: grid; gap: 6px; }
@@ -50,6 +59,9 @@ kbd { background: #263745; padding: 2px 4px; border-radius: 4px; color: #e0edf2;
 @media (max-width: 790px) {
   .desk { grid-template-columns: minmax(0, 1fr); }
   aside { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .palette { grid-column: 1 / -1; }
+  .swatches button::before { width: 26px; height: 26px; }
+  .swatches button:last-child::before { line-height: 26px; }
   canvas { height: clamp(350px, 57vh, 530px); }
 }
 @media (max-width: 500px) {
