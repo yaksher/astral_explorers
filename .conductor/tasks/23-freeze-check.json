@@ -1,0 +1,17 @@
+{
+  "createdAt" : "2026-12-29T17:10:20.969Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Independently reproduce the 31.459 s freeze on a private copy via the game’s flight-save reader and check the correction twice. Align the stock and imported recording IDs, regenerate six mission fixtures and replay them. Package an isolated signed Mac build, verify resources and loaded-copy progress without changing any live slots or existing applications. Evidence in tracker/33.md and the local package verification directory.",
+  "id" : "23-freeze-check",
+  "labels" : [
+    "M2",
+    "task-23",
+    "task-33",
+    "P0"
+  ],
+  "status" : "inProgress",
+  "title" : "Verify Save #1 through the desktop loader and ship the fixed app",
+  "updatedAt" : "2026-12-29T17:10:20.970Z"
+}
