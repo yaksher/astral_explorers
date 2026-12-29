@@ -11,13 +11,6 @@ const MISSING: &str = "Missing floating part";
 // namespaces while keeping the selection ID exact in the renderer's f32.
 const FLOATING_BASE: usize = 1 << 23;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Extent {
-    Single,
-    Descendants,
-    LowerStack,
-}
-
 /// A detached column uses the same attachment rules and codec as a rocket.
 /// A detached branch keeps one copy of the path back to its central tank
 /// as a local frame. That path and any rail left on the rocket are hidden.
@@ -465,38 +458,25 @@ impl Craft {
         Ok(())
     }
 
-    fn copy_attachment(&self, index: usize, extent: Extent) -> Edit<Floating> {
+    fn copy_attachment(&self, index: usize, single: bool) -> Edit<Floating> {
         let mut local = Self {
             stage_count: self.stage_count,
             ..Self::empty()
         };
-        let root = match self.locate(index).ok_or(MISSING)? {
-            Center(i) => {
-                let span = match extent {
-                    Extent::Single => i..i + 1,
-                    Extent::Descendants if i < self.root => 0..i + 1,
-                    Extent::Descendants if i == self.root => 0..self.stack.len(),
-                    Extent::Descendants | Extent::LowerStack => i..self.stack.len(),
-                };
-                local.root = i - span.start;
+        let location = self.locate(index).ok_or(MISSING)?;
+        let span = self.cut_span(index, location, single);
+        let root = match location {
+            Center(_) => {
+                local.root = index - span.start;
                 local.stack.extend_from_slice(&self.stack[span]);
                 local.root
             }
             Side(b, i) if i != self.rings[b].anchor => {
-                // Children run away from the wall joint in both directions.
-                let ring = &self.rings[b];
-                let start = if extent == Extent::Descendants && i < ring.anchor {
-                    0
-                } else {
-                    i
-                };
-                let end = if extent == Extent::Descendants && i > ring.anchor {
-                    ring.stack.len()
-                } else {
-                    i + 1
-                };
-                local.root = i - start;
-                local.stack.extend_from_slice(&ring.stack[start..end]);
+                let base = index - i;
+                local.root = index - span.start;
+                local
+                    .stack
+                    .extend_from_slice(&self.rings[b].stack[span.start - base..span.end - base]);
                 local.root
             }
             Rail(b) | Side(b, _) => local.copy_mount(self, b) + (index - self.first(b)),
@@ -541,7 +521,7 @@ impl Craft {
     pub fn duplicated(&self, index: usize, position: [i32; 3]) -> Edit<(Self, usize)> {
         let group = match self.floating_slot(index) {
             Ok(slot) => self.floating[slot].clone(),
-            Err(_) => self.copy_attachment(index, Extent::Descendants)?,
+            Err(_) => self.copy_attachment(index, false)?,
         };
         self.with_floating(Floating { position, ..group })
     }
@@ -557,78 +537,29 @@ impl Craft {
     /// Lift the same subtree that a duplicate would copy. Axial children
     /// run away from the root or the anchor on either side of a mount.
     pub fn lift_assembly(&self, index: usize) -> Edit<(Self, usize)> {
-        if self.is_floating(index) {
-            return self.parked(index, [0; 3], 0);
-        }
-        let (first, i, anchor, len, ring) = match self.locate(index).ok_or(MISSING)? {
-            Center(i) => (0, i, self.root, self.stack.len(), None),
-            Side(b, i) if i != self.rings[b].anchor => {
-                let r = &self.rings[b];
-                (index - i, i, r.anchor, r.stack.len(), Some(b))
-            }
-            // Removing a rail or a side anchor already lifts its dependents.
-            _ => return self.parked(index, [0; 3], 0),
-        };
-        let span = match i.cmp(&anchor) {
-            std::cmp::Ordering::Less => 0..i + 1,
-            std::cmp::Ordering::Equal => 0..len,
-            std::cmp::Ordering::Greater => i..len,
-        };
-        let group = self.copy_attachment(index, Extent::Descendants)?;
-        let mut next = self.clone();
-        next.begin_geometry_edit();
-        next.trim_radial(first + span.start..first + span.end);
-        let (stack, root) = match ring {
-            None => (&mut next.stack, &mut next.root),
-            Some(b) => {
-                let r = &mut next.rings[b];
-                (&mut r.stack, &mut r.anchor)
-            }
-        };
-        if span.start == 0 {
-            *root = root.saturating_sub(span.end);
-        }
-        stack.drain(span);
-        next.finish_geometry_edit();
-        next.with_floating(group)
-    }
-
-    /// Park the selected piece and its mounts. If removing it leaves an
-    /// invalid axial joint, detach the column on its side of the root.
-    fn detach(&self, index: usize) -> Edit<(Self, Floating)> {
-        let mut extent = Extent::Single;
-        let remaining = match (self.removed(index), self.locate(index)) {
-            (Err(_), Some(Center(i))) => {
-                let mut next = self.clone();
-                next.begin_geometry_edit();
-                if i < self.root {
-                    let end = i + 1;
-                    next.trim_radial(0..end);
-                    next.stack.drain(..end);
-                    next.root -= end;
-                    extent = Extent::Descendants;
-                } else {
-                    next.trim_radial(i..self.stack.len());
-                    next.stack.truncate(i);
-                    next.root = next.root.min(i.saturating_sub(1));
-                    extent = Extent::LowerStack;
-                }
-                next.validate()?;
-                next.finish_geometry_edit();
-                next
-            }
-            (result, _) => result?,
-        };
-        Ok((remaining, self.copy_attachment(index, extent)?))
+        self.parked(index, [0; 3], 0)
     }
 
     /// A new drop or reposition uses centimetres from the center of the
     /// turntable. Repositioning keeps the same group and pick index.
     pub fn parked(&self, index: usize, position: [i32; 3], turns: u8) -> Edit<(Self, usize)> {
+        self.park_selection(index, position, turns, false)
+    }
+
+    /// Control requests a single stack member with its mounts. Check the
+    /// surviving joint before making a detached copy of the chosen group.
+    pub fn park_selection(
+        &self,
+        index: usize,
+        position: [i32; 3],
+        turns: u8,
+        single: bool,
+    ) -> Edit<(Self, usize)> {
         let (mut next, i) = if let Ok(slot) = self.floating_slot(index) {
             (self.clone(), slot)
         } else {
-            let (mut next, f) = self.detach(index)?;
+            let mut next = self.remove_selection(index, single)?;
+            let f = self.copy_attachment(index, single)?;
             let i = next.floating.len();
             next.floating.push(f);
             (next, i)
@@ -636,7 +567,8 @@ impl Craft {
         let id = FLOATING_BASE + i;
         next.turn_floating(id, turns)?;
         next.position_floating(id, position)?;
-        next.validate()?;
+        // The attached craft is unchanged or was validated by remove_selection.
+        next.floating[i].validate()?;
         Ok((next, id))
     }
 
@@ -898,13 +830,33 @@ mod tests {
             let (lift, id) = c.lift_assembly(i).unwrap();
             assert_eq!(lift.floating_count(), count);
             assert_eq!(lift.count() + count, c.count());
+            assert_eq!(lift.discard_floating(id), c.remove_selection(i, false));
             let loaded = Craft::decode(&lift.encode()).unwrap();
             assert_eq!(loaded.reattach(id, target, false, 0).unwrap().0, c);
         }
-        assert_eq!(c.parked(1, [0; 3], 0).unwrap().0.floating_count(), 1);
+        let (single, _) = c.park_selection(1, [0; 3], 0, true).unwrap();
+        assert_eq!(single.floating_count(), 1);
         let (whole, id) = c.lift_assembly(c.root()).unwrap();
         assert!(whole.is_empty());
         assert_eq!(whole.reattach(id, Placement::First, false, 0).unwrap().0, c);
+    }
+
+    #[test]
+    fn mirrored_side_cut_above_and_below_the_anchor_keeps_the_other_end() {
+        let c = Craft::decode("KSP8 0 Fa 0,90,0,m2,0,2,AaBaBaBaDa").unwrap();
+        for (index, host, top) in [(2, 1, true), (4, 3, false)] {
+            let (parked, id) = c.parked(index, [0; 3], 0).unwrap();
+            assert_eq!(parked.floating_count(), 4);
+            assert_eq!(
+                parked.discard_floating(id),
+                c.remove_selection(index, false)
+            );
+            let target = Node { index: host, top };
+            assert_eq!(parked.reattach(id, target, false, 0).unwrap().0, c);
+            let single = c.remove_selection(index, true).unwrap();
+            assert_eq!(single.count(), c.count() - 2);
+            assert!(single.mirror_group(1));
+        }
     }
 
     #[test]
@@ -963,6 +915,7 @@ mod tests {
         }
         craft.root = 4;
         assert!(craft.removed(2).is_err());
+        assert!(craft.park_selection(2, [0; 3], 0, true).is_err());
         let (parked, id) = craft.parked(2, [0; 3], 0).unwrap();
         assert_eq!(parked.root(), 1);
         assert_eq!(parked.part(parked.root()), Some(Main));
@@ -1170,7 +1123,7 @@ mod tests {
     #[test]
     fn center_mount_moves_with_children_and_does_not_fly_while_parked() {
         let c = Craft::default();
-        let (parked, i) = c.parked(6, [720, 430, -90], 0).unwrap();
+        let (parked, i) = c.park_selection(6, [720, 430, -90], 0, true).unwrap();
         assert_eq!(parked.part(i), Some(Core));
         assert_eq!(parked.count() + parked.floating_count(), c.count());
         assert_eq!(parked.floating_count(), 11);
@@ -1264,6 +1217,7 @@ mod tests {
             c.insert(p, c.stack_len()).unwrap();
         }
         assert!(c.removed(2).is_err());
+        assert!(c.park_selection(2, [0; 3], 0, true).is_err());
         let (p, i) = c.parked(2, [350, 590, 80], 0).unwrap();
         assert_eq!(p.count(), 2);
         assert_eq!(p.floating_count(), 3);
@@ -1272,6 +1226,48 @@ mod tests {
             top: false,
         };
         assert_eq!(p.placed(Existing(i), dock, false).unwrap().0, c);
+    }
+
+    #[test]
+    fn splice_refuses_a_new_booster_overlap_even_when_the_sockets_fit() {
+        // Removing the middle tank brings two 5 m boosters from 6 m to 4.3 m apart.
+        let c = Craft::decode("KSP7 0 FaBaFa 0,0,0,1,0,0,Ga 2,0,0,1,0,0,Ga").unwrap();
+        assert_eq!(c.remove_selection(1, true), Err("Parts overlap"));
+        assert_eq!(c.park_selection(1, [0; 3], 0, true), Err("Parts overlap"));
+        let (draft, _) = c.lift_assembly(1).unwrap();
+        assert_eq!((draft.count(), draft.floating_count()), (2, 3));
+    }
+
+    #[test]
+    fn single_member_splice_carries_staged_radial_hardware_and_its_struts() {
+        let mut c = Craft::decode("KSP16 0 0 BaBaBaDa").unwrap();
+        let rail = c.attach(Radial, 1, 90, 0, 2).unwrap();
+        let booster = c.mount(Booster, rail).unwrap();
+        let outer = c.attach(Radial, booster, 0, 100, 2).unwrap();
+        let tip = c.mount(Booster, outer).unwrap();
+        let mut config = c.config(tip).unwrap();
+        config.fuel = 45;
+        c.set_config(tip, config).unwrap();
+        let layout = c.layout();
+        for (i, part) in layout.iter().enumerate().filter(|(_, v)| v.index == tip) {
+            let points = [layout[1], *part].map(|v| v.anchor_point([0; 3]));
+            c = c.with_strut([1, i], points).unwrap();
+        }
+        let c = c.insert_stage(0).unwrap().assign_stage(outer, 0).unwrap();
+        let (parked, id) = c.park_selection(1, [0; 3], 0, true).unwrap();
+        assert_eq!(parked.discard_floating(id), c.removed(1));
+        assert_eq!(parked.floating_count(), 9);
+        assert_eq!(parked.stack_len(), 3);
+        assert_eq!(parked.design_links(), (0, 2));
+        let loaded = Craft::decode(&parked.encode()).unwrap();
+        let joint = Node {
+            index: 0,
+            top: false,
+        };
+        let (restored, selected) = loaded.reattach(id, joint, true, 0).unwrap();
+        assert_eq!(selected, 1);
+        assert_eq!(restored, c);
+        assert_eq!(restored.stage_rows(), c.stage_rows());
     }
 
     #[test]

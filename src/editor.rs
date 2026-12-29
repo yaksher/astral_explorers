@@ -428,7 +428,10 @@ impl Editor {
         }
     }
     fn remove(&mut self, i: usize) {
-        match self.craft.removed(i) {
+        self.remove_selection(i, false);
+    }
+    fn remove_selection(&mut self, i: usize, single: bool) {
+        match self.craft.remove_selection(i, single) {
             Ok(craft) => {
                 let report = craft.check();
                 let view = self.after_pickup(i, &craft);
@@ -454,10 +457,8 @@ impl Editor {
     fn pick_up(&mut self, index: usize, copying: bool, single: bool) {
         let draft = if copying {
             self.craft.duplicated(index, [0; 3])
-        } else if single {
-            self.craft.parked(index, [0; 3], 0)
         } else {
-            self.craft.lift_assembly(index)
+            self.craft.park_selection(index, [0; 3], 0, single)
         };
         match draft {
             Ok((craft, id)) => {
@@ -485,8 +486,14 @@ impl Editor {
 
     fn discard_held(&mut self) {
         if let Some(grip) = self.grip.take()
-            && matches!(grip.source, Source::Existing(_))
+            && let Source::Existing(index) = grip.source
         {
+            // Moving the whole vehicle never creates a floating group.
+            if grip.vehicle_grab.is_some() {
+                self.remove(index);
+                return;
+            }
+            // Discard exactly what the pickup took, even if Control changed.
             let lift = grip.lifted;
             match lift.craft.discard_floating(lift.index) {
                 Ok(craft) => {
@@ -561,7 +568,7 @@ impl Editor {
         }
         if let Some(sel) = self.selected {
             if g.hit(8) || g.hit(127) {
-                self.remove(sel)
+                self.remove_selection(sel, g.i.hits[crate::platform::CONTROL_DELETE] != 0)
             } else if g.hit(b'Q') != g.hit(b'E') {
                 self.rotate(sel, g.hit(b'Q'));
             } else {
@@ -951,7 +958,7 @@ impl Editor {
                 match i {
                     0 | 1 => self.nudge(j, i == 0, control(g)),
                     2 => self.duplicate(g, j),
-                    3 => self.remove(j),
+                    3 => self.remove_selection(j, control(g)),
                     _ => {}
                 }
             }
@@ -2975,6 +2982,106 @@ mod tests {
         assert_eq!(e.undo.len(), 1);
     }
 
+    fn delete_key(e: &mut Editor, key: usize, ctrl: bool) {
+        let mut input = test_input();
+        input.hits[key] = 1;
+        // The player changed Control after the native key press.
+        input.hits[platform::CONTROL_DELETE] = u8::from(ctrl);
+        input.keys[platform::CONTROL] = u8::from(!ctrl);
+        draw(e, input);
+    }
+
+    #[test]
+    fn branch_delete_uses_the_modifier_at_key_down_or_inspector_press() {
+        let c = Craft::decode("KSP16 0 1 BaBaBaBaDa")
+            .unwrap()
+            .with_welds(vec![[0, 1], [1, 2], [2, 3]])
+            .unwrap();
+        for single in [false, true] {
+            let mut e = Editor::with_design(c.clone(), "Branch", false);
+            let expected = Craft::decode(if single {
+                "KSP16 0 1 BaBaBaDa"
+            } else {
+                "KSP16 0 1 BaBa"
+            })
+            .unwrap()
+            .with_welds(vec![[0, 1]])
+            .unwrap();
+            for key in [8, 127] {
+                e.selected = Some(2);
+                delete_key(&mut e, key, single);
+                assert_eq!(e.craft, expected);
+                e.history(true);
+                assert_eq!(e.craft, c);
+            }
+            e.selected = Some(2);
+            let remove = (test_input().width - RIGHT + 185., TOP + 140.);
+            place(&mut e, remove, single, true);
+            assert_eq!(e.craft, expected);
+        }
+    }
+
+    #[test]
+    fn branch_delete_in_hand_uses_the_pickup_even_after_control_changes() {
+        let c = Craft::decode("KSP16 0 1 BaBaBaBaDa").unwrap();
+        for single in [false, true] {
+            let mut e = Editor::with_design(c.clone(), "Branch", true);
+            let [x, y, z] = e.report.instances()[2].center();
+            let at = camera(&e).project(x, -y, z);
+            place(&mut e, at, single, true);
+            let held = e.lifted().unwrap();
+            assert_eq!(held.craft.floating_count(), if single { 1 } else { 3 });
+            keypress(&mut e, 27, false);
+            assert_eq!(e.craft, c);
+            assert!(e.undo.is_empty());
+            let expected = c.remove_selection(2, single).unwrap();
+            place(&mut e, at, single, true);
+            delete_key(&mut e, 127, !single);
+            assert_eq!(e.craft, expected);
+            e.history(true);
+            assert_eq!(e.craft, c);
+            e.history(false);
+            assert_eq!(e.craft, expected);
+            e.history(true);
+            place(&mut e, at, single, true);
+            place(&mut e, (65., TOP + 90.), !single, true);
+            assert_eq!(e.craft, expected);
+        }
+    }
+
+    #[test]
+    fn unsafe_splice_refuses_pickup_without_taking_the_lower_stage() {
+        let c = Craft::decode("KSP7 0 BaDaEaFaHa").unwrap();
+        let mut e = Editor::with_design(c.clone(), "Splice", false);
+        let [x, y, z] = e.report.instances()[2].center();
+        let at = camera(&e).project(x, -y, z);
+        place(&mut e, at, true, true);
+        assert_eq!(e.selected, Some(2));
+        assert!(e.grip.is_none());
+        assert_eq!(e.notice.map(|n| n.0), Some("Incompatible stack nodes"));
+        delete_key(&mut e, 8, true);
+        assert_eq!(e.craft, c);
+        assert!(e.undo.is_empty());
+        place(&mut e, at, false, true);
+        assert_eq!(e.lifted().unwrap().craft.floating_count(), 3);
+    }
+
+    #[test]
+    fn branch_delete_while_moving_the_root_keeps_parked_spares() {
+        let c = Craft::decode("KSP16 0 1 BaBaBaBaDa").unwrap();
+        let (c, spare) = c.duplicated(4, [600, 200, 0]).unwrap();
+        let mut e = Editor::with_design(c.clone(), "Root", false);
+        let [x, y, z] = e.report.instances()[1].center();
+        let at = camera(&e).project(x, -y, z);
+        place(&mut e, at, false, true);
+        assert!(e.grip.as_ref().unwrap().vehicle_grab.is_some());
+        delete_key(&mut e, 127, true);
+        assert!(e.craft.is_empty());
+        assert_eq!(e.craft.part(spare), c.part(4));
+        e.history(true);
+        assert_eq!(e.craft, c);
+    }
+
     #[test]
     fn pickup_defaults_to_descendants_and_discards_exactly_the_held_group() {
         let mut e = Editor::default();
@@ -3018,6 +3125,9 @@ mod tests {
         keypress(&mut e, 27, false);
         pick(&mut e);
         place(&mut e, (65., TOP + 90.), false, true);
+        assert!(e.grip.is_none());
+        pick(&mut e);
+        delete_key(&mut e, 8, false);
         assert!(e.grip.is_none());
         pick(&mut e);
         place(&mut e, (937., 315.), false, true);
