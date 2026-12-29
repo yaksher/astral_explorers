@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-5df7253f-809",
   "createdAt" : "2026-12-29T02:45:51.618Z",
   "dependencies" : [
 
@@ -15,5 +16,5 @@
   "parentID" : "30-toml",
   "status" : "inProgress",
   "title" : "Migrate seam assets, generators, desktop and iOS loaders to TOML",
-  "updatedAt" : "2026-12-29T02:45:51.619Z"
+  "updatedAt" : "2026-12-29T02:46:06.539Z"
 }
