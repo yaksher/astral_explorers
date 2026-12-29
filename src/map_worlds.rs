@@ -112,7 +112,12 @@ impl Worlds {
 impl Chart {
     pub(super) fn track(&mut self, focus: Focus, f: &Flight) {
         self.select_focus(focus);
-        self.camera.track(focus, f);
+        let sample = if focus == Focus::Target {
+            self.map_target(f).unwrap()
+        } else {
+            f.sample()
+        };
+        self.camera.track(focus, sample);
     }
 
     // Cycle only reachable burns. Looking at a different node must not
@@ -125,7 +130,7 @@ impl Chart {
                 g.i.hits[crate::platform::SHIFT_TAB] != 0 || g.i.keys[crate::platform::SHIFT] != 0;
             let targets = std::iter::once(Focus::Craft)
                 .chain(self.planner.reachable().map(Focus::Node))
-                .chain(f.target_sample().map(|_| Focus::Target))
+                .chain(self.map_target(f).map(|_| Focus::Target))
                 .chain(Body::ORBIT_ORDER.into_iter().map(Focus::Body));
             let current = match self.focus {
                 Focus::Path => Focus::Craft,

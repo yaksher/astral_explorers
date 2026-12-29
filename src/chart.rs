@@ -98,6 +98,7 @@ pub struct Chart {
     spacing: f64,
     coast: Track,
     worker: forecast_worker::Worker,
+    comparison: Option<map_vessels::Comparison>,
     partner: Track,
     passes: map_pass::Passes,
     partner_source: Option<(usize, astral_explorers::flight::Gear, Option<f64>, bool)>,
@@ -124,6 +125,7 @@ impl Default for Chart {
             spacing: 10.,
             coast: Track::default(),
             worker: Default::default(),
+            comparison: None,
             partner: Track::default(),
             passes: Default::default(),
             partner_source: None,
@@ -136,6 +138,13 @@ impl Default for Chart {
 
 impl Chart {
     pub fn change_target(&mut self) {
+        self.comparison = None;
+        self.invalidate_partner();
+    }
+
+    fn invalidate_partner(&mut self) {
+        self.clear_partner_pins();
+        self.partner.clear();
         self.partner_source = None;
         self.passes = Default::default();
     }
@@ -245,7 +254,7 @@ impl Chart {
     }
     #[cfg(test)]
     fn draw(&mut self, g: &mut Canvas, f: &Flight, warping: bool) -> MapAction {
-        self.draw_fleet(g, f, warping, Roster::Solo(&[]))
+        self.draw_fleet(g, f, warping, Roster::local(None))
     }
 
     pub fn draw_fleet(
@@ -256,6 +265,7 @@ impl Chart {
         roster: Roster<'_>,
     ) -> MapAction {
         let area = rect(210., 105., g.w - 415., g.h - MAP_VERTICAL_INSET);
+        self.check_comparison(g, f, roster);
         self.refresh(f);
         self.focus_keys(g, f);
         self.drag_from_pin(g);
@@ -268,7 +278,7 @@ impl Chart {
         // The focused object's primary supplies the map origin and orbital plane.
         let reference = match self.focus {
             Focus::Node(_) => node.map(|s| Focus::Body(s.body)),
-            Focus::Target => f.target_sample().map(|t| Focus::Body(t.body)),
+            Focus::Target => self.map_target(f).map(|t| Focus::Body(t.body)),
             focus => Some(focus),
         }
         .unwrap_or_else(|| {
@@ -281,44 +291,8 @@ impl Chart {
         }
         frame.node = node;
         self.coast.layout(frame);
-        if let Some(t) = f.live_target() {
-            let source = (
-                t.display_group().instances.len(),
-                t.gear(),
-                t.coast_epoch(),
-                t.grounded(),
-            );
-            if self.partner.gear_changed(t.gears())
-                || self.partner_source != Some(source)
-                || self
-                    .partner
-                    .expired(t.sample(), t.coast_epoch().is_some() || t.grounded())
-            {
-                self.partner.forecast(t, &[]);
-                self.partner_source = Some(source);
-            }
-            self.partner.layout(frame);
-        } else if let Some(t) = f.target() {
-            let source = (t.instances().len(), t.gear(), t.coast_epoch(), t.parked());
-            if self.partner.gear_changed(t.gears())
-                || self.partner_source != Some(source)
-                || self
-                    .partner
-                    .expired(t.sample(), t.coast_epoch().is_some() || t.parked())
-            {
-                self.partner.forecast_target(t, f.terrain());
-                self.partner_source = Some(source);
-            }
-            self.partner.layout(frame);
-        }
+        frame.target = self.map_target(f);
         self.planner.track.layout(frame);
-        if f.target_sample().is_some() {
-            self.passes
-                .update(f.time, &self.coast, &self.partner, &self.planner);
-            self.passes.input(g);
-        } else {
-            self.passes = Default::default();
-        }
         frame.entry = self
             .planner
             .track
@@ -332,7 +306,7 @@ impl Chart {
             &self.coast
         };
         let start = fit.data.samples.partition_point(|s| s.time <= f.time);
-        let map = self.camera.project(
+        let mut map = self.camera.project(
             area,
             self.focus,
             frame,
@@ -342,7 +316,19 @@ impl Chart {
         );
         self.last_pose = Some((map.pose(), f64::from(g.h) / map.scale));
         let cursor = (g.mx, g.my);
-        self.vessels.layout(g, &map, f, roster);
+        self.vessels.layout(g, &map, f, roster, Some(&self.planner));
+        self.compare_input(g, f, roster, area, &map);
+        frame.target = self.map_target(f);
+        self.refresh_partner(g, f, frame);
+        // A remote comparison may be resolved even when the pilot's
+        // parking orbit is smaller than the body marker.
+        if self.comparison.is_some()
+            && !map.overview()
+            && let Some(t) = frame.target
+            && t.body.radius() * map.scale >= 8.
+        {
+            map.show_paths = true;
+        }
         let picked = self.double_click(g, area, &map, frame, f);
         let focus_body = self.body_input(g, area, &map, frame);
         let projected = self.projected_orbit();
@@ -362,7 +348,14 @@ impl Chart {
             apsis_hover,
         };
         let before = self.planner.selection();
+        let planned = self.planner.track.revision;
         let action = self.planner.interact(g, flow, &mut self.camera);
+        if self.comparison.is_some() && planned != self.planner.track.revision {
+            // The maneuver controls can change the plan after path drawing.
+            // Never pair the new numbers on the controls with the old pass.
+            self.passes
+                .update(f.time, &self.coast, &self.partner, &self.planner);
+        }
         self.keep_node_focus(before);
         if let Focus::Body(body) = self.focus
             && !self.planner.active()
@@ -418,7 +411,7 @@ impl Chart {
             self.focus_body(body);
         }
         self.panel(g, f, &map, projected);
-        if f.target_sample().is_some() {
+        if frame.target.is_some() {
             if map.show_paths {
                 self.passes.markers(
                     g,
@@ -429,12 +422,58 @@ impl Chart {
                     true,
                 );
             }
-            self.passes.panel(g, f.time);
+            let name = self.comparison.as_ref().and_then(|c| c.name(roster));
+            self.passes.panel(g, f.time, name);
         }
         if let Some(menu) = self.body_menu {
             menu.draw(g);
         }
         action
+    }
+
+    fn refresh_partner(&mut self, g: &Canvas, f: &Flight, frame: Reference) {
+        if let Some(t) = self
+            .comparison
+            .as_ref()
+            .and_then(|c| c.ship(f))
+            .or_else(|| f.live_target())
+        {
+            let source = (
+                t.display_group().instances.len(),
+                t.gear(),
+                t.coast_epoch(),
+                t.grounded(),
+            );
+            if self.partner.gear_changed(t.gears())
+                || self.partner_source != Some(source)
+                || self
+                    .partner
+                    .expired(t.sample(), t.coast_epoch().is_some() || t.grounded())
+            {
+                self.partner.forecast(t, &[]);
+                self.partner_source = Some(source);
+            }
+            self.partner.layout(frame);
+        } else if let Some(t) = f.target() {
+            let source = (t.instances().len(), t.gear(), t.coast_epoch(), t.parked());
+            if self.partner.gear_changed(t.gears())
+                || self.partner_source != Some(source)
+                || self
+                    .partner
+                    .expired(t.sample(), t.coast_epoch().is_some() || t.parked())
+            {
+                self.partner.forecast_target(t, f.terrain());
+                self.partner_source = Some(source);
+            }
+            self.partner.layout(frame);
+        }
+        if frame.target.is_some() {
+            self.passes
+                .update(f.time, &self.coast, &self.partner, &self.planner);
+            self.passes.input(g);
+        } else if !self.partner.data.samples.is_empty() {
+            self.invalidate_partner();
+        }
     }
 
     fn plot(
@@ -559,7 +598,7 @@ impl Chart {
             Path::Pilot,
             prepare.then_some(cursor),
         );
-        if let Some(target) = f.target_sample() {
+        if let Some(target) = frame.target {
             let target_view = map_track::View {
                 ship: target,
                 ..view
@@ -574,7 +613,7 @@ impl Chart {
         }
         let tags = &mut self.tags;
         tags.used.clear();
-        if f.target_sample().is_some() {
+        if frame.target.is_some() {
             self.passes.markers(
                 g,
                 map,
@@ -702,6 +741,7 @@ struct Reference {
     origin: Origin,
     entry: Option<(Vec3, f64)>,
     node: Option<Sample>,
+    target: Option<Sample>,
 }
 impl Reference {
     fn new(f: &Flight, focus: Focus) -> Self {
@@ -713,6 +753,7 @@ impl Reference {
         Self {
             origin: Origin::new(body, f.time),
             node: None,
+            target: f.target_sample(),
             entry: None,
         }
     }

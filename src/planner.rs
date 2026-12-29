@@ -293,7 +293,7 @@ impl Planner {
         self.dirty = true;
     }
 
-    fn marker<'a>(&self, i: usize, map: &'a Projection) -> Option<Marker<'a>> {
+    pub(super) fn marker<'a>(&self, i: usize, map: &'a Projection) -> Option<Marker<'a>> {
         if !map.show_paths || i < self.upcoming {
             return None;
         }

@@ -1101,12 +1101,11 @@ impl Mission {
                 {
                     (g.mx, g.my) = (-1., -1.);
                 }
-                let session = self.origin.as_deref();
                 let roster = self
                     .network
                     .as_deref()
                     .and_then(network_flight::Network::roster)
-                    .unwrap_or_else(|| Roster::Solo(session.map_or(&[], Session::vessels)));
+                    .unwrap_or_else(|| Roster::local(self.origin.as_ref()));
                 let action = self.chart.draw_fleet(
                     g,
                     &self.run.sim,

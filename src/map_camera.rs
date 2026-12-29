@@ -175,14 +175,9 @@ impl MapCamera {
     }
     /// Target cycling carries the current range between unrelated frames.
     /// A new vessel gets at least half its bound orbit's semi-major axis.
-    pub(super) fn track(&mut self, focus: Focus, f: &Flight) {
+    pub(super) fn track(&mut self, focus: Focus, sample: Sample) {
         let mut distance = self.motion.as_ref().map_or(START_DISTANCE, |m| m.distance);
         if focus == Focus::Craft || focus == Focus::Target {
-            let sample = if focus == Focus::Target {
-                f.target_sample().unwrap()
-            } else {
-                f.sample()
-            };
             let orbit = sample.orbit();
             if let Some(apo) = orbit.apoapsis {
                 distance = distance.max((apo + orbit.periapsis + 2. * sample.body.radius()) * 0.25);
@@ -342,7 +337,7 @@ impl MapCamera {
                 let (base, minimum) = Self::object_range(focus);
                 let center = match focus {
                     Focus::Craft => frame.position(f.sample()),
-                    Focus::Target => frame.position(f.target_sample().unwrap()),
+                    Focus::Target => frame.position(frame.target.unwrap()),
                     Focus::Node(_) => frame.position(frame.node.unwrap()),
                     Focus::Body(b) => frame.center(b),
                     _ => unreachable!(),
@@ -1102,7 +1097,7 @@ mod tests {
         };
         live(&mut camera, Focus::Craft, &f, 0.1);
         let focus = Focus::Body(Body::Moon);
-        camera.track(focus, &f);
+        camera.track(focus, f.sample());
         let m = live(&mut camera, focus, &f, 0.1);
         let pivot = m.eye + m.forward * START_DISTANCE;
         let t = 20. * f64::from(0.1_f32);
@@ -1113,7 +1108,7 @@ mod tests {
         }
         let m = live(&mut camera, focus, &f, 0.1);
         assert_eq!(m.project(Vec3::ZERO), Some((AREA.cx(), AREA.cy())));
-        camera.track(Focus::Craft, &f);
+        camera.track(Focus::Craft, f.sample());
         for _ in 0..16 {
             live(&mut camera, Focus::Craft, &f, 0.1);
         }

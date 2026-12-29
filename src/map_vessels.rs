@@ -1,15 +1,162 @@
 //! Screen-space vessel symbols. Only the piloted ship gets a heading arrow.
 use super::*;
-use astral_explorers::{craft::Instance, pilot::multiplayer::Ship, recording::Vessel};
+use astral_explorers::{
+    craft::Instance,
+    pilot::multiplayer::Ship,
+    recording::{Session, Vessel},
+};
 use map_camera::Projection;
+use std::sync::{Arc, Weak};
 
+#[derive(Clone, Copy)]
 pub(crate) enum Roster<'a> {
-    Solo(&'a [Vessel]),
+    Local {
+        names: &'a [Vessel],
+        world: Option<&'a Arc<Session>>,
+    },
     Lan {
         pilot: usize,
         fragments: usize,
         ships: &'a [Ship],
     },
+}
+
+impl<'a> Roster<'a> {
+    pub(crate) fn local(origin: Option<&'a Arc<Session>>) -> Self {
+        Self::Local {
+            names: origin.map_or(&[], |s| s.vessels()),
+            world: origin.filter(|s| s.practice_craft().is_none()),
+        }
+    }
+
+    fn can_compare(self, f: &Flight) -> bool {
+        let Self::Local {
+            world: Some(_),
+            names,
+        } = self
+        else {
+            return false;
+        };
+        names.len() > 1
+            && names.len() == f.ships().count()
+            && f.eva().is_none()
+            && f.target_sample().is_none()
+    }
+}
+
+// Slots are stable only for the duration of one solo flight. The immutable
+// launch roster is replaced after a pilot change, deletion or restore. A
+// weak reference distinguishes even two identical launches at the same time.
+pub(super) struct Comparison {
+    origin: Weak<Session>,
+    slot: usize,
+    topology: [u64; 2],
+}
+
+impl Comparison {
+    pub fn ship<'a>(&self, f: &'a Flight) -> Option<&'a Flight> {
+        f.ships().nth(self.slot)
+    }
+
+    pub fn name<'a>(&self, roster: Roster<'a>) -> Option<&'a str> {
+        let Roster::Local {
+            world: Some(origin),
+            names,
+        } = roster
+        else {
+            return None;
+        };
+        (self.origin.as_ptr() == Arc::as_ptr(origin)).then_some(())?;
+        Some(&names.get(self.slot)?.name)
+    }
+}
+
+impl Chart {
+    pub(super) fn map_target(&self, f: &Flight) -> Option<Sample> {
+        self.comparison
+            .as_ref()
+            .and_then(|c| c.ship(f))
+            .map(Flight::sample)
+            .or_else(|| f.target_sample())
+    }
+
+    pub(super) fn check_comparison(&mut self, g: &Canvas, f: &Flight, roster: Roster<'_>) {
+        let Some(c) = &mut self.comparison else {
+            return;
+        };
+        let changed_roster = c.name(roster).is_none();
+        if !changed_roster
+            && roster.can_compare(f)
+            && !g.clicked(map_pass::clear_button(g.w))
+            && let Some(ship) = c.ship(f)
+            && ship.has_control()
+        {
+            let topology = [f.topology_revision(), ship.topology_revision()];
+            if c.topology != topology {
+                self.dirty |= c.topology[0] != topology[0];
+                c.topology = topology;
+                self.invalidate_partner();
+            }
+            return;
+        }
+        self.dirty |= changed_roster;
+        self.change_target();
+        if self.focus == Focus::Target {
+            self.follow_craft();
+        }
+    }
+
+    pub(super) fn compare_input(
+        &mut self,
+        g: &mut Canvas,
+        f: &Flight,
+        roster: Roster<'_>,
+        area: Rect,
+        map: &Projection,
+    ) {
+        let Roster::Local {
+            world: Some(origin),
+            ..
+        } = roster
+        else {
+            return;
+        };
+        let hovered = self.vessels.hit((g.mx, g.my)).and_then(|m| m.slot);
+        if let Some(slot) = hovered
+            && g.over(area)
+            && self.body_menu.is_none()
+            && !(self.planner.active()
+                && (g.over(node_controls::PANEL)
+                    || g.over(planner::FOCUS_BUTTON)
+                    || self.planner.pressed_node(g, area, map).is_some()
+                    || self.planner.reserve(&mut self.tags, map, area, g)))
+            && let Some(ship) = f.ships().nth(slot)
+            && ship.has_control()
+            && self.comparison.as_ref().is_none_or(|c| c.slot != slot)
+        {
+            if g.i.pressed {
+                self.invalidate_partner();
+                self.comparison = Some(Comparison {
+                    origin: Arc::downgrade(origin),
+                    slot,
+                    topology: [f.topology_revision(), ship.topology_revision()],
+                });
+            } else {
+                self.vessels.hover.push_str("  /  Compare");
+            }
+        }
+        if let Some(c) = &self.comparison {
+            self.vessels
+                .compared
+                .push_str(&origin.vessels()[c.slot].name);
+            if hovered == Some(c.slot) {
+                self.vessels.hover.clear();
+            }
+            for m in &mut self.vessels.visible {
+                m.target = m.slot == Some(c.slot);
+            }
+        }
+    }
 }
 
 enum Label<'a> {
@@ -126,6 +273,7 @@ pub(super) struct Marker {
     kind: Kind,
     grounded: bool,
     pub target: bool,
+    slot: Option<usize>,
 }
 
 impl Marker {
@@ -174,6 +322,7 @@ pub(super) fn place(
 pub(super) struct Markers {
     visible: Vec<Marker>,
     hover: String,
+    compared: String,
 }
 
 impl Markers {
@@ -183,14 +332,37 @@ impl Markers {
             .find(|m| distance_sq(m.point, cursor) <= 144.)
     }
 
-    pub fn layout(&mut self, g: &Canvas, map: &Projection, f: &Flight, roster: Roster<'_>) {
+    pub fn layout(
+        &mut self,
+        g: &Canvas,
+        map: &Projection,
+        f: &Flight,
+        roster: Roster<'_>,
+        planner: Option<&Planner>,
+    ) {
         self.visible.clear();
         self.hover.clear();
+        self.compared.clear();
         if map.overview() {
             return;
         }
         let viewport = rect(0., 0., g.w, g.h);
         let pilot = map.project(map.origin.position(f.sample()));
+        let can_compare = roster.can_compare(f);
+        // The selected maneuver and its six grips draw in front of ships.
+        // Keep their hit areas free when spreading a close formation.
+        let handles = planner
+            .filter(|p| can_compare && p.active())
+            .and_then(|p| p.marker(p.selection().1, map))
+            .map(|node| {
+                std::array::from_fn::<_, 7, _>(|i| {
+                    if i == 6 {
+                        node.hub.p
+                    } else {
+                        node.cap(i / 2, if i % 2 == 0 { -1. } else { 1. }, 0.).p
+                    }
+                })
+            });
         let mut add = |sample: Sample, parts: &[Instance], grounded, target, label: Label| {
             let Some(anchor) = map.project(map.origin.position(sample)) else {
                 return;
@@ -202,7 +374,10 @@ impl Markers {
                 .then(|| map.project(map.origin.center_at(sample.body, sample.time)))
                 .flatten();
             let point = place(
-                self.visible.iter().map(|m| m.point),
+                self.visible
+                    .iter()
+                    .map(|m| m.point)
+                    .chain(handles.iter().flatten().copied()),
                 anchor,
                 pilot,
                 body,
@@ -214,6 +389,10 @@ impl Markers {
                 kind: Kind::of(parts),
                 grounded,
                 target,
+                slot: match &label {
+                    Label::Solo(i, Some(_)) if can_compare => Some(*i),
+                    _ => None,
+                },
             });
             if self.hover.is_empty() && distance_sq(point, (g.mx, g.my)) <= 144. {
                 use std::fmt::Write;
@@ -221,7 +400,7 @@ impl Markers {
             }
         };
         match roster {
-            Roster::Solo(names) => {
+            Roster::Local { names, .. } => {
                 if let Some(t) = f.target() {
                     add(t.sample(), t.instances(), t.parked(), true, Label::Practice);
                 }
@@ -276,7 +455,12 @@ impl Markers {
         for m in &self.visible {
             m.kind.draw(g, m.point, m.ink(), m.grounded);
             if m.target {
-                target_marker(g, tags, area, m.point);
+                let name = if m.slot.is_some() {
+                    self.compared.as_str()
+                } else {
+                    "TARGET"
+                };
+                target_marker(g, tags, area, m.point, name);
             }
         }
         if !self.hover.is_empty()
@@ -293,7 +477,7 @@ impl Markers {
     }
 }
 
-fn target_marker(g: &mut Canvas, tags: &mut Tags, area: Rect, (x, y): Point) {
+fn target_marker(g: &mut Canvas, tags: &mut Tags, area: Rect, (x, y): Point, name: &str) {
     for a in [-1., 1.] {
         for b in [-1., 1.] {
             let q = (x + a * 13., y + b * 13.);
@@ -304,7 +488,7 @@ fn target_marker(g: &mut Canvas, tags: &mut Tags, area: Rect, (x, y): Point) {
         }
     }
     tags.reserve(rect(x - 15., y - 15., 30., 30.));
-    tags.callout(g, area, (x, y), "TARGET", TARGET);
+    tags.callout(g, area, (x, y), name, TARGET);
 }
 
 #[cfg(test)]
@@ -387,7 +571,15 @@ mod tests {
             ..Vessel::default()
         });
         let mut g = Canvas::new(&mut frame, &input);
-        chart.draw_fleet(&mut g, &f, false, Roster::Solo(&names));
+        chart.draw_fleet(
+            &mut g,
+            &f,
+            false,
+            Roster::Local {
+                names: &names,
+                world: None,
+            },
+        );
         assert!(g.f.texts[..g.text_count].iter().any(|t| t.text == "Scout"));
         f.focus_ship(1).unwrap();
         chart.draw(&mut Canvas::new(&mut frame, &input), &f, false);
@@ -445,8 +637,11 @@ mod tests {
                 .find(|s| s.owner != pilot && s.owner != other)
                 .unwrap();
             (input.mx, input.my) = icons.iter().find(|m| !m.target).unwrap().point;
+            input.pressed = true;
             let mut g = Canvas::new(&mut frame, &input);
             chart.draw_fleet(&mut g, &run.sim, false, roster());
+            assert!(chart.comparison.is_none());
+            assert!(chart.vessels.hit(target_point).unwrap().target);
             let name = format!("P{} / Ship {}", peer.owner + 1, peer.id + 1);
             assert!(g.f.texts[..g.text_count].iter().any(|t| t.text == name));
             (input.mx, input.my) = target_point;
@@ -463,3 +658,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "map_comparison_tests.rs"]
+mod comparison_tests;
