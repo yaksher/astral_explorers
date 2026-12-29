@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-01d9dc14-99b",
   "createdAt" : "2026-12-29T09:17:13.977Z",
   "dependencies" : [
     "23-profile-lunar"
@@ -26,5 +27,5 @@
   "parentID" : "23",
   "status" : "todo",
   "title" : "Check whether the 250 m/s Metal submission slowdown repeats on unchanged Moon builds",
-  "updatedAt" : "2026-12-29T09:17:13.978Z"
+  "updatedAt" : "2026-12-29T09:21:45.472Z"
 }
