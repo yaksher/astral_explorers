@@ -17,7 +17,7 @@
     "task-M6"
   ],
   "parentID" : "23-flight-round",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Reduce terrain preparation costs in both large impact scenes",
-  "updatedAt" : "2026-12-29T23:17:24.774Z"
+  "updatedAt" : "2026-12-29T23:17:40.174Z"
 }
