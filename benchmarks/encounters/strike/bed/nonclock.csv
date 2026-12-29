@@ -1,0 +1,17 @@
+arm,workers,case,ticks,nonclock_equal
+stock,1,500,181,1
+stock,1,250,181,1
+stock,1,fly,1200,1
+stock,1,small,67,1
+stock,4,500,181,1
+stock,4,250,181,1
+stock,4,fly,1200,1
+stock,4,small,67,1
+wall,1,500,181,1
+wall,1,250,181,1
+wall,1,fly,1200,1
+wall,1,small,67,1
+wall,4,500,181,1
+wall,4,250,181,1
+wall,4,fly,1200,1
+wall,4,small,67,1
