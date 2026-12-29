@@ -113,19 +113,27 @@ exceeds the draw budget. After changing a rim, run
 the declarations against the actual artwork. Motor and booster ends use
 the installed geometry.
 
-The renderer reserves both draws before connecting the visible rims. For
-a touching pair it compares the fitted diameter on the lower end of one
-piece with the upper diameter of the piece below. A procedural rocket motor can also supply a full disc at an intact
-mount, sleeve or stacked solid case. For two artwork meshes both need
-validated metadata at the facing end. An empty run list leaves an end
-unavailable, such as the tip of a fairing. The fitted upper diameter on a
-capsule is checked against its smaller recovery socket. Parking, offsetting
-or separating the second part restores the
-first bevel. Changing one taper end leaves the opposite join independent.
-All changes start from immutable source vertices. The normal transform
-accounts for the current taper. Picking, struts and collision shapes keep
-the original geometry. Art can fall back per member when damaged or when
-the texture and draw budgets are full.
+The renderer checks consecutive axial neighbours within one column.
+It reserves both artwork meshes and requires a valid run at each facing
+rim. A procedural member can instead supply a full-radius socket, such
+as the wide end of a cone or an installed motor sleeve. An empty run
+list leaves an end unavailable. The fitted upper diameter on a capsule
+is checked against its smaller recovery socket.
+
+The [visual fit](../../src/flush_fit.rs) compares the actual transformed
+socket centres, including the separate offsets at each end of a skewed
+barrel. Let D be the smaller diameter at the joint. Allow up to 0.3% of D
+in diameter difference (8 mm maximum), 0.1% of D in centre distance
+(3 mm maximum) and 0.0003 in the length of the difference between the
+two unit stack axes (about 0.017°). Parking a part or exceeding any
+limit restores the bevels. The opposite join remains independent.
+
+Starting from the immutable source, fit the lower skin to the upper
+circle, or the artwork skin to a fixed procedural face. Correct the
+vertices and normals after tapering. The correction fades over the
+shorter of 12 cm and a quarter of the part's length. This preserves the
+original UVs and leaves placement, picking, struts and collision shapes
+unchanged. Damage or a full draw budget can still force a fallback.
 
 To compare a tapered join, save this line to `target/fit.craft`.
 

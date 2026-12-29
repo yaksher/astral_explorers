@@ -1,17 +1,23 @@
 //! Desktop-only fitted exterior. A draw is reserved before either end is
 //! flattened so a missing model or a full art budget cannot open a seam.
-use super::super::{Collar, Instance, PartCrush, Profile, TankBands, folded_art, taper_tank, unit};
+use super::super::{
+    Collar, Instance, PartCrush, Profile, TankBands, add, folded_art, taper_tank, unit,
+};
 use super::{
     AssemblyArt, Assets, MAX_ASSEMBLY_ART_INDICES, MAX_ASSEMBLY_ART_VERTICES, TEXTURED, Vertex,
     read,
 };
-use astral_explorers::craft::Hardware;
+use astral_explorers::craft::{Hardware, Part};
 use serde::Deserialize;
 use std::path::Path;
 
 #[path = "art_profile.rs"]
 mod profile;
 use profile::{End, Run};
+
+#[path = "flush_fit.rs"]
+mod flush_fit;
+use flush_fit::FaceFit;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -179,8 +185,7 @@ pub(crate) struct Exterior<'a> {
     art: &'a AssemblyArt,
     slot: u32,
     instance: Instance,
-    flush_upper: bool,
-    flush_lower: bool,
+    fit: [Option<FaceFit>; 2],
     fold: PartCrush,
     collars: [Option<Collar>; 2],
     wear: u8,
@@ -225,8 +230,7 @@ impl Assets {
             art,
             slot,
             instance,
-            flush_upper: false,
-            flush_lower: false,
+            fit: [None; 2],
             fold: PartCrush::default(),
             collars: [None; 2],
             wear: 0,
@@ -262,32 +266,28 @@ impl Exterior<'_> {
         self.instance.part.adapter() || s.lower.radius == s.upper.radius
     }
 
-    fn matches(&self, other: Instance, upper: bool) -> bool {
-        let a = self.instance;
-        let shape = a.hardware();
-        let width = if upper {
-            shape.top_width
-        } else {
-            shape.bottom_width
-        };
-        a.flush_face(upper)
-            && other.flush_face(!upper)
-            && a.part.axial()
-            && self.rim(upper)
-            && a.touching_diameter(other, upper)
-                .is_some_and(|d| (width - d).abs() <= 1e-6)
-    }
-
-    /// Analytic motor faces are full-radius discs when stacked. A free
-    /// nozzle or a turbine inlet cannot provide that surface.
-    pub(crate) fn join_motor(&mut self, other: Instance, upper: bool) {
-        if (other.part.motor() || other.part.booster()) && self.matches(other, upper) {
-            if upper {
-                self.flush_upper = true;
-            } else {
-                self.flush_lower = true;
-            }
+    /// These procedural skins already reach the socket radius. An authored
+    /// skin requires a successful reservation for both sides of its join.
+    pub(crate) fn join_procedural(&mut self, other: Instance, upper: bool) {
+        if !(other.part.motor()
+            || other.part.booster()
+            || other.part.cone()
+            || matches!(
+                other.part,
+                Part::StackSeparator
+                    | Part::SwiftCockpit
+                    | Part::Tandem
+                    | Part::Fairing
+                    | Part::SparFuselage
+                    | Part::Spine
+            ))
+            || crate::visual_art::assembly_model(other.part).is_some()
+            || self.fold != PartCrush::default()
+            || !self.rim(upper)
+        {
+            return;
         }
+        self.fit[usize::from(!upper)] = FaceFit::between(self.instance, other, upper);
     }
 
     fn crumple(
@@ -339,11 +339,20 @@ impl Exterior<'_> {
         indices: &mut Vec<u32>,
         added: &mut [usize; 2],
     ) {
-        let flush_lower = self.flush_lower
+        let flush_lower = self.fit[1].is_some()
             || next.is_some_and(|below| {
-                let flush = below.rim(true) && self.matches(below.instance, false);
-                below.flush_upper |= flush;
-                flush
+                if below.slot != self.slot + 1
+                    || self.fold != PartCrush::default()
+                    || below.fold != PartCrush::default()
+                    || !self.rim(false)
+                    || !below.rim(true)
+                {
+                    return false;
+                }
+                // Keep the upper member fixed. Both draws use the same
+                // decision, and the lower member fits to the upper circle.
+                below.fit[0] = FaceFit::between(below.instance, self.instance, true);
+                below.fit[0].is_some()
             });
         let art = self.art;
         let instance = self.instance;
@@ -354,7 +363,7 @@ impl Exterior<'_> {
 
         if let Some(seams) = &art.seams {
             for (rim, active, upper) in [
-                (&seams.upper, self.flush_upper, true),
+                (&seams.upper, self.fit[0].is_some(), true),
                 (&seams.lower, flush_lower, false),
             ] {
                 if active {
@@ -426,9 +435,17 @@ impl Exterior<'_> {
         }
         Collar::fit(self.collars, drawn, hardware.height - self.fold.axial);
         let transform = instance.transform();
+        let fits = self.fit.map(|end| end.filter(FaceFit::displaced));
         for vertex in drawn {
-            vertex.pos = transform.point(vertex.pos);
-            vertex.normal = transform.normal(vertex.normal);
+            let pos = transform.point(vertex.pos);
+            let end = usize::from(vertex.pos[1] < -0.5 * hardware.height);
+            if let Some((offset, normal)) = fits[end].and_then(|fit| fit.adjust(vertex)) {
+                vertex.pos = add(pos, transform.direction(offset));
+                vertex.normal = transform.direction(normal);
+            } else {
+                vertex.pos = pos;
+                vertex.normal = transform.normal(vertex.normal);
+            }
             vertex.slot = self.slot;
             vertex.logical = instance.index as u32;
             vertex.part |= u32::from(instance.floating) << 28;
