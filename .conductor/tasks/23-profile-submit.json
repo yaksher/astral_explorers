@@ -1,0 +1,30 @@
+{
+  "createdAt" : "2026-12-29T09:17:13.977Z",
+  "dependencies" : [
+    "23-profile-lunar"
+  ],
+  "details" : "23-profile-lunar plan a6b751dbb8cea26fdb98aae0300e554339af4e44 reported a 5.61% slower p99 submit wall and 5.62% slower p99 submit CPU for the 250 m/s two-Saturn replay, despite positive end-to-end and step results. Retain the failure exactly. This is one separate confirmation of the existing component threshold, not another search for a faster profile. No builds, re-training, game, content, compiler, driver, platform, settings, input or code changes to either arm. No app publication or changes to the original series, defaults or .conductor. Keep both primaries in the final decision. No new 500 or flight measurements required for this targeted question.\n\nUse exactly the two arm binaries ce133871f494f664c7dfb378d3d27703689c4ed04ef461473c4b8ef396235c30 and df780650d61a426a78f22d1a7b7c0ea0b38f948a9832adc12922293e49606ecc and 02e26223 profile, original manifests, warmup, settings (4 configured workers, offscreen Metal 3456×2234, 4× MSAA), 30 held views then same 181 steps, one in flight. Inputs under /private/tmp/astral-23-profile-lunar-b7be6886-99b/target/lunar stay read-only. Private new directory, retain every raw and identity. Reuse prior verification code where appropriate. In a separate plan commit freeze 60 fresh paired processes (10,860 measured frames per arm), fixed seed 2909250, six blocks of 10 pairs, 5 in each order per block shuffled reproducibly. New private homes. No interim analysis, retry, replacement or trimming. Request exclusive window only after live input eligibility and pre-registration, check preflight again before timing. Stop and preserve everything on control, identity, timing window or thermal issues. Coordinate host timing with main. Do not interrupt any other usage of this Mac.\n\nPrimary check is p99 submit wall and calling-thread CPU. Use per-process nearest-rank, median of paired percent savings and 95% interval from 10,000 whole-pair bootstrap resamples (9959), overall and by first arm. Report spread by block, frame positions including 0, 45 and 47, totals, absolute microseconds, and end-to-end effects at the same frames. Keep exploratory frame attribution separate. Preserve same other spans, p95/p99, worst, all fixed 250 frames including 101, 102, 169, strict >16.67/33.33 counts, nonclock and KFR/PNG verification. Keep initial results separate, no pooling for release. Evaluate once. Hold if the lower 95% savings endpoint for either submit p99 is at or below −5%, either order's point estimate regresses more than 5%, another overall p99 regresses >5%, primary step p95 does not save 10% or full-frame p95 is not better, a material fixed-step regression appears or eligibility fails. A pass qualifies only for main review alongside both original primaries and outstanding stalls. No re-runs for an ambiguous result. Write evidence and reproducible checks to benchmarks/encounters/profile-submit/, tracker/23.md with concise relevant pointers.",
+  "id" : "23-profile-submit",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-00",
+    "task-04",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "W6",
+    "T02",
+    "T05",
+    "T08",
+    "T09"
+  ],
+  "parentID" : "23",
+  "status" : "todo",
+  "title" : "Check whether the 250 m/s Metal submission slowdown repeats on unchanged Moon builds",
+  "updatedAt" : "2026-12-29T09:17:13.978Z"
+}
