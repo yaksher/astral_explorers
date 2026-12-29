@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build/stage the single-scene iOS application; no automatic signing setup."""
 import argparse
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -127,8 +128,12 @@ def main():
     env=os.environ.copy()
     env["IPHONEOS_DEPLOYMENT_TARGET"]=args.minimum_os
     env["SDKROOT"]=subprocess.check_output(["xcrun","--sdk",sdk,"--show-sdk-path"],text=True).strip()
-    target_dir=Path(env.get("CARGO_TARGET_DIR", ROOT/"target")).absolute()
-    env["CARGO_TARGET_DIR"]=str(target_dir)
+    # Resolve caller-relative overrides before switching to the workspace root.
+    if "CARGO_TARGET_DIR" in env:
+        env["CARGO_TARGET_DIR"]=str(Path(env["CARGO_TARGET_DIR"]).absolute())
+    metadata=subprocess.check_output(
+        ["cargo","metadata","--frozen","--no-deps","--format-version","1"],cwd=ROOT,env=env)
+    target_dir=Path(json.loads(metadata)["target_directory"])
     # Match Rust and clang deployment targets; no automatic rustup download.
     run("cargo","build","--release","--locked","--target",args.target,"--bin","astral-explorers",cwd=ROOT,env=env)
     binary=target_dir/args.target/"release/astral-explorers"

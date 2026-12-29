@@ -77,13 +77,11 @@ fn main() {
             clang.arg("-DASTRAL_EXPLORERS_DEV_SHADERS");
         }
         let ok = clang
-            .args([
-                "-O3",
-                "-fobjc-arc",
-                "-fmodules-cache-path=target/module-cache",
-                "-fblocks",
-                "-c",
-            ])
+            .args(["-O3", "-fobjc-arc", "-fblocks", "-c"])
+            .arg(format!(
+                "-fmodules-cache-path={}",
+                out.join("module-cache").display()
+            ))
             .arg(format!("native/{source}.m"))
             .arg("-o")
             .arg(&obj)

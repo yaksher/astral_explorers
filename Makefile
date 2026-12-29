@@ -15,7 +15,8 @@ app:
 	    -exec sh -c 'out="$$1"; shift; for src do dst="$$out/$${src#content/art/}"; mkdir -p "$$(dirname "$$dst")" && install -m 644 "$$src" "$$dst" || exit; done' sh "$(APP)/Contents/Resources/art" {} +; \
 	fi
 	install -m 644 native/Info.plist "$(APP)/Contents/Info.plist"
-	install -m 755 target/release/astral-explorers "$(APP)/Contents/MacOS/astral-explorers"
+	target_dir="$$(cargo metadata --frozen --no-deps --format-version 1 | plutil -extract target_directory raw -o - -)" && \
+	  install -m 755 "$$target_dir/release/astral-explorers" "$(APP)/Contents/MacOS/astral-explorers"
 	codesign --force --sign - "$(APP)"
 
 server:

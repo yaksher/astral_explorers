@@ -18,6 +18,18 @@ Read **Current priority** in [WORK_PLAN.md](WORK_PLAN.md) first. It defines the 
 
 [research/tasks.md](research/tasks.md) records the original literature review assignments. For the findings behind a decision, use the [physics synthesis](research/P-INDEX.md) or [language synthesis](research/L-INDEX.md).
 
+## Share Cargo build artifacts
+
+All agents use the primary checkout’s `target` directory. Conductor worktrees on the project Mac inherit that setting. In each build shell, run this from a linked worktree or the primary checkout before entering any temporary source copy.
+
+```sh
+common_dir="$(git rev-parse --path-format=absolute --git-common-dir)" || exit 1
+unset CARGO_BUILD_TARGET_DIR CARGO_BUILD_BUILD_DIR
+export CARGO_TARGET_DIR="$(dirname "$common_dir")/target"
+```
+
+Read compiled binaries from `$CARGO_TARGET_DIR`. Check scripts for overrides that would start a separate cache. Coordinate builds that replace the same executable and copy any pinned binary before another build can overwrite it. Give apps, reports and captures their own task paths. Never run `cargo clean` or delete the shared directory as worktree cleanup.
+
 ## Keep commits atomic
 
 Commit changes regularly as you work.
