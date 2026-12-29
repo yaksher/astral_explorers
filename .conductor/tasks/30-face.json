@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Show the player the Performance clip from target/yaktoron/face.glb at normal and quarter speed before fitting a suit. Use the expression and coordinated gaze study to regenerate the file.\n\nCheck the three-eye gaze sequence, blink, smile, wink, antenna follow-through and lid corners in motion. Record requested changes and obtain player approval of the face and body before closing this review.\n\ntracker/30.md#yaktoron-expressions-and-coordinated-gaze",
+  "details" : "Show the player the Performance clip from target/yaktoron/face.glb at normal and quarter speed before fitting a suit. Use the expression and coordinated gaze study to regenerate the file.\n\nCheck the three-eye gaze sequence, blink, smile, wink, antenna follow-through and lid corners in motion. Record requested changes and obtain player approval of the face and body before closing this review.\n\ntracker/30.md#yaktoron-expressions-and-coordinated-gaze\n\nUsing the validated 30-toml-glb export for the preview. Work on the player-facing review is grouped under 30-face-preview. Keep 30-face open until the player actually approves the face and proportions. No change to the suit or live character.",
   "id" : "30-face",
   "labels" : [
     "M3",
@@ -13,7 +13,7 @@
     "art",
     "player-review"
   ],
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Review the animated Yaktoron face with the player",
-  "updatedAt" : "2026-12-27T06:42:19.595Z"
+  "updatedAt" : "2026-12-29T12:36:25.287Z"
 }
