@@ -7,13 +7,13 @@ import zipfile
 root = Path(sys.argv[1]).resolve()
 files = ['test.log', 'build.log', 'history-3.log', 'signed.log', 'all.sha256',
          'build/versions.txt', 'build/tool.json', 'build/source.json',
-         'probe/example.rs', 'probe/probe.rs', 'probe/ir.txt', 'probe/err']
+         'probe/example.rs', 'probe/probe.rs', 'probe/err']
 for arm in ['base', 'trial', 'train']:
     folder = root/'build'/arm
     files.extend(str(p.relative_to(root)) for p in sorted(folder.glob('*.args')))
     files.extend([f'build/{arm}/command.json', f'build/{arm}/build.log'])
 
-with zipfile.ZipFile(root/'proofs.zip', 'x') as out:
+with zipfile.ZipFile(root/'audit.zip', 'x') as out:
     def write(name, data):
         out.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED,
                      compresslevel=9)
