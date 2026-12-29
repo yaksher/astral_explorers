@@ -269,6 +269,90 @@ fn t10_menu_host_join_park_leave_and_rejoin_the_same_ship() {
 }
 
 #[test]
+fn hypervelocity_menu_keys_touch_and_camera_follow_the_real_approach() {
+    use astral_explorers::flight::Reference;
+    for scale in [UiScale::MIN, UiScale::MAX] {
+        let mut game = Game {
+            ui_scale: scale,
+            ..Game::default()
+        };
+        game.scenarios();
+        click(&mut game, "Rendezvous");
+        let frame = render(&mut game, test_input());
+        assert!(has(&frame, "1 m/s   /   Use RCS to brake or move sideways"));
+        press(&mut game, b'6');
+        let preview = render(&mut game, test_input());
+        assert!(has(&preview, "START RANGE   64 km"));
+        assert!(has(&preview, "Preview spacing reduced"));
+        for label in ["PILOT", "TARGET"] {
+            // Identification callout in the scene and the design readout.
+            assert_eq!(
+                preview.texts[..preview.active_labels]
+                    .iter()
+                    .filter(|t| t.text == label)
+                    .count(),
+                2
+            );
+        }
+        press(&mut game, b'3');
+        let fast = render(&mut game, test_input());
+        assert!(has(&fast, "Head-on pass at 25 m/s"));
+        let key = fast.texts[..fast.active_labels]
+            .iter()
+            .find(|t| t.text == "6  8 km/s")
+            .unwrap();
+        let x = key.x + measure(&key.text, key.size, key.font) * 0.5;
+        let y = key.y + key.size * 0.5;
+        let tap = platform::TouchEvent {
+            id: 1,
+            phase: platform::TOUCH_DOWN,
+            x,
+            y,
+            _reserved: 0,
+        };
+        game.render_with_touches(&test_input(), &mut Frame::default(), &[tap], Some(1), false);
+        press(&mut game, 13);
+        let flight = &game.mission().run.sim;
+        assert_eq!(flight.reference, Reference::Target);
+        assert!((flight.relative_motion().unwrap().range - 64_000.).abs() < 2.);
+        let hud = render(&mut game, test_input());
+        assert!(has(&hud, "CLOSING") && has(&hud, "8.00 km/s"));
+        assert_eq!(game.mission().camera.active(), spatial::Follow::Orbital);
+        game.mission().advance(7.8);
+        render(&mut game, test_input());
+        assert_eq!(game.mission().camera.active(), spatial::Follow::Pair);
+        // Impact ends the current batch of ticks. Continue on the next frame.
+        for _ in 0..42 {
+            game.mission().advance(1. / 60.);
+        }
+        let damage = render(&mut game, test_input());
+        assert!(has(&damage, "VEHICLE DAMAGE"));
+        assert!(game.mission().run.sim.time >= 8.5);
+        press(&mut game, 27);
+        click(&mut game, "RESTART SCENARIO");
+        assert!((game.mission().run.sim.relative_motion().unwrap().range - 64_000.).abs() < 2.);
+        let mut thrust = Input {
+            dt: 0.,
+            ..test_input()
+        };
+        thrust.keys[b'U' as usize] = 1;
+        render(&mut game, thrust);
+        game.mission().advance(3.);
+        render(
+            &mut game,
+            Input {
+                dt: 0.,
+                ..test_input()
+            },
+        );
+        game.mission().advance(5.);
+        let f = &game.mission().run.sim;
+        assert_eq!(f.collision_count, 0);
+        assert!((5.5..6.).contains(&f.relative_motion().unwrap().range));
+    }
+}
+
+#[test]
 fn scenarios_run_from_the_title_screen_and_return_to_the_list_without_a_world() {
     for scale in [UiScale::MIN, UiScale::MAX] {
         let mut game = Game {

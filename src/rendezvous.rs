@@ -11,6 +11,7 @@ pub enum Approach {
     Impact,
     Dock,
     Station,
+    Hypervelocity,
 }
 
 /// Practice locks the roster. The powered target owns the second ship
@@ -131,11 +132,36 @@ impl Flight {
                 Approach::Dock => 4.,
                 _ => 24.,
             };
-        self.orbit_test();
         let r = ORBIT_TEST_RADIUS;
         let speed = (EARTH_MU / r).sqrt();
         match mode {
             Approach::Station => unreachable!(),
+            Approach::Hypervelocity => {
+                // Aim the mass centres at the same point after eight seconds
+                // of unpowered flight. Align the relative velocity with
+                // the two noses, which stay on X as the orbit tangent turns.
+                let lead = 8.;
+                let orbit = Coast {
+                    epoch: 0.,
+                    initial: State {
+                        r: Vec3::Y * r,
+                        v: Vec3::X * speed,
+                    },
+                    mu: EARTH_MU,
+                };
+                let intercept = orbit.at(lead).ok_or("Cannot predict intercept")?;
+                let incoming = Coast {
+                    epoch: lead,
+                    initial: State {
+                        r: intercept.r,
+                        v: intercept.v - Vec3::X * 8000.,
+                    },
+                    mu: EARTH_MU,
+                };
+                let start = incoming.at(0.).ok_or("Cannot place incoming target")?;
+                target.pos = start.r;
+                target.vel = start.v;
+            }
             Approach::Formation => {
                 // Place the target ahead by a chord of the requested
                 // length. The angular separation on this ring is fixed.
@@ -153,6 +179,7 @@ impl Flight {
                 target.vel = Vec3::X * (speed - closing);
             }
         }
+        self.orbit_test();
         self.target = Some(TargetSlot::Debris(self.debris.len()));
         self.debris.push(target);
         self.reference = Reference::Target;
@@ -166,6 +193,65 @@ impl Flight {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn hypervelocity_pair() -> Flight {
+        let mut f = Flight::try_new(&Craft::rcs_trainer()).unwrap();
+        f.rendezvous_test(&Craft::rcs_target(), Approach::Hypervelocity)
+            .unwrap();
+        f
+    }
+
+    #[test]
+    fn hypervelocity_coast_hits_at_eight_km_per_second_and_keeps_advancing() {
+        let mut f = hypervelocity_pair();
+        let start = f.relative_motion().unwrap();
+        assert!((start.range - 64_000.).abs() < 2. && start.drift < 0.01);
+        let mut warp = f.clone();
+        warp.time_warp_to(12., 10.);
+        for _ in 1..480 {
+            f.step(CONTROL_DT);
+        }
+        assert_eq!(f.collision_count, 0);
+        f.step(CONTROL_DT);
+        let hit = f.collision_starts()[0];
+        eprintln!(
+            "coasting impact at {:.9} s, closing {:.6} m/s, warp stopped at {:.9} s",
+            hit.time, hit.closing_speed, warp.time
+        );
+        assert!((7.999..8.).contains(&hit.time));
+        assert!((hit.closing_speed - 8000.).abs() < 1e-3);
+        assert_eq!(hit.bodies, [0, 1]);
+        assert!(hit.impulse.len() > 0. && hit.dissipated > 0.);
+        assert!(!f.encounters.limited && !warp.encounters.limited);
+        assert!((warp.time - hit.time).abs() < 1e-6);
+        assert_eq!(warp.collision_starts()[0].time, warp.time);
+        for tick in 481..=510 {
+            f.step(CONTROL_DT);
+            assert!((f.time - f64::from(tick) / 60.).abs() < 1e-8);
+            assert!(!f.encounters.limited);
+        }
+        assert!(!f.debris().is_empty());
+    }
+
+    #[test]
+    fn hypervelocity_early_rcs_pulse_misses() {
+        let mut f = hypervelocity_pair();
+        f.translate(Vec3::Z);
+        for tick in 1..=540 {
+            f.step(CONTROL_DT);
+            if tick == 180 {
+                f.translate(Vec3::ZERO);
+            }
+            if tick == 480 {
+                let range = f.relative_motion().unwrap().range;
+                eprintln!("centre range at 8 s after three seconds of RCS: {range:.3} m");
+                assert!((5.5..6.).contains(&range));
+            }
+        }
+        assert_eq!(f.collision_count, 0);
+        assert!(f.relative_motion().unwrap().closing < -7900.);
+        assert!((f.time - 9.).abs() < 1e-8);
+    }
 
     #[test]
     fn r4d_trainer_can_clear_the_slow_approach_with_a_short_pulse() {

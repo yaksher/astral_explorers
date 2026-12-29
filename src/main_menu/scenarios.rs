@@ -128,7 +128,7 @@ impl Scenario {
         }
     }
 
-    fn prepare(self) -> Result<Page, &'static str> {
+    fn prepare(self, rendezvous: Approach) -> Result<Page, &'static str> {
         let mut ship = if self == Self::Sea {
             let mut pod = Craft::empty();
             pod.insert(Part::FriendshipCommand, 0)?;
@@ -137,7 +137,7 @@ impl Scenario {
             Editor::with_design(Craft::rcs_trainer(), "Mercury RCS", false)
         };
         let approach = match self {
-            Self::Rendezvous => Some(Approach::Closing),
+            Self::Rendezvous => Some(rendezvous),
             Self::Dock => Some(Approach::Dock),
             Self::Station => Some(Approach::Station),
             _ => None,
@@ -157,16 +157,21 @@ impl Menu {
             "--meteors" => Scenario::Meteors,
             "--asteroids" => Scenario::Asteroids,
             "--orbit" => Scenario::Orbit,
-            "--rendezvous" => Scenario::Rendezvous,
+            "--rendezvous" | "--hypervelocity" => Scenario::Rendezvous,
             "--dock" => Scenario::Dock,
             "--station" => Scenario::Station,
             _ => {
                 return Err(
-                    "Expected --sea, --meteors, --asteroids, --orbit, --rendezvous, --dock or --station",
+                    "Expected --sea, --meteors, --asteroids, --orbit, --rendezvous, --hypervelocity, --dock or --station",
                 );
             }
         };
-        self.show(scenario.prepare()?);
+        let approach = if flag == "--hypervelocity" {
+            Approach::Hypervelocity
+        } else {
+            Approach::default()
+        };
+        self.show(scenario.prepare(approach)?);
         Ok(())
     }
 }
@@ -222,7 +227,7 @@ impl Game {
             if scenario == Scenario::Track {
                 self.screen = Screen::Track(Box::default());
             } else {
-                match scenario.prepare() {
+                match scenario.prepare(Approach::default()) {
                     Ok(page) => self.menu.show(page),
                     Err(error) => self.menu.notify(error),
                 }

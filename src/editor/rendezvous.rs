@@ -5,12 +5,13 @@ use crate::draw::handle::Perspective;
 use astral_explorers::flight::{Approach, Flight, Vec3};
 
 const VIOLET: Color = 0xe2a4ffff;
-const MODES: [(Approach, &str); 5] = [
+const MODES: [(Approach, &str); 6] = [
     (Approach::Formation, "1  Orbit"),
     (Approach::Closing, "2  Slow"),
     (Approach::Impact, "3  Fast"),
     (Approach::Dock, "4  Dock"),
     (Approach::Station, "5  Station"),
+    (Approach::Hypervelocity, "6  8 km/s"),
 ];
 
 fn default_target() -> Craft {
@@ -82,12 +83,16 @@ impl Editor {
         (self.rendezvous.target.clone(), self.rendezvous.mode)
     }
 
-    pub(crate) fn place_target(&self, flight: &mut Flight) -> Result<(), &'static str> {
-        flight.rendezvous_test(&self.rendezvous.target, self.rendezvous.mode)
-    }
     pub(crate) fn open_rendezvous(&mut self) -> Result<(), &'static str> {
+        // At 64 km the two models would be subpixel in a shared view.
+        // Display them at the regular preview spacing. Flight always starts
+        // from the selected approach and both designs via rendezvous_start.
+        let preview_mode = match self.rendezvous.mode {
+            Approach::Hypervelocity => Approach::Closing,
+            mode => mode,
+        };
         let mut world = Flight::try_new(&self.craft)?;
-        if let Err(why) = self.place_target(&mut world) {
+        if let Err(why) = world.rendezvous_test(&self.rendezvous.target, preview_mode) {
             if self.rendezvous.mode != Approach::Station {
                 return Err(why);
             }
@@ -95,7 +100,7 @@ impl Editor {
             // Keep both designs and retry with the ordinary slow approach.
             self.rendezvous.mode = Approach::Closing;
             world = Flight::try_new(&self.craft)?;
-            self.place_target(&mut world)?;
+            world.rendezvous_test(&self.rendezvous.target, self.rendezvous.mode)?;
         }
         self.rendezvous.preview = Some(Box::new(Preview {
             world,
@@ -250,21 +255,33 @@ impl Preview {
             },
         );
         g.center(g.w * 0.5, 21., 16., STEEL, MONO, "EARTH    /    180 km");
-        let (distance_label, distance) = if mode == Approach::Station
-            && let Some(ports) = f.port_alignment()
-        {
-            ("GAP", ports.gap)
+        if mode == Approach::Hypervelocity {
+            g.right(g.w - 24., 18., 20., WHITE, MONO, "START RANGE   64 km");
+            g.center(
+                area.cx(),
+                area.y + 4.,
+                14.,
+                STEEL,
+                BOLD,
+                "Preview spacing reduced",
+            );
         } else {
-            ("RANGE", delta.len())
-        };
-        g.right(
-            g.w - 24.,
-            18.,
-            20.,
-            WHITE,
-            MONO,
-            format_args!("{distance_label}   {distance:.1} m"),
-        );
+            let (distance_label, distance) = if mode == Approach::Station
+                && let Some(ports) = f.port_alignment()
+            {
+                ("GAP", ports.gap)
+            } else {
+                ("RANGE", delta.len())
+            };
+            g.right(
+                g.w - 24.,
+                18.,
+                20.,
+                WHITE,
+                MONO,
+                format_args!("{distance_label}   {distance:.1} m"),
+            );
+        }
 
         panel(g, console);
         let x = console.x + 24.;
@@ -335,22 +352,22 @@ impl Preview {
 
         let r = x + 652.;
         g.txt(r, y + 1., 16., WHITE, BOLD, "INITIAL APPROACH");
+        let mut left = r;
         for (i, (approach, label)) in MODES.into_iter().enumerate() {
-            if key(
-                g,
-                rect(r + i as f32 * 78., y + 34., 75., 36.),
-                label,
-                mode == approach,
-            ) || g.hit(b'1' + i as u8)
+            let width = if i < 4 { 58. } else { 70. };
+            if key(g, rect(left, y + 34., width, 36.), label, mode == approach)
+                || g.hit(b'1' + i as u8)
             {
                 action = Some(Edit::Choose(approach));
             }
+            left += width + 3.;
         }
         let caption = match mode {
             Approach::Formation => "Same circular orbit, spaced along the track",
             Approach::Closing => "1 m/s   /   Use RCS to brake or move sideways",
             Approach::Dock => "0.3 m/s   /   Ports armed   /   H to release",
             Approach::Impact => "Head-on pass at 25 m/s",
+            Approach::Hypervelocity => "8 km/s impact in about 8 s   /   Steer early to avoid",
             Approach::Station => "1.5 m gap   /   0.075 m/s   /   H to release",
         };
         g.txt(r, y + 79., 14., STEEL, NORMAL, caption);
@@ -544,6 +561,8 @@ fn rendezvous_names_follow_copy_swap_reset_and_fit_the_console() {
     names(&mut e, "Mercury RCS", long);
     let jets = e.craft.clone();
     click(&mut e, "Swap designs");
+    click(&mut e, "6  8 km/s");
+    assert_eq!(e.rendezvous.mode, Approach::Hypervelocity);
     names(&mut e, long, "Mercury RCS");
     assert_eq!(e.craft, original);
     assert_eq!(e.rendezvous.target, jets);
