@@ -92,9 +92,11 @@ With a ship on record, the solo clock starts paused. Click a rate to start at th
 
 In the VAB, choose **Load → Examples → Saturn V** to load the full-scale Saturn V lunar stack. Its S-IC, S-II and S-IVB stages carry five F-1s, five J-2s and a single J-2, respectively. **Launch** or **Enter** takes it to the pad. Leave **Pilot** on and press **Space**. The four fairing panels protecting Eagle release with the S-IC. The pilot climbs to a 185 km parking orbit, waits for the Moon, fires the upper stage again and releases Eagle for direct descent. Its four legs open automatically near the surface. Press **M** to watch the transfer. Select a high time warp on the long coast and raise it again after the lunar correction. The clock shows the effective rate, which drops automatically for burns and landing. The trip takes a little over five simulated days. Choose **Menu → Return to Space Center** to keep the lander in the world. [Saturn lunar stack](design/hardware.md#saturn-lunar-stack)
 
-Moving atmospheric flight uses physics warp, with **1×, 2×, 4×, 8× and 16×**. Time warp offers **1×, 5×, 10×, 50×, 100×, 1,000×, 10,000× and 100,000×** on eligible coasts and while parked. Hold **Option** on macOS or **Alt** on Linux or Windows while pressing **.** to increase physics warp in space, including during a burn. **,** decreases the selected mode. Time warp runs at **1×** during thrust, manual steering or powered rover travel, and ends on atmosphere entry. Active attitude control and altitude can also limit time warp. Physics warp stays available down to the surface and continues through touchdown, crashes and vehicle contact.
+Moving atmospheric flight uses physics warp, with **1×, 2×, 4×, 8× and 16×**. Time warp offers **1×, 5×, 10×, 50×, 100×, 1,000×, 10,000×, 100,000× and 1,000,000×** on eligible coasts and while parked. Press **.** to step up or click **1M** on the flight or map clock for the top rate. While everyone is on the launch clamps, use the **Tracking Station** clock to advance time.
 
-If physics consistently takes longer than 1/60 second per tick, the game selects the highest rate it estimates it can sustain. **Warp reduced / Physics load** appears below the clock. One or two slow ticks won't lower the rate. You can select a higher rate again when the scene settles. In LAN flight the host measures physics load and applies any reduction to everyone.
+Hold **Option** on macOS or **Alt** on Linux or Windows while pressing **.** to increase physics warp in space, including during a burn. **,** decreases the selected mode. Time warp runs at **1×** during thrust, manual steering or powered rover travel, and ends on atmosphere entry. Active attitude control and altitude can also limit time warp. Physics warp stays available down to the surface and continues through touchdown, crashes and vehicle contact.
+
+If manual physics warp consistently takes longer than 1/60 second per tick, the game selects the highest rate it estimates it can sustain. **Warp reduced / Physics load** appears below the clock. One or two slow ticks won't lower the rate. You can select a higher rate again when the scene settles. In LAN flight the host measures physics load and applies any reduction to everyone.
 
 While two pieces of debris settle against each other on a surface, **Debris contact** caps time warp at 10×. The first collision stops time warp. Repeated knocks between the same two fragments let your selection resume on the next tick if they close at less than 1 m/s and every ship is more than 10 km away.
 
@@ -112,6 +114,7 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 | 1,000× | 240 km | 50 km |
 | 10,000× | 480 km | 100 km |
 | 100,000× | 600 km | 200 km |
+| 1,000,000× | 1,200 km | 400 km |
 
 | Action | Controls |
 |---|---|
@@ -706,7 +709,7 @@ For a first manual landing, let guidance handle transfer and most braking. Click
 1. Open the map with **M**. Press **P** to plan with the clock stopped. Click a trajectory to place a node, or click an **Ap** or **Pe** marker or label to snap to that event.
 2. Drag the numbered center along the incoming path to change the burn time. Pull the green handles for prograde or retrograde, pink for normal or anti-normal, and blue for radial out or in. Hold a handle away from where you grabbed it to keep adding velocity, even while paused. Pull farther for faster changes. Return to the starting point to stop, push through it to reverse, or release to keep the new value. The six symbols match the navball. The handles follow the orbit in 3D and spread apart when viewed end-on. The left panel also accepts horizontal drags, scrolling and **−** / **+** adjustments at the selected step size in seconds or m/s.
 3. Click the dashed path to plan another burn. Select a node by its number or the panel arrows. **N** toggles a close view of the selected maneuver. **Right-click the numbered center** to switch the handles to **−1 orbit**, **+1 orbit** and **Delete**. Right-click again or click away to dismiss. A shift keeps the burn components and uses the incoming orbit’s period. A grey button means the shift would enter the past, cross another burn or leave the available uninterrupted vacuum orbit. **Remove** and the **Delete** key also work.
-4. **Warp to Node** cuts thrust, disarms RCS, releases the mission pilot and pauses at the selected time. **Cancel Warp** or **Space** interrupts the trip. At arrival, press **P** or **Space** to resume at 1×. The blue navball cue indicates the selected burn direction.
+4. **Warp to Node** cuts thrust, disarms RCS, releases the mission pilot and uses the fastest rate the fleet allows, up to **1,000,000×**. The clock pauses at the selected time. **Cancel Warp** or **Space** interrupts the trip. At arrival, press **P** or **Space** to resume at 1×. The blue navball cue indicates the selected burn direction.
 
 Planning changes neither fuel nor velocity. The preview applies instantaneous velocity changes, while actual burns take time and require manual steering and throttle. Fly the nodes in order. Warping directly to a later node skips any earlier burns. Forecasts stop at impact, four changes of primary or the simulation work limit.
 
@@ -768,7 +771,7 @@ target/release/astral-explorers --capture target/scrape.png scrape 0.2
 target/release/astral-explorers --capture target/burn.png scrape 1.23
 ```
 
-**At rest**, craft and debris stay fixed to the rotating surface. A hull can rest on its side, on other hardware or afloat. Gear is optional. A collision, loss of support or a change to the ground beneath the hull wakes it. A floating tank also wakes when it loses mass. Time, electricity, cooling and leaks continue. A landed ship can use time warp up to **100,000×** when the rest of the fleet allows it.
+**At rest**, craft and debris stay fixed to the rotating surface. A hull can rest on its side, on other hardware or afloat. Gear is optional. A collision, loss of support or a change to the ground beneath the hull wakes it. A floating tank also wakes when it loses mass. Time, electricity, cooling and leaks continue. A landed ship can use time warp up to **1,000,000×** when the rest of the fleet allows it.
 
 The **LANDED** indicator appears at the top of the altimeter. Camera framing and flight controls stay the same. Open **Data** for touchdown speed and peak load.
 

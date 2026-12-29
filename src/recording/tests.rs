@@ -122,6 +122,52 @@ fn gameplay_and_checkpoints_are_independent_of_the_debug_recording() {
 }
 
 #[test]
+fn t09_million_warp_replays_and_resumes_on_the_rotating_pad() {
+    let mut live = Session::recorded(target(), Start::Pad).unwrap();
+    live.command(Command::Select(WarpMode::Time, 8));
+    assert_eq!(live.run().warp_rate(), 1_000_000.);
+    assert!(!live.tick());
+    assert_eq!(live.run().sim.time, 1_000_000. / 60.);
+    live.command(Command::Suspend(true));
+    let mut replay = restore(&live);
+    let mut saved = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+    same(live.run(), saved.run());
+    for s in [&mut live, &mut replay, &mut saved] {
+        s.command(Command::Suspend(false));
+        assert_eq!(s.run().warp_selection(), (WarpMode::Time, 8));
+        assert!(!s.tick());
+    }
+    same(live.run(), replay.run());
+    same(live.run(), saved.run());
+    assert!(command::decode(&mut Reader(&[6, 1, 9])).is_err());
+    assert!(command::encode(&mut Vec::new(), &Command::Select(WarpMode::Time, 9)).is_err());
+}
+
+#[test]
+fn t09_restored_million_warp_stops_at_the_same_fractional_node() {
+    let mut run = Start::Orbit(Body::Earth).run(&target()).unwrap();
+    let radius = Body::Earth.radius() + 5_000_000.;
+    run.sim.pos = Vec3::Y * radius;
+    run.sim.vel = Vec3::X * (Body::Earth.mu() / radius).sqrt();
+    let mut live = Session::unrecorded(run);
+    let end = 20_000.123;
+    live.command(Command::Map(MapAction::Warp(end)));
+    assert!(!live.tick());
+    assert_eq!(live.run().sim.time, 1_000_000. / 60.);
+    live.command(Command::Suspend(true));
+    let mut saved = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+    for s in [&mut live, &mut saved] {
+        s.command(Command::Suspend(false));
+        assert_eq!(s.run().warp(), Warp::ToNode(end));
+        assert_eq!(s.run().warp_rate(), 1_000_000.);
+        assert!(s.tick());
+        assert_eq!(s.run().sim.time, end);
+        assert_eq!(s.run().warp(), Warp::AtNode);
+    }
+    same(live.run(), saved.run());
+}
+
+#[test]
 fn physics_warp_ignores_two_hitches_and_replays_sustained_reductions() {
     use crate::pilot::WarpStop;
     for (millis, expected) in [(25, 8.), (50, 4.), (90, 2.), (150, 1.)] {

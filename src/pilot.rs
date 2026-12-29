@@ -351,10 +351,9 @@ impl Run {
         match self.warp {
             Warp::Manual(Some((WarpMode::Time, _))) if default == WarpMode::Physics => (default, 0),
             Warp::Manual(Some(selection)) => selection,
-            Warp::ToNode(_) => {
-                let rates = default.rates();
-                (default, rates.partition_point(|&rate| rate <= 1000.) - 1)
-            }
+            // The shared governor limits this request and the tick clips
+            // the last advance to the exact node epoch.
+            Warp::ToNode(_) => (default, default.rates().len() - 1),
             _ => (default, 0),
         }
     }

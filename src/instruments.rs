@@ -563,7 +563,7 @@ impl Mission {
         g.right(
             166.,
             10.,
-            18.,
+            clock_size(secs, 112., 18.),
             MINT,
             MONO,
             format_args!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60),
@@ -597,10 +597,24 @@ impl Mission {
         let color = if rate < rates[index] { AMBER } else { MINT };
         if gliding {
             panel(g, rect(-7., y - 7., 278., 50.));
-            g.center(30., y + 2., 14., color, MONO, format_args!("{rate:.0}x"));
+            g.center(
+                30.,
+                y + 2.,
+                14.,
+                color,
+                MONO,
+                format_args!("{}x", WarpLabel(rate)),
+            );
         } else {
             well(g, rect(179., 7., 70., 29.));
-            g.center(214., 12., 15., color, MONO, format_args!("{rate:.0}x"));
+            g.center(
+                214.,
+                12.,
+                15.,
+                color,
+                MONO,
+                format_args!("{}x", WarpLabel(rate)),
+            );
             let label = match mode {
                 WarpMode::Physics => "PHYSICS",
                 WarpMode::Time => "TIME",
@@ -626,12 +640,9 @@ impl Mission {
             g.triangle(a, b, apex, mix(c, WHITE, 0.32));
             g.triangle(b, d, apex, mix(c, NIGHT, 0.34));
             g.triangle(d, a, apex, c);
-            let (number, suffix) = if speed >= 1000. {
-                (speed / 1000., "k")
-            } else {
-                (speed, "")
-            };
-            g.center(x, y + 21., 9., c, MONO, format_args!("{number:.0}{suffix}"));
+            // Leave a gap around the only four-character label in a 21.6 pt cell.
+            let size = if speed == 100_000. { 8. } else { 9. };
+            g.center(x, y + 21., size, c, MONO, WarpLabel(speed));
         }
         let stopped = self.run.warp_stop();
         let countdown = self.run.sim.charge_remaining();
@@ -653,7 +664,7 @@ impl Mission {
                         12.,
                         AMBER,
                         NORMAL,
-                        format_args!("{speed:.0}x   /   {reason}"),
+                        format_args!("{}x   /   {reason}", WarpLabel(speed)),
                     );
                 } else {
                     g.center(

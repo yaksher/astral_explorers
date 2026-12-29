@@ -1674,6 +1674,10 @@ fn rcs_flight_deck_releases_keys_and_never_maps_a_held_jet_to_throttle() {
     assert_eq!(game.mission().run.sim.throttle, 0.);
 }
 
+#[cfg(test)]
+#[path = "warp_controls.rs"]
+mod warp_controls;
+
 #[test]
 fn warp_keys_follow_atmosphere_and_option_with_distinct_ladders() {
     use astral_explorers::flight::{ATMOSPHERE, EARTH_G, EARTH_RADIUS, Vec3};
@@ -1691,16 +1695,49 @@ fn warp_keys_follow_atmosphere_and_option_with_distinct_ladders() {
         press_warp(&mut mission, b'.', false);
         assert_eq!(mission.warp_rate(), rate);
     }
-    let radius = EARTH_RADIUS + 610_000.;
+    let radius = EARTH_RADIUS + 21_210_000.;
     mission.run.sim.pos = Vec3::Y * radius;
     mission.run.sim.vel = Vec3::X * (EARTH_G * EARTH_RADIUS.powi(2) / radius).sqrt();
-    for rate in [5., 10., 50., 100., 1000., 10_000., 100_000., 100_000.] {
+    for rate in [
+        5., 10., 50., 100., 1000., 10_000., 100_000., 1_000_000., 1_000_000.,
+    ] {
         press_warp(&mut mission, b'.', false);
         assert_eq!(mission.warp_rate(), rate);
     }
     let start = mission.run.sim.time;
     mission.advance(1. / 60.);
-    assert!((mission.run.sim.time - start - 100_000. / 60.).abs() < 1e-9);
+    assert!((mission.run.sim.time - start - 1_000_000. / 60.).abs() < 1e-9);
+    for view in [View::Pilot, View::Map] {
+        mission.view = view;
+        press_warp(&mut mission, b',', false);
+        assert_eq!(mission.warp_rate(), 100_000.);
+        warp_controls::click_ladder(&mut mission);
+    }
+    // Click Warp to Node for a target more than one maximum tick away.
+    let stop = mission.run.sim.time + 20_000.123;
+    mission.chart.add_node(astral_explorers::flight::Maneuver {
+        time: stop,
+        prograde: 2.,
+        ..Default::default()
+    });
+    let click = platform::Input {
+        mx: 87.,
+        my: 458.,
+        pressed: true,
+        dt: 0.,
+        ..platform::test_input()
+    };
+    let mut frame = platform::Frame::default();
+    let mut g = Canvas::new(&mut frame, &click);
+    mission.draw(&mut g, 0., &mut None, &mut Default::default());
+    assert_eq!(mission.run.warp(), Warp::ToNode(stop));
+    assert_eq!(mission.warp_rate(), 1_000_000.);
+    mission.advance(1. / 60.);
+    assert!(mission.run.sim.time < stop);
+    mission.advance(0.1);
+    assert_eq!(mission.run.sim.time, stop);
+    assert_eq!(mission.run.warp(), Warp::AtNode);
+    mission.space();
     for rate in [2., 4., 8., 16.] {
         press_warp(&mut mission, b'.', true);
         assert_eq!(mission.warp_rate(), rate);

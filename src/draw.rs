@@ -22,6 +22,30 @@ pub const BLUE: Color = 0x74cbffff;
 pub const NORMAL: u32 = 0;
 pub const BOLD: u32 = 1;
 pub const MONO: u32 = 2;
+
+/// Compact labels shared by the cockpit, map and station clocks.
+pub(crate) struct WarpLabel(pub f64);
+
+impl Display for WarpLabel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (number, suffix) = if self.0 >= 1_000_000. {
+            (self.0 / 1_000_000., "M")
+        } else if self.0 >= 1000. {
+            (self.0 / 1000., "k")
+        } else {
+            (self.0, "")
+        };
+        write!(f, "{number:.0}{suffix}")
+    }
+}
+
+/// At 1M×, elapsed hours gain a fifth digit after 36 real seconds.
+/// Both clocks show at least two hour digits followed by :mm:ss.
+pub(crate) fn clock_size(secs: u64, width: f32, normal: f32) -> f32 {
+    let chars = (secs / 3600).max(10).ilog10() + 7;
+    normal.min(width / (chars as f32 * platform::measure("0", 1., MONO)))
+}
+
 pub const fn alpha(c: Color, a: u8) -> Color {
     (c & !255) | a as Color
 }
