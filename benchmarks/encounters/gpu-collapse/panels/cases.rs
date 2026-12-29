@@ -3,15 +3,15 @@ use super::{CLEAR, Case, DISABLED, HIT, Input, REFINE, V, input, oracle};
 pub const STRESS: usize = 4096;
 
 pub struct Band {
-    start: usize,
-    label: &'static str,
-    nominal: Option<f64>,
-    padded: bool,
+    pub start: usize,
+    pub label: &'static str,
+    pub nominal: Option<f64>,
+    pub padded: bool,
     angle: f64,
     offset: f64,
 }
 
-fn saturn(cases: &mut Vec<Case>, bands: &mut Vec<Band>, folder: &str) {
+pub fn saturn(cases: &mut Vec<Case>, bands: &mut Vec<Band>, folder: &str) {
     let (wall, gap, bead) =
         input::read(&format!("{folder}/saturn-coarse-probe.scene"), "sic.panel");
     assert_eq!(wall.len(), 8);

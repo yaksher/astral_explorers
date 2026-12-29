@@ -1,0 +1,87 @@
+S-IC bead control: coarse gap=0.394679360 m, fine hit=0.0122905511 s
+profile=centres vertices=8 faces=8 sag_bound_m=n/a
+device=Apple M3 Max queries=808 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=808 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=1 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=1 stride=160/128 group=64 repeats=3 identical guards=ok
+ intact candidate_s=0.0085268123 parents=0x01 contenders=1 blocked=false
+ entry-open candidate_s=0.0224619415 parents=0x02 contenders=1 blocked=false
+ through candidate_s=inf parents=0x00 contenders=0 blocked=false
+ oblique candidate_s=0.0116833895 parents=0x10 contenders=1 blocked=false
+ loaded candidate_s=0.0139331073 parents=0x02 contenders=1 blocked=true
+ reference_hits=32 reference_max_late_s=0.0050063321
+ hits=32 missed=32 clear=32 false_hit=0 early=0 unresolved=0 mean_late_s=0.0038350119 max_late_s=0.0050063325 radial_m=1.98409466
+ full_lanes=808 work=5473 pruned=2103 peak=90 retained=2 blocked_grid=0 clipped=3 max_oracle_s=2.9443e-9
+ retry_lanes=1 work=46 pruned=7 peak=46 still_retained=1 max_retry_oracle_s=1.6336e-10 order=identical
+profile=reach vertices=8 faces=8 sag_bound_m=n/a
+device=Apple M3 Max queries=808 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=808 stride=160/128 group=64 repeats=3 identical guards=ok
+ intact candidate_s=0.0060856440 parents=0x01 contenders=1 blocked=false
+ entry-open candidate_s=0.0064525614 parents=0x90 contenders=2 blocked=false
+ through candidate_s=0.0064525614 parents=0x90 contenders=2 blocked=false
+ oblique candidate_s=0.0082310569 parents=0x10 contenders=1 blocked=false
+ loaded candidate_s=0.0003648950 parents=0x90 contenders=2 blocked=true
+ reference_hits=44 reference_max_late_s=0.0053742717
+ hits=44 missed=20 clear=32 false_hit=0 early=0 unresolved=0 mean_late_s=0.0013913710 max_late_s=0.0053742697 radial_m=0.75987170
+ full_lanes=808 work=10655 pruned=3308 peak=79 retained=1 blocked_grid=0 clipped=3 max_oracle_s=2.1247e-9
+ retry_lanes=0 work=0 pruned=0 peak=0 still_retained=1 max_retry_oracle_s=0.0000e0 order=identical
+profile=R2 vertices=16 faces=16 sag_bound_m=0.38282506
+device=Apple M3 Max queries=1616 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=1616 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=2 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=2 stride=160/128 group=64 repeats=3 identical guards=ok
+ intact candidate_s=0.0054416000 parents=0x01 contenders=2 blocked=false
+ entry-open candidate_s=0.0255172048 parents=0x02 contenders=2 blocked=false
+ through candidate_s=inf parents=0x00 contenders=0 blocked=false
+ oblique candidate_s=0.0074714720 parents=0x10 contenders=1 blocked=false
+ loaded candidate_s=0.0200736038 parents=0x02 contenders=2 blocked=true
+ reference_hits=52 reference_max_late_s=0.0022310383
+ hits=52 missed=12 clear=32 false_hit=0 early=0 unresolved=0 mean_late_s=0.0008250834 max_late_s=0.0022310393 radial_m=0.38282494
+ full_lanes=1616 work=11647 pruned=4501 peak=93 retained=4 blocked_grid=2 clipped=6 max_oracle_s=3.7744e-9
+ retry_lanes=2 work=90 pruned=15 peak=46 still_retained=2 max_retry_oracle_s=6.1693e-10 order=identical
+profile=R4 vertices=40 faces=48 sag_bound_m=0.09663467
+device=Apple M3 Max queries=4848 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=4848 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=8 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=8 stride=160/128 group=64 repeats=3 identical guards=ok
+ intact candidate_s=0.0054416000 parents=0x01 contenders=2 blocked=false
+ entry-open candidate_s=0.0255486052 parents=0x02 contenders=2 blocked=false
+ through candidate_s=inf parents=0x00 contenders=0 blocked=false
+ oblique candidate_s=0.0068748565 parents=0x10 contenders=1 blocked=false
+ blocked_grid_angle_deg=87.1875 offset_m=5.2500 oracle_s=0.0161446372
+ loaded candidate_s=0.0201050043 parents=0x02 contenders=2 blocked=true
+ reference_hits=56 reference_max_late_s=0.0012536055
+ hits=55 missed=8 clear=32 false_hit=0 early=0 unresolved=1 mean_late_s=0.0002602479 max_late_s=0.0012536053 radial_m=0.09440438
+ full_lanes=4848 work=24577 pruned=11161 peak=101 retained=10 blocked_grid=4 clipped=18 max_oracle_s=3.7744e-9
+ retry_lanes=8 work=315 pruned=57 peak=46 still_retained=3 max_retry_oracle_s=4.4537e-10 order=identical
+profile=R8 vertices=88 faces=112 sag_bound_m=0.02421697
+device=Apple M3 Max queries=11312 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=11312 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=30 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=30 stride=160/128 group=64 repeats=3 identical guards=ok
+ intact candidate_s=0.0054416000 parents=0x01 contenders=2 blocked=false
+ entry-open candidate_s=0.0255559813 parents=0x02 contenders=2 blocked=false
+ through candidate_s=inf parents=0x00 contenders=0 blocked=false
+ oblique candidate_s=0.0067554307 parents=0x10 contenders=1 blocked=false
+ blocked_grid_angle_deg=8.4375 offset_m=5.2500 oracle_s=0.0155391311
+ blocked_grid_angle_deg=42.1875 offset_m=5.2500 oracle_s=0.0155391311
+ blocked_grid_angle_deg=87.1875 offset_m=5.2500 oracle_s=0.0155391311
+ loaded candidate_s=0.0201123804 parents=0x02 contenders=2 blocked=true
+ reference_hits=64 reference_max_late_s=0.0006480994
+ hits=61 missed=0 clear=32 false_hit=0 early=0 unresolved=3 mean_late_s=0.0001246436 max_late_s=0.0006480994 radial_m=0.02421701
+ full_lanes=11312 work=49976 pruned=24056 peak=104 retained=32 blocked_grid=14 clipped=42 max_oracle_s=4.3002e-9
+ retry_lanes=30 work=1617 pruned=217 peak=83 still_retained=7 max_retry_oracle_s=1.2944e-9 order=identical
+profile=R16 vertices=184 faces=240 sag_bound_m=0.00605789
+device=Apple M3 Max queries=24240 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=24240 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=42 stride=160/128 group=64 repeats=3 identical guards=ok
+device=Apple M3 Max queries=42 stride=160/128 group=64 repeats=3 identical guards=ok
+ intact candidate_s=0.0054416000 parents=0x01 contenders=2 blocked=false
+ entry-open candidate_s=0.0255577974 parents=0x02 contenders=2 blocked=false
+ through candidate_s=inf parents=0x00 contenders=0 blocked=false
+ oblique candidate_s=0.0067012887 parents=0x10 contenders=2 blocked=false
+ loaded candidate_s=0.0001106181 parents=0x01 contenders=1 blocked=true
+ reference_hits=64 reference_max_late_s=0.0001209310
+ hits=64 missed=0 clear=32 false_hit=0 early=0 unresolved=0 mean_late_s=0.0000387911 max_late_s=0.0001209307 radial_m=0.00605802
+ full_lanes=24240 work=93108 pruned=48132 peak=101 retained=44 blocked_grid=16 clipped=90 max_oracle_s=9.3624e-9
+ retry_lanes=42 work=1870 pruned=339 peak=63 still_retained=2 max_retry_oracle_s=1.3176e-9 order=identical

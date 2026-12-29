@@ -1,4 +1,5 @@
 //! Untimed Metal panel experiment. See README.md for the local predictor contract.
+mod band;
 mod cases;
 mod checks;
 mod input;
@@ -69,9 +70,9 @@ struct Query {
     enabled: u32,
     budget: u32,
     skin: f32,
-    reserved: u32,
+    query_only: u32,
 }
-#[derive(Clone, Copy, Default, Debug)]
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
 #[repr(C, align(16))]
 struct ResultRow {
     state: [u32; 4],
@@ -103,10 +104,7 @@ struct Case {
     expected: Option<(u32, u32)>,
 }
 
-fn main() {
-    let args: Vec<_> = std::env::args().skip(1).collect();
-    let (cases, walls) = cases::suite(&args);
-    let queries: Vec<_> = cases.iter().map(|c| c.q.pack()).collect();
+fn dispatch(queries: &[Query]) -> Vec<ResultRow> {
     let mut rows = vec![ResultRow::default(); queries.len()];
     let source = CString::new(include_str!("panel.metal")).unwrap();
     // The transport checks strides and writes exactly count rows before returning.
@@ -123,6 +121,18 @@ fn main() {
         },
         "Metal execution required"
     );
+    rows
+}
+
+fn main() {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|s| s == "--band") {
+        assert!(args.len() <= 2);
+        return band::run(args.get(1).map_or("../fixtures/generated", String::as_str));
+    }
+    let (cases, walls) = cases::suite(&args);
+    let queries: Vec<_> = cases.iter().map(|c| c.q.pack()).collect();
+    let rows = dispatch(&queries);
     checks::verify(&cases, &rows);
     cases::walls(&walls, &rows);
     if args.len() < 2 {

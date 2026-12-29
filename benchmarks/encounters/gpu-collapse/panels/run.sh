@@ -3,6 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 export CARGO_BUILD_JOBS=1
 out=../../../../target/metal-panel
+if [ "${1:-}" = "--band" ]; then out="$out-band"; fi
 mkdir -p "$out"
 clang -O2 -fobjc-arc -mmacosx-version-min=15.0 -Wall -Wextra -Werror \
     -c host.m -o "$out/host.o"
