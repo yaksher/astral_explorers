@@ -30,7 +30,7 @@
     "T09"
   ],
   "parentID" : "23",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Verify paused slow motion in the combined flight build and check the Metal controls",
-  "updatedAt" : "2026-12-29T11:23:31.908Z"
+  "updatedAt" : "2026-12-29T11:34:47.299Z"
 }
