@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Compare elastic, brittle and crushing spacecraft, including collisions after breakage. Require real Metal execution, component references, coverage and matched CPU settings. Keep the experiment separate from production physics. See benchmarks/encounters/gpu-collapse/README.md and tracker/23.md.",
+  "details" : "Compare elastic, brittle and crushing spacecraft, including collisions after breakage. Require real Metal execution, component references, coverage and matched CPU settings. Keep the experiment separate from production physics. See benchmarks/encounters/gpu-collapse/README.md and tracker/23.md.\n\nCompleted the candidate evaluation. All seven child studies accepted as offline work. Independent replay at 9b6b1cc7 matched the raw 5dc3f25e device evidence. All 66 smaller controls passed, six of 33 larger cases stopped at 500 m/s, and single-scene Metal was slower. 31081758 corrected isolated axial timing and ce41f570 improved torn-panel coverage but neither qualifies a full assembly. Reject activation. See tracker/23.md, tracker/20.md, tracker/14.md and research/physics-gpu-collapse.md.",
   "id" : "23-metal",
   "labels" : [
     "M2",
@@ -15,7 +15,7 @@
     "W2"
   ],
   "parentID" : "23",
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Evaluate a new GPU collision and intracraft collapse engine",
-  "updatedAt" : "2026-12-29T02:39:25.736Z"
+  "updatedAt" : "2026-12-29T02:43:58.898Z"
 }

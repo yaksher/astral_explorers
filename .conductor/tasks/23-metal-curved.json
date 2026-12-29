@@ -3,7 +3,7 @@
   "dependencies" : [
     "23-metal-panel"
   ],
-  "details" : "Compare intact, singly and doubly opened bands at multiple resolutions and in reversed order. Account for missed and unresolved queries, staging, and false closures. Geometry only. See benchmarks/encounters/gpu-collapse/panels/README.md and tracker/23.md.",
+  "details" : "Compare intact, singly and doubly opened bands at multiple resolutions and in reversed order. Account for missed and unresolved queries, staging, and false closures. Geometry only. See benchmarks/encounters/gpu-collapse/panels/README.md and tracker/23.md.\n\nAccepted offline evidence ce41f570, benchmarks/encounters/gpu-collapse/panels/band.md and tracker/20.md. R16 classified 64 hits and 32 clears after one retry, the through opening stayed clear, reversing order matched, and the initial overlap blocked. A 120.931 µs maximum delay and 6.058 mm maximum radial deficit miss T02. Static band only.",
   "id" : "23-metal-curved",
   "labels" : [
     "M2",
@@ -13,7 +13,7 @@
     "W2"
   ],
   "parentID" : "23-metal",
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Check thin curved panels at the nominal tank radius",
-  "updatedAt" : "2026-12-29T02:39:25.736Z"
+  "updatedAt" : "2026-12-29T02:43:58.898Z"
 }
