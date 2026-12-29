@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-29T10:22:11.634Z",
+  "dependencies" : [
+    "51-shore-charge"
+  ],
+  "details" : "Run one bounded offscreen release pilot only from e85bf475be856d5eea07f3fece8cf2d91930b205 in /private/tmp/astral-51-shore-time-e85bf475-99b. Candidate is exactly benchmarks/frame/shore-charge/candidate.patch (SHA-256 ae363f8f88b8bdfba6da6573d23a7c2e5756dfb596fb7f98f9a2855da6b9e75c) applied in a private build export only. No observer, instrumentation, profile-use, PGO, runtime edits to the checkout, changes to renderer defaults, physics, recordings, or shipments. Preserve all original builds, data, manual holds and earlier trees. Primary checkout owns tickets. No timing until main grants exclusive clearance for a frozen plan and known hashes. Check space first. Use sparse files, APFS clones where appropriate, a single fresh private sequential nonincremental frozen offline Cargo release target, one job, same compiler, flags and ordinary Mac desktop settings for both arms. Verify changed source files are exactly landscape.rs and terrain/edits.rs. Pin the two independent final executables, compiler inputs, 410 art and catalogue files and controls. Retain originals. Estimate peak 1.5–1.7 GiB additional, check again after the first build and guard 1 GiB host free. Use compact evidence, hashes on verified transient duplicates, persistent mismatch files and all raw timing rows.\n\nExercise the existing profile-lunar offscreen Metal timeline method without profiling compiler flags. Compare every nonclock row, aligned step, final packet, image and replay across arms and to the ordinary independent lunar build controls before timing. Both primary parked Saturn V recordings must be the reviewed 500 and 250 m/s originals. Include an unchanged-geometry transfer control, map and flight checks, guided mission, small 8 km/s pair and both 8 km/s Moon approaches as correctness controls. Verify manual and replacement histories where practical without another build. Explicitly document any unexercised paths. Stop on any correctness, display, boundary, input or identity discrepancy. No new calibration or retiming of failures.\n\nBefore timing commit the one pilot plan, order, identities, conditions, metrics and rejection criteria. 12 independent matched process pairs per speed, six stock-first and six candidate-first each, randomized balanced blocks. Include a separate unchanged or map control. Use 3456×2234 Metal, 4× MSAA, four configured physics workers, private clean homes, 30 held frames and 181 measured advances for each speed. Recheck hashes and host quiet before and after, enforce a hard cap. Include all measured launches, any failures, no replacement. Report paired p95 and p99, maximum and peak indices, totals, >16.67 ms and >33.33 ms misses, intervals by whole pair, order effects, per-frame CPU and wall callback, replay plus publication, submission, GPU and total offscreen time. Explicitly include 500 frames 32/33 and 37–40, 250 frames 0/45/47/98/101/102/169, unchanged frames and the four previous saturation failures. Distinguish screen from acceptance. Seek 10% lower end-to-end p95 on affected workloads, no material fixed-frame or >5% p99 regression and no lost visual work. The pilot alone cannot establish tail behavior or enable adoption. Preserve negative and uncertain outcomes and limitations. Submit a clean evidence-only commit under benchmarks/frame/shore-time/ with reproducible reduction and tracker/51.md plus affected task pointers. No new application or release decision.",
+  "id" : "51-shore-time",
+  "labels" : [
+    "M5",
+    "P0",
+    "task-51",
+    "task-30",
+    "task-23",
+    "task-15",
+    "W4",
+    "W6",
+    "T07",
+    "T08",
+    "performance"
+  ],
+  "parentID" : "51",
+  "status" : "todo",
+  "title" : "Measure shoreline grid reuse on ordinary Apple silicon Metal builds in both Saturn V collisions",
+  "updatedAt" : "2026-12-29T10:22:11.635Z"
+}
