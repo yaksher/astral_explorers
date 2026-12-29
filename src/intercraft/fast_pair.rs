@@ -133,6 +133,66 @@ fn t02_fast_pair_stock_first_contact_and_warp_frontier() {
 }
 
 #[test]
+fn t02_fast_pair_collar_travel_and_recovery_across_tick_boundaries() {
+    for (case, gap, first_bodies) in [
+        // Just above/below the retry threshold, then the physical break
+        // threshold. The last shot must keep both collars until tick 2.
+        ("pair-head", 126.57, 3),
+        ("pair-head", 126.58, 4),
+        ("pair-head", 127.07, 4),
+        ("pair-head", 127.08, 2),
+        ("pair-opposed", 150., 3),
+        ("pair-opposed", 259., 2),
+    ] {
+        let mut f = scene(case);
+        let reach = f.collider(0).reach(Vec3::X) + f.collider(1).reach(Vec3::X * -1.);
+        f.debris[0].pos.x = f.pos.x + (reach + gap);
+        let speed = if case == "pair-head" { 8000. } else { 16000. };
+        let touch = gap / speed;
+        for k in 0..3 {
+            let before = f.time;
+            request(&mut f, case, k);
+            assert!(!f.encounters.limited && f.time > before);
+            if k == 0 {
+                let hit = f.collision_starts().first().unwrap();
+                assert!((hit.time - touch).abs() * speed < 1e-5);
+                assert!((hit.closing_speed - speed).abs() < 1e-4);
+                assert_eq!(f.body_count(), first_bodies, "{case} {gap}");
+            }
+            // These are publication checks. The independent trace covers
+            // pre-cut socket travel, cuts, and same-epoch transfers.
+            let limit = if f.time >= touch + CONTROL_DT {
+                SLOP
+            } else {
+                0.175
+            };
+            for i in 0..f.body_count() {
+                let a = f.collider(i);
+                for j in i + 1..f.body_count() {
+                    let b = f.collider(j);
+                    for x in 0..a.hull.solids().len() {
+                        for y in 0..b.hull.solids().len() {
+                            let support =
+                                encounter::support(a.test_piece(x), b.test_piece(y), SLOP);
+                            assert!(
+                                support.is_none_or(|(_, d)| d >= -limit),
+                                "{case} {gap} {k} {i}/{x} {j}/{y}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert!(f.time >= touch + 2. * CONTROL_DT && f.collision_count >= 3);
+        assert_eq!(f.body_count(), 4);
+        // Both tanks empty through the normal burst path. A genuine
+        // separation keeps the tank hardware and both banks of jets.
+        let kg = f.mass() + f.debris.iter().map(|d| d.mass()).sum::<f64>();
+        assert!((kg - 3046.026).abs() < 0.001, "{case} {gap} {kg}");
+    }
+}
+
+#[test]
 #[ignore = "use the externally bounded fast-pair driver"]
 fn export_fast_pair() {
     use std::hash::Hasher;

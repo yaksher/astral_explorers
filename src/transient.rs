@@ -856,6 +856,11 @@ impl Structure {
         };
         let full_decay = super::pulse_fraction(prepared_h);
         let mut unspent = 1.;
+        // Keep the shared pressure grid. On a torn assembly an accepted
+        // fold moves the rupture reference of a re-seated socket. Splitting
+        // even a different collar's step could let it keep folding past
+        // rupture. Only refine an impact with fixed rupture references.
+        let refine = coupled.is_none() && initial > 0. && !stack.joints.iter().any(|j| j.reseated);
         'substeps: while elapsed < dt {
             // Resolve the first quarter at 960 Hz. Combine complete
             // triples only while every joint stays below a quarter of
@@ -991,6 +996,31 @@ impl Structure {
                     if work > remaining {
                         a.copy_from_slice(&base);
                         work = accepted;
+                    }
+                }
+            }
+            // A direct shock can drive a continuous collar well past its
+            // native rupture travel in one material step. Evaluate the
+            // proposed midpoint endpoint before spending work or changing
+            // damage. The real material update still decides every break.
+            if refine && h > super::RESPONSE_STEP / 128. {
+                for (j, spring) in stack.joints.iter().zip(&stack.springs) {
+                    if !j.continuous {
+                        continue;
+                    }
+                    let ends = spring.ends;
+                    let at = ends.relative(x);
+                    let next = at + (ends.relative(v) + ends.relative(a) * (0.5 * h)) * h;
+                    let state = &state.history[j.id];
+                    // fold_travel counts half the compression along the
+                    // normal. Allow one native fracture length of numerical
+                    // overshoot. Use accumulated socket travel, not the
+                    // increment in the proposed interval.
+                    let closing = -spring.orientation * next.translation.dot(j.normal);
+                    let limit = 2. * (j.limits.fracture + j.mount_crush);
+                    if closing > limit + j.limits.fracture && !j.opened(at, state) {
+                        retry();
+                        continue 'substeps;
                     }
                 }
             }
@@ -1389,4 +1419,107 @@ fn t04_light_centered_pulse_groups_substeps_and_preserves_momentum() {
     damaged.damage[damaged.stacks[row].joints[0].id] = 0.1;
     let steps = advance(&mut damaged, &mut pulse(light), None);
     check_steps(&steps, &[1.; 8]);
+}
+
+#[cfg(test)]
+#[test]
+fn t04_fast_pair_fixed_and_reseated_collar_keep_their_rupture_laws() {
+    use super::RESPONSE_STEP;
+    use crate::craft::Craft;
+
+    let craft = Craft::decode("KSP7 0 AaBa").unwrap();
+    let report = craft.check();
+    let stages = report.stages().unwrap();
+    for reversed in [false, true] {
+        for reseated in [false, true] {
+            let mut frame = Structure::new(&craft, &report);
+            let stack = &mut Arc::make_mut(&mut frame.stacks)[0];
+            assert_eq!(stack.joints.len(), 1);
+            let j = &mut stack.joints[0];
+            assert!(j.continuous);
+            let normal = j.normal;
+            if reversed {
+                // Keep the two physical endpoints fixed and reverse
+                // which traversal was the installed one.
+                j.reversed = true;
+                j.normal = normal * -1.;
+            }
+            j.reseated = reseated;
+            let j = *j;
+            stack.springs = springs(&stack.members, &stack.joints);
+            let sign = stack.springs[0].orientation;
+            let ends = stack.springs[0].ends;
+            let start = if reseated { 0.08 } else { 0. };
+            let child = stack.members[j.child].id;
+            frame.pose[child].translation = normal * -start;
+            frame.history[j.id].seam = frame.pose[child] * sign;
+            frame.rates.resize(frame.pose.len(), Deflection::default());
+            frame.rates[child].translation = normal * -800.;
+            // A live pulse with negligible work. Kinetic energy is
+            // already in the moving collar before this interval.
+            let mut pending = [Impact::default(); 2];
+            pending[0].joules = 1.;
+            let mut spent = 0.;
+            let (s, h) = frame.respond(
+                &stages,
+                Vec3::ZERO,
+                &[Loads::default(); 2],
+                &mut pending,
+                RESPONSE_STEP.into(),
+                |_, t| spent += t,
+            );
+            let limit = 2. * (j.mount_crush + j.limits.fracture);
+            let d = -ends.relative(&frame.pose).translation.dot(normal) - start;
+            assert_eq!(s.damage, 1.);
+            assert!(
+                d >= limit && (reseated || d <= limit + j.limits.fracture),
+                "{reversed} {reseated} {d} vs {limit}"
+            );
+            assert!(h > 0. && h == spent);
+            assert_eq!(h == RESPONSE_STEP, reseated);
+            assert!((s.pulse_work + s.pulse_loss + pending[0].joules - 1.).abs() < 1e-12);
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn t04_fast_pair_one_reseated_collar_preserves_the_whole_material_grid() {
+    use super::RESPONSE_STEP;
+    use crate::craft::Craft;
+
+    let craft = Craft::decode("KSP7 0 AaBaBa").unwrap();
+    let report = craft.check();
+    let stages = report.stages().unwrap();
+    // An ordinary A/B collar closes rapidly. A previous tear on B/C
+    // makes that second socket's reference plastic. Exercise both a
+    // real pending budget and the unchanged zero-pulse material clock.
+    let run = |budget| {
+        let mut frame = Structure::new(&craft, &report);
+        let stack = &mut Arc::make_mut(&mut frame.stacks)[0];
+        assert_eq!(stack.joints.len(), 2);
+        for j in &mut stack.joints {
+            assert!(j.continuous);
+            j.reseated = j.child == 2;
+        }
+        let link = stack.joints.iter().find(|j| j.child == 1).unwrap();
+        frame.rates.resize(3, Deflection::default());
+        frame.rates[0].translation = link.normal * 800.;
+        let mut pending = [Impact::default(); 3];
+        pending[0].joules = budget;
+        let mut times = Vec::new();
+        let (s, _) = frame.respond(
+            &stages,
+            Vec3::ZERO,
+            &[Loads::default(); 3],
+            &mut pending,
+            RESPONSE_STEP.into(),
+            |_, h| times.push(h),
+        );
+        assert_eq!(s.damage, 1.);
+        assert_eq!(times, [RESPONSE_STEP]);
+        assert!((pending[0].joules + s.pulse_loss + s.pulse_work - budget).abs() < 1e-12);
+        bincode::serialize(&frame).unwrap()
+    };
+    assert_eq!(run(0.), run(1.));
 }
