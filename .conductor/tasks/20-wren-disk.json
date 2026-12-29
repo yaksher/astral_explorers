@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-29T23:28:22.730Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Consume per-installation casing and rotor geometry for two forward propellers and the unchanged pusher. Validate actual rear socket, conservative blade clearance and tip hits, COM and inertia, sealed casing vs non-buoyant disk and drag/exposure. Cross-check layout, runway and damaged hardware. Evidence in tracker/20.md with links in tracker/13.md, tracker/22.md and tracker/42.md.",
+  "id" : "20-wren-disk",
+  "labels" : [
+    "P0",
+    "wren",
+    "M2",
+    "task-20",
+    "task-13",
+    "task-22",
+    "task-42",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "31-wren",
+  "status" : "todo",
+  "title" : "Align swept prop contact, mass and airflow with each installation",
+  "updatedAt" : "2026-12-29T23:28:22.732Z"
+}

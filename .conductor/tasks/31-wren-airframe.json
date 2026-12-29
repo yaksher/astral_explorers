@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-29T23:28:22.730Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Start independent geometry design now, then consume the shared Wren component commits to tune and validate real flight. Add examples/wren-trainer.craft, menu entry, tests and examples/wren-trainer.md. High wings with ailerons, braced roots, cockpit, tapered tail, horizontal and vertical control surfaces and fixed tricycle wheels. Check ordinary save/edit/load, hatch and control travel, clearance, actual runway takeoff before the end and controlled sustained climb without hidden assists. Preserve Dove as default. Evidence in README.md, tracker/31.md and affected task logs.",
+  "id" : "31-wren-airframe",
+  "labels" : [
+    "P0",
+    "wren",
+    "M3",
+    "task-31",
+    "task-13",
+    "task-22",
+    "task-32",
+    "task-42",
+    "T03",
+    "T06"
+  ],
+  "parentID" : "31-wren",
+  "status" : "todo",
+  "title" : "Assemble and trim the Wren Trainer as a stock editable example",
+  "updatedAt" : "2026-12-29T23:28:22.732Z"
+}

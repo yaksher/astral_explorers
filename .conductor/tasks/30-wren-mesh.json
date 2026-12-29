@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-29T23:28:22.730Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Original detailed real geometry for two and three blades, spinner and cowling, compact glazed cabin with windshield, doors, windows, cohesive paint and neat joins. Respect physical bounds and rotor shaft, draw in catalogue, hangar, flight and separated hardware. Validate Metal images of nose, side and cabin, actual governed pose and no jet effects. Evidence in tracker/30.md and links from tracker/13.md, tracker/31.md and tracker/04.md.",
+  "id" : "30-wren-mesh",
+  "labels" : [
+    "P0",
+    "wren",
+    "M3",
+    "task-30",
+    "task-13",
+    "task-31",
+    "task-04",
+    "T08"
+  ],
+  "parentID" : "31-wren",
+  "status" : "todo",
+  "title" : "Model and animate the nose propellers and glazed trainer cabin",
+  "updatedAt" : "2026-12-29T23:28:22.732Z"
+}

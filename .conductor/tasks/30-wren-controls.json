@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-29T23:28:22.730Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Ensure reusable tractor parts and cabin are findable and honestly labeled. Correct mount size, limits, air and fuel requirements, shaft RPM/power and blade beat rate for each installation on load, spin-up and shutdown. Retain four-blade Caravan, aircraft and rocket behavior. Evidence in tracker/30.md and links from tracker/31.md, tracker/32.md and tracker/22.md.",
+  "id" : "30-wren-controls",
+  "labels" : [
+    "P0",
+    "wren",
+    "M3",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-22",
+    "T06",
+    "T08"
+  ],
+  "parentID" : "31-wren",
+  "status" : "todo",
+  "title" : "Expose tractor installations in the catalogue, engine instruments and sound",
+  "updatedAt" : "2026-12-29T23:28:22.732Z"
+}
