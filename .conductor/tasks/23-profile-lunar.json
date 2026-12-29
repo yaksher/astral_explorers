@@ -26,7 +26,7 @@
     "T09"
   ],
   "parentID" : "23",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Build and validate an opt-in compiler profile for the Moon practice release",
-  "updatedAt" : "2026-12-29T08:51:44.751Z"
+  "updatedAt" : "2026-12-29T08:51:45.034Z"
 }
