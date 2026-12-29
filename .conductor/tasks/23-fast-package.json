@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-7712e63b-7a4",
   "createdAt" : "2026-12-29T04:34:25.120Z",
   "dependencies" : [
     "23-fast-integrate"
@@ -20,5 +21,5 @@
   "parentID" : "23-fast-impact",
   "status" : "todo",
   "title" : "Package and verify a separate Apple silicon build with the 8 km/s encounter",
-  "updatedAt" : "2026-12-29T05:17:22.214Z"
+  "updatedAt" : "2026-12-29T05:17:22.363Z"
 }
