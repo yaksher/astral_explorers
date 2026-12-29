@@ -9,16 +9,18 @@ use serde::Deserialize;
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Turbine {
+pub enum AirEngine {
     Turbojet,
     LowBypass,
     LightFan,
     GearedFan,
     Turboprop,
+    Wren140,
+    Wren180,
     Reheat,
 }
 
-impl Turbine {
+impl AirEngine {
     // Mach number, net thrust and fuel flow relative to takeoff.
     // A final zero knot is the edge of the modeled flight envelope.
     fn map(self) -> [[f64; 3]; 5] {
@@ -55,7 +57,7 @@ impl Turbine {
             ],
             // Shaft power and fuel flow follow the governor. Axial
             // force comes from the disk model below, never a thrust knot.
-            Self::Turboprop => [
+            Self::Turboprop | Self::Wren140 | Self::Wren180 => [
                 [0., 1., 1.],
                 [0.35, 1., 1.],
                 [0.45, 0.85, 0.85],
@@ -84,6 +86,73 @@ impl Turbine {
     }
 }
 
+/// Dimensions in metres from the local +Y nose toward the tail. Both
+/// orientations produce +Y thrust. The rotor is part of the dry mass.
+#[derive(Clone, Copy, Debug)]
+pub struct PropInstallation {
+    /// Tractor installations require a clear nose and attach at the rear.
+    pub tractor: bool,
+    pub piston: bool,
+    /// Diameter of the circular attachment.
+    pub mount: f32,
+    /// Disk centre depth and axial half-thickness.
+    pub depth: f32,
+    pub half: f32,
+    /// Sealed housing, as [depth, radius]. Blades displace no water.
+    pub casing: &'static [[f32; 2]],
+    pub rotor_kg: f64,
+    pub shaft_kw: f64,
+    pub diameter_m: f64,
+    pub rpm: f64,
+    pub blades: u8,
+}
+
+const CARAVAN: PropInstallation = PropInstallation {
+    tractor: false,
+    piston: false,
+    mount: Spec::PROP_MOUNT,
+    depth: Spec::PROP_DEPTH,
+    half: Spec::PROP_HALF,
+    casing: &Spec::PROP_CASING,
+    rotor_kg: 65.,
+    shaft_kw: 647.,
+    diameter_m: 2.5908,
+    rpm: Spec::PROP_RPM,
+    blades: 4,
+};
+
+const WREN_140: PropInstallation = PropInstallation {
+    tractor: true,
+    piston: true,
+    mount: 1.30,
+    depth: 0.24,
+    half: 0.055,
+    casing: &[
+        [0., 0.025],
+        [0.08, 0.108],
+        [0.18, 0.15],
+        [0.30, 0.15],
+        [0.34, 0.345],
+        [0.47, 0.495],
+        [0.76, 0.58],
+        [1.06, 0.65],
+        [1.20, 0.65],
+    ],
+    rotor_kg: 18.,
+    shaft_kw: 140.,
+    diameter_m: 1.90,
+    rpm: 2400.,
+    blades: 2,
+};
+
+const WREN_180: PropInstallation = PropInstallation {
+    rotor_kg: 24.,
+    shaft_kw: 180.,
+    diameter_m: 2.,
+    blades: 3,
+    ..WREN_140
+};
+
 impl Spec {
     /// Estimated aft-facing engine installation in the game stack.
     /// The swept blades have their own contact volume, separate from
@@ -103,24 +172,26 @@ impl Spec {
         [2.05, 0.025],
     ];
     pub const PROP_RPM: f64 = 1900.;
-    pub fn shaft_power_kw(&self) -> f64 {
-        if matches!(self.turbine, Some(Turbine::Turboprop)) {
-            647.
-        } else {
-            0.
+
+    pub fn prop_installation(&self) -> Option<&'static PropInstallation> {
+        match self.air_engine? {
+            AirEngine::Turboprop => Some(&CARAVAN),
+            AirEngine::Wren140 => Some(&WREN_140),
+            AirEngine::Wren180 => Some(&WREN_180),
+            _ => None,
         }
+    }
+
+    pub fn shaft_power_kw(&self) -> f64 {
+        self.prop_installation().map_or(0., |prop| prop.shaft_kw)
     }
 
     pub fn propeller_diameter_m(&self) -> f64 {
-        if self.shaft_power_kw() > 0. {
-            2.5908
-        } else {
-            0.
-        }
+        self.prop_installation().map_or(0., |prop| prop.diameter_m)
     }
 
-    /// Estimated installed PT6A-140. Hold fuel per unit shaft work
-    /// constant. At rest, the propeller still draws air through the disk.
+    /// Hold fuel per unit shaft work constant. At rest, the propeller
+    /// still draws air through the disk.
     pub(crate) fn propeller(
         &self,
         atm: f64,
@@ -163,13 +234,13 @@ impl Spec {
             return (self.intake_fraction(atm), 1.);
         }
         let Some(air) = air else { return (0., 0.) };
-        let (thrust, fuel) = self.turbine.map_or((1., 1.), |t| t.sample(air.mach));
+        let (thrust, fuel) = self.air_engine.map_or((1., 1.), |t| t.sample(air.mach));
         if fuel == 0. || atm <= 0. {
             return (0., 0.);
         }
         // The Spear's forward-facing inlet recovers part of the
         // axial dynamic pressure. Cap the engine at its rated mass flow.
-        let flow = if matches!(self.turbine, Some(Turbine::Reheat)) {
+        let flow = if matches!(self.air_engine, Some(AirEngine::Reheat)) {
             let q = 0.5 * air.density * air.velocity.y.max(0.).powi(2);
             (atm + 0.64 * q / 101_325.).min(1.)
         } else {
@@ -186,6 +257,44 @@ mod tests {
 
     fn close(actual: f64, expected: f64) {
         assert!((actual - expected).abs() < 1e-7, "{actual} != {expected}");
+    }
+
+    #[test]
+    fn wren_catalogue_separates_the_rotor_from_the_socket_and_preserves_the_pusher() {
+        let cabin = Part::WrenCabin.spec();
+        assert_eq!((cabin.code, cabin.crew), (803, 2));
+        assert!(Part::WrenCabin.command() && !cabin.cabin);
+        assert_eq!((cabin.width, cabin.height, cabin.dry), (1.30, 2.40, 210.));
+        assert!(cabin.flush_rim(true) && cabin.flush_rim(false));
+        assert!(cabin.prop_installation().is_none());
+        for (part, code, power, blades, diameter, flow) in [
+            (Part::WrenProp, 802, 140., 2, 1.9, 0.011),
+            (Part::WrenProp180, 804, 180., 3, 2., 0.014),
+            (Part::CaravanTurboprop, 766, 647., 4, 2.5908, 0.1192284),
+        ] {
+            let s = part.spec();
+            assert_eq!(Part::from_code(code), Some(part));
+            let prop = s.prop_installation().unwrap();
+            assert_eq!(
+                (s.shaft_power_kw(), prop.blades, s.propeller_diameter_m()),
+                (power, blades, diameter)
+            );
+            assert_eq!(s.wall_profile.as_ref(), prop.casing);
+            assert!(prop.half < prop.depth && prop.depth + prop.half < s.height);
+            assert!(s.airbreathing && s.air_draw_kg_s == 0.);
+            if part == Part::CaravanTurboprop {
+                assert!(!prop.tractor && !prop.piston);
+                assert_eq!((prop.mount, prop.rpm, prop.rotor_kg), (0.9, 1900., 65.));
+            } else {
+                assert!(prop.tractor && prop.piston);
+                assert_eq!((prop.mount, prop.rpm), (cabin.width, 2400.));
+                assert_eq!(prop.casing.last(), Some(&[s.height, cabin.width * 0.5]));
+            }
+            let out = s.propeller(1., Some(InletAir::still(1.)), Vec3::Y, 1.);
+            assert!((out.thrust - s.thrust).abs() < 0.01);
+            close(out.shaft_kw, power);
+            close(out.fuel_kg_s, flow);
+        }
     }
 
     #[test]

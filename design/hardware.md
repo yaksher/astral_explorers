@@ -145,6 +145,17 @@ The game fits the engine as a pusher. Its four swept blades and spinner follow t
 
 The governor turns toward the [PT6A-140 reference speed of 1,900 rpm](https://www.easa.europa.eu/sites/default/files/dfu/EASA_IM.E.094_TCDS_Issue_3_20230327.pdf#page=9) with an estimated 0.2 s time constant and slows with a 0.7 s time constant when unpowered. Rotation follows the accepted burn intervals through separation and save/load. Disk thrust uses steady-state power throughout.
 
+### Wren tractor installations
+
+The two Wren engines are fictional piston installations. The engine, spinner and propeller share one part. Both attach to a 1.30 m rear rim and pull along the part’s forward axis (+Y). The disk centre is 0.24 m aft of the spinner tip and its contact volume extends 0.055 m to either side. The sealed casing widens to the rear rim over 1.20 m. The [installation data](../src/craft/catalog/intake.rs) specify each rotor’s share of dry mass. The inline two-seat command cabin weighs 210 kg and is 2.40 m long with matching rims at both ends.
+
+| Part | Shaft power | Propeller | Governed speed | Dry mass including rotor | Rotor | Static thrust | Liquid fuel |
+|---|---:|---|---:|---:|---:|---:|---:|
+| Wren 140 | 140 kW | 2 blades, 1.90 m | 2,400 rpm | 140 kg | 18 kg | 3.900 kN | 0.011 kg/s |
+| Wren 180 | 180 kW | 3 blades, 2.00 m | 2,400 rpm | 165 kg | 24 kg | 4.771 kN | 0.014 kg/s |
+
+These are game estimates at full power, 1 atm and 1.225 kg/m³. The integral intake supplies ambient oxygen. Both use the same disk losses and estimated Mach envelope as the Caravan. The [manifest](../content/parts.toml) uses `air_engine` for the installed map of each piston engine and turbine. Static thrust divided by effective specific impulse and standard gravity gives the rated liquid fuel flow.
+
 ## Electrical hardware
 
 One EC represents one kilojoule. A watt-hour is 3.6 EC and one EC/s is one kilowatt. The [payload survey](../research/hardware/catalogue/payloads.toml) gives the electrical budgets for MarCO, the crew capsules and Perseverance. The [station ORU](../research/hardware/catalogue/reserve.toml) carries a 12 kWh cycling allowance. The rover pack and ORU use estimated usable capacities. Each Columbus lab draws an estimated 2 kW for circulation, control and lights. Its 13.5 kW payload allocation is a ceiling for experiments and is not drawn automatically. The crew seats have no continuous life-support load in this game. Wheel draw follows torque demand. A powered joint adds its idle travel cost to the positive mechanical work at an assumed 80% efficiency.
