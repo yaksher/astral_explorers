@@ -212,3 +212,26 @@ fn fast_ground() {
     }
     assert!(count > 0);
 }
+
+#[test]
+fn torn_shell_hits_the_edited_wall_after_restore() {
+    let mut run = Run::new(fixture("ground-normal").0);
+    assert!(run.tick());
+    assert_eq!(run.sim.terrain.revision(), 2);
+    let mut restored: Run = bincode::deserialize(&bincode::serialize(&run).unwrap()).unwrap();
+    assert!(!run.tick());
+    assert!(!restored.tick());
+    // The tank lip intersects the wall while the centre tangent still
+    // reads 19 cm clear. Waiting for that plane puts the hit past 6.3 ms.
+    assert!(
+        (0.00625..0.00627).contains(&run.sim.ground.last_touch),
+        "{}",
+        run.sim.ground.last_touch
+    );
+    assert_eq!(run.sim.terrain.revision(), 4);
+    assert_eq!(run.sim.debris.len(), 1);
+    assert_eq!(
+        bincode::serialize(&run).unwrap(),
+        bincode::serialize(&restored).unwrap()
+    );
+}

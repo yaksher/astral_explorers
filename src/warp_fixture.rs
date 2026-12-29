@@ -3,6 +3,9 @@
 use super::*;
 use std::time::Instant;
 
+#[path = "warp_million.rs"]
+mod million;
+
 const R: f64 = EARTH_RADIUS + 1_200_000.;
 
 fn fleet(n: usize, ring: bool, polar: bool) -> Flight {
@@ -127,6 +130,68 @@ fn crossing(n: usize, polar: bool, body: Body, meeting: f64) -> (Flight, f64, f6
         meeting - angle / w,
         2. * speed * angle.cos() * projection,
     )
+}
+
+fn million_warp_scenes() -> ([(&'static str, Flight); 3], f64, f64) {
+    let mut clear = fleet(0, false, true);
+    let radius = R + 4_000_000.;
+    clear.pos = Vec3::Y * radius;
+    clear.vel = Vec3::Z * (EARTH_MU / radius).sqrt();
+    let (crossing, expected, speed) = crossing(1, true, Body::Moon, 8000.);
+    let parked = Flight::try_new(&Craft::decode("KSP7 0 AaBaDa").unwrap()).unwrap();
+    (
+        [("coast", clear), ("crossing", crossing), ("pad", parked)],
+        expected,
+        speed,
+    )
+}
+
+#[test]
+fn million_warp_matches_partitioned_coasts_contact_and_rotating_clamp() {
+    use crate::pilot::{Command, Run, WarpMode, WarpStop};
+
+    let (scenes, expected, speed) = million_warp_scenes();
+    for (scene, flight) in scenes {
+        let mut run = Run::new(flight);
+        run.command(Command::Select(WarpMode::Time, 8));
+        assert_eq!(run.warp_rate(), 1_000_000.);
+        let mut split = run.clone();
+        split.command(Command::Select(WarpMode::Time, 7));
+        for _ in 0..10 {
+            if split.tick() {
+                break;
+            }
+        }
+        let stopped = run.tick();
+        let f = &run.sim;
+        assert!(!f.encounters.limited);
+        if scene == "crossing" {
+            assert!(stopped);
+            // This head-on strike destroys the pilot. Vehicle loss
+            // takes precedence over the ordinary contact notice.
+            assert_eq!(run.warp_stop(), Some(WarpStop::Crashed));
+            assert_eq!(run.warp_stop(), split.warp_stop());
+            let hit = f.last_collision.unwrap();
+            assert_eq!(hit.bodies, [0, 1]);
+            assert!((hit.time - expected).abs() < 5e-8, "{hit:?}");
+            assert!((hit.closing_speed - speed).abs() < 1e-6);
+        } else {
+            assert!(!stopped);
+            assert_eq!(f.time, 1_000_000. / 60.);
+            assert_eq!(f.coast_epoch(), (scene == "coast").then_some(0.));
+        }
+        assert_eq!(f.status, split.sim.status);
+        assert_eq!(f.debris.len(), split.sim.debris.len());
+        assert!(f.debris.iter().all(|d| d.time == f.time));
+        assert_eq!(f.mass(), split.sim.mass());
+        for (debris, reference) in f.debris.iter().zip(&split.sim.debris) {
+            assert_eq!(debris.mass(), reference.mass());
+        }
+        assert_eq!(f.collision_count, split.sim.collision_count);
+        assert!((f.time - split.sim.time).abs() < 5e-8);
+        assert!((f.pos - split.sim.pos).len() < 1e-3);
+        assert!((f.vel - split.sim.vel).len() < 1e-6);
+    }
 }
 
 #[test]

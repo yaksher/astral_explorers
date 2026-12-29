@@ -122,6 +122,52 @@ fn gameplay_and_checkpoints_are_independent_of_the_debug_recording() {
 }
 
 #[test]
+fn t09_million_warp_replays_and_resumes_on_the_rotating_pad() {
+    let mut live = Session::recorded(target(), Start::Pad).unwrap();
+    live.command(Command::Select(WarpMode::Time, 8));
+    assert_eq!(live.run().warp_rate(), 1_000_000.);
+    assert!(!live.tick());
+    assert_eq!(live.run().sim.time, 1_000_000. / 60.);
+    live.command(Command::Suspend(true));
+    let mut replay = restore(&live);
+    let mut saved = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+    same(live.run(), saved.run());
+    for s in [&mut live, &mut replay, &mut saved] {
+        s.command(Command::Suspend(false));
+        assert_eq!(s.run().warp_selection(), (WarpMode::Time, 8));
+        assert!(!s.tick());
+    }
+    same(live.run(), replay.run());
+    same(live.run(), saved.run());
+    assert!(command::decode(&mut Reader(&[6, 1, 9])).is_err());
+    assert!(command::encode(&mut Vec::new(), &Command::Select(WarpMode::Time, 9)).is_err());
+}
+
+#[test]
+fn t09_restored_million_warp_stops_at_the_same_fractional_node() {
+    let mut run = Start::Orbit(Body::Earth).run(&target()).unwrap();
+    let radius = Body::Earth.radius() + 5_000_000.;
+    run.sim.pos = Vec3::Y * radius;
+    run.sim.vel = Vec3::X * (Body::Earth.mu() / radius).sqrt();
+    let mut live = Session::unrecorded(run);
+    let end = 20_000.123;
+    live.command(Command::Map(MapAction::Warp(end)));
+    assert!(!live.tick());
+    assert_eq!(live.run().sim.time, 1_000_000. / 60.);
+    live.command(Command::Suspend(true));
+    let mut saved = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+    for s in [&mut live, &mut saved] {
+        s.command(Command::Suspend(false));
+        assert_eq!(s.run().warp(), Warp::ToNode(end));
+        assert_eq!(s.run().warp_rate(), 1_000_000.);
+        assert!(s.tick());
+        assert_eq!(s.run().sim.time, end);
+        assert_eq!(s.run().warp(), Warp::AtNode);
+    }
+    same(live.run(), saved.run());
+}
+
+#[test]
 fn physics_warp_ignores_two_hitches_and_replays_sustained_reductions() {
     use crate::pilot::WarpStop;
     for (millis, expected) in [(25, 8.), (50, 4.), (90, 2.), (150, 1.)] {
@@ -373,6 +419,56 @@ fn t09_program_state_and_fractional_warp_are_rebuilt_without_the_source_file() {
     at_node.tick();
     assert!(at_node.run().sim.time > end);
     restore(&at_node);
+}
+
+#[test]
+fn saturn_strike_origins_preserve_both_ships_without_a_docking_target() {
+    for (speed, tag) in [(StrikeSpeed::Mps500, 13), (StrikeSpeed::Mps250, 14)] {
+        let start = Start::SaturnStrike(speed);
+        assert!(start.run(&vernier()).is_err());
+        let mut live = Session::recorded(Craft::lunar(), start.clone()).unwrap();
+        assert!(live.run().paused() && !live.run().suspended);
+        assert!(!live.run().running());
+        assert_eq!(live.vessels().len(), 2);
+        let f = &live.run().sim;
+        assert!(f.live_target().is_none());
+        let deck = f.ships().nth(1).unwrap();
+        assert_eq!(f.time, 1. / 60.);
+        assert_eq!(f.time, deck.time);
+        assert_eq!(deck.status, crate::flight::Status::Landed);
+        assert_eq!(f.collision_count, 0);
+        let relative = f.vel - f.body.surface_velocity(f.pos);
+        assert!((relative.len() - f64::from(speed.metres_per_second())).abs() < 1e-8);
+
+        let tape = live.recording().unwrap();
+        let mut bad = tape.encode().unwrap();
+        let origin = bad.len() - 9;
+        assert_eq!(bad[origin], tag);
+        bad[origin] = 15;
+        assert_eq!(recheck(bad), Err(Error::Design));
+        let mut paired = tape.clone();
+        paired.start = Start::Rendezvous(target(), Approach::Impact);
+        let mut bad = paired.encode().unwrap();
+        let origin = bad.len() - 9;
+        bad[origin] = tag;
+        assert_eq!(recheck(bad), Err(Error::Design));
+        assert!(restore(&live).run().paused());
+
+        live.command(Command::Pause);
+        for _ in 0..3 {
+            live.tick();
+        }
+        assert!(live.run().sim.collision_count > 0 && !live.run().sim.debris().is_empty());
+        let replay = restore(&live);
+        assert_eq!(replay.recording().unwrap().start(), &start);
+        assert_eq!(replay.vessels().len(), 2);
+        assert_eq!(replay.vessels()[1].name, "Saturn V - deck");
+        assert_eq!(replay.practice_craft(), Some(&Craft::lunar()));
+        assert_eq!(
+            replay.run().sim.ships().nth(1).unwrap().sample(),
+            live.run().sim.ships().nth(1).unwrap().sample()
+        );
+    }
 }
 
 #[test]
@@ -713,7 +809,7 @@ fn installed_catalogue_is_required_only_for_tapes_using_local_hardware() {
     assert_eq!(recheck(data), Err(Error::Model));
 }
 
-// The structural guard changes accepted motion. Reject earlier models even
+// Wall contact and warp policy change replay. Reject earlier models even
 // with a valid checksum and the right hardware catalogue.
 fn check_model(saved: &Session, tape: &Recording, model: u32) -> Session {
     let checkpoint = saved.snapshot().unwrap();
@@ -721,7 +817,7 @@ fn check_model(saved: &Session, tape: &Recording, model: u32) -> Session {
     assert_eq!(&checkpoint[4..8], &model.to_le_bytes());
     assert_eq!(&recording[20..24], &model.to_le_bytes());
     assert_eq!(&Recording::decode(&recording).unwrap(), tape);
-    for old in [1_u32, 449, 450] {
+    for old in [1_u32, 449, 450, 451, 452] {
         let mut stale = checkpoint.clone();
         stale[4..8].copy_from_slice(&old.to_le_bytes());
         assert_eq!(Session::from_snapshot(&stale).map(drop), Err(Error::Model));

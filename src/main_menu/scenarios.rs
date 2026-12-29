@@ -2,7 +2,11 @@
 //! never replace a workbench or its undo history.
 use super::*;
 use crate::{Departure, Destination, Editor, Mission};
-use astral_explorers::{craft::Part, flight::Approach};
+use astral_explorers::{
+    craft::Part,
+    flight::Approach,
+    recording::{Start, StrikeSpeed},
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Scenario {
@@ -14,9 +18,10 @@ pub(super) enum Scenario {
     Rendezvous,
     Dock,
     Station,
+    Strike,
 }
 
-const ALL: [Scenario; 8] = [
+const ALL: [Scenario; 9] = [
     Scenario::Track,
     Scenario::Sea,
     Scenario::Meteors,
@@ -25,6 +30,7 @@ const ALL: [Scenario; 8] = [
     Scenario::Rendezvous,
     Scenario::Dock,
     Scenario::Station,
+    Scenario::Strike,
 ];
 
 impl Scenario {
@@ -47,6 +53,10 @@ impl Scenario {
             Self::Rendezvous => ("Rendezvous", "Match another craft's orbit and speed."),
             Self::Dock => ("Docking", "Guide two capsules to a soft capture."),
             Self::Station => ("Station Docking", "Approach a powered station and dock."),
+            Self::Strike => (
+                "Saturn V impact",
+                "Drop one Saturn V onto another at 500 or 250 m/s.",
+            ),
         }
     }
 
@@ -116,6 +126,16 @@ impl Scenario {
                     g.line((x + 12. * d, y - 6.), (x + 12. * d, y + 6.), 2., c);
                 }
             }
+            Self::Strike => {
+                g.ring(x, y, 2.6, 1.8, c);
+                for d in [-1., 1.] {
+                    g.line((x, y + 13. * d), (x, y + 6. * d), 2., c);
+                    for s in [-1., 1.] {
+                        g.line((x, y + 6. * d), (x + 4. * s, y + 10. * d), 2., c);
+                        g.line((x + 6. * s, y + 2. * d), (x + 11. * s, y + 5. * d), 2., c);
+                    }
+                }
+            }
             Self::Station => {
                 g.fill(rect(x - 2., y - 10., 4., 20.), c);
                 g.fill(rect(x - 8., y - 1., 16., 2.), c);
@@ -129,6 +149,17 @@ impl Scenario {
     }
 
     fn prepare(self, rendezvous: Approach) -> Result<Page, &'static str> {
+        if self == Self::Strike {
+            // Both speeds start in the same pose. Never advance the preview.
+            return Ok(Page::Strike {
+                focus: 0,
+                preview: Box::new(
+                    Start::SaturnStrike(StrikeSpeed::Mps500)
+                        .run(&Craft::lunar())?
+                        .sim,
+                ),
+            });
+        }
         let mut ship = if self == Self::Sea {
             let mut pod = Craft::empty();
             pod.insert(Part::FriendshipCommand, 0)?;
@@ -160,9 +191,10 @@ impl Menu {
             "--rendezvous" | "--hypervelocity" => Scenario::Rendezvous,
             "--dock" => Scenario::Dock,
             "--station" => Scenario::Station,
+            "--saturn" => Scenario::Strike,
             _ => {
                 return Err(
-                    "Expected --sea, --meteors, --asteroids, --orbit, --rendezvous, --hypervelocity, --dock or --station",
+                    "Expected --sea, --meteors, --asteroids, --orbit, --rendezvous, --hypervelocity, --dock, --station or --saturn",
                 );
             }
         };
@@ -183,7 +215,8 @@ impl Game {
     }
 
     pub(super) fn draw_scenarios(&mut self, g: &mut Canvas, x: f32) {
-        let y = (g.h - 642.) * 0.5;
+        let back_y = 126. + 59. * ALL.len() as f32;
+        let y = (g.h - back_y - 44.) * 0.5;
         heading(g, x, y, "Scenarios");
         g.txt(
             x,
@@ -221,7 +254,7 @@ impl Game {
                 selected = Some(scenario);
             }
         }
-        if back(g, x, y + 598.) {
+        if back(g, x, y + back_y) {
             self.menu.show(Page::Main);
         } else if let Some(scenario) = selected {
             if scenario == Scenario::Track {
@@ -232,6 +265,81 @@ impl Game {
                     Err(error) => self.menu.notify(error),
                 }
             }
+        }
+    }
+
+    pub(super) fn draw_strike(&mut self, g: &mut Canvas) {
+        let Page::Strike { focus, preview } = &mut self.menu.page else {
+            unreachable!()
+        };
+        let mut camera = spatial::FlightCamera::default();
+        camera.frame_strike(preview.display_group().size.height());
+        g.scene(1, rect(0., 0., g.w, g.h), self.elapsed);
+        let area = rect(g.w * 0.4, 0., g.w * 0.6, g.h);
+        spatial::pilot(g, area, &mut camera, preview.display_group(), preview);
+        g.f.scene[18] = self.clouds as u8 as f32;
+
+        let r = rect(54., g.h * 0.5 - 210., 444., 420.);
+        panel(g, r);
+        let x = r.x + 24.;
+        let y = r.y + 24.;
+        g.txt(x, y, 14., GOLD, BOLD, "SCENARIOS");
+        g.txt(x, y + 25., 30., WHITE, BOLD, Scenario::Strike.label().0);
+        g.txt(
+            x,
+            y + 78.,
+            16.,
+            WHITE,
+            NORMAL,
+            "Two Saturn Vs, nose to nose, one metre apart.",
+        );
+        g.txt(
+            x,
+            y + 108.,
+            15.,
+            MUTED,
+            NORMAL,
+            "Start paused. Drag to orbit and pinch or scroll",
+        );
+        g.txt(
+            x,
+            y + 130.,
+            15.,
+            MUTED,
+            NORMAL,
+            "to zoom. Press P or tap Resume to run.",
+        );
+        g.txt(x, y + 175., 13., GOLD, BOLD, "IMPACT SPEED");
+        let speeds = [StrikeSpeed::Mps500, StrikeSpeed::Mps250];
+        let button = |i: usize| rect(x, y + 199. + 64. * i as f32, r.w - 48., 56.);
+        navigate(g, focus, speeds.len());
+        if pointer_moved(&mut self.menu.pointer, g)
+            && let Some(i) = (0..speeds.len()).find(|&i| g.over(button(i)))
+        {
+            *focus = i;
+        }
+        let mut selected = None;
+        for (i, speed) in speeds.into_iter().enumerate() {
+            let b = button(i);
+            let ink = plate(g, b, i == *focus);
+            g.txt(x + 20., b.y + 18., 16., ink, BOLD, &(i + 1).to_string());
+            g.txt(
+                x + 60.,
+                b.y + 14.,
+                22.,
+                ink,
+                BOLD,
+                &format!("{} m/s", speed.metres_per_second()),
+            );
+            if g.clicked(b) || g.hit(b'1' + i as u8) || *focus == i && g.hit(13) {
+                selected = Some(speed);
+            }
+        }
+        if back(g, x, y + 328.) {
+            self.scenarios();
+        } else if let Some(speed) = selected {
+            self.menu.show(Page::Scenarios);
+            self.enter_flight(Mission::saturn_strike(speed, self.realtime));
         }
     }
 

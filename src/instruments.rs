@@ -28,7 +28,7 @@ mod target;
 mod trajectory;
 use skin::{key, lamp, panel, screw, well};
 
-const MINT: Color = 0xa8ffd0ff;
+pub(super) const MINT: Color = 0xa8ffd0ff;
 const TELEMETRY_NAME_SIZE: f32 = 11.;
 
 fn fitted_telemetry_name<'a>(title: &'a str, label: &'a str, width: f32) -> Cow<'a, str> {
@@ -417,6 +417,34 @@ pub(super) fn remove_maneuver(width: f32, height: f32) -> Rect {
     rect(panel.right() - 29., panel.y + 3., 25., 24.)
 }
 
+// A tick can end a few ulps below a whole second. Round to the
+// inspection display precision once, then take MET from the same value.
+fn inspection_time(time: f64) -> (f64, usize) {
+    let (scale, digits) = if time < 10_000. {
+        (10_000., 4)
+    } else {
+        (1_000., 3)
+    };
+    ((time * scale).round() / scale, digits)
+}
+
+#[test]
+fn paused_flash_clock_keeps_met_and_fractional_seconds_together() {
+    for (time, met, label) in [
+        (7.99994, 7, "7.9999"),
+        (7.99996, 8, "8.0000"),
+        (8_f64.next_down(), 8, "8.0000"),
+        (59.99999, 60, "60.0000"),
+        (9999.99999, 10000, "10000.0000"),
+        (10000.9994, 10000, "10000.999"),
+        (10000.9996, 10001, "10001.000"),
+    ] {
+        let (seconds, digits) = inspection_time(time);
+        assert_eq!(seconds as u64, met);
+        assert_eq!(format!("{seconds:.digits$}"), label);
+    }
+}
+
 impl Mission {
     /// The instruments above the right side of the scene form one stack.
     /// Its bottom depends on the vehicle's available controls.
@@ -557,13 +585,17 @@ impl Mission {
     }
     fn clock(&mut self, g: &mut Canvas) {
         panel(g, rect(-7., -10., 267., 92.));
-        let secs = self.run.sim.time as u64;
+        let secs = if self.inspecting_pause() {
+            inspection_time(self.run.sim.time).0 as u64
+        } else {
+            self.run.sim.time as u64
+        };
         well(g, rect(10., 7., 165., 29.));
         g.txt(21., 14., 11., AMBER, MONO, "MET");
         g.right(
             166.,
             10.,
-            18.,
+            clock_size(secs, 112., 18.),
             MINT,
             MONO,
             format_args!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60),
@@ -597,10 +629,24 @@ impl Mission {
         let color = if rate < rates[index] { AMBER } else { MINT };
         if gliding {
             panel(g, rect(-7., y - 7., 278., 50.));
-            g.center(30., y + 2., 14., color, MONO, format_args!("{rate:.0}x"));
+            g.center(
+                30.,
+                y + 2.,
+                14.,
+                color,
+                MONO,
+                format_args!("{}x", WarpLabel(rate)),
+            );
         } else {
             well(g, rect(179., 7., 70., 29.));
-            g.center(214., 12., 15., color, MONO, format_args!("{rate:.0}x"));
+            g.center(
+                214.,
+                12.,
+                15.,
+                color,
+                MONO,
+                format_args!("{}x", WarpLabel(rate)),
+            );
             let label = match mode {
                 WarpMode::Physics => "PHYSICS",
                 WarpMode::Time => "TIME",
@@ -626,12 +672,9 @@ impl Mission {
             g.triangle(a, b, apex, mix(c, WHITE, 0.32));
             g.triangle(b, d, apex, mix(c, NIGHT, 0.34));
             g.triangle(d, a, apex, c);
-            let (number, suffix) = if speed >= 1000. {
-                (speed / 1000., "k")
-            } else {
-                (speed, "")
-            };
-            g.center(x, y + 21., 9., c, MONO, format_args!("{number:.0}{suffix}"));
+            // Leave a gap around the only four-character label in a 21.6 pt cell.
+            let size = if speed == 100_000. { 8. } else { 9. };
+            g.center(x, y + 21., size, c, MONO, WarpLabel(speed));
         }
         let stopped = self.run.warp_stop();
         let countdown = self.run.sim.charge_remaining();
@@ -653,7 +696,7 @@ impl Mission {
                         12.,
                         AMBER,
                         NORMAL,
-                        format_args!("{speed:.0}x   /   {reason}"),
+                        format_args!("{}x   /   {reason}", WarpLabel(speed)),
                     );
                 } else {
                     g.center(
@@ -1853,9 +1896,7 @@ impl Mission {
             MINT
         };
         g.txt(x + 19., y - 17., 10., SILVER, BOLD, "JOINT");
-        if let Some(part) = stress.part {
-            g.txt(x + 64., y - 18., 11., WHITE, NORMAL, &part.spec().title);
-        }
+        let percent = g.text_count;
         g.right(
             x + 224.,
             y - 19.,
@@ -1864,6 +1905,13 @@ impl Mission {
             MONO,
             format_args!("{:.0}%", stress.utilization * 100.),
         );
+        if let Some(part) = stress.part {
+            let spec = part.spec();
+            let name_x = x + 64.;
+            let width = g.f.texts[percent].x / g.scale - name_x - 6.;
+            let name = fitted_telemetry_name(&spec.title, &spec.label, width);
+            g.txt(name_x, y - 18., TELEMETRY_NAME_SIZE, WHITE, NORMAL, name);
+        }
         if stress.damage > 0. {
             g.fill(rect(x + 12., y - 2., 220. * stress.damage as f32, 3.), RED);
         }
@@ -2047,6 +2095,15 @@ impl Mission {
         let x = g.w - 244.;
         panel(g, rect(x, y, 252., 127.));
         g.txt(x + 18., y + 9., 11., MUTED, BOLD, "FLIGHT COMPUTER");
+        if self.run.paused && self.view == View::Pilot && self.worker.is_some() {
+            // Early collision stops can be shorter than a millisecond.
+            // Leave room for the whole seconds on a longer mission.
+            let (time, digits) = inspection_time(f.time);
+            let elapsed = format!("{time:.digits$} s");
+            if crate::platform::measure(&elapsed, 11., MONO) <= 85. {
+                g.right(x + 207., y + 9., 11., MINT, MONO, elapsed);
+            }
+        }
         lamp(
             g,
             x + 222.,
@@ -2059,7 +2116,13 @@ impl Mission {
                 AMBER
             },
         );
-        well(g, rect(x + 11., y + 29., 222., 43.));
+        let status_slot = rect(x + 11., y + 29., 222., 43.);
+        let action = rect(x + 11., y + 79., 222., 38.);
+        if self.inspecting_pause() {
+            self.paused_actions(g, status_slot, action);
+            return;
+        }
+        well(g, status_slot);
         let blackout = f.blacked_out() && f.status != Status::Crashed;
         if let Some(notice) = self.loader.notice
             && !blackout
@@ -2147,7 +2210,6 @@ impl Mission {
             MONO,
             status,
         );
-        let action = rect(x + 11., y + 79., 222., 38.);
         if self.run.paused {
             if key(g, action, "RESUME    P", true) {
                 self.toggle_pause();
@@ -2636,6 +2698,34 @@ fn flight_computer_keeps_slide_and_cut_without_file_prompts() {
         m.keys(&Canvas::new(&mut frame, &input));
         assert_eq!(m.run.sim.throttle, 0.);
         assert!(!m.run.computer().active());
+    }
+}
+
+#[test]
+fn joint_name_leaves_space_for_the_measured_stress_percentage() {
+    use crate::{
+        platform::{Frame, measure, test_input},
+        ui_scale::UiScale,
+    };
+    use astral_explorers::craft::Part;
+
+    let mut mission = Mission::new(&Editor::default()).unwrap();
+    mission.run.sim.stress.part = Some(Part::LunarDescentPlatformTank);
+    let input = test_input();
+    for scale in [UiScale::MIN, UiScale::default(), UiScale::MAX] {
+        for percent in [85, 100, 1234] {
+            mission.run.sim.stress.utilization = f64::from(percent) / 100.;
+            let mut frame = Frame::default();
+            let mut g = Canvas::scaled(&mut frame, &input, scale);
+            mission.draw_instruments(&mut g);
+            let labels = &g.f.texts[..g.text_count];
+            let joint = labels.iter().position(|t| t.text == "JOINT").unwrap();
+            let value = &labels[joint + 1];
+            let name = &labels[joint + 2];
+            assert_eq!(value.text, format!("{percent}%"));
+            assert!(name.text.starts_with("LM descent"));
+            assert!(name.x + measure(&name.text, name.size, name.font) + 5. * g.scale <= value.x);
+        }
     }
 }
 

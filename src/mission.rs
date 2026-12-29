@@ -13,7 +13,7 @@ use astral_explorers::{
         Status, Vec3,
         astronaut::{Motion, Pace},
     },
-    recording::{Session, Start},
+    recording::{Session, Start, StrikeSpeed},
 };
 use std::{sync::Arc, time::Instant};
 #[path = "eva_loss.rs"]
@@ -47,6 +47,7 @@ use astral_explorers::pilot::{self, Command, Run, Sticks, Warp, WarpMode};
 pub(crate) mod drive;
 #[path = "network_flight.rs"]
 mod network_flight;
+mod paused_step;
 #[path = "physics_worker.rs"]
 mod physics_worker;
 use astral_explorers::pilot::multiplayer::Input as NetworkInput;
@@ -64,6 +65,7 @@ pub(crate) use world::World;
 
 enum Writer {
     Control(Command),
+    Step,
     Checkpoint(files::Reply),
 }
 
@@ -82,8 +84,12 @@ impl physics_worker::Simulation for Session {
     fn command(&mut self, command: Writer) {
         match command {
             Writer::Control(cmd) => self.command(cmd),
+            Writer::Step => paused_step::advance(self),
             Writer::Checkpoint(reply) => files::snapshot(self, reply),
         }
+    }
+    fn publish_after(command: &Writer) -> bool {
+        matches!(command, Writer::Step)
     }
     fn running(&self) -> bool {
         self.run().running()
@@ -131,6 +137,7 @@ pub struct Mission {
     burn_vector: Option<Vec3>,
     pending_ticks: f64,
     replaying: bool,
+    hide_flashes: bool,
     hud: instruments::Instruments,
 }
 impl Mission {
@@ -185,6 +192,29 @@ impl Mission {
             mission.worker = Some(Worker::<Session>::start(&mission.run, session));
         }
         Ok(mission)
+    }
+
+    pub(crate) fn saturn_strike(speed: StrikeSpeed, realtime: bool) -> Result<Self, &'static str> {
+        let slot = match speed {
+            StrikeSpeed::Mps500 => "saturn-500",
+            StrikeSpeed::Mps250 => "saturn-250",
+        };
+        let session = Session::new(
+            astral_explorers::craft::Craft::lunar(),
+            Start::SaturnStrike(speed),
+        )?;
+        Self::practice(session, slot, realtime)
+    }
+
+    // Practice sessions keep their original craft and roster across KSS loads,
+    // even if neither hull is intact. The station uses a live docking target.
+    fn frame_practice(&mut self, session: &Session) {
+        if let Some(craft) = session.practice_craft()
+            && session.vessels().len() == 2
+            && session.run().sim.live_target().is_none()
+        {
+            self.camera.frame_strike(craft.check().size.height());
+        }
     }
 
     pub fn practice_orbit(
@@ -263,6 +293,7 @@ impl Mission {
             burn_vector: None,
             pending_ticks: 0.,
             replaying: false,
+            hide_flashes: false,
             hud: Default::default(),
         }
     }
@@ -282,10 +313,14 @@ impl Mission {
 
     pub fn start_live(&mut self) {
         assert!(self.worker.is_none() && self.network.is_none());
-        self.worker = Some(Worker::<Session>::start(
-            &self.run,
-            Session::unrecorded((*self.run).clone()),
-        ));
+        // A prepared capture may already have a practice roster. A parked
+        // second ship is independent of the pilot's docking target.
+        let run = (*self.run).clone();
+        let session = match &self.origin {
+            Some(origin) => origin.preview(run),
+            None => Session::unrecorded(run),
+        };
+        self.worker = Some(Worker::<Session>::start(&self.run, session));
     }
     /// Hold L across the fixed steps before a jet demonstration capture.
     pub(crate) fn preview_translation(&mut self) {
@@ -856,6 +891,9 @@ impl Mission {
         clouds: &mut CloudQuality,
     ) -> Action {
         self.refresh(frame_stats.as_mut());
+        if !self.run.paused {
+            self.hide_flashes = false;
+        }
         if let Some(action) = self.connecting(g) {
             return action;
         }
@@ -1674,6 +1712,10 @@ fn rcs_flight_deck_releases_keys_and_never_maps_a_held_jet_to_throttle() {
     assert_eq!(game.mission().run.sim.throttle, 0.);
 }
 
+#[cfg(test)]
+#[path = "warp_controls.rs"]
+mod warp_controls;
+
 #[test]
 fn warp_keys_follow_atmosphere_and_option_with_distinct_ladders() {
     use astral_explorers::flight::{ATMOSPHERE, EARTH_G, EARTH_RADIUS, Vec3};
@@ -1691,16 +1733,49 @@ fn warp_keys_follow_atmosphere_and_option_with_distinct_ladders() {
         press_warp(&mut mission, b'.', false);
         assert_eq!(mission.warp_rate(), rate);
     }
-    let radius = EARTH_RADIUS + 610_000.;
+    let radius = EARTH_RADIUS + 21_210_000.;
     mission.run.sim.pos = Vec3::Y * radius;
     mission.run.sim.vel = Vec3::X * (EARTH_G * EARTH_RADIUS.powi(2) / radius).sqrt();
-    for rate in [5., 10., 50., 100., 1000., 10_000., 100_000., 100_000.] {
+    for rate in [
+        5., 10., 50., 100., 1000., 10_000., 100_000., 1_000_000., 1_000_000.,
+    ] {
         press_warp(&mut mission, b'.', false);
         assert_eq!(mission.warp_rate(), rate);
     }
     let start = mission.run.sim.time;
     mission.advance(1. / 60.);
-    assert!((mission.run.sim.time - start - 100_000. / 60.).abs() < 1e-9);
+    assert!((mission.run.sim.time - start - 1_000_000. / 60.).abs() < 1e-9);
+    for view in [View::Pilot, View::Map] {
+        mission.view = view;
+        press_warp(&mut mission, b',', false);
+        assert_eq!(mission.warp_rate(), 100_000.);
+        warp_controls::click_ladder(&mut mission);
+    }
+    // Click Warp to Node for a target more than one maximum tick away.
+    let stop = mission.run.sim.time + 20_000.123;
+    mission.chart.add_node(astral_explorers::flight::Maneuver {
+        time: stop,
+        prograde: 2.,
+        ..Default::default()
+    });
+    let click = platform::Input {
+        mx: 87.,
+        my: 458.,
+        pressed: true,
+        dt: 0.,
+        ..platform::test_input()
+    };
+    let mut frame = platform::Frame::default();
+    let mut g = Canvas::new(&mut frame, &click);
+    mission.draw(&mut g, 0., &mut None, &mut Default::default());
+    assert_eq!(mission.run.warp(), Warp::ToNode(stop));
+    assert_eq!(mission.warp_rate(), 1_000_000.);
+    mission.advance(1. / 60.);
+    assert!(mission.run.sim.time < stop);
+    mission.advance(0.1);
+    assert_eq!(mission.run.sim.time, stop);
+    assert_eq!(mission.run.warp(), Warp::AtNode);
+    mission.space();
     for rate in [2., 4., 8., 16.] {
         press_warp(&mut mission, b'.', true);
         assert_eq!(mission.warp_rate(), rate);

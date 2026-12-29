@@ -162,7 +162,7 @@ mod tests {
         let run = |world: &World| world.parked.as_ref().unwrap().run().sim.sample();
         w.tracking_tick(1.).unwrap();
         assert_eq!(run(&w), sample);
-        w.set_tracking_warp(Some((WarpMode::Time, 7))).unwrap();
+        w.set_tracking_warp(Some((WarpMode::Time, 8))).unwrap();
         let limit = w.tracking_limit(WarpMode::Time).0;
         assert!(limit > 1. && limit < 100_000.);
         let (mode, index) = w.tracking_warp().unwrap();
@@ -194,10 +194,10 @@ mod tests {
         w.set_tracking_warp(Some((WarpMode::Time, 0))).unwrap();
         w.tracking_tick(1. / 60.).unwrap();
         assert_eq!(w.parked.as_ref().unwrap().run().sim.time, 1. / 60.);
-        w.set_tracking_warp(Some((WarpMode::Time, 7))).unwrap();
+        w.set_tracking_warp(Some((WarpMode::Time, 8))).unwrap();
         w.tracking_tick(1. / 60.).unwrap();
         let after = w.parked.as_ref().unwrap().run().sim.sample();
-        assert_eq!(after.time, 1. / 60. + 100_000. / 60.);
+        assert_eq!(after.time, 1. / 60. + 1_000_000. / 60.);
         w.set_tracking_warp(None).unwrap();
         wait(&mut w);
         drop(w);

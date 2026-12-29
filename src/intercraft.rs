@@ -4886,12 +4886,13 @@ mod tests {
             s.advance_vehicle(CONTROL_DT, None);
             s
         };
-        let low = Body::Earth.time_warp_altitudes()[band] + 5.;
+        let floor = Body::Earth.time_warp_altitudes()[band];
+        let low = floor + 5.;
         for descending in [None, Some(0), Some(2)] {
             let mut f = ship(if descending == Some(0) {
                 low
             } else {
-                1_200_000.
+                floor + 10_000.
             });
             f.companions.push(ship(1_220_000.).into());
             f.companions.push(
@@ -5064,7 +5065,7 @@ mod tests {
             let mut end = start.clone();
             end.time += dt;
             end.pos = end.pos - Vec3::Y * (speed * dt + 1e-8);
-            end.contact_step(dt, Vec3::ZERO, false);
+            end.contact_step(dt, Vec3::ZERO, false, None);
             let mut w = Workspace::default();
             w.reset_proxies(&start);
             w.proxy(0, &start, &end, dt);

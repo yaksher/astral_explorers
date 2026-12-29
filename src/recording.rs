@@ -14,8 +14,10 @@ use std::{fmt, time::Duration};
 
 mod command;
 mod snapshot;
+mod strike;
 mod world;
 pub use snapshot::MAX_SNAPSHOT_BYTES;
+pub use strike::StrikeSpeed;
 pub use world::{Edit, Vessel, cull_indices};
 #[cfg(test)]
 mod tests;
@@ -25,8 +27,8 @@ const UNITS: &[u8; 12] = b"m |kg|s |rad";
 const RATE: u32 = 60;
 // Increment both for shared physics or control changes.
 /// Also namespaces desktop save families so incompatible checkpoints stay intact.
-pub const STOCK_MODEL: u32 = 451;
-pub(crate) const IMPORTED_MODEL: u32 = 452;
+pub const STOCK_MODEL: u32 = 453;
+pub(crate) const IMPORTED_MODEL: u32 = 454;
 const MAX_TICKS: u32 = RATE * 60 * 60 * 24;
 const MAX_DESIGN: usize = Craft::MAX_SAVE_BYTES;
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -72,13 +74,18 @@ pub enum Start {
     Meteors,
     Asteroids,
     Rendezvous(Craft, Approach),
+    SaturnStrike(StrikeSpeed),
 }
 
 impl Start {
     fn practice(&self) -> bool {
         matches!(
             self,
-            Self::Rendezvous(..) | Self::Splash | Self::Meteors | Self::Asteroids
+            Self::Rendezvous(..)
+                | Self::Splash
+                | Self::Meteors
+                | Self::Asteroids
+                | Self::SaturnStrike(_)
         )
     }
 
@@ -88,7 +95,7 @@ impl Start {
         } else {
             Flight::try_new(craft)?
         };
-        sim.set_autopilot(*self != Self::Runway);
+        sim.set_autopilot(!matches!(self, Self::Runway | Self::SaturnStrike(_)));
         match self {
             Self::Runway | Self::Pad => {}
             Self::Boarding => sim.disembark(true),
@@ -96,9 +103,14 @@ impl Start {
             Self::Splash => sim.drop_offshore(),
             Self::Meteors => sim.meteor_watch(),
             Self::Asteroids => sim.asteroid_flyby(),
+            Self::SaturnStrike(speed) => speed.place(&mut sim, craft)?,
             Self::Rendezvous(target, approach) => sim.rendezvous_test(target, *approach)?,
         }
-        Ok(Run::new(sim))
+        let mut run = Run::new(sim);
+        if matches!(self, Self::SaturnStrike(_)) {
+            run.command(Command::Pause);
+        }
+        Ok(run)
     }
 }
 
@@ -122,7 +134,19 @@ pub struct Session {
     practice_craft: Option<Craft>,
 }
 
-fn initial_roster(f: &Flight) -> Vec<Vessel> {
+fn initial_roster(f: &Flight, start: Option<&Start>) -> Vec<Vessel> {
+    if let Some(Start::SaturnStrike(speed)) = start {
+        return vec![
+            Vessel {
+                name: format!("Saturn V - {} m/s", speed.metres_per_second()),
+                launched: f.time,
+            },
+            Vessel {
+                name: "Saturn V - deck".into(),
+                ..Vessel::default()
+            },
+        ];
+    }
     let mut roster = vec![Vessel::default()];
     if f.live_target().is_some() {
         roster.push(Vessel {
@@ -138,7 +162,7 @@ impl Session {
         let run = start.run(&craft)?;
         Ok(Self {
             practice_craft: start.practice().then_some(craft),
-            ..Self::unrecorded(run)
+            ..Self::from_run(run, Some(&start))
         })
     }
 
@@ -155,6 +179,7 @@ impl Session {
     /// Opt into KMR recording from launch. Checkpoints never include this log.
     pub fn recorded(craft: Craft, start: Start) -> std::result::Result<Self, &'static str> {
         let run = start.run(&craft)?;
+        let session = Self::from_run(run, Some(&start));
         Ok(Self {
             practice_craft: start.practice().then(|| craft.clone()),
             log: Ok(Recording {
@@ -163,7 +188,7 @@ impl Session {
                 ticks: 0,
                 edges: Vec::new(),
             }),
-            ..Self::unrecorded(run)
+            ..session
         })
     }
 
@@ -177,8 +202,12 @@ impl Session {
 
     /// Profiling may start from a prepared state without a launch log.
     pub fn unrecorded(run: Run) -> Self {
+        Self::from_run(run, None)
+    }
+
+    fn from_run(run: Run, start: Option<&Start>) -> Self {
         Self {
-            vessels: initial_roster(&run.sim),
+            vessels: initial_roster(&run.sim, start),
             run,
             warp_budget: WarpBudget::default(),
             log: Err(Error::Unrecorded),
@@ -350,6 +379,8 @@ impl Recording {
             Start::Rendezvous(_, Approach::Dock) => 8,
             Start::Rendezvous(_, Approach::Station) => 11,
             Start::Rendezvous(_, Approach::Hypervelocity) => 12,
+            Start::SaturnStrike(StrikeSpeed::Mps500) => 13,
+            Start::SaturnStrike(StrikeSpeed::Mps250) => 14,
         };
         if let Start::Rendezvous(target, _) = &self.start {
             write(target)?;
@@ -401,6 +432,8 @@ impl Recording {
             2 if other.is_empty() => Start::Splash,
             9 if other.is_empty() => Start::Meteors,
             10 if other.is_empty() => Start::Asteroids,
+            13 if other.is_empty() => Start::SaturnStrike(StrikeSpeed::Mps500),
+            14 if other.is_empty() => Start::SaturnStrike(StrikeSpeed::Mps250),
             12 => Start::Rendezvous(
                 Craft::decode(other).map_err(|_| Error::Design)?,
                 Approach::Hypervelocity,
@@ -453,7 +486,7 @@ impl Recording {
     pub fn playback(&self) -> Result<Playback<'_>> {
         let run = self.start.run(&self.craft).map_err(|_| Error::Design)?;
         let mut player = Playback {
-            vessels: initial_roster(&run.sim),
+            vessels: initial_roster(&run.sim, Some(&self.start)),
             run,
             remaining: Reader(&self.edges),
             tape: self,

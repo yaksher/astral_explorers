@@ -1080,6 +1080,9 @@ impl Debris {
         while arc.time < target {
             let start = arc.time;
             let terrain = terrain.for_contact(self.high_energy(arc));
+            let rim =
+                self.hull
+                    .rim_start(&arc, self.props, self.attitude.basis, self.gear, terrain);
             self.recovery.sync(&self.hull, &mut self.airframe, 0);
             let mut air =
                 self.attitude
@@ -1245,7 +1248,7 @@ impl Debris {
             let measured = if changed || force > 0. || self.gear.requested() {
                 None
             } else {
-                endpoint.and_then(|p| p.bed.map(|patch| (patch, p.gap)))
+                endpoint.and_then(|p| p.bed)
             };
             if self.gear.requested()
                 && self.instances.iter().enumerate().any(|(i, instance)| {
@@ -1346,7 +1349,7 @@ impl Debris {
             }
             // Recheck clearance for a slow rigid contact after recession.
             let measured = measured.filter(|_| ablation == 0.);
-            let settled = self.contact(&mut arc, dt, terrain, applied, measured);
+            let settled = self.contact(&mut arc, dt, terrain, applied, measured, rim.as_ref());
             // Only an unpublished sweep can stop here. Keep the
             // original chord through the first discontinuity.
             // At the actual target the ordinary settling rule still applies.
@@ -1397,10 +1400,21 @@ impl Debris {
         terrain: &Terrain,
         applied: Vec3,
         measured: Option<(contact::GroundPatch, f64)>,
+        rim: Option<&contact::RimStart>,
     ) -> bool {
         let surface = if let Some((patch, gap)) = measured {
             debug_assert_eq!(Some(patch), arc.contact_patch(self.radius(), terrain));
             Some((patch, Some(gap)))
+        } else if arc.body == Body::Moon
+            && self.hull.clear_turn_contact(
+                *arc,
+                terrain,
+                self.props.center,
+                &mut self.attitude,
+                self.gear_groups.view(self.gear),
+            )
+        {
+            None
         } else {
             arc.contact_patch(self.radius(), terrain)
                 .map(|patch| (patch, None))
@@ -1414,11 +1428,12 @@ impl Debris {
             } else {
                 (impulse::Field::default(), &mut [][..])
             };
-            let hit = self.hull.solve(
+            let hit = self.hull.solve_from(
                 patch,
                 &mut arc.local,
                 &mut self.attitude,
                 self.props,
+                rim,
                 contact::Surface {
                     terrain,
                     wheel_brake: false,

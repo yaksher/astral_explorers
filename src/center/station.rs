@@ -343,7 +343,7 @@ fn clock_strip(
     g.txt(
         x + 12.,
         31.,
-        19.,
+        clock_size(secs, 166., 19.),
         GREEN,
         MONO,
         format_args!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60),
@@ -375,7 +375,7 @@ fn clock_strip(
             13.,
             GREEN,
             MONO,
-            format_args!("{rate:.0}x"),
+            format_args!("{}x", WarpLabel(rate)),
         );
     } else {
         g.txt(start + 109., 8., 13., GOLD, MONO, "PAUSED");
@@ -440,12 +440,14 @@ fn clock_strip(
         let y = r.y + 12.;
         g.triangle((x - 6., y - 7.), (x + 8., y), (x - 3., y), c);
         g.triangle((x - 6., y + 7.), (x + 8., y), (x - 3., y), mix(c, INK, 0.2));
-        let (v, unit) = if rate >= 1000. {
-            (rate / 1000., "k")
-        } else {
-            (rate, "")
-        };
-        g.center(x, r.y + 21., 12., c, MONO, format_args!("{v:.0}{unit}x"));
+        g.center(
+            x,
+            r.y + 21.,
+            12.,
+            c,
+            MONO,
+            format_args!("{}x", WarpLabel(rate)),
+        );
     }
     g.right(start + width, 8., 12., MUTED, NORMAL, message);
     if enabled {
@@ -467,4 +469,59 @@ fn clock_strip(
         }
     }
     request
+}
+
+#[test]
+fn station_selects_million_warp_by_click_and_key() {
+    use crate::{
+        platform::{Frame, test_input},
+        ui_scale::UiScale,
+    };
+    let mode = WarpMode::Time;
+    for scale in [UiScale::MIN, UiScale::default(), UiScale::MAX] {
+        for lan in [None, Some(0)] {
+            for index in 0..=9 {
+                let mut input = test_input();
+                let factor = Canvas::layout_scale(&input, scale);
+                let start = SIDEBAR - 40. + 210.;
+                let left = start + if lan.is_none() { 86. } else { 0. };
+                let cell = ((input.width / factor - 225.).min(start + 640.) - left) / 9.;
+                if index == 9 {
+                    input.hits[b'.' as usize] = 1;
+                } else {
+                    input.pressed = true;
+                    input.mx = factor * (left + (index as f32 + 0.5) * cell);
+                    input.my = factor * 43.;
+                }
+                let mut frame = Frame::default();
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                let clock = Clock {
+                    mode,
+                    rate: Some(100_000.),
+                    limit: (1_000_000., ""),
+                    locked: None,
+                };
+                assert_eq!(
+                    clock_strip(&mut g, 360_000_000., lan, Some(clock)),
+                    Some(Action::Warp(Some((mode, index.min(8)))))
+                );
+                let labels = &g.f.texts[..g.text_count];
+                assert!(labels.iter().any(|t| t.text == "1Mx"));
+                let time = labels.iter().find(|t| t.text == "100000:00:00").unwrap();
+                assert!(
+                    time.x + crate::platform::measure(&time.text, time.size, time.font)
+                        < factor * (start - 20.)
+                );
+                if index >= 8 {
+                    let limited = Clock {
+                        mode,
+                        rate: Some(100_000.),
+                        limit: (100_000., "Altitude limit"),
+                        locked: None,
+                    };
+                    assert_eq!(clock_strip(&mut g, 0., lan, Some(limited)), None);
+                }
+            }
+        }
+    }
 }

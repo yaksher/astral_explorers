@@ -141,7 +141,8 @@ pub const MOON_SOI: f64 = Body::Moon.soi();
 pub const ATMOSPHERE: f64 = Body::Earth.atmosphere();
 // Ignore radial speed noise on a coast grazing the atmosphere.
 const RADIAL_DOT_EPS: f64 = 1e-3;
-pub const TIME_WARP_RATES: [f64; 8] = [1., 5., 10., 50., 100., 1000., 10_000., 100_000.];
+pub const TIME_WARP_RATES: [f64; 9] =
+    [1., 5., 10., 50., 100., 1000., 10_000., 100_000., 1_000_000.];
 pub const LAND_VERTICAL: f64 = 6.;
 pub const LAND_HORIZONTAL: f64 = 4.;
 pub const SAFE_G: f64 = 5.5;
@@ -2700,6 +2701,17 @@ impl Flight {
                     .air(&self.airframe, props, self.gear_groups.view(self.gear));
             let old = arc;
             let high_energy = old.high_energy(mass, &self.attitude, props.inertia);
+            let rim = if old.body == Body::Moon && high_energy {
+                self.ground.hulls[row].rim_start(
+                    &old,
+                    props,
+                    self.attitude.basis,
+                    self.gear,
+                    self.terrain.for_contact(true),
+                )
+            } else {
+                None
+            };
             control.sweep_nozzles =
                 paired && sweep_end.is_some() && gimbals.capacity != Vec3::ZERO && !old.in_air();
             let (mut torque, max_force_step, axis) = self.attitude.torque(
@@ -2959,7 +2971,7 @@ impl Flight {
             if self.driving() && self.stress.damage < 1. {
                 self.advance_drives(elapsed);
             }
-            self.contact_step(elapsed, applied, high_energy);
+            self.contact_step(elapsed, applied, high_energy, rim.as_ref());
             self.refresh_pressure();
             if self.stress.damage >= 1. {
                 if let Some(end) = sweep_end {
@@ -4015,6 +4027,7 @@ mod tests {
                     (240_000., 100., 1000.),
                     (480_000., 1000., 10_000.),
                     (600_000., 10_000., 100_000.),
+                    (1_200_000., 100_000., 1_000_000.),
                 ][..],
             ),
             (
@@ -4026,6 +4039,7 @@ mod tests {
                     (50_000., 100., 1000.),
                     (100_000., 1000., 10_000.),
                     (200_000., 10_000., 100_000.),
+                    (400_000., 100_000., 1_000_000.),
                 ][..],
             ),
         ] {
@@ -4123,6 +4137,7 @@ mod tests {
     #[test]
     fn time_warp_stops_at_descending_altitude_threshold() {
         for (body, altitude, rate, next) in [
+            (Body::Earth, 1_200_000., 1_000_000., 100_000.),
             (Body::Earth, 600_000., 100_000., 10_000.),
             (Body::Moon, 5000., 10., 1.),
         ] {
@@ -4142,6 +4157,31 @@ mod tests {
             f.time_warp_to(target, rate);
             assert_eq!(f.time, stop);
         }
+    }
+
+    #[test]
+    fn million_warp_at_the_inbound_floor_slows_and_recovers_after_periapsis() {
+        use crate::pilot::{Command, Run, WarpMode};
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBaDa").unwrap()).unwrap();
+        f.orbit_test();
+        let radius = EARTH_RADIUS + 1_200_000.;
+        f.pos = Vec3::Y * radius;
+        f.vel = Vec3::Z * (EARTH_MU / radius).sqrt() - Vec3::Y * 10.;
+        let mut run = Run::new(f);
+        run.command(Command::Select(WarpMode::Time, 8));
+        assert_eq!(run.warp_rate(), 1_000_000.);
+        assert!(!run.tick());
+        assert!(run.sim.time > 0. && run.sim.time < 1e-6);
+        assert_eq!(run.warp_limit(WarpMode::Time), (100_000., "Altitude limit"));
+        assert_eq!(run.warp_selection(), (WarpMode::Time, 8));
+        for _ in 0..3 {
+            assert!(!run.tick());
+            if run.warp_rate() == 1_000_000. {
+                break;
+            }
+        }
+        assert_eq!(run.warp_rate(), 1_000_000.);
+        assert_eq!(run.sim.coast_epoch(), Some(0.));
     }
 
     #[test]
@@ -4315,7 +4355,7 @@ mod tests {
         // departure. The support follows both orbital and surface motion.
         let local = f.pos - moon_pos(f.time);
         let mass = f.mass();
-        assert_eq!(f.time_warp_limit().0, 100_000.);
+        assert_eq!(f.time_warp_limit().0, 1_000_000.);
         f.step(TAU / (4. * f.body.angular_speed()));
         let expected = Vec3::new(local.y, -local.x, local.z);
         assert!((f.pos - moon_pos(f.time) - expected).len() < 1e-6);

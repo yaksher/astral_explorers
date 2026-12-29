@@ -367,6 +367,40 @@ fn lan_step_timings_skip_idle_ticks_and_stay_local() {
 }
 
 #[test]
+fn t10_million_warp_vote_and_clock_survive_checkpoint_and_journal() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut host = Writer::new(&craft, Site::Apron).unwrap();
+    let mut hello = TAG.to_vec();
+    hello.extend([1; 16]);
+    wire::craft(&mut hello, &craft, Site::Apron);
+    host.join(&hello).unwrap();
+    for id in 0..2 {
+        let request = edge(&host.game, id, Command::Select(WarpMode::Time, 8));
+        assert!(host.submit(id, request).unwrap());
+        let (data, _) = checkpoint::encode_with_digest(&host.game).unwrap();
+        let copy = checkpoint::decode(&data).unwrap();
+        assert_eq!(copy.brief(1), host.game.brief(1));
+        assert_eq!(
+            copy.brief(1).unwrap().rate,
+            if id == 0 { 1. } else { 1_000_000. }
+        );
+    }
+    let mut replay = Replay::default();
+    let mut log = host.history.as_slice();
+    while let Some(event) = wire::next_frame(&mut log).unwrap() {
+        assert!(replay.queue(event));
+        while !replay.apply(&mut 30, Instant::now()).unwrap() {}
+    }
+    let guest = replay.game.as_mut().unwrap();
+    for game in [&mut host.game, &mut *guest] {
+        assert!(game.advance());
+        assert_eq!(game.world().time, 1_000_000. / 60.);
+        assert_eq!(game.brief(1).unwrap().selection, (WarpMode::Time, 8));
+    }
+    assert_eq!(wire::digest(guest), wire::digest(&host.game));
+}
+
+#[test]
 fn t10_replay_applies_host_physics_warp_reduction_at_the_same_tick() {
     let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
     let mut host = Writer::new(&craft, Site::Orbit).unwrap();

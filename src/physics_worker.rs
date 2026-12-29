@@ -18,6 +18,10 @@ pub(super) trait Simulation: Send + 'static {
     type Command: Send + 'static;
     type View: Clone + Send + 'static;
     fn command(&mut self, command: Self::Command);
+    /// A command that can advance a parked writer needs its own publication.
+    fn publish_after(_command: &Self::Command) -> bool {
+        false
+    }
     fn running(&self) -> bool;
     fn tick(&mut self) -> bool;
     fn publish(&self, into: &mut Self::View);
@@ -232,12 +236,17 @@ fn simulate<S: Simulation>(
             return;
         }
         if let Some(command) = first {
-            world.command(command);
-            for command in input.try_iter().take(127) {
+            for command in std::iter::once(command).chain(input.try_iter().take(127)) {
                 if out.retired.load(Ordering::Relaxed) {
                     return;
                 }
+                let boundary = S::publish_after(&command);
                 world.command(command);
+                // Publish the paused boundary before consuming another step,
+                // a save, or a resume. Resume then gets a fresh wall epoch.
+                if boundary && !world.running() {
+                    break;
+                }
             }
         }
         if out.retired.load(Ordering::Relaxed) {
@@ -292,6 +301,71 @@ mod tests {
         assert_eq!(
             wait_for_tick(&empty, Instant::now()),
             Err(mpsc::RecvTimeoutError::Timeout)
+        );
+    }
+
+    #[test]
+    fn paused_step_publishes_each_boundary_and_resume_restarts_the_clock() {
+        use crate::mission::Writer;
+        use astral_explorers::{
+            craft::Craft,
+            flight::Body,
+            recording::{Session, Start},
+        };
+
+        struct Observe {
+            writer: Session,
+            samples: mpsc::Sender<(u64, bool)>,
+        }
+        impl Simulation for Observe {
+            type Command = Writer;
+            type View = u64;
+
+            fn command(&mut self, cmd: Writer) {
+                Simulation::command(&mut self.writer, cmd);
+                if self.writer.run().paused && self.writer.run().timing.steps == 0 {
+                    // Make the old epoch overdue before the first step.
+                    thread::sleep(Duration::from_millis(25));
+                }
+            }
+            fn publish_after(cmd: &Writer) -> bool {
+                Session::publish_after(cmd)
+            }
+            fn running(&self) -> bool {
+                self.writer.run().running()
+            }
+            fn tick(&mut self) -> bool {
+                Simulation::tick(&mut self.writer)
+            }
+            fn publish(&self, into: &mut u64) {
+                *into = self.writer.run().timing.steps;
+                self.samples
+                    .send((*into, self.writer.run().paused))
+                    .unwrap();
+            }
+        }
+
+        // Feed one batch without relying on the display thread winning a race.
+        // The disconnected queue terminates the worker after the final publish.
+        let (send, receive) = mpsc::channel();
+        for command in [
+            Writer::Control(Command::Pause),
+            Writer::Step,
+            Writer::Step,
+            Writer::Control(Command::Pause),
+        ] {
+            send.send(command).unwrap();
+        }
+        drop(send);
+        let (samples, observations) = mpsc::channel();
+        let mut world = Observe {
+            writer: Session::new(Craft::rcs_trainer(), Start::Orbit(Body::Earth)).unwrap(),
+            samples,
+        };
+        simulate(&mut world, receive, &Mailbox::new(Box::new(0)), Box::new(0));
+        assert_eq!(
+            observations.try_iter().collect::<Vec<_>>(),
+            [(1, true), (2, true), (2, false)]
         );
     }
 

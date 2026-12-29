@@ -1,0 +1,220 @@
+diff --git a/src/debris.rs b/src/debris.rs
+index 89f6aad1..920be542 100644
+--- a/src/debris.rs
++++ b/src/debris.rs
+@@ -20,7 +20,7 @@ use crate::{
+         structure::{Mobility, Port, Release, TornSection},
+     },
+ };
+-pub(super) use parallel::workers;
++pub(super) use parallel::{active as parallel_active, workers};
+
+ #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+ enum Motion {
+@@ -1582,11 +1582,22 @@ impl Flight {
+     // Ok(Some(t)) retries the private fleet at an earlier absolute time.
+     // Err(dt) rejects the sweep and requests a shorter candidate window.
+     // Only Ok(None) has advanced the entire roster to the trial endpoint.
++    #[cfg(test)]
+     pub(super) fn probe_floor(
+         &mut self,
+         start: &Flight,
+         participants: &Slots,
+     ) -> Result<Option<f64>, f64> {
++        self.probe_floor_from(start, participants, false)
++    }
++
++    pub(super) fn probe_floor_from(
++        &mut self,
++        start: &Flight,
++        participants: &Slots,
++        copy_on_claim: bool,
++    ) -> Result<Option<f64>, f64> {
++        assert!(!copy_on_claim || (parallel::active() && !start.companions.is_empty()));
+         debug_assert!(!self.has_docks());
+         debug_assert_eq!(self.debris.len(), start.debris.len());
+         if !start.companions.is_empty() {
+@@ -1604,7 +1615,11 @@ impl Flight {
+                 parallel::advance(
+                     &mut self.debris,
+                     &start.debris,
+-                    parallel::Order::Newest,
++                    if copy_on_claim {
++                        parallel::Order::CopyNewest
++                    } else {
++                        parallel::Order::Newest
++                    },
+                     self.time,
+                     probe,
+                 )
+diff --git a/src/debris_parallel.rs b/src/debris_parallel.rs
+index 70863cee..677cf01d 100644
+--- a/src/debris_parallel.rs
++++ b/src/debris_parallel.rs
+@@ -37,7 +37,7 @@ pub(in crate::flight) fn workers(pieces: &[Debris]) -> Option<&'static ThreadPoo
+     .as_ref()
+ }
+
+-pub(super) fn active() -> bool {
++pub(in crate::flight) fn active() -> bool {
+     POOL.get()
+         .and_then(Option::as_ref)
+         .and_then(ThreadPool::current_thread_index)
+@@ -48,6 +48,8 @@ pub(super) fn active() -> bool {
+ pub(super) enum Order {
+     Oldest,
+     Newest,
++    // Same newest-first traversal. Each private slot starts as scratch.
++    CopyNewest,
+ }
+
+ /// Claim in serial traversal order. A worker owns one disjoint piece
+@@ -71,17 +73,20 @@ pub(super) fn advance(
+             }
+             match order {
+                 Order::Oldest => pending.next(),
+-                Order::Newest => pending.next_back(),
++                Order::Newest | Order::CopyNewest => pending.next_back(),
+             }
+         };
+         let Some((i, piece)) = job else { break };
++        if matches!(order, Order::CopyNewest) {
++            piece.clone_from(&original[i]);
++        }
+         step(i, piece);
+         if piece.time < target {
+             let mut guard = jobs.lock().unwrap();
+             let first = guard.1.unwrap_or(i);
+             guard.1 = Some(match order {
+                 Order::Oldest => first.min(i),
+-                Order::Newest => first.max(i),
++                Order::Newest | Order::CopyNewest => first.max(i),
+             });
+             break;
+         }
+@@ -93,7 +98,7 @@ pub(super) fn advance(
+         work();
+     });
+
+-    // Restore precisely the claims past the serial stop. Even on a
++    // Restore the private roster past the serial stop. Even on a
+     // rejected sweep, refinement can inspect other simultaneous onsets.
+     let (pending, stop) = jobs.into_inner().unwrap();
+     let i = stop?;
+@@ -101,6 +106,10 @@ pub(super) fn advance(
+     let extra = match order {
+         Order::Oldest => i + 1..pieces.len() - untouched,
+         Order::Newest => untouched..i,
++        // The prefix before the first serial stop includes both extra
++        // claims and slots nobody visited. Restore it before any reader,
++        // including the first-onset scan of a discarded trial.
++        Order::CopyNewest => 0..i,
+     };
+     pieces[extra.clone()].clone_from_slice(&original[extra]);
+     Some(i)
+diff --git a/src/intercraft.rs b/src/intercraft.rs
+index 7519d003..5fb7fd66 100644
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -3786,6 +3786,18 @@ impl Workspace {
+         step: VehicleStep<'_>,
+         warp: Option<usize>,
+         probe_floor: bool,
++    ) -> Result<(), f64> {
++        self.advance_candidate(world, trial, step, warp, probe_floor, None)
++    }
++
++    fn advance_candidate(
++        &mut self,
++        world: &Flight,
++        trial: &mut Flight,
++        step: VehicleStep<'_>,
++        warp: Option<usize>,
++        probe_floor: bool,
++        scratch: Option<Vec<Debris>>,
+     ) -> Result<(), f64> {
+         // The pilot advances even for two colliding companions. Only
+         // participants of this particular sweep use the coarser response.
+@@ -3812,6 +3824,17 @@ impl Workspace {
+             }
+         };
+         let sweep = common.is_some();
++        let mut copy_on_claim = false;
++        if let Some(mut slots) = scratch {
++            if trial.debris.is_empty() {
++                copy_on_claim = true;
++            } else {
++                // Pilot releases follow all pre-existing fragments.
++                slots.clone_from_slice(&world.debris);
++                slots.append(&mut trial.debris);
++            }
++            trial.debris = slots;
++        }
+         loop {
+             let until = trial.advance_companions(
+                 warp,
+@@ -3827,8 +3850,11 @@ impl Workspace {
+                 // The pilot and participating companions already stopped
+                 // at their first ground impulse in advance_loaded.
+                 debug_assert!(sweep || !self.participants.contains(0));
+-                trial.probe_floor(world, &self.participants)?
++                trial.probe_floor_from(world, &self.participants, copy_on_claim)?
+             } else {
++                if copy_on_claim {
++                    trial.debris.clone_from_slice(&world.debris);
++                }
+                 trial.advance_debris(until, Some(world))
+             };
+             let Some(earlier) = earlier else { break };
+@@ -3850,6 +3876,7 @@ impl Workspace {
+             assert!(earlier > world.time && earlier < trial.time);
+             self.stats.refinements += 1;
+             trial.clone_from(world);
++            copy_on_claim = false;
+             let mut end = earlier;
+             let step = if sweep {
+                 VehicleStep::Sweep(&mut end)
+@@ -4254,12 +4281,41 @@ impl Workspace {
+                 } else {
+                     self.pair_step(world, &mut until)
+                 };
+-                let mut trial = self.motion_snapshot(world, &step, warp, previous);
+                 // Avoid the extra pass on ordinary first attempts. A
+                 // repeated floor strike can reject a sweep before all
+                 // the loose parts have reached the trial endpoint.
+                 let check = self.stats.refinements > 0;
+-                let mut probe = self.advance_trial(world, &mut trial, step, warp, check);
++                // A wreck has no guidance target or warp checks to read
++                // the old debris during advance_forces. As with companion
++                // flight, keep any new releases local until that call ends.
++                // Preserve the ordinary snapshot path for passive coast.
++                let (mut trial, scratch) = if check
++                    && world.status == Status::Crashed
++                    && world.target.is_none()
++                    && !world.autopilot
++                    && !world.tracking_target()
++                    && world.supports.is_empty()
++                    && warp.is_none()
++                    && previous == 0
++                    && !linked
++                    && world.eva().is_none()
++                    && self.reserved.is_none()
++                    && world
++                        .companions
++                        .last()
++                        .is_some_and(|s| !s.quiet_in_vacuum())
++                    && debris::parallel_active()
++                    && let Some(mut t) = self.trial.take_if(|t| t.debris.len() == count)
++                {
++                    t.copy_vehicle(world);
++                    t.companions.clone_from(&world.companions);
++                    let scratch = std::mem::take(&mut t.debris);
++                    (t, Some(scratch))
++                } else {
++                    (self.motion_snapshot(world, &step, warp, previous), None)
++                };
++                let mut probe =
++                    self.advance_candidate(world, &mut trial, step, warp, check, scratch);
+                 let dt = trial.time - start;
+                 if rebound
+                     && probe.is_ok()

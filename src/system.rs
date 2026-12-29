@@ -83,7 +83,7 @@ struct World {
     style: TerrainStyle,
     seed: u32,
     color: [u8; 3],
-    warp_km: [f64; 7],
+    warp_km: [f64; super::TIME_WARP_RATES.len() - 1],
 }
 
 // Keep the stable byte ID, display name, enumeration and lookup table in
@@ -107,163 +107,166 @@ macro_rules! system {
 // JPL mean radii and GM (km³/s² × 1e9 → m³/s²). See design/worlds.md.
 // Laplace spheres use a (GM / GM_parent)^0.4, rounded to metres, with
 // an 85 km play area for the two small moons inside Mars's deep well.
+// Reserve 1M× for twice the 100k× altitude, leaving a slower approach
+// band. Phobos and Deimos instead split the remaining altitude to the
+// sphere boundary (rounded to km) so both rates remain reachable.
 #[rustfmt::skip]
 system! {
     Earth {
         parent: Some(Sun), orbit: orbit(149597.8707, 924646.789, 2.493, 0.), spin: TAU / 86164.0905,
         radius_km: 6371.0084, mu: 398600.435507e9, air: air(150., 1., 8434., 288.15),
         surface: Ocean, style: TerrainStyle::Earth, seed: 1000, color: [ 84,171,238],
-        warp_km: [0.,0.,0.,200.,240.,480.,600.],
+        warp_km: [0.,0.,0.,200.,240.,480.,600.,1200.],
     }
     Moon {
         parent: Some(Earth), orbit: orbit(384.4, 66182.923, guidance::PHASE, 0.), spin: 0.,
         radius_km: 1737.4, mu: 4902.800118e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Moon, seed: 1100, color: [194,198,211],
-        warp_km: [5.,5.,10.,25.,50.,100.,200.],
+        warp_km: [5.,5.,10.,25.,50.,100.,200.,400.],
     }
     Sun {
         parent: None, orbit: orbit(0.0, f64::INFINITY, 0., 0.), spin: TAU / 2192832.,
         radius_km: 695700., mu: 132712440041.27942e9, air: air(600.,0.16,48000.,5600.),
         surface: Gas { limit_atm: 0.12 }, style: TerrainStyle::Sun, seed: 1200, color: [255,210,115],
-        warp_km: [600.,600.,1000.,2000.,4000.,8000.,16000.],
+        warp_km: [600.,600.,1000.,2000.,4000.,8000.,16000.,32000.],
     }
     Mercury {
         parent: Some(Sun), orbit: orbit(57909.05, 112409.32, 0.7, 0.122), spin: TAU / 5067031.,
         radius_km: 2439.4, mu: 22031.86855e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Mercury, seed: 1300, color: [183,165,147],
-        warp_km: [10.,10.,30.,50.,100.,200.,300.],
+        warp_km: [10.,10.,30.,50.,100.,200.,300.,600.],
     }
     Venus {
         parent: Some(Sun), orbit: orbit(108208.0, 616272.033, 4.65, 0.059), spin: -TAU / 20996798.,
         radius_km: 6051.8, mu: 324858.592e9, air: air(110.,90.,10500.,730.),
         surface: Rock, style: TerrainStyle::Venus, seed: 1400, color: [246,196,118],
-        warp_km: [0.,0.,0.,120.,240.,480.,600.],
+        warp_km: [0.,0.,0.,120.,240.,480.,600.,1200.],
     }
     Phobos {
         parent: Some(Mars), orbit: orbit(9.376, 85.0, 0.95, 0.019), spin: 0.,
         radius_km: 11.08, mu: 0.0007087e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Phobos, seed: 1500, color: [190,160,129],
-        warp_km: [8.,8.,8.,20.,40.,60.,70.],
+        warp_km: [8.,8.,8.,20.,40.,60.,70.,72.],
     }
     Enceladus {
         parent: Some(Saturn), orbit: orbit(238.4, 488.529, 1.2, 0.466), spin: 0.,
         radius_km: 252.1, mu: 7.2103667e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Enceladus, seed: 1600, color: [191,235,244],
-        warp_km: [3.,3.,6.,12.,24.,48.,60.],
+        warp_km: [3.,3.,6.,12.,24.,48.,60.,120.],
     }
     Mars {
         parent: Some(Sun), orbit: orbit(227939.2, 577227.481, 3.4, 0.032), spin: TAU / 88642.68,
         radius_km: 3389.5, mu: 42828.37362e9, air: air(50.,0.006,6800.,214.),
         surface: Rock, style: TerrainStyle::Mars, seed: 1700, color: [226,109,69],
-        warp_km: [50.,50.,60.,100.,300.,600.,800.],
+        warp_km: [50.,50.,60.,100.,300.,600.,800.,1600.],
     }
     Deimos {
         parent: Some(Mars), orbit: orbit(23.463, 85.0, 5.1, 0.031), spin: 0.,
         radius_km: 6.2, mu: 0.0000962e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Deimos, seed: 1800, color: [149,143,142],
-        warp_km: [5.,5.,10.,25.,50.,60.,70.],
+        warp_km: [5.,5.,10.,25.,50.,60.,70.,74.],
     }
     Ceres {
         parent: Some(Sun), orbit: orbit(413690.0, 76952.06, 5.67, 0.185), spin: TAU / 32667.,
         radius_km: 469.7, mu: 62.628888644e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Ceres, seed: 1900, color: [173,168,159],
-        warp_km: [10.,10.,30.,50.,100.,200.,300.],
+        warp_km: [10.,10.,30.,50.,100.,200.,300.,600.],
     }
     Jupiter {
         parent: Some(Sun), orbit: orbit(778570.0, 48219776.23, 1.38, 0.023), spin: TAU / 35730.,
         radius_km: 69911., mu: 126686531.9e9, air: air(200.,15.,16000.,200.),
         surface: Gas { limit_atm: 8. }, style: TerrainStyle::Jupiter, seed: 2000, color: [221,174,133],
-        warp_km: [200.,200.,200.,200.,300.,600.,1200.],
+        warp_km: [200.,200.,200.,200.,300.,600.,1200.,2400.],
     }
     Titan {
         parent: Some(Saturn), orbit: orbit(1221.9, 43322.299, 0.42, 0.471), spin: 0.,
         radius_km: 2574.76, mu: 8978.1371e9, air: air(90.,1.45,9500.,94.),
         surface: Ocean, style: TerrainStyle::Titan, seed: 2100, color: [219,154,76],
-        warp_km: [30.,30.,60.,120.,240.,480.,600.],
+        warp_km: [30.,30.,60.,120.,240.,480.,600.,1200.],
     }
     Europa {
         parent: Some(Jupiter), orbit: orbit(671.1, 9725.282, 2.23, 0.008), spin: 0.,
         radius_km: 1560.8, mu: 3202.7121e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Europa, seed: 2200, color: [211,218,223],
-        warp_km: [24.5,24.5,24.5,40.,60.,80.,100.],
+        warp_km: [24.5,24.5,24.5,40.,60.,80.,100.,200.],
     }
     Ganymede {
         parent: Some(Jupiter), orbit: orbit(1070.4, 24349.742, 4.49, 0.003), spin: 0.,
         radius_km: 2631.2, mu: 9887.83275e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Ganymede, seed: 2300, color: [192,181,156],
-        warp_km: [30.,30.,60.,120.,240.,480.,600.],
+        warp_km: [30.,30.,60.,120.,240.,480.,600.,1200.],
     }
     Callisto {
         parent: Some(Jupiter), orbit: orbit(1882.7, 37680.91, 5.5, 0.003), spin: 0.,
         radius_km: 2410.3, mu: 7179.2834e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Callisto, seed: 2400, color: [163,120,93],
-        warp_km: [24.5,24.5,24.5,40.,60.,80.,100.],
+        warp_km: [24.5,24.5,24.5,40.,60.,80.,100.,200.],
     }
     Io {
         parent: Some(Jupiter), orbit: orbit(421.8, 7836.289, 1.2, 0.001), spin: 0.,
         radius_km: 1821.49, mu: 5959.91547e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Io, seed: 2500, color: [232,197,83],
-        warp_km: [5.,5.,5.,8.,12.,30.,90.],
+        warp_km: [5.,5.,5.,8.,12.,30.,90.,180.],
     }
     Pluto {
         parent: Some(Sun), orbit: orbit(5906380.0, 3146931.604, 3.87, 0.299), spin: -TAU / 551856.,
         radius_km: 1188.3, mu: 869.61381776e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Pluto, seed: 2600, color: [223,204,185],
-        warp_km: [4.,4.,20.,30.,40.,70.,150.],
+        warp_km: [4.,4.,20.,30.,40.,70.,150.,300.],
     }
     Saturn {
         parent: Some(Sun), orbit: orbit(1433530.0, 54807601.125, 0.89, 0.043), spin: TAU / 38362.,
         radius_km: 58232., mu: 37931206.234e9, air: air(230.,16.,19500.,148.),
         surface: Gas { limit_atm: 8. }, style: TerrainStyle::Saturn, seed: 2700, color: [238,210,154],
-        warp_km: [230.,230.,230.,230.,400.,600.,1200.],
+        warp_km: [230.,230.,230.,230.,400.,600.,1200.,2400.],
     }
     Uranus {
         parent: Some(Sun), orbit: orbit(2872460.0, 51793978.354, 4.2, 0.013), spin: -TAU / 62064.,
         radius_km: 25362., mu: 5793951.257e9, air: air(180.,12.,13800.,90.),
         surface: Gas { limit_atm: 6. }, style: TerrainStyle::Uranus, seed: 2800, color: [147,223,227],
-        warp_km: [180.,180.,180.,220.,320.,480.,960.],
+        warp_km: [180.,180.,180.,220.,320.,480.,960.,1920.],
     }
     Neptune {
         parent: Some(Sun), orbit: orbit(4495060.0, 86590225.067, 5.3, 0.031), spin: TAU / 57996.,
         radius_km: 24622., mu: 6835103.145e9, air: air(185.,14.,14800.,86.),
         surface: Gas { limit_atm: 7. }, style: TerrainStyle::Neptune, seed: 2900, color: [80,132,239],
-        warp_km: [185.,185.,185.,220.,320.,480.,960.],
+        warp_km: [185.,185.,185.,220.,320.,480.,960.,1920.],
     }
     Vesta {
         parent: Some(Sun), orbit: orbit(353350.0, 39277.215, 3.16, 0.124), spin: TAU / 19231.,
         radius_km: 262.7, mu: 17.288232879e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Callisto, seed: 3000, color: [172,149,123],
-        warp_km: [5.,5.,10.,20.,40.,60.,100.],
+        warp_km: [5.,5.,10.,20.,40.,60.,100.,200.],
     }
     Iapetus {
         parent: Some(Saturn), orbit: orbit(3561.7, 22515.172, 0.39, 0.27), spin: 0.,
         radius_km: 734.3, mu: 120.51511e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Ganymede, seed: 3100, color: [168,155,143],
-        warp_km: [5.,5.,10.,20.,40.,60.,100.],
+        warp_km: [5.,5.,10.,20.,40.,60.,100.,200.],
     }
     Miranda {
         parent: Some(Uranus), orbit: orbit(129.9, 458.994, 0.7, 1.63), spin: 0.,
         radius_km: 235.8, mu: 4.3e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Ceres, seed: 3200, color: [173,166,165],
-        warp_km: [5.,5.,10.,20.,40.,60.,100.],
+        warp_km: [5.,5.,10.,20.,40.,60.,100.,200.],
     }
     Titania {
         parent: Some(Uranus), orbit: orbit(436.3, 7532.325, 1.76, 1.707), spin: 0.,
         radius_km: 788.9, mu: 226.9e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Europa, seed: 3300, color: [193,195,200],
-        warp_km: [5.,5.,10.,20.,40.,60.,100.],
+        warp_km: [5.,5.,10.,20.,40.,60.,100.,200.],
     }
     Triton {
         parent: Some(Neptune), orbit: orbit(354.76, 11967.079, 1.35, 2.74), spin: -TAU / 507773.,
         radius_km: 1352.6, mu: 1428.49546e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Pluto, seed: 3400, color: [207,190,193],
-        warp_km: [5.,5.,10.,20.,40.,60.,100.],
+        warp_km: [5.,5.,10.,20.,40.,60.,100.,200.],
     }
     Charon {
         parent: Some(Pluto), orbit: orbit(19.596, 8447.399, 2.4, 1.96), spin: 0.,
         radius_km: 606.0, mu: 106.1e9, air: VACUUM,
         surface: Rock, style: TerrainStyle::Ganymede, seed: 3500, color: [148,141,136],
-        warp_km: [5.,5.,10.,20.,40.,60.,100.],
+        warp_km: [5.,5.,10.,20.,40.,60.,100.,200.],
     }
 }
 
@@ -593,7 +596,12 @@ mod tests {
             assert_eq!(Body::named(b.name()), Some(b));
             assert_eq!(Body::from_id(b as u8), Some(b));
             assert!(b.mu() > 0. && b.radius() > 0.);
-            assert!(b.time_warp_altitudes().is_sorted());
+            let bands = b.time_warp_altitudes();
+            assert!(bands.is_sorted());
+            assert!(
+                bands[8] > bands[7] && b.radius() + bands[8] < b.soi(),
+                "{b:?}"
+            );
             let mut outer = b.radius() + b.test_altitude();
             assert!(outer > b.clear_radius(100.));
             for &child in b.children() {

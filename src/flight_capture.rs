@@ -1,7 +1,10 @@
 //! Drive the same pause / resume boundary for a clean-process capture.
 //! Only an explicit command-line directory can receive a test save.
 use super::*;
-use astral_explorers::recording::{MAX_BYTES, Playback, Recording};
+use astral_explorers::{
+    pilot::Command,
+    recording::{MAX_BYTES, Playback, Recording, Start, StrikeSpeed},
+};
 use std::{fs::File, io::Read, path::Path};
 
 impl Mission {
@@ -33,6 +36,9 @@ impl Mission {
             .playback()
             .map_err(|_| "Invalid launch configuration")?;
         let mut m = Self::from_run(player.run().clone());
+        if matches!(tape.start(), Start::SaturnStrike(_)) {
+            m.camera.frame_strike(tape.craft().check().size.height());
+        }
         while player.tick() < tick {
             let flying = player.run().sim.status == astral_explorers::flight::Status::Flying;
             player.advance().map_err(|_| "Flight replay failed")?;
@@ -44,6 +50,24 @@ impl Mission {
         }
         m.run.clone_from(player.run());
         Ok((m, player))
+    }
+
+    /// Stop on an exact control tick even if an interrupted step used less
+    /// than 1/60 s. Leave the final frame paused for offscreen drawing.
+    pub(crate) fn capture_strike(speed: StrikeSpeed, ticks: u32) -> Result<Self, &'static str> {
+        let mut m = Self::saturn_strike(speed, false)?;
+        if ticks > 0 {
+            m.command(Command::Pause);
+            for _ in 0..ticks {
+                let before = m.run.sim.time;
+                m.advance(1. / 60.);
+                if m.run.sim.time <= before || m.run.sim.encounters.limited {
+                    return Err("Saturn V impact stopped before the requested frame");
+                }
+            }
+            m.command(Command::Pause);
+        }
+        Ok(m)
     }
 
     pub(crate) fn capture_recording(path: &Path, tick: Option<u32>) -> Result<Self, &'static str> {
