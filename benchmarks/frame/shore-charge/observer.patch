@@ -1,0 +1,648 @@
+diff --git a/src/terrain/edits.rs b/src/terrain/edits.rs
+--- a/src/terrain/edits.rs
++++ b/src/terrain/edits.rs
+@@ -484,7 +484,11 @@
+     /// Impact rims and round-ended troughs use their full physical extent.
+     pub fn needs_earth_samples(&self, fixed_unit: Vec3, extent: f64, spacing: f64) -> bool {
+         let p = fixed_unit * Body::Earth.radius();
+-        self.removed.iter().chain(self.added).any(|cut| {
++        let mut inspected = 0;
++        let mut distances = 0;
++        let result = self.removed.iter().chain(self.added).any(|cut| {
++            inspected += 1;
++            if cut.body == Body::Earth && spacing < 2. * cut.radius { distances += 1; }
+             let halo = if cut.profile == Profile::Manual && spacing > 0. {
+                 extent + SHORE
+             } else {
+@@ -493,7 +497,9 @@
+             cut.body == Body::Earth
+                 && spacing < 2. * cut.radius
+                 && cut.distance2(p) <= (cut.extent() + halo).powi(2)
+-        })
++        });
++        println!("inspect {inspected} {distances}");
++        result
+     }
+
+     /// A coarser grid never sampled a fully faded stamp.
+@@ -1541,3 +1547,68 @@
+         assert_eq!(manual.edited(body, rim, 0., flat).height, 0.);
+     }
+ }
++
++impl Terrain {
++    pub fn shore_controls() {
++        let e = Body::Earth;
++        let at = |x: f64| (Vec3::Y * e.radius() + Vec3::X * x).normalized();
++        let empty = Self::default();
++        let mut manual = empty.clone();
++        manual.excavate(e, at(0.), 10., 1.).unwrap();
++        let mut bowl = empty.clone();
++        bowl.crater(e, at(0.), 10.).unwrap();
++        let mut groove = empty.clone();
++        groove.trough(e, at(0.), at(48.), 2., 0.2).unwrap();
++        let mut far = empty.clone();
++        far.crater(e, at(90.), 10.).unwrap();
++        let mut mixed = bowl.clone();
++        mixed.excavate(e, at(90.), 10., 1.).unwrap();
++        let mut swapped = bowl.clone();
++        swapped.crater(e, at(90.), 10.).unwrap();
++        let check = |old: &Self, new: &Self, x, spacing, halo, expected| {
++            for delta in [new.changes_since(old), old.changes_since(new)] {
++                assert_eq!((delta.affects_grid(e, at(x), halo, spacing),
++                    delta.needs_earth_samples(at(x), halo, spacing)), expected);
++                assert_eq!(delta.affects(e, at(x), halo), delta.needs_earth_samples(at(x), halo, 0.));
++            }
++        };
++        let yes = (true, true);
++        let no = (false, false);
++        let extra = (true, false);
++        check(&empty, &manual, 16., 1., 0., yes);
++        check(&empty, &manual, 19., 1., 0., no);
++        check(&empty, &manual, 16., 0., 0., no);
++        check(&empty, &manual, 0., 20., 0., no);
++        assert_ne!(empty.mesh_sample(e, at(16.), 1.).material,
++                   manual.mesh_sample(e, at(16.), 1.).material);
++        check(&empty, &bowl, 14., 1., 0., yes);
++        check(&empty, &bowl, 17., 1., 3., yes);
++        check(&empty, &bowl, 17., 1., 0., extra);
++        check(&empty, &bowl, 17., 0., 0., no);
++        check(&empty, &bowl, 0., 20., 0., no);
++        check(&empty, &groove, 30., 1., 0., yes);
++        check(&empty, &groove, 49., 1., 0., yes);
++        check(&empty, &groove, 55., 1., 0., extra);
++        check(&empty, &mixed, 106., 1., 0., yes);
++        check(&empty, &mixed, 17., 1., 0., extra);
++        check(&manual, &far, 16., 1., 0., yes);
++        check(&bowl, &far, 17., 1., 0., extra);
++        check(&mixed, &swapped, 106., 1., 0., yes);
++        check(&mixed, &swapped, 0., 1., 0., no);
++        // An early shore-only match cannot hide a later real edit.
++        let mut overlap = bowl.clone();
++        overlap.crater(e, at(17.), 3.).unwrap();
++        check(&empty, &overlap, 17., 1., 0., yes);
++        let mut beach = bowl.clone();
++        beach.excavate(e, at(29.), 10., 1.).unwrap();
++        check(&empty, &beach, 17., 1., 0., yes);
++        check(&beach, &overlap, 17., 1., 0., yes);
++        eprintln!("controls: 21 bidirectional cases + spacing zero + real manual material passed");
++    }
++
++    pub fn charge_fixture() -> Self {
++        let mut terrain = Self::default();
++        terrain.crater(Body::Earth, Vec3::Y, 10.).unwrap();
++        terrain
++    }
++}
+diff --git a/src/landscape.rs b/src/landscape.rs
+--- a/src/landscape.rs
++++ b/src/landscape.rs
+@@ -162,6 +162,7 @@
+     // avoids a separate allocation for every 121-sample ghost grid.
+     grids: TileCache<usize>,
+     payloads: Vec<SampleGrid>,
++    counts: [usize; 6],
+ }
+ impl<'a> GridScratch<'a> {
+     fn new(terrain: &'a Terrain, body: Body) -> Self {
+@@ -170,6 +171,7 @@
+             body,
+             grids: Default::default(),
+             payloads: Vec::new(),
++            counts: [0;6],
+         }
+     }
+
+@@ -189,32 +191,38 @@
+             y: tile.y + 1,
+             ..tile
+         });
++        self.counts = [0;6];
+         let grid = std::array::from_fn(|i| {
+             let x = i % GRID_SIDE;
+             let y = i / GRID_SIDE;
+             if x <= 2
+                 && let Some(g) = left
+             {
++                self.counts[1] += 1;
+                 return g[y * GRID_SIDE + x + N];
+             }
+             if x >= N
+                 && let Some(g) = right
+             {
++                self.counts[2] += 1;
+                 return g[y * GRID_SIDE + x - N];
+             }
+             if y <= 2
+                 && let Some(g) = below
+             {
++                self.counts[3] += 1;
+                 return g[(y + N) * GRID_SIDE + x];
+             }
+             if y >= N
+                 && let Some(g) = above
+             {
++                self.counts[4] += 1;
+                 return g[(y - N) * GRID_SIDE + x];
+             }
+             let unit = tile
+                 .cube((x as f64 - 1.) / N as f64, (y as f64 - 1.) / N as f64)
+                 .normalized();
++            self.counts[0] += 1;
+             let s = self.sampler.sample(unit, width / N as f64);
+             (unit * (self.body.radius() + s.height), s)
+         });
+@@ -289,6 +297,7 @@
+     bounds: Bounds,
+     quadrants: [Bounds; 4],
+     grove: Option<trees::Grove>,
++    witness: Option<Ticket>,
+ }
+
+ impl Patch {
+@@ -308,6 +317,7 @@
+                 scar: s.scar,
+                 cover: if body.style() == TerrainStyle::Earth && s.material > 0. && s.scar == 0. {
+                     trees::cover(pos, s.biome, width / N as f64, |unit| {
++                        samples.counts[5] += 1;
+                         samples.sampler.grove(unit)
+                     })
+                 } else {
+@@ -328,6 +338,7 @@
+             directions: Default::default(),
+             points,
+             grove: None,
++            witness: None,
+         }
+     }
+ }
+@@ -866,6 +877,7 @@
+             && let Some(previous) = self.previous.take()
+         {
+             (self.vertices, self.trees) = previous;
++            println!("reused");
+             return sky;
+         }
+         // Any newly populated output (including a partial streamed map
+@@ -911,8 +923,12 @@
+                 .flat_map(|c| c.values().map(|p| p.used))
+                 .collect();
+             let cutoff = *used.select_nth_unstable(count - CACHE_GRIDS * 3 / 4).1;
+-            for cache in &mut self.cache {
+-                cache.retain(|_, p| p.used > cutoff || p.used + 1 >= self.frame);
++            for (body, cache) in Body::ALL.into_iter().zip(&mut self.cache) {
++                cache.retain(|&tile, p| {
++                    let keep = p.used > cutoff || p.used + 1 >= self.frame;
++                    if !keep { event("trim", body, tile); }
++                    keep
++                });
+             }
+         }
+     }
+@@ -933,9 +949,12 @@
+                 let halo = std::f64::consts::SQRT_2 * (width * 0.5 + step);
+                 let center = tile.cube(0.5, 0.5).normalized();
+                 if patch.grove.is_some() && changed.affects(body, center, halo) {
++                    event("grove", body, tile);
+                     patch.grove = None;
+                 }
+-                changed.affects_grid(body, center, halo, step)
++                let drop = changed.affects_grid(body, center, halo, step);
++                if drop { event("drop", body, tile); }
++                drop
+             };
+             if !flight || body != Body::Earth {
+                 cache.retain(|tile, patch| !affected(tile, patch));
+@@ -958,7 +977,13 @@
+                 patch.directions = Default::default();
+                 patch.used = 0;
+                 patch.prepared = 0;
++                same_grid(&cold(&self.terrain, body, tile, &patch),
++                          &cold(terrain, body, tile, &patch));
++                event("keep", body, tile);
++                LIVE.set(LIVE.get()+1);
++                patch.witness = Some(Ticket);
+                 grids.insert(tile, patch);
++                println!("table {} {}", grids.len(), grids.capacity());
+             }
+         }
+         self.damage = damage_footprints(terrain.damage_regions());
+@@ -969,7 +994,7 @@
+     fn draw(&mut self, terrain: &Terrain, body: Body, from_center: Vec3, view: &View) {
+         self.rebuild();
+         let flight = body == Body::Earth && !view.map && self.stream.remaining == Some(FLIGHT_GRIDS);
+-        let retired = self.sync(terrain, flight);
++        let retired = self.sync(terrain, flight && trial_mode());
+         let r = body.radius();
+         let range = from_center.len();
+         let (_, high) = body.terrain_bounds();
+@@ -1031,6 +1056,7 @@
+         let streamed_level = self.stream.remaining.is_some().then(|| {
+             observer.prepare_grids(cache, self.frame, &roots, &mut self.stream, retired)
+         });
++        println!("cap {} {}", body as usize, streamed_level.unwrap());
+         for tile in roots {
+             let trees =
+                 (body.style() == TerrainStyle::Earth && !view.map).then_some(&mut self.trees);
+@@ -1056,7 +1082,14 @@
+         let mut samples = self.samples.borrow_mut();
+         let scratch =
+             samples.get_or_insert_with(|| Box::new(GridScratch::new(self.terrain, self.body)));
+-        Patch::generate(self.body, tile, width, scratch)
++        let patch = Patch::generate(self.body, tile, width, scratch);
++        let grid = &scratch.payloads[scratch.grids[&tile]];
++        same_grid(grid, &cold(self.terrain,self.body,tile,&patch));
++        let [actual,left,right,below,above,cover] = scratch.counts;
++        assert_eq!(actual+left+right+below+above, 121);
++        event("gen", self.body, tile);
++        println!("samples {actual} {left} {right} {below} {above} {cover}");
++        patch
+     }
+
+     fn focus_damage(&mut self, marks: &[Footprint]) {
+@@ -1305,12 +1338,22 @@
+                     std::collections::hash_map::Entry::Vacant(e) => {
+                         // Always admit the six roots of each visible body.
+                         if *remaining == 0 && tile.level > 0 {
++                            event("defer",self.body,tile);
+                             return tile.level - 1;
+                         }
++                        event("charge",self.body,tile);
+                         *remaining = remaining.saturating_sub(1);
+                         // The stock miss already paid its slot. Never skip a
+                         // deferral or carry unused grids into the next draw.
+-                        let saved = retired.as_mut().and_then(|grids| grids.remove(&tile));
++                        if retired.is_some() { event("lookup",self.body,tile); }
++                        let mut saved = retired.as_mut().and_then(|grids| grids.remove(&tile));
++                        if let Some(p) = &mut saved {
++                            drop(p.witness.take().unwrap());
++                            assert!(p.used == 0 && p.prepared == 0 && p.grove.is_none() &&
++                                p.directions.get().is_none());
++                            cold(self.terrain, self.body, tile, p);
++                            event("hit",self.body,tile);
++                        }
+                         e.insert(saved.unwrap_or_else(|| {
+                             self.generate(tile, self.body.radius() * tile.size())
+                         }))
+@@ -1329,6 +1372,8 @@
+                         }
+                     }
+                 }
++                println!("node {}:{}:{}:{}:{} {} {}", self.body as usize, tile.face,
++                         tile.level, tile.x, tile.y, patch.prepared, *remaining);
+             }
+             std::mem::swap(&mut stream.level, &mut stream.next);
+         }
+@@ -1412,6 +1457,7 @@
+         if !self.visible_leaf(patch, parent, tile) {
+             return;
+         }
++        event("leaf", self.body, tile);
+         // The distance varies by at most sqrt(1/2) tile widths from
+         // the centre. At a split the parent is still full resolution
+         // (2.65 + .71), its children fully collapsed (2*(2.65 - .71)).
+@@ -2863,7 +2909,175 @@
+                     mesh.vertices.len(),
+                     mesh.cache.iter().map(|c| c.len()).sum::<usize>()
+                 );
++            }
++        }
++    }
++}
++
++pub fn sha(data: &[u8]) -> String {
++    unsafe extern "C" {
++        fn CC_SHA256(data: *const u8, len: u32, out: *mut u8) -> *mut u8;
++    }
++    let mut out = [0u8;32];
++    // CommonCrypto synchronously consumes the slice and fills exactly 32 bytes.
++    unsafe { CC_SHA256(data.as_ptr(), data.len().try_into().unwrap(), out.as_mut_ptr()); }
++    out.iter().map(|b| format!("{b:02x}")).collect()
++}
++
++fn trial_mode() -> bool {
++    static MODE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *MODE.get_or_init(|| std::env::var("SHORE_ARM").unwrap() == "trial")
++}
++
++fn event(name: &str, body: Body, tile: Tile) {
++    println!("{name} {}:{}:{}:{}:{}", body as usize, tile.face, tile.level, tile.x, tile.y);
++}
++
++fn same_grid(a: &SampleGrid, b: &SampleGrid) {
++    let bits = |(p, s): &(Vec3, Surface)| {
++        [p.x,p.y,p.z,s.height,s.material,s.scar,s.biome].map(f64::to_bits)
++    };
++    for (k, (a,b)) in a.iter().zip(b).enumerate() {
++        assert_eq!(bits(a), bits(b), "ghost grid sample {k}");
++    }
++}
++
++fn cold(terrain: &Terrain, body: Body, tile: Tile, cached: &Patch) -> SampleGrid {
++    let width = body.radius()*tile.size();
++    let mut scratch = GridScratch::new(terrain, body);
++    let fresh = Patch::generate(body,tile,width,&mut scratch);
++    let bits = |p: &Point| {
++        [p.pos.x,p.pos.y,p.pos.z,p.normal.x,p.normal.y,p.normal.z,
++            p.material,p.scar,p.cover,p.biome].map(f64::to_bits)
++    };
++    for (k,(a,b)) in cached.points.iter().zip(fresh.points.iter()).enumerate() {
++        assert_eq!(bits(a),bits(b),"point {k}");
++    }
++    let bound = |b: &Bounds| [b.radius.to_bits(), b.tangent.to_bits()];
++    assert_eq!(bound(&fresh.bounds), bound(&cached.bounds));
++    assert_eq!(fresh.quadrants.each_ref().map(bound), cached.quadrants.each_ref().map(bound));
++    assert_eq!(scratch.payloads.len(), 1);
++    scratch.payloads[0]
++}
++
++impl Landscape {
++    pub fn shore_report(&self) {
++        let count = self.cache.iter().map(HashMap::len).sum::<usize>();
++        let pending = LIVE.get();
++        assert_eq!(pending,0);
++        let mut rows = Vec::new();
++        for (i, cache) in self.cache.iter().enumerate() {
++            for (t,p) in cache {
++                rows.push((i,t.face,t.level,t.x,t.y,p.used,p.prepared,p.grove.is_some(),
++                           p.directions.get().is_some()));
+             }
+         }
++        rows.sort_unstable();
++        println!("residency {}", sha(&bincode::serialize(&rows).unwrap()));
++        println!("cache {} {} {} {} {}", count,pending,self.stream.remaining.unwrap(),
++            self.terrain.revision(), sha(&self.terrain.encode()));
+     }
+ }
++
++// Diagnostic ownership only. The clean candidate has no marker or globals.
++thread_local! { static LIVE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
++struct Ticket;
++impl Drop for Ticket {
++    fn drop(&mut self) { LIVE.set(LIVE.get().checked_sub(1).unwrap()); }
++}
++
++pub fn charge_controls() {
++    let body = Body::Earth;
++    let clean = Terrain::default();
++    let terrain = Terrain::charge_fixture();
++    let changes = terrain.changes_since(&clean);
++    let mut tiles = Vec::new();
++    'scan: for i in 0..256 {
++        for j in 0..256 {
++            let t = Tile {face:2,level:24,x:(1<<23)+i,y:(1<<23)+j};
++            let center = t.cube(0.5,0.5).normalized();
++            let w = body.radius()*t.size();
++            let step = w/N as f64;
++            let halo = std::f64::consts::SQRT_2 * (w*0.5+step);
++            if changes.affects_grid(body,center,halo,step)
++                && !changes.needs_earth_samples(center,halo,step) {
++                tiles.push(t);
++                if tiles.len() == SHORE_LIMIT+1 { break 'scan; }
++            }
++        }
++    }
++    assert_eq!(tiles.len(),SHORE_LIMIT+1);
++    let seeded = |n: usize, reverse: bool| {
++        let mut m = Landscape::default();
++        let mut scratch = GridScratch::new(&clean,body);
++        for k in 0..n {
++            let t = tiles[if reverse { n-1-k } else { k }];
++            let mut patch = Patch::generate(body,t,body.radius()*t.size(),&mut scratch);
++            patch.used = 7;
++            patch.prepared = 31;
++            m.cache[body as usize].insert(t,patch);
++        }
++        m
++    };
++    for reverse in [false,true] {
++        for n in [SHORE_LIMIT,SHORE_LIMIT+1] {
++            let mut m = seeded(n,reverse);
++            let retired = m.sync(&terrain,true);
++            assert!(m.cache[body as usize].is_empty());
++            if n == SHORE_LIMIT {
++                let grids = retired.unwrap();
++                assert_eq!(grids.len(),n);
++                assert!(tiles[..n].iter().all(|t| grids.contains_key(t)));
++            } else {
++                assert!(retired.is_none());
++            }
++            assert_eq!(LIVE.get(),0);
++        }
++    }
++    let mut v = View {
++        axes:[Vec3::X,Vec3::Z,Vec3::Y * -1.],
++        size:[1728.,1117.],focal:1200.,angle:0.5_f64.to_radians(),map:false,time:0.,
++    };
++    for mode in 0..4 {
++        let mut m = seeded(2,false);
++        m.begin();
++        v.map = mode == 0;
++        match mode { 0 => m.stream_map(), 1 => (), _ => m.stream_flight() };
++        let target = if mode == 2 { Body::Moon } else { body };
++        // Deliberately behind the horizon / rejected before traversal.
++        m.draw(&terrain,target,Vec3::Y * 0.,&v);
++        assert!(m.cache[body as usize].is_empty());
++        assert_eq!(LIVE.get(),0);
++        assert!(m.sync(&terrain,true).is_none());
++    }
++    let mut m = seeded(3,false);
++    let saved = m.sync(&terrain,true);
++    assert_eq!(LIVE.get(),3);
++    let make = |alt: f64| Observer {
++        damage:Default::default(), samples:Default::default(), terrain:&terrain,body,
++        axes:v.axes,eye:Vec3::Y*(body.radius()+alt),lod_eye:Vec3::Y*(1.+alt/body.radius()),
++        projection:0.3, min_facing:1., altitude:alt/body.radius(),
++        clip:Visibility::new(body,body.radius()+alt,[1.,1.]),angle:v.angle,
++    };
++    let first = make(100.);
++    m.stream.remaining = Some(1);
++    let cap = first.prepare_grids(&mut m.cache[body as usize],8,&tiles[..2],&mut m.stream,saved);
++    assert_eq!(cap,tiles[0].level-1);
++    assert_eq!(m.stream.remaining,Some(0));
++    assert_eq!(m.cache[body as usize].len(),1);
++    assert!(m.cache[body as usize].contains_key(&tiles[0]));
++    assert!(first.samples.borrow().is_none());
++    assert_eq!(LIVE.get(),0);
++    let next = make(250.);
++    let none = m.sync(&terrain,true);
++    assert!(none.is_none());
++    m.stream.remaining = Some(2);
++    let cap = next.prepare_grids(&mut m.cache[body as usize],9,&tiles[1..3],&mut m.stream,none);
++    assert_eq!(cap,u8::MAX);
++    assert_eq!(next.samples.borrow().as_ref().unwrap().grids.len(),2);
++    assert_eq!(m.stream.remaining,Some(0));
++    assert_eq!(LIVE.get(),0);
++    eprintln!("limit both orders 96 retained 97 discarded, hidden/map/unstreamed/moon, charged/deferred/unseen and changed view passed");
++    eprintln!("observed patch bytes {} points {} tile {}", size_of::<Patch>(),
++              size_of::<[Point; COUNT]>(),size_of::<Tile>());
++}
+diff --git a/src/mission_profile.rs b/src/mission_profile.rs
+--- a/src/mission_profile.rs
++++ b/src/mission_profile.rs
+@@ -1,7 +1,7 @@
+ //! Fixed-input frame profiles. A serial control tick and a real display
+ //! snapshot are charged to every measured drawable. Collect timings in memory
+ //! and write the trace only after the last Metal submission.
+-use super::{Game, Mission, Screen, View, platform, thread_clock::thread_ns};
++use super::{Game, Mission, Screen, View, platform};
+ use astral_explorers::{
+     flight::{Body, Status},
+     recording::Playback,
+@@ -10,7 +10,7 @@
+     fs::File,
+     io::{self, BufWriter, Write},
+     path::Path,
+-    time::Instant,
++
+ };
+
+ // Keep negative frame numbers for the host's unmeasured warmup.
+@@ -45,14 +45,23 @@
+     player: &mut Playback<'_>,
+     advance: bool,
+ ) -> Result<Step, &'static str> {
+-    let begin = Instant::now();
+-    let cpu = thread_ns();
++
+     if advance && !player.advance().map_err(|_| "Invalid control sequence")? {
+         return Err("End of recording during frame profile");
+     }
+     m.publish_replay(player.run());
+-    let cpu_ns = thread_ns() - cpu;
+-    let step_ns = begin.elapsed().as_nanos() as u64;
++    let (cpu_ns,step_ns) = (0,0);
++    let physical = &player.run().sim;
++    println!("sim {} {} {}", crate::landscape::sha(&bincode::serialize(physical).unwrap()),
++        physical.terrain().revision(), crate::landscape::sha(&physical.terrain().encode()));
++    if matches!(player.tick(), 0 | 33 | 48 | 103 | 181) {
++        let mut save = player.branch().checkpoint();
++        save.command(astral_explorers::pilot::Command::Suspend(true));
++        let bytes = save.snapshot().unwrap();
++        let restored = astral_explorers::recording::Session::from_snapshot(&bytes).unwrap();
++        assert!(restored.snapshot().unwrap() == bytes);
++        println!("save {} {}", player.tick(), crate::landscape::sha(&bytes));
++    }
+     let f = &player.run().sim;
+     Ok(Step {
+         tick: player.tick(),
+@@ -134,6 +143,10 @@
+     if tape.ticks().saturating_sub(start) < (count - WARMUP) as u32 {
+         return Err("Recording must cover all measured frames");
+     }
++    assert_eq!(tape.encode().unwrap(), std::fs::read(file).unwrap());
++    astral_explorers::terrain::Terrain::shore_controls();
++    crate::landscape::charge_controls();
++    println!("timeline");
+     let (first, held) = warmup(start);
+     let (mut m, mut player) = Mission::replay_at(&tape, first)?;
+     m.view = view;
+@@ -141,6 +154,7 @@
+     let mut steps = Vec::with_capacity(count);
+     let mut failure = None;
+     if !platform::screenshot(png, 1440, 900, |input, frame| {
++        println!("frame {}", steps.len() as i32 - 30);
+         if failure.is_none() {
+             match publish(game.mission(), &mut player, steps.len() >= held) {
+                 Ok(step) => steps.push(step),
+@@ -148,6 +162,7 @@
+             }
+         }
+         game.render(input, frame);
++        frame.terrain.shore_report();
+     }) {
+         return Err("Failed to profile flight");
+     }
+diff --git a/src/platform.rs b/src/platform.rs
+--- a/src/platform.rs
++++ b/src/platform.rs
+@@ -470,6 +470,37 @@
+
+     // Consume the last completed capture once, outside the measured
+     // callbacks. Transfer ownership of the resident arrays without copying.
++    fn shore_record(&self, surface: Surface) -> RecordedFrame {
++        let count = self.frame.model.active_count;
++        let model = &self.frame.model;
++        let land = &self.frame.terrain;
++        RecordedFrame {
++            header: Header {
++                pixels: surface.pixels,
++                viewport: surface.viewport,
++                revision: model.revision,
++                active_count: count.try_into().expect("index count"),
++                active_flex: model.active_flex.try_into().expect("member count"),
++                scene: self.frame.scene,
++            },
++            shapes: self.frame.vertices.clone(),
++            glyphs: self.glyphs.clone(),
++            vertices: model.mesh.vertices.clone(),
++            indices: model.mesh.indices.clone(),
++            poses: model.flex.clone(),
++            draws: model.draws.clone(),
++            terrain: land.vertices.clone(),
++            trees: land.trees.models.clone(),
++            sprites: land.trees.sprites.clone(),
++            effects: self.frame.effects.clone(),
++            albedo: model.mesh.imports.pixels.clone(),
++            thumbnails: self.frame.thumbnails.draws.clone(),
++            thumbnail_pixels: self.frame.thumbnails.pixels.clone(),
++            portraits: self.frame.portrait.into_iter().collect(),
++            portrait_draws: self.frame.portrait_draws.clone(),
++        }
++    }
++
+     fn into_record(self, surface: Surface) -> RecordedFrame {
+         let count = self.frame.model.active_count;
+         let model = self.frame.model;
+@@ -587,7 +618,19 @@
+         // and a valid immutable Input for the duration of this callback.
+         ADVANCE.get_or_init(|| unsafe { *adv });
+         // SAFETY: i points to a live C Input. No reference escapes draw().
+-        h.draw(unsafe { &*i })
++        let packet = h.draw(unsafe { &*i });
++        let bytes = h.shore_record(Surface {
++            pixels: [3456, 2234],
++            viewport: [1728., 1117.],
++        }).encode().unwrap();
++        // Same 100 initialized floats as the native lights block.
++        let lights: [u8;400] = unsafe { std::mem::transmute_copy(&packet.lights) };
++        println!("packet {} {} {} {} {} {} {} {} {} {}",
++            crate::landscape::sha(&bytes), bytes.len(), packet.patch_count,
++            packet.tree_count, packet.sprite_count, packet.scenery_revision,
++            packet.albedo_revision, packet.thumbnail_revision, packet.capture_mouse,
++            crate::landscape::sha(&lights));
++        packet
+     }));
+     match result {
+         Ok(packet) => {
+diff --git a/native/host.m b/native/host.m
+--- a/native/host.m
++++ b/native/host.m
+@@ -526,6 +526,7 @@
+             CTFontDrawGlyphs(font,&glyph,&origin,1,ctx);
+         }
+     }
++    if (!device) { CGContextRelease(ctx); return nil; }
+     MTLTextureDescriptor *d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Unorm width:w height:h mipmapped:NO];
+     d.storageMode=MTLStorageModeShared;
+     d.usage=MTLTextureUsageShaderRead;
+@@ -1495,6 +1496,19 @@
+ }
+
+ bool kl_run_with_assets(void *ctx,Callback callback,const char *title,Surface *surface,uint32_t mode,const RenderAssets *assets){
++    @autoreleasepool {
++        if (mode != CaptureOutput) return false;
++        float adv[384] = {0};
++        buildFont(nil, adv);
++        if (!(adv['A'] > 0)) return false;
++        *surface=(Surface){PanelWidth,PanelHeight,PanelWidth/2.f,PanelHeight/2.f};
++        for (int i=0; i<211; ++i) {
++            Input input={.w=PanelWidth/2.,.h=PanelHeight/2.,.dt=1.f/60.f,.x=-1,.y=-1};
++            Packet p;
++            if (!callback(ctx,&input,&p,adv)) return false;
++        }
++        return true;
++    }
+     @autoreleasepool {
+         if(![NSThread isMainThread])return false;
+         NSUInteger repetitions=1;

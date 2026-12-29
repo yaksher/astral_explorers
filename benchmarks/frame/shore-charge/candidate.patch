@@ -1,0 +1,151 @@
+diff --git a/src/landscape.rs b/src/landscape.rs
+index 4134cf33..5165746e 100644
+--- a/src/landscape.rs
++++ b/src/landscape.rs
+@@ -360,6 +360,9 @@ pub struct Landscape {
+ // All visible bodies share the allowance for newly sampled grids.
+ const MAP_GRIDS: usize = 112;
+ const FLIGHT_GRIDS: usize = 160;
++// Temporary ownership of at most 96 already allocated point arrays.
++// Saturation disables reuse for the entire draw, independent of cache order.
++const SHORE_LIMIT: usize = 96;
+ // About 68 MiB of sampled points across all bodies. Keep nearby levels
+ // through a change of zoom direction, and trim in batches under pressure.
+ const CACHE_GRIDS: usize = 12288;
+@@ -914,13 +917,14 @@ impl Landscape {
+         }
+     }
+
+-    fn sync(&mut self, terrain: &Terrain) {
++    fn sync(&mut self, terrain: &Terrain, flight: bool) -> Option<TileCache<Patch>> {
+         if self.terrain.same_snapshot(terrain) {
+-            return;
++            return None;
+         }
++        let mut retired = flight.then(TileCache::default);
+         let changed = terrain.changes_since(&self.terrain);
+         for (body, cache) in Body::ALL.into_iter().zip(&mut self.cache) {
+-            cache.retain(|&tile, patch| {
++            let affected = |&tile: &Tile, patch: &mut Patch| {
+                 // Normalization of a cube face is nonexpanding. Include
+                 // both corner half-widths and the ghost ring used for
+                 // normals, including samples across an adjacent face.
+@@ -931,16 +935,41 @@ impl Landscape {
+                 if patch.grove.is_some() && changed.affects(body, center, halo) {
+                     patch.grove = None;
+                 }
+-                !changed.affects_grid(body, center, halo, step)
+-            });
++                changed.affects_grid(body, center, halo, step)
++            };
++            if !flight || body != Body::Earth {
++                cache.retain(|tile, patch| !affected(tile, patch));
++                continue;
++            }
++            for (tile, mut patch) in cache.extract_if(affected) {
++                let Some(grids) = &mut retired else { continue };
++                let width = body.radius() * tile.size();
++                let step = width / N as f64;
++                let halo = std::f64::consts::SQRT_2 * (width * 0.5 + step);
++                if changed.needs_earth_samples(patch.center, halo, step) {
++                    continue;
++                }
++                if grids.len() == SHORE_LIMIT {
++                    retired = None;
++                    continue;
++                }
++                // Only the immutable points and derived bounds may survive.
++                patch.grove = None;
++                patch.directions = Default::default();
++                patch.used = 0;
++                patch.prepared = 0;
++                grids.insert(tile, patch);
++            }
+         }
+         self.damage = damage_footprints(terrain.damage_regions());
+         self.terrain = terrain.clone();
++        retired.filter(|grids| !grids.is_empty())
+     }
+
+     fn draw(&mut self, terrain: &Terrain, body: Body, from_center: Vec3, view: &View) {
+         self.rebuild();
+-        self.sync(terrain);
++        let flight = body == Body::Earth && !view.map && self.stream.remaining == Some(FLIGHT_GRIDS);
++        let retired = self.sync(terrain, flight);
+         let r = body.radius();
+         let range = from_center.len();
+         let (_, high) = body.terrain_bounds();
+@@ -999,11 +1028,9 @@ impl Landscape {
+             x: 0,
+             y: 0,
+         });
+-        let streamed_level = self
+-            .stream
+-            .remaining
+-            .is_some()
+-            .then(|| observer.prepare_grids(cache, self.frame, &roots, &mut self.stream));
++        let streamed_level = self.stream.remaining.is_some().then(|| {
++            observer.prepare_grids(cache, self.frame, &roots, &mut self.stream, retired)
++        });
+         for tile in roots {
+             let trees =
+                 (body.style() == TerrainStyle::Earth && !view.map).then_some(&mut self.trees);
+@@ -1265,6 +1292,7 @@ impl Observer<'_> {
+         frame: u64,
+         roots: &[Tile],
+         stream: &mut GridStream,
++        mut retired: Option<TileCache<Patch>>,
+     ) -> u8 {
+         let remaining = stream.remaining.as_mut().unwrap();
+         stream.level.clear();
+@@ -1280,7 +1308,12 @@ impl Observer<'_> {
+                             return tile.level - 1;
+                         }
+                         *remaining = remaining.saturating_sub(1);
+-                        e.insert(self.generate(tile, self.body.radius() * tile.size()))
++                        // The stock miss already paid its slot. Never skip a
++                        // deferral or carry unused grids into the next draw.
++                        let saved = retired.as_mut().and_then(|grids| grids.remove(&tile));
++                        e.insert(saved.unwrap_or_else(|| {
++                            self.generate(tile, self.body.radius() * tile.size())
++                        }))
+                     }
+                 };
+                 patch.used = frame;
+@@ -2656,7 +2689,7 @@ mod tests {
+         let before = mesh.vertices.clone();
+         let count = mesh.cache[1].len();
+         mesh.begin();
+-        mesh.sync(&edited);
++        let _ = mesh.sync(&edited, false);
+         let retained = mesh.cache[1].len();
+         assert!(retained > 0 && retained < count);
+         mesh.draw(&edited, body, eye, &view);
+diff --git a/src/terrain/edits.rs b/src/terrain/edits.rs
+index afbc2a1c..dc0dc16b 100644
+--- a/src/terrain/edits.rs
++++ b/src/terrain/edits.rs
+@@ -479,6 +479,23 @@ impl Changes<'_> {
+         self.affects_grid(body, fixed_unit, extent, 0.)
+     }
+
++    /// Second test only for an already invalidated Earth mesh. A retained
++    /// manual cut can affect the apron color beyond its geometric support.
++    /// Impact rims and round-ended troughs use their full physical extent.
++    pub fn needs_earth_samples(&self, fixed_unit: Vec3, extent: f64, spacing: f64) -> bool {
++        let p = fixed_unit * Body::Earth.radius();
++        self.removed.iter().chain(self.added).any(|cut| {
++            let halo = if cut.profile == Profile::Manual && spacing > 0. {
++                extent + SHORE
++            } else {
++                extent
++            };
++            cut.body == Body::Earth
++                && spacing < 2. * cut.radius
++                && cut.distance2(p) <= (cut.extent() + halo).powi(2)
++        })
++    }
++
+     /// A coarser grid never sampled a fully faded stamp.
+     pub fn affects_grid(&self, body: Body, fixed_unit: Vec3, extent: f64, spacing: f64) -> bool {
+         let p = fixed_unit * body.radius();
