@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Investigate the p99 regression after rebasing frame loads. Reproduce the 36,710–38,000 tick window and the later transfer control on their recorded builds. Align equivalent events if the current trajectory has shifted. Preserve the physical correction.\n\nCompare rejected snapshots, copied fragments, atmospheric steps and pair searches. Time separate uninstrumented paired runs, including whole-flight and encounter controls. Confirm replay and report paired p95 and p99 intervals against the performance gates.\n\ntracker/23.md#lunar-coast-trials-after-rebasing-frame-loads · benchmarks/mission/README.md#lunar-coast-windows",
+  "details" : "Investigate the p99 regression after rebasing frame loads. Reproduce the 36,710–38,000 tick window and the later transfer control on their recorded builds. Align equivalent events if the current trajectory has shifted. Preserve the physical correction.\n\nCompare rejected snapshots, copied fragments, atmospheric steps and pair searches. Time separate uninstrumented paired runs, including whole-flight and encounter controls. Confirm replay and report paired p95 and p99 intervals against the performance gates.\n\ntracker/23.md#lunar-coast-trials-after-rebasing-frame-loads · benchmarks/mission/README.md#lunar-coast-windows\n\nOffline evidence 164e5152 at benchmarks/mission/coast/ and tracker/23.md#parked-fragment-copies-during-lunar-transfer. Historical and model 455 work and replay checks passed. The trial avoided 932,347 full copies in the aligned transfer. Exclusive pilot deferred before warmup due to sustained host load on 2026-12-29 at 23:45 UTC. Await new timing clearance for the four-pair screen with pinned ordinary releases in wt-ace11f58-3ba/dist/23-coast. No current timing intervals or runtime change.",
   "id" : "23-coast",
   "labels" : [
     "M2",
@@ -16,7 +16,7 @@
     "performance"
   ],
   "parentID" : "23",
-  "status" : "inProgress",
+  "status" : "blocked",
   "title" : "Reduce repeated debris trials in the lunar coast",
-  "updatedAt" : "2026-12-29T23:18:17.615Z"
+  "updatedAt" : "2026-12-29T23:47:24.292Z"
 }
