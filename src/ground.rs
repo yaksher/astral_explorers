@@ -9,6 +9,9 @@ mod drops;
 #[cfg(test)]
 #[path = "ground/facility_tests.rs"]
 mod facility_tests;
+#[cfg(test)]
+#[path = "ground/fast_ground.rs"]
+pub(super) mod fast_ground;
 #[path = "ground/trace.rs"]
 mod trace;
 
