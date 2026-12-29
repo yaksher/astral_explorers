@@ -4476,6 +4476,10 @@ impl Workspace {
 #[path = "intercraft/sleep.rs"]
 mod sleep;
 
+#[cfg(test)]
+#[path = "intercraft/fast_pair.rs"]
+mod fast_pair;
+
 // Sample the two bodies immediately around impulse delivery. They can
 // both be burning, so comparing consecutive ticks would include exhaust,
 // external forces and spin changes from moving centres of mass.

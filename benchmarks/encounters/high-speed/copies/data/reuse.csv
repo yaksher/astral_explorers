@@ -1,0 +1,11 @@
+subject,mode,assignments,alloc,alloc_zeroed,realloc,requested_bytes
+control,clone,16,16,0,0,1024
+control,clone_from,16,0,0,0,0
+fixed_stages,clone,16,144,0,0,26368
+fixed_stages,clone_from,16,0,0,0,0
+fixed_flight,clone,16,640,0,0,536144
+fixed_flight,clone_from,16,0,0,0,0
+cut_stages,clone,16,128,0,0,21952
+cut_stages,clone_from,16,16,0,0,2688
+cut_flight,clone,16,840,0,0,661000
+cut_flight,clone_from,16,176,0,0,87736

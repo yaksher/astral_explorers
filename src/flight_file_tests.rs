@@ -79,6 +79,48 @@ fn click(frame: &Frame, label: &str) -> platform::Input {
 }
 
 #[test]
+fn hypervelocity_worker_publishes_the_replayed_impact_and_resumes_its_checkpoint() {
+    use astral_explorers::{craft::Craft, recording::Start};
+
+    let start = Start::Rendezvous(Craft::rcs_target(), Approach::Hypervelocity);
+    let mut direct = Session::recorded(Craft::rcs_trainer(), start).unwrap();
+    for _ in 0..479 {
+        direct.tick();
+    }
+    assert_eq!(direct.run().sim.collision_count, 0);
+    let mut origin = direct.checkpoint();
+    for _ in 0..2 {
+        let before = origin.run().sim.time;
+        let mut m = Mission::from_origin(Arc::new(origin), true, true).unwrap();
+        wait(&mut m, |m| m.run.timing.steps >= 3);
+        m.command(Command::Suspend(true));
+        wait(&mut m, |m| m.run.suspended);
+        // A queued suspension can cross a tick boundary. Replay the actual
+        // number of published steps even if the reader skipped a frame.
+        for _ in 0..m.run.timing.steps {
+            direct.tick();
+        }
+        let kmr = direct.recording().unwrap().encode().unwrap();
+        let mut replay = Recording::decode(&kmr).unwrap().resume().unwrap();
+        replay.command(Command::Suspend(true));
+        let mut expected = direct.checkpoint();
+        expected.command(Command::Suspend(true));
+        assert!(m.run.sim.time > before);
+        assert!(m.run.sim.collision_count > 0);
+        assert_eq!(m.run.sim.sample(), expected.run().sim.sample());
+        assert_eq!(m.run.sim.last_collision, expected.run().sim.last_collision);
+        assert_eq!(
+            m.run.sim.collision_count,
+            expected.run().sim.collision_count
+        );
+        let saved = writer(&m).snapshot().unwrap();
+        assert!(saved == expected.snapshot().unwrap());
+        assert!(saved == replay.snapshot().unwrap());
+        origin = Session::from_snapshot(&saved).unwrap();
+    }
+}
+
+#[test]
 fn manual_flight_restores_smoke_on_the_first_frame() {
     use astral_explorers::{craft::Craft, recording::Start, render::Effect};
     store("exhaust", |dir| {

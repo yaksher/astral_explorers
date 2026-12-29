@@ -27,18 +27,20 @@ padding. The whole file is limited to 64 MiB.
 |---|---|---|
 | Magic and version | 4 bytes | `KMR\x12` |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 449 for native parts only, model 450 when either vehicle uses imported hardware. Both include structural contact welds, offset fuselage sections and elevated launch supports. |
+| Rate, model | 2 × u32 | 60 Hz. Model 451 for native parts only, model 452 when either vehicle uses imported hardware. Both limit unresolved compression before a structural joint separates. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres, KSP16 with an axial root index, KSP17 with custom airfoils, KSP18 with ailerons, KSP19 with configurable fuselages, KSP20 with deployable fairings, KSP21 with stack separator diameter in metres, charge in grams and reinforcement in percent, KSP22 with surface seats, KSP23 with deployment state, KSP24 with fuselage offsets, KSP25 with automatic or manual launch supports), each at most 512 KiB. Empty target for solo flight |
-| Start | u8 + optional u8 | 0 seated pad, 1 orbit, 2 splash, 3 formation, 4 closing, 5 impact, 6 pad with manual boarding, 7 eastbound runway at idle, 8 armed docking approach, 9 meteor watch, 10 asteroid flyby, 11 powered station rendezvous. Only tag 1 is followed by a [body ID](../../src/system.rs) byte. |
+| Start | u8 + optional u8 | 0 seated pad, 1 orbit, 2 splash, 3 formation, 4 closing, 5 impact, 6 pad with manual boarding, 7 eastbound runway at idle, 8 armed docking approach, 9 meteor watch, 10 asteroid flyby, 11 powered station rendezvous, 12 hypervelocity (8 km/s). Only tag 1 is followed by a [body ID](../../src/system.rs) byte. |
 | Edges | blob | At most 63 MiB less 64 bytes. See below |
 | Checksum | u32 | IEEE CRC-32 over all preceding bytes |
 
 An orbit start uses the body ID from the world catalogue. The decoder
-rejects unknown IDs. Starts 3–5, 8 and 11 include a target design. Only 11 launches the target
-as a second powered vehicle with its own roster row. Both ports start
-armed, with 1.5 m clearance and a closing speed of 0.075 m/s.
+rejects unknown IDs. Starts 3–5, 8, 11 and 12 include a target design.
+Only 11 launches the target as a second powered vehicle with its own
+roster row. Both ports start armed, with 1.5 m clearance and a closing
+speed of 0.075 m/s. Start 12 uses the same passive target layout as
+start 5 and aims for an 8 km/s intercept after eight seconds of coasting.
 
 The tick limit covers 24 hours of continuous control at 60 Hz.
 Mission time can advance faster under warp or stop partway through a

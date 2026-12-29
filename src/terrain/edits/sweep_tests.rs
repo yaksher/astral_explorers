@@ -29,6 +29,57 @@ fn fast_contact_keeps_craters_and_cuts_across_extensions_and_reload() {
 }
 
 #[test]
+fn cached_depth_matches_relief_across_snapshot_eviction_and_in_place_edits() {
+    use std::sync::Arc;
+
+    let body = Body::Earth;
+    let at = |x| fixed(body, x, 8.);
+    let mut t = Terrain::default();
+    t.excavate(body, at(68.), 5., 0.25).unwrap();
+    t.trough(body, at(56.), at(60.), 0.5, 0.08).unwrap();
+    let before = t.edited_floor(body, at(76.), 0.);
+    let revision = t.revision();
+    let weak = Arc::downgrade(t.0.as_ref().unwrap());
+    // No second owner. make_mut dissociates all outstanding weak handles.
+    t.trough(body, at(60.), at(78.), 0.5, 0.08).unwrap();
+    assert!(weak.upgrade().is_none());
+    assert_eq!(t.revision(), revision);
+    assert!(t.edited_floor(body, at(76.), 0.) < before);
+
+    let mut other = Terrain::default();
+    other.excavate(body, at(76.), 4., 0.5).unwrap();
+    let loaded = Terrain::decode(&t.encode()).unwrap();
+    let fast = t.for_contact(true);
+    // More directions than slots. Alternate both surface views with
+    // unrelated histories, including the same direction on another body.
+    for i in 0..513 {
+        let p = at(56. + f64::from(i) / 24.);
+        for terrain in [&t, fast, &t, &other, &loaded, fast] {
+            for b in [body, Body::Moon, body] {
+                let (depth, _) = terrain.relief(b, p, 0.);
+                for base in [0., 31., -1e6] {
+                    assert_eq!(
+                        terrain.edited_floor(b, p, base).to_bits(),
+                        b.limit_height(base - depth).to_bits()
+                    );
+                }
+            }
+        }
+    }
+    for i in 0..512 {
+        let p = at(56. + f64::from(i) / 24.);
+        for terrain in [&t, fast] {
+            terrain.edited_floor(body, p, 0.);
+        }
+    }
+    for terrain in [&t, fast] {
+        let journal = terrain.0.as_ref().unwrap();
+        assert_eq!(Arc::strong_count(journal), 1);
+        assert_eq!(Arc::weak_count(journal), 1);
+    }
+}
+
+#[test]
 fn edited_contact_levels_and_normals_match_the_full_surface() {
     let body = Body::Earth;
     let mut terrain = Terrain::default();

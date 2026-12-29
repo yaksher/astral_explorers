@@ -290,6 +290,11 @@ Choose **Scenarios → Rendezvous**. Mercury RCS is ready to fly. The preview sh
 | **1** | Formation | Both start on the same circular orbit. Use **I** and **K** on Mercury RCS to approach and brake. |
 | **2** | Slow | Close at 1 m/s. Coasting brings the hulls into contact at about 26.1 seconds. Hold **U** for one second at the start to slide clear. The closest centre separation in that run was about 9.19 m. |
 | **3** | Fast | Close at 25 m/s from farther away. With Mercury RCS and the standard target, the damage panel appears after contact at about six seconds. |
+| **4** | Dock | Start at 0.3 m/s with the ports armed. Press **H** to release after docking. |
+| **5** | Station | Approach a powered station at 0.075 m/s with a 1.5 m port gap. |
+| **6** | 8 km/s | Coast into a head-on impact after about eight seconds, or steer clear. The preview brings the ships closer so you can see both designs. Flight starts about 64 km apart. |
+
+For the **8 km/s** encounter, watch **CLOSING** for the relative speed. Auto follows Mercury RCS until the target comes within 2 km, then frames the pair. To avoid the collision with the stock ships, hold **U** for the first three seconds and release. The centres pass about 5.8 m apart.
 
 In rendezvous, **TARGET** speed is your speed relative to the other craft. Purple brackets on the navball point toward its centre of mass. A cross inside the brackets points away. The matching SAS buttons track either direction. Green shows relative motion when **TARGET** is selected. The strip under the altimeter shows centre-to-centre range, closing or opening speed and sideways drift. Line up the green prograde mark with the open brackets to approach. Use short jet pulses to reduce drift and keep closing speed low.
 
@@ -304,6 +309,15 @@ To fly two custom designs, select **Load craft** to choose the target first, the
 Press **M** to compare orbits. Violet dashes show the target’s own coast. **Tgt Ap** and **Tgt Pe** mark its apsides. Hover for altitude and time. The brackets surround the pilot marker when the vessels are too close to resolve. Predictions assume immediate engine cutoff and ignore future collisions. After a real impact both paths update. To capture the map use `cargo run -- --capture target/both.png map --rendezvous 1`.
 
 For offscreen captures use `cargo run -- --capture target/pair.png scenarios --rendezvous`, `cargo run -- --capture target/approach.png rendezvous 25.5` or `cargo run -- --capture target/contact.png rendezvous --impact 6.8`.
+
+Capture the **8 km/s** setup, approach, predicted pass or debris with the separate `--hypervelocity` flag.
+
+```sh
+cargo run -- --capture target/setup.png scenarios --hypervelocity
+cargo run -- --capture target/incoming.png rendezvous --hypervelocity 1
+cargo run -- --capture target/prediction.png map --rendezvous --hypervelocity 1
+cargo run -- --capture target/debris.png rendezvous --hypervelocity 8.5
+```
 
 ### Practice docking
 

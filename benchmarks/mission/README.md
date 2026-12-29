@@ -1014,3 +1014,24 @@ lunar event ticks match. The runway hop replay also passes.
 Models 447 and 448 add combined aileron control, fitted hardware, shared tank volume and deployable parts. KMR v17 carries the mechanism control and KSS v49 retains each deployed copy. The five mission recordings and the short hop keep the same command bodies. Re-recording the missions with `--cpu --record-only` reproduced the reference contact groups byte for byte. The lunar vehicle landed at tick 123,469 with a touchdown speed of 0.350 m/s.
 
 Models 449 and 450 add removable structural contact welds, launch stands, offset fuselages, landing skids, adjustable ballast and scalable batteries and reaction wheels. KMR v18 accepts craft records through KSP25. KSS v51 and ALC v10 retain the new geometry and launch state. The five mission recordings and the short hop changed only in the format version, simulation model, catalogue stamp and checksum. All six lunar event ticks and the complete contact log match model 447.
+
+### Structural compression and impact replay
+
+`23-fast-integrate` advances the stock and imported physics models to
+451 and 452 with the [compression guard](../encounters/high-speed/split/).
+KMR v18 and KSS v51 keep their layouts. Rebuild the five recordings
+as above, then run
+
+```sh
+RUSTC_WRAPPER= cargo run --frozen --release --no-default-features \
+    --example short_hop -- target/mission/short-hop.kmr
+cmp benchmarks/spaceplane/short-hop.kmr target/mission/short-hop.kmr
+```
+
+On d42d1452 all six regenerated tapes differed from 449 only at the model
+and trailing checksum. The five replay cases passed 80 combinations
+of rates and worker counts and 128 pre-event restores. All six guided
+event ticks and the complete contact log matched. The optional 8 km/s
+Rendezvous start (origin 12) has a separate [recording and suspended
+restore test](../../src/recording/tests.rs) across first contact. See the
+[combined checks](../../tracker/33.md#high-speed-recordings-and-saves).

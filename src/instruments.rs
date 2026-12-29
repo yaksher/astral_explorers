@@ -1678,7 +1678,10 @@ impl Mission {
                 Fracture::Torn(p) => (p, RED, "WALL TORN"),
             };
             well(g, rect(x + 11., y + 26., 222., 23.));
-            g.txt(x + 19., y + 30., 12., WHITE, NORMAL, &part.spec().title);
+            let spec = part.spec();
+            let width = 224. - 19. - 7. - crate::platform::measure(text, 12., MONO);
+            let name = fitted_telemetry_name(&spec.title, &spec.label, width);
+            g.txt(x + 19., y + 30., TELEMETRY_NAME_SIZE, WHITE, NORMAL, name);
             g.right(x + 224., y + 30., 12., color, MONO, text);
         }
         if lost > 1 {
@@ -2778,6 +2781,51 @@ fn rover_hud_shows_tangent_speed_and_drive_controls() {
             assert!(find("Drive forward / reverse").x > right(find("I / K")));
             assert!(find("Steer / pivot").x > right(find("J / L")));
             assert!(!labels.iter().any(|t| t.text == "Fore / lateral / vertical"));
+        }
+    }
+}
+
+#[test]
+fn last_break_names_fit_beside_all_three_statuses() {
+    use crate::{
+        platform::{Frame, measure, test_input},
+        ui_scale::UiScale,
+    };
+    use flight::Fracture;
+    let mut editor = Editor::default();
+    editor.load_jets();
+    let mut mission = Mission::new(&editor).unwrap();
+    let input = test_input();
+    let tank = editor
+        .craft
+        .check()
+        .instances()
+        .iter()
+        .find(|v| v.part.tank())
+        .unwrap()
+        .part;
+    for (failure, status) in [
+        (Fracture::Detached(tank), "DETACHED"),
+        (Fracture::Seam(tank), "SEAM LOST"),
+        (Fracture::Torn(tank), "WALL TORN"),
+    ] {
+        mission.run.sim.last_break = Some(failure);
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            let mut frame = Frame::default();
+            let mut g = Canvas::scaled(&mut frame, &input, scale);
+            mission.impact_panel(&mut g, 750.);
+            let labels = &g.f.texts[..g.text_count];
+            let badge = labels.iter().find(|t| t.text == status).unwrap();
+            let name = labels
+                .iter()
+                .find(|t| t.y == badge.y && t.x < badge.x)
+                .unwrap();
+            assert!(
+                name.x + measure(&name.text, name.size, name.font) + 6. * g.scale <= badge.x,
+                "{} beside {status}",
+                name.text
+            );
+            assert_eq!(name.text, tank.spec().label.as_ref());
         }
     }
 }

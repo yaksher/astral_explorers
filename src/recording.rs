@@ -25,8 +25,8 @@ const UNITS: &[u8; 12] = b"m |kg|s |rad";
 const RATE: u32 = 60;
 // Increment both for shared physics or control changes.
 /// Also namespaces desktop save families so incompatible checkpoints stay intact.
-pub const STOCK_MODEL: u32 = 449;
-pub(crate) const IMPORTED_MODEL: u32 = 450;
+pub const STOCK_MODEL: u32 = 451;
+pub(crate) const IMPORTED_MODEL: u32 = 452;
 const MAX_TICKS: u32 = RATE * 60 * 60 * 24;
 const MAX_DESIGN: usize = Craft::MAX_SAVE_BYTES;
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -349,6 +349,7 @@ impl Recording {
             Start::Rendezvous(_, Approach::Impact) => 5,
             Start::Rendezvous(_, Approach::Dock) => 8,
             Start::Rendezvous(_, Approach::Station) => 11,
+            Start::Rendezvous(_, Approach::Hypervelocity) => 12,
         };
         if let Start::Rendezvous(target, _) = &self.start {
             write(target)?;
@@ -400,6 +401,10 @@ impl Recording {
             2 if other.is_empty() => Start::Splash,
             9 if other.is_empty() => Start::Meteors,
             10 if other.is_empty() => Start::Asteroids,
+            12 => Start::Rendezvous(
+                Craft::decode(other).map_err(|_| Error::Design)?,
+                Approach::Hypervelocity,
+            ),
             11 => Start::Rendezvous(
                 Craft::decode(other).map_err(|_| Error::Design)?,
                 Approach::Station,

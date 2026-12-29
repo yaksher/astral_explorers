@@ -376,6 +376,44 @@ fn t09_program_state_and_fractional_warp_are_rebuilt_without_the_source_file() {
 }
 
 #[test]
+fn hypervelocity_tape_and_suspended_checkpoint_recover_the_stock_hit() {
+    let pilot = Craft::rcs_trainer();
+    let start = Start::Rendezvous(Craft::rcs_target(), Approach::Hypervelocity);
+    let mut live = Session::recorded(pilot.clone(), start.clone()).unwrap();
+    for _ in 1..480 {
+        live.tick();
+    }
+    assert_eq!(live.run().sim.collision_count, 0);
+    let mut saved = live.checkpoint();
+    saved.command(Command::Suspend(true));
+    let mut recovered = check_model(&saved, live.recording().unwrap(), STOCK_MODEL);
+    recovered.command(Command::Suspend(false));
+    for _ in 0..3 {
+        live.tick();
+        recovered.tick();
+        same(live.run(), recovered.run());
+    }
+    assert!(live.run().sim.collision_count > 0 && live.run().sim.time > 8.03);
+    let replay = restore(&live);
+    let tape = replay.recording().unwrap();
+    assert_eq!(tape.craft, pilot);
+    assert_eq!(tape.start, start);
+    let mut bad = tape.encode().unwrap();
+    // Start precedes the edge length, edges and checksum.
+    let origin = bad.len() - tape.edges.len() - 9;
+    assert_eq!(bad[origin], 12);
+    bad[origin] = u8::MAX;
+    assert_eq!(recheck(bad), Err(Error::Design));
+
+    let mut solo = tape.clone();
+    solo.start = Start::Pad;
+    let mut empty_target = solo.encode().unwrap();
+    let origin = empty_target.len() - solo.edges.len() - 9;
+    empty_target[origin] = 12;
+    assert_eq!(recheck(empty_target), Err(Error::Design));
+}
+
+#[test]
 fn t09_formation_and_impact_replay_each_control_tick() {
     for approach in [Approach::Formation, Approach::Closing, Approach::Impact] {
         let start = Start::Rendezvous(target(), approach);
@@ -667,12 +705,31 @@ fn installed_catalogue_is_required_only_for_tapes_using_local_hardware() {
     let session = Session::recorded(craft, Start::Orbit(Body::Earth)).unwrap();
     let tape = session.recording().unwrap();
     let mut data = tape.encode().unwrap();
-    assert_eq!(&Recording::decode(&data).unwrap(), tape);
-    let mut old = data.clone();
-    old[20..24].copy_from_slice(&1_u32.to_le_bytes());
-    assert_eq!(recheck(old), Err(Error::Model));
+    let mut saved = session.checkpoint();
+    saved.command(Command::Suspend(true));
+    let recovered = check_model(&saved, tape, IMPORTED_MODEL);
+    same(saved.run(), recovered.run());
     data[24..28].copy_from_slice(&stock.to_le_bytes());
     assert_eq!(recheck(data), Err(Error::Model));
+}
+
+// The structural guard changes accepted motion. Reject earlier models even
+// with a valid checksum and the right hardware catalogue.
+fn check_model(saved: &Session, tape: &Recording, model: u32) -> Session {
+    let checkpoint = saved.snapshot().unwrap();
+    let recording = tape.encode().unwrap();
+    assert_eq!(&checkpoint[4..8], &model.to_le_bytes());
+    assert_eq!(&recording[20..24], &model.to_le_bytes());
+    assert_eq!(&Recording::decode(&recording).unwrap(), tape);
+    for old in [1_u32, 449, 450] {
+        let mut stale = checkpoint.clone();
+        stale[4..8].copy_from_slice(&old.to_le_bytes());
+        assert_eq!(Session::from_snapshot(&stale).map(drop), Err(Error::Model));
+        let mut stale = recording.clone();
+        stale[20..24].copy_from_slice(&old.to_le_bytes());
+        assert_eq!(recheck(stale), Err(Error::Model));
+    }
+    Session::from_snapshot(&checkpoint).unwrap()
 }
 
 fn recheck(mut bytes: Vec<u8>) -> Result<Recording> {

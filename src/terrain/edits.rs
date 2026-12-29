@@ -4,6 +4,8 @@
 use super::{APRON, Body, Surface, Vec3, smooth};
 use std::{collections::HashMap, fmt, sync::Arc};
 
+mod neighborhood;
+mod patch;
 mod sweep;
 #[cfg(test)]
 mod sweep_tests;
@@ -820,19 +822,35 @@ impl Terrain {
         use std::cell::RefCell;
         use std::sync::Weak;
 
-        // A sweep revisits its ends and all four stencil points on each
-        // retry. A weak handle keeps a snapshot address unambiguous even
-        // when Arc::make_mut extends a stroke without adding a record.
+        // Workers revisit the same terrain at each trial. Share one weak
+        // handle across all depths for a snapshot so a miss does not write
+        // to a reference count shared by the whole pool. Keep both the
+        // detailed terrain and the high-energy substrate warm.
+        #[derive(Clone, Copy)]
         struct Entry {
-            snapshot: Weak<Journal>,
             body: Body,
             bits: [u64; 3],
             depth: f64,
         }
         const N: usize = 256;
+        struct Table {
+            snapshot: Weak<Journal>,
+            entries: [Option<Entry>; N],
+            tiles: neighborhood::Neighborhoods,
+        }
+        struct Cache {
+            tables: [Table; 2],
+            recent: usize,
+        }
         thread_local! {
-            static CACHE: RefCell<[Option<Entry>; N]> =
-                const { RefCell::new([const { None }; N]) };
+            static CACHE: RefCell<Cache> = const { RefCell::new(Cache {
+                tables: [const { Table {
+                    snapshot: Weak::new(),
+                    entries: [None; N],
+                    tiles: neighborhood::Neighborhoods::EMPTY,
+                } }; 2],
+                recent: 0,
+            }) };
         }
         let Some(journal) = self.0.as_ref() else {
             return body.limit_height(base);
@@ -841,20 +859,29 @@ impl Terrain {
         let key = bits[0] ^ bits[1].rotate_left(22) ^ bits[2].rotate_left(43);
         let i = (key ^ (key >> 24) ^ (key >> 48)) as usize & (N - 1);
         let depth = CACHE.with_borrow_mut(|cache| {
-            if let Some(entry) = &cache[i]
-                && entry.snapshot.as_ptr() == Arc::as_ptr(journal)
+            let ptr = Arc::as_ptr(journal);
+            if cache.tables[cache.recent].snapshot.as_ptr() != ptr {
+                cache.recent ^= 1;
+            }
+            let table = &mut cache.tables[cache.recent];
+            if table.snapshot.as_ptr() != ptr {
+                // The weak handle keeps the old address reserved even if
+                // make_mut extended a stroke without adding a new record.
+                table.entries.fill(None);
+                table.tiles.clear();
+                table.snapshot = Arc::downgrade(journal);
+            }
+            if let Some(entry) = &table.entries[i]
                 && entry.body == body
                 && entry.bits == bits
             {
                 return entry.depth;
             }
-            let (depth, _) = self.relief(body, unit, 0.);
-            cache[i] = Some(Entry {
-                snapshot: Arc::downgrade(journal),
-                body,
-                bits,
-                depth,
-            });
+            let depth = table
+                .tiles
+                .depth(journal, body, unit * body.radius())
+                .unwrap_or_else(|| self.relief(body, unit, 0.).0);
+            table.entries[i] = Some(Entry { body, bits, depth });
             depth
         });
         body.limit_height(base - depth)
