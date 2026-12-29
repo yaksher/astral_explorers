@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Drive real, independently assembled small craft through head-on, glancing, clear and slow controls. Run moving-target encounters at 8,000 m/s relative speed and ±8,000 m/s, plus a common bulk shift. Inspect true shape contact, accepted internal path, post-fracture outcomes, settling, deterministic replay, workload and energy. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. Add runnable regressions, benchmarks/encounters/high-speed/pair/ and tracker/20.md. Isolate minimal corrections if necessary.",
+  "details" : "Drive real, independently assembled small craft through head-on, glancing, clear and slow controls. Run moving-target encounters at 8,000 m/s relative speed and ±8,000 m/s, plus a common bulk shift. Inspect true shape contact, accepted internal path, post-fracture outcomes, settling, deterministic replay, workload and energy. The requested high-speed target is ≤0.10 m part interpenetration, never above 0.30 m, with residual back inside normal contact tolerance within two 1/60 s game ticks after first impact. Record internal step times too. No loosening low-speed contacts, no missed or invented hits or shortcuts via object deletion. Preserve orbital physics and guided lunar landing. Add runnable regressions, benchmarks/encounters/high-speed/pair/ and tracker/20.md. Isolate minimal corrections if necessary.\n\nApproved test and benchmark baseline only 79a9288a52c85532029a6a8c36bc2e8e90d97c85 from /private/tmp/astral-23-fast-pair-4d371a11-267. Independent review of all 56 recorded digests and 12,400 measured calls over 14 cases confirms the 13.252 ms worst glancing call. The 392.392 mm opposed violation stays visible, with the corrective trial tracked separately under 23-fast-split. Do not treat later samples as exact recovery times.",
   "id" : "23-fast-pair",
   "labels" : [
     "M2",
@@ -17,7 +17,7 @@
     "T05"
   ],
   "parentID" : "23-fast-impact",
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Test small spacecraft at 8 km/s relative speed, plus opposed 8 km/s each",
-  "updatedAt" : "2026-12-29T03:43:06.703Z"
+  "updatedAt" : "2026-12-29T04:03:17.693Z"
 }

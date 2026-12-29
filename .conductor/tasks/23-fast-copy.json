@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Test Stage and Bus fieldwise clone_from in production against current source using the Rust audit controls, separation, fracture and replay. Profile unchanged, shrink/regrow and actual encounter allocations. Measure clean release end-to-end costs separately. Preserve serialization and ordering, avoid a runtime change if not justified. Record benchmarks/encounters/high-speed/copies/ and tracker/00.md.\n\nThe full Saturn V into a second, landed Saturn V is a primary optimization benchmark. Use the existing examples/saturn_crash.rs parked 500 181 and parked 250 181 on current 4d371a11 sources, with fly 120 1200 as the single-vehicle control. The 8 km/s ground and small-craft tests are additional. Report each independently so their scores cannot conceal a large-pair regression. Preserve the existing holds on the unrelated scheduling experiments. Measure the copy change with both full Saturn V craft including fracture and debris. Keep allocation diagnostics separate from clean latency runs. Run clean matched release comparisons at 60 Hz. Report elapsed p95/p99, peak, worst tick, ticks 32/33 at 500, counts above 16.67 ms and 33.33 ms, and total cost. Match time reached, contact history, fracture/debris and terrain at every tick. Check trace determinism separately from timings, isolating any changes to work counters from physical payloads. Document host contention, block counts and uncertainty.",
+  "details" : "Test Stage and Bus fieldwise clone_from in production against current source using the Rust audit controls, separation, fracture and replay. Profile unchanged, shrink/regrow and actual encounter allocations. Measure clean release end-to-end costs separately. Preserve serialization and ordering, avoid a runtime change if not justified. Record benchmarks/encounters/high-speed/copies/ and tracker/00.md.\n\nThe full Saturn V into a second, landed Saturn V is a primary optimization benchmark. Use the existing examples/saturn_crash.rs parked 500 181 and parked 250 181 on current 4d371a11 sources, with fly 120 1200 as the single-vehicle control. The 8 km/s ground and small-craft tests are additional. Report each independently so their scores cannot conceal a large-pair regression. Preserve the existing holds on the unrelated scheduling experiments. Measure the copy change with both full Saturn V craft including fracture and debris. Keep allocation diagnostics separate from clean latency runs. Run clean matched release comparisons at 60 Hz. Report elapsed p95/p99, peak, worst tick, ticks 32/33 at 500, counts above 16.67 ms and 33.33 ms, and total cost. Match time reached, contact history, fracture/debris and terrain at every tick. Check trace determinism separately from timings, isolating any changes to work counters from physical payloads. Document host contention, block counts and uncertainty.\n\nApproved evidence only 519b1a7a7af5472159a6e6aacc007618b5d7e642 from /private/tmp/astral-23-fast-copy-4d371a11-99b. Keep Stage and Bus production code unchanged and reuse.patch archived. Both arms overran 16.67 ms 24 times at parked 500 in the 12 paired blocks. Allocations fell, p95 inconclusive. Reviewed raw counts, timing tails and reports.",
   "id" : "23-fast-copy",
   "labels" : [
     "M2",
@@ -17,7 +17,7 @@
     "T09"
   ],
   "parentID" : "23-fast-impact",
-  "status" : "review",
+  "status" : "done",
   "title" : "Reduce recurring allocations when copying trial flight and debris states",
-  "updatedAt" : "2026-12-29T04:02:37.388Z"
+  "updatedAt" : "2026-12-29T04:03:17.693Z"
 }
