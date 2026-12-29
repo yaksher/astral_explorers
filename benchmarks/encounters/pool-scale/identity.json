@@ -1,0 +1,149 @@
+{
+  "base": "750d48284f627835dc38b1920085a995864a3465",
+  "source": "b7be68861df16804e8f021db398f20d0155891eb",
+  "trees": [
+    "100644 blob bcd0bf172731c057df6232dd0ca8e62445aefd3d\tCargo.lock",
+    "100644 blob 1c95c63a16dcb4b3e22032a5e4f8de7f49dd9841\tCargo.toml",
+    "100644 blob 30fad7ebf60cd6e86a21b53f40effeede042edd4\tbenchmarks/frame/contract.metal",
+    "100644 blob 56f7835d71ca9312ec141510bb13407bf41806f7\tbuild.rs",
+    "040000 tree e7b4ed2bb4b0a5ef9f541279e7629ec73fc49fc4\tcontent",
+    "040000 tree a00e603636a2f4d00a0afea4ab196b90e49ef118\texamples",
+    "040000 tree b0a3456d93f13dac717df3fd18750f5b6c39435c\tnative",
+    "040000 tree 555781314adf91e255c6d3046e7fbaf99765d6ff\tsrc",
+    "100644 blob 656ba24ab73c892dd34100e0d372ad6b30b31228\ttools/vulkan_shaders.py"
+  ],
+  "exe": "/private/tmp/astral-23-lunar-check-04ffed92-7a4/target/lunar-check/build/release/examples/saturn_crash",
+  "bytes": 56859488,
+  "sha256": "cba058522acc96dd1d19233b260d01d4274fb8ea30bd8c9954ea5621ce9eb5b0",
+  "fingerprints": [
+    {
+      "rustc": 1692874728682008877,
+      "features": "[\"default\", \"desktop\"]",
+      "declared_features": "[\"civilian-profile\", \"default\", \"desktop\", \"dev-shaders\", \"server\", \"vulkan\"]",
+      "target": 159942349680009753,
+      "profile": 2923914353090534733,
+      "path": 17443504282372369747,
+      "deps": [
+        [
+          65234016722529558,
+          "bincode",
+          false,
+          7780508957094385253
+        ],
+        [
+          3746573929696391749,
+          "rayon_core",
+          false,
+          4224714766430560498
+        ],
+        [
+          6903651846527488522,
+          "toml",
+          false,
+          7739580947997622103
+        ],
+        [
+          7465449933855622812,
+          "lz4_flex",
+          false,
+          1054831439351159886
+        ],
+        [
+          10906402600214287920,
+          "serde",
+          false,
+          6266828811080058626
+        ],
+        [
+          17399554362139082934,
+          "astral_explorers",
+          false,
+          8873604696133579250
+        ],
+        [
+          17399554362139082934,
+          "build_script_build",
+          false,
+          14296585117615558846
+        ]
+      ],
+      "local": [
+        {
+          "CheckDepInfo": {
+            "dep_info": "release/build/astral-explorers/1070bd3115c7bfbf/fingerprint/dep-example-saturn_crash",
+            "fingerprint": "mtime"
+          }
+        }
+      ],
+      "rustflags": [],
+      "config": 9396254390672932401,
+      "compile_kind": 0
+    },
+    {
+      "rustc": 1692874728682008877,
+      "features": "[\"default\", \"desktop\"]",
+      "declared_features": "[\"civilian-profile\", \"default\", \"desktop\", \"dev-shaders\", \"server\", \"vulkan\"]",
+      "target": 15389000864059519542,
+      "profile": 9659134833999471337,
+      "path": 10763286916239946207,
+      "deps": [
+        [
+          65234016722529558,
+          "bincode",
+          false,
+          7780508957094385253
+        ],
+        [
+          3746573929696391749,
+          "rayon_core",
+          false,
+          4224714766430560498
+        ],
+        [
+          6903651846527488522,
+          "toml",
+          false,
+          7739580947997622103
+        ],
+        [
+          7465449933855622812,
+          "lz4_flex",
+          false,
+          1054831439351159886
+        ],
+        [
+          10906402600214287920,
+          "serde",
+          false,
+          6266828811080058626
+        ],
+        [
+          17399554362139082934,
+          "build_script_build",
+          false,
+          14296585117615558846
+        ]
+      ],
+      "local": [
+        {
+          "CheckDepInfo": {
+            "dep_info": "release/build/astral-explorers/0cbe89cdc3fa7e40/fingerprint/dep-lib-astral_explorers",
+            "fingerprint": "mtime"
+          }
+        }
+      ],
+      "rustflags": [],
+      "config": 9396254390672932401,
+      "compile_kind": 0
+    }
+  ],
+  "reference": {
+    "500": "78ec6b523e60aa8a024b7793c1ea63362b9b730da053253a007a341c3ce0bbc6",
+    "250": "5808c586b5efb34da7c9749a82c46f088654dd67e050d3c41fab8c566485b254",
+    "fly": "8ebe548d3f60a4efa9e1d3f17bc75ac4e3ab0360ec446e979087038e8af8fb0f"
+  },
+  "hw": "hw.model: Mac15,11\nhw.logicalcpu: 14\nhw.activecpu: 14\nhw.perflevel0.logicalcpu: 10\nhw.perflevel1.logicalcpu: 4",
+  "os": "ProductName:\t\tmacOS\nProductVersion:\t\t27.2.1\nBuildVersion:\t\t26B131",
+  "arch": "arm64",
+  "python": "3.15.2 (main, Oct 25 2026, 16:57:51) [Clang 21.0.0 (clang-2100.3.34.2)]"
+}
