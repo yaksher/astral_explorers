@@ -146,15 +146,11 @@ struct Rotor {
 }
 
 impl Rotor {
-    fn at(mut self, time: f64, powered: bool) -> Self {
+    fn at(mut self, time: f64, target_hz: f64) -> Self {
         let dt = (time - self.epoch).max(0.);
-        let (target, tau) = if powered {
-            (Spec::PROP_RPM / 60., 0.2)
-        } else {
-            (0., 0.7)
-        };
-        let change = (target - self.hz) * -(-dt / tau).exp_m1();
-        self.turns = (self.turns + target * dt - tau * change).rem_euclid(1.);
+        let tau = if target_hz > 0. { 0.2 } else { 0.7 };
+        let change = (target_hz - self.hz) * -(-dt / tau).exp_m1();
+        self.turns = (self.turns + target_hz * dt - tau * change).rem_euclid(1.);
         self.hz += change;
         self.epoch = time;
         self
@@ -164,16 +160,17 @@ impl Rotor {
 impl Site {
     fn drive_rotor(&mut self, start: f64, dt: f64) {
         if let Some(rotor) = &mut self.rotor {
-            **rotor = rotor.at(start, false).at(start + dt, true);
+            let prop = self.spec.prop_installation().expect("installed rotor");
+            **rotor = rotor.at(start, 0.).at(start + dt, prop.rpm / 60.);
         }
     }
     fn rotor_angle(&self, t: f64) -> Option<f64> {
         self.rotor
             .as_ref()
-            .map(|r| r.at(t, false).turns * std::f64::consts::TAU)
+            .map(|r| r.at(t, 0.).turns * std::f64::consts::TAU)
     }
     fn rotor_hz(&self, t: f64) -> Option<f64> {
-        Some(self.rotor.as_ref()?.at(t, false).hz)
+        Some(self.rotor.as_ref()?.at(t, 0.).hz)
     }
     fn dry_at(&self, row: usize) -> f64 {
         if let Device::Fairing(at) = self.device
@@ -858,7 +855,9 @@ impl Routing {
                 None
             } else if v.exposed {
                 Some(event[index])
-            } else if v.column == 0 {
+            } else if v.column == 0 && !v.part.tractor() {
+                // Only an aft motor can be uncovered by dropping the next
+                // stack section. A covered tractor may itself be last.
                 cut[index + 1]
                     .checked_sub(1)
                     .map(|exposed| exposed.min(event[index]))
@@ -900,7 +899,7 @@ impl Routing {
                     ignition.map_or(Device::Open, Device::Motor)
                 },
                 solid: config.solid,
-                rotor: (s.shaft_power_kw() > 0.).then(Box::default),
+                rotor: s.prop_installation().map(|_| Box::default()),
                 charge_kg: amounts[2],
                 role: config.role,
                 thrust: rated * f64::from(config.limit) * 0.01,
@@ -2181,14 +2180,174 @@ mod tests {
     }
 
     #[test]
+    fn wren_tractors_draw_aft_fuel_until_cutoff_and_fail_closed_without_air() {
+        for (engine, kw, flow, static_n, moving_n) in [
+            (Part::WrenProp, 140., 0.011, 3899.74, 2238.28),
+            (Part::WrenProp180, 180., 0.014, 4771.44, 2827.85),
+        ] {
+            let c = stack(&[engine, Part::WrenCabin, Part::Fuselage]);
+            let mut r = c.check().at_pressure(1.).routing;
+            assert!(r.can_ignite(0));
+            let full = r.pulse(0, 1.);
+            assert!((full.thrust - static_n).abs() < 0.01);
+            close(full.axis.y, 1.);
+            close(full.flow, flow);
+            close(full.rates[2][0], flow);
+            assert_eq!(full.rates[2][1..], [0.; 2]);
+            let half = r.pulse(0, 0.5);
+            close(half.thrust, full.thrust * 0.25_f64.cbrt());
+            close(half.flow, full.flow * 0.5);
+            r.inlet_air = Some(InletAir {
+                velocity: Vec3::Y * 40.,
+                mach: 40. / 340.,
+                density: 1.225,
+            });
+            let at_speed = r.pulse(0, 1.);
+            assert!((at_speed.thrust - moving_n).abs() < 0.01);
+            let p = r.propeller_output(0, 0, 0, Valves::direct(1.)).unwrap();
+            close(p.shaft_kw, kw);
+            close(p.thrust, at_speed.thrust);
+            close(p.fuel_kg_s, at_speed.flow);
+            close(p.efficiency, 40. * p.thrust / (kw * 1000.));
+            assert!((0. ..1.).contains(&p.efficiency));
+
+            r.inlet_air = Some(InletAir::still(0.4));
+            r.pressure_atm = 0.4;
+            close(r.pulse(0, 1.).thrust, full.thrust * 0.4);
+            for (pressure, air) in [(0., Some(InletAir::still(0.))), (1., None)] {
+                r.pressure_atm = pressure;
+                r.inlet_air = air;
+                let idle = r.pulse(0, 1.);
+                assert_eq!((idle.thrust, idle.flow), (0., 0.));
+            }
+            r.inlet_air = Some(InletAir::still(1.));
+            r.set_thrust_limit(0, 50);
+            r.apply_damage(0, &[50, 0, 0]);
+            let derated = r.pulse(0, 1.);
+            close(derated.thrust, full.thrust * 0.0625_f64.cbrt());
+            close(derated.flow, 0.25 * full.flow);
+            close(derated.duration, r.pad_amounts(2)[0] / derated.flow);
+            r.consume(&derated, derated.duration);
+            assert_eq!(r.pad_amounts(2), [0.; 3]);
+            assert!(!r.can_ignite(0));
+            let starved = r.pulse(0, 1.);
+            assert_eq!((starved.flow, starved.thrust), (0., 0.));
+            assert_eq!(
+                r.propeller_output(0, 0, 0, Valves::direct(1.)),
+                Some(PropellerOutput::default())
+            );
+        }
+    }
+
+    #[test]
+    fn wren_flight_starts_on_half_throttle_and_coasts_after_cutoff() {
+        for motor in [Part::WrenProp, Part::WrenProp180] {
+            let c = stack(&[motor, Part::WrenCabin, Part::Fuselage]);
+            let mut f = Flight::try_new(&c).unwrap();
+            let start = f.propellants(2).unwrap();
+            assert_eq!(f.propeller_output(0), Some(PropellerOutput::default()));
+            f.set_throttle(0.5);
+            f.launch();
+            let out = f.propeller_output(0).unwrap();
+            assert!((out.shaft_kw - 0.5 * motor.spec().shaft_power_kw()).abs() < 0.5);
+            close(out.thrust, f.engine_output(0));
+            f.step(0.2);
+            let after = f.propellants(2).unwrap();
+            close(start[0] - after[0], 0.2 * out.fuel_kg_s);
+            assert_eq!(after[1..], start[1..]);
+            let spinning = f.propeller_hz(0).unwrap();
+            close(spinning, 40. * (1. - (-1_f64).exp()));
+            f.set_throttle(0.);
+            f.step(0.7);
+            close(f.propeller_hz(0).unwrap(), spinning * (-1_f64).exp());
+            assert_eq!(f.propellants(2).unwrap(), after);
+            assert_eq!(f.engine_output(0), 0.);
+        }
+    }
+
+    #[test]
+    fn wren_cannot_start_on_oxidizer_alone() {
+        let mut c = stack(&[Part::WrenProp, Part::WrenCabin, Tank]);
+        let mut tank = c.config(2).unwrap();
+        tank.fuel = 0;
+        c.set_config(2, tank).unwrap();
+        let mut f = Flight::try_new(&c).unwrap();
+        let inventory = f.propellants(2).unwrap();
+        assert!(inventory[0] == 0. && inventory[1] > 0.);
+        f.launch();
+        f.step(0.2);
+        assert_eq!(f.propellants(2), Some(inventory));
+        assert!(!f.part_supply(0).unwrap().supplied);
+        assert_eq!(f.propeller_output(0), Some(PropellerOutput::default()));
+        assert_eq!(f.propeller_hz(0), Some(0.));
+    }
+
+    #[test]
+    fn wren_and_caravan_keep_separate_governors_through_a_save_and_a_cut() {
+        let mut feed = stack(&[
+            Part::WrenProp,
+            Part::WrenCabin,
+            Part::Fuselage,
+            Part::CaravanTurboprop,
+        ])
+        .check()
+        .at_pressure(1.)
+        .routing;
+        let burn = feed.pulse(0, 0.5);
+        feed.rotate(0, &burn, 0., 1.);
+        feed.consume(&burn, 1.);
+        let mut restored: Routing =
+            bincode::deserialize(&bincode::serialize(&feed).unwrap()).unwrap();
+        let mut nose = restored.release(0, &Slots::all(1), Valves::direct(0.5));
+        nose.plan(&[0]);
+        assert_eq!((nose.thrust, nose.flow), (0., 0.));
+        let mut fragment = restored.release(0, &Slots::all(4), Valves::direct(0.5));
+        fragment.plan(&[0; 4]);
+        fragment.consume(1., 2.);
+        restored.set_engine_active(0, 0, false);
+        let rear_only = restored.pulse(0, 0.5);
+        assert_eq!(rear_only.outputs[0], 0.);
+        assert!(rear_only.outputs[3] > 0.);
+        restored.rotate(0, &rear_only, 1., 1.);
+        for (id, hz) in [(0, 40.), (3, 1900. / 60.)] {
+            let onset = hz * (1. - (-5_f64).exp());
+            close(feed.rotor_hz(id, 1.).unwrap(), onset);
+            let driven = hz * (1. - (-10_f64).exp());
+            close(fragment.rotor_hz(id, 2.).unwrap(), driven);
+            let coast = onset * (-1_f64 / 0.7).exp();
+            close(
+                restored.rotor_hz(id, 2.).unwrap(),
+                if id == 0 { coast } else { driven },
+            );
+        }
+        assert_eq!(nose.rotor_angle(0, 2.), restored.rotor_angle(0, 2.));
+        assert_ne!(restored.rotor_angle(0, 1.), restored.rotor_angle(0, 2.));
+        close(restored.rotor_hz(0, 30.).unwrap(), 0.);
+    }
+
+    #[test]
+    fn wren_covered_tractor_cannot_ignite_on_an_aft_cut_or_overrun_the_tail() {
+        // Emulate a covered motor at the routing boundary, including the
+        // otherwise invalid case of a tractor on the last physical slot.
+        let c = stack(&[Part::WrenProp]);
+        let mut geometry = c.layout();
+        geometry[0].exposed = false;
+        for cuts in [&[0][..], &[0, 1][..]] {
+            let feed = Routing::new(&c, &geometry, cuts, &[0], &[]);
+            assert_eq!(feed.sites[0].device, Device::Open);
+        }
+    }
+
+    #[test]
     fn turboprop_rotation_survives_substeps_and_separation() {
-        let onset = Rotor::default().at(0.9, true);
-        let split = (1..=90).fold(Rotor::default(), |r, i| r.at(f64::from(i) * 0.01, true));
+        let rated = Spec::PROP_RPM / 60.;
+        let onset = Rotor::default().at(0.9, rated);
+        let split = (1..=90).fold(Rotor::default(), |r, i| r.at(f64::from(i) * 0.01, rated));
         close(onset.turns, split.turns);
         close(onset.hz, split.hz);
         assert!(onset.hz > 31. && onset.hz < Spec::PROP_RPM / 60.);
-        assert!(onset.at(2., false).hz > 0.);
-        assert!(onset.at(100., false).hz < 1e-9);
+        assert!(onset.at(2., 0.).hz > 0.);
+        assert!(onset.at(100., 0.).hz < 1e-9);
 
         let mut r = stack(&[Capsule, Part::Fuselage, Part::CaravanTurboprop])
             .check()
