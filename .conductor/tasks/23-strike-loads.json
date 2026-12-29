@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-315cdfa2-b7b",
   "createdAt" : "2026-12-29T06:05:09.589Z",
   "dependencies" : [
     "23-strike-patch"
@@ -22,5 +23,5 @@
   "parentID" : "23-strike",
   "status" : "todo",
   "title" : "Reduce the cost of individual fragments in the two Saturn V collisions",
-  "updatedAt" : "2026-12-29T06:05:09.590Z"
+  "updatedAt" : "2026-12-29T06:05:09.773Z"
 }
