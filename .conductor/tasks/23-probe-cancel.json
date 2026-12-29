@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0cfca606-267",
   "createdAt" : "2026-12-29T11:25:32.925Z",
   "dependencies" : [
     "23-probe-ledger",
@@ -22,5 +23,5 @@
   "parentID" : "23",
   "status" : "todo",
   "title" : "Check which in-flight fragment jobs can safely stop after a higher-priority collision report",
-  "updatedAt" : "2026-12-29T11:25:32.926Z"
+  "updatedAt" : "2026-12-29T11:25:33.069Z"
 }
