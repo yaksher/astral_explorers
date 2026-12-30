@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Investigate the p99 regression after rebasing frame loads. Reproduce the 36,710–38,000 tick window and the later transfer control on their recorded builds. Align equivalent events if the current trajectory has shifted. Preserve the physical correction.\n\nCompare rejected snapshots, copied fragments, atmospheric steps and pair searches. Time separate uninstrumented paired runs, including whole-flight and encounter controls. Confirm replay and report paired p95 and p99 intervals against the performance gates.\n\ntracker/23.md#lunar-coast-trials-after-rebasing-frame-loads · benchmarks/mission/README.md#lunar-coast-windows\n\nOffline evidence 164e5152 at benchmarks/mission/coast/ and tracker/23.md#parked-fragment-copies-during-lunar-transfer. Historical and model 455 work and replay checks passed. The trial avoided 932,347 full copies in the aligned transfer. Exclusive pilot deferred before warmup due to sustained host load on 2026-12-29 at 23:45 UTC. Await new timing clearance for the four-pair screen with pinned ordinary releases in wt-ace11f58-3ba/dist/23-coast. No current timing intervals or runtime change.\n00:10 UTC. Release the prior load hold for a single 4-pair pilot with the frozen ordinary releases and a fresh quiet check under the exclusive lock. No production activation or expansion without separate review.",
+  "details" : "Investigate the p99 regression after rebasing frame loads. Reproduce the 36,710–38,000 tick window and the later transfer control on their recorded builds. Align equivalent events if the current trajectory has shifted. Preserve the physical correction.\n\nCompare rejected snapshots, copied fragments, atmospheric steps and pair searches. Time separate uninstrumented paired runs, including whole-flight and encounter controls. Confirm replay and report paired p95 and p99 intervals against the performance gates.\n\ntracker/23.md#lunar-coast-trials-after-rebasing-frame-loads · benchmarks/mission/README.md#lunar-coast-windows\n\nOffline evidence 164e5152 at benchmarks/mission/coast/ and tracker/23.md#parked-fragment-copies-during-lunar-transfer. Historical and model 455 work and replay checks passed. The trial avoided 932,347 full copies in the aligned transfer. Exclusive pilot deferred before warmup due to sustained host load on 2026-12-29 at 23:45 UTC.\n\nPilot a50eb911 follows 164e5152, offline only. benchmarks/mission/coast/README.md#paired-screen and benchmarks/mission/coast/pilot/check.py record the separately cleared 2026-12-30 00:11:49–00:12:37 UTC screen. Forty launches matched reference tapes, events, contact logs and non-clock Saturn fields. The aligned transfer saved 11.97% [10.28, 13.01] at elapsed p95 and 8.12% [4.72, 8.20] at p99. Whole lunar elapsed saved 4.82%. First coast p99 rose 1.37%. Warm 250, flyby, formation and avoidance p99 bounds allow regressions over 5%. Independent verification reproduced 280 summaries and 140 effects. Keep ordinary releases and all raw controls in wt-ace11f58-3ba/dist/23-coast. No runtime change. No further timing without a separate grant.",
   "id" : "23-coast",
   "labels" : [
     "M2",
@@ -16,7 +16,7 @@
     "performance"
   ],
   "parentID" : "23",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Reduce repeated debris trials in the lunar coast",
-  "updatedAt" : "2026-12-30T00:10:05.449Z"
+  "updatedAt" : "2026-12-30T00:16:31.225Z"
 }
