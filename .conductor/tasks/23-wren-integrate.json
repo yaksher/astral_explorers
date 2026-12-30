@@ -10,7 +10,7 @@
     "31-wren-airframe",
     "33-wren-model"
   ],
-  "details" : "Combine only accepted trainer components with current local main. Resolve catalog stamps and any required version or recording updates once. Exercise Plane Hangar and example, ground clearance, takeoff, fuel, steering and a 30–60 s climb, flight saves, replays, pusher, Dove and lunar regression. Check Metal stills for silhouette and animation, full tests, all scheduled mission runs and verified arm64 build under fresh dist/wren-<sha>/ with verification. Record checks in tracker/23.md and affected logs, README and examples/wren-trainer.md. Do not replace prior apps or private saves. Also check Wren structural mass consistency and record in tracker/14.md.\nInclude the verified 23-flight-combine feature tip if ready, checking the combined maneuver and solo comparison views and default launch camera. Preserve older packages. Authoritative model, catalog and tape updates and signed package run here.\n33-wren-model now owns 457/458 on the core library and regeneration of the six live fixtures. Verify these fixtures on the final build. Use the 7b9f36d4 combined library or corresponding picks exactly once.",
+  "details" : "Combine only accepted trainer components with current local main. Resolve catalog stamps and any required version or recording updates once. Exercise Plane Hangar and example, ground clearance, takeoff, fuel, steering and a 30–60 s climb, flight saves, replays, pusher, Dove and lunar regression. Check Metal stills for silhouette and animation, full tests, all scheduled mission runs and verified arm64 build under fresh dist/wren-<sha>/ with verification. Record checks in tracker/23.md and affected logs, README and examples/wren-trainer.md. Do not replace prior apps or private saves. Also check Wren structural mass consistency and record in tracker/14.md.\nInclude the verified 23-flight-combine feature tip if ready, checking the combined maneuver and solo comparison views and default launch camera. Preserve older packages. Authoritative model, catalog and tape updates and signed package run here.\n33-wren-model now owns 457/458 on the core library and regeneration of the six live fixtures. Verify these fixtures on the final build. Use the 7b9f36d4 combined library or corresponding picks exactly once.\nReview ready at f5ce581f006fce5897a1c469a2753981851e7bff including 7aef666c records as febc595c. Runtime beea5d85c69737e38b3380e290a02f502f45684d, 457/458. See tracker/23.md#wren-trainer-release and tracker/14.md#wren-structural-mass-check. All 2,205 active tests passed, plus two separate optional checks. All 80 schedules, 128 pre-event restores, 22 exact groups, six tapes, 14 checkpoint KFR/PNG pairs and 34 native replays matched. Climb 185.9 m at 60 s, one-minute save matched, packaged Moon touchdown 0.35 m/s. Strict ad hoc arm64 package and 207 byte-checked resources at /Users/yaksher/Library/Application Support/Conductor/Projects/4d635d695e53ffa96e90802d89a5e688/worktrees/wt-86f282b2-30f/dist/wren-beea5d85/Astral Explorers.app, sibling verification/evidence.sha256 covers 378 files. Offscreen checks only.",
   "id" : "23-wren-integrate",
   "labels" : [
     "P0",
@@ -35,7 +35,7 @@
     "task-14"
   ],
   "parentID" : "31-wren",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Verify the combined Wren flight and package a fresh Mac build",
-  "updatedAt" : "2026-12-30T00:03:16.711Z"
+  "updatedAt" : "2026-12-30T00:14:47.590Z"
 }
