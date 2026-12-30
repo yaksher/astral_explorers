@@ -28,7 +28,7 @@
     "wren"
   ],
   "parentID" : "23-flight-round",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Merge the reviewed playable flight update and offline studies to local main",
-  "updatedAt" : "2026-12-30T00:54:27.059Z"
+  "updatedAt" : "2026-12-30T00:54:27.234Z"
 }
