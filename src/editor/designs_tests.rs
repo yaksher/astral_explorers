@@ -572,6 +572,54 @@ fn load_starts_on_examples_until_the_first_personal_save() {
 }
 
 #[test]
+fn wren_trainer_edits_survive_a_personal_save_without_changing_the_example() {
+    in_library("wren", |e| {
+        let mut plane = Editor::plane_bench();
+        std::mem::swap(&mut plane.library, &mut e.library);
+        *e = plane;
+        assert_eq!(e.design_name(), "Dove Jet");
+        assert_eq!(e.craft, Editor::survey());
+        let load_wren = |e: &mut Editor| {
+            click(e, "Load");
+            click(e, "Examples");
+            enter(e, "Wren");
+            assert_eq!(e.design_name(), "Wren Trainer");
+            assert!(e.is_hangar() && !e.title.saved);
+        };
+        load_wren(e);
+        let stock = Craft::decode(include_str!("../../examples/wren-trainer.craft")).unwrap();
+        assert_eq!(e.craft, stock);
+        let tank = e
+            .report
+            .instances()
+            .iter()
+            .find(|p| {
+                p.tank
+                    .is_some_and(|t| t.contents == astral_explorers::craft::Contents::Fuel)
+            })
+            .unwrap()
+            .index;
+        let mut edited = stock.clone();
+        let mut cfg = edited.config(tank).unwrap();
+        cfg.fuel += 1;
+        edited.set_config(tank, cfg).unwrap();
+        e.apply(Ok((edited.clone(), tank)));
+        assert_ne!(e.craft, stock);
+        assert_eq!(e.craft.struts(), stock.struts());
+        click(e, "Save As");
+        enter(e, "Local Wren");
+        load_wren(e);
+        assert_eq!(e.craft, stock);
+        click(e, "Load");
+        click(e, "Local Wren");
+        hit(e, 13);
+        assert!(e.title.saved);
+        assert_eq!(e.craft, edited);
+        assert!(e.report.stages().is_ok());
+    });
+}
+
+#[test]
 fn mercury_visitor_loads_the_orbital_docking_craft() {
     in_library("mercury-visitor", |e| {
         click(e, "Load");
