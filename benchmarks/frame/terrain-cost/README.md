@@ -4,10 +4,81 @@
 [Observer](observer.patch) · [Build procedure](build.sh) ·
 [Frozen SHA-256 values](identity.txt) · [Metal checkpoints](controls.csv)
 
-**Blocked on timing.** This is an offline experiment against model
-455 at `517a4c4c`. The renderer, simulation and installed builds retain
-their original behavior. Both impact speeds and the unmodified flight
-passed the correctness checks. There is no speedup estimate yet.
+**Keep this version offline.** The trial reduced full-frame p95 by
+6.92% at 500 m/s and 13.05% at 250 m/s. Both speeds improved in all
+12 pairs, but the [plan](PLAN.md) required at least 10% at each speed.
+Frame 32 still exceeded 33.33 ms in every 500 m/s launch. This experiment
+uses model 455 at `517a4c4c`. The game and installed builds are unchanged.
+
+## Paired Metal results
+
+These are offscreen wall times with one frame in flight. Each arm's
+milliseconds are medians of 12 process measurements. Savings are the
+median of the 12 **paired** percentage changes. That can differ from
+dividing the two reported medians. The last column splits savings by
+launch order, six pairs each. Intervals use 10,000 whole-pair bootstrap
+draws with seed 9959.
+
+| Scene | Metric | Stock → trial (ms) | Saving (95% interval) | Stock first / trial first |
+| --- | --- | ---: | ---: | ---: |
+| 500 m/s | p95 | 22.62 → 20.96 | 6.92% [5.58, 7.85] | 7.29% / 6.39% |
+| 500 m/s | p99 | 30.04 → 29.56 | 3.53% [1.83, 5.60] | 3.14% / 3.66% |
+| 500 m/s | Total | 3,039.56 → 2,967.16 | 2.95% [0.82, 3.57] | 1.48% / 3.25% |
+| 250 m/s | p95 | 22.63 → 19.61 | 13.05% [12.59, 13.54] | 13.30% / 12.81% |
+| 250 m/s | p99 | 24.15 → 21.26 | 11.37% [9.62, 13.44] | 12.63% / 10.27% |
+| 250 m/s | Total | 3,122.97 → 2,892.13 | 5.89% [5.60, 8.02] | 5.69% / 6.42% |
+| Lune | p95 | 8.47 → 8.49 | 0.62% [−1.17, 2.48] | 0.62% / 1.31% |
+| Lune | p99 | 9.13 → 8.88 | 0.41% [−1.32, 5.50] | 2.45% / −0.16% |
+| Lune | Total | 1,470.38 → 1,471.08 | −0.15% [−1.09, 0.11] | 0.04% / −0.67% |
+
+The [process measurements](process.csv) use nearest ranks 172 and 180
+of 181 advancing frames. [Paired results](screen.csv) include all spans.
+Step columns retain their native `_ns` names after conversion to ms.
+The Lune control gives no clear full-frame change. The clocks overlap.
+
+### Stalls and fixed frames
+
+[Strict threshold misses](stalls.csv) count 2,172 frames per arm per
+scene. Each peak is the worst single frame, with its block and index.
+
+| Scene | Above 16.67 ms | Above 33.33 ms | Stock peak (ms, block/frame) | Trial peak (ms, block/frame) |
+| --- | ---: | ---: | ---: | ---: |
+| 500 m/s | 989 → 857 | 14 → 12 | 43.53 (1/32) | 40.23 (1/32) |
+| 250 m/s | 1,192 → 1,105 | 0 → 0 | 26.60 (9/169) | 23.01 (7/45) |
+| Lune | 0 → 0 | 0 → 0 | 11.56 (8/139) | 10.51 (8/66) |
+
+At 500 m/s frame 32 was the peak in all 24 processes. Both additional
+stock misses above 33.33 ms were at frame 33. At 250 m/s the stock
+peak was frame 169 in 11 of 12 runs. The trial peak moved to frame 0
+in eight runs and never fell at 169. The median paired reduction in
+misses above 16.67 ms per run was 13 [2, 15.5] at 500 m/s and
+6 [2.5, 12.5] at 250 m/s.
+
+| Scene, frame | Full stock → trial (ms) | Full saving (95% interval) | Callback wall saving |
+| --- | ---: | ---: | ---: |
+| 500, 32 | 37.76 → 36.59 | 3.01% [0.89, 5.08] | 3.47% |
+| 500, 37 | 23.16 → 21.83 | 5.96% [3.42, 7.61] | 12.35% |
+| 500, 38 | 22.46 → 20.51 | 8.36% [7.53, 8.87] | 14.72% |
+| 500, 39 | 21.65 → 19.81 | 8.27% [5.49, 9.68] | 15.22% |
+| 250, 98 | 20.53 → 18.67 | 8.95% [7.95, 9.38] | 15.92% |
+
+The calling thread's CPU time after the step fell at p95 by 16.54%
+[14.43, 18.61] at 500 m/s and 25.95% [25.08, 26.54] at 250 m/s.
+This diagnostic subtracts step CPU from callback CPU on each frame and
+includes other drawing work. The trial combines four shortcuts, so this
+pilot cannot assign savings to a particular one. On 500 m/s frame 32
+that CPU time fell from 5.18 to 4.37 ms. Step and publication still
+took 23.00 ms of the 27.37 ms median callback wall time, with a paired
+step wall saving of 0.56% [−0.80, 3.07]. The frame's long step remains.
+
+No overall fixed frame lost over 5% in full or callback wall time.
+Four overall p99 losses crossed the 5% warning threshold. Step CPU
+lost 5.44% at 500 m/s, 6.86% at 250 m/s and 6.88% on Lune. Lune
+step wall lost 6.78%. These four stock medians ranged from 0.082 to
+0.106 ms and all four intervals included zero. The 250 m/s step CPU
+result varied from a 3.70% gain with stock first to a 13.07% loss with
+trial first. Keep these warnings separate from the missed p95 target.
+This small sample cannot establish a reliable change in those step tails.
 
 ## Observed parity
 
@@ -166,7 +237,7 @@ python3 -B "$d/run.py" "$e" verify
 python3 -B "$d/controls.py" "$e" | cmp - "$d/controls.csv"
 ```
 
-## Remaining measurements
+## Timing procedure
 
 At 23:52:43–46 UTC on 29 December 2026 the Mac was on AC with 102 GiB
 free and no thermal or performance warnings. Three one-second samples
@@ -176,10 +247,28 @@ present. The quiet-host check failed before any comparative launch.
 The local `readiness-1.log` SHA-256 is
 `878105c769d46277e1b2fbac6b8e7c373eecca610c34a6d949929de64fe8c113`.
 
-Only after a new exclusive grant, use the retained checkout and the
-verified arms above. Obtain a fresh preflight with no competing work,
-nominal thermals, low power off, AC and more than 2 GiB free. Check
-the output before proceeding. These commands use no account data.
+On 30 December 2026 a new exclusive window opened. The original plan
+`f46548a4`, harness `00194041`, [order](../shore-time/order.csv),
+controls and both ordinary releases remained fixed. The shared
+`astral-flight-round.lock` covered the identity check, controls,
+preflight, timed series and postflight. No builds or competing game
+processes appeared in either host check. The final two idle samples
+before the run were 94.66% and 93.70%, then 95.13% and 95.82% after it.
+Both checks showed AC, 89 GiB free and no thermal or performance warnings.
+
+The one series started at 00:18:09 UTC and completed in 224.55 seconds,
+within the 350-second limit. The lock was released at 00:21:57 UTC.
+All 72 processes matched the frozen order and controls, including
+nonclock fields and endpoint KFR and PNG bytes. Each reported nominal
+thermals and low power off. Each used a private home and four physics
+workers. All 13,032 advancing frames remain in the raw logs. Each
+launch excluded its first 30 held callbacks. No runs were replaced.
+Timed endpoint copies were hashed and released after equality checks.
+
+The following documents the one-shot invocation inside the lock.
+Keep the original series intact. The slot is closed. Any separate
+measurement needs a new grant, a fresh destination and a quiet
+preflight. These commands use no account data.
 
 ```sh
 terrain_host_check() {
@@ -188,45 +277,59 @@ terrain_host_check() {
     pmset -g therm
     pmset -g custom
     df -h .
-    ps -A -o pid,ppid,etime,comm | grep -E 'lockf|cargo$|rustc$|astral-explorers$|mediaanalysisd' || true
-    top -l 4 -s 1 -o cpu -n 18 -stats pid,command,cpu
+    pmset -g | grep -E 'powermode|powernap' || true
+    ps -A -o pid,ppid,etime,comm | grep -E 'lockf|cargo$|rustc$|sccache$|astral-explorers$|saturn_crash|mediaanalysisd' || true
+    top -l 4 -s 1 -o cpu -n 14 -stats pid,command,cpu
     date -u
 }
-terrain_host_check | tee "$e/preflight.log"
+mkdir "$e/series" && terrain_host_check | tee "$e/series/preflight.log"
 ```
 
-Set `TERRAIN_START_UTC` to the authorized ISO 8601 time with the
-`+00:00` offset, 15–120 seconds ahead. Allow 350 seconds from that
-instant. The following one-shot driver checks identity before and after,
-refuses to overwrite a series, uses fresh data directories and never
-replaces a failed process. Record postflight even on failure.
+The operator checked preflight before proceeding. The driver verified
+identity before and after. The requested UTC start was 16 seconds
+ahead when scheduled.
 
 ```sh
 (
     set -eu
-    test -n "$TERRAIN_START_UTC"
-    mkdir "$e/series"
-    cp "$e/preflight.log" "$e/series/preflight.log"
+    test ! -e "$e/series/run.log"
+    TERRAIN_START_UTC=$(date -u -v+16S "+%Y-%m-%dT%H:%M:%S+00:00")
+    echo "$TERRAIN_START_UTC" > "$e/series/start.txt"
     trap 'terrain_host_check > "$e/series/postflight.log"' EXIT
     python3 -Bu "$d/run.py" "$e" reserved "$TERRAIN_START_UTC" \
         > "$e/series/run.log" 2> "$e/series/run.err"
 )
 ```
 
-After release of the window, reduce a complete series twice.
+## Reproduce the measurements offline
+
+The two independent reductions after release matched on all six output
+files. In the original worktree, check the [local ledger](measurement.sha256).
+Its last digest covers the concatenated per-launch hashes in launch
+order. These include the timed KFR and PNG hashes. This step and the
+reducer require no Metal or compiler.
 
 ```sh
-python3 -B "$d/results.py" "$e" "$e/result"
-python3 -B "$d/results.py" "$e" "$e/repeat"
+d="$PWD/benchmarks/frame/terrain-cost"
+e=dist/51-terrain-cost
+(
+    cd "$e" || exit 1
+    cat series/runs/??/hashes.txt | shasum -a 256 -c "$d/measurement.sha256"
+)
 diff -r "$e/result" "$e/repeat"
+for f in screen stalls process; do
+    cmp "$e/result/$f.csv" "$d/$f.csv" || exit 1
+done
+# Optional fresh reduction to a new path
+python3 -B "$d/results.py" "$e" "$e/new-result"
+diff -r "$e/result" "$e/new-result"
 ```
 
-Report the paired p95 and p99, order splits, stalls, peaks, totals and
-fixed frames including 500 m/s frame 32. Apply the [gates](PLAN.md)
-separately at each speed. Keep the flight control separate. Even a
-positive pilot needs independent confirmation. The additional CPU
-column subtracts step CPU from callback CPU per frame. It includes
-other drawing work and has no decision threshold.
+The original `result/` and `repeat/` include full-precision paired
+estimates and order-specific intervals in `summary.csv`, plus peak
+distributions in `maxima.csv` and pooled counts in `pooled.csv`.
+Only the matched per-process estimates enter the decision. The raw
+captures, clocks and machine logs stay local.
 
 The reducer was checked on the [previous pilot archive](../shore-time/evidence.zip)
 by supplying its extracted directory as the first argument. All 1,728
