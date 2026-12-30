@@ -1,0 +1,112 @@
+--- a/src/crumple.rs
++++ b/src/crumple.rs
+@@ -1555,6 +1555,23 @@
+         }
+     }
+
++    pub(in crate::flight) fn observe_face(
++        &self, state: &Crush, slot: usize, site: Vec3, normal: Vec3,
++    ) {
++        let frame = self.shape.frames[slot];
++        let part = state.travel.get(frame.id).copied().unwrap_or_default();
++        let end = EndLoad::new(self, slot, normal);
++        let wall = EndLoad::transverse(self, slot, normal, part.wall).0;
++        let visible = frame.fold(state);
++        eprintln!("face {:?} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {:?} {:?}",
++            frame.kind, frame.id, self.damage[slot], normal.dot(end.axis),
++            end.facing(site - end.origin, normal), wall.facing(site - wall.origin, normal),
++            frame.hardware().crush_depth, part.axial.paid, part.axial.spent, visible.axial,
++            frame.wall_travel(), part.wall.stroke.paid, part.wall.stroke.spent,
++            2. * visible.radial(), frame.hardware().impact, frame.capacity(),
++            part.fins, part.section);
++    }
++
+     // Test the same lip, wall direction and fin projection as receive.
+     // The trial settles actual travel, simultaneous hits and spin.
+     pub(in crate::flight) fn local_yield(
+@@ -1796,6 +1813,9 @@
+         // The event records the actual energy change at this instant.
+         // Subsequent shortening draws on the work already committed.
+         let spin = spin_delta(&trial.proposed);
++        if rows.iter().any(|p| p.unspent > 0.) {
++            eprintln!("fold {} {budget} {spin} {at_end} {ruptured:?}", rows[0].body);
++        }
+         if at_end > budget || spin > budget {
+             for p in rows {
+                 p.spin_cost = 0.;
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -609,6 +609,26 @@
+         }
+         let total = work[0] + work[1];
+         if total > 1e-15 { work[0] / total } else { 0.5 }
++    }
++
++    fn observe_hit(&self, c: &Constraint) {
++        for i in 0..2 {
++            let id = c.ids[i];
++            let view = self.collider(id);
++            let (parts, state, pulse, born) = if let Some(s) = self.ship(id) {
++                (&s.display_group().instances[..], &s.ground.crush, s.pending_work(), 0.)
++            } else {
++                let d = self.piece(id);
++                (d.instances(), d.folds(), d.pending_work(), d.born_at())
++            };
++            let arm = [c.hit.arm_a, c.hit.arm_b][i];
++            let n = c.hit.normal * if i == 0 { -1. } else { 1. };
++            eprintln!("body {id} {} {born} {pulse} {} {:?} {:?}",
++                c.slots[i], view.props.mass, c.features[i],
++                parts.iter().map(|p| (p.index, p.part)).collect::<Vec<_>>());
++            view.hull.observe_face(state, c.slots[i],
++                view.props.center + view.basis.local(arm), view.basis.local(n));
++        }
+     }
+
+     fn return_work(&mut self, id: usize, slot: usize, delta: f64) {
+@@ -3450,6 +3470,7 @@
+                 }
+             }
+         }
++        let mut watched = Vec::new();
+         let mut first_row = 0;
+         for patch in self.contacts.chunk_by(|a, b| a.ids == b.ids) {
+             if let Some(sample) = Constraint::feedback(patch, world, &self.motion) {
+@@ -3514,6 +3535,20 @@
+                     if normal > 0. && (share == 0. || share == 1.) {
+                         let i = usize::from(share == 1.);
+                         let offer = c.local_offer(world, &self.motion, i, normal);
++                        let mut offer = offer;
++                        if offer > 0. {
++                            use std::sync::atomic::{AtomicUsize, Ordering};
++                            static INDEX: AtomicUsize = AtomicUsize::new(1);
++                            let index = INDEX.fetch_add(1, Ordering::Relaxed);
++                            let omit = std::env::var("OMIT_OFFER").ok()
++                                .and_then(|s| s.parse().ok()) == Some(index);
++                            let row = start + offset;
++                            eprintln!("offer {index} {} {} {row} {i} {share} {closing} {} {normal} {offer} {omit}",
++                                world.time, self.stats.trials, c.loss);
++                            world.observe_hit(c);
++                            watched.push(row);
++                            if omit { offer = 0.; }
++                        }
+                         reserve[i] = offer;
+                         let delta = if i == 0 { offer } else { -offer };
+                         first += delta;
+@@ -3591,9 +3626,17 @@
+                         world.return_work(id, paid.slot, -paid.unspent);
+                         world.return_work(c.ids[other], c.slots[other], paid.unspent);
+                     }
++                    if watched.contains(&paid.row) {
++                        eprintln!("settled {} {} {} {} {} {}",
++                            paid.row, id, paid.joules, paid.normal_work, paid.unspent, paid.spin_cost);
++                    }
+                     let loss = &mut self.contacts[paid.row].loss;
+                     *loss = (*loss - paid.spin_cost).max(0.);
+                 }
++            }
++            for row in watched {
++                eprintln!("after {row} {shells:?}");
++                world.observe_hit(&self.contacts[row]);
+             }
+             // Panel release vents a fraction of the remaining pulse.
+             // Settle both sides before changing that hardware.
