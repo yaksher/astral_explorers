@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-8200da00-273",
   "createdAt" : "2026-12-30T00:17:17.569Z",
   "dependencies" : [
     "23-coast"
@@ -18,5 +19,5 @@
   "parentID" : "23-flight-round",
   "status" : "inProgress",
   "title" : "Confirm the transfer savings and bound stress tails on independent blocks",
-  "updatedAt" : "2026-12-30T00:22:28.657Z"
+  "updatedAt" : "2026-12-30T00:22:28.830Z"
 }
