@@ -293,6 +293,32 @@ fn solo_comparison_excludes_practice_and_spacewalks() {
 }
 
 #[test]
+fn solo_comparison_apsis_label_clears_the_lower_node_controls() {
+    let s = fleet();
+    let f = &s.run().sim;
+    let mut chart = view();
+    let mut input = test_input();
+    input.dt = 0.;
+    draw(&mut chart, &s, f, &input);
+    select(&mut chart, &s, f, 1);
+    chart.add_node(Maneuver {
+        time: 600.,
+        prograde: 350.,
+        ..Default::default()
+    });
+    // Scout's apoapsis projects just below the panel at 120% UI scale.
+    // The first candidate for its label would cover the Remove button.
+    chart.follow_craft();
+    chart.camera.set_view(70., 0., 1.91);
+    let mut frame = Frame::default();
+    let mut g = Canvas::new(&mut frame, &input);
+    chart.draw_fleet(&mut g, f, false, Roster::local(Some(&s)));
+    let label = frame.texts.iter().find(|t| t.text == "Tgt Ap").unwrap();
+    let panel = node_controls::PANEL;
+    assert!(label.x >= panel.right() || label.y >= panel.bottom());
+}
+
+#[test]
 fn solo_comparison_full_map_keeps_the_same_snapshot_at_both_ui_scales() {
     let fleet = fleet();
     for scale in [UiScale::MIN, UiScale::MAX] {

@@ -629,7 +629,7 @@ impl Chart {
             tags.reserve(menu.bounds.inset(-4.));
         }
         let over_node = if self.planner.active() {
-            tags.reserve(rect(10., 100., 233., 390.));
+            tags.reserve(node_controls::PANEL.inset(-2.));
             self.planner.reserve(tags, map, area, g)
         } else {
             false
