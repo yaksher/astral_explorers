@@ -28,7 +28,7 @@
     "T09"
   ],
   "parentID" : "23-flight-round",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Package and verify the Wren propeller motion on the current flight build",
-  "updatedAt" : "2026-12-30T00:32:47.666Z"
+  "updatedAt" : "2026-12-30T00:32:47.818Z"
 }
