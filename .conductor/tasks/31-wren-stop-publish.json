@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-74fdb30f-1cb",
   "createdAt" : "2026-12-30T01:08:46.683Z",
   "dependencies" : [
     "31-wren-stop-check"
@@ -22,5 +23,5 @@
   "parentID" : "23-flight-round",
   "status" : "todo",
   "title" : "Install the verified full-stop exercise on local main",
-  "updatedAt" : "2026-12-30T01:08:46.685Z"
+  "updatedAt" : "2026-12-30T01:08:57.345Z"
 }
