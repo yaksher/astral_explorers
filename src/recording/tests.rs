@@ -809,15 +809,16 @@ fn installed_catalogue_is_required_only_for_tapes_using_local_hardware() {
     assert_eq!(recheck(data), Err(Error::Model));
 }
 
-// Joint ground and debris contact can change accepted motion. Reject earlier models even
-// with a valid checksum and the right hardware catalogue.
+// Check the simulation model and catalogue independently. A valid checksum
+// alone cannot establish matching flight rules or installed hardware.
 fn check_model(saved: &Session, tape: &Recording, model: u32) -> Session {
     let checkpoint = saved.snapshot().unwrap();
     let recording = tape.encode().unwrap();
     assert_eq!(&checkpoint[4..8], &model.to_le_bytes());
     assert_eq!(&recording[20..24], &model.to_le_bytes());
+    assert_eq!(&checkpoint[8..12], &recording[24..28]);
     assert_eq!(&Recording::decode(&recording).unwrap(), tape);
-    for old in [1_u32, 449, 450, 451, 452, 453, 454] {
+    for old in [1_u32, 449, 450, 451, 452, 453, 454, 455, 456] {
         let mut stale = checkpoint.clone();
         stale[4..8].copy_from_slice(&old.to_le_bytes());
         assert_eq!(Session::from_snapshot(&stale).map(drop), Err(Error::Model));
@@ -826,6 +827,58 @@ fn check_model(saved: &Session, tape: &Recording, model: u32) -> Session {
         assert_eq!(recheck(stale), Err(Error::Model));
     }
     Session::from_snapshot(&checkpoint).unwrap()
+}
+
+#[test]
+fn wren_checkpoint_resumes_from_the_access_arm_and_a_powered_tractor() {
+    let mut craft = Craft::empty();
+    for (slot, part) in [Part::WrenProp, Part::WrenCabin, Part::SparFuselage]
+        .into_iter()
+        .enumerate()
+    {
+        craft.insert(part, slot).unwrap();
+    }
+    let mut live = Session::recorded(craft, Start::Pad).unwrap();
+    live.command(Command::Eva);
+    live.command(Command::Suspend(true));
+    let mut arm = check_model(&live, live.recording().unwrap(), STOCK_MODEL);
+    same(live.run(), arm.run());
+    for s in [&mut live, &mut arm] {
+        s.command(Command::Suspend(false));
+        assert!(s.run().sim.can_board());
+        s.command(Command::Board);
+        s.command(Command::Autopilot);
+        s.command(Command::Throttle(0.5));
+        s.command(Command::Stage);
+        for _ in 0..12 {
+            s.tick();
+        }
+        assert!(s.run().sim.engine_output(0) > 0.);
+        assert!((24.0..26.0).contains(&s.run().sim.propeller_hz(0).unwrap()));
+        s.command(Command::Suspend(true));
+    }
+    let hot = live.snapshot().unwrap();
+    assert!(arm.snapshot().unwrap() == hot);
+    let mut resumed = Session::from_snapshot(&hot).unwrap();
+    // Model 455's stock manifest with the current model and a valid CRC.
+    let prior = 0x1462_996e_u32.to_le_bytes();
+    let mut stale = hot;
+    stale[8..12].copy_from_slice(&prior);
+    assert_eq!(Session::from_snapshot(&stale).map(drop), Err(Error::Model));
+    let mut stale = live.recording().unwrap().encode().unwrap();
+    stale[24..28].copy_from_slice(&prior);
+    assert_eq!(recheck(stale), Err(Error::Model));
+    for s in [&mut live, &mut resumed] {
+        s.command(Command::Suspend(false));
+        for _ in 0..60 {
+            s.tick();
+        }
+        assert!(s.run().sim.propeller_hz(0).unwrap() > 39.);
+        s.command(Command::Suspend(true));
+    }
+    let expected = live.snapshot().unwrap();
+    assert!(resumed.snapshot().unwrap() == expected);
+    assert!(restore(&live).snapshot().unwrap() == expected);
 }
 
 fn recheck(mut bytes: Vec<u8>) -> Result<Recording> {
@@ -1093,6 +1146,56 @@ fn astronaut_orbit_jetpack_braking_pause_and_return() {
     assert!(s.run().sim.has_control() && s.run().sim.eva().is_none());
     assert_eq!(s.run().sim.ships().count(), 1);
     restore(&s);
+}
+
+#[test]
+fn wren_pad_transfers_hold_the_sill_through_immediate_reboarding_and_replay() {
+    use crate::flight::astronaut::{Motion, half_height};
+    let mut craft = Craft::empty();
+    craft.insert(Part::WrenCabin, 0).unwrap();
+    for mounted in [false, true] {
+        if mounted {
+            craft.insert(Part::WrenProp, 0).unwrap();
+            craft.insert(Part::SparFuselage, 2).unwrap();
+        }
+        let mut s = Session::recorded(craft.clone(), Start::Pad).unwrap();
+        let start = &s.run().sim;
+        let occupied = start.sample();
+        let (nose, right) = (start.direction(), start.right());
+        let sill = start.hatch().unwrap();
+        let mass = start.mass();
+        let check_arm = |f: &Flight| {
+            let h = f.hatch().unwrap();
+            let eva = f.eva().unwrap();
+            let suit = f.suit().unwrap();
+            assert!(f.can_board() && eva.motion == Motion::AccessArm);
+            assert_eq!((f.direction(), f.right()), (nose, right));
+            assert!(f.surface_velocity().len() < 1e-8);
+            assert!((h.sill - sill.sill).len() < 1e-8);
+            assert!((h.velocity - sill.velocity).len() < 1e-8);
+            assert!((eva.feet - h.sill).len() < 1e-8);
+            assert!((eva.velocity - h.velocity).len() < 1e-8);
+            assert!((suit.pos - h.sill - f.up() * half_height()).len() < 1e-8);
+            assert!(suit.surface_velocity().len() < 1e-8);
+            assert!((suit.mass() + f.mass() - mass).abs() < 1e-8);
+        };
+        for _ in 0..16 {
+            s.command(Command::Eva);
+            check_arm(&s.run().sim);
+            s.command(Command::Board);
+            let f = &s.run().sim;
+            assert!(f.has_control() && f.eva().is_none());
+            assert_eq!(f.sample(), occupied);
+            assert_eq!(f.mass(), mass);
+        }
+        s.command(Command::Eva);
+        let mut s = restore(&s);
+        check_arm(&s.run().sim);
+        s.tick();
+        check_arm(&s.run().sim);
+        s.command(Command::Board);
+        assert_eq!(restore(&s).run().sim.sample(), occupied);
+    }
 }
 
 #[test]

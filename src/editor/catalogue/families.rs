@@ -100,7 +100,11 @@ fn family(tile: Tile) -> (u8, &'static str) {
         Pods if s.probe => (2, "Probe cores"),
         Pods if matches!(
             p,
-            Part::Tandem | Part::SwiftCockpit | Part::DoveFrontCabin | Part::AtrFrontCabin
+            Part::Tandem
+                | Part::SwiftCockpit
+                | Part::DoveFrontCabin
+                | Part::AtrFrontCabin
+                | Part::WrenCabin
         ) =>
         {
             (0, "Cockpits")
@@ -110,12 +114,13 @@ fn family(tile: Tile) -> (u8, &'static str) {
         FuelTanks if s.liquid_only => (2, "Fuel only"),
         FuelTanks if s.monopropellant => (3, "Monopropellant"),
         FuelTanks => (0, "Propellant tanks"),
-        Engines if s.shaft_power_kw() > 0. => (1, "Turboprops"),
+        Engines if s.prop_installation().is_some_and(|prop| prop.tractor) => (1, "Nose tractors"),
+        Engines if s.prop_installation().is_some() => (2, "Aft pushers"),
         Engines if s.airbreathing => (0, "Jets"),
-        Engines if s.ion_kw > 0. => (5, "Ion engines"),
-        Engines if s.solid => (4, "Solid boosters"),
-        Engines if p.motor() && s.nozzles().centers().len() > 1 => (3, "Engine clusters"),
-        Engines => (2, "Liquid rockets"),
+        Engines if s.ion_kw > 0. => (6, "Ion engines"),
+        Engines if s.solid => (5, "Solid boosters"),
+        Engines if p.motor() && s.nozzles().centers().len() > 1 => (4, "Engine clusters"),
+        Engines => (3, "Liquid rockets"),
         Control if p.jet() => (0, "RCS thrusters"),
         Control if s.torque > 0. || s.roll_torque > 0. => (1, "Reaction wheels"),
         Control => (2, "Flight control"),
@@ -309,6 +314,18 @@ impl Listing<'_> {
 mod tests {
     use super::*;
     use crate::platform::{Frame, Input, test_input};
+
+    #[test]
+    fn wren_parts_are_grouped_by_mount_and_command_role() {
+        for (part, group) in [
+            (Part::WrenCabin, "Cockpits"),
+            (Part::WrenProp, "Nose tractors"),
+            (Part::WrenProp180, "Nose tractors"),
+            (Part::CaravanTurboprop, "Aft pushers"),
+        ] {
+            assert_eq!(family(Tile::Hardware(part)).1, group);
+        }
+    }
 
     #[test]
     fn family_pages_account_for_every_part_and_stay_clear_of_controls() {

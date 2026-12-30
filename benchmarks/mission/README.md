@@ -1049,3 +1049,39 @@ inputs and lengths. Only the model field and final CRC changed from 451.
 All 80 replay schedules and 128 pre-event restores passed. The contact log
 matched byte for byte, as did all six guided event ticks. The short hop
 also replayed successfully. See the [model checks](../../tracker/33.md#strike-practice-models).
+
+### Wren hardware and pad boarding
+
+Models 457 and 458 include the Wren cockpit, tractor installations and
+the updated handling of pilot mass at the clamps. The five live mission
+files and the [runway hop](../spaceplane/README.md#combined-survey-plane-acceptance)
+were recorded twice from the simulation. Against model 455, each
+KMR v18 file differs only in the model, catalogue stamp and final CRC.
+The 22 contact groups and all six guided event ticks matched, including
+touchdown on tick 123,469. See the [checkpoint and resume checks](../../tracker/33.md#wren-recordings-and-checkpoints).
+
+To check just the six recordings on the project Mac, use the
+[shared Cargo exports](../../AGENTS.md#share-cargo-build-artifacts) and
+set `OUT` to a fresh absolute directory outside the build cache.
+
+```sh
+set -eu
+unset ASTRAL_KSP_PARTS
+export OUT ASTRAL_STOCK_PARTS="$PWD/content/parts.toml"
+mkdir -p "${OUT:?}/bin" "$OUT/mission"
+/usr/bin/lockf -k "$CARGO_TARGET_DIR/astral-flight-round.lock" sh -ec '
+  touch -c src/lib.rs src/main.rs build.rs examples/mission_replay.rs examples/short_hop.rs
+  cargo build --frozen --release --no-default-features --example mission_replay --example short_hop
+  for tool in mission_replay short_hop; do
+    cp "$CARGO_TARGET_DIR/release/examples/$tool" "$OUT/bin/$tool"
+  done
+'
+"$OUT/bin/mission_replay" "$OUT/mission" --record-only > "$OUT/mission/run.log"
+"$OUT/bin/short_hop" "$OUT/short-hop.kmr"
+for name in lune formation closing impact avoid; do
+  cmp "benchmarks/mission/$name.kmr" "$OUT/mission/$name.kmr"
+done
+cmp benchmarks/spaceplane/short-hop.kmr "$OUT/short-hop.kmr"
+grep ContactGroup "$OUT/mission/run.log" | cmp benchmarks/mission/contacts.txt -
+python3 -B benchmarks/mission/replay_events.py "$OUT/mission/run.log"
+```

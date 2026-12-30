@@ -1593,7 +1593,7 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
         Profile::Adapter { top_width } if config::editable(p) => Some(top_width),
         _ => None,
     };
-    let shaft_power = spec.shaft_power_kw();
+    let prop = spec.prop_installation();
     let driven_wheel = spec.hub_nm > 0. && spec.hub_speed > 0.;
     let gear = spec.undercarriage.filter(|_| !driven_wheel);
     let (probe_draw, probe_unit) = equipment_power(spec.drain);
@@ -1665,14 +1665,19 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     ];
     let duct = spec.intake_kg_s > 0.;
     let extra = equipment.iter().filter(|v| v.1 > 0.).count() + usize::from(duct);
-    let stats = if spec.thrust > 0. { 6 } else { 3 };
+    let stats = if prop.is_some() {
+        9
+    } else if spec.thrust > 0. {
+        6
+    } else {
+        3
+    };
     let h = 75. + (stats + extra) as f32 * 27.;
     let height = h + if config::editable(p) { 28. } else { 0. };
     let y = y.min(g.h - FOOT - height - 6.);
     let name = config::title(p, astral_explorers::craft::Config::for_part(p));
     let measured = crate::platform::measure(name, 16., BOLD);
-    let prop_kind_width =
-        (shaft_power > 0.).then(|| crate::platform::measure(&spec.kind, 12., MONO));
+    let prop_kind_width = prop.map(|_| crate::platform::measure(&spec.kind, 12., MONO));
     let width = (measured.max(prop_kind_width.unwrap_or(0.)) + 28.)
         .min(g.w - LEFT - RIGHT - 16.)
         .max(244.);
@@ -1710,13 +1715,12 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     } else {
         line(0, "Dry mass", format_args!("{:.0} kg", spec.dry));
     }
-    if shaft_power > 0. {
-        line(
-            1,
-            "Prop diameter",
-            format_args!("{:.4} m", spec.propeller_diameter_m()),
-        );
-        line(2, "Shaft power", format_args!("{shaft_power:.0} kW"));
+    if let Some(prop) = prop {
+        line(1, "Prop diameter", format_args!("{:.4} m", prop.diameter_m));
+        line(2, "Shaft power", format_args!("{:.0} kW", prop.shaft_kw));
+    } else if p == Part::WrenCabin {
+        line(1, "Length", format_args!("{:.2} m", spec.height));
+        line(2, "Diameter", format_args!("{:.2} m", spec.width));
     } else if let Some(gear) = gear {
         line(1, "Outer diameter", format_args!("{} m", 2. * gear.radius));
         line(2, "Tread per tyre", format_args!("{} m", gear.tread));
@@ -1744,7 +1748,7 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
         }
         line(2, "Diameter", format_args!("{:.2} m", spec.width));
     }
-    if shaft_power > 0. {
+    if let Some(prop) = prop {
         line(
             3,
             "Static thrust (sea)",
@@ -1760,6 +1764,21 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
             "Full fuel flow",
             format_args!("{:.3} kg/s", spec.thrust / (spec.isp * G0)),
         );
+        line(
+            6,
+            if prop.tractor {
+                "Nose tractor"
+            } else {
+                "Aft pusher"
+            },
+            format_args!("{:.2} m mount", prop.mount),
+        );
+        line(
+            7,
+            "Governor",
+            format_args!("{} blades / {:.0} rpm", prop.blades, prop.rpm),
+        );
+        line(8, "Requires", format_args!("Air + liquid fuel"));
     } else if spec.thrust > 0. {
         let thrust_atm = if spec.ion_kw > 0. {
             0.
@@ -2427,6 +2446,52 @@ mod tests {
     }
 
     #[test]
+    fn wren_hover_separates_the_nose_mount_from_the_disk() {
+        use crate::ui_scale::UiScale;
+        for (part, disk, power, governor, flow) in [
+            (
+                Part::WrenProp,
+                "1.9000 m",
+                "140 kW",
+                "2 blades / 2400 rpm",
+                "0.011 kg/s",
+            ),
+            (
+                Part::WrenProp180,
+                "2.0000 m",
+                "180 kW",
+                "3 blades / 2400 rpm",
+                "0.014 kg/s",
+            ),
+        ] {
+            for scale in [UiScale::MIN, UiScale::MAX] {
+                let mut frame = Frame::default();
+                let input = test_input();
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                info(&mut g, part, input.height, 0.);
+                let texts = &g.f.texts[..g.text_count];
+                for (label, value) in [
+                    ("Prop diameter", disk),
+                    ("Shaft power", power),
+                    ("Full fuel flow", flow),
+                    ("Nose tractor", "1.30 m mount"),
+                    ("Governor", governor),
+                    ("Requires", "Air + liquid fuel"),
+                ] {
+                    let row = texts.windows(2).find(|r| r[0].text == label).unwrap();
+                    assert_eq!(row[1].text, value);
+                    let right = |t: &crate::platform::Text| {
+                        t.x + platform::measure(&t.text, t.size, t.font)
+                    };
+                    assert!(right(&row[0]) < row[1].x);
+                    assert!(right(&row[1]) < input.width - RIGHT * g.scale);
+                    assert!(row[1].y + row[1].size < input.height - FOOT * g.scale);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn caravan_hover_shows_shaft_power_prop_size_and_static_thrust() {
         use crate::ui_scale::UiScale;
         let spec = Part::CaravanTurboprop.spec();
@@ -2451,6 +2516,8 @@ mod tests {
                     ("Shaft power", "647 kW"),
                     ("Static thrust (sea)", "13.3 kN"),
                     ("Full fuel flow", fuel_flow.as_str()),
+                    ("Aft pusher", "0.90 m mount"),
+                    ("Governor", "4 blades / 1900 rpm"),
                 ] {
                     let row = texts.windows(2).find(|r| r[0].text == label).unwrap();
                     assert_eq!(row[1].text, value);

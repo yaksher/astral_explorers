@@ -64,7 +64,8 @@ use std::f32::consts::TAU;
 
 pub(crate) use catalog::catalogue_stamp;
 pub use catalog::{
-    Part, PartCategory, Profile, Spec, Undercarriage, load_parts, parts, stock, stock_content_dir,
+    Part, PartCategory, Profile, PropInstallation, Spec, Undercarriage, load_parts, parts, stock,
+    stock_content_dir,
 };
 #[cfg(test)]
 use stock::Radial;
@@ -206,6 +207,8 @@ pub struct Instance {
     /// For a payload fairing this is the permanent ring diameter, retained
     /// after the petals are released.
     pub shroud_width: f32,
+    /// Open working end of the column (forward for tractor propellers,
+    /// aft otherwise). A loaded rail uses this flag for its free seat.
     pub exposed: bool,
     pub firing: bool,
     pub pose: Pose,
@@ -282,6 +285,7 @@ impl Report {
             return Err("The bay is empty");
         }
         self.fairing_clearance()?;
+        clearance::rotor::check(self.instances())?;
         Ok(self.groups.iter().map(|g| g.stage.clone()).collect())
     }
     pub fn twr(&self) -> f64 {
@@ -421,7 +425,7 @@ impl Craft {
                 column: 0,
                 capped: index > 0 && p.part.booster(),
                 shroud_width: p.config.fairing.map_or(0., Fairing::ring_width),
-                exposed: index + 1 == self.stack.len(),
+                exposed: p.part.exposed_at(index, self.stack.len()),
                 firing: false,
                 pose: p.pose,
                 mount: None,
@@ -586,7 +590,7 @@ impl Craft {
                         column,
                         capped: i > 0 && p.part.booster(),
                         shroud_width: p.config.fairing.map_or(0., Fairing::ring_width),
-                        exposed: i + 1 == ring.stack.len(),
+                        exposed: p.part.exposed_at(i, ring.stack.len()),
                         firing: false,
                         pose: p.pose.for_copy(reflected),
                         mount: None,

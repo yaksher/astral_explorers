@@ -9,7 +9,7 @@ pub struct Part(NonZeroU16);
 mod spec;
 mod wall;
 use Profile::*;
-pub use spec::{PartCategory, Profile, Spec, Undercarriage};
+pub use spec::{PartCategory, Profile, PropInstallation, Spec, Undercarriage};
 pub(crate) use wall::Wall;
 mod load;
 pub(crate) use load::catalogue_stamp;
@@ -215,6 +215,9 @@ presets! {
     Spine = 797,
     LandingSkid = 800,
     TrimBlock = 801,
+    WrenProp = 802,
+    WrenCabin = 803,
+    WrenProp180 = 804,
     J2Engine = 453,
     DragonDockingPort = 700,
     StationDockingAdapter = 701,

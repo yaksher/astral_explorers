@@ -99,6 +99,7 @@ impl StationMap {
         let frame = Reference {
             origin: Origin::new(body, flight.map_or(0., |f| f.time)),
             node: None,
+            target: None,
             entry: None,
         };
         let controls = Self::controls(area);

@@ -152,6 +152,38 @@ int main(void){ @autoreleasepool {
          "        out[((1+j)*size.y+id.y)*size.x+id.x]=delta;"
          "    }"
          "}"
+         // A synthetic lowland spans all longitudes. Keep terrain coverage
+         // constant to measure the lights independently of shore and cloud.
+         "float lampSample(texture3d<float> ground,float3 n,float aa){"
+         "    return sqrt(settlements(ground,n,terrainUV(n),aa,.32f,.24f).r);"
+         "}"
+         "kernel void probeLights(texture3d<float> ground [[texture(0)]],device float4* out [[buffer(0)]],"
+         "                        uint2 id [[thread_position_in_grid]],uint2 size [[threads_per_grid]]){"
+         "    if(id.y==4){"
+         "        float f=float(id.x)/float(size.x-1);"
+         "        float twilight=settlementMask(180000.f,.1f-.4f*f,150.f,1.f,0.f,0.f,0.f,400.f);"
+         "        float climb=settlementMask(150000.f*f,-1.f,150.f,1.f,0.f,0.f,0.f,400.f);"
+         // Suppress submerged, alpine, survey-water, polar, ice-covered,
+         // excavated, sub-material and unresolved positions in turn.
+         "        uint k=id.x%8;"
+         "        float excluded=settlementMask(180000.f,-1.f,k==0?-900.f:k==1?2800.f:150.f,"
+         "              k==2?0.f:1.f,k==3?1.f:0.f,k==4?1.f:0.f,k==5?.5f:0.f,k==6?25.f:k==7?75000.f:400.f);"
+         "        float3 n=normalize(float3(0,-1,1.6f*f-.8f));"
+         "        float2 uv=terrainUV(n);"
+         "        float seam=settlements(ground,n,float2(0,uv.y),400.f,.32f,.24f).r"
+         "                  -settlements(ground,n,float2(1,uv.y),400.f,.32f,.24f).r;"
+         "        out[id.y*size.x+id.x]=float4(twilight,climb,excluded,seam);return;"
+         "    }"
+         "    float aa=id.y==0?200.f:id.y==1?2000.f:id.y==2?9000.f:24000.f;"
+         "    float z=1.6f*(float(id.x)+.5f)/float(size.x)-.8f;"
+         "    float a=2.39996323f*float(id.x);"
+         "    float3 n=float3(sqrt(1.f-z*z)*float2(sin(a),cos(a)),z);"
+         "    float3 d=normalize(float3(n.y,-n.x,0))*(.5f*aa/(1000.f*valeRadius));"
+         "    float2 spin=float2(sin(.74f),cos(.74f));"
+         "    float3 turn=bodyAxes(bodyAxes(n,spin),float2(-spin.x,spin.y));"
+         "    out[id.y*size.x+id.x]=float4(lampSample(ground,n,aa),lampSample(ground,normalize(n+d),aa),"
+         "         lampSample(ground,normalize(n-d),aa),lampSample(ground,turn,aa));"
+         "}"
          // Cirrus alone, at the angular pitch of a 745-row sky at 60 degrees.
          // Pan across the horizon by half a texel. Linear reconstruction
          // should return the same opacity along the original world ray.
@@ -354,6 +386,9 @@ int main(void){ @autoreleasepool {
     id<MTLBuffer> sunset=[gpu newBufferWithLength:sunsetAngles*sunsetViews*sizeof(simd_float4)
                                          options:MTLResourceStorageModeShared];
     enum { directions=4096, iceViews=7 };
+    enum { lightCount=32768, lightViews=4 };
+    id<MTLBuffer> lamps=[gpu newBufferWithLength:lightCount*(lightViews+1)*sizeof(simd_float4)
+                                       options:MTLResourceStorageModeShared];
     id<MTLBuffer> iceSamples=[gpu newBufferWithLength:directions*iceViews*sizeof(simd_float4)
                                              options:MTLResourceStorageModeShared];
     int ground=2*(total+ascent)+11*weatherCount;
@@ -405,7 +440,7 @@ int main(void){ @autoreleasepool {
     NSMutableArray *passes=[NSMutableArray arrayWithObjects:@"bakeAir",@"probeSunset",nil];
     for(int i=0;i<viewCount;i++)[passes addObjectsFromArray:@[@"skyView",@"probeHaze"]];
     [passes addObjectsFromArray:@[@"probe",@"bakeClouds",@"bakeWeather",@"bakeCirrus",
-                                 @"probe",@"probeWeather",@"probeIce",@"bakeGround",@"probeGround"]];
+                                 @"probe",@"probeWeather",@"probeIce",@"bakeGround",@"probeGround",@"probeLights"]];
     for(NSString *name in passes){
         id<MTLComputePipelineState> pipeline=[gpu newComputePipelineStateWithFunction:[lib newFunctionWithName:name] error:&err];
         if(!pipeline){NSLog(@"%@",err);return 1;}
@@ -455,6 +490,10 @@ int main(void){ @autoreleasepool {
             [enc setTexture:ice atIndex:2];
             [enc setBuffer:iceSamples offset:0 atIndex:0];
             [enc dispatchThreads:MTLSizeMake(directions,iceViews,1) threadsPerThreadgroup:MTLSizeMake(32,1,1)];
+        }else if([name isEqual:@"probeLights"]){
+            [enc setTexture:noise atIndex:0];
+            [enc setBuffer:lamps offset:0 atIndex:0];
+            [enc dispatchThreads:MTLSizeMake(lightCount,lightViews+1,1) threadsPerThreadgroup:MTLSizeMake(32,1,1)];
         }else if([name isEqual:@"probeGround"]){
             [enc setTexture:noise atIndex:0];
             [enc setBuffer:output offset:ground*sizeof(simd_float4) atIndex:0];
@@ -501,6 +540,40 @@ int main(void){ @autoreleasepool {
     [cmd commit];
     [cmd waitUntilCompleted];
     assert(cmd.status==MTLCommandBufferStatusCompleted);
+    simd_float4 (*night)[lightCount]=lamps.contents;
+    double seam=0.;
+    for(int i=0;i<lightCount;i++){
+        simd_float4 v=night[lightViews][i];
+        assert(v.z==0.f);
+        if(i<lightCount/4)assert(v.x==0.f&&v.y==0.f);
+        if(i>lightCount*4/5)assert(v.x>.9999f&&v.y>.9999f);
+        if(i>0){
+            simd_float2 step=v.xy-night[lightViews][i-1].xy;
+            assert(simd_all(step>=0.f)&&simd_all(step<.0002f));
+        }
+        seam+=v.w*v.w;
+    }
+    printf("Lights sunset/altitude and exclusions passed, RMS longitude seam %.7f\n",sqrt(seam/lightCount));
+    assert(sqrt(seam/lightCount)<.001);
+    const int metres[lightViews]={200,2000,9000,24000};
+    for(int j=0;j<lightViews;j++){
+        double sum=0.,pan=0.,spin=0.,peak=0.;
+        int bright=0;
+        for(int i=0;i<lightCount;i++){
+            simd_float4 v=night[j][i];
+            assert(simd_all(v>=0.f)&&simd_all(v<=1.f));
+            double err=v.x-.5*(v.y+v.z),drift=v.x-v.w;
+            sum+=v.x;
+            peak=fmax(peak,v.x);
+            bright+=v.x>.3f;
+            pan+=err*err;
+            spin+=drift*drift;
+        }
+        printf("Lights %d m: mean %.5f, peak %.5f, bright %d, RMS pan %.5f, spin %.7f\n",
+               metres[j],sum/lightCount,peak,bright,sqrt(pan/lightCount),sqrt(spin/lightCount));
+        assert(sum/lightCount<.07&&bright>100&&bright<lightCount/20);
+        assert(sqrt(pan/lightCount)<.02&&sqrt(spin/lightCount)<.001);
+    }
     // The Sun sets at about −4.1° for the middle of the ice. The upper
     // half still sees more of the disc than the lower half at that angle.
     enum { threeBelow=151, iceHorizon=206, fiveBelow=251 };

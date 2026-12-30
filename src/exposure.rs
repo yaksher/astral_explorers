@@ -631,6 +631,116 @@ mod tests {
     }
 
     #[test]
+    fn propeller_mass_and_loads_follow_the_installation_after_a_turn() {
+        // Midpoint integration with 32,768 thin circular slices per casing
+        // band, plus the rotor at its own station. See tracker/20.md.
+        for (part, kg, depth, pitch, roll, diameter, side) in [
+            (
+                Part::WrenProp,
+                140.,
+                0.74208253,
+                27.24714,
+                28.78389,
+                1.3,
+                1.06419,
+            ),
+            (
+                Part::WrenProp180,
+                165.,
+                0.73235515,
+                33.59027,
+                35.87915,
+                1.3,
+                1.06419,
+            ),
+            (
+                Part::CaravanTurboprop,
+                300.,
+                0.97979545,
+                138.88902,
+                73.18307,
+                0.9,
+                1.41903,
+            ),
+        ] {
+            let mut c = Craft::empty();
+            c.insert(part, 0).unwrap();
+            let report = c.check();
+            let mut frame = Airframe::fragment(report.instances());
+            let spec = part.spec();
+            let front = spec.face_cd * PI * (diameter * diameter / 4.);
+            for axis in [Vec3::Y, Vec3::new(0., 0.8, 0.6)] {
+                let center = Vec3::new(-1., 0.7, 0.3);
+                frame.reposition(0, 0, center, axis, Vec3::X);
+                let p = frame.moments(0, [0.].into_iter());
+                assert_eq!(p.mass, kg);
+                let tip = center + axis * (0.5 * f64::from(spec.height));
+                assert!((p.center - (tip - axis * depth)).len() < 1e-6, "{part:?}");
+                let inertia = p.inertia.body;
+                for (direction, moment) in
+                    [(axis, roll), (Vec3::X, pitch), (Vec3::X.cross(axis), pitch)]
+                {
+                    assert!(
+                        (inertia.apply(direction) - direction * moment).len() < 2e-5,
+                        "{part:?}"
+                    );
+                }
+                // Unit dynamic pressure. The swept blades neither obstruct
+                // incoming air nor enlarge the side silhouette.
+                for (velocity, area) in [(axis, front), (Vec3::X, side * spec.side_cd)] {
+                    let flow = Flow {
+                        density: 2.,
+                        inverse_sound: 1. / 340.,
+                        velocity,
+                        omega: Vec3::ZERO,
+                        fins: Default::default(),
+                    };
+                    let f = frame.loads(p, Gear::Missing, flow, None);
+                    assert!((f.force + velocity * area).len() < 1e-6, "{part:?}");
+                    assert!((f.torque - (center - p.center).cross(f.force)).len() < 1e-8);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn propeller_rear_seal_leaves_the_front_inlet_open_after_installation() {
+        for part in [Part::WrenProp, Part::WrenProp180] {
+            let mut c = Craft::empty();
+            c.insert(Part::WrenCabin, 0).unwrap();
+            c.insert(part, 0).unwrap();
+            c.insert(Part::Fuselage, 2).unwrap();
+            let mut report = c.check().at_pressure(1.);
+            let nose = report.instances()[0];
+            assert!(nose.exposed && nose.flush_face(false));
+            assert_eq!(nose.hardware().bottom_width, 1.30);
+            let mut frame = Airframe::new(&report);
+            let mut stages = report.stages().unwrap();
+            let state = frame.properties(&stages);
+            let area = PI * 0.65_f64.powi(2);
+            let sites = &frame.stacks[0].sites;
+            assert_eq!(sites[0].aft, 0.);
+            assert_eq!(sites[1].fore, f64::from(sites[1].profile.fore));
+            assert!((sites[0].fore - area * part.spec().face_cd).abs() < 1e-6);
+            assert!((frame.thrust_axis(0) - Vec3::Y).len() < 1e-10);
+            assert!((stages[0].outputs[0] - part.spec().thrust).abs() < 0.1);
+
+            // A failed shaft stops producing thrust. It still carries the
+            // same rotor and holds the same seal until physically detached.
+            let loss = [100, 0, 0];
+            report.routing.apply_damage(0, &loss);
+            report.routing.update(0, &mut stages[0]);
+            frame.apply_damage(0, &mut stages[0], &loss);
+            assert_eq!(frame.thrust_axis(0), Vec3::ZERO);
+            let after = frame.properties(&stages);
+            assert_eq!((state.center, state.inertia), (after.center, after.inertia));
+            assert_eq!(frame.stacks[0].sites[0].aft, 0.);
+            let loose = Airframe::fragment(&report.instances()[..1]);
+            assert!((loose.stacks[0].sites[0].aft - BASE_DRAG * area).abs() < 1e-6);
+        }
+    }
+
+    #[test]
     fn sealed_tapers_keep_the_projected_skirt_in_both_directions() {
         let c = Craft::decode("KSP15 0 BaIa[1.25:2.5:1.5:M]Ia[2.5:1.25:1.5:M]Ba").unwrap();
         let a = Airframe::new(&c.check());

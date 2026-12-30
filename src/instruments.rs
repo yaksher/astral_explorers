@@ -1209,19 +1209,33 @@ impl Mission {
         let x = r.x;
         panel(g, r);
         let deployed = f.gear().extending();
+        // A fixed undercarriage has no actuator. Leave powered rover
+        // wheels out, and retain the actuator status for mixed gear.
+        let fixed = f.gear() == Gear::Missing
+            && f.display_group().instances.iter().any(|p| {
+                let spec = p.part.spec();
+                spec.runway_wheel && spec.hub_nm == 0. && !p.part.deployable_gear()
+            });
         let gear = match f.gear() {
             _ if f.gear_jammed() => "JAM",
             gear if gear.blocked() => "BLOCK",
             gear if gear.stalled() => "HOLD",
+            Gear::Missing if fixed => "FIXED",
             Gear::Missing => "NONE",
             Gear::Deployed => "DOWN",
             Gear::Stowed => "UP",
             Gear::Travel(_) if deployed => "EXT",
             Gear::Travel(_) => "RET",
         };
-        let toggle = key(g, rect(x + 8., 7., 78., 31.), "GEAR  G", deployed);
+        let toggle = if fixed {
+            g.center(x + 47., 15., 12., SILVER, BOLD, "GEAR");
+            false
+        } else {
+            key(g, rect(x + 8., 7., 78., 31.), "GEAR  G", deployed)
+        };
         let ink = match f.gear() {
             _ if f.gear_jammed() => RED,
+            Gear::Missing if fixed => SILVER,
             Gear::Deployed => LAMP,
             Gear::Travel(_) => AMBER,
             _ => MUTED,
@@ -2188,14 +2202,29 @@ impl Mission {
             }
             return;
         }
+        // A shared warp has only an epoch. Another pilot's plan, a changed
+        // estimate or a deleted node may no longer identify that instant.
+        let destination = |time, node, burn, other| {
+            if self.chart.burn_start() == Some(time) {
+                burn
+            } else if self
+                .chart
+                .selected_node()
+                .is_some_and(|(_, n)| n.time == time)
+            {
+                node
+            } else {
+                other
+            }
+        };
         let status = if self.run.warp() == Warp::AtNode {
-            "Node reached"
+            destination(f.time, "Node reached", "Burn start", "Time reached")
         } else if self.run.paused {
             "Flight paused"
         } else if blackout {
             "Crew blackout"
-        } else if matches!(self.run.warp(), Warp::ToNode(_)) {
-            "Warp to node"
+        } else if let Warp::ToNode(time) = self.run.warp() {
+            destination(time, "Warp to node", "Warp to burn", "Warp to time")
         } else if let Computer::Active(p) = self.run.computer() {
             if p.sleeping() {
                 "Program waiting"

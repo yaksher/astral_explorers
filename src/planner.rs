@@ -9,7 +9,15 @@ use node_geometry::Marker;
 mod node_menu;
 use node_menu::OrbitMenu;
 
-pub(super) const FOCUS_BUTTON: Rect = rect(12., 494., 228., 29.);
+pub(super) const FOCUS_BUTTON: Rect = rect(23., 482., 129., 32.);
+
+/// The gauge and warp command must agree even when the rounded countdown
+/// reads zero. Subtract half the duration from the absolute node epoch once.
+#[derive(Clone, Copy)]
+pub(crate) struct BurnTiming {
+    pub duration: f64,
+    pub start: f64,
+}
 
 /// Lock the inertial goal on the first powered step. Neither the editable
 /// components nor the steering cue should shrink as thrust accumulates.
@@ -28,7 +36,7 @@ pub(super) struct Planner {
     upcoming: usize, // first node with an editable map hub
     burn: Option<BurnProgress>,
     remaining: Option<Vec3>,
-    duration: Option<f64>,
+    timing: Option<BurnTiming>,
     dirty: bool,
     pub target: Option<(f64, Vec3)>,
     pub track: Track,
@@ -82,8 +90,14 @@ impl Planner {
 }
 
 impl Chart {
-    pub(crate) fn burn_estimate(&self) -> (Option<Vec3>, Option<f64>) {
-        (self.planner.remaining, self.planner.duration)
+    pub(crate) const MIN_BURN: f64 = 1e-6;
+
+    pub(crate) fn burn_estimate(&self) -> (Option<Vec3>, Option<BurnTiming>) {
+        (self.planner.remaining, self.planner.timing)
+    }
+
+    pub(crate) fn burn_start(&self) -> Option<f64> {
+        self.planner.burn_start()
     }
 
     pub(crate) fn remove_selected_node(&mut self, f: &Flight) {
@@ -114,6 +128,20 @@ impl Chart {
 }
 
 impl Planner {
+    /// An elapsed node can retain a steering cue, and a partial burn has
+    /// an estimate of time left. Neither offers a new start deadline.
+    fn burn_start(&self) -> Option<f64> {
+        let (index, node) = self.selected()?;
+        let start = self.timing?.start;
+        (!self.dirty
+            && self.reachable().contains(&index)
+            && self.remaining.is_none()
+            && node.magnitude() >= Chart::MIN_BURN
+            && start.is_finite()
+            && start < node.time)
+            .then_some(start)
+    }
+
     pub(crate) fn selected(&self) -> Option<(usize, Maneuver)> {
         Some((self.selected, *self.nodes.get(self.selected)?))
     }
@@ -197,15 +225,19 @@ impl Planner {
                     (node.time, state.delta_v(node))
                 });
         }
-        self.duration = selected.and_then(|(_, node)| {
-            f.burn_time(remaining.map_or_else(|| node.magnitude(), |v| v.len()))
+        self.timing = selected.and_then(|(_, node)| {
+            let duration = f.burn_time(remaining.map_or_else(|| node.magnitude(), |v| v.len()))?;
+            duration.is_finite().then_some(BurnTiming {
+                duration,
+                start: node.time - 0.5 * duration,
+            })
         });
         if active.is_none() {
             // Ignore unrelated thrust more than a minute before burn start.
             self.burn = selected.and_then(|selection| {
                 let node = selection.1;
-                let lead = node.time - f.time - 0.5 * self.duration.unwrap_or_default();
-                if node.magnitude() < 1e-6 || lead > 60. {
+                let lead = self.timing.map_or(node.time, |t| t.start) - f.time;
+                if node.magnitude() < Chart::MIN_BURN || lead > 60. {
                     return None;
                 }
                 Some(BurnProgress {
@@ -261,7 +293,7 @@ impl Planner {
         self.dirty = true;
     }
 
-    fn marker<'a>(&self, i: usize, map: &'a Projection) -> Option<Marker<'a>> {
+    pub(super) fn marker<'a>(&self, i: usize, map: &'a Projection) -> Option<Marker<'a>> {
         if !map.show_paths || i < self.upcoming {
             return None;
         }
@@ -391,9 +423,15 @@ impl Planner {
             }
             let (on_menu, handles) = self.draw_nodes(g, area, map, f.time);
             let reached = self.reachable().contains(&self.selected);
-            let panel =
-                self.controls
-                    .panel(g, &self.nodes, self.selected, f.time, warping, reached);
+            let panel = self.controls.panel(
+                g,
+                (&self.nodes, self.selected),
+                f.time,
+                warping,
+                reached,
+                self.burn_start()
+                    .filter(|_| f.status == Status::Flying && !f.grounded()),
+            );
             captured |= self.controls.captured(g) || g.over(FOCUS_BUTTON) || on_menu;
             if self.menu.is_some() && !on_menu && (g.i.pressed || !matches!(panel, Action::None)) {
                 self.menu = None;
@@ -413,7 +451,7 @@ impl Planner {
             }
             match action {
                 Action::None | Action::Cancel => {}
-                Action::Warp => result = MapAction::Warp(self.nodes[self.selected].time),
+                Action::Warp(time) => result = MapAction::Warp(time),
                 Action::Remove => self.remove_selected(),
                 Action::Select(i) => {
                     self.selected = i;

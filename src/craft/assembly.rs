@@ -58,16 +58,55 @@ pub(super) enum Location {
 use Location::*;
 type Edit<T> = Result<T, &'static str>;
 
+impl Part {
+    /// A tractor carries its thrust plate on the aft face. Its propeller
+    /// and the thrust vector both point toward local +Y.
+    pub fn tractor(self) -> bool {
+        self.spec().prop_installation().is_some_and(|p| p.tractor)
+    }
+
+    pub(super) fn exposed_at(self, slot: usize, len: usize) -> bool {
+        if self.tractor() {
+            slot == 0
+        } else {
+            slot + 1 == len
+        }
+    }
+}
+
+impl Instance {
+    /// A nose propeller can be exposed while its rear socket is occupied.
+    pub fn last_in_column(parts: &[Self], slot: usize) -> bool {
+        slot + 1 == parts.len() || parts[slot + 1].column != parts[slot].column
+    }
+
+    /// Compaction keeps pre-cut slot order, including one contiguous run
+    /// per physical column. Layout gives each rail and each payload its
+    /// own increasing number. Retain and the ascending fragment mask only
+    /// remove slots, so the two ends can expose different motors.
+    pub(crate) fn refit_exposure(parts: &mut [Self]) {
+        debug_assert!(parts.windows(2).all(|w| w[0].column <= w[1].column));
+        for column in parts.chunk_by_mut(|a, b| a.column == b.column) {
+            let len = column.len();
+            for (i, v) in column.iter_mut().enumerate() {
+                v.exposed = v.part.exposed_at(i, len);
+            }
+        }
+    }
+}
+
 fn joint(above: Part, below: Part) -> bool {
     // An engine may be shrouded against a structural ring. Its nozzle
     // cannot itself serve as an inline attachment.
     above.axial()
         && above != Part::TailSpike
         && below.axial()
+        && !below.tractor()
         && !below.docking_port()
         && !matches!(below.spec().profile, Profile::Nose { socket: false })
         && (!below.pod() || above.chute() || above.docking_port())
-        && (!(above.motor() || above.booster())
+        && (above.tractor()
+            || !(above.motor() || above.booster())
             || matches!(
                 below.spec().profile,
                 Profile::Separator | Profile::Adapter { .. }
@@ -923,6 +962,95 @@ mod tests {
 
     use Placement::*;
     use Source::*;
+
+    #[test]
+    fn wren_nose_fits_a_single_forward_socket_and_keeps_the_cabin_root() {
+        for motor in [Part::WrenProp, Part::WrenProp180] {
+            let mut c = Craft::empty();
+            c.insert(Part::WrenCabin, 0).unwrap();
+            assert!(!c.can_node(New(motor), 0, false, false));
+            let (mut c, selected) = c
+                .placed(
+                    New(motor),
+                    Node {
+                        index: 0,
+                        top: true,
+                    },
+                    false,
+                )
+                .unwrap();
+            assert_eq!((selected, c.root()), (0, 1));
+            c.insert(Part::Fuselage, 2).unwrap();
+            c.insert(Part::CaravanTurboprop, 3).unwrap();
+            assert_eq!(Craft::decode(&c.encode()).unwrap(), c);
+            let (parked, loose) = c.lift_assembly(0).unwrap();
+            assert_eq!(parked.part(0), Some(Part::WrenCabin));
+            assert!(!parked.can_node(Existing(loose), 2, false, false));
+            let target = Node {
+                index: 0,
+                top: true,
+            };
+            assert_eq!(
+                parked.placed(Existing(loose), target, false),
+                Ok((c.clone(), 0))
+            );
+            for cap in [motor, Part::StackSeparator, Part::Fairing, Tank] {
+                assert!(!c.can_node(New(cap), 0, true, true));
+                assert!(c.insert(cap, 0).is_err());
+            }
+            let report = c.check();
+            let [front, cabin, tank, rear] = report.instances() else {
+                panic!()
+            };
+            assert!(front.exposed && rear.exposed && !tank.exposed && !cabin.exposed);
+            assert!(!Instance::last_in_column(report.instances(), 0));
+            assert_eq!(front.direction([0., 1., 0.]), [0., 1., 0.]);
+            assert!(!front.sleeved() && !front.flush_face(true) && front.flush_face(false));
+            assert_eq!(front.socket_diameter_um(*cabin, false), Some(1_300_000));
+            assert_eq!(cabin.socket_diameter_um(*front, true), Some(1_300_000));
+            assert_eq!(rear.hardware().top_width, Spec::PROP_MOUNT);
+            assert!(!c.can_node(New(Part::CaravanTurboprop), 1, true, false));
+            let mut loose = Craft::empty();
+            loose.insert(motor, 0).unwrap();
+            let (fitted, _) = loose
+                .placed(
+                    New(Part::SparFuselage),
+                    Node {
+                        index: 0,
+                        top: false,
+                    },
+                    false,
+                )
+                .unwrap();
+            assert_eq!(fitted.layout()[1].width(), 1.30);
+        }
+    }
+
+    #[test]
+    fn wren_hatch_transfers_control_and_pilot_mass_at_the_second_slot() {
+        let mut c = Craft::empty();
+        for (i, part) in [Part::WrenProp, Part::WrenCabin, Part::Fuselage]
+            .into_iter()
+            .enumerate()
+        {
+            c.insert(part, i).unwrap();
+        }
+        let h = c.layout()[1].boarding_hatch().unwrap();
+        assert_eq!(h.out, [-1., 0., 0.]);
+        assert_eq!(h.up, [0., 0., 1.]);
+        assert_eq!(h.threshold[1], -1.1);
+        let mut f = crate::flight::Flight::try_new(&c).unwrap();
+        assert_eq!(f.pilot_slot(), Some(1));
+        assert_eq!(f.electricity().seats, 2);
+        assert!(f.has_control());
+        let mass = f.mass();
+        f.disembark(false);
+        assert!(!f.has_control() && f.can_board());
+        assert!((mass - f.mass() - f.suit().unwrap().mass()).abs() < 1e-8);
+        f.board();
+        assert!(f.has_control() && f.eva().is_none());
+        assert!((mass - f.mass()).abs() < 1e-8);
+    }
 
     #[test]
     fn solid_cases_fit_above_a_shroud_and_accept_a_side_stack_cap() {

@@ -27,6 +27,7 @@ impl FreeMap {
         let frame = Reference {
             origin: map.origin,
             node: None,
+            target: None,
             entry: None,
         };
         let worlds = map_worlds::Worlds::new(&map, frame);
@@ -65,7 +66,7 @@ impl FreeMap {
                 if map.show_paths && !f.grounded() {
                     self.plot(g, f, &map, disks);
                 }
-                self.vessels.layout(g, &map, f, Roster::Solo(&[]));
+                self.vessels.layout(g, &map, f, Roster::local(None), None);
                 self.vessels.draw(g, area, &mut self.tags);
                 let here = frame.position(f.sample());
                 if map.show_paths

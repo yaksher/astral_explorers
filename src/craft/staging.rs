@@ -224,7 +224,7 @@ impl Craft {
                     v.fairing = None;
                 }
                 if v.column == 0 {
-                    v.exposed = v.index == tail;
+                    v.exposed = v.part.exposed_at(v.index, tail + 1);
                 }
                 instances.push(v);
             }

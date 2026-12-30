@@ -99,6 +99,7 @@ fn save_code<'de, D: Deserializer<'de>>(input: D) -> Result<u16, D::Error> {
 mod burn;
 #[path = "intake.rs"]
 mod intake;
+pub use intake::PropInstallation;
 #[path = "isp.rs"]
 mod isp;
 #[path = "nozzles.rs"]
@@ -198,7 +199,7 @@ pub struct Spec {
     /// A turbojet uses the LF pool and ambient air instead of onboard oxidizer.
     #[serde(default)]
     pub airbreathing: bool,
-    pub turbine: Option<intake::Turbine>,
+    pub air_engine: Option<intake::AirEngine>,
     /// Nominal inlet capacity or external demand in kg/s at sea level.
     /// Airbreathing engines with zero demand have integral inlets.
     #[serde(default)]
@@ -630,9 +631,21 @@ impl Spec {
                 && self.air_draw_kg_s.is_finite()
                 && self.air_draw_kg_s >= 0.
                 && (self.intake_kg_s == 0. || radial && self.wing_area == 0. && !self.runway_wheel)
-                && (self.airbreathing || self.turbine.is_none() && self.air_draw_kg_s == 0.),
-            "inlets need a radial module and external air demand needs a turbine",
+                && (self.airbreathing || self.air_engine.is_none() && self.air_draw_kg_s == 0.),
+            "inlets need a radial module and external air demand needs an airbreathing engine",
         )?;
+        if let Some(prop) = self.prop_installation() {
+            require(
+                matches!(self.profile, Engine { cluster: false })
+                    && self.dry > prop.rotor_kg
+                    && self.width >= prop.diameter_m as f32
+                    && self.wall_profile.is_empty()
+                    && self.model.is_empty()
+                    && self.crush_depth == 0.
+                    && self.gimbal_degrees == 0.,
+                "propeller needs a fixed single installation with room for its casing and rotor",
+            )?;
+        }
         let local = !self.model.is_empty();
         require(
             local || self.thumbnail.is_empty(),

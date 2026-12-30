@@ -1,5 +1,5 @@
-//! Preflight travel of an axial drive at its installed zero. Every copy
-//! moves its whole output branch while the other drives remain stationary.
+//! Preflight travel from the installed pose. Move one physical copy
+//! and one axis at a time, with all other drives stationary.
 use super::*;
 use crate::encounter::{CrossSection, Sweep};
 
@@ -51,63 +51,129 @@ impl JointTravel {
                 Err(DriveLock::NoOutput) => return Some(Self::NoOutput),
                 Err(DriveLock::Braced) => return Some(Self::Braced),
             };
-            let down = step.down;
-            let solids = hull.solids();
-            let moving = |s: &contact::Solid| step.ids.contains(hull.id(s.slot));
-            let fixed = || solids.iter().filter(|s| !moving(s));
-            // Large cuts can have hundreds of members on each side.
-            // One projection per fixed piece can reject most pairs
-            // before constructing a second path. Keep hull order for
-            // simultaneous contacts, and allocate nothing on small arms.
-            let mut floors = Vec::new();
-            let mut first = f64::INFINITY;
-            let large = PREPARE && solids.len() >= 24;
-            if large && step.ids.len() >= 3 {
-                for b in fixed() {
-                    let q = step.path(&hull, Gear::Stowed, b, false);
-                    let floor = q.piece.support(down * -1.).dot(down);
-                    floors.push((floor, b));
-                    first = first.min(floor);
-                }
+            result.trace::<PREPARE>(&hull, &step, SweepMode::Inspection);
+        }
+        Some(result)
+    }
+
+    fn trace<const PREPARE: bool>(&mut self, hull: &contact::Hull, step: &Step, mode: SweepMode) {
+        let down = step.down;
+        let solids = hull.solids();
+        let moving = |s: &contact::Solid| step.ids.contains(hull.id(s.slot));
+        let fixed = || solids.iter().filter(|s| !moving(s));
+        // Large cuts can have hundreds of members on each side.
+        // One projection per fixed piece can reject most pairs
+        // before constructing a second path. Keep hull order for
+        // simultaneous contacts, and allocate nothing on small arms.
+        let mut floors = Vec::new();
+        let mut first = f64::INFINITY;
+        let large = PREPARE && solids.len() >= 24;
+        if large && step.ids.len() >= 3 {
+            for b in fixed() {
+                let q = step.path(hull, Gear::Stowed, b, false);
+                let floor = q.piece.support(down * -1.).dot(down);
+                floors.push((floor, b));
+                first = first.min(floor);
             }
-            for a in solids.iter().filter(|s| moving(s)) {
-                let p = step.path(&hull, Gear::Stowed, a, true);
-                let limit = face_limit(p, down);
-                let mut check = |b: &contact::Solid| {
-                    if a.slot == step.head && b.slot == base && hull.shaft(a) {
-                        return;
-                    }
-                    let q = step.path(&hull, Gear::Stowed, b, false);
-                    let end = match result {
-                        Self::Limited { fraction, .. } => fraction,
-                        _ => 1.,
-                    };
-                    if large && clear_arc(p, q, end) {
-                        return;
-                    }
-                    if let Some((fraction, point)) =
-                        cast(p, q, down, limit, end, SweepMode::Inspection)
-                    {
-                        result = Self::Limited {
-                            fraction,
-                            slots: [a.slot, b.slot],
-                            contact: point
-                                .map(|v| (v, hull.member_piece(b, Gear::Stowed).cross_section(v))),
-                        };
-                    }
+        }
+        for a in solids.iter().filter(|s| moving(s)) {
+            let p = step.path(hull, Gear::Stowed, a, true);
+            let limit = face_limit(p, down);
+            let mut check = |b: &contact::Solid| {
+                if a.slot == step.head && b.slot == step.base && hull.shaft(a) {
+                    return;
+                }
+                let q = step.path(hull, Gear::Stowed, b, false);
+                let end = match *self {
+                    Self::Limited { fraction, .. } => fraction,
+                    _ => 1.,
                 };
-                if floors.is_empty() {
-                    fixed().for_each(check);
-                } else if limit + encounter::GRAZE_GAP >= first {
-                    for &(floor, b) in &floors {
-                        if limit + encounter::GRAZE_GAP >= floor {
-                            check(b);
-                        }
+                if large && clear_arc(p, q, end) {
+                    return;
+                }
+                if let Some((fraction, point)) = cast(p, q, down, limit, end, mode) {
+                    *self = Self::Limited {
+                        fraction,
+                        slots: [a.slot, b.slot],
+                        contact: point
+                            .map(|v| (v, hull.member_piece(b, Gear::Stowed).cross_section(v))),
+                    };
+                }
+            };
+            if floors.is_empty() {
+                fixed().for_each(check);
+            } else if limit + encounter::GRAZE_GAP >= first {
+                for &(floor, b) in &floors {
+                    if limit + encounter::GRAZE_GAP >= floor {
+                        check(b);
                     }
                 }
             }
         }
-        Some(result)
+    }
+}
+
+/// Each throw stops at the earliest obstruction across all installed copies.
+/// A locked copy prevents both axes moving on that copy.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MountTravel {
+    Unattached {
+        copy: usize,
+    },
+    Braced {
+        copy: usize,
+    },
+    /// Negative swivel, positive swivel, then pitch. None means full travel.
+    Axes([Option<HingeLimit>; 3]),
+}
+
+impl MountTravel {
+    // Axis bit and distance from the neutral command to each physical stop.
+    const THROWS: [(usize, f64); 3] = [(0, -SWIVEL_ZERO), (0, 1. - SWIVEL_ZERO), (PITCH, 1.)];
+
+    pub fn ranges() -> [f64; 3] {
+        Self::THROWS.map(|(axis, amount)| stroke(Part::Turret, axis) * amount)
+    }
+
+    pub fn check(craft: &Craft, report: &Report, row: usize, index: usize) -> Option<Self> {
+        let group = report.groups.iter().chain(&report.pad).nth(row)?;
+        let mut copies = group
+            .instances
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.index == index && p.part == Part::Turret)
+            .peekable();
+        copies.peek()?;
+        let structure = Structure::for_group(craft, report, group);
+        let hull = contact::Hull::linked(&group.instances, &structure, 0);
+        let mut travel = [JointTravel::Clear; 3];
+        for (ordinal, (base, _)) in copies.enumerate() {
+            let copy = ordinal + 1;
+            for (limit, (axis, amount)) in travel.iter_mut().zip(Self::THROWS) {
+                let id = hull.id(base) | axis;
+                let step = match Step::mount(group, &structure, 0, base, id, 0., amount) {
+                    Ok(step) => step,
+                    Err(DriveLock::NoOutput) => return Some(Self::Unattached { copy }),
+                    Err(DriveLock::Braced) => return Some(Self::Braced { copy }),
+                };
+                // The moving shell is the mount itself. There is no axial
+                // output seating on its base, even against its own host.
+                limit.trace::<true>(&hull, &step, SweepMode::Powered { seat: false });
+            }
+        }
+        let ranges = Self::ranges();
+        Some(Self::Axes(std::array::from_fn(|i| match travel[i] {
+            JointTravel::Limited {
+                fraction,
+                slots,
+                contact,
+            } => Some(HingeLimit {
+                radians: ranges[i].abs() * fraction,
+                slots,
+                point: contact.map(|(point, _)| point),
+            }),
+            _ => None,
+        })))
     }
 }
 

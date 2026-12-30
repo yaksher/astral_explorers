@@ -37,6 +37,10 @@ fn row(w: f32, i: usize) -> Rect {
     rect(w - 195., 523. + 68. * i as f32, 171., 63.)
 }
 
+pub(super) fn clear_button(w: f32) -> Rect {
+    rect(w - 78., 493., 54., 27.)
+}
+
 impl Passes {
     pub fn update(&mut self, now: f64, pilot: &Track, target: &Track, planner: &Planner) {
         update(&mut self.coast, pilot, target, now);
@@ -56,10 +60,24 @@ impl Passes {
             }
         }
     }
-    pub fn panel(&self, g: &mut Canvas, now: f64) {
+    pub fn panel(&self, g: &mut Canvas, now: f64, comparison: Option<&str>) {
         let h = if self.planned.is_some() { 173. } else { 105. };
-        g.rounded(rect(g.w - 205., 493., 191., h), 5., 0x171d22ef);
-        g.txt(g.w - 190., 502., 12., WHITE, BOLD, "CLOSEST APPROACH");
+        if let Some(name) = comparison {
+            g.rounded(rect(g.w - 205., 489., 191., h + 4.), 5., 0x171d22ef);
+            g.txt(g.w - 194., 492., 10., WHITE, BOLD, "CLOSEST APPROACH");
+            g.txt(
+                g.w - 194.,
+                504.,
+                13.,
+                TARGET,
+                BOLD,
+                crate::center::fit(name, 112., 13., BOLD),
+            );
+            key(g, clear_button(g.w), "CLEAR", false);
+        } else {
+            g.rounded(rect(g.w - 205., 493., 191., h), 5., 0x171d22ef);
+            g.txt(g.w - 190., 502., 12., WHITE, BOLD, "CLOSEST APPROACH");
+        }
         for (i, (slot, name, color)) in [
             (&self.coast, "COAST", ORBIT),
             (&self.planned, "AFTER BURN", PLAN),

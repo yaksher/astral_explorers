@@ -474,11 +474,9 @@ fn diameter_label(part: Part) -> Option<BadgeText> {
     {
         return None;
     }
-    let width = if spec.shaft_power_kw() > 0. {
-        craft::Spec::PROP_MOUNT
-    } else {
-        spec.width
-    };
+    let width = spec
+        .prop_installation()
+        .map_or(spec.width, |prop| prop.mount);
     let metres = |v: f32| {
         let scale = if v >= 10. { 100. } else { 1000. };
         (v * scale).round() / scale
@@ -670,6 +668,22 @@ fn part_icon(
             MONO,
             label,
         );
+        mark.x
+    } else if let Some(prop) = p.spec().prop_installation() {
+        let mark = rect(b.right() - 27., b.y + 3., 24., 15.);
+        g.rounded(mark, 3., 0x20272dff);
+        let ink = if hot { GOLD } else { STEEL };
+        let hub = (mark.x + 7., mark.cy());
+        for blade in 0..prop.blades {
+            let angle = std::f32::consts::TAU * f32::from(blade) / f32::from(prop.blades);
+            g.line(
+                hub,
+                (hub.0 + 5. * angle.sin(), hub.1 - 5. * angle.cos()),
+                2.,
+                ink,
+            );
+        }
+        g.center(mark.x + 18., mark.y + 2., 10., ink, MONO, prop.blades);
         mark.x
     } else if matches!(p.spec().profile, Profile::Engine { .. }) && p.spec().model.is_empty() {
         let mark = rect(b.right() - 27., b.y + 3., 24., 15.);
@@ -910,7 +924,7 @@ const SEARCH_INDEX_BUDGET: usize = 4 << 20;
 
 struct SearchEntry {
     category: PartCategory,
-    offsets: [u32; 4],
+    offsets: [u32; 5],
 }
 
 struct SearchIndex {
@@ -919,7 +933,7 @@ struct SearchIndex {
 }
 
 impl SearchIndex {
-    fn fields(part: Part) -> [&'static str; 3] {
+    fn fields(part: Part) -> [&'static str; 4] {
         let spec = part.spec();
         [
             &spec.title,
@@ -931,6 +945,11 @@ impl SearchIndex {
                 "parachutes"
             } else {
                 ""
+            },
+            match spec.prop_installation() {
+                Some(prop) if prop.tractor => "Nose tractor piston propeller",
+                Some(_) => "Aft pusher propeller",
+                None => "",
             },
         ]
     }
@@ -953,7 +972,7 @@ impl SearchIndex {
         let mut entries = Vec::new();
         entries.try_reserve_exact(parts.len()).ok()?;
         for &part in parts {
-            let mut offsets = [0; 4];
+            let mut offsets = [0; 5];
             offsets[0] = text.len().try_into().ok()?;
             for (i, field) in Self::fields(part).into_iter().enumerate() {
                 text.extend(name_bytes(field).map(char::from));
@@ -996,11 +1015,12 @@ impl SearchIndex {
                     if category != Category::All && category != Category::Group(entry.category) {
                         return None;
                     }
-                    let [a, b, c, d] = entry.offsets.map(|v| v as usize);
+                    let [a, b, c, d, e] = entry.offsets.map(|v| v as usize);
                     (query.empty
                         || self.text[a..b].contains(needle)
                         || self.text[b..c].contains(needle)
-                        || self.text[c..d].contains(needle))
+                        || self.text[c..d].contains(needle)
+                        || self.text[d..e].contains(needle))
                     .then_some(part)
                 }),
         );
@@ -1414,6 +1434,9 @@ mod tests {
             (Part::FiveF1, "10.06m"),
             (Part::Rutherford, "0.3m"),
             (Part::CaravanTurboprop, "0.9m"),
+            (Part::WrenProp, "1.3m"),
+            (Part::WrenProp180, "1.3m"),
+            (Part::WrenCabin, "1.3m"),
             (Part::SICCollar, "10.06m"),
             (Part::SIITaper, "6.614/10.06m"),
             (Part::P120C, "3.4m"),
@@ -1565,6 +1588,32 @@ mod tests {
         editor.capture_category("Electrical").unwrap();
         assert_eq!(draw_list(&mut editor, &parts, &input), None);
         assert_eq!(editor.part_query, "tank");
+    }
+
+    #[test]
+    fn wren_search_finds_propellers_by_layout_and_the_cabin_as_a_cockpit() {
+        let parts = craft::parts();
+        let mut cache = FilterCache::default();
+        let tractors = [Part::WrenProp, Part::WrenProp180];
+        for query in ["Wren", "wren prop", "nose tractor", "piston"] {
+            let engines = cache.select(parts, Group(Engines), query);
+            assert!(engines.starts_with(&tractors), "{query} {engines:?}");
+        }
+        let pushers = cache.select(parts, Group(Engines), "aft pusher");
+        assert!(pushers.starts_with(&[Part::CaravanTurboprop]));
+        assert!(!pushers.iter().any(|p| tractors.contains(p)));
+        let props = cache.select(parts, Group(Engines), "propeller");
+        assert!(
+            props.contains(&Part::CaravanTurboprop) && tractors.iter().all(|p| props.contains(p))
+        );
+        for query in ["Wren cabin", "cockpit"] {
+            assert!(
+                cache
+                    .select(parts, Group(Pods), query)
+                    .contains(&Part::WrenCabin)
+            );
+        }
+        assert_eq!(crew_mark(Part::WrenCabin), Some(CrewMark::Command));
     }
 
     #[test]
@@ -2369,7 +2418,7 @@ mod search_index_tests {
             text: "axyb".into(),
             entries: vec![SearchEntry {
                 category: Utility,
-                offsets: [0, 1, 3, 4],
+                offsets: [0, 1, 3, 4, 4],
             }],
         };
         let only = [craft::Part::Cabin];
@@ -2392,6 +2441,9 @@ mod search_index_tests {
             "TaNk".into(),
             "parachutes".into(),
             "cabin".into(),
+            "nose tractor".into(),
+            "aft pusher".into(),
+            "propeller".into(),
             "×".into(),
             "Å".into(),
             "5 × F-1".into(),
@@ -2406,8 +2458,9 @@ mod search_index_tests {
         ];
         // Exercise real field substrings and a query spanning adjacent fields.
         for &part in parts.iter().take(24) {
-            let [title, label, name] = SearchIndex::fields(part);
-            for s in [title, label, name] {
+            let fields = SearchIndex::fields(part);
+            let [title, label, ..] = fields;
+            for s in fields {
                 queries.push(s.to_ascii_uppercase());
                 queries.push(s.chars().take(4).collect());
             }

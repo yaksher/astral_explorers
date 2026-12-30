@@ -162,7 +162,8 @@ struct Frame {
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 enum Fit {
     Stock,
-    Fairing {
+    // A rigid shell or tractor has its elastic node off the mid-plane.
+    AxialMass {
         offset: f64,
         dry: f64,
     },
@@ -181,7 +182,7 @@ struct Leg(u8);
 
 impl Frame {
     fn flex_center(self) -> Vec3 {
-        if let Fit::Fairing { offset, .. } = self.fit {
+        if let Fit::AxialMass { offset, .. } = self.fit {
             self.center + self.axis * offset
         } else {
             self.center
@@ -194,7 +195,7 @@ impl Frame {
         if fold.section != ShellSection::Whole {
             return fold.torn_mass(self.hardware(), self.right, self.axis).0;
         }
-        if let Fit::Fairing { offset, .. } = self.fit {
+        if let Fit::AxialMass { offset, .. } = self.fit {
             return self.axis * offset;
         }
         if !self.kind.can_tear() {
@@ -223,8 +224,12 @@ impl Frame {
         if let Fit::Separator(ring) = self.fit {
             ring.fit(&mut hardware);
         }
-        if let Fit::Fairing { dry, .. } = self.fit {
+        if let Fit::AxialMass { dry, .. } = self.fit {
             hardware.dry = dry;
+            if let Some(prop) = hardware.prop_installation() {
+                hardware.top_width = prop.mount;
+                hardware.bottom_width = prop.mount;
+            }
         }
         if let Fit::Engine {
             height,
@@ -702,7 +707,9 @@ impl Hull {
             let r = v.width() * 0.5;
             // Every point of the profile shares this transform and bell state.
             let pose = v.transform();
-            let exposed_bell = v.exposed && spec.thrust > 0. && spec.shaft_power_kw() == 0.;
+            let axis = vec3(pose.direction([0., 1., 0.])).normalized();
+            let prop = spec.prop_installation().filter(|_| v.exposed);
+            let exposed_bell = v.exposed && spec.thrust > 0. && prop.is_none();
             let nose = matches!(spec.profile, Profile::Pod)
                 && spec.crush_depth > 0.
                 && spec.model.is_empty();
@@ -713,8 +720,13 @@ impl Hull {
                 host: None,
                 kind: v.part,
                 fit: if let Some(shell) = v.fairing {
-                    Fit::Fairing {
+                    Fit::AxialMass {
                         offset: shell.mass_shape()[0],
+                        dry: v.dry(),
+                    }
+                } else if let Some((offset, _)) = spec.tractor_frame(axis) {
+                    Fit::AxialMass {
+                        offset,
                         dry: v.dry(),
                     }
                 } else if let Some(ring) = v.separator {
@@ -751,7 +763,7 @@ impl Hull {
                 },
                 id: part,
                 center: vec3(pose.center()),
-                axis: vec3(pose.direction([0., 1., 0.])).normalized(),
+                axis,
                 right: vec3(pose.direction([1., 0., 0.])).normalized(),
             });
             let mut add = |local, radius: f32, gear, fin| {
@@ -776,7 +788,6 @@ impl Hull {
             // Envelope of the load-bearing profiles in vehicle.rs. Cosmetic
             // detail and steering leave the contact shape unchanged.
             let frame = frames[part];
-            let axis = frame.axis;
             let at = |x: f32, depth: f32, z: f32| vec3(pose.point([x, -depth, z]));
             let mut solid = |piece, gear, end, fin| {
                 solids.push(Solid {
@@ -894,22 +905,22 @@ impl Hull {
                     }
                     ring(h, shell[8][1]);
                 }
-                Profile::Engine { .. } if v.exposed && spec.shaft_power_kw() > 0. => {
-                    for &[depth, radius] in &spec.wall_profile {
+                Profile::Engine { .. } if prop.is_some() => {
+                    let prop = prop.unwrap();
+                    for &[depth, radius] in prop.casing {
                         ring(depth, radius);
                     }
-                    let radius = spec.propeller_diameter_m() * 0.5;
-                    for d in [
-                        Spec::PROP_DEPTH - Spec::PROP_HALF,
-                        Spec::PROP_DEPTH + Spec::PROP_HALF,
-                    ] {
+                    // Separate from the watertight rings. Even with a stopped
+                    // shaft, reserve the entire blade envelope for contact.
+                    let radius = prop.diameter_m * 0.5;
+                    for d in [prop.depth - prop.half, prop.depth + prop.half] {
                         add([0., -d, 0.], radius as f32, None, None);
                     }
                     solid(
                         Piece::tapered(
-                            at(0., Spec::PROP_DEPTH, 0.),
+                            at(0., prop.depth, 0.),
                             axis,
-                            2. * f64::from(Spec::PROP_HALF),
+                            2. * f64::from(prop.half),
                             radius,
                             radius,
                         ),
@@ -1437,7 +1448,14 @@ impl Hull {
 
     pub fn member(&self, slot: usize) -> (Part, Vec3) {
         let frame = self.shape.frames[slot];
-        (frame.kind, self.pose(slot).point(frame.center))
+        // The intercraft excursion bound measures angular reach from here.
+        // A tractor rotates about its elastic node, aft of the mid-plane.
+        let pivot = if matches!(frame.fit, Fit::AxialMass { .. }) && frame.kind.tractor() {
+            frame.flex_center()
+        } else {
+            frame.center
+        };
+        (frame.kind, self.pose(slot).point(pivot))
     }
 
     pub(super) fn wheel_scale(&self, slot: usize) -> f64 {
@@ -3629,6 +3647,191 @@ mod tests {
         assert!((gap(radius + 0.25) - 0.25).abs() < 1e-6);
         assert!((gap(1.) + 0.2954).abs() < 1e-6);
         assert!(parts[0].hardware().top_width < 1.);
+    }
+
+    #[test]
+    fn propeller_tip_clearance_and_sweeps_survive_loss_of_power() {
+        use crate::encounter::{Path, Sweep, sweep};
+        // Independent stations from the nose, including the aft-facing control.
+        for (part, depth, half, radius, volume) in [
+            (Part::WrenProp, 0.24, 0.055, 0.95, 0.90235549),
+            (Part::WrenProp180, 0.24, 0.055, 1., 0.90235549),
+            (Part::CaravanTurboprop, 1.72, 0.075, 1.2954, 0.84329775),
+        ] {
+            let mut craft = Craft::empty();
+            craft.insert(part, 0).unwrap();
+            let report = craft.check();
+            let parts = report.instances();
+            let mut hull = Hull::new(parts);
+            let tip = vec3(parts[0].point([0.; 3]));
+            for failed in [false, true] {
+                if failed {
+                    assert!(hull.apply_damage(&[1.]));
+                }
+                let water: f64 = hull.cells().iter().map(|(_, c)| c.volume()).sum();
+                assert!((water - volume).abs() < 1e-6, "{part:?}: {water}");
+                // Minimum height of a cylinder on a tangent plane. Reversing
+                // pitch swaps its supporting edge. Roll cannot change the gap.
+                for pitch in [-0.16_f64, 0., 0.16] {
+                    let (s, c) = pitch.sin_cos();
+                    let contact = s * depth + s.abs() * half + c * radius;
+                    for roll in [0., 0.83_f64, 2.4] {
+                        let (u, v) = roll.sin_cos();
+                        let basis = Basis {
+                            nose: Vec3::new(c, s, 0.),
+                            right: Vec3::new(-u * s, u * c, v),
+                        };
+                        for gap in [-0.005, 0.005] {
+                            let height = Body::Earth.radius() + contact + gap;
+                            let actual = hull.clearance(
+                                GroundPatch::level(Body::Earth),
+                                Vec3::Y * height,
+                                basis,
+                                tip,
+                                Gear::Missing,
+                            );
+                            assert!((actual - gap).abs() < 1e-6, "{part:?}: {actual}");
+                        }
+                    }
+                }
+                // Approach either face 5 mm inside the swept radius, well
+                // outside the cowling. A second pass clears the tips by 1 cm.
+                for sign in [-1., 1.] {
+                    for (offset, hits) in [(-0.005, true), (0.02, false)] {
+                        let probe = Path {
+                            piece: Piece::sphere(Vec3::ZERO, 0.01),
+                            center: tip + Vec3::new(radius + offset, sign * 0.5 - depth, 0.),
+                            velocity: Vec3::Y * (-2. * sign),
+                            spin: Vec3::ZERO,
+                        };
+                        let mut count = 0;
+                        for solid in &hull.shape.solids {
+                            let path = Path {
+                                piece: solid.piece,
+                                center: Vec3::ZERO,
+                                velocity: Vec3::ZERO,
+                                spin: Vec3::ZERO,
+                            };
+                            match sweep(path, probe, 0.5) {
+                                Sweep::Clear => {}
+                                Sweep::Hit(h) => {
+                                    assert!((h.time - (0.49 - half) / 2.).abs() < 1e-6);
+                                    count += 1;
+                                }
+                                Sweep::Unresolved(t) => panic!("{part:?} stopped at {t}"),
+                            }
+                        }
+                        assert_eq!(count, usize::from(hits), "{part:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn propeller_clearance_when_the_runway_seats_three_wheels() {
+        // Trainer nose, cabin, fuel spine and wheel stations. Keep the rig
+        // independent of the example's wing planform and control tuning.
+        for (code, radius) in [("0322", 0.95), ("0324", 1.)] {
+            let craft = Craft::decode(&format!(
+                "KSP19 0 1 ~{code}a~0323a~0301a[1.3:0.34:3.5:F:70:0] \
+                 1,180,-87,1,0,0,~02D8a 1,157,96,m2,0,0,~02D8a;2,-1,0,0,0,0,0,0,false,false,8,100,100,0,M,100"
+            )).unwrap();
+            let f = super::super::Flight::runway(&craft).unwrap();
+            let (hull, center) = f.geometry(f.airframe.properties(&f.stages));
+            let origin = f.attitude.basis.local(f.pos) - center;
+            let height = |p: &Feature| {
+                (origin + p.nearest(origin, &hull.shape.frames[p.part])).len()
+                    - Body::Earth.radius()
+            };
+            let min_gap = |slot| {
+                hull.shape
+                    .features
+                    .iter()
+                    .filter(|p| p.part == slot)
+                    .map(height)
+                    .fold(f64::INFINITY, f64::min)
+            };
+            let mut wheels = 0;
+            for (i, frame) in hull.shape.frames.iter().enumerate() {
+                if frame.kind.spec().undercarriage.is_some() {
+                    assert!((min_gap(i) - 0.002).abs() < 1e-5);
+                    wheels += 1;
+                }
+            }
+            assert_eq!(wheels, 3);
+            let sin = f.up().dot(f.direction());
+            let tip = f.center_altitude() + f.model_tip_offset().dot(f.up());
+            let bottom = tip - 0.24 * sin - 0.055 * sin.abs() - radius * (1. - sin * sin).sqrt();
+            let disk = min_gap(0);
+            assert!(
+                disk > 0.1 && (disk - bottom).abs() < 1e-5,
+                "{disk} vs {bottom}"
+            );
+            println!("rotor radius {radius} m, clearance {disk:.6} m");
+        }
+    }
+
+    #[test]
+    fn propeller_tractor_contact_and_air_loads_share_the_flex_pivot() {
+        use crate::airframe::{Flow, Readings};
+        for part in [Part::WrenProp, Part::WrenProp180] {
+            let mut c = Craft::empty();
+            c.insert(part, 0).unwrap();
+            let report = c.check();
+            let mut hull = Hull::new(report.instances());
+            let mut air = Airframe::fragment(report.instances());
+            let center = air.moments(0, [0.].into_iter()).center;
+            assert_eq!(hull.shape.frames[0].hardware().bottom_width, 1.3);
+            let flex = Deflection {
+                translation: Vec3::new(0.12, -0.03, 0.02),
+                rotation: Vec3::new(0.12, 0.06, -0.09),
+            };
+            assert!(hull.update_geometry(&[flex], &[], &mut air, 0));
+            let p = air.moments(0, [0.].into_iter());
+            assert!((p.center - center - flex.translation).len() < 1e-12);
+            assert!((hull.load_center(0) - p.center).len() < 1e-12);
+            assert!((air.load_center(0, 0) - p.center).len() < 1e-12);
+            let mut loads = [Loads::default()];
+            let total = air.loads(
+                p,
+                Gear::Missing,
+                Flow {
+                    density: 1.225,
+                    inverse_sound: 1. / 340.,
+                    velocity: Vec3::new(18., 25., 4.),
+                    omega: Vec3::ZERO,
+                    fins: Default::default(),
+                },
+                Some(Readings {
+                    entry: None,
+                    sites: &mut loads,
+                    watts: &mut [0.],
+                    stalled: &mut 0,
+                }),
+            );
+            assert!(total.torque.len() > 1.);
+            assert!((loads[0].torque - total.torque).len() < 1e-10);
+
+            // Measure the lever used by the angular excursion bound, then
+            // turn the tilted rotor farther without translating its node.
+            let (hub, radius) = hull.solids().last().unwrap().piece.bounds();
+            let witness = Vec3::new(part.spec().propeller_diameter_m() * 0.5, -0.185, 0.);
+            let old = hull.pose(0);
+            let pivot = hull.member(0).1;
+            assert!((pivot - p.center).len() < 1e-12);
+            let reach = (old.point(hub) - pivot).len() + radius;
+            let turn = 0.025;
+            let next = Deflection {
+                rotation: flex.rotation + Vec3::Z * turn,
+                ..flex
+            };
+            assert!(hull.deform(&[next]));
+            assert!((hull.member(0).1 - pivot).len() < 1e-12);
+            let tip = hull.pose(0).point(witness);
+            assert!((tip - old.point(witness)).len() <= turn * reach);
+            assert!((tip - PartPose::new(center, next).point(witness)).len() < 1e-12);
+        }
     }
 
     #[test]

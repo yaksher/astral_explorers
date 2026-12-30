@@ -222,10 +222,7 @@ impl Debris {
             loss.push(p.loss[p.hull.id(i)]);
             instances.push(p.instances[i]);
         }
-        let mut columns = Slots::new();
-        for v in instances.iter_mut().rev() {
-            v.exposed = columns.insert(v.column);
-        }
+        Instance::refit_exposure(&mut instances);
         let crush = p.crush.fragment(p.hull, mask, shared);
         let torn = shared
             .first()
@@ -1823,6 +1820,104 @@ impl Flight {
 pub(super) fn release_whole(f: &Flight) -> Debris {
     let mask = Slots::all(f.layout.instances().len());
     Debris::split(f, f.airframe.properties(&f.stages), &mask, &Slots::new())
+}
+
+#[test]
+fn wren_mirrored_engines_remain_identifiable_after_rail_and_stage_cuts() {
+    use crate::craft::{Placement, Source, graph::Graph};
+    let mut c = Craft::empty();
+    c.insert(Part::WrenCabin, 0).unwrap();
+    c.insert(Part::WrenProp, 0).unwrap();
+    c.insert(Part::SparFuselage, 2).unwrap();
+    let (mut c, rail) = c
+        .placed(
+            Source::New(Part::Radial),
+            Placement::Mirror {
+                host: 1,
+                degrees: 90,
+                offset: 0,
+            },
+            false,
+        )
+        .unwrap();
+    let tank = c.mount(Part::Fuselage, rail).unwrap();
+    let (c, _) = c
+        .placed(
+            Source::New(Part::WrenProp180),
+            Placement::Node {
+                index: tank,
+                top: true,
+            },
+            false,
+        )
+        .unwrap();
+    let graph = Graph::from_craft(&c).unwrap().snapshot();
+    assert_eq!(graph.links().len(), 8);
+    assert!(
+        graph
+            .components()
+            .iter()
+            .all(|id| *id == graph.components()[0])
+    );
+    let mut f = Flight::try_new(&c).unwrap();
+    let mut offered = Vec::new();
+    f.part_controls(0, |action| offered.push(action));
+    assert!(offered.contains(&PartAction::Engine(true)));
+    f.launch();
+    for i in [0, 4, 7] {
+        assert!(f.display_group().instances[i].exposed);
+        assert!(f.engine_output(i) > 0.);
+    }
+    assert!(f.command_part(4, PartAction::Engine(false)));
+    assert_eq!(f.engine_output(4), 0.);
+    assert!(f.engine_output(7) > 0.);
+    assert!(f.command_part(4, PartAction::Engine(true)));
+    let before = f.mass();
+    assert!(f.command_part(3, PartAction::Decouple));
+    assert_eq!(f.part_id(4), Some(7));
+    assert!(f.display_group().instances[4].exposed);
+    assert!(f.engine_output(4) > 0.);
+    assert!(f.stage());
+    assert_eq!(f.debris().len(), 2);
+    for body in f.debris() {
+        let [rail, motor, tank] = body.instances() else {
+            panic!()
+        };
+        assert!(rail.part.rail() && rail.column != motor.column);
+        assert_eq!(motor.column, tank.column);
+        assert!(motor.part.tractor() && motor.exposed && tank.exposed);
+        assert!(body.engine_output(1) > 0.);
+        assert!(body.propellants(2).unwrap()[0] > 0.);
+    }
+    let released = f.debris().iter().map(Debris::mass).sum::<f64>();
+    assert!((f.mass() + released - before).abs() < 1e-7);
+    assert_eq!(f.pilot_slot(), Some(1));
+    assert!(f.has_control() && f.display_group().instances[0].exposed);
+}
+
+#[test]
+fn wren_cabin_fracture_leaves_no_command_or_fuel_on_an_isolated_motor() {
+    let mut c = Craft::empty();
+    c.insert(Part::WrenCabin, 0).unwrap();
+    c.insert(Part::WrenProp, 0).unwrap();
+    c.insert(Part::SparFuselage, 2).unwrap();
+    let mut f = Flight::try_new(&c).unwrap();
+    f.launch();
+    assert!(f.engine_output(0) > 0. && f.has_control());
+    let mut loads = [crate::airframe::Loads::default(); 3];
+    loads[0].force = Vec3::Y * 5_000_000.;
+    loads[1].force = loads[0].force * -1.;
+    f.stress = f.structure.update(&f.stages, Vec3::ZERO, &mut loads, 1.);
+    assert_eq!(f.stress.damage, 1.);
+    let before = f.mass();
+    f.break_attachments();
+    assert_eq!(f.display_group().instances.len(), 1);
+    assert!(f.display_group().instances[0].exposed);
+    assert!(f.pilot_slot().is_none() && f.hatch().is_none() && !f.has_control());
+    assert_eq!(f.engine_output(0), 0.);
+    assert_eq!(f.debris().len(), 1);
+    assert_eq!(f.debris()[0].instances()[0].part, Part::WrenCabin);
+    assert!((before - f.mass() - f.debris()[0].mass()).abs() < 1e-7);
 }
 
 #[test]

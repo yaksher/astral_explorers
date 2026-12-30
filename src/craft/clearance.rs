@@ -3,6 +3,7 @@
 //! into the flight loop. Every socket, pose and shape edit uses this path.
 use super::{Craft, Instance, WingControl};
 use crate::flight::Vec3;
+pub(super) mod rotor;
 
 // Allow a small recess for seams and brackets. Limit it by the
 // thinner body so a thin panel still has a solid interior.
@@ -19,6 +20,11 @@ fn vec([x, y, z]: [f32; 3]) -> Vec3 {
 enum Shape {
     Round(Vec<[f64; 2]>, [f64; 2]),
     Box(Vec3),
+    Tyre {
+        radius: f64,
+        half_width: f64,
+        travel: f64,
+    },
     Panel(Vec<Vec3>),
     Assembly(Vec<Solid>),
 }
@@ -141,6 +147,15 @@ impl Solid {
             }
             Shape::Box(half) => {
                 Vec3::new(half.x.copysign(x), half.y.copysign(y), half.z.copysign(z))
+            }
+            Shape::Tyre {
+                radius,
+                half_width,
+                travel,
+            } => {
+                let radial = y.hypot(z);
+                let k = if radial > 0. { radius / radial } else { 0. };
+                Vec3::new(half_width.copysign(x), y * k, z * k + travel.copysign(z))
             }
             Shape::Panel(points) => {
                 let d = Vec3::new(x, y, z);
@@ -357,6 +372,7 @@ impl Craft {
         layout: &[Instance],
         held: Option<&super::Slots>,
     ) -> Result<(), &'static str> {
+        rotor::check(layout)?;
         if self.rings.is_empty() {
             return Ok(());
         }

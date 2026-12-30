@@ -93,7 +93,7 @@ impl Id {
     fn sample(self, chart: &Chart, f: &Flight) -> Option<Sample> {
         let track = match self.path {
             Path::Pilot => &chart.coast,
-            Path::Target if f.target_sample().is_some() => &chart.partner,
+            Path::Target if !chart.partner.data.samples.is_empty() => &chart.partner,
             Path::Planned(n) if chart.planner.preview_start() == Some(n) => &chart.planner.track,
             _ => return None,
         };
@@ -147,6 +147,12 @@ impl Track {
 }
 
 impl Chart {
+    pub(super) fn clear_partner_pins(&mut self) {
+        self.pins.retain(|pair| pair.path != Path::Target);
+        self.details.retain(|pin| pin.id.path != Path::Target);
+        self.pressed_pin = self.pressed_pin.filter(|(_, id)| id.path != Path::Target);
+    }
+
     fn point_under_cursor(&self, g: &Canvas, f: &Flight, map: &Projection) -> Option<Id> {
         if f.status != Status::Flying
             || f.grounded()

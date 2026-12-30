@@ -520,6 +520,19 @@ impl FlightCamera {
                         self.orbit.elevation = 0.62;
                         self.orbit.yaw = -0.35;
                     }
+                    Follow::Cabin
+                        if self.orbit.yaw == FlightOrbit::default().yaw
+                            && self.orbit.elevation == FlightOrbit::default().elevation
+                            && f.pilot_slot().is_some_and(|slot| {
+                                f.display_group().instances[slot].part
+                                    == astral_explorers::craft::Part::WrenCabin
+                            }) =>
+                    {
+                        // A port-side aircraft door looks out beneath the
+                        // wing. Start just forward of it, near sill height.
+                        self.orbit.yaw = -0.72;
+                        self.orbit.elevation = 0.035;
+                    }
                     Follow::Pair => {
                         self.orbit.yaw = -0.32;
                         self.orbit.elevation = 0.42;
@@ -910,6 +923,27 @@ mod tests {
         let mut g = Canvas::new(frame, &input);
         mission.draw(&mut g, 0., &mut None, &mut CloudQuality::default());
         g.f.active_labels = g.text_count;
+    }
+
+    #[test]
+    fn wren_cabin_view_starts_forward_of_the_door_and_keeps_manual_orbit() {
+        let c = Craft::decode("KSP19 0 1 ~0322a~0323a~0301a[1.3:0.34:3.5:F:70:0]").unwrap();
+        let f = Flight::try_new(&c).unwrap();
+        let mut cam = FlightCamera::default();
+        cam.toggle_cabin();
+        let first = cam.follow(&f, 0.);
+        let hatch = f.hatch().unwrap();
+        assert!(first.back.dot(hatch.right) < -0.55);
+        assert!(first.back.dot(hatch.out) > 0.65);
+        assert!(first.back.dot(hatch.up).abs() < 0.05);
+        cam.orbit.yaw = 0.3;
+        assert!(cam.follow(&f, 0.).back.dot(hatch.right) > 0.2);
+        cam.toggle_cabin();
+        cam.toggle_cabin();
+        cam.orbit.yaw = 0.58;
+        cam.orbit.zoom = 1.25;
+        assert!(cam.follow(&f, 0.).back.dot(hatch.right) > 0.48);
+        assert_eq!(cam.orbit.zoom, 1.25);
     }
 
     #[test]

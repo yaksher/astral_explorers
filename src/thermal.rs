@@ -174,6 +174,7 @@ impl Network {
         for (i, v) in parts.iter().enumerate() {
             let spec = v.hardware();
             let top = i == 0 || parts[i - 1].column != v.column;
+            let bottom = Instance::last_in_column(parts, i);
             let cut = section(ids[i]);
             let mut size = grid::dimensions(*v);
             let area = if let Some(w) = v.wing {
@@ -197,13 +198,13 @@ impl Network {
                     } else {
                         0.
                     }
-                    + if v.exposed || cut == ShellSection::Fore {
+                    + if bottom || cut == ShellSection::Fore {
                         b * b
                     } else {
                         0.
                     })
             } else {
-                let ends = u8::from(top) + u8::from(v.exposed);
+                let ends = u8::from(top) + u8::from(bottom);
                 let width = size[0];
                 PI * width * (f64::from(spec.height) + f64::from(ends) * width * 0.25)
             };
@@ -654,6 +655,34 @@ mod tests {
             }
         }
         (before + after) * 0.5
+    }
+
+    #[test]
+    fn wren_preserves_legacy_reverse_column_exposure_for_thermal_ends() {
+        for craft in [Craft::default(), Craft::direct_boosters(), Craft::lunar()] {
+            let report = craft.check();
+            for group in report.groups.iter().chain(report.pad.iter()) {
+                for skip in [None, Some(0), Some(1), Some(2)] {
+                    let mut kept: Vec<_> = group
+                        .instances
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| Some(i % 3) != skip)
+                        .map(|(_, v)| *v)
+                        .collect();
+                    Instance::refit_exposure(&mut kept);
+                    let mut seen = Slots::new();
+                    for (slot, v) in kept.iter().enumerate().rev() {
+                        let old = seen.insert(v.column);
+                        if skip.is_none() {
+                            assert_eq!(group.instances[slot].exposed, old);
+                        }
+                        assert_eq!(v.exposed, old);
+                        assert_eq!(Instance::last_in_column(&kept, slot), old);
+                    }
+                }
+            }
+        }
     }
 
     #[test]

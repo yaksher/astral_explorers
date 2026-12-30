@@ -281,10 +281,14 @@ impl Mission {
 
     fn from_session(session: &Session) -> Self {
         let mut m = Self::from_run(session.run().clone());
-        if let Some(vessel) = session.vessels().first() {
-            m.pilot_skin = crate::vehicle::yaktoron::Skin::for_pilot(vessel.pilot_seed);
-        }
+        m.use_session_pilot(session);
         m
+    }
+
+    fn use_session_pilot(&mut self, session: &Session) {
+        if let Some(vessel) = session.vessels().first() {
+            self.pilot_skin = crate::vehicle::yaktoron::Skin::for_pilot(vessel.pilot_seed);
+        }
     }
 
     fn from_run(run: Run) -> Self {
@@ -1101,12 +1105,11 @@ impl Mission {
                 {
                     (g.mx, g.my) = (-1., -1.);
                 }
-                let session = self.origin.as_deref();
                 let roster = self
                     .network
                     .as_deref()
                     .and_then(network_flight::Network::roster)
-                    .unwrap_or_else(|| Roster::Solo(session.map_or(&[], Session::vessels)));
+                    .unwrap_or_else(|| Roster::local(self.origin.as_ref()));
                 let action = self.chart.draw_fleet(
                     g,
                     &self.run.sim,
@@ -1777,6 +1780,9 @@ fn rcs_flight_deck_releases_keys_and_never_maps_a_held_jet_to_throttle() {
     assert_eq!(game.mission().sticks.throttle, 0);
     assert_eq!(game.mission().run.sim.throttle, 0.);
 }
+
+#[cfg(test)]
+mod burn_warp;
 
 #[cfg(test)]
 #[path = "warp_controls.rs"]

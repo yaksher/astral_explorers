@@ -331,6 +331,13 @@ impl Flight {
         if !self.eva_available() {
             return;
         }
+        // The clamps support the change in vehicle mass. Place the crew
+        // relative to the re-seated hull on both a walk-up start and an
+        // ordinary exit at the sill.
+        if self.status == Status::Pad {
+            self.pod_mass(false);
+            self.seat_on_pad();
+        }
         let hatch = self.hatch().unwrap();
         let motion = match self.status {
             Status::Pad => Motion::AccessArm,
@@ -368,7 +375,7 @@ impl Flight {
         } else {
             Vec3::ZERO
         };
-        let mut controller = Eva {
+        let controller = Eva {
             motion,
             pace: Pace::Trot,
             canopy: Canopy::default(),
@@ -388,30 +395,24 @@ impl Flight {
         };
         controller.place(&mut suit, up, spin);
 
-        // Split about the old system COM. Position and velocity differences
-        // cancel the common orbital translation before computing orbital L.
-        let r = suit.pos - self.pos;
-        let dv = suit.vel - self.vel;
-        self.pod_mass(false);
-        let ratio = suit.mass() / self.mass();
-        self.pos = self.pos - r * ratio;
-        self.vel = self.vel - dv * ratio;
-        self.attitude.momentum = self.attitude.momentum
-            - suit.angular_momentum()
-            - r.cross(dv) * (suit.mass() * (1. + ratio));
         if self.status != Status::Pad {
+            // Split about the old system COM. Position and velocity differences
+            // cancel the common orbital translation before computing orbital L.
+            let r = suit.pos - self.pos;
+            let dv = suit.vel - self.vel;
+            self.pod_mass(false);
+            let ratio = suit.mass() / self.mass();
+            self.pos = self.pos - r * ratio;
+            self.vel = self.vel - dv * ratio;
+            self.attitude.momentum = self.attitude.momentum
+                - suit.angular_momentum()
+                - r.cross(dv) * (suit.mass() * (1. + ratio));
             self.neutralize();
         }
         if motion == Motion::Jetpack {
             self.insert_ship_slot(1);
             self.companions.push(suit.into());
         } else {
-            // Launch clamps hold the vehicle while the crew approach.
-            if walk_up {
-                self.seat_on_pad();
-                controller.feet = self.hatch().unwrap().sill + out * (ARM_LENGTH - 0.8);
-                controller.place(&mut suit, up, spin);
-            }
             self.crew.supported = Some(Box::new(suit));
         }
         self.crew.outside = Some(controller);
@@ -433,15 +434,21 @@ impl Flight {
             Some(suit) => *suit,
             None => self.take_free_suit(),
         };
-        let r = suit.pos - self.pos;
-        let dv = suit.vel - self.vel;
-        let ship_mass = self.mass();
-        self.pod_mass(true);
-        let ratio = suit.mass() / self.mass();
-        self.pos = self.pos + r * ratio;
-        self.vel = self.vel + dv * ratio;
-        self.attitude.momentum =
-            self.attitude.momentum + suit.angular_momentum() + r.cross(dv) * (ship_mass * ratio);
+        if self.status == Status::Pad {
+            self.pod_mass(true);
+            self.seat_on_pad();
+        } else {
+            let r = suit.pos - self.pos;
+            let dv = suit.vel - self.vel;
+            let ship_mass = self.mass();
+            self.pod_mass(true);
+            let ratio = suit.mass() / self.mass();
+            self.pos = self.pos + r * ratio;
+            self.vel = self.vel + dv * ratio;
+            self.attitude.momentum = self.attitude.momentum
+                + suit.angular_momentum()
+                + r.cross(dv) * (ship_mass * ratio);
+        }
         self.crew.outside = None;
     }
 

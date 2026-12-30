@@ -399,7 +399,7 @@ impl Window {
                 ROLE_ROW
             } else if solid_motor(part, config) {
                 BURN_ROW
-            } else if travel::axial(part) {
+            } else if part.robotic() {
                 travel::DRIVE_HEIGHT
             } else if config.wing.is_some_and(Wing::movable) {
                 travel::PANEL_HEIGHT
@@ -2182,6 +2182,27 @@ mod tests {
     }
 
     #[test]
+    fn wren_limit_uses_installed_power_and_survives_reload() {
+        for (part, half) in [(Part::WrenProp, "70.0 kW"), (Part::WrenProp180, "90.0 kW")] {
+            let mut craft = Craft::empty();
+            craft.insert(Part::WrenCabin, 0).unwrap();
+            craft.insert(part, 0).unwrap();
+            for hangar in [false, true] {
+                let mut e = Editor::with_design(craft.clone(), "Nose engine", hangar);
+                let panel = open(&mut e, 0);
+                let frame = click(&mut e, track(panel, part, 0));
+                for text in ["Shaft power limit", half, "50%"] {
+                    assert!(frame.texts.iter().any(|t| t.text == text), "{text}");
+                }
+                let restored = Craft::decode(&e.craft.encode()).unwrap();
+                assert_eq!(restored.config(0).unwrap().limit, 50);
+                hit(&mut e, b'Z');
+                assert_eq!(e.craft, craft);
+            }
+        }
+    }
+
+    #[test]
     fn caravan_limiter_displays_the_selected_shaft_power() {
         let part = Part::CaravanTurboprop;
         let mut craft = Craft::empty();
@@ -2815,6 +2836,79 @@ mod tests {
             .find(|v| v.part == Booster && v.index != booster)
             .unwrap();
         assert_eq!(e.craft.config(other.index).unwrap(), liquid);
+    }
+
+    #[test]
+    fn mount_travel_tracks_the_rail_stage_edit_and_undo_in_both_rooms() {
+        use crate::{platform::measure, ui_scale::UiScale};
+        let c = Craft::decode(include_str!("../../examples/mount-fit.craft")).unwrap();
+        let has = |f: &Frame, s: &str| f.texts.iter().any(|t| t.text == s);
+        let blocked = |f: &Frame| has(f, "Copy 2 hits PSLV rail") && has(f, "-47.63 deg");
+        let input = test_input();
+        for hangar in [false, true] {
+            let mut e = Editor::with_design(c.clone(), "Mount fit", hangar);
+            e.capture_config(3).unwrap();
+            let bounds = |g: &Canvas| {
+                e.part_window
+                    .unwrap()
+                    .bounds(g, Part::Turret, c.config(3).unwrap())
+            };
+            for scale in [UiScale::MIN, UiScale::default(), UiScale::MAX] {
+                let mut frame = Frame::default();
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                let r = bounds(&g);
+                e.draw_part_window(&mut g);
+                let labels = &g.f.texts[..g.text_count];
+                let get = |name: &str| labels.iter().find(|t| t.text == name).unwrap();
+                let end = |t: &crate::platform::Text| t.x + measure(&t.text, t.size, t.font);
+                assert!(end(get("Mount travel")) < travel::button(r, false).x * g.scale);
+                assert!(
+                    get("1.50 m tall    0.76 m wide").y + 14. * g.scale < get("Mount travel").y
+                );
+                // The part panel must leave the mark and its callout visible.
+                assert!(labels.iter().any(|t| t.text == "First contact"));
+                let contact = get("Copy 2 hits PSLV rail");
+                assert!(end(contact) <= (r.right() - 14.) * g.scale);
+                for (i, name) in ["-47.63 deg", "+180.00 deg", "+90.00 deg"]
+                    .iter()
+                    .enumerate()
+                {
+                    let angle = get(name);
+                    let axis = get(if i == 2 { "Pitch" } else { "Swivel" });
+                    assert!(end(axis) < angle.x && end(angle) < contact.x);
+                    assert!(angle.y + 14. * g.scale < r.bottom() * g.scale);
+                }
+                let note = get("One axis from neutral, gear stowed");
+                assert!(note.y > get("+90.00 deg").y + 14. * g.scale);
+                assert!(note.y + 14. * g.scale < r.bottom() * g.scale);
+            }
+            let panel = bounds(&Canvas::new(&mut Frame::default(), &input));
+            let initial = draw(&mut e, test_input());
+            assert!(has(&initial, "PAD") && blocked(&initial));
+            let clear = draw(
+                &mut e,
+                Input {
+                    mx: panel.cx(),
+                    my: travel::button(panel, false).y + 73.,
+                    ..test_input()
+                },
+            );
+            assert!(!has(&clear, "First contact"));
+            let released = click(&mut e, travel::button(panel, false));
+            assert!(has(&released, "STAGE 00") && has(&released, "-180.00 deg"));
+            assert!(!blocked(&released) && !has(&released, "First contact"));
+            assert!(blocked(&click(&mut e, travel::button(panel, true))));
+            assert_eq!(e.craft, c);
+            assert!(e.undo.is_empty());
+            e.remove(4);
+            assert!(e.part_window.is_none());
+            e.capture_config(3).unwrap();
+            assert!(has(&draw(&mut e, test_input()), "-180.00 deg"));
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft, c);
+            e.capture_config(3).unwrap();
+            assert!(blocked(&draw(&mut e, test_input())));
+        }
     }
 
     #[test]

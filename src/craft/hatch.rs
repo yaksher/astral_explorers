@@ -100,6 +100,7 @@ impl Instance {
             Part::EagleCommand => HatchMount::forward(3.395, 1.53, 0.93, 0.88, 0.),
             Part::SwiftCockpit | Part::DoveFrontCabin => HatchMount::port(2.08, radius, 0.80, 0.94),
             Part::AtrFrontCabin => HatchMount::port(2.78, radius, 0.92, 1.10),
+            Part::WrenCabin => HatchMount::port(1.10, radius, 0.94, 0.94),
             _ => HatchMount::forward(
                 0.84 * height,
                 radius,

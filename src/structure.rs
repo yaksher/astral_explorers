@@ -267,9 +267,15 @@ impl Member {
         let spec = v.hardware();
         let pose = v.transform();
         let radius = f64::from(v.width()) * 0.5;
+        let axis = vector(pose.direction([0., 1., 0.])).normalized();
+        let tractor = spec.tractor_frame(axis);
         // The wall station lies between the end fittings. Bake its
         // section independently of any smaller neighbour or radial lug.
-        let bore = if spec.nose_curve.is_some() {
+        let bore = if let Some((offset, _)) = tractor {
+            // The blade envelope carries no bending load through the case.
+            let depth = 0.5 * spec.height - offset as f32;
+            f64::from(super::catalog::Wall::on_profile(depth, &spec.wall_profile).radius)
+        } else if spec.nose_curve.is_some() {
             f64::from(spec.contour(&mut [[0.; 2]; 9])[4][1])
         } else if spec.tapered() {
             0.25 * f64::from(spec.top_width + spec.bottom_width)
@@ -277,7 +283,6 @@ impl Member {
             radius
         };
         let inv_force = (yield_forces(bore, spec.imported).1 * v.frame_scale()).recip();
-        let axis = vector(pose.direction([0., 1., 0.])).normalized();
         let skewed = (v.skew() != [0.; 2]).then(|| {
             let [dx, dz] = v.skew();
             Tensor::skewed_frustum(
@@ -294,6 +299,7 @@ impl Member {
                 let [offset, r, h] = shell.mass_shape();
                 (offset, Tensor::cylinder(axis, r, h))
             })
+            .or(tractor)
             .or_else(|| {
                 spec.tapered().then(|| {
                     if matches!(spec.profile, crate::craft::Profile::Nose { .. }) {
@@ -579,9 +585,19 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
         let normal = normal.normalized();
         let half = |v: Instance| {
             let spec = v.part.spec();
-            let arm = socket - vector(v.center());
+            let mut arm = socket - vector(v.center());
             let mut radius = f64::from(v.width()) * 0.5;
-            if (spec.liquid_only || v.part.cone()) && v.hardware().tapered() {
+            if v.part.tractor() {
+                // Evaluate the half-beam from the elastic node to the actual
+                // fitting. A weld can sit outside the axial span of the case.
+                let axis = vector(v.direction([0., 1., 0.])).normalized();
+                let (offset, _) = spec.tractor_frame(axis).unwrap();
+                arm = arm - axis * offset;
+                let depth = 0.5 * spec.height - (offset + 0.5 * arm.dot(axis)) as f32;
+                let depth = depth.clamp(0., spec.height - f32::EPSILON);
+                radius =
+                    f64::from(super::catalog::Wall::on_profile(depth, &spec.wall_profile).radius);
+            } else if (spec.liquid_only || v.part.cone()) && v.hardware().tapered() {
                 // Use the local bore midway along each beam half. The narrow
                 // end of a waisted fuselage bends more than its broad end.
                 let axis = vector(v.transform().direction([0., 1., 0.]));
@@ -2039,12 +2055,11 @@ impl Structure {
             group.count = kept - previous;
             previous = kept;
             group.size = Default::default();
-            let mut columns = Slots::new();
+            Instance::refit_exposure(&mut group.instances);
             for v in group.instances.iter_mut().rev() {
                 let (top, bottom) = v.depth_bounds();
                 group.size.axial = group.size.axial.max(bottom);
                 group.size.overhang = group.size.overhang.max(-top);
-                v.exposed = columns.insert(v.column);
             }
             stack.joints.retain_mut(|j| {
                 let (Some(parent), Some(child)) = (next[j.parent], next[j.child]) else {
@@ -2103,6 +2118,71 @@ mod tests {
     use super::*;
     use crate::craft::RAIL_DEPTH;
     use crate::craft::{Placement, Source};
+
+    #[test]
+    fn propeller_tractor_relief_matches_displaced_and_tilted_flight_mass() {
+        use crate::airframe::Airframe;
+        for part in [Part::WrenProp, Part::WrenProp180] {
+            let mut c = Craft::empty();
+            c.insert(Part::WrenCabin, 0).unwrap();
+            c.insert(part, 0).unwrap();
+            c.set_pose(
+                0,
+                crate::craft::Pose {
+                    offset: [35, 48, -12],
+                    rotation: [9, 17, -12],
+                },
+            )
+            .unwrap();
+            let report = c.check();
+            let frame = Structure::new(&c, &report);
+            let stack = &frame.stacks[0];
+            let air = Airframe::new(&report);
+            let props = air.properties(&report.stages().unwrap());
+            let (center, own) = air.member_mass_frame(0, 0);
+            let node = stack.members[0];
+            assert!((node.center - center).len() < 1e-12);
+            assert!((stack.joints[0].limits.lever - 0.65).abs() < 1e-6);
+            // Radius on the 0.47–0.76 m band at the measured mass station.
+            let station = if part == Part::WrenProp {
+                0.74208253
+            } else {
+                0.73235515
+            };
+            let bore = 0.495 + (station - 0.47) * 0.085 / 0.29;
+            assert!((node.inv_force / node.inv_moment - bore).abs() < 1e-6);
+            // Uniform acceleration at both mass centres cannot bend the seam
+            // or spin the assembly, even with an asymmetric engine mount.
+            let gravity = Vec3::new(1., -9., 2.);
+            let mut loads = stack
+                .members
+                .iter()
+                .map(|m| Loads {
+                    force: gravity * m.dry,
+                    torque: Vec3::ZERO,
+                })
+                .collect::<Vec<_>>();
+            let relief = stack.balance(&[0.; 2], Vec3::ZERO, &mut loads);
+            assert!((relief.center - props.center).len() < 1e-12);
+            assert!(relief.alpha.len() < 1e-12);
+            assert!(loads.iter().all(|l| l.force.len() + l.torque.len() < 1e-10));
+            for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+                assert!((node.own.apply(axis) - own.apply(axis)).len() < 1e-12);
+                assert!(
+                    (relief.inverse.apply(props.inertia.body.apply(axis)) - axis).len() < 1e-12
+                );
+            }
+        }
+        let mut c = Craft::empty();
+        c.insert(Part::CaravanTurboprop, 0).unwrap();
+        let v = c.check().instances()[0];
+        let motor = Member::bake(0, v);
+        assert_eq!(motor.center, vector(v.center()));
+        assert_eq!(
+            motor.own,
+            Tensor::cylinder(Vec3::Y, f64::from(v.width()) * 0.5, f64::from(v.height()))
+        );
+    }
 
     #[test]
     fn t04_torn_member_preserves_socket_motion_across_all_stage_rows() {

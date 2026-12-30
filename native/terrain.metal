@@ -327,6 +327,125 @@ inline float2 terrainUV(float3 up){
     return .5f+float2(.5f*east,asin(clamp(up.z,-1.f,1.f)))/M_PI_F;
 }
 
+// Settlements prefer a few broad basins in addition to the coastal plains.
+// East longitude and north latitude in degrees, from the material survey.
+inline float lowland(float2 place,float2 center,float2 extent){
+    float2 d=(place-center)/extent;
+    float w=saturate(1.f-dot(d,d));
+    return w*w;
+}
+
+// Use the radial solar elevation, independent of local slopes and eclipses.
+// Check both the mesh bed and the finer survey, even at a mixed shoreline.
+inline float settlementMask(float altitude,float sunHeight,float material,float land,
+                            float latitudeZ,float ice,float scar,float aa){
+    float night=smoothstep(.035f,.21f,-sunHeight);
+    float dry=smoothstep(.55f,.94f,land)*smoothstep(0.f,41.f,material);
+    float low=(1.f-smoothstep(280.f,1650.f,material))*(1.f-smoothstep(.81f,.94f,abs(latitudeZ)));
+    float view=smoothstep(40000.f,112000.f,altitude)*smoothstep(28.f,70.f,aa)
+              *(1.f-smoothstep(28000.f,68000.f,aa));
+    return night*dry*low*view*(1.f-ice)*(1.f-smoothstep(0.f,.08f,scar));
+}
+
+// Centres stay inside the middle 62% of each cell. Both the hash and the
+// spacing repeat only after a full turn. The polar mask fades out before
+// meridian convergence becomes extreme.
+constant uint cityCount=328u;
+inline float3 townSeed(int2 cell,uint count){
+    uint x=uint(cell.x+int(count))%count;
+    uint h=(x*1597334677u)^(uint(cell.y)*3812015801u);
+    h=(h^(h>>16))*2246822519u;
+    h=(h^(h>>13))*3266489917u;
+    h^=h>>16;
+    float3 seed=float3(uint3(h,h>>10,h>>20)&1023u)/1023.f;
+    return float3(.19f+.62f*seed.xy,seed.z);
+}
+
+// Connect selected neighbours. Both sides of the boundary use the same
+// pair of centres, so a lit route crosses the edge at the same position.
+inline float linkLight(int2 cell,int2 side,float3 town,float2 d,float width){
+    float3 other=townSeed(cell+side,cityCount);
+    float2 span=float2(side)+other.xy-town.xy;
+    float t=saturate(dot(d,span)/dot(span,span));
+    float2 offset=d-span*t;
+    float r2=dot(offset,offset);
+    float line=exp2(-r2/(width*width))*(1.f-smoothstep(.018f,.036f,r2));
+    return line*smoothstep(.43f,.75f,.5f*(town.z+other.z))*(1.f-smoothstep(.62f,1.40f,dot(span,span)));
+}
+
+// Broaden each core as its footprint grows, scaling down its peak by
+// the ratio of areas. Taper tails before the nearest possible cell edge
+// (0.19 squared) so an adjacent cell only needs the shared link.
+inline float2 townLights(float2 uv,float aa,uint count){
+    float width=aa*float(count)/(2000.f*M_PI_F*valeRadius);
+    if(width>=.275f)return float2(0.f);
+    float2 p=uv*float2(float(count),float(count)*.5f);
+    p.x+=.32f*p.y;
+    int2 cell=int2(floor(p));
+    float3 town=townSeed(cell,count);
+    float2 d=fract(p)-town.xy;
+    float r2=dot(d,d);
+    float fade=1.f-smoothstep(.10f,.275f,width);
+    float r=.012f+.043f*town.z*town.z;
+    float variance=r*r+.61f*width*width;
+    float shape=exp2(-r2/variance)+.084f*exp2(-r2/(6.f*variance));
+    shape*=r*r/variance*smoothstep(.19f,.87f,town.z)*(1.f-smoothstep(.018f,.036f,r2));
+    float lines=0.f;
+    if(count==cityCount){
+        float w=sqrt(.000068f+.46f*width*width);
+        lines=max(max(linkLight(cell,int2(1,0),town,d,w),linkLight(cell,int2(-1,0),town,d,w)),
+                  max(linkLight(cell,int2(0,1),town,d,w),linkLight(cell,int2(0,-1),town,d,w)));
+        lines*=.008f/w;
+    }
+    return float2(shape,lines)*fade;
+}
+
+// Two independent winding routes meet at city centres. Keep the network
+// in body space and widen its lines with the physical pixel footprint.
+inline float3 settlements(texture3d<float> ground,float3 up,float2 uv,float aa,float red,float coast){
+    float2 place=(uv-.5f)*float2(360,-180);
+    float region=lowland(place,float2(117,33),float2(16,19))
+               +lowland(place,float2(82,25),float2(23,15))
+               +lowland(place,float2(9,50),float2(30,14))
+               +lowland(place,float2(-80,39),float2(25,16))
+               +lowland(place,float2(-47,-23),float2(17,14))
+               +lowland(place,float2(136,36),float2(13,9));
+    float2 belt=grainLayer(ground,up*1.19f,1.f);
+    float2 route=grainLayer(ground,up*3.04f+.19f*belt.xyx,1.f);
+    float2 district=grainLayer(ground,turnGrain(up.zxy)*3.87f,log2(aa/5100.f));
+    float2 block=grainLayer(ground,turnGrain(up.yzx)*26.43f,log2(aa/810.f));
+    float oasis=1.f-smoothstep(.37f,.61f,red);
+    float population=smoothstep(.04f,.38f,.105f+.24f*region+1.02f*belt.x+.71f*belt.y+.18f*coast);
+    float busy=smoothstep(-.065f,.21f,.23f*region+.17f*coast+.89f*route.y+.65f*district.x);
+    float radius=.003f+.008f*population;
+    float spread=aa*.0000013f;
+    float2 q=route/(radius+spread);
+    float weight=radius/(radius+spread);
+    float power=weight*weight*exp2(-dot(q,q));
+    float outskirts=.017f*exp2(-dot(route,route)/.0014f);
+    float roads=.016f*weight*exp2(-3.f*q.x*q.x)*smoothstep(-.04f,.14f,district.y+.045f);
+    float grain=max(.012f,1.f+4.5f*district.x+6.8f*block.x+5.2f*block.y);
+    // Only the body-fixed bands place the towns. The filtered bands
+    // modulate their intensity without moving them during a zoom.
+    float2 warped=uv+.0055f*belt+.0011f*route;
+    float footprint=aa*rsqrt(max(.28f,1.f-.66f*up.z*up.z));
+    float2 city=townLights(warped,footprint,cityCount);
+    float towns=townLights(warped,footprint,653u).x;
+    float network=.14f*power+1.4f*outskirts+1.65f*roads;
+    float major=city.x*(.20f+3.9f*busy)+city.y*.53f*smoothstep(-.21f,.22f,district.y+.058f);
+    float ports=coast*coast*busy*(.006f+.105f*smoothstep(-.05f,.16f,route.x+district.y));
+    float suburbs=towns*(.6f+2.9f*busy+15.f*city.y+5.f*city.x+2.9f*coast);
+    float distant=smoothstep(7000.f,25500.f,aa);
+    float energy=(network*(1.f+3.f*distant)+major*(1.f+1.7f*distant)+suburbs+ports)*grain*population*population*oasis;
+    if(aa<1650.f){
+        float2 streets=grainLayer(ground,turnGrain(up)*168.3f,log2(aa/128.f));
+        float lamps=townLights(warped,footprint,4213u).x;
+        float detail=1.f-smoothstep(280.f,1650.f,aa);
+        energy*=mix(1.f,max(.012f,.31f+9.7f*streets.x+7.4f*streets.y+23.f*lamps),detail);
+    }
+    return mix(float3(1.f,.46f,.14f),float3(1.f,.83f,.58f),smoothstep(.09f,1.55f,energy))*energy/(1.f+energy);
+}
+
 // Keep the field fixed to the rotating globe. Stretch the largest
 // patches along the equator without a longitude seam. Each band
 // retires independently as the pixel footprint grows.
@@ -636,6 +755,8 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     constexpr int mirandaSlot=22,titaniaSlot=23,tritonSlot=24,charonSlot=25;
     int slot=terrainFamily==1?0:terrainFamily==2?1:in.key>>7;
     float3 up=float3(0,1,0);
+    float2 uv=float2(0.f);
+    float settlement=0.f;
     float radius=max(1.f,map?s[49]:s[9]);
     float footprint=aa/radius;
     float texels=float(slopes.get_width())/(2.f*M_PI_F);
@@ -663,11 +784,11 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     bool voyagerGray=slot==mirandaSlot || slot==titaniaSlot;
     bool partialGray=voyagerGray || body==WorldDeimos;
     bool outerColor=body==WorldPluto || slot==charonSlot;
+    constexpr sampler globe(s_address::repeat,t_address::clamp_to_edge,
+                            filter::linear,mip_filter::linear);
     if(mapped || relief || survey){
-        float2 uv=terrainUV(up);
+        uv=terrainUV(up);
         if(mapped){
-            constexpr sampler globe(s_address::repeat,t_address::clamp_to_edge,
-                                    filter::linear,mip_filter::linear);
             float lod=log2(max(.000001f,footprint)*float(albedo.get_width())/(2.f*M_PI_F));
             if(body==WorldMoon || home){
                 float level0=max(0.f,lod-.32f);
@@ -840,6 +961,10 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         land=mix(land,leaves,in.land.z*.91f);
         float3 radial=map?normalize(delta-readAxis(s,43)):
                       normalize(delta+readAxis(s,20)+float3(0,s[8]+s[9],0));
+        if(mapped && value>0.f && paint.a>.55f){
+            float altitude=map?length(readAxis(s,43))-radius:s[12];
+            settlement=settlementMask(altitude,dot(radial,sun),value,paint.a,up.z,ice,scar,aa);
+        }
         float slope=resolved?length(normal-radial):0.f;
         float cold=smoothstep(.14f,.95f,abs(up.z));
         float frost=mix(4650.f,390.f,cold)+550.f*pattern.x;
@@ -965,6 +1090,13 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     }
     if(primary && flight && distance>=lights[0].z && distance<=lights[0].w)
         soil=lightSurface(soil,reflectance,localIrradiance(delta,normal,lights));
+    // Add the emission in linear light, before the ordinary foreground
+    // cloud and air transmission. The broad land fraction locates ports.
+    if(home && settlement>0.f){
+        float adjacent=albedo.sample(globe,uv,level(4.2f)).g;
+        float coast=1.f-smoothstep(.45f,.97f,adjacent);
+        soil=sqrt(soil*soil+settlement*settlements(ground,up,uv,areaStep,paint.r,coast));
+    }
     if(localAir||length(center)<distance){
         float2 uv=in.uv/in.view.z;
         float eyeHeight=primary?s[12]*.001f:max(0.f,length(center)-airRadius(s))*.001f;

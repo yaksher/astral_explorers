@@ -119,16 +119,20 @@ impl Path {
                 let thrust = load.sqrt();
                 // Approximate compressor pitch by installed family. The
                 // shaft is independent and can spin with zero gas flow.
-                let (frequency, volume) = if let Some(hz) = shaft_hz(i) {
-                    let rate = (hz * 60. / Spec::PROP_RPM).clamp(0., 1.) as f32;
+                let (frequency, volume) = if let Some(prop) = spec.prop_installation() {
+                    let hz = shaft_hz(i).unwrap_or_default();
+                    let rate = (hz * 60. / prop.rpm).clamp(0., 1.) as f32;
                     let amplitude = rate * (0.22 + 0.57 * thrust);
-                    mix.rotor.add(
+                    mix.rotor(prop.blades).add(
                         self.gain * amplitude,
                         self.pan,
                         self.cockpit,
                         hz as f32,
                         load,
                     );
+                    if prop.piston {
+                        continue;
+                    }
                     (2050., 0.26)
                 } else {
                     match p.part {
@@ -1112,6 +1116,60 @@ mod tests {
     }
 
     #[test]
+    fn wren_audio_follows_each_installed_shaft_and_quiets_at_cutoff() {
+        for (part, blades) in [(Part::WrenProp, 2), (Part::WrenProp180, 3)] {
+            let mut craft = Craft::empty();
+            for p in [part, Part::WrenCabin, Part::DoveLfFuselage] {
+                craft.insert(p, craft.stack_len()).unwrap();
+            }
+            let hear = |f: &Flight| {
+                let mut fx = Effects {
+                    mix: Some(Mix::default()),
+                    ..Default::default()
+                };
+                fx.listen(&camera(10.), f);
+                let mut mix = fx.mix.unwrap();
+                assert_eq!(mix.engine.gain(), 0.);
+                assert_eq!(mix.turbine.gain(), 0.);
+                assert_eq!(mix.rotor(4).gain(), 0.);
+                let rotor = mix.rotor(blades);
+                let hz = f.propeller_hz(0).unwrap();
+                assert!((f64::from(rotor.frequency()) - hz).abs() < 0.032);
+                let load = (f.engine_output(0) / part.spec().thrust).clamp(0., 1.);
+                let gain =
+                    (hz / 40.) * (0.22 + 0.57 * load.sqrt()) / (1. + (10_f64 / 38.).powi(2)).sqrt();
+                assert!((f64::from(rotor.gain()) - gain).abs() < 0.00001);
+                rotor.gain()
+            };
+            let mut f = Flight::try_new(&craft).unwrap();
+            assert_eq!(hear(&f), 0.);
+            f.launch();
+            f.step(1. / 60.);
+            let onset = hear(&f);
+            assert!(onset > 0.);
+            for _ in 0..60 {
+                f.step(1. / 60.);
+            }
+            let full = hear(&f);
+            assert!(full > onset && full > 0.7);
+            f.set_throttle(0.);
+            let idle = hear(&f);
+            assert!(idle > 0. && idle < full);
+            f.step(0.1);
+            assert!(hear(&f) < idle);
+
+            let mut tank = craft.config(2).unwrap();
+            tank.fuel = 0;
+            craft.set_config(2, tank).unwrap();
+            let mut dry = Flight::try_new(&craft).unwrap();
+            dry.launch();
+            dry.step(0.1);
+            assert_eq!(dry.throttle, 1.);
+            assert_eq!(hear(&dry), 0.);
+        }
+    }
+
+    #[test]
     fn aviation_audio_uses_delivered_thrust_and_measured_shaft_coast() {
         let hear = |flight: &Flight| {
             let mut fx = Effects {
@@ -1125,27 +1183,29 @@ mod tests {
         };
         let c = Craft::decode(include_str!("../examples/caravan-pusher.craft")).unwrap();
         let mut f = Flight::runway(&c).unwrap();
-        assert_eq!(hear(&f).rotor.frequency(), 0.);
+        assert_eq!(hear(&f).rotor(4).frequency(), 0.);
         f.set_throttle(1.);
         for _ in 0..60 {
             f.step(1. / 60.);
         }
-        let powered = hear(&f);
+        let mut powered = hear(&f);
         assert!(powered.turbine.frequency() > 1600.);
-        assert!((powered.rotor.frequency() as f64 - f.propeller_hz(3).unwrap()).abs() < 0.032);
-        assert!(powered.rotor.frequency() > 31.);
+        assert!((powered.rotor(4).frequency() as f64 - f.propeller_hz(3).unwrap()).abs() < 0.032);
+        assert!(powered.rotor(4).frequency() > 31.);
         f.set_throttle(0.);
         for _ in 0..42 {
             f.step(1. / 60.);
         }
-        let coast = hear(&f);
-        assert!(coast.turbine.frequency() == 0. && (11.0..12.0).contains(&coast.rotor.frequency()));
+        let mut coast = hear(&f);
+        assert!(
+            coast.turbine.frequency() == 0. && (11.0..12.0).contains(&coast.rotor(4).frequency())
+        );
 
         let jet = Craft::decode(include_str!("../examples/ducted-jet.craft")).unwrap();
         let mut j = Flight::runway(&jet).unwrap();
         j.set_throttle(0.3);
-        let partial = hear(&j);
-        assert_eq!(partial.rotor.frequency(), 0.);
+        let mut partial = hear(&j);
+        assert_eq!(partial.rotor(4).frequency(), 0.);
         j.set_throttle(1.);
         assert!(
             partial.turbine.frequency() > 0.

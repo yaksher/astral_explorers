@@ -641,7 +641,7 @@ impl Craft {
                     return Err(INVALID);
                 }
             }
-            craft.set_pose(i, pose)?;
+            craft.install_pose(i, pose)?;
         }
         craft.validate()?;
         if let Some(list) = welds {

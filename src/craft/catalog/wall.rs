@@ -134,7 +134,12 @@ impl Spec {
         if self.wall_profile.is_empty() && self.model.is_empty() {
             use Profile::*;
             self.wall_profile = match self.profile {
-                Engine { .. } if self.shaft_power_kw() > 0. => Box::new(Self::PROP_CASING),
+                Engine { .. } => {
+                    let Some(prop) = self.prop_installation() else {
+                        return Ok(());
+                    };
+                    prop.casing.into()
+                }
                 Pod => Self::POD_SHELL[2..19].into(),
                 Adapter { top_width } => {
                     let top = top_width * 0.5;
