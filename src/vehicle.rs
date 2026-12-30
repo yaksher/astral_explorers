@@ -29,7 +29,7 @@ mod imported;
 pub(crate) use imported::{open_regular, render_thumbnail, render_visual_thumbnail, visual_mesh};
 #[path = "propeller_mesh.rs"]
 mod propeller;
-pub(crate) use propeller::has_rotor;
+pub(crate) use propeller::{blade_origin, has_rotor};
 #[path = "rock_mesh.rs"]
 mod rock_mesh;
 #[path = "rover_mesh.rs"]
@@ -62,6 +62,7 @@ const SOLE: u32 = 1 << 23;
 const ENGINE_FIN: u32 = 1 << 27;
 // Bits 0..20 select a secondary pose for a leg, rotor, aileron or bell.
 pub const GIMBAL: u32 = 1 << 21;
+pub(crate) const BLADE: u32 = 1 << 29;
 pub const MOVING_FITTINGS: u32 = STRUT | ENGINE_FIN | GIMBAL;
 const PANEL: u32 = 0xcbd1d2ff;
 const STEEL: u32 = 0x98a7b6ff;
@@ -2865,7 +2866,7 @@ fn generate(
                 };
                 if prop.tractor {
                     b.wren_cowl(prop, wren::round_socket(instances, slot));
-                    b.tractor(prop, tag);
+                    b.tractor(prop, tag, live);
                 } else {
                     b.turboprop(0.5 * prop.diameter_m as f32, tag);
                 }

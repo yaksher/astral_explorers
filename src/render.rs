@@ -227,6 +227,7 @@ impl Effect {
     pub const WASH: u32 = 13;
     pub const GLOW: u32 = 14;
     pub const TRAIL: u32 = 15;
+    pub const ROTOR: u32 = 16;
 
     pub fn surface_sample(&self) -> bool {
         matches!(self.kind, Self::PLASMA | Self::VAPOR)
@@ -450,7 +451,12 @@ impl RecordedFrame {
             || samples.len() > MAX_SURFACE_SAMPLES
             || samples.iter().any(|e| !e.surface_sample())
             || self.effects.iter().any(|e| {
-                e.kind > Effect::TRAIL
+                e.kind > Effect::ROTOR
+                    || (e.kind == Effect::ROTOR
+                        && (!matches!(e.seed, 2 | 3)
+                            || e.air <= 0.
+                            || e.normal == [0.; 3]
+                            || e.direction == [0.; 3]))
                     || (e.kind == Effect::TRAIL
                         && (!(0.0..=1.).contains(&e.normal[0])
                             || !(0.0..=0.5).contains(&e.normal[1])))

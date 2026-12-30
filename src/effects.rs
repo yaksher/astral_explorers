@@ -431,6 +431,7 @@ impl Effects {
         }
         // Draw the engine stream behind contact and heating observations.
         draw_glow(output, &g.f.model, &g.f.scene);
+        rotor_fx::draw(output, &mut g.f.model, &g.f.scene);
         let remaining = MAX_EFFECTS - output.len();
         exhaust_fx::draw(output, cam, f, g.w, g.h);
         self.trails.draw(output, cam, f, g.w, g.h);
