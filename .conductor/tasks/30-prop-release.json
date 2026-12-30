@@ -6,7 +6,7 @@
     "30-prop-motion",
     "32-prop-flight"
   ],
-  "details" : "Build the independent signed rendering follow-up from local 0f9d5153 and the sole reviewed motion delta c8d1d941. Keep Wren HUD, idle and real 2/3 blade flight, cutoff, old frame replay, unchanged gameplay and original Wren app. Verify both model families, full tests, mission replay and packaged landing, exact resources, Metal images, Wren checkpoint and controls, 500 and 250 impact and fast and slow regressions without timing. Record under tracker/23.md, tracker/30.md, other affected logs and a separate dist/flight-<sha>/verification beside the signed arm64 app. No experimental patch or primary edit.\n\nReview source a867a39d and evidence 9af35a62 in wt-cfd75277-b8e. See tracker/23.md#wren-propeller-release and tracker/30.md#signed-wren-motion-checks. dist/flight-a867a39d/Astral Explorers.app and verification/README.md, manifest 4bc7652c, 1166 checks. 2206 tests passed, all 34 prior Metal captures, 48 fresh native captures, 22 close views, 14 checkpoint pairs, 80 schedules, 128 restores, six tapes, 2329 ticks per worker count. No clock comparison. Preserve complete local release and linked previews.",
+  "details" : "Build the independent signed rendering follow-up from local 0f9d5153 and the sole reviewed motion delta c8d1d941. Keep Wren HUD, idle and real 2/3 blade flight, cutoff, old frame replay, unchanged gameplay and original Wren app. Verify both model families, full tests, mission replay and packaged landing, exact resources, Metal images, Wren checkpoint and controls, 500 and 250 impact and fast and slow regressions without timing. Record under tracker/23.md, tracker/30.md, other affected logs and a separate dist/flight-<sha>/verification beside the signed arm64 app. No experimental patch or primary edit.\n\nReview source a867a39d and evidence 9af35a62 in wt-cfd75277-b8e. See tracker/23.md#wren-propeller-release and tracker/30.md#signed-wren-motion-checks. dist/flight-a867a39d/Astral Explorers.app and verification/README.md, manifest 4bc7652c, 1166 checks. 2206 tests passed, all 34 prior Metal captures, 48 fresh native captures, 22 close views, 14 checkpoint pairs, 80 schedules, 128 restores, six tapes, 2329 ticks per worker count. No clock comparison. Preserve complete local release and linked previews.\nAccepted at 9af35a62 after a867a39d. Strict ad hoc arm64 app, 207 resources, embedded shaders, 1,166 manifest files independently rechecked. 2,206 default tests passed, 170 ignored. Six recordings, 80 schedules, 128 restores, 14 native checkpoint pairs, 34 prior Metal packets, both rotor counts and 2,329 archived collision ticks on one and four workers matched. Keep /Users/yaksher/Library/Application Support/Conductor/Projects/4d635d695e53ffa96e90802d89a5e688/worktrees/wt-cfd75277-b8e/dist/flight-a867a39d/ in full. Fast blades lose hard shadows and the 120 rpm switch can be visible. No live Vulkan, LAN or audio.",
   "id" : "30-prop-release",
   "labels" : [
     "P0",
@@ -28,7 +28,7 @@
     "T09"
   ],
   "parentID" : "23-flight-round",
-  "status" : "review",
+  "status" : "done",
   "title" : "Package and verify the Wren propeller motion on the current flight build",
-  "updatedAt" : "2026-12-30T00:43:51.439Z"
+  "updatedAt" : "2026-12-30T00:44:47.762Z"
 }

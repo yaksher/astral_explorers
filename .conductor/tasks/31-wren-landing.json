@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-wren-publish"
   ],
-  "details" : "On the unchanged 457 Wren Trainer, try a keyboard short hop from the runway using actual pilot commands and replay. Measure the roll, lift and clearance, wheel touchdown point and sink rate, damage, bounce, and rollout through stop or a documented limit. Check runway bounds separately at touchdown and during rollout. Verify nearby inputs before calling it a usable player exercise. If successful, include concise player guidance in examples/wren-trainer.md and a small reproducible regression under benchmarks/spaceplane with links to affected logs. Otherwise retain a reproducible diagnosis and actual limits in tracker/31.md. No gameplay or example craft edits, new runtime modes, timing or visible device interaction. Use dist/31-wren-landing for local evidence.",
+  "details" : "On the unchanged 457 Wren Trainer, try a keyboard short hop from the runway using actual pilot commands and replay. Measure the roll, lift and clearance, wheel touchdown point and sink rate, damage, bounce, and rollout through stop or a documented limit. Check runway bounds separately at touchdown and during rollout. Verify nearby inputs before calling it a usable player exercise. If successful, include concise player guidance in examples/wren-trainer.md and a small reproducible regression under benchmarks/spaceplane with links to affected logs. Otherwise retain a reproducible diagnosis and actual limits in tracker/31.md. No gameplay or example craft edits, new runtime modes, timing or visible device interaction. Use dist/31-wren-landing for local evidence.\nAccepted 6a98e612, guide and tests only. All 33 evidence hashes checked, all 6 Wren tests passed including eight 37.0 m/s cue trials and repeated replay. Every first wheel strike was on the strip without damage. The full stop was 89–137 m past the end, 38.0 m/s was too late. This is a short hop. Human and approach-from-cruise trials remain open. Keep /Users/yaksher/Library/Application Support/Conductor/Projects/4d635d695e53ffa96e90802d89a5e688/worktrees/wt-a862aec8-4c0/dist/31-wren-landing/.",
   "id" : "31-wren-landing",
   "labels" : [
     "M3",
@@ -21,7 +21,7 @@
     "T06"
   ],
   "parentID" : "23-flight-round",
-  "status" : "review",
+  "status" : "done",
   "title" : "Test a repeatable Wren short hop and landing using ordinary player inputs",
-  "updatedAt" : "2026-12-30T00:44:05.835Z"
+  "updatedAt" : "2026-12-30T00:44:47.762Z"
 }
