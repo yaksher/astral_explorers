@@ -281,10 +281,14 @@ impl Mission {
 
     fn from_session(session: &Session) -> Self {
         let mut m = Self::from_run(session.run().clone());
-        if let Some(vessel) = session.vessels().first() {
-            m.pilot_skin = crate::vehicle::yaktoron::Skin::for_pilot(vessel.pilot_seed);
-        }
+        m.use_session_pilot(session);
         m
+    }
+
+    fn use_session_pilot(&mut self, session: &Session) {
+        if let Some(vessel) = session.vessels().first() {
+            self.pilot_skin = crate::vehicle::yaktoron::Skin::for_pilot(vessel.pilot_seed);
+        }
     }
 
     fn from_run(run: Run) -> Self {

@@ -121,6 +121,57 @@ fn hypervelocity_worker_publishes_the_replayed_impact_and_resumes_its_checkpoint
 }
 
 #[test]
+fn recording_and_switched_pilot_keep_their_palette_after_restore() {
+    use crate::vehicle::yaktoron::Skin;
+    use astral_explorers::{
+        craft::Craft,
+        recording::{Edit, Start},
+    };
+
+    let check = |m: &Mission, dir: &Path| {
+        let origin = m.origin.as_ref().unwrap();
+        let pilot = &origin.vessels()[0];
+        let expected = Skin::for_pilot(pilot.pilot_seed);
+        assert_eq!(m.pilot_skin, expected);
+        m.publish_capture(dir).unwrap();
+        let loaded = Mission::capture_saved(dir).unwrap();
+        assert_eq!(loaded.pilot_skin, expected);
+        assert_eq!(
+            loaded.origin.unwrap().vessels()[0].pilot_seed,
+            pilot.pilot_seed
+        );
+    };
+    store("recorded-pilot", |dir| {
+        let m =
+            Mission::capture_recording(Path::new("benchmarks/mission/lune.kmr"), Some(0)).unwrap();
+        assert_ne!(m.pilot_skin, Skin::default());
+        check(&m, dir);
+    });
+    store("switched-pilot", |dir| {
+        let mut fleet = Session::new(Craft::default(), Start::Orbit(Body::Earth)).unwrap();
+        fleet.command(Command::Suspend(true));
+        let first = fleet.vessels()[0].pilot_seed;
+        fleet
+            .edit(Edit::Launch {
+                name: "Second".into(),
+                craft: Box::new(Craft::default()),
+                orbit: Some(Body::Earth),
+                boarding: false,
+            })
+            .unwrap();
+        let second = fleet.vessels()[0].pilot_seed;
+        for (i, seed) in [second, first].into_iter().enumerate() {
+            if i == 1 {
+                fleet.edit(Edit::Pilot(1)).unwrap();
+            }
+            let m = Mission::from_origin(Arc::new(fleet.clone()), false, true).unwrap();
+            assert_eq!(m.pilot_skin, Skin::for_pilot(seed));
+            check(&m, dir);
+        }
+    });
+}
+
+#[test]
 fn manual_flight_restores_smoke_on_the_first_frame() {
     use astral_explorers::{craft::Craft, recording::Start, render::Effect};
     store("exhaust", |dir| {

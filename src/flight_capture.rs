@@ -82,6 +82,8 @@ impl Mission {
         let mut session = player.branch();
         session.command(super::super::Command::Suspend(true));
         m.run.clone_from(session.run());
+        // Use the roster at the requested tick, just as a restored save does.
+        m.use_session_pilot(&session);
         m.resumed = session.practice_craft().is_none();
         m.origin = Some(Arc::new(session.checkpoint()));
         m.menu = true;
