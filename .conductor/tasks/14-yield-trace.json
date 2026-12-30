@@ -6,7 +6,7 @@
     "21-local-work",
     "23-flight-publish"
   ],
-  "details" : "Offline study on 542399a2. Verify the first changed accepted contact, prior state, energy, work and terrain at 250 m/s with one controlled omission, the 500 m/s and fly controls, and 1/4 worker parity. No runtime, model, fixture, tolerance or orbit changes or comparative timing. Evidence e06f2149 in benchmarks/encounters/local-yield/README.md, events.patch, offers.patch, trace.sh and trace.py, tracker/14.md linked by 20, 21 and 23. In wt-adaaea8e-a01 run python3 -B benchmarks/encounters/local-yield/trace.py dist/14-yield-trace. All controls passed. First payment at tick 100 dents the singleton S-IC side against body 23. Suppressing it restores all stock work and 875 records, with a new digest difference at tick 114. The pulse and geometry contributions remain coupled. Preserve wt-adaaea8e-a01/dist/14-yield-trace (228,828,254 bytes) and earlier wt-4cd3b89c-593/dist/14-local-yield.",
+  "details" : "Offline study on 542399a2. Verify the first changed accepted contact, prior state, energy, work and terrain at 250 m/s with one controlled omission, the 500 m/s and fly controls, and 1/4 worker parity. No runtime, model, fixture, tolerance or orbit changes or comparative timing. Evidence e06f2149 in benchmarks/encounters/local-yield/README.md, events.patch, offers.patch, trace.sh and trace.py, tracker/14.md linked by 20, 21 and 23. In wt-adaaea8e-a01 run python3 -B benchmarks/encounters/local-yield/trace.py dist/14-yield-trace. All controls passed. First payment at tick 100 dents the singleton S-IC side against body 23. Suppressing it restores all stock work and 875 records, with a new digest difference at tick 114. The pulse and geometry contributions remain coupled. Preserve wt-adaaea8e-a01/dist/14-yield-trace (228,828,254 bytes) and earlier wt-4cd3b89c-593/dist/14-local-yield.\nReviewed e06f2149 as offline evidence only. Both the reduction and archive comparison matched byte for byte. SHA256SUMS 751ea9e1 matched all 72 listed files. No change to production physics.",
   "id" : "14-yield-trace",
   "labels" : [
     "M2",
@@ -19,7 +19,7 @@
     "T05"
   ],
   "parentID" : "14",
-  "status" : "review",
+  "status" : "done",
   "title" : "Identify the first changed impact behind the 250 m/s Saturn V breakup",
-  "updatedAt" : "2026-12-30T01:21:37.920Z"
+  "updatedAt" : "2026-12-30T01:24:23.216Z"
 }

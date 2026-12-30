@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-30T01:24:23.214Z",
+  "dependencies" : [
+    "14-yield-trace"
+  ],
+  "details" : "Install the reviewed offline evidence at e06f2149dae80cefbc446d9b35b8a4452bb84f45 with one local merge. Verify unchanged primary tickets through merge, the reviewed nine benchmark and tracker files and links, clean trees and retained SHA256SUMS in wt-adaaea8e-a01/dist/14-yield-trace. References in tracker/14.md#first-paid-side-dent-at-250-ms and benchmarks/encounters/local-yield/README.md#the-first-paid-dent-at-250-ms. No trial activation, rebuilds, game runs, timing, push or changes to releases.",
+  "id" : "14-yield-publish",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T03",
+    "T05"
+  ],
+  "parentID" : "14",
+  "status" : "todo",
+  "title" : "Merge the verified Saturn V contact study into local main",
+  "updatedAt" : "2026-12-30T01:24:23.216Z"
+}
