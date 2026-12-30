@@ -5,6 +5,9 @@ use crate::chart::Chart;
 use flight::Sample;
 use std::fmt;
 
+#[path = "prop_flight.rs"]
+mod prop_flight;
+
 struct Clock(f64);
 impl fmt::Display for Clock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -108,6 +111,12 @@ impl Mission {
         let f = &self.run.sim;
         // Glyphs are submitted on top of every panel, including help.
         if self.hud.help {
+            return;
+        }
+        // A coast ignores sustained powered flight. Leave that forecast on
+        // the map while a winged propeller craft is in the atmosphere.
+        if let Some(panel) = prop_flight::Panel::sample(f) {
+            panel.draw(g);
             return;
         }
         let coast = self.chart.coast();
