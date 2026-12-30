@@ -1,0 +1,379 @@
+diff --git a/src/crumple.rs b/src/crumple.rs
+index 810fe0c2..7bc4d492 100644
+--- a/src/crumple.rs
++++ b/src/crumple.rs
+@@ -737,6 +737,10 @@ impl Frame {
+         self.tank() || self.casing().is_some()
+     }
+
++    fn side_load(self, normal: Vec3, axis: Vec3) -> bool {
++        self.wall() && normal.dot(axis).abs() < SIDE_COS
++    }
++
+     fn wall_travel(self) -> f32 {
+         let spec = self.hardware();
+         self.casing().map_or_else(
+@@ -1138,6 +1142,13 @@ impl Hull {
+         self.pose(slot).translated(shift(old) - shift(self))
+     }
+
++    // Conservative counterpart to receive(). An exposed end can load
++    // its column. A hit across the part can load an independent wall.
++    pub(in crate::flight) fn can_fold(&self, slot: usize, normal: Vec3) -> bool {
++        let frame = self.shape.frames[slot];
++        frame.loaded_end() || frame.side_load(normal, self.pose(slot).direction(frame.end_axis()))
++    }
++
+     // A grounded tank ruptures as its wall reaches the failure stroke.
+     // The triggering axial work must not also destroy it on the first
+     // impulse. Shear and impacts on blocked ends still arrive at once.
+@@ -1650,10 +1661,9 @@ impl Hull {
+             let mut side = None;
+             let axis = end.axis;
+             let broadside = |p: &Blow| {
+-                frame.wall()
+-                    && p.normal_work > 0.
++                p.normal_work > 0.
+                     && p.fin.is_none()
+-                    && basis.local(p.normal).dot(axis).abs() < SIDE_COS
++                    && frame.side_load(basis.local(p.normal), axis)
+             };
+             for p in &mut *patch {
+                 if p.fin.is_some() {
+diff --git a/src/debris.rs b/src/debris.rs
+index 240ff1d8..090a91f6 100644
+--- a/src/debris.rs
++++ b/src/debris.rs
+@@ -549,13 +549,13 @@ impl Debris {
+         heating.ablation_rate = self.ablation_power(absorbed) / meteors::ABLATION_J_PER_KG;
+         Some(heating)
+     }
+-    pub(super) fn pulse_work(&mut self, source: &mut [Loads]) -> Option<f64> {
++    pub(super) fn pulse_work(&mut self, source: &mut [Loads], recover: bool) -> Option<f64> {
+         let Some(frame) = self.frame.as_deref_mut() else {
+             return Some(0.);
+         };
+         frame
+             .structure
+-            .pulse_work(0, &self.feed.mass_slice(), source)
++            .pulse_work(0, &self.feed.mass_slice(), source, recover)
+     }
+
+     #[cfg(test)]
+diff --git a/src/intercraft.rs b/src/intercraft.rs
+index 81f9f2c5..17ac7c60 100644
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -581,6 +581,23 @@ impl Flight {
+         {
+             return 0.5;
+         }
++        // The same allowance also pays for irreversible local folds.
++        // A stiff frame (even a singleton) can have a soft shell. Never
++        // replace an equal fallback with an elastic ratio in that case.
++        let recover = patch
++            .iter()
++            .any(|c| c.loss > 1e-6 && c.closing() > NORMAL_WEAR_SPEED)
++            && patch[0].ids.iter().enumerate().all(|(side, &id)| {
++                let view = self.collider(id);
++                view.hull.damage.len() > 1
++                    && !patch.iter().any(|c| {
++                        c.closing() > NORMAL_WEAR_SPEED
++                            && (c.features[side].fin.is_some()
++                                || view
++                                    .hull
++                                    .can_fold(c.slots[side], view.basis.local(c.hit.normal)))
++                    })
++            });
+         let mut work = [0.; 2];
+         for (side, id) in patch[0].ids.into_iter().enumerate() {
+             let view = self.collider(id);
+@@ -600,9 +617,9 @@ impl Flight {
+             let response = if let Some(ship) = self.ship_mut(id) {
+                 let row = ship.physical_row();
+                 ship.structure
+-                    .pulse_work(row, &ship.stages[row].loads, &mut loads)
++                    .pulse_work(row, &ship.stages[row].loads, &mut loads, recover)
+             } else {
+-                self.piece_mut(id).pulse_work(&mut loads)
++                self.piece_mut(id).pulse_work(&mut loads, recover)
+             };
+             let Some(w) = response else { return 0.5 };
+             work[side] = w;
+@@ -5749,6 +5766,183 @@ mod tests {
+         (p, l, e)
+     }
+
++    fn pulse_branch(n: usize) -> Flight {
++        if n == 1 {
++            return dry_tank();
++        }
++        let mut craft = Craft::decode(&format!("KSP7 0 {}", "Ba".repeat(n))).unwrap();
++        craft.attach(Part::GR1, 0, 0, 0, 2).unwrap();
++        for i in 0..n {
++            craft
++                .set_config(
++                    i,
++                    crate::craft::Config {
++                        fuel: 0,
++                        oxidizer: 0,
++                        ..Default::default()
++                    },
++                )
++                .unwrap();
++        }
++        let mut ship = Flight::try_new(&craft).unwrap();
++        ship.launch();
++        ship.set_sas(false);
++        ship.ground.release();
++        ship.attitude.momentum = Vec3::ZERO;
++        ship.pos = Vec3::Y * (EARTH_RADIUS + 665_000.);
++        ship
++    }
++
++    #[test]
++    fn t03_pulse_tree_recovers_the_measured_offset_wrench() {
++        use crate::airframe::Loads;
++        // Slot zero of the 12 vs 3 top-cap strike below. Compare with
++        // the independent dense reference in the pulse tree report.
++        let mut ship = pulse_branch(12);
++        let row = ship.physical_row();
++        let fuel = &ship.stages[row].loads;
++        let mut applied = [Loads::default(); 14];
++        applied[0] = Loads {
++            force: Vec3::new(-1062.9699195117346, -31163.04195412569, -127.70569904177142),
++            torque: Vec3::new(-728.9006789764553, 44.74645939244079, -10846.777799004485),
++        };
++        let mut attempt = |retry, mut source: [Loads; 14]| {
++            ship.structure.pulse_work(row, fuel, &mut source, retry)
++        };
++        assert_eq!(attempt(false, applied), None);
++        let work = attempt(true, applied).unwrap();
++        assert!((work - 8881.0683046).abs() < 1e-5);
++    }
++
++    #[test]
++    fn t05_pulse_tree_offset_impacts() {
++        for (n, m, tops) in [(12, 3, true), (16, 8, true), (12, 3, false), (12, 1, false)] {
++            for reverse in [false, true] {
++                let mut a = pulse_branch(n);
++                let mut b = pulse_branch(m);
++                let dir = a.attitude.basis.nose * if tops { 1. } else { -1. };
++                b.attitude.basis = b.attitude.basis.turn(Vec3::Z * std::f64::consts::PI);
++                let gap = a.collider(0).reach(dir) + b.collider(0).reach(dir * -1.) + 0.04;
++                b.pos = a.pos + dir * gap + a.attitude.basis.right * 0.5;
++                a.vel = dir * 25.;
++                b.vel = dir * -25.;
++                if reverse {
++                    std::mem::swap(&mut a, &mut b);
++                }
++                a.debris.push(debris::release_whole(&b));
++                let origin = a.pos;
++                let mut free = a.clone();
++                a.time_warp_to(1., 1000.);
++                let event = a.last_collision.unwrap();
++                assert!((event.time - 0.0008).abs() < 1e-9);
++                assert!(free.unopposed(a.time, None).is_none());
++                let (p, l, e) = conserved(&free, origin);
++                let (q, k, after) = conserved(&a, origin);
++                let other = &a.debris[0];
++                let paid = [
++                    a.ground.crush.axial_work(a.collider(0).hull),
++                    other.axial_work(),
++                ];
++                let pending = [a.pending_work(), other.pending_work()];
++                assert!((p - q).len() < 1e-6 && (l - k).len() < 1e-5);
++                assert!((e - after - event.dissipated).abs() < 1e-3);
++                assert!(a.angular_momentum().len() > 1. && other.angular_momentum().len() > 1.);
++                if tops {
++                    assert_eq!(paid, [0.; 2]);
++                    assert!((pending[0] + pending[1] - event.dissipated).abs() < 1e-6);
++                    let ratio = pending[usize::from(reverse)] / event.dissipated;
++                    let expected = if n == 12 { 0.891 } else { 0.683 };
++                    assert!(
++                        (ratio - expected).abs() < 0.005,
++                        "{n} {m} {reverse} {ratio}"
++                    );
++
++                    // The allowance is not a second impulse. Follow the
++                    // actual transmitted pulse through one unforced step.
++                    let zero = vec![crate::airframe::Loads::default(); a.ground.pending.len()];
++                    let dt = crate::craft::structure::RESPONSE_STEP;
++                    let (s, elapsed) = a.structure.respond(
++                        &a.stages,
++                        Vec3::ZERO,
++                        &zero,
++                        &mut a.ground.pending,
++                        dt.into(),
++                        |_, _| {},
++                    );
++                    let stored = s.elastic_energy + s.plastic_energy + s.vibration_energy;
++                    assert!(elapsed > 0. && s.pulse_work > 0.);
++                    assert!((stored + s.damping_loss - s.pulse_work).abs() < 1e-5);
++                    assert!(
++                        (s.pulse_work + s.pulse_loss + a.pending_work() - pending[0]).abs() < 1e-6
++                    );
++                } else {
++                    // A bottom-end fold is paid before the tail reaches
++                    // the frame. Recompute spin energy at the old inertia
++                    // to recover the full budget before the folds.
++                    let spin: f64 = [a.angular_momentum(), other.angular_momentum()]
++                        .into_iter()
++                        .enumerate()
++                        .map(|(id, momentum)| {
++                            let before = free.collider(id);
++                            let local = before.basis.local(momentum);
++                            let old = local.dot(before.props.inertia.inverse.apply(local));
++                            0.5 * (momentum.dot(a.collider(id).spin) - old)
++                        })
++                        .sum();
++                    let half = 0.5 * (event.dissipated + spin);
++                    for i in 0..2 {
++                        assert!(paid[i] > 0. && paid[i] <= half);
++                        // A released singleton keeps no vibration field.
++                        if i == 1 && m == 1 && !reverse {
++                            assert_eq!(pending[i], 0.);
++                        } else {
++                            assert!((paid[i] + pending[i] - half).abs() < 1e-5);
++                        }
++                    }
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn t05_pulse_tree_checks_every_row_before_retrying() {
++        let mut ship = pulse_branch(12);
++        let mut other = pulse_branch(3);
++        other.attitude.basis = other.attitude.basis.turn(Vec3::Z * std::f64::consts::PI);
++        let axis = ship.attitude.basis.nose;
++        let right = ship.attitude.basis.right;
++        let arm_a = axis * ship.collider(0).reach(axis) + right * 0.25;
++        let arm_b = axis * -other.collider(0).reach(axis * -1.) - right * 0.25;
++        other.pos = ship.pos + (arm_a - arm_b);
++        ship.companions.push(other.into());
++        let row = |normal: Vec3, speed: f64| {
++            let mut c = Constraint::new(
++                [0, 1],
++                [0; 2],
++                Touch {
++                    time: 0.,
++                    normal,
++                    arm_a,
++                    arm_b,
++                    penetration: 0.,
++                },
++            );
++            c.before = normal * -speed;
++            c.push = 600. * speed;
++            c.loss = 0.5 * c.push * speed;
++            c
++        };
++        let hard = || row(axis, 50.);
++        let full = ship.pulse_share(&[hard()]);
++        assert!(full > 0.6);
++        assert_eq!(ship.pulse_share(&[row(axis, 2.)]), 0.5);
++        // Even a second, lightly loaded face can have its own fold.
++        assert_eq!(ship.pulse_share(&[hard(), row(right, 3.)]), 0.5);
++        let mut fin = row(axis, 3.);
++        fin.features[1].fin = Some(contact::Fin::Control0);
++        assert_eq!(ship.pulse_share(&[fin, hard()]), 0.5);
++    }
++
+     fn dry_tank() -> Flight {
+         let mut tank = Craft::empty();
+         tank.insert(Part::Tank, 0).unwrap();
+diff --git a/src/ladder.rs b/src/ladder.rs
+index 49abfb17..178bc951 100644
+--- a/src/ladder.rs
++++ b/src/ladder.rs
+@@ -277,9 +277,9 @@ fn t03_pulse_work_matches_time_integration_and_rejects_rigid_motion() {
+     input[0].force = Vec3::Y * 2.;
+     input[1].force = Vec3::Y * 2.;
+     let fuel = [0.; 2];
+-    assert_eq!(frame.pulse_work(0, &fuel, &mut input), Some(0.));
++    assert_eq!(frame.pulse_work(0, &fuel, &mut input, false), Some(0.));
+     input[0].force = Vec3::Y * 2.;
+-    let predicted = frame.pulse_work(0, &fuel, &mut input).unwrap();
++    let predicted = frame.pulse_work(0, &fuel, &mut input, false).unwrap();
+     // Integrate the independent scalar relative equation for two free
+     // 2 kg masses, using fine velocity-Verlet steps to accumulate work.
+     let h = PULSE_TIME / 1024.;
+diff --git a/src/transient.rs b/src/transient.rs
+index 3fe6c005..7603709f 100644
+--- a/src/transient.rs
++++ b/src/transient.rs
+@@ -309,6 +309,26 @@ impl Step<'_> {
+         }
+     }
+
++    /// One retry on a branching tree. CG overwrites its right hand side,
++    /// so the residual and solution must use the original balanced pulse.
++    #[cold]
++    fn retry_pulse(&self, tangent: &[f64], source: &[Loads], dv: &mut [Deflection]) -> bool {
++        if tangent.iter().any(|&k| k != 0.) {
++            return false;
++        }
++        let mut slots = tree_solve::storage(self.masses, self.springs);
++        let Some(blocks) = tree_solve::prepare(
++            self.masses,
++            self.springs,
++            PULSE_TIME,
++            self.damping,
++            &mut slots,
++        ) else {
++            return false;
++        };
++        self.tree(blocks, PULSE_TIME, source, dv)
++    }
++
+     fn cg<const AXIAL: bool>(
+         &self,
+         half: f64,
+@@ -668,7 +688,13 @@ impl Structure {
+     /// Only the split of a finite work allowance depends on this estimate.
+     /// The live solve still follows each gap, rate, yield and fracture.
+     #[inline(never)]
+-    pub fn pulse_work(&mut self, row: usize, fuel: &[f64], source: &mut [Loads]) -> Option<f64> {
++    pub fn pulse_work(
++        &mut self,
++        row: usize,
++        fuel: &[f64],
++        source: &mut [Loads],
++        recover: bool,
++    ) -> Option<f64> {
+         let stack = &self.stacks[row];
+         let n = stack.members.len();
+         if n <= 1 {
+@@ -703,7 +729,9 @@ impl Structure {
+             }
+         }
+         rhs.copy_from_slice(source);
+-        if !step.solve(PULSE_TIME, None, tangent, &mut rhs, &mut dv) {
++        if !step.solve(PULSE_TIME, None, tangent, &mut rhs, &mut dv)
++            && (!recover || !step.retry_pulse(tangent, source, &mut dv))
++        {
+             return None;
+         }
+         let work = 0.5 * dv.iter().zip(source).map(|(v, j)| v.work(*j)).sum::<f64>();
+diff --git a/src/tree_solve.rs b/src/tree_solve.rs
+index 9c063f89..32a1716a 100644
+--- a/src/tree_solve.rs
++++ b/src/tree_solve.rs
+@@ -330,4 +330,15 @@ fn t04_tree_fallback_keeps_the_original_load_and_active_wall() {
+     let closed = solve(None, &[wall.stiffness]);
+     assert_ne!(a, closed);
+     assert_eq!(solve(Some(fresh), &[wall.stiffness]), closed);
++
++    // The estimator may use a tree for a clear gap. Active stiffness
++    // and an extra seam around a loop require a different operator.
++    assert!(!step.retry_pulse(&[wall.stiffness], &load, &mut a));
++    let mut cyclic = stack.springs.clone();
++    cyclic.push(stack.springs[0]);
++    let cycle = Step {
++        springs: &cyclic,
++        ..step
++    };
++    assert!(!cycle.retry_pulse(&[0.], &load, &mut a));
+ }

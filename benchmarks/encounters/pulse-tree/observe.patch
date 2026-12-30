@@ -1,0 +1,164 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -24,6 +24,13 @@
+ pub mod epoch;
+ pub mod facilities;
+ pub mod flight;
++pub(crate) mod pulse_observe {
++    use std::sync::atomic::{AtomicBool,AtomicUsize};
++    pub use std::sync::atomic::Ordering::Relaxed;
++    pub static SIDE: AtomicUsize = AtomicUsize::new(0);
++    pub static USED: AtomicUsize = AtomicUsize::new(0);
++    pub static SAVED: AtomicBool = AtomicBool::new(false);
++}
+ mod inertia;
+ pub mod pilot;
+ pub mod recording;
+--- a/src/transient.rs
++++ b/src/transient.rs
+@@ -326,7 +326,10 @@
+         ) else {
+             return false;
+         };
+-        self.tree(blocks, PULSE_TIME, source, dv)
++        use crate::pulse_observe::*;
++        let passed = self.tree(blocks, PULSE_TIME, source, dv);
++        if passed {USED.fetch_or(1 << SIDE.load(Relaxed), Relaxed);}
++        passed
+     }
+
+     fn cg<const AXIAL: bool>(
+@@ -700,7 +703,13 @@
+         if n <= 1 {
+             return Some(0.);
+         }
++        use crate::pulse_observe::*;
+         let source = &mut source[..n];
++        if recover && !SAVED.load(Relaxed) {
++            let root=std::env::var("PULSE_OUT").unwrap();
++            let side=SIDE.load(Relaxed);
++            std::fs::write(format!("{root}/side-{side}.bin"), bincode::serialize(&(&*self,row,fuel,&*source)).unwrap()).unwrap();
++        }
+         stack.balance(fuel, Vec3::ZERO, source);
+         let mut masses = Scratch::new(n, Mass::default());
+         let mut dv = Scratch::new(n, Deflection::default());
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -598,8 +598,11 @@
+                                     .can_fold(c.slots[side], view.basis.local(c.hit.normal)))
+                     })
+             });
++        use crate::pulse_observe::*;
++        USED.store(0,Relaxed);
+         let mut work = [0.; 2];
+         for (side, id) in patch[0].ids.into_iter().enumerate() {
++            SIDE.store(side,Relaxed);
+             let view = self.collider(id);
+             let mut loads = crate::scratch::Scratch::new(
+                 view.hull.damage.len(),
+@@ -625,7 +628,29 @@
+             work[side] = w;
+         }
+         let total = work[0] + work[1];
+-        if total > 1e-15 { work[0] / total } else { 0.5 }
++        let ratio=if total > 1e-15 { work[0] / total } else { 0.5 };
++        if USED.load(Relaxed)!=0 && ratio!=0.5 {
++            let [a,b]=patch[0].ids.map(|id|self.collider(id));
++            let held=patch[0].ids.map(|id|self.ship(id).map_or_else(||self.piece(id).pending_work(),Flight::pending_work));
++            let live=[a.field.mode().active(),b.field.mode().active()];
++            let cold= !live[0] && !live[1] && held==[0.;2];
++            let suppress=std::env::var_os("PULSE_STOCK").is_some() || (!cold && std::env::var_os("PULSE_COLD").is_some());
++            let split=if suppress {0.5} else {ratio};
++            eprintln!("BEFORE {} {} {} {} {} {}",self.time,live[0],live[1],held[0],held[1],cold);
++            let loss:f64=patch.iter().map(|c|c.loss).sum();
++            let [u,v]=patch[0].ids;
++            let [x,y]=patch[0].slots;
++            eprintln!("PATCH {} {u} {v} {} {} {} {} {} {} {loss} {} {} {split} {:?} {:?} {} {}",
++                self.time,a.hull.damage.len(),b.hull.damage.len(),USED.load(Relaxed),patch.len(),x,y,
++                work[0],work[1],a.hull.member(x).0,b.hull.member(y).0,a.field.angular_rate(x).len(),b.field.angular_rate(y).len());
++            if !SAVED.swap(true,Relaxed) {
++                for c in patch {
++                    eprintln!("ROW {} {} {} {} {} {} {} {:?} {:?} {:?} {:?}", c.closing(),c.push,c.loss,c.rebound,c.hit.penetration,c.slots[0],c.slots[1],c.hit.arm_a,c.hit.arm_b,c.hit.normal,c.slide);
++                }
++            }
++            return split;
++        }
++        ratio
+     }
+
+     pub(super) fn deliver(&mut self, id: usize, hit: Strike) {
+@@ -3314,6 +3339,12 @@
+             .stage_balance
+             .as_ref()
+             .map(|_| StageMotion::sample(world));
++        let mutual_rows=&self.contacts[..mutual];
++        let peak=|f:fn(&Constraint)->f64|mutual_rows.iter().map(f).fold(0.,f64::max);
++        let signed:f64=self.contacts.iter().map(|c|-c.impulse().dot(c.mean_for_work(&self.motion))).sum();
++        let paid:f64=self.contacts.iter().map(|c|c.loss).sum();
++        let out=mutual_rows.iter().filter(|c|c.push>0.).map(|c| c.relative(&self.motion).dot(c.hit.normal)).fold(0.,f64::max);
++        eprintln!("GROUP {} {} {} {} {} {} {out} {signed} {paid}",world.time,mutual,peak(|c|c.hit.penetration),peak(|c|c.closing()),peak(|c|c.rebound),peak(|c|c.push));
+         self.transmit(world, count);
+         #[cfg(test)]
+         if let (Some(balance), Some(before)) = (&mut self.stage_balance, before) {
+--- a/src/ground_damage.rs
++++ b/src/ground_damage.rs
+@@ -230,19 +230,26 @@
+             return false;
+         }
+         let mut terrain = self.terrain.clone();
+-        let mut apply = |marks: &mut Vec<Mark>| {
++        let phase = self.time;
++        let mut apply = |id:usize, marks: &mut Vec<Mark>| {
+             for mark in marks.drain(..) {
++                let rev=terrain.revision();
+                 mark.apply(&mut terrain);
++                let delta=terrain.revision()-rev;
++                match mark {
++                    Mark::Crater(_,site,r)=>eprintln!("EDIT {phase} {id} crater {delta} {r} 0 0 {} {} {}",site.x,site.y,site.z),
++                    Mark::Trough{body,start,end,radius,depth}=>eprintln!("EDIT {phase} {id} trough {delta} {radius} {depth} {} {} {} {}",(start-end).len()*body.radius(),end.x,end.y,end.z),
++                }
+             }
+         };
+-        apply(&mut self.earthworks);
+-        for ship in &mut self.companions {
++        apply(0,&mut self.earthworks);
++        for (i,ship) in self.companions.iter_mut().enumerate() {
+             if !ship.earthworks.is_empty() {
+-                apply(&mut ship.earthworks);
++                apply(i+1,&mut ship.earthworks);
+             }
+         }
+-        for piece in &mut self.debris {
+-            apply(&mut piece.earthworks);
++        for (i,piece) in self.debris.iter_mut().enumerate() {
++            apply(i+1+self.companions.len(),&mut piece.earthworks);
+         }
+         self.set_terrain(terrain);
+         true
+--- a/examples/saturn_crash.rs
++++ b/examples/saturn_crash.rs
+@@ -144,7 +144,15 @@
+         }
+         let before = flight.time;
+         let start = Instant::now();
+-        flight.step(DT);
++        let fixed=env::var_os("PULSE_FIXED").is_some();
++        if fixed && before >= initial+3. {break;}
++        if fixed && before+DT >= initial+3. {flight.step_to(initial+3.);} else {flight.step(DT);}
++        let mass:f64=flight.ships().map(Flight::mass).sum::<f64>()+flight.debris().iter().map(|p|p.mass()).sum::<f64>();
++        let loss:f64=flight.collision_starts().iter().map(|c|c.dissipated).sum();
++        let held:f64=flight.ships().map(Flight::pending_work).sum::<f64>()+flight.debris().iter().map(|p|p.pending_work()).sum::<f64>();
++        let release=flight.encounters.release;
++        eprintln!("FUEL {tick} {} {} {} {} {}",release.released,release.kinetic,release.structural,release.heat,release.sink());
++        eprintln!("TICK {tick} {before} {} {} {} {mass} {loss} {held} {} {} {} {} {} {} {} {} {} {:?}",flight.time, flight.encounters.limited,flight.has_control(),flight.debris().len(),flight.parts_lost,flight.collision_count,flight.terrain().revision(),flight.altitude(),flight.surface_velocity().len(),flight.encounters.trials,flight.encounters.casts,flight.encounters.refinements,flight.status);
+         let ms = start.elapsed().as_secs_f64() * 1000.;
+         let work = flight.encounters;
+         // An impact can end the tick early. All bodies must reach that instant.
+@@ -184,6 +192,7 @@
+             flight.status
+         );
+     }
++    if trace {return Ok(()); }
+     eprintln!(
+         "{mode} {value} {ticks} simulated_s={:.9} total_ms={total:.3} peak_ms={peak:.3} worst_tick={worst} over_budget={slow}",
+         flight.time - initial
