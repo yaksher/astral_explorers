@@ -299,3 +299,144 @@ fn wren_responds_on_all_axes_and_can_level_the_wings_again() {
         assert!(f.vertical_speed() > 0. && !f.panels_stalled());
     }
 }
+
+// X when the upper-left airspeed first rounds to 37.0 m/s, plus a reaction delay.
+fn short_hop(idle: u32, delay: u32) -> (Vec<u8>, Vec<u8>) {
+    use astral_explorers::{
+        facilities::{RUNWAY_HALF_LENGTH, RUNWAY_HALF_WIDTH, RUNWAY_START, RUNWAY_Z},
+        flight::{Body, Cue},
+    };
+    let fixed = |p: Vec3, time: f64| {
+        p.normalized()
+            .rotated(Vec3::Z, Body::Earth.angular_speed() * time)
+            * Body::Earth.radius()
+    };
+    let end = f64::from(RUNWAY_HALF_LENGTH);
+    let in_lane = |p: Vec3| (p.z - f64::from(RUNWAY_Z)).abs() <= f64::from(RUNWAY_HALF_WIDTH);
+    let mut s = Session::recorded(wren(), Start::Runway).unwrap();
+    for _ in 0..idle {
+        s.tick();
+    }
+    let start = s.run().sim.time;
+    s.command(Command::Throttle(1.));
+    let (mut cut_tick, mut fuel, mut exit) = (None, None, None);
+    let mut touched = false;
+    let (mut peak, mut rebound, mut disk) = (0_f64, 0_f64, f64::INFINITY);
+    for tick in 1..=30 * 60 {
+        let prior = &s.run().sim;
+        let (across, sink) = (prior.horizontal_speed(), -prior.vertical_speed());
+        let previous_time = prior.time;
+        let last_touch = prior.touchdown_speed;
+        assert!(s.run().running());
+        s.tick();
+        let f = &s.run().sim;
+        assert_ne!(f.status, Status::Crashed);
+        assert_eq!(f.parts_lost, 0);
+        assert_eq!(f.stress.damage, 0.);
+        assert!(f.impact_damage().iter().all(|&d| d == 0));
+        assert!(!f.overheated(0) && !f.jammed(0) && !f.blacked_out());
+        let p = fixed(f.pos, f.time);
+        assert!(in_lane(p));
+        if p.x.abs() <= end {
+            disk = disk.min(clearances(f).0);
+        } else if exit.is_none() {
+            assert!(touched && p.x > end);
+            exit = Some(f.horizontal_speed());
+        }
+        let h = f.altitude();
+        if peak < 0.01 && h >= 0.01 {
+            println!(
+                "1 cm clear after {:.2} s, {:.1} m",
+                f.time - start,
+                p.x - f64::from(RUNWAY_START[0])
+            );
+        }
+        peak = peak.max(h);
+        // A runway start also touches the wheels. Require a new physical
+        // impact after liftoff and use its own position, time and closing speed.
+        if peak > 0.1 && !touched && f.touchdown_speed != last_touch {
+            let (e, closing) = f
+                .events()
+                .iter()
+                .filter(|e| e.time >= previous_time)
+                .find_map(|e| match e.cue {
+                    Cue::Impact {
+                        part: Part::CaravanGear,
+                        other: None,
+                        closing,
+                        ..
+                    } => Some((e, closing)),
+                    _ => None,
+                })
+                .expect("wheel touchdown");
+            let wheel = fixed(e.pos, e.time);
+            assert!(wheel.x.abs() <= end && in_lane(wheel));
+            assert!(f.terrain().paved(e.pos.normalized(), e.time));
+            assert!(sink > 0. && closing < 2.5);
+            touched = true;
+            println!(
+                "Wheel at {:.3} s x={:.2} z={:.2}, approach {across:.2} m/s across, {sink:.2} down, closing {closing:.3}",
+                e.time - start,
+                wheel.x,
+                wheel.z
+            );
+        }
+        if touched {
+            rebound = rebound.max(h);
+        }
+        if let Some(remaining) = fuel {
+            assert_eq!(f.fuel_fraction(), remaining);
+            assert_eq!(f.propeller_output(0).unwrap().shaft_kw, 0.);
+        } else {
+            let speed = f.air_data().unwrap().speed;
+            if speed >= 36.95 && cut_tick.is_none() {
+                cut_tick = Some(tick + delay);
+            }
+            if cut_tick == Some(tick) {
+                println!("Idle {idle}, delay {delay}, X at tick {tick}, {speed:.3} m/s");
+                fuel = Some(f.fuel_fraction());
+                s.command(Command::Throttle(0.));
+            }
+        }
+        if s.run().sim.status == Status::Landed {
+            break;
+        }
+    }
+    let f = &s.run().sim;
+    assert_eq!(f.status, Status::Landed);
+    assert!(f.surface_velocity().len() < 0.05);
+    let stop = fixed(f.pos, f.time);
+    assert!(peak > 0.15 && rebound < 0.001 && disk > 0.5);
+    assert!(fuel.is_some() && stop.x > end && !f.terrain().paved(f.up(), f.time));
+    println!(
+        "Peak {peak:.3} m, rebound {rebound:.6} m, disk {disk:.3} m, exit {:.2} m/s, stop {:.3} s at x={:.2} z={:.2}",
+        exit.unwrap(),
+        f.time - start,
+        stop.x,
+        stop.z
+    );
+    s.command(Command::Suspend(true));
+    let tape = s.recording().unwrap().encode().unwrap();
+    let snapshot = s.snapshot().unwrap();
+    let replay = Recording::decode(&tape).unwrap().resume().unwrap();
+    assert!(snapshot == replay.snapshot().unwrap());
+    (tape, snapshot)
+}
+
+#[test]
+fn wren_short_hop_touches_down_on_runway_and_stops_beyond_it() {
+    short_hop(180, 12);
+}
+
+#[test]
+#[ignore = "full reaction-delay and wheel-settling sweep"]
+fn wren_short_hop_cutoff_window() {
+    for idle in [0, 180] {
+        for delay in [0, 12, 24, 36] {
+            let first = short_hop(idle, delay);
+            if (idle, delay) == (180, 12) {
+                assert!(first == short_hop(idle, delay));
+            }
+        }
+    }
+}

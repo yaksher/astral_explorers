@@ -46,6 +46,20 @@ to see the propeller and port door, then scroll out to frame the wings
 and watch the wheels clear the ground. Press **M** to check the
 unpowered path. A short time to impact there assumes you cut power.
 
+## Short hop and landing
+
+**Leave room beyond the runway.** The Wren touches down on the strip
+and rolls another **89–137 m past the far end** before stopping.
+
+1. Start on a clear runway with the original 8% fuel load. Leave
+   **Pilot** and **SAS** off. Press **Z** and keep the controls centred.
+2. Watch **AIRSPEED** at the upper left. Tap **X** as it reaches
+   **37.0 m/s**, about 13½ seconds after **Z**. The wheels are only
+   just clear. Waiting for 38 m/s can put touchdown beyond the pavement.
+3. Leave the power off and let the Wren settle. Expect a low hop,
+   wheels down again about 16–18 seconds after **Z** and a stop at
+   about 26 seconds. The wheels brake automatically at zero throttle.
+
 ## Try an edit
 
 - Right-click the tapered **Spar fuselage** behind the cabin. Its 8% fill
