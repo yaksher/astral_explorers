@@ -809,15 +809,16 @@ fn installed_catalogue_is_required_only_for_tapes_using_local_hardware() {
     assert_eq!(recheck(data), Err(Error::Model));
 }
 
-// Joint ground and debris contact can change accepted motion. Reject earlier models even
-// with a valid checksum and the right hardware catalogue.
+// Check the simulation model and catalogue independently. A valid checksum
+// alone cannot establish matching flight rules or installed hardware.
 fn check_model(saved: &Session, tape: &Recording, model: u32) -> Session {
     let checkpoint = saved.snapshot().unwrap();
     let recording = tape.encode().unwrap();
     assert_eq!(&checkpoint[4..8], &model.to_le_bytes());
     assert_eq!(&recording[20..24], &model.to_le_bytes());
+    assert_eq!(&checkpoint[8..12], &recording[24..28]);
     assert_eq!(&Recording::decode(&recording).unwrap(), tape);
-    for old in [1_u32, 449, 450, 451, 452, 453, 454] {
+    for old in [1_u32, 449, 450, 451, 452, 453, 454, 455, 456] {
         let mut stale = checkpoint.clone();
         stale[4..8].copy_from_slice(&old.to_le_bytes());
         assert_eq!(Session::from_snapshot(&stale).map(drop), Err(Error::Model));
@@ -826,6 +827,58 @@ fn check_model(saved: &Session, tape: &Recording, model: u32) -> Session {
         assert_eq!(recheck(stale), Err(Error::Model));
     }
     Session::from_snapshot(&checkpoint).unwrap()
+}
+
+#[test]
+fn wren_checkpoint_resumes_from_the_access_arm_and_a_powered_tractor() {
+    let mut craft = Craft::empty();
+    for (slot, part) in [Part::WrenProp, Part::WrenCabin, Part::SparFuselage]
+        .into_iter()
+        .enumerate()
+    {
+        craft.insert(part, slot).unwrap();
+    }
+    let mut live = Session::recorded(craft, Start::Pad).unwrap();
+    live.command(Command::Eva);
+    live.command(Command::Suspend(true));
+    let mut arm = check_model(&live, live.recording().unwrap(), STOCK_MODEL);
+    same(live.run(), arm.run());
+    for s in [&mut live, &mut arm] {
+        s.command(Command::Suspend(false));
+        assert!(s.run().sim.can_board());
+        s.command(Command::Board);
+        s.command(Command::Autopilot);
+        s.command(Command::Throttle(0.5));
+        s.command(Command::Stage);
+        for _ in 0..12 {
+            s.tick();
+        }
+        assert!(s.run().sim.engine_output(0) > 0.);
+        assert!((24.0..26.0).contains(&s.run().sim.propeller_hz(0).unwrap()));
+        s.command(Command::Suspend(true));
+    }
+    let hot = live.snapshot().unwrap();
+    assert!(arm.snapshot().unwrap() == hot);
+    let mut resumed = Session::from_snapshot(&hot).unwrap();
+    // Model 455's stock manifest with the current model and a valid CRC.
+    let prior = 0x1462_996e_u32.to_le_bytes();
+    let mut stale = hot;
+    stale[8..12].copy_from_slice(&prior);
+    assert_eq!(Session::from_snapshot(&stale).map(drop), Err(Error::Model));
+    let mut stale = live.recording().unwrap().encode().unwrap();
+    stale[24..28].copy_from_slice(&prior);
+    assert_eq!(recheck(stale), Err(Error::Model));
+    for s in [&mut live, &mut resumed] {
+        s.command(Command::Suspend(false));
+        for _ in 0..60 {
+            s.tick();
+        }
+        assert!(s.run().sim.propeller_hz(0).unwrap() > 39.);
+        s.command(Command::Suspend(true));
+    }
+    let expected = live.snapshot().unwrap();
+    assert!(resumed.snapshot().unwrap() == expected);
+    assert!(restore(&live).snapshot().unwrap() == expected);
 }
 
 fn recheck(mut bytes: Vec<u8>) -> Result<Recording> {

@@ -132,6 +132,12 @@ and touches down at T+8.667 s at 70.38 m/s on the strip
 pavement and stops at T+24.100 s. All thirteen parts remain undamaged
 with a fuel fraction of 0.99238.
 
+The [current recording check](../mission/README.md#wren-hardware-and-pad-boarding)
+regenerates the hop alongside the five mission recordings. Model 457
+preserved all 1,446 ticks and the complete control stream of the model
+455 hop. Both runs reached the peak on tick 438 and each replay produced
+a byte-identical suspended snapshot.
+
 ## Production CPU and Vulkan window diagnostics
 
 ```sh
