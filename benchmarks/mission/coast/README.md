@@ -2,9 +2,11 @@
 
 **Offline trial only.** The [candidate patch](parked.patch) avoided
 932,347 whole-fragment copies during the transfer, 66.24% of the
-baseline count. Every checked fragment state and replay matched. A
-busy host prevented timing. The runtime and recording model stay
-unchanged pending a paired comparison.
+baseline count. Every checked fragment state and replay matched.
+In a [four-pair screen](#paired-screen), transfer p95 fell 11.97%
+and total lunar flight time fell 4.82%. Several control intervals
+still allow more than a 5% p99 regression. The runtime and recording
+model stay unchanged.
 
 `23-coast` compares the current flight at `3ac146a2` (model 455, same
 game as `517a4c4c`) with a change to the rollback copy on consecutive
@@ -151,9 +153,70 @@ These diagnostic thread-local counters apply to the lunar mission only.
 
 The first slot on 2026-12-29 UTC acquired the shared lock at 23:45:04.
 An unrelated host process used 323.2%, 324.2% and 273.4% CPU in the three
-preflight samples. The runner released the lock before warmup. **There
-are no new timing samples or intervals.** The only timing intervals
-above are from the original archived 30 pairs.
+preflight samples. The runner released the lock before warmup.
+
+On 2026-12-30 UTC the lock covered 00:11:45–00:12:37, including
+collection from 00:11:49. The M3 Max (36 GiB, macOS 27.2.1, arm64)
+was on AC with nominal thermal state and 94,093,492 KiB free. Three
+samples one second apart found no competing project workload and a
+maximum of 26.9% CPU for any one process. The four ordinary release
+hashes matched before and after the [40 launches](pilot/order.csv).
+All ten mission processes matched the five reference recordings, phase
+events and contact groups. The other 30 repeated every non-clock
+Saturn field across arms and blocks. Block zero is warmup.
+
+**Elapsed savings, % [paired 95% interval].** Positive values mean
+faster. Each row compares four process pairs. The old and event-aligned
+tick ranges overlap, so they give two views of the same flights.
+
+| Model 455 ticks or case | Total | p95 | p99 |
+|---|---:|---:|---:|
+| First coast 36,710–38,000 | −0.692 [−2.763, 0.710] | −2.110 [−4.350, 0.895] | −1.368 [−3.116, −0.321] |
+| After cutoff 36,802–38,092 | −0.696 [−2.769, 0.713] | −2.110 [−4.350, 0.895] | −1.368 [−3.116, −0.321] |
+| Transfer 58,892–61,133 | 11.295 [9.035, 11.768] | 12.038 [10.303, 12.914] | 8.079 [4.727, 8.122] |
+| **After separation 59,129–61,302** | **11.312 [9.052, 11.780]** | **11.973 [10.277, 13.010]** | **8.124 [4.721, 8.204]** |
+| Whole lunar flight | 4.820 [3.316, 5.525] | −1.004 [−2.234, 0.671] | −0.743 [−4.656, 0.586] |
+| Parked 500 m/s | −0.081 [−0.334, 0.049] | 1.138 [−3.444, 2.666] | 1.667 [−0.365, 3.810] |
+| Parked 250 m/s | −0.159 [−0.393, 1.361] | 0.187 [−1.188, 1.770] | −0.790 [−1.046, 1.836] |
+| Flyby 120 m/s | 0.090 [−1.759, 0.432] | −0.787 [−1.921, 2.014] | 1.166 [−0.517, 4.572] |
+| Parked 500 from tick 30 | −0.047 [−0.859, 0.240] | −0.291 [−1.423, 1.310] | 1.667 [−0.365, 3.810] |
+| Parked 250 from tick 30 | −0.138 [−0.236, 0.469] | 0.187 [−1.188, 1.770] | −0.954 [−6.489, 1.327] |
+| Flyby 120 from tick 30 | 0.098 [−1.753, 0.434] | −0.451 [−1.880, 0.471] | 0.319 [−5.177, 4.859] |
+
+Median transfer p95 fell from 6.192 to 5.445 ms and p99 from 7.021 to
+6.464 ms on the aligned window. The calling thread also saved 11.972%
+[10.277, 13.010] at p95 and 8.125% [4.721, 8.204] at p99. Whole-flight
+elapsed totals were 3.752 and 3.558 s. Ticks 59,586–59,823 alone
+accounted for about 0.167 s of the difference in medians. First-coast
+copies did not change and its p99 rose about 1.37% on both clocks.
+This pilot cannot attribute that change to the earlier frame correction.
+
+**Worst measured ticks.** Each cell shows the largest elapsed time in
+ms and the tick that produced it across blocks 1–4. Only parked 500
+exceeded 16.67 ms, once at tick 32 in every measured run of both arms.
+No tick exceeded 33.33 ms.
+
+| Case | Stock | Trial |
+|---|---:|---:|
+| First coast, either window | 4.255 at 37,270 | 4.429 at 37,245 |
+| Transfer, either window and whole lunar flight | 7.880 at 59,587 | 7.757 at 59,588 |
+| Parked 500 m/s | 23.841 at 32 | 23.541 at 32 |
+| Parked 250 m/s | 8.056 at 0 | 7.898 at 0 |
+| Flyby 120 m/s | 10.045 at 760 | 9.969 at 760 |
+
+The [per-process summaries](pilot/blocks.csv) and [paired estimates](pilot/effects.csv)
+include both mission clocks, the four short encounter controls, the
+diagnostic windows and both Saturn cuts. The short formation and
+avoidance controls also leave p99 regressions above 5% possible.
+For four pairs the bootstrap interval spans the observed extreme
+paired changes. Recheck all 140 estimates from the summaries with
+`python3 -B benchmarks/mission/coast/pilot/check.py`. This enumerates
+all 256 ordered resamples per estimate. The private raw series is in
+`wt-ace11f58-3ba/dist/23-coast/pilot`, with sibling `preflight-2` and
+`report`. Repeating the reduction with Python `-O` matched both CSVs
+byte for byte.
+
+### Collection and reduction
 
 After exclusive clearance, run the ordinary pinned examples with four
 physics workers. The [driver](paired.py) keeps the raw series locally
