@@ -40,7 +40,7 @@
     "task-32"
   ],
   "parentID" : "23-flight-round",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Validate qualified physics and rendering against the playable mission",
-  "updatedAt" : "2026-12-30T00:45:10.633Z"
+  "updatedAt" : "2026-12-30T00:53:37.801Z"
 }
