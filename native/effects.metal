@@ -7,8 +7,8 @@ struct Effect {
     packed_float3 direction; float air;
     uint kind, seed;
 };
-enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaSample, VaporSample, DustKick, HullStrike, EntryWake, SurfaceBlast, RocketJet, GroundWash, HotPart, TrailParcel };
-enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, WashCloud, BlastFront, Bloom, Refract, DustFront, Contrail, AblationVapor, Exhaust };
+enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaSample, VaporSample, DustKick, HullStrike, EntryWake, SurfaceBlast, RocketJet, GroundWash, HotPart, TrailParcel, RotorDisk };
+enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, WashCloud, BlastFront, Bloom, Refract, DustFront, Contrail, AblationVapor, BladeSweep, Exhaust };
 constant float2 burstCorners[6]={float2(-1,-1),float2(1,-1),float2(1,1),
                                  float2(-1,-1),float2(1,1),float2(-1,1)};
 struct EffectRaster {
@@ -120,6 +120,26 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     // the unused quads before doing any particle or projection math.
     if((e.kind==Fire && i>=5) || (e.kind==Leak && i>=8) || (e.kind==DustKick && i>=13))
         return hiddenEffect();
+    if(e.kind==RotorDisk){
+        if(i!=0u)return hiddenEffect();
+        float2 uv=burstCorners[vid%6],size=float2(s[0],s[1]);
+        float3 axis=e.normal,blade=e.direction,center=e.center;
+        float3 radial=uv.x*blade+uv.y*cross(axis,blade);
+        float3 view=-center/max(length(center),.001f);
+        float facing=dot(view,axis);
+        // Give the twisted airfoil its thin axial silhouette at grazing
+        // incidence. A zero-thickness disk would vanish in profile.
+        float width=max(.035f,abs(facing));
+        radial+=axis*(facing-(facing<0.f?-width:width))*dot(radial,view);
+        float3 end=center+radial*e.scale;
+        float depth=dot(end,readAxis(s,23));
+        float2 xy=float2(dot(end,readAxis(s,26)),dot(end,readAxis(s,29)));
+        float2 pivot=float2(s[32],s[33])/size*float2(2,-2)+float2(-1,1);
+        float4 clip=float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth);
+        float light=.57f+.43f*saturate(readAxis(s,39).y);
+        return {clip,uv,float4(e.air,float(e.seed),e.scale,width),float2(light,0),
+                BladeSweep,float2(0),float4(0)};
+    }
     if(e.kind==TrailParcel){
         // One soft capsule per deposition interval. Project both ends at
         // their own depths and retain round caps when viewed end-on.
@@ -847,6 +867,38 @@ inline float4 exhaustLight(EffectRaster in,texture3d<float> noise){
 
 fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noise [[texture(2)]],
                                texture2d<float> background [[texture(7)]]){
+    if(in.shape==BladeSweep){
+        float r=length(in.uv);
+        float aa=clamp(fwidth(r)*.5f,.001f,.035f);
+        if(r<.13f || r>1.f+aa)return float4(0);
+        float sweep=in.tint.x,blades=in.tint.y,radius=in.tint.z,view=in.tint.w;
+        // Project the Wren airfoil chord into the disk. Match the two
+        // different planforms, cylindrical roots, band boundaries and tips.
+        float reach=r*radius;
+        float chord=mix(.069f,.155f,smoothstep(.18f,.45f,r))
+                    -.048f*smoothstep(.48f,.92f,r)-.072f*smoothstep(.94f,1.f,r);
+        chord*=cos(.76f-.56f*r)*(blades>2.f?.87f:1.f);
+        chord=mix(.087f,chord,smoothstep(.19f,.23f,reach));
+        float incidence=min(6.f,sqrt(.91f+.09f/(view*view)));
+        float pitch=6.2831853f/blades;
+        float fraction=min(1.f,chord*incidence/(pitch*reach));
+        float alpha=fraction;
+        if(sweep<1.f){
+            // Box-shutter integral over a periodic blade pitch. Include
+            // the adjacent blade across the angular wrap, with no samples.
+            float offset=mix(-.010f,.044f,smoothstep(.48f,1.f,r))*(blades>2.f?2.2f:.65f);
+            float angle=atan2(in.uv.y,in.uv.x)+offset/reach;
+            float d=abs(fract(angle/pitch+.5f)-.5f);
+            float2 overlap=clamp(.5f*(sweep+fraction)-float2(d,1.f-d),0.f,min(sweep,fraction));
+            alpha=(overlap.x+overlap.y)/sweep;
+        }
+        float band=smoothstep(.85f-aa,.85f+aa,r)-smoothstep(.884f-aa,.884f+aa,r);
+        float3 paint=mix(float3(.09f,.125f,.17f),float3(1.f,.98f,.92f),band);
+        paint=mix(paint,float3(1.f,.64f,.13f),smoothstep(.913f-aa,.913f+aa,r));
+        paint=mix(float3(.54f,.59f,.65f),paint,smoothstep(.17f,.21f,reach));
+        alpha*=smoothstep(.14f,.155f,reach)*(1.f-smoothstep(1.f-aa,1.f+aa,r));
+        return float4(paint*in.variation.x,1.f)*alpha;
+    }
     if(in.shape==Refract)return refracted(in,noise,background);
     float2 p=in.uv;
     if(in.shape==Bloom){

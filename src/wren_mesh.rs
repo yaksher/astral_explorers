@@ -574,7 +574,7 @@ mod tests {
                     sides: 48,
                 };
                 b.wren_cowl(prop, round);
-                b.tractor(prop, GIMBAL | 3);
+                b.tractor(prop, GIMBAL | 3, true);
                 let mut tips: Vec<f32> = vec![];
                 for v in &mesh.vertices {
                     let [x, y, z] = v.pos;
@@ -588,7 +588,10 @@ mod tests {
                             v.pos
                         );
                     } else {
-                        assert_eq!(v.part, GIMBAL | 3);
+                        assert_eq!(v.part & !BLADE, GIMBAL | 3);
+                        if r > 0.15 + 1e-5 {
+                            assert_ne!(v.part & BLADE, 0);
+                        }
                         assert!(r <= radius + 1e-6);
                         if r > 0.151 {
                             assert!((y + prop.depth).abs() <= prop.half, "{:?}", v.pos);

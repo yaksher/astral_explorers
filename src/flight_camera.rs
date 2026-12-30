@@ -926,6 +926,60 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "export calibrated rotor views for native Metal replay"]
+    fn wren_rotor_exposures() {
+        let path = std::env::var("ASTRAL_ROTOR_CAPTURE").unwrap();
+        let file = std::env::var("ASTRAL_WREN_DESIGN").unwrap();
+        let mut game = crate::Game::default();
+        game.open_bench(true);
+        game.editor.replace(crate::capture_craft(&file).unwrap());
+        game.start_flight(Departure::Runway);
+        let mut input = test_input();
+        input.dt = 0.;
+        for (label, steps, power, angle) in [
+            ("idle", 0, 0., -1.39),
+            ("spin", 3, 1., -1.39),
+            ("nose", 80, 1., -1.39),
+            ("next", 1, 1., -1.39),
+            ("side", 1, 1., 0.06),
+            ("against", 1, 1., -1.12),
+            ("coast", 48, 0., -1.39),
+            ("slow", 60, 0., -1.39),
+            ("last-sweep", 0, 0., -1.39),
+            ("solid", 0, 0., -1.39),
+            ("next-solid", 1, 0., -1.39),
+        ] {
+            let m = game.mission();
+            m.run.command(Command::Throttle(power));
+            m.advance(steps as f64 / 60.);
+            if matches!(label, "last-sweep" | "solid") {
+                let target = if label == "last-sweep" { 2.05 } else { 2. };
+                for _ in 0..120 {
+                    if m.run.sim.propeller_hz(0).unwrap() < target {
+                        break;
+                    }
+                    m.advance(1. / 60.);
+                }
+                let hz = m.run.sim.propeller_hz(0).unwrap();
+                assert!(hz < target && (hz >= 2.) == (label == "last-sweep"));
+            }
+            let f = &m.run.sim;
+            eprintln!(
+                "{label} t={} hz={} angle={}",
+                f.time,
+                f.propeller_hz(0).unwrap(),
+                f.propeller_angle(0).unwrap()
+            );
+            m.camera = FlightCamera::default();
+            m.camera.set_view("cabin", 0.78).unwrap();
+            m.camera.orbit.yaw = angle;
+            m.camera.orbit.elevation = 0.04;
+            let frame = platform::test_record(&mut game, &input);
+            std::fs::write(format!("{path}-{label}.kfr"), frame.encode().unwrap()).unwrap();
+        }
+    }
+
+    #[test]
     fn wren_cabin_view_starts_forward_of_the_door_and_keeps_manual_orbit() {
         let c = Craft::decode("KSP19 0 1 ~0322a~0323a~0301a[1.3:0.34:3.5:F:70:0]").unwrap();
         let f = Flight::try_new(&c).unwrap();

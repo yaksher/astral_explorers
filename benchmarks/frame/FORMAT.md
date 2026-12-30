@@ -70,6 +70,11 @@ bells follow the physical members. Hull flag bit 21 selects the zero-based
 pose index in bits 0–20 when the index is less than N. Otherwise the shader uses
 the physical slot. Heat and selection always use the physical slot.
 
+Bit 29 marks only live tractor blades. A tag of exactly 1 on their
+secondary pose means the frame includes a swept rotor (kind 16).
+Skip the flagged triangles in both opaque and shadow draws. The
+spinner shares this pose but has no blade flag.
+
 Bit 0 of the integer part of the tag enables gear motion. The fraction
 includes 0.5 for scorch. Uniform heat adds (T − 800) / 32768 with T
 clamped to 800–12600 K. A member with a peak above 800 K and a spread
@@ -234,6 +239,13 @@ the newer end of the interval. Normal X holds the smoke fraction, normal
 Y the interval duration in seconds (at most 0.5), and air the remaining
 opacity. The seed selects the noise field. These records replay directly
 without the history used to generate them.
+
+A swept rotor (16) is one ordinary effect. Center is the posed shaft
+pivot, normal is its unit axis and direction points along the first
+blade at the center of the exposure. Scale gives the radius in metres,
+seed is the blade count (2 or 3), and air gives the shutter width as a
+fraction of one blade pitch, greater than zero and at most 1. Age is zero.
+The record layout is unchanged. Older readers reject kind 16.
 
 For a transonic cloud (7) or plasma sample (6), the normal points along
 the air-relative velocity. The air field is optical strength from 0 to 1

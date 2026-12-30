@@ -7,8 +7,17 @@ pub(crate) fn has_rotor(v: &Instance) -> bool {
     v.exposed && !v.floating && v.part.spec().prop_installation().is_some()
 }
 
+pub(crate) fn blade_origin(blades: u8) -> f32 {
+    if blades == 3 { 0.16 } else { 0.68 }
+}
+
 impl Builder<'_> {
-    pub(super) fn tractor(&mut self, prop: &astral_explorers::craft::PropInstallation, tag: u32) {
+    pub(super) fn tractor(
+        &mut self,
+        prop: &astral_explorers::craft::PropInstallation,
+        tag: u32,
+        live: bool,
+    ) {
         // The bearing stays fixed. A narrow dark gap separates it from the
         // spinning, polished nose cone and the red spinner backplate.
         let axis = prop.depth;
@@ -32,9 +41,14 @@ impl Builder<'_> {
             (axis + 0.041, t, IRON),
             (axis + 0.041, 0., 0),
         ]);
+        // Only the swept hardware is replaced during a fast exposure.
+        // The spinner retains its unmodified, opaque secondary pose.
+        if live && tag != 0 {
+            self.part |= BLADE;
+        }
         let three = prop.blades == 3;
         for j in 0..prop.blades {
-            let angle = TAU * j as f32 / f32::from(prop.blades) + if three { 0.16 } else { 0.68 };
+            let angle = TAU * j as f32 / f32::from(prop.blades) + blade_origin(prop.blades);
             let root = |r| at(angle, axis, r);
             self.tube(root(0.131), root(0.212), 0.041, IRON);
             self.tube(root(0.155), root(0.177), 0.046, STEEL);
