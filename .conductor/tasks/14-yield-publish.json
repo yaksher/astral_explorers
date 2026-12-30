@@ -4,7 +4,7 @@
   "dependencies" : [
     "14-yield-trace"
   ],
-  "details" : "Install the reviewed offline evidence at e06f2149dae80cefbc446d9b35b8a4452bb84f45 with one local merge. Verify unchanged primary tickets through merge, the reviewed nine benchmark and tracker files and links, clean trees and retained SHA256SUMS in wt-adaaea8e-a01/dist/14-yield-trace. References in tracker/14.md#first-paid-side-dent-at-250-ms and benchmarks/encounters/local-yield/README.md#the-first-paid-dent-at-250-ms. No trial activation, rebuilds, game runs, timing, push or changes to releases.",
+  "details" : "Install the reviewed offline evidence at e06f2149dae80cefbc446d9b35b8a4452bb84f45 with one local merge. Verify unchanged primary tickets through merge, the reviewed nine benchmark and tracker files and links, clean trees and retained SHA256SUMS in wt-adaaea8e-a01/dist/14-yield-trace. References in tracker/14.md#first-paid-side-dent-at-250-ms and benchmarks/encounters/local-yield/README.md#the-first-paid-dent-at-250-ms. No trial activation, rebuilds, game runs, timing, push or changes to releases.\nVerified local merge 7b8234b9f9279777df5aac7e74d2b9d8eb0dc7e8 with parents 3d516e57 and e06f2149. Primary .conductor tree d09ff5cc unchanged through merge. All nine installed files and links match review. Clean checkouts, 72/72 manifest entries passed. The 73 files including SHA256SUMS occupy 228,828,254 bytes. Signed Wren and practice assets rechecked unchanged.",
   "id" : "14-yield-publish",
   "labels" : [
     "M2",
@@ -17,7 +17,7 @@
     "T05"
   ],
   "parentID" : "14",
-  "status" : "review",
+  "status" : "done",
   "title" : "Merge the verified Saturn V contact study into local main",
-  "updatedAt" : "2026-12-30T01:25:42.921Z"
+  "updatedAt" : "2026-12-30T01:26:11.304Z"
 }
