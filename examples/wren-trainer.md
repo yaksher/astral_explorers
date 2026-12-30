@@ -33,6 +33,19 @@ For a shallower climb on a second flight, select the white **Stability**
 button below **SAS** while still on the runway, then press **Z**.
 At one minute, expect about 44 m/s forward and 3.3 m/s up.
 
+## Read the climb
+
+Look at the upper left as you leave the runway. With the controls
+centred and full power, look for about **39 m/s**, **LEVEL** and
+**2400 rpm** at 15 seconds. Airspeed includes the climb, so it can
+exceed the horizontal speed marked **LAT**. After a left bank,
+**L 4 deg** means the left wing is four degrees low.
+
+The gear indicator stays **FIXED**. Click **Cabin** beside the pilot
+to see the propeller and port door, then scroll out to frame the wings
+and watch the wheels clear the ground. Press **M** to check the
+unpowered path. A short time to impact there assumes you cut power.
+
 ## Try an edit
 
 - Right-click the tapered **Spar fuselage** behind the cabin. Its 8% fill
