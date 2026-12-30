@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-30T00:01:43.598Z",
+  "dependencies" : [
+    "14-pulse-tree",
+    "21-pulse-reference"
+  ],
+  "details" : "Integrate the verified offline records e5616a3c, eee8cc7a, 164e5152, f46548a4 and 00194041. Cross-check their reductions against the retained original evidence, document reproducibility limits and record in tracker/23.md with any relevant links. Preserve both blocked timing tickets for later measurements. Restrict diffs to benchmarks and tracker. Leave all experimental patches unapplied and avoid all builds and timing. Use dist/23-flight-evidence for checks.",
+  "id" : "23-flight-evidence",
+  "labels" : [
+    "P1",
+    "M3",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-30",
+    "task-04",
+    "task-51",
+    "task-M6"
+  ],
+  "parentID" : "23-flight-round",
+  "status" : "todo",
+  "title" : "Verify and combine the offline collision, transfer and terrain results",
+  "updatedAt" : "2026-12-30T00:01:43.599Z"
+}

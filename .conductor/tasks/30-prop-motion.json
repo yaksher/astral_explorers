@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-30T00:01:43.598Z",
+  "dependencies" : [
+    "30-wren-mesh"
+  ],
+  "details" : "Evaluate and where safe reduce aliasing at the two Wren rotors’ governed speed. Use the actual rate and pivot, distinguish low and high speed and blade counts. Keep idle art, editor, collisions, commands and save data intact. Prefer a small renderer-only change with a low work bound. Confirm native Metal views and replay, tip coverage, cutoff, low-speed fidelity and existing propeller controls. Use tracker/30.md, tracker/04.md, tracker/22.md and dist/30-prop-motion. Keep separate pending visual and risk review. No dependency from the first signed build.",
+  "id" : "30-prop-motion",
+  "labels" : [
+    "P1",
+    "M3",
+    "task-30",
+    "task-04",
+    "task-22",
+    "T08"
+  ],
+  "parentID" : "23-flight-round",
+  "status" : "todo",
+  "title" : "Resolve fast propeller strobing in flight with rate-based exposure",
+  "updatedAt" : "2026-12-30T00:01:43.599Z"
+}
