@@ -298,10 +298,18 @@
          // Fall back for saturating cell indices, invalid positions or a
          // tiny negative coordinate that could round to -0 on a coarser grid.
          let safe = |x: f64| x.abs() <= 4e9 && (x >= 0. || x <= -1e-12);
-@@ -78,8 +78,14 @@
-             Some(tile) if tile.key == key => tile,
-             _ => slot.insert(Tile::gather(journal, body, key)),
-         };
+@@ -74,12 +74,18 @@
+             ^ (key[2] as usize).wrapping_mul(47)
+             ^ (key[3] as usize).wrapping_mul(19);
+         let slot = &mut self.0[k & (N - 1)];
+-        let tile = match slot {
+-            Some(tile) if tile.key == key => tile,
+-            _ => slot.insert(Tile::gather(journal, body, key)),
+-        };
++        if slot.as_ref().is_some_and(|tile| tile.key != key) {
++            *slot = None;
++        }
++        let tile = slot.get_or_insert_with(|| Tile::gather(journal, body, key));
 +        tile.ids.get(..tile.count)
 +    }
 +}

@@ -85,8 +85,13 @@ def matches(path, case, endpoint=None, arm="ordinary"):
         if name == "steps.csv":
             fields = set(expected[0]) - {"step_ns", "step_cpu_ns"}
         else:
+            # Offscreen hitch is a timing field (end_to_end_ms > 33.33).
+            # Validate it per run, allowing the six-decimal CSV rounding tie.
+            for row in observed:
+                wall = float(row["end_to_end_ms"])
+                assert wall == 33.33 or int(row["hitch"]) == (wall > 33.33)
             fields = {"frame", "patches", "in_flight", "target_ms", "visible", "presented_ms",
-                      "interval_ms", "hitch"}
+                      "interval_ms"}
         for left, right in zip(observed, expected, strict=True):
             assert all(left[k] == right[k] for k in fields), (path, name, left, right)
     if endpoint is not None:
@@ -150,7 +155,8 @@ def identity():
             assert digest(path / "frame.kfr") == packets[index + 30].split()[1]
             yield f"{digest(path / 'frame.kfr')} {name}.kfr"
             yield f"{digest(path / 'frame.png')} {name}.png"
-    for file in (repo / "content/parts.toml", order, here / "PLAN.md", here / "run.py", here / "audit.py", here / "results.py",
+    for file in (repo / "content/parts.toml", order, order.with_name("reduce.py"), here / "PLAN.md",
+                 here / "run.py", here / "audit.py", here / "results.py", here / "controls.py",
                  here / "candidate.patch", here / "observer.patch", here / "fixtures.py", here / "build.sh"):
         yield f"{digest(file)} {file.relative_to(repo)}"
 

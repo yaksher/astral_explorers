@@ -14,10 +14,19 @@ import reduce as study
 study.fixed["250"].append(32)
 study.fixed["lune"].append(32)
 original = study.series
+native = study.metrics
+study.metrics = [*native, "post_cpu_ms"]
 
 
 def with_post_cpu(path, case):
-    run = original(path, case)
+    # The inherited reader and summary loop share one span list. Only
+    # request native columns from the CSV, then summarize all nine.
+    spans = study.metrics
+    study.metrics = native
+    try:
+        run = original(path, case)
+    finally:
+        study.metrics = spans
     run["post_cpu_ms"] = [c - s for c, s in
                           zip(run["callback_cpu_ms"], run["step_cpu_ns"], strict=True)]
     assert min(run["post_cpu_ms"]) > 0
