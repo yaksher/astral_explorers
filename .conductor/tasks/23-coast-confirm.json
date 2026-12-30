@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-coast"
   ],
-  "details" : "After terrain timing releases the shared host, and only with a new exclusive grant, run the independent confirmation of the 23-coast pilot using the same four ordinary model 455 binary pins. 30 fresh mission pairs and 68 fresh pairs for each parked Saturn speed and flyby. Require full parity, quiet environment, both clocks where available, balanced randomized arm order, complete and warm p95/p99 paired intervals, frame 32 and stall details, all mission subwindows and short controls. Respect design/validation.md. Do not change runtime. Keep new series separate in the existing flight evidence tree under dist/23-coast-confirm, benchmarks/mission/coast and referenced trackers. The terrain window and both heavier reductions have finished. Its worker released the shared host before this confirmation.",
+  "details" : "After terrain timing releases the shared host, and only with a new exclusive grant, run the independent confirmation of the 23-coast pilot using the same four ordinary model 455 binary pins. 30 fresh mission pairs and 68 fresh pairs for each parked Saturn speed and flyby. Require full parity, quiet environment, both clocks where available, balanced randomized arm order, complete and warm p95/p99 paired intervals, frame 32 and stall details, all mission subwindows and short controls. Respect design/validation.md. Do not change runtime. Keep new series separate in the existing flight evidence tree under dist/23-coast-confirm, benchmarks/mission/coast and referenced trackers. The terrain window and both heavier reductions have finished. Its worker released the shared host before this confirmation.\n\n10167407 on a50eb911, evidence only. benchmarks/mission/coast/confirm/README.md and tracker/23.md#independent-transfer-timing-and-saturn-controls. Captured the sole approved series 2026-12-30 00:23:14–00:29:43 UTC. Postflight failed on external mediaanalysisd at 119.0/114.3/113.8% CPU so all 476 launches are potentially contended. No filtering or retry. All 310 recordings and Saturn controls matched. Independent checks reproduced 2,192 process rows, 140 effects and 168 order splits. Aligned transfer elapsed p95 savings 11.944% [11.386,12.403], p99 7.629% [7.254,8.235], whole flight total 5.196%. Formation and avoidance p99 uncertainties exceed 5%. Every measured 500 m/s tick 32 missed 16.67 ms. Keep the patch offline. Preserve wt-ace11f58-3ba/dist/23-coast-confirm (143 MiB, manifest 193d051f) and prior dist/23-coast (577 MiB). Runtime untouched. No further timing authorized.",
   "id" : "23-coast-confirm",
   "labels" : [
     "P1",
@@ -17,7 +17,7 @@
     "T06"
   ],
   "parentID" : "23-flight-round",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Confirm the transfer savings and bound stress tails on independent blocks",
-  "updatedAt" : "2026-12-30T00:22:28.830Z"
+  "updatedAt" : "2026-12-30T00:34:35.980Z"
 }
