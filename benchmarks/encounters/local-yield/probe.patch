@@ -1,0 +1,12 @@
+diff --git a/src/impact_fixture.rs b/src/impact_fixture.rs
+index 7f4d5d88..d7be87cd 100644
+--- a/src/impact_fixture.rs
++++ b/src/impact_fixture.rs
+@@ -874,3 +874,7 @@ fn t05_slider_supports_an_offset_load_and_glides_across_plate_seams() {
+         }
+     }
+ }
++
++mod local_yield {
++    include!("../benchmarks/encounters/local-yield/probe.rs");
++}

@@ -200,6 +200,10 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint instance [[instance
     float exposed=0.f;
     if(hasPose) {
         MemberPose m=members[poseSlot+1u];
+        // A fast tractor blade is replaced by one depth-tested exposure.
+        // The physical slot (not the secondary pose) still carries heat.
+        if((v.part&(1u<<29))!=0u && m.shift.w==1.f)
+            return {float4(0,0,-1,1),float3(0),float3(0),float4(0),float4(0),float4(0),0u,float4(0),float4(0),float4(0)};
         p=memberRotate(p,m.rotation)+m.shift.xyz;
         n=memberRotate(n,m.rotation);
         // Crew fabric bends continuously across two bones. Only the

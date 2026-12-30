@@ -1,0 +1,511 @@
+--- a/src/landscape.rs
++++ b/src/landscape.rs
+@@ -660,6 +660,7 @@
+ struct DamageDetail {
+     minimum: f64,
+     regions: Vec<Region>,
++    groups: Vec<Influence>,
+     // Reused for the 81 post evaluations on a single mixed leaf.
+     nearby: Vec<Region>,
+ }
+@@ -672,7 +673,40 @@
+     scale: f64,
+ }
+
++// Keep consecutive runs so a skipped group never reorders the remaining
++// cones. Distances, the rounding allowance and LOD are all in body radii.
++const GROUP: usize = 16;
++struct Influence {
++    center: Vec3,
++    radius: f64,
++}
++
++impl Influence {
++    fn covers(&self, point: Vec3, limit: f64) -> bool {
++        let delta = self.center - point;
++        delta.dot(delta) <= (self.radius + limit).powi(2)
++    }
++}
++
+ impl DamageDetail {
++    fn group_regions(&mut self) {
++        self.groups.clear();
++        if self.regions.len() >= GROUP {
++            self.groups
++                .extend(self.regions.chunks(GROUP).map(|regions| {
++                    let center = regions[0].center;
++                    let radius = regions
++                        .iter()
++                        .map(|r| (center - r.center).len() + r.extent)
++                        .fold(0., f64::max);
++                    Influence {
++                        center,
++                        radius: radius + 64. * f64::EPSILON,
++                    }
++                }));
++        }
++    }
++
+     // At a shared edge the two patches must use exactly the same value.
+     // Each distance cone has slope at most one, as do min and max of
+     // these functions. This preserves the split and edge morph bounds.
+@@ -681,18 +715,29 @@
+         if self.regions.is_empty() {
+             return base;
+         }
+-        self.lod_over(&self.regions, point, base, padding)
++        let base = base.max(self.minimum);
++        if self.groups.is_empty() {
++            return Self::refine(&self.regions, point, base, padding, base);
++        }
++        let mut lod = base;
++        for (group, regions) in self.groups.iter().zip(self.regions.chunks(GROUP)) {
++            // Outside this expanded sphere every cone contributes at least
++            // the current LOD even before adding its nonnegative resolution.
++            if group.covers(point, lod + padding.max(0.)) {
++                lod = Self::refine(regions, point, base, padding, lod);
++            }
++        }
++        lod
+     }
+
+     // A mixed leaf uses only its candidate regions. Preserve the base
+     // floor even when none of them can reach this particular patch.
+     fn post_lod(&self, point: Vec3, base: f64) -> f64 {
+-        self.lod_over(&self.nearby, point, base, 0.)
+-    }
+-
+-    fn lod_over(&self, regions: &[Region], point: Vec3, base: f64, padding: f64) -> f64 {
+         let base = base.max(self.minimum);
+-        let mut lod = base;
++        Self::refine(&self.nearby, point, base, 0., base)
++    }
++
++    fn refine(regions: &[Region], point: Vec3, base: f64, padding: f64, mut lod: f64) -> f64 {
+         for region in regions {
+             let target = region.resolution.max(base * region.scale);
+             if target >= lod {
+@@ -713,10 +758,19 @@
+     // to cover every post, with a margin for unit vector rounding.
+     fn prepare_leaf(&mut self, center: Vec3, pad: f64, limit: f64) {
+         self.nearby.clear();
+-        self.nearby.extend(self.regions.iter().copied().filter(|r| {
+-            let d = center - r.center;
+-            d.dot(d) <= (limit + pad + r.extent - r.resolution).max(0.).powi(2)
+-        }));
++        for (i, regions) in self.regions.chunks(GROUP).enumerate() {
++            if self
++                .groups
++                .get(i)
++                .is_some_and(|group| !group.covers(center, limit + pad))
++            {
++                continue;
++            }
++            self.nearby.extend(regions.iter().copied().filter(|r| {
++                let d = center - r.center;
++                d.dot(d) <= (limit + pad + r.extent - r.resolution).max(0.).powi(2)
++            }));
++        }
+     }
+ }
+
+@@ -920,6 +974,10 @@
+         }
+         let changed = terrain.changes_since(&self.terrain);
+         for (body, cache) in Body::ALL.into_iter().zip(&mut self.cache) {
++            if cache.is_empty() {
++                continue;
++            }
++            let fade = changed.max_grid_spacing(body);
+             cache.retain(|&tile, patch| {
+                 // Normalization of a cube face is nonexpanding. Include
+                 // both corner half-widths and the ghost ring used for
+@@ -927,11 +985,11 @@
+                 let width = body.radius() * (2. / (1u32 << tile.level) as f64);
+                 let step = width / N as f64;
+                 let halo = std::f64::consts::SQRT_2 * (width * 0.5 + step);
+-                let center = tile.cube(0.5, 0.5).normalized();
++                let center = patch.center;
+                 if patch.grove.is_some() && changed.affects(body, center, halo) {
+                     patch.grove = None;
+                 }
+-                !changed.affects_grid(body, center, halo, step)
++                step >= fade || !changed.affects_grid(body, center, halo, step)
+             });
+         }
+         self.damage = damage_footprints(terrain.damage_regions());
+@@ -1059,10 +1117,14 @@
+                 });
+             }
+         }
+-    }
+-
++        self.damage.group_regions();
++    }
++
++    // Unfiltered scalar oracle for the split, morph and grouping shortcuts.
++    #[cfg(test)]
+     fn lod(&self, n: Vec3) -> f64 {
+-        self.damage.lod(n, self.base_lod(n), 0.)
++        let base = self.base_lod(n).max(self.damage.minimum);
++        DamageDetail::refine(&self.damage.regions, n, base, 0., base)
+     }
+
+     fn base_lod(&self, n: Vec3) -> f64 {
+@@ -1217,7 +1279,14 @@
+         if self.damage.regions.is_empty() && self.body.radius() * size <= N as f64 * 1.5 {
+             return false;
+         }
+-        let lod = self.lod(center);
++        let base = self.base_lod(center);
++        let snapped = (MORPH_START + MORPH_SPAN) * (0.5 * size);
++        // Refinement can only lower the clamped base. Below the snap
++        // threshold the split is inevitable, regardless of any mark.
++        if base.max(self.damage.minimum) < snapped {
++            return true;
++        }
++        let lod = self.damage.lod(center, base, 0.);
+         if lod >= SPLIT * size {
+             return false;
+         }
+@@ -1227,7 +1296,6 @@
+         // grazing correction only increases the radial lower bound. The
+         // parent itself is unmorphed since 2.65 + sqrt(1/2) < 3.36.
+         // Preserve the Earth scatter visit even when its grid collapses.
+-        let snapped = (MORPH_START + MORPH_SPAN) * (0.5 * size);
+         if lod < snapped || (self.body == Body::Earth && tile.level + 1 == GROVE_LEVEL) {
+             return true;
+         }
+@@ -1394,6 +1462,9 @@
+                 // The map-facing term is nonnegative and bounded above by
+                 // its value at the minimum permitted facing and far range.
+                 upper = upper.max(hi * (self.projection / self.min_facing.sqrt()).min(0.65));
++            }
++            if morph(upper.max(self.damage.minimum)) <= 0. {
++                return Some(0.);
+             }
+             // The result is monotone in the base LOD and in distance
+             // to each mark. Shrink the reach of every mark by the patch
+@@ -2544,6 +2615,7 @@
+                 });
+             }
+         }
++        damage.group_regions();
+         // Move across a cluster, its edge, then beyond the last mark.
+         for x in [0., 7.9, 21.] {
+             let center = point(x, 0.);
+@@ -2556,13 +2628,46 @@
+                 for j in 0..=N {
+                     let p = point(x + i as f64 / N as f64 - 0.5, j as f64 / N as f64 - 0.5);
+                     for base in [2., 3.5, 5.] {
+-                        let expected = damage.lod(p, base * size, 0.);
++                        let full = (base * size).max(damage.minimum);
++                        let expected = DamageDetail::refine(&damage.regions, p, full, 0., full);
++                        assert_eq!(damage.lod(p, base * size, 0.).to_bits(), expected.to_bits());
+                         assert!((lower..=upper).contains(&expected));
+                         assert_eq!(
+                             damage.post_lod(p, base * size).to_bits(),
+                             expected.to_bits()
+                         );
+                     }
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn grouped_cones_match_ordered_search_at_edges_and_distant_clusters() {
++        let unit = 1. / Body::Earth.radius();
++        let point = |x| Vec3::new(x * unit, 1., 0.).normalized();
++        let mut damage = DamageDetail {
++            minimum: 2. * unit,
++            ..Default::default()
++        };
++        for i in 0..81 {
++            let center = point(700. * (i / GROUP) as f64);
++            damage.regions.push(Region {
++                center,
++                extent: 2. * unit,
++                resolution: unit,
++                scale: if i % 2 == 0 { 0.25 } else { 0.5 },
++            });
++        }
++        damage.group_regions();
++        assert_eq!(damage.groups.len(), 6);
++        for x in [-5., -4., -2., 0., 4., 5., 700., 3500., 10000.] {
++            for offset in [-1e-8, 0., 1e-8] {
++                let p = point(x + offset);
++                for pad in [-1., 0., 1.] {
++                    let base = 3. * unit;
++                    let all = DamageDetail::refine(&damage.regions, p, base, pad * unit, base);
++                    assert_eq!(damage.lod(p, base, pad * unit).to_bits(), all.to_bits());
+                 }
+             }
+         }
+--- a/src/terrain/edits/neighborhood.rs
++++ b/src/terrain/edits/neighborhood.rs
+@@ -8,19 +8,19 @@
+ const N: usize = 128;
+
+ #[derive(Clone, Copy)]
+-struct Tile {
++struct Tile<const LIMIT: usize> {
+     key: [i32; 4],
+-    ids: [u16; CAP],
++    ids: [u16; LIMIT],
+     count: usize,
+ }
+
+-impl Tile {
++impl<const LIMIT: usize> Tile<LIMIT> {
+     fn gather(journal: &Journal, body: Body, key: [i32; 4]) -> Self {
+         let [_, x, y, z] = key;
+         let center = Vec3::new(x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5) * SIDE;
+         let mut tile = Self {
+             key,
+-            ids: [0; CAP],
++            ids: [0; LIMIT],
+             count: 0,
+         };
+         // Grid edges are multiples of 64 m, doubled for larger craters.
+@@ -40,7 +40,7 @@
+                 };
+                 if possible {
+                     tile.count += 1;
+-                    if tile.count > CAP {
++                    if tile.count > LIMIT {
+                         // Cache the overflow marker. Every point uses the
+                         // original full walk, never a partial accumulation.
+                         return tile;
+@@ -53,16 +53,16 @@
+     }
+ }
+
+-pub(super) struct Neighborhoods([Option<Tile>; N]);
+-
+-impl Neighborhoods {
++pub(super) struct Neighborhoods<const LIMIT: usize = CAP>([Option<Tile<LIMIT>>; N]);
++
++impl<const LIMIT: usize> Neighborhoods<LIMIT> {
+     pub(super) const EMPTY: Self = Self([None; N]);
+
+     pub(super) fn clear(&mut self) {
+         self.0.fill(None);
+     }
+
+-    pub(super) fn depth(&mut self, journal: &Journal, body: Body, p: Vec3) -> Option<f64> {
++    pub(super) fn ids(&mut self, journal: &Journal, body: Body, p: Vec3) -> Option<&[u16]> {
+         // Fall back for saturating cell indices, invalid positions or a
+         // tiny negative coordinate that could round to -0 on a coarser grid.
+         let safe = |x: f64| x.abs() <= 4e9 && (x >= 0. || x <= -1e-12);
+@@ -74,12 +74,18 @@
+             ^ (key[2] as usize).wrapping_mul(47)
+             ^ (key[3] as usize).wrapping_mul(19);
+         let slot = &mut self.0[k & (N - 1)];
+-        let tile = match slot {
+-            Some(tile) if tile.key == key => tile,
+-            _ => slot.insert(Tile::gather(journal, body, key)),
+-        };
++        if slot.as_ref().is_some_and(|tile| tile.key != key) {
++            *slot = None;
++        }
++        let tile = slot.get_or_insert_with(|| Tile::gather(journal, body, key));
++        tile.ids.get(..tile.count)
++    }
++}
++
++impl Neighborhoods {
++    pub(super) fn depth(&mut self, journal: &Journal, body: Body, p: Vec3) -> Option<f64> {
+         let mut relief = Relief::default();
+-        for &id in tile.ids.get(..tile.count)? {
++        for &id in self.ids(journal, body, p)? {
+             journal.cuts[id as usize].sample(p, 0., &mut relief);
+         }
+         Some(relief.depth + (relief.bed - relief.lip))
+@@ -128,7 +134,7 @@
+                 for z in [-1., -1e-8, 0., 1e-8, 1.] {
+                     let u = p(x, z);
+                     let r = u * body.radius();
+-                    let tile = Tile::gather(journal, body, cell(body, r, SIDE));
++                    let tile = Tile::<CAP>::gather(journal, body, cell(body, r, SIDE));
+                     assert_eq!(&tile.ids[..tile.count], &[0, 3, 1, 4, 2]);
+                     assert_eq!(
+                         pool.depth(journal, body, r).unwrap().to_bits(),
+@@ -162,7 +168,7 @@
+             for (x, n) in [(6., 5), (25., CAP + 1), (44., 0)] {
+                 let u = at(x, 6.);
+                 let p = u * body.radius();
+-                let tile = Tile::gather(journal, body, cell(body, p, SIDE));
++                let tile = Tile::<CAP>::gather(journal, body, cell(body, p, SIDE));
+                 assert_eq!(tile.count, n);
+                 assert_eq!(pool.depth(journal, body, p).is_none(), n > CAP);
+                 check(&t, body, u);
+--- a/src/terrain/edits.rs
++++ b/src/terrain/edits.rs
+@@ -479,6 +479,17 @@
+         self.affects_grid(body, fixed_unit, extent, 0.)
+     }
+
++    /// All changed stamps fade out by this spacing. Account for both
++    /// tails, including erased or replaced edits on a restored snapshot.
++    pub fn max_grid_spacing(&self, body: Body) -> f64 {
++        self.removed
++            .iter()
++            .chain(self.added)
++            .filter(|cut| cut.body == body)
++            .map(|cut| 2. * cut.radius)
++            .fold(0., f64::max)
++    }
++
+     /// A coarser grid never sampled a fully faded stamp.
+     pub fn affects_grid(&self, body: Body, fixed_unit: Vec3, extent: f64, spacing: f64) -> bool {
+         let p = fixed_unit * body.radius();
+@@ -501,6 +512,9 @@
+     terrain: &'a Terrain,
+     body: Body,
+     noise: super::vale::MeshNoise,
++    // A fine Earth draw visits many nearby posts at several spacings.
++    // Only share ordered candidates. Depth, scar and filtering are per post.
++    tiles: Option<Box<neighborhood::Neighborhoods<64>>>,
+ }
+
+ impl MeshSampler<'_> {
+@@ -516,8 +530,25 @@
+         if body != Body::Earth {
+             return self.terrain.mesh_sample(body, unit, spacing);
+         }
+-        let base = self.noise.sample(unit * body.radius(), spacing);
+-        let s = self.terrain.edited(body, unit, spacing, base);
++        let p = unit * body.radius();
++        let base = self.noise.sample(p, spacing);
++        let s = if spacing <= 2.
++            && let Some(journal) = &self.terrain.0
++            && journal.cuts.len() >= 16
++            && let Some(ids) = self
++                .tiles
++                .get_or_insert_with(|| Box::new(neighborhood::Neighborhoods::EMPTY))
++                .ids(journal, body, p)
++        {
++            let mut r = Relief::default();
++            for &id in ids {
++                journal.cuts[id as usize].sample(p, spacing, &mut r);
++            }
++            Terrain::apply_relief(body, base, r.depth + (r.bed - r.lip), r.scar)
++        } else {
++            // Coarse grids and overflow retain the full ordered walk.
++            self.terrain.edited(body, unit, spacing, base)
++        };
+         self.terrain.mesh_material(body, unit, spacing, s)
+     }
+ }
+@@ -889,6 +920,10 @@
+
+     fn edited(&self, body: Body, unit: Vec3, spacing: f64, base: Surface) -> Surface {
+         let (depth, scar) = self.relief(body, unit, spacing);
++        Self::apply_relief(body, base, depth, scar)
++    }
++
++    fn apply_relief(body: Body, base: Surface, depth: f64, scar: f64) -> Surface {
+         if depth == 0. && scar == 0. {
+             return base;
+         }
+@@ -931,6 +966,7 @@
+             terrain: self,
+             body,
+             noise: Default::default(),
++            tiles: None,
+         }
+     }
+
+@@ -1202,6 +1238,69 @@
+             Terrain::decode(&altered),
+             Err(EditError::Position)
+         ));
++    }
++
++    #[test]
++    fn mesh_apron_and_ordered_edit_tiles_match_direct_sampling() {
++        let body = Body::Earth;
++        let at = |x, z| Vec3::new(x, body.radius(), z).normalized();
++        let clean = Terrain::default();
++        let mut edits = clean.clone();
++        // Interleave scales, troughs, manual shores and impact rims,
++        // including support crossing the apron and signed cell edges.
++        edits.crater(body, at(290., 0.), 84.).unwrap();
++        edits.excavate(body, at(303., 0.), 5., 0.2).unwrap();
++        edits
++            .trough(body, at(275., 0.), at(330., 0.), 1., 0.15)
++            .unwrap();
++        for i in 0..32 {
++            edits
++                .crater(body, at(260. + 3. * i as f64, -1.), 0.9)
++                .unwrap();
++        }
++        let mut dense = edits.clone();
++        for _ in 0..65 {
++            dense.crater(body, at(299., 0.), 3.).unwrap();
++        }
++        assert_eq!(edits.changes_since(&dense).max_grid_spacing(body), 6.);
++        assert_eq!(dense.changes_since(&edits).max_grid_spacing(body), 6.);
++        assert_eq!(clean.changes_since(&edits).max_grid_spacing(body), 168.);
++        assert_eq!(edits.changes_since(&clean).max_grid_spacing(Body::Moon), 0.);
++        let bits = |s: Surface| [s.height, s.material, s.biome, s.scar].map(f64::to_bits);
++        let r = body.radius();
++        // Parameterize by chord length so both sides and the exact
++        // aperture are represented despite the sphere's curvature.
++        for t in [&clean, &edits, &dense, &edits, &clean] {
++            let mut mesh = t.mesh_sampler(body);
++            for spacing in [0., 0.25, 1., 1.8, 2., 2.00001, 41., 15000.] {
++                for x in [
++                    0.,
++                    256.,
++                    299.,
++                    APRON - 1e-8,
++                    APRON,
++                    APRON + 1e-8,
++                    301.,
++                    320.,
++                    -300.,
++                ] {
++                    let h = x * x / (2. * r);
++                    let rim = Vec3::new((x * x - h * h).sqrt().copysign(x), r - h, 0.) * r.recip();
++                    for u in [rim, at(x, -0.001), at(x, 2.), at(x, 0.), at(x, 3.)] {
++                        assert_eq!(
++                            bits(mesh.sample(u, spacing)),
++                            bits(t.mesh_sample(body, u, spacing))
++                        );
++                    }
++                }
++            }
++            if t.revision() > 0 {
++                let tile = mesh.tiles.as_mut().unwrap();
++                let journal = t.0.as_ref().unwrap();
++                let ids = tile.ids(journal, body, at(299., 0.) * r);
++                assert_eq!(ids.is_none(), t.revision() > 64);
++            }
++        }
+     }
+
+     #[test]
+--- a/src/terrain/vale.rs
++++ b/src/terrain/vale.rs
+@@ -214,7 +214,18 @@
+     }
+
+     pub(super) fn sample(&mut self, p: Vec3, spacing: f64) -> Surface {
+-        let [Levels { height, floor }] = field([p], spacing, |i| [self.read(p, i)]);
++        // As in Terrain::on_apron, coast stays positive even at the
++        // worst hill samples. Match field's exact site test in metres.
++        // Only the unedited bed is flat. Climate and all cuts still apply.
++        let d = p - Vec3::Y * Body::Earth.radius();
++        let [Levels { height, floor }] = if d.dot(d) < APRON * APRON {
++            [Levels {
++                height: 0.,
++                floor: 0.,
++            }]
++        } else {
++            field([p], spacing, |i| [self.read(p, i)])
++        };
+         let local = self.read(p, BANDS);
+         let rain = self.read(p, BANDS + 1);
+         Surface {

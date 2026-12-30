@@ -1,0 +1,16 @@
+12 mixed fin controls matched both body orders
+32 matched dry strikes including 8 gentle controls
+stock max abs [work, momentum, angular momentum, energy] [5.820766091346741e-11, 1.8331451766013172e-12, 9.094947017729282e-13, 2.9103830456733704e-11]
+trial max abs [work, momentum, angular momentum, energy] [3.2741809263825417e-11, 1.8331451766013172e-12, 9.094947017729282e-13, 8.731149137020111e-11]
+parked-500-181 stock 6b97b9ac02c67c64d233c7621a4c555c7154e2011992af3d7ec01493b8aa5b28 trials 3340 casts 31394 peak trials 177 final 3.017016420 1594 29 20 454 72.738 Crashed
+parked-500-181 trial 6b97b9ac02c67c64d233c7621a4c555c7154e2011992af3d7ec01493b8aa5b28 trials 3340 casts 31394 peak trials 177 final 3.017016420 1594 29 20 454 72.738 Crashed
+parked-500-181 state first differing tick None
+parked-500-181 scene first differing tick None
+parked-250-181 stock 69faa81f8108c25f5c230d09d0ab1b967cf7cd315780f060f06ec690c65b0c26 trials 2204 casts 10295 peak trials 57 final 3.026520141 466 25 19 875 43.336 Crashed
+parked-250-181 trial ca1916206807c69b6ed79102bb4496009e2cebc9b73ec862ed9fb52d43268c74 trials 2318 casts 10090 peak trials 63 final 3.026520141 461 25 19 935 43.336 Crashed
+parked-250-181 state first differing tick 100
+parked-250-181 scene first differing tick 100
+fly-120-1200 stock f73d842aedef7a1c8b890f276e82e0c4aabdf43199a11add1344b95ad6775285 trials 4379 casts 29942 peak trials 108 final 19.994958610 316 12 20 468 0.000 Crashed
+fly-120-1200 trial f73d842aedef7a1c8b890f276e82e0c4aabdf43199a11add1344b95ad6775285 trials 4379 casts 29942 peak trials 108 final 19.994958610 316 12 20 468 0.000 Crashed
+fly-120-1200 state first differing tick None
+fly-120-1200 scene first differing tick None

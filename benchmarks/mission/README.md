@@ -139,6 +139,10 @@ set. Atmospheric steps count iterations for single-part pieces starting
 inside the atmosphere, including rejected work. See the [results and
 limits](../../tracker/23.md#lunar-coast-trials-after-rebasing-frame-loads).
 
+The [model 455 follow-up](coast/) reproduces both historical work
+series, aligns the changed flight events and tests copying only the
+updated pose of quiet parked fragments. The patch remains offline.
+
 ## Historical recording updates
 
 The electrical equipment catalogue update preserved the landing tick and contact log.

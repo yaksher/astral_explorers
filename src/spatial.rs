@@ -20,6 +20,8 @@ mod effects;
 mod fairing_scene;
 #[path = "heat_view.rs"]
 mod heat_view;
+#[path = "rotor_fx.rs"]
+mod rotor_fx;
 pub(crate) use effects::Effects;
 #[path = "editor_pick.rs"]
 mod editor_pick;
@@ -124,6 +126,7 @@ pub struct Model {
     peers: Vec<Debris>,
     pub draws: Vec<DebrisDraw>,
     entry_wakes: Vec<astral_explorers::render::Effect>,
+    rotors: rotor_fx::Exposures,
     // Pose blocks for the pilot followed by visible fragments. Keep
     // offsets rather than raw pointers as this buffer can grow on release.
     pub flex: Vec<[f32; 8]>,
@@ -257,7 +260,7 @@ fn append_poses(
     (gears, separate_legs): (flight::gear::GearView<'_>, bool),
     ablation: [f32; 3],
     read: impl Fn(usize) -> Option<flight::PartHeat>,
-    shaft: impl Fn(usize) -> Option<f64>,
+    mut shaft: impl FnMut(usize, usize) -> Option<f64>,
 ) -> (u32, u32) {
     let first = buffer.len();
     let count = instances.len();
@@ -342,7 +345,7 @@ fn append_poses(
             .rotated_about(
                 mount.point(pivot),
                 mount.direction(axis),
-                shaft(i).unwrap_or(0.),
+                shaft(i, buffer.len()).unwrap_or(0.),
             )
             .packed();
         pose[7] = buffer[first + 1 + i][7];
@@ -577,6 +580,7 @@ impl Model {
         let count = debris.clone().count();
         self.draws.clear();
         self.entry_wakes.clear();
+        self.rotors.clear();
         self.flex.clear();
         self.active_flex = 0;
         let mut cached = self.configuration;
@@ -869,7 +873,13 @@ impl Model {
             (f.gears(), self.separate_legs),
             [0.; 3],
             |i| f.part_heat(i),
-            |i| f.propeller_angle(i),
+            |i, pose| {
+                if self.damage.get(i) != Some(&100) {
+                    self.rotors
+                        .offer(pose, None, instances[i], f.propeller_hz(i));
+                }
+                f.propeller_angle(i)
+            },
         );
         self.active_flex = count as usize;
         self.deflect(poses, f.control_surfaces());
@@ -1031,7 +1041,17 @@ impl Model {
                 (d.gears(), cached.separate_legs),
                 ablation,
                 |i| d.part_heat(i),
-                |i| d.propeller_angle(i),
+                |i, pose| {
+                    if cached.damage.get(i) != Some(&100) {
+                        self.rotors.offer(
+                            pose,
+                            Some(self.draws.len()),
+                            d.instances()[i],
+                            d.propeller_hz(i),
+                        );
+                    }
+                    d.propeller_angle(i)
+                },
             );
             heat_view::append(
                 &mut self.flex,
@@ -1650,7 +1670,7 @@ pub fn bay_gear(
         (gear.into(), false),
         [0.; 3],
         |_| Some(flight::PartHeat::default()),
-        |_| None,
+        |_, _| None,
     );
     model.active_flex = count as usize;
     camera
@@ -3465,7 +3485,7 @@ mod tests {
                 .mesh
                 .vertices
                 .iter()
-                .find(|v| v.part == tag && v.pos[0].hypot(v.pos[2]) > reach)
+                .find(|v| v.part & !vehicle::BLADE == tag && v.pos[0].hypot(v.pos[2]) > reach)
                 .unwrap();
             assert_eq!((v.slot, v.logical), (slot as u32, slot as u32));
             assert!(streams(f).is_empty());
@@ -3573,7 +3593,7 @@ mod tests {
             (Gear::Missing.into(), false),
             [0.; 3],
             |_| Some(flight::PartHeat::default()),
-            |_| Some(0.2),
+            |_, _| Some(0.2),
         );
         model.active_flex = n as usize;
         model.deflect(&mounts, std::iter::once(control));
@@ -3615,7 +3635,7 @@ mod tests {
                 (Gear::Missing.into(), false),
                 [0.; 3],
                 |_| Some(flight::PartHeat::default()),
-                |i| Some(0.2 + i as f64),
+                |i, _| Some(0.2 + i as f64),
             )
         };
         assert_eq!(append(&mut model.flex), (0, 6));
@@ -3761,7 +3781,7 @@ mod tests {
                     0.,
                 ))
             },
-            |_| None,
+            |_, _| None,
         );
         model.active_flex = count as usize;
         assert_eq!(model.flex[0][7], 258.);

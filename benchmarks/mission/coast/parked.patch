@@ -1,0 +1,199 @@
+diff --git a/src/debris.rs b/src/debris.rs
+index 240ff1d8..95c14a5e 100644
+--- a/src/debris.rs
++++ b/src/debris.rs
+@@ -674,2 +674,19 @@ impl Debris {
+
++    // The trial still owns the state immediately before one accepted
++    // follow_support. A cold, parked body changed only its carried pose.
++    // A cooling body can also lose a feed or record a failure, including
++    // on the step where the thermal network becomes quiet.
++    pub(super) fn refresh_parked(&mut self, next: &Self) {
++        debug_assert!(self.parked() && next.parked());
++        if self.thermal.active() || next.thermal.active() {
++            self.clone_from(next);
++            return;
++        }
++        self.time = next.time;
++        self.pos = next.pos;
++        self.vel = next.vel;
++        self.attitude.basis = next.attitude.basis;
++        self.attitude.momentum = next.attitude.momentum;
++    }
++
+     pub fn sample(&self) -> Sample {
+diff --git a/src/intercraft.rs b/src/intercraft.rs
+index 81f9f2c5..c2cf7d8b 100644
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -3880,15 +3880,62 @@ impl Workspace {
+     fn forward(&mut self, world: &mut Flight, step: VehicleStep<'_>, warp: Option<usize>) {
++        self.forward_from(world, step, warp, 0);
++    }
++
++    // Only consecutive free advances within one warp request can share
++    // the old parked prefix. Keep the full ordered roster visible to
++    // guidance, warp checks and releases, even on a shortened trial.
++    fn forward_from(
++        &mut self,
++        world: &mut Flight,
++        step: VehicleStep<'_>,
++        warp: Option<usize>,
++        previous: usize,
++    ) -> usize {
+         // Even a single dry part can interrupt the step to excavate terrain.
+         // Only parked pieces are guaranteed to follow the pilot's clock here.
+-        if !world.companions.is_empty() || !world.debris.iter().all(Debris::parked) {
+-            let sweep = matches!(step, VehicleStep::Sweep(_));
+-            let mut trial = self.motion_snapshot(world, &step, warp, 0);
+-            self.advance_trial(world, &mut trial, step, warp, false)
+-                .expect("only a speculative sweep can stop at a floor limit");
+-            Self::accept_motion(world, &mut trial, sweep, 0);
+-            self.trial = Some(trial);
++        let parked = if world.companions.is_empty() {
++            world.debris.iter().take_while(|d| d.parked()).count()
+         } else {
++            0
++        };
++        if world.companions.is_empty() && parked == world.debris.len() {
+             self.advance_pilot(world, step, warp);
+             assert!(world.advance_pieces(warp).is_none());
+-        }
++            return 0;
++        }
++        let carry = if parked > 0
++            && warp.is_some()
++            && let VehicleStep::Free(end) = step
++            && world.supports.is_empty()
++            && !world.docked()
++            && !world.docking.armed
++            && world.eva().is_none()
++        {
++            Some(end)
++        } else {
++            None
++        };
++        let sweep = matches!(step, VehicleStep::Sweep(_));
++        let mut trial = if previous == parked
++            && carry.is_some()
++            && let Some(mut trial) = self.trial.take_if(|trial| {
++                trial.companions.is_empty()
++                    && trial.topology == world.topology
++                    && trial.debris.len() == world.debris.len()
++                    && trial.terrain.same_snapshot(&world.terrain)
++            }) {
++            trial.copy_vehicle(world);
++            for (part, next) in trial.debris[..parked].iter_mut().zip(&world.debris) {
++                part.refresh_parked(next);
++            }
++            trial.debris[parked..].clone_from_slice(&world.debris[parked..]);
++            trial
++        } else {
++            self.motion_snapshot(world, &step, warp, 0)
++        };
++        self.advance_trial(world, &mut trial, step, warp, false)
++            .expect("only a speculative sweep can stop at a floor limit");
++        Self::accept_motion(world, &mut trial, sweep, 0);
++        self.trial = Some(trial);
++        if carry == Some(world.time) { parked } else { 0 }
+     }
+@@ -4036,2 +4083,3 @@ impl Workspace {
+         let mut passive = 0;
++        let mut parked = 0;
+         while world.time < target {
+@@ -4044,2 +4092,3 @@ impl Workspace {
+             let previous = std::mem::take(&mut passive);
++            let old_parked = std::mem::take(&mut parked);
+             // Only accepted common epochs reach this point. Return before
+@@ -4186,3 +4235,3 @@ impl Workspace {
+                 {
+-                    self.forward(world, VehicleStep::Free(until), warp);
++                    parked = self.forward_from(world, VehicleStep::Free(until), warp, old_parked);
+                 }
+@@ -4475,2 +4524,3 @@ impl Workspace {
+             if count != world.debris.len() {
++                parked = 0;
+                 self.pressures.clear();
+@@ -5220,2 +5270,82 @@ mod tests {
+
++    #[test]
++    fn parked_warp_prefix_matches_full_trials_through_heat_and_an_early_crater() {
++        let mut start = dry_tank_above_apron(160.);
++        let mut cold = start.debris[0].clone();
++        cold.park_on_hardware();
++        let mut hot = cold.clone();
++        hot.thermal.illuminate(0, [1e14; 8]);
++        start.debris.splice(..0, [cold, hot]);
++        // Also run with enough independent pieces to take the parallel path.
++        for n in [1, 12] {
++            let mut f = start.clone();
++            f.debris.resize(n + 2, f.debris[2].clone());
++            let pool = debris::workers(&f.debris);
++            let mut check = || {
++                let mut w = Workspace::default();
++                let mut previous = 0;
++                for target in [0.00005, 0.0001, CONTROL_DT] {
++                    let full = Workspace::default().trial(&f, target, Some(0));
++                    previous = w.forward_from(&mut f, VehicleStep::Free(target), Some(0), previous);
++                    assert!(bincode::serialize(&f).unwrap() == bincode::serialize(&*full).unwrap());
++                    assert_eq!(f.earthworks_pending(), full.earthworks_pending());
++                    assert!(f.debris.iter().all(|d| d.time == f.time));
++                    assert_eq!(f.debris[1].part_heat(0).unwrap().damage, 1.);
++                    assert_eq!(previous, if target == CONTROL_DT { 0 } else { 2 });
++                }
++                assert!(f.time < CONTROL_DT && f.earthworks_pending());
++                assert!(w.stats.refinements > 0);
++            };
++            if let Some(pool) = pool {
++                pool.install(check);
++            } else {
++                check();
++            }
++        }
++    }
++
++    #[test]
++    fn parked_warp_prefix_resets_on_restore_wake_and_release() {
++        let mut f = dry_tank_above_apron(0.);
++        let mut fixed = f.debris[0].clone();
++        fixed.park_on_hardware();
++        f.debris.insert(0, fixed);
++        let mut w = Workspace::default();
++        let mut previous = 0;
++        for tick in 1..=5 {
++            match tick {
++                2 => {
++                    f = bincode::deserialize(&bincode::serialize(&f).unwrap()).unwrap();
++                    w = Workspace::default();
++                    previous = 0;
++                }
++                3 => {
++                    f.terrain.crater(Body::Earth, Vec3::X, 2.).unwrap();
++                    w.trial.as_mut().unwrap().debris.clear();
++                }
++                4 => f.debris[0].wake(),
++                5 => {
++                    f.debris[0].park_on_hardware();
++                    let mut ship =
++                        Flight::formation(&Craft::decode("KSP7 0 BaEa").unwrap(), Site::Orbit)
++                            .unwrap();
++                    ship.set_autopilot(true);
++                    ship.debris = f.debris;
++                    for d in &mut ship.debris {
++                        d.time = ship.time;
++                    }
++                    f = ship;
++                }
++                _ => {}
++            }
++            let end = f.time + 0.001;
++            let full = Workspace::default().trial(&f, end, Some(0));
++            previous = w.forward_from(&mut f, VehicleStep::Free(end), Some(0), previous);
++            assert!(bincode::serialize(&f).unwrap() == bincode::serialize(&*full).unwrap());
++            assert_eq!(previous, if tick <= 3 { 1 } else { 0 });
++        }
++        assert_eq!(f.debris.len(), 3);
++        assert!(f.debris.iter().all(|d| d.time == f.time));
++    }
++
+     #[test]

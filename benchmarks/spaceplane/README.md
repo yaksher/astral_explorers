@@ -138,6 +138,52 @@ preserved all 1,446 ticks and the complete control stream of the model
 455 hop. Both runs reached the peak on tick 438 and each replay produced
 a byte-identical suspended snapshot.
 
+## Wren short hop
+
+The [stock Wren](../../examples/wren-trainer.md#short-hop-and-landing)
+touches down on the runway and stops on terrain beyond it. On model 457
+with 8% fill, press **Z**, then **X** when **AIRSPEED** first displays
+37.0 m/s. Leave Pilot and SAS off and centre all controls. The first
+centimetre of clearance came at 13.40 s after 294.5 m of travel. The
+airspeed cue came three ticks later, at tick 807.
+
+These are the immediate-start results at 60 Hz. Delay measures the time
+from the cue to **X**. Times in the wheel and stop columns run from **Z**.
+The two approach speeds are horizontal and downward ground-relative speed
+at the last tick before impact. Closing speed is the wheel's actual
+normal speed from the contact event.
+
+| Delay (s) | Cut (m/s) | Peak gap (m) | Wheel (s) | Wheel X (m) | Approach (m/s) | Closing (m/s) | Exit (m/s) | Stop (s) | Stop X (m) |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.0 | 36.96 | 0.19 | 15.53 | 146.91 | 34.09 / 0.54 | 0.58 | 26.06 | 25.18 | 329.04 |
+| 0.2 | 37.22 | 0.47 | 16.40 | 177.19 | 33.50 / 0.94 | 1.01 | 27.87 | 25.62 | 345.68 |
+| 0.4 | 37.47 | 0.90 | 17.21 | 205.42 | 32.96 / 1.44 | 1.53 | 29.47 | 26.05 | 361.93 |
+| 0.6 | 37.71 | 1.48 | 17.97 | 231.60 | 32.50 / 2.01 | 2.09 | 30.78 | 26.46 | 377.46 |
+
+The runway spans Earth-fixed X = −240 to +240 m, Z = 53 to 77 m.
+All eight first wheel contacts, including the same four delays after
+180 idle ticks, were within 0.10 m of the centreline at Z = 65 m. Exit
+speed uses the first tick with the mass centre beyond +240 m. At rest
+the centre was 89–137 m beyond the strip, still within 1.5 m of the
+extended centreline.
+Peak hull clearance sampled at tick ends after contact was at most
+0.11 mm. This allows small motions of individual wheels between ticks.
+The projected propeller disk cleared the level strip by at least 0.86 m.
+All parts stayed attached. Impact and structural damage stayed at zero.
+Shaft power and fuel use stayed at zero after cutoff.
+
+Run the [headless checks](../../tests/wren_trainer.rs) under the
+[shared build lock](../../tracker/31.md#wren-short-hop-and-landing).
+The default test covers the 0.2 s delay after settling. Include the
+optional sweep for all eight combinations and an independent repeat.
+Every recording replay matched the suspended stop snapshot byte for byte.
+The repeated flight also matched in recording and snapshot bytes.
+
+```sh
+cargo test --frozen --no-default-features --profile play --test wren_trainer -- \
+  wren_short_hop --include-ignored --nocapture --test-threads=1
+```
+
 ## Production CPU and Vulkan window diagnostics
 
 ```sh
