@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-30T01:12:04.938Z",
+  "dependencies" : [
+    "14-local-yield",
+    "21-local-work",
+    "23-flight-publish"
+  ],
+  "details" : "Bounded offline physics study from current main after 542399a2. Pin the first changed local work payment in the 250 m/s parked Saturn contact at tick 100. Trace the affected assembly, part, surface, prior state, accepted vs discarded step, paid motion and later work or terrain edits. Test causation where possible with a single controlled counterfactual. Verify diagnostic transparency against ordinary stock and 6c256740 candidate traces, 500 m/s and fly controls and worker counts. Keep collision tolerances, signed build, runtime, design, fixtures, and orbit unchanged. No timing or deployment. Publish the smallest reproducible evidence in benchmarks/encounters/local-yield/ and tracker/14.md with links in 20, 21, 23. Original raw traces in wt-4cd3b89c-593/dist/14-local-yield. New observations under dist/14-yield-trace. No interaction with held work.",
+  "id" : "14-yield-trace",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T03",
+    "T05"
+  ],
+  "parentID" : "14",
+  "status" : "todo",
+  "title" : "Identify the first changed impact behind the 250 m/s Saturn V breakup",
+  "updatedAt" : "2026-12-30T01:12:04.940Z"
+}
