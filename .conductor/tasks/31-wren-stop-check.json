@@ -5,7 +5,7 @@
     "31-wren-stop",
     "23-flight-publish"
   ],
-  "details" : "Review the edited Wren short-hop evidence, preserve stock cases, confirm guide and tests only over the 6d2f8af8 update and unchanged released a867a39d game files, with only a test inside an existing cfg(test) module allowed in src/editor/gizmo.rs. Check the actual UI command path, current combined regression and accuracy of the documented range and limits. Use the existing signed app for a Wren edit capture or replay if useful. No release rebuild or measured timings. Keep separate verification under dist/31-wren-stop-check/, with test commands and links in tracker/31.md. Merge only an explicitly reviewed commit into clean local main with ticket tree unchanged. No push or user data edits.\nApply just 048fdf79 atop 6d2f8af8 in an isolated worktree. Verify the exact edited airframe by generating a separate local copy and a model 457 hop recording using ordinary commands for 0.2 s delay. Use the existing packaged app to check a low hop, touchdown and stopped state, including exact image replay. Keep this optional practice craft, recording, images and inputs under dist/31-wren-stop-check/ outside the shared build cache. Leave the stock craft and package untouched. Report reviewed branch tip before publication.",
+  "details" : "Review the edited Wren short-hop evidence, preserve stock cases, confirm guide and tests only over the 6d2f8af8 update and unchanged released a867a39d game files, with only a test inside an existing cfg(test) module allowed in src/editor/gizmo.rs. Check the actual UI command path, current combined regression and accuracy of the documented range and limits. Use the existing signed app for a Wren edit capture or replay if useful. No release rebuild or measured timings. Keep separate verification under dist/31-wren-stop-check/, with test commands and links in tracker/31.md. Merge only an explicitly reviewed commit into clean local main with ticket tree unchanged. No push or user data edits.\nApply just 048fdf79 atop 6d2f8af8 in an isolated worktree. Verify the exact edited airframe by generating a separate local copy and a model 457 hop recording using ordinary commands for 0.2 s delay. Use the existing packaged app to check a low hop, touchdown and stopped state, including exact image replay. Keep this optional practice craft, recording, images and inputs under dist/31-wren-stop-check/ outside the shared build cache. Leave the stock craft and package untouched. Report reviewed branch tip before publication.\nReviewed 838165c5 from 17b281e5. Fresh key-routing test and all eight Wren tests passed. Independently verified all 47 files at /Users/yaksher/Library/Application Support/Conductor/Projects/4d635d695e53ffa96e90802d89a5e688/worktrees/wt-ee5c0407-2b1/dist/31-wren-stop-check/ including Wren Stop.craft 577adf71, Wren Stop.kmr 84f96dc6, player instructions and six images. Model 457 used only Z at 0 and X at 651, 0.623 m peak gap, 21.925 s to a complete stop. Keep the full directory. Publication by 31-wren-stop-publish.",
   "id" : "31-wren-stop-check",
   "labels" : [
     "P1",
@@ -22,7 +22,7 @@
     "T06"
   ],
   "parentID" : "23-flight-round",
-  "status" : "review",
+  "status" : "done",
   "title" : "Verify the full-stop exercise against the signed Wren build and integrate the guide",
-  "updatedAt" : "2026-12-30T01:08:01.990Z"
+  "updatedAt" : "2026-12-30T01:08:46.685Z"
 }

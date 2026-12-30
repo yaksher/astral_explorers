@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-30T01:08:46.683Z",
+  "dependencies" : [
+    "31-wren-stop-check"
+  ],
+  "details" : "Merge only the approved 838165c5eb7ccfdd5813a6338f073c298d26a9e9, preserving primary tickets, prior apps, private saves and all evidence. Check clean main unchanged outside tickets since 6d2f8af8, branch tickets unchanged since 17b281e5, exact source and installed guide, model 457, original Wren hash, unchanged a867a39d runtime aside from 49 lines inside cfg(test), and 47 checked files in /Users/yaksher/Library/Application Support/Conductor/Projects/4d635d695e53ffa96e90802d89a5e688/worktrees/wt-ee5c0407-2b1/dist/31-wren-stop-check. No app build, push or user data edits. Verify examples/wren-trainer.md#stop-on-the-runway, tracker/31.md#signed-wren-stop-replay and affected links.",
+  "id" : "31-wren-stop-publish",
+  "labels" : [
+    "P1",
+    "M3",
+    "wren",
+    "task-20",
+    "task-22",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "T05",
+    "T06"
+  ],
+  "parentID" : "23-flight-round",
+  "status" : "todo",
+  "title" : "Install the verified full-stop exercise on local main",
+  "updatedAt" : "2026-12-30T01:08:46.685Z"
+}
