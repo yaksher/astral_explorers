@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-66cf4a35-812",
   "createdAt" : "2026-12-30T00:35:35.450Z",
   "dependencies" : [
     "23-wren-publish"
@@ -22,5 +23,5 @@
   "parentID" : "23-flight-round",
   "status" : "todo",
   "title" : "Test a repeatable Wren short hop and landing using ordinary player inputs",
-  "updatedAt" : "2026-12-30T00:35:35.451Z"
+  "updatedAt" : "2026-12-30T00:35:50.265Z"
 }
