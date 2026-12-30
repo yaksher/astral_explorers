@@ -15,7 +15,7 @@
     "T08"
   ],
   "parentID" : "23-flight-round",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Resolve fast propeller strobing in flight with rate-based exposure",
-  "updatedAt" : "2026-12-30T00:02:09.642Z"
+  "updatedAt" : "2026-12-30T00:15:46.977Z"
 }
