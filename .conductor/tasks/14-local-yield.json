@@ -18,7 +18,7 @@
     "T05"
   ],
   "parentID" : "23-flight-round",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Let a crushable tank respond to a hard strike even when it has no internal frame modes",
-  "updatedAt" : "2026-12-29T23:54:27.240Z"
+  "updatedAt" : "2026-12-30T00:07:03.757Z"
 }
