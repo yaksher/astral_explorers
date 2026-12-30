@@ -5,7 +5,7 @@
     "31-wren-landing",
     "30-prop-release"
   ],
-  "details" : "Address the repeatable stock 89–137 m overrun as a player exercise. Try light, practical hangar edits and controls on model 457. Keep the original plane and flight rules intact. Aim for a visible hop plus damage-free wheel contact and a genuine stop with all wheels, propeller and airframe inside the strip, with margin for input delay, including starts after idle. Verify editability and replay. Include short steps in examples/wren-trainer.md and a compact test only on success. Otherwise log the measured limit in tracker/31.md. Evidence under dist/31-wren-stop and benchmarks/spaceplane/README.md if indicated. No edits to parts, runtime, shipped craft, or old evidence.",
+  "details" : "Address the repeatable stock 89–137 m overrun as a player exercise. Try light, practical hangar edits and controls on model 457. Keep the original plane and flight rules intact. Aim for a visible hop plus damage-free wheel contact and a genuine stop with all wheels, propeller and airframe inside the strip, with margin for input delay, including starts after idle. Verify editability and replay. Include short steps in examples/wren-trainer.md and a compact test only on success. Otherwise log the measured limit in tracker/31.md. Evidence under dist/31-wren-stop and benchmarks/spaceplane/README.md if indicated. No edits to parts, runtime, shipped craft, or old evidence.\nAccepted 048fdf79 after 6a98e612 as a test and guide delta only. Offscreen right-wing edit and 8 flight tests passed. At 11 degrees, ten 32.0 m/s cutoff samples at 0–0.4 s delays stopped with a minimum conservative end margin 20.86 m and side margin 4.19 m. A 33.5 m/s cue overshot at the centre by 14.47 m. No cruise, latency or human checks. Keep /Users/yaksher/Library/Application Support/Conductor/Projects/4d635d695e53ffa96e90802d89a5e688/worktrees/wt-a862aec8-4c0/dist/31-wren-stop, 62 entries verified.",
   "id" : "31-wren-stop",
   "labels" : [
     "M3",
@@ -22,7 +22,7 @@
     "T06"
   ],
   "parentID" : "23-flight-round",
-  "status" : "review",
+  "status" : "done",
   "title" : "Find an editable Wren setup for a full stop on the runway",
-  "updatedAt" : "2026-12-30T01:00:23.848Z"
+  "updatedAt" : "2026-12-30T01:01:04.867Z"
 }
