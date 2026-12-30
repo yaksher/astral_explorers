@@ -23,7 +23,7 @@
     "task-M6"
   ],
   "parentID" : "23-flight-round",
-  "status" : "review",
+  "status" : "done",
   "title" : "Verify and combine the offline collision, transfer and terrain results",
-  "updatedAt" : "2026-12-30T00:13:58.649Z"
+  "updatedAt" : "2026-12-30T00:14:22.071Z"
 }
