@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0ed5ed7f-7fa",
   "createdAt" : "2026-12-29T23:17:24.773Z",
   "dependencies" : [
     "14-pulse-tree",
@@ -41,5 +42,5 @@
   "parentID" : "23-flight-round",
   "status" : "todo",
   "title" : "Validate qualified physics and rendering against the playable mission",
-  "updatedAt" : "2026-12-30T00:40:38.871Z"
+  "updatedAt" : "2026-12-30T00:45:10.472Z"
 }
