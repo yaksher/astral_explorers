@@ -1,10 +1,9 @@
 {
   "createdAt" : "2026-12-30T00:17:17.569Z",
   "dependencies" : [
-    "23-coast",
-    "51-terrain-cost"
+    "23-coast"
   ],
-  "details" : "After terrain timing releases the shared host, and only with a new exclusive grant, run the independent confirmation of the 23-coast pilot using the same four ordinary model 455 binary pins. 30 fresh mission pairs and 68 fresh pairs for each parked Saturn speed and flyby. Require full parity, quiet environment, both clocks where available, balanced randomized arm order, complete and warm p95/p99 paired intervals, frame 32 and stall details, all mission subwindows and short controls. Respect design/validation.md. Do not change runtime. Keep new series separate in the existing flight evidence tree under dist/23-coast-confirm, benchmarks/mission/coast and referenced trackers. The dependency on terrain is for host isolation.",
+  "details" : "After terrain timing releases the shared host, and only with a new exclusive grant, run the independent confirmation of the 23-coast pilot using the same four ordinary model 455 binary pins. 30 fresh mission pairs and 68 fresh pairs for each parked Saturn speed and flyby. Require full parity, quiet environment, both clocks where available, balanced randomized arm order, complete and warm p95/p99 paired intervals, frame 32 and stall details, all mission subwindows and short controls. Respect design/validation.md. Do not change runtime. Keep new series separate in the existing flight evidence tree under dist/23-coast-confirm, benchmarks/mission/coast and referenced trackers. The terrain window and both heavier reductions have finished. Its worker released the shared host before this confirmation.",
   "id" : "23-coast-confirm",
   "labels" : [
     "P1",
@@ -19,5 +18,5 @@
   "parentID" : "23-flight-round",
   "status" : "todo",
   "title" : "Confirm the transfer savings and bound stress tails on independent blocks",
-  "updatedAt" : "2026-12-30T00:17:17.572Z"
+  "updatedAt" : "2026-12-30T00:22:28.394Z"
 }
