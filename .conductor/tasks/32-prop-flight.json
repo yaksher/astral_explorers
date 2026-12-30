@@ -17,7 +17,7 @@
     "T08"
   ],
   "parentID" : "23-flight-round",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Give propeller pilots airspeed and bank guidance on the flight HUD",
-  "updatedAt" : "2026-12-29T23:52:27.506Z"
+  "updatedAt" : "2026-12-30T00:04:05.463Z"
 }
