@@ -31,7 +31,7 @@
     "T09"
   ],
   "parentID" : "31-wren",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Apply the verified Wren build to the local project and check the signed copy",
-  "updatedAt" : "2026-12-30T00:09:23.458Z"
+  "updatedAt" : "2026-12-30T00:15:09.970Z"
 }
