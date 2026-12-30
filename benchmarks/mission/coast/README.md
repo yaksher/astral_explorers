@@ -8,6 +8,10 @@ and total lunar flight time fell 4.82%. Several control intervals
 still allow more than a 5% p99 regression. The runtime and recording
 model stay unchanged.
 
+The [independent series](confirm/) also measured lower transfer p95.
+The host failed the postflight load check and two short control
+intervals still cross the p99 limit. Treat those results as descriptive.
+
 `23-coast` compares the current flight at `3ac146a2` (model 455, same
 game as `517a4c4c`) with a change to the rollback copy on consecutive
 free advances under time warp. The frame mass correction stays in both
