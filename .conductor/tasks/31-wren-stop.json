@@ -1,0 +1,27 @@
+{
+  "createdAt" : "2026-12-30T00:51:14.914Z",
+  "dependencies" : [
+    "31-wren-landing",
+    "30-prop-release"
+  ],
+  "details" : "Address the repeatable stock 89–137 m overrun as a player exercise. Try light, practical hangar edits and controls on model 457. Keep the original plane and flight rules intact. Aim for a visible hop plus damage-free wheel contact and a genuine stop with all wheels, propeller and airframe inside the strip, with margin for input delay, including starts after idle. Verify editability and replay. Include short steps in examples/wren-trainer.md and a compact test only on success. Otherwise log the measured limit in tracker/31.md. Evidence under dist/31-wren-stop and benchmarks/spaceplane/README.md if indicated. No edits to parts, runtime, shipped craft, or old evidence.",
+  "id" : "31-wren-stop",
+  "labels" : [
+    "M3",
+    "P1",
+    "wren",
+    "task-20",
+    "task-22",
+    "task-23",
+    "task-31",
+    "task-32",
+    "task-33",
+    "T03",
+    "T05",
+    "T06"
+  ],
+  "parentID" : "23-flight-round",
+  "status" : "todo",
+  "title" : "Find an editable Wren setup for a full stop on the runway",
+  "updatedAt" : "2026-12-30T00:51:14.915Z"
+}
