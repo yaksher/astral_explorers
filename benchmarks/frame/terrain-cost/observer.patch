@@ -1,0 +1,183 @@
+diff --git a/src/platform.rs b/src/platform.rs
+index c7c6538d..b88bd880 100644
+--- a/src/platform.rs
++++ b/src/platform.rs
+@@ -470,6 +470,37 @@ impl<F: FnMut(&Input, &mut Frame)> Host<F> {
+
+     // Consume the last completed capture once, outside the measured
+     // callbacks. Transfer ownership of the resident arrays without copying.
++    fn shore_record(&self, surface: Surface) -> RecordedFrame {
++        let count = self.frame.model.active_count;
++        let model = &self.frame.model;
++        let land = &self.frame.terrain;
++        RecordedFrame {
++            header: Header {
++                pixels: surface.pixels,
++                viewport: surface.viewport,
++                revision: model.revision,
++                active_count: count.try_into().expect("index count"),
++                active_flex: model.active_flex.try_into().expect("member count"),
++                scene: self.frame.scene,
++            },
++            shapes: self.frame.vertices.clone(),
++            glyphs: self.glyphs.clone(),
++            vertices: model.mesh.vertices.clone(),
++            indices: model.mesh.indices.clone(),
++            poses: model.flex.clone(),
++            draws: model.draws.clone(),
++            terrain: land.vertices.clone(),
++            trees: land.trees.models.clone(),
++            sprites: land.trees.sprites.clone(),
++            effects: self.frame.effects.clone(),
++            albedo: model.mesh.imports.pixels.clone(),
++            thumbnails: self.frame.thumbnails.draws.clone(),
++            thumbnail_pixels: self.frame.thumbnails.pixels.clone(),
++            portraits: self.frame.portrait.into_iter().collect(),
++            portrait_draws: self.frame.portrait_draws.clone(),
++        }
++    }
++
+     fn into_record(self, surface: Surface) -> RecordedFrame {
+         let count = self.frame.model.active_count;
+         let model = self.frame.model;
+@@ -587,7 +618,19 @@ extern "C" fn callback<F: FnMut(&Input, &mut Frame)>(
+         // and a valid immutable Input for the duration of this callback.
+         ADVANCE.get_or_init(|| unsafe { *adv });
+         // SAFETY: i points to a live C Input. No reference escapes draw().
+-        h.draw(unsafe { &*i })
++        let packet = h.draw(unsafe { &*i });
++        let bytes = h.shore_record(Surface {
++            pixels: [3456, 2234],
++            viewport: [1728., 1117.],
++        }).encode().unwrap();
++        // Same 100 initialized floats as the native lights block.
++        let lights: [u8;400] = unsafe { std::mem::transmute_copy(&packet.lights) };
++        eprintln!("packet {} {} {} {} {} {} {} {} {} {}",
++            crate::landscape::sha(&bytes), bytes.len(), packet.patch_count,
++            packet.tree_count, packet.sprite_count, packet.scenery_revision,
++            packet.albedo_revision, packet.thumbnail_revision, packet.capture_mouse,
++            crate::landscape::sha(&lights));
++        packet
+     }));
+     match result {
+         Ok(packet) => {
+--- a/src/mission_profile.rs
++++ b/src/mission_profile.rs
+@@ -54,6 +54,8 @@
+     let cpu_ns = thread_ns() - cpu;
+     let step_ns = begin.elapsed().as_nanos() as u64;
+     let f = &player.run().sim;
++    eprintln!("sim {} {} {}", crate::landscape::sha(&bincode::serialize(f).unwrap()),
++        f.terrain().revision(), crate::landscape::sha(&f.terrain().encode()));
+     Ok(Step {
+         tick: player.tick(),
+         seconds: f.time,
+@@ -148,6 +150,7 @@
+             }
+         }
+         game.render(input, frame);
++        frame.terrain.terrain_cost_report();
+     }) {
+         return Err("Failed to profile flight");
+     }
+--- a/src/landscape.rs
++++ b/src/landscape.rs
+@@ -929,9 +929,12 @@
+                 let halo = std::f64::consts::SQRT_2 * (width * 0.5 + step);
+                 let center = tile.cube(0.5, 0.5).normalized();
+                 if patch.grove.is_some() && changed.affects(body, center, halo) {
++                    event(5, body, tile);
+                     patch.grove = None;
+                 }
+-                !changed.affects_grid(body, center, halo, step)
++                let keep = !changed.affects_grid(body, center, halo, step);
++                if !keep { event(6, body, tile); }
++                keep
+             });
+         }
+         self.damage = damage_footprints(terrain.damage_regions());
+@@ -1029,7 +1032,19 @@
+         let mut samples = self.samples.borrow_mut();
+         let scratch =
+             samples.get_or_insert_with(|| Box::new(GridScratch::new(self.terrain, self.body)));
+-        Patch::generate(self.body, tile, width, scratch)
++        event(1, self.body, tile);
++        let patch = Patch::generate(self.body, tile, width, scratch);
++        let grid = &scratch.payloads[scratch.grids[&tile]];
++        for (i, &(p,s)) in grid.iter().enumerate() {
++            let x = ((i % GRID_SIDE) as f64 - 1.) / N as f64;
++            let y = ((i / GRID_SIDE) as f64 - 1.) / N as f64;
++            let n = tile.cube(x,y).normalized();
++            let b = self.terrain.mesh_sample(self.body, n, width / N as f64);
++            let q = n * (self.body.radius() + b.height);
++            assert_eq!([p.x,p.y,p.z,s.height,s.material,s.scar,s.biome].map(f64::to_bits),
++                       [q.x,q.y,q.z,b.height,b.material,b.scar,b.biome].map(f64::to_bits));
++        }
++        patch
+     }
+
+     fn focus_damage(&mut self, marks: &[Footprint]) {
+@@ -1277,12 +1292,14 @@
+                     std::collections::hash_map::Entry::Vacant(e) => {
+                         // Always admit the six roots of each visible body.
+                         if *remaining == 0 && tile.level > 0 {
++                            event(4, self.body, tile);
+                             return tile.level - 1;
+                         }
+                         *remaining = remaining.saturating_sub(1);
+                         e.insert(self.generate(tile, self.body.radius() * tile.size()))
+                     }
+                 };
++                event(2, self.body, tile);
+                 patch.used = frame;
+                 // Only enqueue children that would be visited. Their
+                 // parent's grid is available here without another lookup.
+@@ -1379,6 +1396,7 @@
+         if !self.visible_leaf(patch, parent, tile) {
+             return;
+         }
++        event(3, self.body, tile);
+         // The distance varies by at most sqrt(1/2) tile widths from
+         // the centre. At a split the parent is still full resolution
+         // (2.65 + .71), its children fully collapsed (2*(2.65 - .71)).
+@@ -2834,3 +2852,40 @@
+         }
+     }
+ }
++
++pub fn sha(data: &[u8]) -> String {
++    unsafe extern "C" {
++        fn CC_SHA256(data: *const u8, len: u32, out: *mut u8) -> *mut u8;
++    }
++    let mut out = [0u8;32];
++    // CommonCrypto synchronously consumes the slice and fills exactly 32 bytes.
++    unsafe { CC_SHA256(data.as_ptr(), data.len().try_into().unwrap(), out.as_mut_ptr()); }
++    out.iter().map(|b| format!("{b:02x}")).collect()
++}
++
++
++thread_local! {
++    static EVENTS: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
++}
++
++fn event(tag: u8, body: Body, tile: Tile) {
++    EVENTS.with_borrow_mut(|b| {
++        b.extend([tag, body as u8, tile.face, tile.level]);
++        b.extend(tile.x.to_le_bytes());
++        b.extend(tile.y.to_le_bytes());
++    });
++}
++
++impl Landscape {
++    pub fn terrain_cost_report(&self) {
++        EVENTS.with_borrow_mut(|b| {
++            let mut count = [0;7];
++            for row in b.chunks_exact(12) { count[row[0] as usize] += 1; }
++            eprintln!("stream {} {} {} {} {} {} {} {} {} {} {}", sha(b), count[1], count[2],
++                count[3], count[4], count[5], count[6],
++                self.cache.iter().map(HashMap::len).sum::<usize>(), self.stream.remaining.unwrap(),
++                self.terrain.revision(), sha(&self.terrain.encode()));
++            b.clear();
++        });
++    }
++}
