@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-physics-combine"
   ],
-  "details" : "Merge exactly 8ac2d64ec9ca1396069ca810f3ee0d8930d25492 into clean local main after explicit review. Require no content edits on main since 0f9d5153 outside tickets and no ticket changes in the branch since b300efea. Verify the newly installed tree against reviewed source, unchanged main ticket tree through the merge, a867a39d game and asset parity, executable hash, resource files and all 1,166 verification entries in /Users/yaksher/Library/Application Support/Conductor/Projects/4d635d695e53ffa96e90802d89a5e688/worktrees/wt-cfd75277-b8e/dist/flight-a867a39d. Preserve earlier signed apps, private slots and retained evidence. Check tracker/23.md#wren-release-and-offline-experiment-checks, examples/wren-trainer.md#short-hop-and-landing and benchmarks/spaceplane/README.md#wren-short-hop. No unreviewed changes, rebuild, timing, upload or push. Subsequent 31-wren-stop is separate.",
+  "details" : "Merge exactly 8ac2d64ec9ca1396069ca810f3ee0d8930d25492 into clean local main after explicit review. Require no content edits on main since 0f9d5153 outside tickets and no ticket changes in the branch since b300efea. Verify the newly installed tree against reviewed source, unchanged main ticket tree through the merge, a867a39d game and asset parity, executable hash, resource files and all 1,166 verification entries in /Users/yaksher/Library/Application Support/Conductor/Projects/4d635d695e53ffa96e90802d89a5e688/worktrees/wt-cfd75277-b8e/dist/flight-a867a39d. Preserve earlier signed apps, private slots and retained evidence. Check tracker/23.md#wren-release-and-offline-experiment-checks, examples/wren-trainer.md#short-hop-and-landing and benchmarks/spaceplane/README.md#wren-short-hop. No unreviewed changes, rebuild, timing, upload or push. Subsequent 31-wren-stop is separate.\nAccepted local merge 6d2f8af837e8222a9a564552e64998b25b35cc40 from 1f06901c and 8ac2d64e, identical outside canonical tickets. Clean primary, ff2ba08c tickets unchanged through the merge. Runtime and all 207 resources agree with signed a867a39d, all 6 recordings match. 11 verification entries rechecked under /Users/yaksher/Library/Application Support/Conductor/Projects/4d635d695e53ffa96e90802d89a5e688/worktrees/wt-d393006e-fd8/dist/23-flight-publish/ (124 KiB).",
   "id" : "23-flight-publish",
   "labels" : [
     "M3",
@@ -28,7 +28,7 @@
     "wren"
   ],
   "parentID" : "23-flight-round",
-  "status" : "review",
+  "status" : "done",
   "title" : "Merge the reviewed playable flight update and offline studies to local main",
-  "updatedAt" : "2026-12-30T00:56:33.745Z"
+  "updatedAt" : "2026-12-30T00:57:05.391Z"
 }

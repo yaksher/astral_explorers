@@ -1,0 +1,27 @@
+{
+  "createdAt" : "2026-12-30T00:57:05.389Z",
+  "dependencies" : [
+    "31-wren-stop",
+    "23-flight-publish"
+  ],
+  "details" : "Review the edited Wren short-hop evidence, preserve stock cases, confirm guide and tests only over the 6d2f8af8 update and unchanged released a867a39d game files, with only a test inside an existing cfg(test) module allowed in src/editor/gizmo.rs. Check the actual UI command path, current combined regression and accuracy of the documented range and limits. Use the existing signed app for a Wren edit capture or replay if useful. No release rebuild or measured timings. Keep separate verification under dist/31-wren-stop-check/, with test commands and links in tracker/31.md. Merge only an explicitly reviewed commit into clean local main with ticket tree unchanged. No push or user data edits.",
+  "id" : "31-wren-stop-check",
+  "labels" : [
+    "P1",
+    "M3",
+    "wren",
+    "task-20",
+    "task-22",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "T05",
+    "T06"
+  ],
+  "parentID" : "23-flight-round",
+  "status" : "todo",
+  "title" : "Verify the full-stop exercise against the signed Wren build and integrate the guide",
+  "updatedAt" : "2026-12-30T00:57:05.391Z"
+}
