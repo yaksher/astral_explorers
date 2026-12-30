@@ -1,0 +1,6 @@
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -3884,2 +3893,3 @@ impl Workspace {
+             let sweep = matches!(step, VehicleStep::Sweep(_));
++            crate::COAST_WORK.with_borrow_mut(|w| w.forward += 1);
+             let mut trial = self.motion_snapshot(world, &step, warp, 0);

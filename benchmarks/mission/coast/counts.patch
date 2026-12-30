@@ -1,0 +1,110 @@
+diff --git a/examples/mission_replay.rs b/examples/mission_replay.rs
+index 33e834e9..29b0785a 100644
+--- a/examples/mission_replay.rs
++++ b/examples/mission_replay.rs
+@@ -153,2 +153,10 @@ fn record(name: &str, start: Start, dir: &Path, cpu: bool) -> Case {
+     let mut work = Vec::new();
++    let file = fs::File::create(dir.join(format!("{name}-work.csv"))).unwrap();
++    let mut counts = BufWriter::new(file);
++    writeln!(
++        counts,
++        "tick,snapshots,copied_pieces,searches,one_debris_pair,piece_steps,air_singletons,parked,earlier,recopies,forward,rejected,flight_s,warp,refinements"
++    )
++    .unwrap();
++    astral_explorers::COAST_WORK.with(|c| c.take());
+     // Store 60 times the outstanding nanoseconds to keep the fractional
+@@ -192,2 +200,16 @@ fn record(name: &str, start: Start, dir: &Path, cpu: bool) -> Case {
+         times.push(ns);
++        let w = astral_explorers::COAST_WORK.with(|c| c.take());
++        writeln!(
++            counts,
++            "{tick},{},{},{},{},{},{},{},{},{},{},{},{:.9},{},{}",
++            w.snapshots,
++            w.copied_pieces,
++            w.searches,
++            w.one_debris_pair,
++            w.piece_steps,
++            w.air_singletons,
++            w.parked, w.earlier, w.recopies, w.forward, w.rejected,
++            live.run().sim.time, live.run().warp_selection().1, live.run().sim.encounters.refinements
++        )
++        .unwrap();
+         debt = (debt + ns * 60 - 1_000_000_000).max(0);
+diff --git a/src/debris.rs b/src/debris.rs
+index 240ff1d8..5137c441 100644
+--- a/src/debris.rs
++++ b/src/debris.rs
+@@ -1081,2 +1081,8 @@ impl Debris {
+             let start = arc.time;
++            crate::COAST_WORK.with_borrow_mut(|w| {
++                w.piece_steps += 1;
++                if self.instances.len() == 1 && arc.in_air() {
++                    w.air_singletons += 1;
++                }
++            });
+             let terrain = terrain.for_contact(self.high_energy(arc));
+diff --git a/src/intercraft.rs b/src/intercraft.rs
+index 81f9f2c5..128eac88 100644
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -3649,2 +3649,7 @@ impl Workspace {
+     fn snapshot(&mut self, world: &Flight) -> Box<Flight> {
++        crate::COAST_WORK.with_borrow_mut(|w| {
++            w.snapshots += 1;
++            w.copied_pieces += world.debris.len();
++            w.parked += world.debris.iter().filter(|p| p.parked()).count();
++        });
+         if let Some(mut trial) = self.trial.take() {
+@@ -3850,2 +3855,6 @@ impl Workspace {
+             let Some(earlier) = earlier else { break };
++            crate::COAST_WORK.with_borrow_mut(|w| {
++                w.earlier += 1;
++                w.recopies += world.debris.len();
++            });
+             if earlier == world.time {
+@@ -4277,2 +4287,11 @@ impl Workspace {
+                 let check = self.stats.refinements > 0;
++                crate::COAST_WORK.with_borrow_mut(|w| {
++                    w.searches += 1;
++                    if let &[[a, b]] = self.pairs.as_slice()
++                        && a > world.companions.len()
++                        && b > world.companions.len()
++                    {
++                        w.one_debris_pair += 1;
++                    }
++                });
+                 let mut probe = self.advance_trial(world, &mut trial, step, warp, check);
+@@ -4295,2 +4314,3 @@ impl Workspace {
+                 if trial.debris.len() != count && dt > 1e-6 {
++                    crate::COAST_WORK.with_borrow_mut(|w| w.rejected += 1);
+                     self.stats.refinements += 1;
+@@ -4314,2 +4334,3 @@ impl Workspace {
+                         Err(shorter) => {
++                            crate::COAST_WORK.with_borrow_mut(|w| w.rejected += 1);
+                             self.stats.refinements += 1;
+diff --git a/src/lib.rs b/src/lib.rs
+index 08e4b324..516b59ae 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -40 +40,21 @@ mod thread_clock;
+ pub mod touch_joystick;
++
++// Diagnostic build only. Count attempted work, including discarded trials.
++#[derive(Default)]
++pub struct CoastWork {
++    pub snapshots: usize,
++    pub copied_pieces: usize,
++    pub searches: usize,
++    pub one_debris_pair: usize,
++    pub piece_steps: usize,
++    pub air_singletons: usize,
++    pub parked: usize,
++    pub earlier: usize,
++    pub recopies: usize,
++    pub forward: usize,
++    pub rejected: usize,
++}
++
++thread_local! {
++    pub static COAST_WORK: std::cell::RefCell<CoastWork> = std::cell::RefCell::default();
++}

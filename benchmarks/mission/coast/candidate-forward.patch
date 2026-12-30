@@ -1,0 +1,20 @@
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -3920,2 +3920,3 @@ impl Workspace {
+         let sweep = matches!(step, VehicleStep::Sweep(_));
++        crate::COAST_WORK.with_borrow_mut(|w| w.forward += 1);
+         let mut trial = if previous == parked
+@@ -3928,4 +3929,13 @@ impl Workspace {
+             trial.copy_vehicle(world);
++            crate::COAST_WORK.with_borrow_mut(|w| {
++                w.snapshots += 1;
++                let cold = trial.debris[..parked].iter().zip(&world.debris)
++                    .filter(|(a,b)| !a.thermal.active() && !b.thermal.active()).count();
++                w.copied_pieces += world.debris.len() - cold;
++                w.parked += world.debris.iter().filter(|p| p.parked()).count() - cold;
++            });
+             for (part, next) in trial.debris[..parked].iter_mut().zip(&world.debris) {
+                 part.refresh_parked(next);
++                assert!(bincode::serialize(part).unwrap() == bincode::serialize(next).unwrap());
++                assert_eq!(part.earthworks.len(), next.earthworks.len());
+             }
