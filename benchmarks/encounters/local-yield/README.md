@@ -4,9 +4,9 @@
 the work to a branched frame while the tank on the other side receives
 no energy to crush. The trial restored a paid stroke on the single
 tank. It also changed the 250 m/s Saturn V breakup sequence after
-tick 99. Keep the game unchanged pending validation of that contact
-and of how local work should vary across frames with small but nonzero
-elastic response.
+tick 99. The [follow-up trace](#the-first-paid-dent-at-250-ms) identifies the
+contact. Keep the game unchanged pending validation of the material
+response, including frames with small but nonzero elastic work.
 
 ## Reachable failure
 
@@ -136,11 +136,101 @@ At 250 m/s, the first state and work differences occur at zero-based
 tick 100, with 25 debris bodies already present. Searches on that
 tick drop from 53 to 44. On tick 101 the trial count rises from
 44 to 63. Both runs end crashed at 3.026520141 s with 25 debris bodies,
-19 lost parts and a displayed surface speed of 43.336 m/s. The exact
-responsible face, the cause of the extra terrain edits and the effect
-of any repeated loads remain open. A zero-only rule is discontinuous
-when one body has a tiny positive elastic response. The experiment
+19 lost parts and a displayed surface speed of 43.336 m/s. A zero-only
+rule is discontinuous when one body has a tiny positive elastic response. The experiment
 does not establish a material law for that transition.
+
+## The first paid dent at 250 m/s
+
+**Offline diagnostic, `14-yield-trace` on `542399a2`.** Suppressing just
+the second positive reservation restored the stock work counts on
+all 181 ticks and the final 875 terrain records. State digests matched
+stock through tick 113. A later strike at tick 114 still changed the
+state digest. Tick numbers start at zero.
+
+### Which impact changed
+
+At tick 61, body 19 struck body 22. The first 116.973 MJ offer to 22
+returned in full. Its proposed dent needed 117.496 MJ of extra spin
+energy at full travel against a 28 MJ wall budget. The solver rejected
+the fold within a resolved contact. No payment survived.
+
+At tick 100, trial 13 projected motion from 1.692044655096115 to
+1.6923918773183373 s. The solver replayed only the first 141.27 ns
+and delivered row 0 at **1.6920447963679752 s** on the accepted world.
+The discarded endpoint supplied no second payment. The row closed at
+69.1434 m/s between two released bodies.
+
+| Fleet body | Struck hardware | Condition before the hit |
+|---|---|---|
+| 22, born at 0.8946034 s | Dry 65,936.37 kg S-IC tank, part index 15, slot 0, feature 0 | Singleton, 100% damage, 14.5 m axial shortening already complete, wall untouched |
+| 23, born at 1.0845930 s | Five J-2 engine cluster, part index 13, slot 2, feature 5, on the S-II tank and transition | 100% damage on the cluster, 34.576 mm prior width loss, no further fold on this row |
+
+The contact normal was perpendicular to the tank axis within 10⁻¹⁵.
+Its wall projection was 1 and the axial projection was zero. Both
+features had no fin. Body 22 received zero elastic share. Of 69.005288 MJ
+row loss, 60.609514 MJ qualified as normal work. The trial moved
+**21.942458 MJ** from body 23 to body 22, leaving 47.062830 MJ on
+the engine side of the row. The whole assembly's pending pulse after delivery
+fell from 73.244736 to 51.302278 MJ, including other loads.
+
+The full reservation paid for 78.366% of the 2.01168 m side stroke
+(1.57647 m). The wall moved 30% immediately, giving a quantized
+**0.597218 m** width loss. The extra spin energy was 1.631073 MJ
+immediately and 4.949408 MJ at the projected end. Both passed the
+budget check. No work returned, no new tank rupture or panel release
+was recorded for the fold, and the debris count stayed at 25.
+The test changes both the dent and the opposite pulse together.
+
+### Subsequent contacts and ground marks
+
+The next accepted sweep at 1.6922184074790863 s still carried the
+22/23 pair in stock. The trial carried only bodies 1 and 10. Counts below are
+stock then trial. The pair column counts accepted sweep results
+containing 22/23 before resolution, including partial or zero-length
+prefixes. A retry discards the proposed interval.
+
+| Tick | Accepted | With 22/23 | Retries | Casts | New terrain records |
+|---|---:|---:|---:|---:|---:|
+| 100 | 14 / 14 | 4 / 1 | 3 / 3 | 53 / 44 | 13 / 13 |
+| 101 | 21 / 27 | 7 / 0 | 23 / 36 | 134 / 78 | 15 / 17 |
+
+Starting with 163 records after tick 99, every subsequent addition
+through tick 180 was a sliding trough. Tick 101 added three more
+records from body 25 and one fewer from 23. Across ticks 100–180 the
+net **+60** breaks down by fleet ID as 23 (+57), 25 (+27), 19 (+7),
+5 (+3), 16 (−33) and 15 (−1). Body 22 added none. The observer compares
+the journal length on either side of each committed mark. Extending
+a trough can leave that length unchanged. The counts alone cannot
+establish excavation volume or assign every later slide to one force.
+
+The counterfactual zeroes only offer 2 before the split. Its tick 100
+and 101 sweep and terrain logs match stock. At tick 114, 22 encountered
+feature 4 on the same cluster at 9.2904 m/s. Of a new 144,080.35 J
+offer, 144,019.15 J paid for 10.35 mm of continuous side motion and
+61.20 J returned. The motion was below one visible crease. This is the
+first new digest difference in that run. The original trial made no
+further positive offers after tick 100.
+
+### Recheck the trace
+
+Run `bash benchmarks/encounters/local-yield/trace.sh` in a clean
+disposable checkout with this report and game sources from `542399a2`.
+The [runner](trace.sh) builds four pins under the shared Cargo lock,
+restores the temporary source edits and runs the isolated headless
+example. [Events](events.patch) adds accepted sweep and terrain
+observations to both builds. [Offers](offers.patch) adds the payment
+ledger and optional single omission to the exact [trial](candidate.patch).
+Recheck retained outputs with
+`python3 -B benchmarks/encounters/local-yield/trace.py dist/14-yield-trace`.
+
+The [checks](trace.py) compare all three scenarios at one and four
+workers. Both observers matched their ordinary state digests and
+work tables. The 500 m/s and fly controls had no positive offers.
+All 18 ordinary exports also matched the earlier `db6db3cb` records.
+Stock matched the `a867a39d` verification exports after dropping
+`step_ms`. These are fixture comparisons only. No comparative timings
+were taken. The runtime, models and collision tolerances are unchanged.
 
 ## Reproduce
 

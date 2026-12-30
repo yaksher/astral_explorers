@@ -1,0 +1,87 @@
+diff --git a/examples/saturn_crash.rs b/examples/saturn_crash.rs
+index 56a04463..ab8e19bd 100644
+--- a/examples/saturn_crash.rs
++++ b/examples/saturn_crash.rs
+@@ -143,6 +143,7 @@ fn main() -> Result<(), &'static str> {
+             flight.steer(1., 0., 0.);
+         }
+         let before = flight.time;
++        eprintln!("tick {tick} {}", flight.time);
+         let start = Instant::now();
+         flight.step(DT);
+         let ms = start.elapsed().as_secs_f64() * 1000.;
+diff --git a/src/ground_damage.rs b/src/ground_damage.rs
+index eea106e9..0f971d45 100644
+--- a/src/ground_damage.rs
++++ b/src/ground_damage.rs
+@@ -230,19 +230,22 @@ impl Flight {
+             return false;
+         }
+         let mut terrain = self.terrain.clone();
+-        let mut apply = |marks: &mut Vec<Mark>| {
++        let mut apply = |id: usize, marks: &mut Vec<Mark>| {
+             for mark in marks.drain(..) {
++                let before = terrain.revision();
+                 mark.apply(&mut terrain);
++                let kind = if matches!(mark, Mark::Crater(..)) { "crater" } else { "trough" };
++                eprintln!("mark {id} {kind} {before} {}", terrain.revision());
+             }
+         };
+-        apply(&mut self.earthworks);
+-        for ship in &mut self.companions {
++        apply(0, &mut self.earthworks);
++        for (i, ship) in self.companions.iter_mut().enumerate() {
+             if !ship.earthworks.is_empty() {
+-                apply(&mut ship.earthworks);
++                apply(i + 1, &mut ship.earthworks);
+             }
+         }
+-        for piece in &mut self.debris {
+-            apply(&mut piece.earthworks);
++        for (i, piece) in self.debris.iter_mut().enumerate() {
++            apply(i + 1 + self.companions.len(), &mut piece.earthworks);
+         }
+         self.set_terrain(terrain);
+         true
+diff --git a/src/intercraft.rs b/src/intercraft.rs
+index 81f9f2c5..67feea90 100644
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -4263,6 +4263,7 @@ impl Workspace {
+                     break;
+                 }
+                 self.stats.trials += 1;
++                let watch = (1.67652..1.70985).contains(&start);
+                 // A candidate involving the pilot must use the same
+                 // pre-cut geometry on the trial and any shorter replay.
+                 let step = if rebound {
+@@ -4277,6 +4278,9 @@ impl Workspace {
+                 let check = self.stats.refinements > 0;
+                 let mut probe = self.advance_trial(world, &mut trial, step, warp, check);
+                 let dt = trial.time - start;
++                if watch {
++                    eprintln!("trial {} {start} {}", self.stats.trials, trial.time);
++                }
+                 if rebound
+                     && probe.is_ok()
+                     && (start + STEP).next_up() < trial.time
+@@ -4317,6 +4321,7 @@ impl Workspace {
+                             // simultaneous-contact tolerance. Retry it if
+                             // the clock can represent a strictly shorter step.
+                             let retry = start + shorter;
++                            if watch { eprintln!("retry {retry}"); }
+                             let progress = retry > start && retry < trial.time;
+                             limit = if progress && trial.time - retry <= FLEX_INTERVAL {
+                                 self.refine_ground(world, &mut trial, retry)
+@@ -4380,6 +4385,11 @@ impl Workspace {
+                                     grow_from_prefix &= t < dt / 16.;
+                                 }
+                             }
++                            if watch {
++                                eprintln!("accepted {} {} {} {} {:?}", world.time, t >= dt,
++                                    self.stats.casts, self.stats.refinements,
++                                    self.contacts.iter().map(|c| c.ids).collect::<Vec<_>>());
++                            }
+                             if !self.contacts.is_empty() && world.debris.len() == count {
+                                 // A new touch ends the unloaded motion. It cannot
+                                 // spend the motor's torque for the preceding gap.
