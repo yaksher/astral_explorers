@@ -21,7 +21,7 @@
     "T06"
   ],
   "parentID" : "23-flight-round",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Test a repeatable Wren short hop and landing using ordinary player inputs",
-  "updatedAt" : "2026-12-30T00:35:50.449Z"
+  "updatedAt" : "2026-12-30T00:44:05.835Z"
 }
