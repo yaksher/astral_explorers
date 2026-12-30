@@ -300,8 +300,13 @@ fn wren_responds_on_all_axes_and_can_level_the_wings_again() {
     }
 }
 
-// X when the upper-left airspeed first rounds to 37.0 m/s, plus a reaction delay.
-fn short_hop(idle: u32, delay: u32) -> (Vec<u8>, Vec<u8>) {
+enum Hop {
+    Stock,
+    ShortField,
+}
+
+// X when the upper-left airspeed first rounds to the cue, plus a reaction delay.
+fn short_hop(setup: Hop, idle: u32, delay: u32) -> (Vec<u8>, Vec<u8>) {
     use astral_explorers::{
         facilities::{RUNWAY_HALF_LENGTH, RUNWAY_HALF_WIDTH, RUNWAY_START, RUNWAY_Z},
         flight::{Body, Cue},
@@ -313,7 +318,29 @@ fn short_hop(idle: u32, delay: u32) -> (Vec<u8>, Vec<u8>) {
     };
     let end = f64::from(RUNWAY_HALF_LENGTH);
     let in_lane = |p: Vec3| (p.z - f64::from(RUNWAY_Z)).abs() <= f64::from(RUNWAY_HALF_WIDTH);
-    let mut s = Session::recorded(wren(), Start::Runway).unwrap();
+    let mut c = wren();
+    let cue = match setup {
+        Hop::Stock => 37.,
+        Hop::ShortField => {
+            // The editor test makes this same edit via six Shift+A presses.
+            c.tilt(4, [0, 0, 6]).unwrap();
+            assert!(c.mirror_group(4) && c.struts().len() == 2);
+            let report = c.check();
+            let parts = report.instances();
+            assert_eq!(
+                parts.iter().filter(|p| p.part == Part::CaravanGear).count(),
+                3
+            );
+            for i in [4, 5, 6] {
+                assert_eq!(
+                    PanelClearance::check(parts, i),
+                    Some(PanelClearance::default())
+                );
+            }
+            32.
+        }
+    };
+    let mut s = Session::recorded(c, Start::Runway).unwrap();
     for _ in 0..idle {
         s.tick();
     }
@@ -321,6 +348,7 @@ fn short_hop(idle: u32, delay: u32) -> (Vec<u8>, Vec<u8>) {
     s.command(Command::Throttle(1.));
     let (mut cut_tick, mut fuel, mut exit) = (None, None, None);
     let mut touched = false;
+    let (mut far_margin, mut side_margin) = (f64::INFINITY, f64::INFINITY);
     let (mut peak, mut rebound, mut disk) = (0_f64, 0_f64, f64::INFINITY);
     for tick in 1..=30 * 60 {
         let prior = &s.run().sim;
@@ -337,6 +365,16 @@ fn short_hop(idle: u32, delay: u32) -> (Vec<u8>, Vec<u8>) {
         assert!(!f.overheated(0) && !f.jammed(0) && !f.blacked_out());
         let p = fixed(f.pos, f.time);
         assert!(in_lane(p));
+        if matches!(setup, Hop::ShortField) {
+            // Enclose the whole flexed model, including gear and rotor sweep,
+            // in a sphere about its current mass centre at every tick.
+            let radius = f.model_frame().1.len();
+            assert!(p.x.abs() + radius < end);
+            far_margin = far_margin.min(end - p.x - radius);
+            side_margin = side_margin
+                .min(f64::from(RUNWAY_HALF_WIDTH) - (p.z - f64::from(RUNWAY_Z)).abs() - radius);
+            assert!(!f.panels_stalled() || f.horizontal_speed() < 2.);
+        }
         if p.x.abs() <= end {
             disk = disk.min(clearances(f).0);
         } else if exit.is_none() {
@@ -389,7 +427,7 @@ fn short_hop(idle: u32, delay: u32) -> (Vec<u8>, Vec<u8>) {
             assert_eq!(f.propeller_output(0).unwrap().shaft_kw, 0.);
         } else {
             let speed = f.air_data().unwrap().speed;
-            if speed >= 36.95 && cut_tick.is_none() {
+            if speed >= cue - 0.05 && cut_tick.is_none() {
                 cut_tick = Some(tick + delay);
             }
             if cut_tick == Some(tick) {
@@ -407,10 +445,20 @@ fn short_hop(idle: u32, delay: u32) -> (Vec<u8>, Vec<u8>) {
     assert!(f.surface_velocity().len() < 0.05);
     let stop = fixed(f.pos, f.time);
     assert!(peak > 0.15 && rebound < 0.001 && disk > 0.5);
-    assert!(fuel.is_some() && stop.x > end && !f.terrain().paved(f.up(), f.time));
+    assert!(fuel.is_some() && touched);
+    match setup {
+        Hop::Stock => {
+            assert!(stop.x > end && !f.terrain().paved(f.up(), f.time));
+            println!("Exit {:.2} m/s", exit.unwrap());
+        }
+        Hop::ShortField => {
+            assert!(exit.is_none() && f.terrain().paved(f.up(), f.time));
+            assert!(far_margin > 10. && side_margin > 1.);
+            println!("Margins {far_margin:.2} m far end, {side_margin:.2} m side");
+        }
+    }
     println!(
-        "Peak {peak:.3} m, rebound {rebound:.6} m, disk {disk:.3} m, exit {:.2} m/s, stop {:.3} s at x={:.2} z={:.2}",
-        exit.unwrap(),
+        "Peak {peak:.3} m, rebound {rebound:.6} m, disk {disk:.3} m, stop {:.3} s at x={:.2} z={:.2}",
         f.time - start,
         stop.x,
         stop.z
@@ -425,7 +473,7 @@ fn short_hop(idle: u32, delay: u32) -> (Vec<u8>, Vec<u8>) {
 
 #[test]
 fn wren_short_hop_touches_down_on_runway_and_stops_beyond_it() {
-    short_hop(180, 12);
+    short_hop(Hop::Stock, 180, 12);
 }
 
 #[test]
@@ -433,10 +481,25 @@ fn wren_short_hop_touches_down_on_runway_and_stops_beyond_it() {
 fn wren_short_hop_cutoff_window() {
     for idle in [0, 180] {
         for delay in [0, 12, 24, 36] {
-            let first = short_hop(idle, delay);
+            let first = short_hop(Hop::Stock, idle, delay);
             if (idle, delay) == (180, 12) {
-                assert!(first == short_hop(idle, delay));
+                assert!(first == short_hop(Hop::Stock, idle, delay));
             }
+        }
+    }
+}
+
+#[test]
+fn wren_short_field_stops_on_the_runway() {
+    short_hop(Hop::ShortField, 180, 24);
+}
+
+#[test]
+#[ignore = "full short-field reaction-delay and wheel-settling sweep"]
+fn wren_short_field_cutoff_window() {
+    for idle in [0, 180] {
+        for delay in [0, 6, 12, 18, 24] {
+            short_hop(Hop::ShortField, idle, delay);
         }
     }
 }

@@ -184,6 +184,52 @@ cargo test --frozen --no-default-features --profile play --test wren_trainer -- 
   wren_short_hop --include-ignored --nocapture --test-threads=1
 ```
 
+### Full stop with one wing adjustment
+
+Follow [Stop on the runway](../../examples/wren-trainer.md#stop-on-the-runway).
+On model 457 the original two-seat Wren needs only one mirrored edit.
+The [hangar test](../../src/editor/gizmo.rs) picks the right Skyhawk wing
+from above and behind, presses **Shift+A** six times in **Rotate** with
+relative axes, then reselects each wing. The inspector reads +11° on the
+right and −11° on the left. Saving and decoding yields exactly the design
+in the [flight test](../../tests/wren_trainer.rs), including both braces,
+three wheels, 140 kW tractor and 8% fill. All three control groups retain
+full hinge travel.
+
+With **Z** and centred controls, clearance first reached 1 cm after
+192.7 m at 10.52 s. **AIRSPEED** first rounded to 32.0 m/s eight ticks
+later, at 10.65 s. These immediate-start runs delay **X** from that cue.
+The columns use the same ground frame and wheel event as the stock hop.
+
+| Delay (s) | Cut (m/s) | Peak gap (m) | Wheel (s) | Wheel X (m) | Approach (m/s) | Closing (m/s) | Stop (s) | Stop X (m) |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.0 | 31.954 | 0.225 | 12.701 | 36.36 | 29.42 / 0.57 | 0.637 | 21.425 | 180.36 |
+| 0.1 | 32.119 | 0.396 | 13.218 | 52.04 | 29.09 / 0.86 | 0.919 | 21.667 | 188.27 |
+| 0.2 | 32.280 | 0.623 | 13.713 | 66.91 | 28.80 / 1.15 | 1.232 | 21.925 | 196.29 |
+| 0.3 | 32.439 | 0.912 | 14.184 | 81.02 | 28.52 / 1.48 | 1.567 | 22.167 | 204.09 |
+| 0.4 | 32.593 | 1.262 | 14.634 | 94.38 | 28.28 / 1.83 | 1.923 | 22.417 | 211.81 |
+
+Repeating all five delays after 180 idle ticks gave ten undamaged stops
+in total. Each reached `Landed` below 0.05 m/s relative to the surface.
+At each tick from power application through rest, a sphere about the mass
+centre enclosing the flexed hull box, gear and propeller sweep left at
+least 20.8 m to the far end and 4.1 m to the nearer side. Projected disk
+clearance exceeded 0.84 m. The largest sampled gap after wheel contact
+was 0.13 mm. All ten decoded recordings reproduced the suspended final
+snapshots byte for byte.
+
+The samples bracket a useful cue for this straight hop. A separate cut
+12 ticks early gave just 5 cm of lift. Waiting for the first 33.5 m/s
+reading put the mass centre at X = 254.47 m, beyond the +240 m end.
+The tests supply inputs at 60 Hz and do not measure screen or key latency.
+Run both checks under the [shared build lock](../../tracker/31.md#wren-runway-stop).
+
+```sh
+cargo test --frozen --bin astral-explorers -- wren_short_field_edit
+cargo test --frozen --no-default-features --profile play --test wren_trainer -- \
+  wren_short_field --include-ignored --nocapture --test-threads=1
+```
+
 ## Production CPU and Vulkan window diagnostics
 
 ```sh

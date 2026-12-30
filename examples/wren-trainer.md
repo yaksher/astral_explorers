@@ -60,6 +60,29 @@ and rolls another **89–137 m past the far end** before stopping.
    wheels down again about 16–18 seconds after **Z** and a stop at
    about 26 seconds. The wheels brake automatically at zero throttle.
 
+## Stop on the runway
+
+Give the high wings a little more angle so the Wren can lift off and
+land at a lower speed. Start with a fresh Wren Trainer and keep the
+140 kW engine and 8% fuel load.
+
+1. Drag the view above and behind the tail. Press **G** for Rotate.
+   Use **Relative** axes (**R** switches axes). Click the right main
+   wing. Check that the blue **Z** row reads **+5 deg**.
+2. Hold **Shift** and tap **A** six times. Stop at **+11 deg**.
+   The left wing follows automatically and reads **−11 deg** if you
+   select it. Press **Esc** to leave Rotate. Choose **Save As** and
+   give the copy a new name.
+3. Choose **Runway**, leave **Pilot** and **SAS** off and press **Z**.
+   Keep the controls centred. Tap **X** when **AIRSPEED** first reaches
+   **32.0 m/s**, about 11 seconds into the roll. Let the wheels settle
+   and brake on their own.
+
+In ten tests with cuts from that cue to **0.4 seconds later**, the
+Wren rose about 0.2–1.3 m and stopped on the strip about 22 seconds
+after **Z**. Cutting 0.2 seconds early barely lifted the wheels.
+Waiting for **33.5 m/s** carried the Wren past the runway end.
+
 ## Try an edit
 
 - Right-click the tapered **Spar fuselage** behind the cabin. Its 8% fill

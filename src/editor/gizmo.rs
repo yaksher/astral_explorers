@@ -392,6 +392,55 @@ mod tests {
     use super::*;
 
     #[test]
+    fn wren_short_field_edit_uses_six_fine_turns_on_the_right_wing() {
+        use crate::platform::{Frame, Input, SHIFT, test_input};
+        let mut expected =
+            Craft::decode(include_str!("../../examples/wren-trainer.craft")).unwrap();
+        let mut e = Editor::with_design(expected.clone(), "Wren", true);
+        e.orbit.yaw = 0.;
+        e.orbit.elevation = 1.1;
+        let draw = |e: &mut Editor, i: Input| {
+            let mut frame = Frame::default();
+            e.draw(&mut Canvas::new(&mut frame, &i), 0.);
+            frame
+        };
+        let pick = |e: &mut Editor, copy: usize| {
+            if e.selected.is_some() {
+                let mut esc = test_input();
+                esc.hits[27] = 1;
+                draw(e, esc);
+            }
+            let mut rotate = test_input();
+            rotate.hits[b'G' as usize] = 1;
+            draw(e, rotate);
+            let mut i = test_input();
+            let camera = e
+                .view
+                .camera(rect(0., TOP, i.width, i.height - TOP - FOOT), &e.orbit);
+            let wing = e.report.instances()[4 + copy];
+            assert_eq!(wing.wing.unwrap().preset, Part::SkyhawkWing);
+            assert_eq!(wing.center()[0] > 0., copy == 0);
+            (i.mx, i.my) = center(&camera, wing);
+            i.pressed = true;
+            i.released = true;
+            draw(e, i);
+            assert_eq!((e.selected, e.copy), (Some(4), copy));
+            draw(e, test_input())
+        };
+        assert!(pick(&mut e, 0).texts.iter().any(|t| t.text == "+5 deg"));
+        for _ in 0..6 {
+            let mut i = test_input();
+            i.keys[SHIFT] = 1;
+            i.hits[b'A' as usize] = 1;
+            draw(&mut e, i);
+        }
+        assert!(pick(&mut e, 1).texts.iter().any(|t| t.text == "-11 deg"));
+        assert!(pick(&mut e, 0).texts.iter().any(|t| t.text == "+11 deg"));
+        expected.tilt(4, [0, 0, 6]).unwrap();
+        assert_eq!(Craft::decode(&e.craft.encode()).unwrap(), expected);
+    }
+
+    #[test]
     fn mirrored_mount_edits_follow_the_picked_copy_in_both_spaces() {
         let (mut c, id) = Craft::decode("KSP7 0 Fa")
             .unwrap()
