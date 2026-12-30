@@ -6,7 +6,7 @@
     "30-prop-motion",
     "32-prop-flight"
   ],
-  "details" : "Build the independent signed rendering follow-up from local 0f9d5153 and the sole reviewed motion delta c8d1d941. Keep Wren HUD, idle and real 2/3 blade flight, cutoff, old frame replay, unchanged gameplay and original Wren app. Verify both model families, full tests, mission replay and packaged landing, exact resources, Metal images, Wren checkpoint and controls, 500 and 250 impact and fast and slow regressions without timing. Record under tracker/23.md, tracker/30.md, other affected logs and a separate dist/flight-<sha>/verification beside the signed arm64 app. No experimental patch or primary edit.",
+  "details" : "Build the independent signed rendering follow-up from local 0f9d5153 and the sole reviewed motion delta c8d1d941. Keep Wren HUD, idle and real 2/3 blade flight, cutoff, old frame replay, unchanged gameplay and original Wren app. Verify both model families, full tests, mission replay and packaged landing, exact resources, Metal images, Wren checkpoint and controls, 500 and 250 impact and fast and slow regressions without timing. Record under tracker/23.md, tracker/30.md, other affected logs and a separate dist/flight-<sha>/verification beside the signed arm64 app. No experimental patch or primary edit.\n\nReview source a867a39d and evidence 9af35a62 in wt-cfd75277-b8e. See tracker/23.md#wren-propeller-release and tracker/30.md#signed-wren-motion-checks. dist/flight-a867a39d/Astral Explorers.app and verification/README.md, manifest 4bc7652c, 1166 checks. 2206 tests passed, all 34 prior Metal captures, 48 fresh native captures, 22 close views, 14 checkpoint pairs, 80 schedules, 128 restores, six tapes, 2329 ticks per worker count. No clock comparison. Preserve complete local release and linked previews.",
   "id" : "30-prop-release",
   "labels" : [
     "P0",
@@ -28,7 +28,7 @@
     "T09"
   ],
   "parentID" : "23-flight-round",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Package and verify the Wren propeller motion on the current flight build",
-  "updatedAt" : "2026-12-30T00:32:47.818Z"
+  "updatedAt" : "2026-12-30T00:43:51.439Z"
 }
