@@ -34,7 +34,7 @@
     "task-14"
   ],
   "parentID" : "31-wren",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Verify the combined Wren flight and package a fresh Mac build",
-  "updatedAt" : "2026-12-29T23:55:27.091Z"
+  "updatedAt" : "2026-12-30T00:03:11.810Z"
 }
