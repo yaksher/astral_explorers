@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Group the resumed work from local main 517a4c4c. Keep orbital propagation unchanged, retain individual holds and the guided Moon landing. Accept tested slices separately, combine qualified changes with replays, verify runnable local Mac build and report unqualified experiments separately. See WORK_PLAN.md, design/validation.md, tracker/23.md, tracker/30.md and tracker/32.md.",
+  "details" : "Group the resumed work from local main 517a4c4c. Keep orbital propagation unchanged, retain individual holds and the guided Moon landing. Accept tested slices separately, combine qualified changes with replays, verify runnable local Mac build and report unqualified experiments separately. See WORK_PLAN.md, design/validation.md, tracker/23.md, tracker/30.md and tracker/32.md.\nClosed after all child checks. Local main includes 0f9d5153, 6d2f8af8 and 542399a2. Signed arm64 Wren motion release a867a39d at /Users/yaksher/Library/Application Support/Conductor/Projects/4d635d695e53ffa96e90802d89a5e688/worktrees/wt-cfd75277-b8e/dist/flight-a867a39d/Astral Explorers.app. Distinct full-stop exercise 838165c5, model 457, player guide in examples/wren-trainer.md. Preserve both signed releases, all flight, test and image evidence. Physics and performance experiments in tracker/23.md#wren-release-and-offline-experiment-checks are offline only. 500 m/s frame 32 remains over 33.33 ms in both Metal arms. No orbital physics change or remote push.",
   "id" : "23-flight-round",
   "labels" : [
     "M3",
@@ -23,7 +23,7 @@
     "task-04",
     "task-M6"
   ],
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Improve flight planning, rendering and impact physics",
-  "updatedAt" : "2026-12-29T23:17:40.174Z"
+  "updatedAt" : "2026-12-30T01:11:17.366Z"
 }

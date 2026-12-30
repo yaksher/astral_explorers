@@ -4,7 +4,7 @@
   "dependencies" : [
     "31-wren-stop-check"
   ],
-  "details" : "Merge only the approved 838165c5eb7ccfdd5813a6338f073c298d26a9e9, preserving primary tickets, prior apps, private saves and all evidence. Check clean main unchanged outside tickets since 6d2f8af8, branch tickets unchanged since 17b281e5, exact source and installed guide, model 457, original Wren hash, unchanged a867a39d runtime aside from 49 lines inside cfg(test), and 47 checked files in /Users/yaksher/Library/Application Support/Conductor/Projects/4d635d695e53ffa96e90802d89a5e688/worktrees/wt-ee5c0407-2b1/dist/31-wren-stop-check. No app build, push or user data edits. Verify examples/wren-trainer.md#stop-on-the-runway, tracker/31.md#signed-wren-stop-replay and affected links.",
+  "details" : "Merge only the approved 838165c5eb7ccfdd5813a6338f073c298d26a9e9, preserving primary tickets, prior apps, private saves and all evidence. Check clean main unchanged outside tickets since 6d2f8af8, branch tickets unchanged since 17b281e5, exact source and installed guide, model 457, original Wren hash, unchanged a867a39d runtime aside from 49 lines inside cfg(test), and 47 checked files in /Users/yaksher/Library/Application Support/Conductor/Projects/4d635d695e53ffa96e90802d89a5e688/worktrees/wt-ee5c0407-2b1/dist/31-wren-stop-check. No app build, push or user data edits. Verify examples/wren-trainer.md#stop-on-the-runway, tracker/31.md#signed-wren-stop-replay and affected links.\nMerged locally at 542399a2c3f3d85bf99d4127c75666327de9d13e with ticket tree f5a52a48 unchanged, exact 838165c5 outside tickets and 17 valid added links. All 47 files and the signed app rechecked. Keep /Users/yaksher/Library/Application Support/Conductor/Projects/4d635d695e53ffa96e90802d89a5e688/worktrees/wt-ee5c0407-2b1/dist/31-wren-stop-check and its sibling dist/31-wren-stop-publish logs.",
   "id" : "31-wren-stop-publish",
   "labels" : [
     "P1",
@@ -21,7 +21,7 @@
     "T06"
   ],
   "parentID" : "23-flight-round",
-  "status" : "review",
+  "status" : "done",
   "title" : "Install the verified full-stop exercise on local main",
-  "updatedAt" : "2026-12-30T01:10:39.126Z"
+  "updatedAt" : "2026-12-30T01:11:17.366Z"
 }
