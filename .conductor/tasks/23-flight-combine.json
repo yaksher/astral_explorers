@@ -7,7 +7,7 @@
     "31-mount-travel",
     "51-earth-night"
   ],
-  "details" : "Combine approved 0e1a3e3b, ab649be8, 92668079 and 90c1a28b only. Verify paired map controls and icon placement at 70–120%, editor travel, Earth night lighting, step, pilot changes, save and restore, all active tests and mission recordings in the feature branch. Report exact commits, test results, changed paths and evidence in dist/23-flight-combine, tracker/23.md and affected logs. One fresh signed Mac build, packaged launches and guided Moon regression will be shared with 23-wren-integrate. No speculative physics or terrain optimizations, no version bump.",
+  "details" : "Combine approved 0e1a3e3b, ab649be8, 92668079 and 90c1a28b only. Verify paired map controls and icon placement at 70–120%, editor travel, Earth night lighting, step, pilot changes, save and restore, all active tests and mission recordings in the feature branch. Report exact commits, test results, changed paths and evidence in dist/23-flight-combine, tracker/23.md and affected logs. One fresh signed Mac build, packaged launches and guided Moon regression will be shared with 23-wren-integrate. No speculative physics or terrain optimizations, no version bump.\n\nCombined on cd23e455 in order at 0400fb18, ec869cd9, 350c49a1 and dcdfef2c. Main authorized two reproduced integration fixes, 42a6a30d for the label crossing Remove and 6512eeab for the recorded pilot’s palette after restore. Review 7aef666c6f4ce85b5a79321401c5824e2ef4867b, tracker/23.md#combined-planning-and-vehicle-editor-checks, game source 6512eeab09071e3bd86431e3dd818c23d9a0e8a0. All 2,162 active tests, 14 KFR/PNG restore pairs, six byte-identical recordings, 80 replay runs, 128 restores, 24 paired-control and guard checks, guided Moon mission (0.35 m/s) and Metal regressions passed. 168 ignored. Isolated evidence in wt-a8e935f0-757/dist/23-flight-combine includes 193 files listed by SHA256SUMS, manifest digest 6ac84c8146e81b78f5d969d9c95f90553608074b9f441ba0a2e407278b181891. Signed launch and combined Wren checks remain with 23-wren-integrate.",
   "id" : "23-flight-combine",
   "labels" : [
     "M3",
@@ -26,7 +26,7 @@
     "task-51"
   ],
   "parentID" : "23-flight-round",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Integrate verified planning and vehicle editor improvements",
-  "updatedAt" : "2026-12-29T23:49:39.914Z"
+  "updatedAt" : "2026-12-30T00:08:56.399Z"
 }
