@@ -1,0 +1,267 @@
+diff --git a/src/crumple.rs b/src/crumple.rs
+index 810fe0c2..939f54cf 100644
+--- a/src/crumple.rs
++++ b/src/crumple.rs
+@@ -833,6 +833,9 @@ pub(in crate::flight) struct Blow {
+     // The row's share of normal work during collection, converted to
+     // the actual change in rotational energy when the fold commits.
+     pub spin_cost: f64,
++    // Reserved normal work for an impact with no elastic response.
++    // Return everything the accepted local folds did not use.
++    pub unspent: f64,
+     pub body: usize,
+     pub slot: usize,
+     pub fin: Option<Fin>,
+@@ -1552,6 +1555,38 @@ impl Hull {
+         }
+     }
+
++    // Test the same lip, wall direction and fin projection as receive.
++    // The trial settles actual travel, simultaneous hits and spin.
++    pub(in crate::flight) fn local_yield(
++        &self,
++        state: &Crush,
++        slot: usize,
++        fin: Option<Fin>,
++        site: Vec3,
++        normal: Vec3,
++    ) -> bool {
++        let frame = self.shape.frames[slot];
++        if let Some(fin) = fin {
++            let radial = self.pose(slot).direction(fin.axis(frame)).normalized();
++            return -radial.dot(normal) >= 0.25
++                && state
++                    .travel
++                    .get(frame.id)
++                    .is_none_or(|v| v.fins[fin.index()] < 1.);
++        }
++        let end = EndLoad::new(self, slot, normal);
++        if frame.wall() && normal.dot(end.axis).abs() < SIDE_COS {
++            let wall = state.wall(frame.id);
++            let load = EndLoad::transverse(self, slot, normal, wall).0;
++            return wall.stroke.paid < 1. && load.facing(site - load.origin, normal) > 0.;
++        }
++        frame.loaded_end()
++            && end.facing(site - end.origin, normal) > 0.
++            && self
++                .column(slot)
++                .any(|s| state.whole(s.id) && state.paid(s.id) < s.limit())
++    }
++
+     // Fins carry no separate inertia. Commit their strokes before the
+     // shell trial so rejecting a change in spin cannot undo a fin fold.
+     fn fold_struck_fin(&self, hit: &mut Blow, fin: Fin, target: &mut HitTarget<'_>) -> bool {
+@@ -1577,6 +1612,7 @@ impl Hull {
+         // Wear is rated equally on the two parts, while the solver
+         // partitions energy by compliance. Relieve the same fraction
+         // of this side's normal wear, leaving shear untouched.
++        hit.unspent = (hit.unspent - spent).max(0.);
+         let shield = hit.wear.1 * (spent / normal);
+         hit.wear.0 = (hit.wear.0 - shield).max(0.);
+         hit.wear.1 = (hit.wear.1 - shield).max(0.);
+@@ -1767,6 +1803,7 @@ impl Hull {
+             return changed.then(Slots::new);
+         }
+         for p in rows {
++            p.unspent = (p.unspent - p.spin_cost).max(0.);
+             p.spin_cost *= spin / budget;
+         }
+         std::mem::swap(state, &mut trial.proposed);
+diff --git a/src/debris.rs b/src/debris.rs
+index 240ff1d8..c277b21f 100644
+--- a/src/debris.rs
++++ b/src/debris.rs
+@@ -562,6 +562,17 @@ impl Debris {
+     pub(super) fn axial_work(&self) -> f64 {
+         self.crush.axial_work(&self.hull)
+     }
++    pub(super) fn folds(&self) -> &contact::Crush {
++        &self.crush
++    }
++
++    pub(super) fn return_work(&mut self, slot: usize, delta: f64) {
++        if let Some(f) = &mut self.frame {
++            let p = &mut f.pending[slot];
++            p.joules = (p.joules + delta).max(0.);
++        }
++    }
++
+     pub fn pending_work(&self) -> f64 {
+         self.frame
+             .as_ref()
+diff --git a/src/ground.rs b/src/ground.rs
+index 37f5d0ce..6b119e3c 100644
+--- a/src/ground.rs
++++ b/src/ground.rs
+@@ -1660,11 +1660,22 @@ impl Flight {
+         }
+     }
+
++    #[cfg(test)]
+     pub(super) fn receive_blows(
+         &mut self,
+         rows: &mut [contact::Blow],
+         trial: &mut contact::FoldTrial,
+     ) {
++        if let Some(slot) = self.pay_blows(rows, trial) {
++            self.shed_shell(slot);
++        }
++    }
++
++    pub(super) fn pay_blows(
++        &mut self,
++        rows: &mut [contact::Blow],
++        trial: &mut contact::FoldTrial,
++    ) -> Option<usize> {
+         let props = self.airframe.properties(&self.stages);
+         let row = self.physical_row();
+         let g = &mut self.ground;
+@@ -1686,13 +1697,12 @@ impl Flight {
+             // All contact arms still belonged to the closed shell during
+             // impulse delivery. Once destroyed, its exterior must not
+             // survive as a solid volume around the released payload.
+-            if let Some(slot) = rows.iter().map(|r| r.slot).find(|&slot| {
++            return rows.iter().map(|r| r.slot).find(|&slot| {
+                 self.impact_damage().get(slot) == Some(&100)
+                     && self.display_group().instances[slot].fairing.is_some()
+-            }) {
+-                self.shed_shell(slot);
+-            }
++            });
+         }
++        None
+     }
+
+     pub(super) fn controls_idle(&self) -> bool {
+diff --git a/src/intercraft.rs b/src/intercraft.rs
+index 81f9f2c5..1cca952d 100644
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -611,6 +611,15 @@ impl Flight {
+         if total > 1e-15 { work[0] / total } else { 0.5 }
+     }
+
++    fn return_work(&mut self, id: usize, slot: usize, delta: f64) {
++        if let Some(ship) = self.ship_mut(id) {
++            let p = &mut ship.ground.pending[slot];
++            p.joules = (p.joules + delta).max(0.);
++        } else {
++            self.piece_mut(id).return_work(slot, delta);
++        }
++    }
++
+     pub(super) fn deliver(&mut self, id: usize, hit: Strike) {
+         if hit.impulse == Vec3::ZERO {
+             return;
+@@ -841,6 +850,31 @@ impl Constraint {
+         )
+     }
+
++    // Equal and opposite normal impulses change the speed at each
++    // contact point in proportion to its inverse effective mass.
++    // Offer this fraction of compressive loss to a yielding face
++    // that got no elastic allowance. Other losses stay with the frame.
++    fn local_offer(&self, world: &Flight, motion: &[Motion], i: usize, normal: f64) -> f64 {
++        let id = self.ids[i];
++        let view = world.collider(id);
++        let state = world
++            .ship(id)
++            .map_or_else(|| world.piece(id).folds(), |ship| &ship.ground.crush);
++        let arm = [self.hit.arm_a, self.hit.arm_b][i];
++        let n = self.hit.normal;
++        if !view.hull.local_yield(
++            state,
++            self.slots[i],
++            self.features[i].fin,
++            view.props.center + view.basis.local(arm),
++            view.basis.local(if i == 0 { n * -1. } else { n }),
++        ) {
++            return 0.;
++        }
++        let k = motion[id].compliance(arm, n, self.axes[i]).0;
++        normal * (k * self.normal_mass).clamp(0., 1.)
++    }
++
+     fn relative(&self, motion: &[Motion]) -> Vec3 {
+         let [a, b] = self.ids;
+         motion[b].at(self.hit.arm_b, self.axes[1]) - motion[a].at(self.hit.arm_a, self.axes[0])
+@@ -3472,13 +3506,23 @@ impl Workspace {
+                 // Charge the two struck members at most the work actually
+                 // dissipated. No damage for quiet support or a tangent.
+                 let work = 0.5 * c.loss.min(normal_loss + slide_loss);
+-                let first = c.loss * share;
++                let mut first = c.loss * share;
+                 if work > 0. && impulse != Vec3::ZERO {
+                     let normal = c.loss.min(normal_loss);
+-                    let axial = normal * share;
++                    let mut axial = normal * share;
++                    let mut reserve = [0.; 2];
++                    if normal > 0. && (share == 0. || share == 1.) {
++                        let i = usize::from(share == 1.);
++                        let offer = c.local_offer(world, &self.motion, i, normal);
++                        reserve[i] = offer;
++                        let delta = if i == 0 { offer } else { -offer };
++                        first += delta;
++                        axial += delta;
++                    }
+                     self.blows.push(contact::Blow {
+                         body: a,
+                         row: start + offset,
++                        unspent: reserve[0],
+                         spin_cost: 0.,
+                         slot: x,
+                         fin: c.features[0].fin,
+@@ -3492,6 +3536,7 @@ impl Workspace {
+                     self.blows.push(contact::Blow {
+                         body: b,
+                         row: start + offset,
++                        unspent: reserve[1],
+                         spin_cost: 0.,
+                         slot: y,
+                         fin: c.features[1].fin,
+@@ -3529,18 +3574,32 @@ impl Workspace {
+         // can a collapsed collar change the mass centre or the footprint.
+         if !self.blows.is_empty() {
+             self.blows.sort_unstable_by_key(|b| (b.body, b.slot, b.row));
++            let mut shells = Vec::new();
+             for rows in self.blows.chunk_by_mut(|a, b| a.body == b.body) {
+                 let id = rows[0].body;
+                 if let Some(ship) = world.ship_mut(id) {
+-                    ship.receive_blows(rows, &mut self.folding);
++                    if let Some(slot) = ship.pay_blows(rows, &mut self.folding) {
++                        shells.push((id, slot));
++                    }
+                 } else if world.piece_mut(id).receive_blows(rows, &mut self.folding) {
+                     world.manifold.clear();
+                 }
+                 for paid in rows {
++                    if paid.unspent > 0. {
++                        let c = &self.contacts[paid.row];
++                        let other = usize::from(c.ids[0] == id);
++                        world.return_work(id, paid.slot, -paid.unspent);
++                        world.return_work(c.ids[other], c.slots[other], paid.unspent);
++                    }
+                     let loss = &mut self.contacts[paid.row].loss;
+                     *loss = (*loss - paid.spin_cost).max(0.);
+                 }
+             }
++            // Panel release vents a fraction of the remaining pulse.
++            // Settle both sides before changing that hardware.
++            for (id, slot) in shells {
++                world.ship_mut(id).unwrap().shed_shell(slot);
++            }
+             self.blows.clear();
+         }
+     }
+diff --git a/src/jettison.rs b/src/jettison.rs
+index d75e27dd..f6556f12 100644
+--- a/src/jettison.rs
++++ b/src/jettison.rs
+@@ -269,6 +269,7 @@ mod tests {
+             slot,
+             row: 0,
+             spin_cost: 0.,
++            unspent: 0.,
+             fin: None,
+             arm: Vec3::ZERO,
+             normal: Vec3::Y,
