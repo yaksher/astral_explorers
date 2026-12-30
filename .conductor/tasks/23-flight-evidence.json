@@ -14,12 +14,13 @@
     "task-21",
     "task-23",
     "task-30",
+    "task-33",
     "task-04",
     "task-51",
     "task-M6"
   ],
   "parentID" : "23-flight-round",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Verify and combine the offline collision, transfer and terrain results",
-  "updatedAt" : "2026-12-30T00:01:43.599Z"
+  "updatedAt" : "2026-12-30T00:02:09.470Z"
 }
