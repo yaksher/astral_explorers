@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-c95a0bcf-605",
   "createdAt" : "2026-12-29T23:28:22.730Z",
   "dependencies" : [
     "13-wren-power",
@@ -36,5 +37,5 @@
   "parentID" : "31-wren",
   "status" : "inProgress",
   "title" : "Verify the combined Wren flight and package a fresh Mac build",
-  "updatedAt" : "2026-12-30T00:03:11.810Z"
+  "updatedAt" : "2026-12-30T00:03:16.711Z"
 }
