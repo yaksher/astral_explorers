@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-30T00:35:35.450Z",
+  "dependencies" : [
+    "23-wren-publish"
+  ],
+  "details" : "On the unchanged 457 Wren Trainer, try a keyboard short hop from the runway using actual pilot commands and replay. Measure the roll, lift and clearance, wheel touchdown point and sink rate, damage, bounce, and rollout through stop or a documented limit. Check runway bounds separately at touchdown and during rollout. Verify nearby inputs before calling it a usable player exercise. If successful, include concise player guidance in examples/wren-trainer.md and a small reproducible regression under benchmarks/spaceplane with links to affected logs. Otherwise retain a reproducible diagnosis and actual limits in tracker/31.md. No gameplay or example craft edits, new runtime modes, timing or visible device interaction. Use dist/31-wren-landing for local evidence.",
+  "id" : "31-wren-landing",
+  "labels" : [
+    "M3",
+    "P1",
+    "wren",
+    "task-20",
+    "task-22",
+    "task-23",
+    "task-31",
+    "task-32",
+    "task-33",
+    "T03",
+    "T05",
+    "T06"
+  ],
+  "parentID" : "23-flight-round",
+  "status" : "todo",
+  "title" : "Test a repeatable Wren short hop and landing using ordinary player inputs",
+  "updatedAt" : "2026-12-30T00:35:35.451Z"
+}
