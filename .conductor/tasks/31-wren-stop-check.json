@@ -22,7 +22,7 @@
     "T06"
   ],
   "parentID" : "23-flight-round",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Verify the full-stop exercise against the signed Wren build and integrate the guide",
-  "updatedAt" : "2026-12-30T01:01:23.144Z"
+  "updatedAt" : "2026-12-30T01:01:23.296Z"
 }
