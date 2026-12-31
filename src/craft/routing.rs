@@ -243,16 +243,24 @@ impl Site {
         }
     }
 
-    fn performance(&self, atm: f64, air: Option<InletAir>, demand: f64) -> (f64, f64) {
+    // Preserve the disk's direct force reading as well as the equivalent
+    // fuel and Isp factors. Instrumentation should not round-trip it
+    // through three unit conversions to recover the same reading.
+    fn performance(&self, atm: f64, air: Option<InletAir>, demand: f64) -> (f64, f64, Option<f64>) {
         if self.spec.shaft_power_kw() == 0. {
-            return self.spec.installed_performance(atm, air, self.axis);
+            let (flow, efficiency) = self.spec.installed_performance(atm, air, self.axis);
+            return (flow, efficiency, None);
         }
         let out = self.spec.propeller(atm, air, self.axis, demand);
         let power = out.shaft_kw / self.spec.shaft_power_kw();
         if power > 0. {
-            (power / demand, out.thrust / (self.rated * power))
+            (
+                power / demand,
+                out.thrust / (self.rated * power),
+                Some(out.thrust),
+            )
         } else {
-            (0., 0.)
+            (0., 0., Some(0.))
         }
     }
 
@@ -260,7 +268,7 @@ impl Site {
         if let Some(curve) = &self.curve {
             curve.at_pressure(atm)
         } else if self.spec.airbreathing {
-            let (flow, efficiency) = self.performance(atm, air, 1.);
+            let (flow, efficiency, _) = self.performance(atm, air, 1.);
             Rating {
                 thrust: self.rated * flow * efficiency,
                 isp: self.spec.isp * efficiency,
@@ -1309,7 +1317,7 @@ impl Routing {
                 continue;
             }
             let max = site.limit(row);
-            let (flow, efficiency) =
+            let (flow, efficiency, _) =
                 site.performance(self.pressure_atm, self.inlet_air, max / site.rated);
             let delivery = flow * air.as_ref().map_or(1., |a| a.fraction(site));
             if max > 0.
@@ -1476,17 +1484,17 @@ impl Routing {
             }
             // Catalogue validation reserves turbines and inlet demand for
             // airbreathers. A vacuum-only motor still cuts out in air.
-            let (vacuum, efficiency) = if p.spec.airbreathing {
+            let (vacuum, efficiency, disk) = if p.spec.airbreathing {
                 let fraction = air.as_ref().map_or(1., |a| a.fraction(p));
                 let (drive, target) = p.drive(command / p.rated, fraction, window);
-                let (flow, efficiency) = p.performance(atm, inlet_air, drive);
+                let (flow, efficiency, disk) = p.performance(atm, inlet_air, drive);
                 if window.is_some_and(|w| w.dt > 0.) && flow > 0. && efficiency > 0. && target > 0.
                 {
                     burn.drives.push((id, target));
                 }
-                (p.rated * drive * flow, efficiency)
+                (p.rated * drive * flow, efficiency, disk)
             } else {
-                (command * p.spec.intake_fraction(atm), 1.)
+                (command * p.spec.intake_fraction(atm), 1., None)
             };
             if vacuum <= 0. {
                 continue;
@@ -1521,7 +1529,11 @@ impl Routing {
                     circuit.rocket_flow.add(p, rate);
                 }
             }
-            burn.outputs[i] = force;
+            burn.outputs[i] = if window.is_some_and(|w| w.dt == 0.) {
+                disk.unwrap_or(force)
+            } else {
+                force
+            };
             burn.thrust += force;
             burn.axis = burn.axis + p.axis * force;
             burn.flow += rate;

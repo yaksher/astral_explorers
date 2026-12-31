@@ -6,6 +6,11 @@ use crate::{
     craft::routing::Valves,
 };
 
+#[cfg(test)]
+thread_local! {
+    static OUTPUT_SAMPLES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 #[derive(Debug, Default)]
 struct Workspace {
     jets: Vec<Jet>,
@@ -207,19 +212,40 @@ impl Flight {
 
     /// Delivered newtons in current physical slot order, including RCS.
     pub fn engine_output(&self, slot: usize) -> f64 {
-        if !matches!(self.status, Status::Flying | Status::Crashed) {
-            return 0.;
-        }
-        if self.layout.routing.turbines && self.engine_response(slot).is_some() {
-            if let Some(out) = self.propeller_output(slot) {
-                return out.thrust;
+        self.engine_outputs()(slot)
+    }
+
+    /// One read-only pass over the engines, e.g. for exhaust or sound.
+    /// The first airbreather samples the shared inlet and fuel networks.
+    /// The borrow ends before any command, stage or clock can change.
+    pub fn engine_outputs(&self) -> impl FnMut(usize) -> f64 + '_ {
+        let mut air = None;
+        move |slot| {
+            if !matches!(self.status, Status::Flying | Status::Crashed) {
+                return 0.;
             }
-            return self
-                .layout
-                .routing
-                .live(self.stages.len() - 1, self.valves(), 1., self.time, 0.)
-                .outputs[slot];
+            if self.layout.routing.turbines
+                && self
+                    .display_group()
+                    .instances
+                    .get(slot)
+                    .is_some_and(|p| p.part.spec().airbreathing)
+            {
+                let outputs = air.get_or_insert_with(|| {
+                    #[cfg(test)]
+                    OUTPUT_SAMPLES.set(OUTPUT_SAMPLES.get() + 1);
+                    self.layout
+                        .routing
+                        .live(self.stages.len() - 1, self.valves(), 1., self.time, 0.)
+                        .outputs
+                });
+                return outputs[slot];
+            }
+            self.instant_output(slot)
         }
+    }
+
+    fn instant_output(&self, slot: usize) -> f64 {
         let raw = self.reaction.outputs.get(slot).copied().unwrap_or_else(|| {
             self.stages
                 .last()
@@ -452,6 +478,42 @@ mod tests {
         assert_eq!(f.coast_epoch(), Some(0.));
         f.set_rcs(true);
         f
+    }
+
+    #[test]
+    fn spool_batch_shares_one_air_sample_and_does_not_cache_a_valve_change() {
+        let mut craft = Craft::empty();
+        for p in [Part::WrenProp, Part::WrenCabin, Part::Fuselage, Part::HF120] {
+            craft.insert(p, craft.stack_len()).unwrap();
+        }
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.launch();
+        f.step(0.15);
+        let inventory = f.propellants(2);
+        OUTPUT_SAMPLES.set(0);
+        let scalar = [0, 1, 2, 3].map(|i| f.engine_output(i));
+        assert!(scalar[0] > 0. && scalar[3] > 0.);
+        assert_eq!(scalar[0], f.propeller_output(0).unwrap().thrust);
+        assert_eq!(OUTPUT_SAMPLES.get(), 2);
+        OUTPUT_SAMPLES.set(0);
+        {
+            let mut output = f.engine_outputs();
+            assert_eq!(output(1), 0.);
+            assert_eq!(OUTPUT_SAMPLES.get(), 0);
+            for i in [3, 2, 1, 0, 3, 0] {
+                assert_eq!(output(i), scalar[i]);
+            }
+            assert_eq!(OUTPUT_SAMPLES.get(), 1);
+        }
+        assert!(f.set_engine_active(0, false));
+        assert_eq!([0, 3].map(f.engine_outputs()), [0., scalar[3]]);
+        assert_eq!(OUTPUT_SAMPLES.get(), 2);
+        assert_eq!(f.propellants(2), inventory);
+
+        let rocket = orbit(EngineRole::Main, false, 100, 0);
+        OUTPUT_SAMPLES.set(0);
+        assert_eq!([0, 1, 2].map(rocket.engine_outputs()), [0.; 3]);
+        assert_eq!(OUTPUT_SAMPLES.get(), 0);
     }
 
     #[test]
