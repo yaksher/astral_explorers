@@ -4,15 +4,21 @@
 // of a flight handoff, forward to each field instead so Vec and Box retain
 // their storage. The constructor makes missing fields a compile error.
 macro_rules! reuse_clone {
-    ($name:ident { $($field:ident),+ $(,)? }) => {
+    ($name:ident { $($field:ident $(=> $copy:ident)?),+ $(,)? }) => {
         impl Clone for $name {
             fn clone(&self) -> Self {
                 Self { $($field: self.$field.clone()),+ }
             }
             fn clone_from(&mut self, source: &Self) {
-                $(self.$field.clone_from(&source.$field);)+
+                $(reuse_clone!(@copy self source $field $($copy)?);)+
             }
         }
+    };
+    (@copy $dst:ident $src:ident $field:ident) => {
+        $dst.$field.clone_from(&$src.$field)
+    };
+    (@copy $dst:ident $src:ident $field:ident $copy:ident) => {
+        $dst.$field.$copy(&$src.$field)
     };
 }
 

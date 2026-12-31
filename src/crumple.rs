@@ -422,6 +422,18 @@ fn fin_depth(fraction: f64) -> u8 {
 }
 
 impl Crush {
+    // A repeated fragment snapshot can keep the same allocation while
+    // matching a fresh clone's capacity. Copy all damage on every reset.
+    pub(in crate::flight) fn copy_fragment(&mut self, source: &Self) {
+        let Self { travel, forming } = source;
+        if !travel.is_empty() && self.travel.capacity() == travel.len() {
+            self.travel.clone_from(travel);
+            self.forming = forming.clone();
+        } else {
+            self.clone_from(source);
+        }
+    }
+
     // Both corners and subsequent hits draw from one finite reservoir.
     // Absorb small hits even when the contact hull stays unchanged.
     pub(super) fn bend_fin(&mut self, frame: Frame, fin: Fin, compression: f64) -> (f64, bool) {
@@ -1083,6 +1095,36 @@ impl EndLoad {
             torque: self.pulse.torque * damp,
             joules: spent,
         })
+    }
+}
+
+#[test]
+fn fragment_snapshot_restores_independent_folds_and_spilled_slots() {
+    let mut dst = Crush::default();
+    for n in [1, 70, 2, 0] {
+        let mut src = Crush {
+            travel: vec![Fold::default(); n],
+            forming: Slots::all(n),
+        };
+        for (i, fold) in src.travel.iter_mut().enumerate() {
+            fold.floor_paid = i as u8;
+        }
+        let bytes = bincode::serialize(&src).unwrap();
+        dst.copy_fragment(&src);
+        assert_eq!(dst.travel.capacity(), n);
+        assert_eq!(bincode::serialize(&dst).unwrap(), bytes);
+        if n > 0 {
+            let storage = dst.travel.as_ptr();
+            dst.travel[n - 1].floor_paid = 7;
+            dst.forming.remove(n - 1);
+            assert_eq!(bincode::serialize(&src).unwrap(), bytes);
+            dst.travel.pop();
+            dst.copy_fragment(&src);
+            assert_eq!(dst.travel.as_ptr(), storage);
+            src.travel[0].floor_paid = 1;
+            src.forming.clear();
+            assert_eq!(bincode::serialize(&dst).unwrap(), bytes);
+        }
     }
 }
 

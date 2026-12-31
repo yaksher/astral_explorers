@@ -132,7 +132,7 @@ reuse_clone!(Debris {
     gear_groups,
     frame,
     loss,
-    crush,
+    crush => copy_fragment,
     thermal,
     feedback,
     earthworks,
