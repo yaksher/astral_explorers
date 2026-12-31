@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Instrument the actual post-rejection reach of the next chord in Workspace::propagate. Distinguish probe_floor rejections. Test bounded history-aware shorter proposal after repeated failures if promising. Measure accepted vs rejected work and qualitative outcomes without compromising chronological motion, slow controls, recovery or orbital rules. Report controls, patch and reproduction under benchmarks/encounters, tracker/23.md. Keep trial offline until reviewed.",
+  "details" : "Instrument the actual post-rejection reach of the next chord in Workspace::propagate. Distinguish probe_floor rejections. Test bounded history-aware shorter proposal after repeated failures if promising. Measure accepted vs rejected work and qualitative outcomes without compromising chronological motion, slow controls, recovery or orbital rules. Report controls, patch and reproduction under benchmarks/encounters, tracker/23.md. Keep trial offline until reviewed.\nAccepted 7defbd85 as negative evidence only. Matching work, reach and first tables. Holding the candidate set fixed while capping the next chord increased trials 3340 to 4431 and 2204 to 2249, changing both impacts. Stock remains in use. Integrate offline after 4e203e94 and repeat test_reduce.py in a scratch-enabled checkout.",
   "id" : "23-crash-horizon",
   "labels" : [
     "M2",
@@ -15,7 +15,7 @@
     "T05"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Avoid repeated speculative ground retries after a dense breakup",
-  "updatedAt" : "2026-12-31T19:13:03.986Z"
+  "updatedAt" : "2026-12-31T19:13:30.004Z"
 }
