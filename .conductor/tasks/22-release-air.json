@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-d7ca1aa4-c18",
   "createdAt" : "2026-12-31T20:05:38.225Z",
   "dependencies" : [
     "13-air-maps",
@@ -21,5 +22,5 @@
   "parentID" : "22-air-power",
   "status" : "todo",
   "title" : "Refresh detached engine air at separation and impact",
-  "updatedAt" : "2026-12-31T20:05:38.226Z"
+  "updatedAt" : "2026-12-31T20:05:55.320Z"
 }
