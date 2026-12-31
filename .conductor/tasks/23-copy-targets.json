@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-2c4e5684-004",
   "createdAt" : "2026-12-31T20:52:15.298Z",
   "dependencies" : [
     "23-skid-copy",
@@ -18,5 +19,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Locate terrain allocation savings within busy crash steps",
-  "updatedAt" : "2026-12-31T20:52:15.300Z"
+  "updatedAt" : "2026-12-31T20:52:25.311Z"
 }
