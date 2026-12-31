@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-76d9efdb-39d",
   "createdAt" : "2026-12-31T22:08:26.060Z",
   "dependencies" : [
     "00-air-push"
@@ -17,5 +18,5 @@
   "parentID" : "23-field-play",
   "status" : "todo",
   "title" : "Start a short playable manual landing above the surveyed Moon",
-  "updatedAt" : "2026-12-31T22:08:26.062Z"
+  "updatedAt" : "2026-12-31T22:08:59.662Z"
 }
