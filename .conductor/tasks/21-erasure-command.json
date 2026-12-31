@@ -18,7 +18,7 @@
     "task-44"
   ],
   "parentID" : "21-erasure",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Keep pilot loss, docking and saved identity coherent when hardware disappears",
-  "updatedAt" : "2026-12-31T23:06:34.052Z"
+  "updatedAt" : "2026-12-31T23:06:34.276Z"
 }
