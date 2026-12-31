@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Implement procedural animated foot placement based on the actual nearby support for each of six limbs. Use the live skinned rig with appropriate reach constraints, foot orientation, lift arc and body adjustment. Preserve flat gait, motion commands, portrait, face, air, harness, ladder and replay. Check seams, curves, unevenness and missing support. tracker/30.md and tracker/32.md with before/after native frames, numeric gait/clearance checks. Coordinate surface API with 32-eva-probes.",
+  "details" : "Implement procedural animated foot placement based on the actual nearby support for each of six limbs. Use the live skinned rig with appropriate reach constraints, foot orientation, lift arc and body adjustment. Preserve flat gait, motion commands, portrait, face, air, harness, ladder and replay. Check seams, curves, unevenness and missing support. tracker/30.md and tracker/32.md with before/after native frames, numeric gait/clearance checks. Coordinate surface API with 32-eva-probes.\nReviewed 8ad5fdec on a744dffc, tracker/30.md#individual-eva-boot-and-glove-placement. 41 checks, two optional ignored, 1200 flat poses, 3 x 215 orbit samples and native views. Verified 130 files in wt-eafb10b3-e91/dist/30-eva-feet. Preserve before/after images. Unsupported tip, 158 mm single tick change at hull base and decorative detail outside collision mesh remain limitations. Integrated recheck 23-visual-check.",
   "id" : "30-eva-feet",
   "labels" : [
     "M3",
@@ -14,7 +14,7 @@
     "T08"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Plant Yaktoron feet individually on hulls and rough ground",
-  "updatedAt" : "2026-12-31T19:29:16.421Z"
+  "updatedAt" : "2026-12-31T19:32:22.576Z"
 }

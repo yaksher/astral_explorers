@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Own intake compatibility and finite air allocation for ram and scram engines via a new helper module under src/craft/routing. Magically route across the attached plane irrespective of fuel plumbing, with fuel still required via its own rules. Test matching, wrong, insufficient, shared, damaged, disabled, dropped, reverse flow, pressure and Mach-dependent capacity. Keep integral inlet engines functional. Deterministic fair sharing with no double allocation or coupling between separated vehicles. Coordinate slots with 13-air-maps and 22-spool. tracker/13.md and tracker/22.md.",
+  "details" : "Own intake compatibility and finite air allocation for ram and scram engines via a new helper module under src/craft/routing. Magically route across the attached plane irrespective of fuel plumbing, with fuel still required via its own rules. Test matching, wrong, insufficient, shared, damaged, disabled, dropped, reverse flow, pressure and Mach-dependent capacity. Keep integral inlet engines functional. Deterministic fair sharing with no double allocation or coupling between separated vehicles. Coordinate slots with 13-air-maps and 22-spool. tracker/13.md and tracker/22.md.\nReviewed a204bd54 three compatible finite flow budgets with 24676afc and 63bed4af and signed-axis overlay. Verified pin 1ca0f39c and five source hashes, 19 focused checks and 24 lunar flights. Broader check 163 passed, 4 ignored, Wren half-power density expectation failed. 22-spool owns correction, signed-axis calls and mixed-vehicle checks. No solo release.",
   "id" : "13-air-feed",
   "labels" : [
     "M2",
@@ -16,7 +16,7 @@
     "T06"
   ],
   "parentID" : "22-air-power",
-  "status" : "review",
+  "status" : "done",
   "title" : "Route compatible air automatically on each vehicle",
-  "updatedAt" : "2026-12-31T19:28:40.499Z"
+  "updatedAt" : "2026-12-31T19:32:22.576Z"
 }

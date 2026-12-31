@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Own catalogue and installed performance maps in content/parts.toml, src/craft/catalog.rs and catalog modules. Preserve old part IDs. Use 810 onward. Add useful distinct selectable ramjets and scramjets and matching purpose-designed inlet variants with capture ratings and speed/pressure envelopes. Integrate realistic game maps of available force or shaft power and fuel over Mach, speed, ambient pressure and air properties for every airbreather including Wren and Caravan, plus response parameters. No off-envelope, no air, or stationary ram/scram thrust. Cover flow continuity, sensible limits, installations, profiles, test matrix and documented estimates. Keep actual prop disk and rocket paths. tracker/13.md and tracker/22.md.",
+  "details" : "Own catalogue and installed performance maps in content/parts.toml, src/craft/catalog.rs and catalog modules. Preserve old part IDs. Use 810 onward. Add useful distinct selectable ramjets and scramjets and matching purpose-designed inlet variants with capture ratings and speed/pressure envelopes. Integrate realistic game maps of available force or shaft power and fuel over Mach, speed, ambient pressure and air properties for every airbreather including Wren and Caravan, plus response parameters. No off-envelope, no air, or stationary ram/scram thrust. Cover flow continuity, sensible limits, installations, profiles, test matrix and documented estimates. Keep actual prop disk and rocket paths. tracker/13.md and tracker/22.md.\nReviewed 24676afc then 1e66650e on 5ec11f7f. Checked delivery and pressure laws, 59,592 operating points and 8 new IDs. Headless pin 04aad51e in wt-175d36ed-47f/dist/13-air-maps passed 1227, 51 ignored, 148 LAN filtered. Requires 13-air-feed and 22-spool for gameplay. See design/hardware.md#high-speed-air-engines.",
   "id" : "13-air-maps",
   "labels" : [
     "M2",
@@ -16,7 +16,7 @@
     "T06"
   ],
   "parentID" : "22-air-power",
-  "status" : "review",
+  "status" : "done",
   "title" : "Extend installed engine curves and add ramjet, scramjet and intake choices",
-  "updatedAt" : "2026-12-31T19:31:22.339Z"
+  "updatedAt" : "2026-12-31T19:32:22.576Z"
 }

@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-31T19:32:22.575Z",
+  "dependencies" : [
+    "20-crater-coast",
+    "23-crash-slices"
+  ],
+  "details" : "Study the actual physics writer on corrected dry terrain with stock scheduling. Observe due time, start, stop, simulated epoch, publish, exchange, deadline reset reason and consumed generation, distinguishing repeated reads, coalescing and lost simulation time from genuine recovery. Track event/input age and drift against 60 Hz, both 500 and 250 ordinary parked cases and fly controls. Verify identical simulation, compare the natural writer with an isolated observer control for overhead. No new load curve, quota, rendering or runtime changes. Prepare an offline observer and reproducible plan in benchmarks/encounters, tracker/23.md. All actual measurements require a separate explicit timing window.",
+  "id" : "23-writer-drift",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-20",
+    "task-23",
+    "task-32",
+    "task-33"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Measure crash delivery and simulation time on the desktop writer",
+  "updatedAt" : "2026-12-31T19:32:22.576Z"
+}
