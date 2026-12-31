@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-aeddf7d8-32d",
   "createdAt" : "2026-12-31T21:30:07.361Z",
   "dependencies" : [
     "23-contact-followups",
@@ -24,5 +25,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Preserve newer mechanics and flight evidence on the combined study branch",
-  "updatedAt" : "2026-12-31T21:30:07.364Z"
+  "updatedAt" : "2026-12-31T21:30:07.613Z"
 }
