@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0b1c58f2-be4",
   "createdAt" : "2026-12-31T20:12:17.348Z",
   "dependencies" : [
     "00-floor-push",
@@ -21,5 +22,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Publish verified wheels, shielding and airframe changes",
-  "updatedAt" : "2026-12-31T20:27:11.516Z"
+  "updatedAt" : "2026-12-31T21:03:39.310Z"
 }
