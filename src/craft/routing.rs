@@ -245,7 +245,7 @@ impl Site {
 
     fn performance(&self, atm: f64, air: Option<InletAir>, demand: f64) -> (f64, f64) {
         if self.spec.shaft_power_kw() == 0. {
-            return self.spec.air_performance(atm, air);
+            return self.spec.installed_performance(atm, air, self.axis);
         }
         let out = self.spec.propeller(atm, air, self.axis, demand);
         let power = out.shaft_kw / self.spec.shaft_power_kw();
@@ -1268,7 +1268,7 @@ impl Routing {
         let sites = connected.enumerate().map(|(slot, (_, p, tank))| {
             let request = if p.spec.air_draw_kg_s > 0.
                 && p.available(tank, &circuits[p.network]) > EMPTY
-                && p.spec.air_performance(atm, air).0 > 0.
+                && p.spec.installed_performance(atm, air, p.axis).0 > 0.
             {
                 let valve = valves.map_or(1., |v| v.get(slot, p));
                 p.air_demand(p.limit(row) * valve / p.rated, window)
@@ -1619,7 +1619,9 @@ impl Routing {
             } else {
                 let circuits = self.supply(row);
                 if p.spec.airbreathing {
-                    let (flow, _) = p.spec.air_performance(self.pressure_atm, self.inlet_air);
+                    let (flow, _) =
+                        p.spec
+                            .installed_performance(self.pressure_atm, self.inlet_air, p.axis);
                     intake = if flow == 0. {
                         0.
                     } else if p.spec.air_draw_kg_s == 0. {
@@ -2371,13 +2373,19 @@ mod tests {
             f.step(0.2);
             let out = f.propeller_output(0).unwrap();
             let progress = 1. - (-0.2 / rise).exp();
+            // The pad fixes reference pressure, but these naturally
+            // aspirated motors take in air at the craft's actual height.
+            let charge = (f.air_data().unwrap().density / 1.225).min(1.);
             close(f.engine_response(0).unwrap(), 0.5 * progress);
-            close(out.shaft_kw, 0.5 * progress * motor.spec().shaft_power_kw());
+            close(
+                out.shaft_kw,
+                0.5 * progress * motor.spec().shaft_power_kw() * charge,
+            );
             close(out.thrust, f.engine_output(0));
             let after = f.propellants(2).unwrap();
             close(
                 start[0] - after[0],
-                0.5 * rated_flow(motor) * (0.2 - rise * progress),
+                0.5 * rated_flow(motor) * (0.2 - rise * progress) * charge,
             );
             assert_eq!(after[1..], start[1..]);
             let spinning = f.propeller_hz(0).unwrap();
