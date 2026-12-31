@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-d2e0a9ae-aa5",
   "createdAt" : "2026-12-31T22:17:34.173Z",
   "dependencies" : [
     "00-explore-push",
@@ -25,5 +26,5 @@
   "parentID" : "23-field-play",
   "status" : "todo",
   "title" : "Verify the new landscapes, optional goals and EVA surveys on one model",
-  "updatedAt" : "2026-12-31T23:26:13.792Z"
+  "updatedAt" : "2026-12-31T23:51:59.500Z"
 }
