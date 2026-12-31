@@ -16,7 +16,7 @@
     "task-44"
   ],
   "parentID" : "21-erasure",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Remove destroyed singleton and multi-part wreckage from the fleet",
-  "updatedAt" : "2026-12-31T23:05:58.080Z"
+  "updatedAt" : "2026-12-31T23:05:59.213Z"
 }
