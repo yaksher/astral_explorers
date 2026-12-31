@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-31T20:21:26.666Z",
+  "dependencies" : [
+    "22-release-air"
+  ],
+  "details" : "Check whether after_drain in debris_leak.rs uses the previous position or velocity after changes to the mass center. Use a naturally reachable off-axis leak with appreciable rotation, a powered airbreathing fragment and independent comparison of the sampled state, thrust, force and fuel debit before and after the first accepted interval. Include a retained-body control, replay, zero-drain, cutoff and pure rocket cases. Confirm any material effect with an unchanged control. Fix only if reproduced, keeping inventory and recentering, motion, inert rocket steps and non-air behavior intact. Otherwise document a bounded negative result. No broad changes. Record in tracker/22.md and retain evidence in dist/22-drain-air.",
+  "id" : "22-drain-air",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-20",
+    "task-22",
+    "task-23",
+    "task-33",
+    "T06",
+    "T09"
+  ],
+  "parentID" : "22-air-power",
+  "status" : "todo",
+  "title" : "Check engine air sampling after a tank leak moves the mass center",
+  "updatedAt" : "2026-12-31T20:21:26.668Z"
+}

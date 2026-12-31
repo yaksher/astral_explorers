@@ -5,7 +5,7 @@
     "13-air-maps",
     "13-air-feed"
   ],
-  "details" : "On db204478 investigate a charged stage separation carrying a hot duct just across the lower Mach cutoff. Check whether the first released burn and live reading still use the pre-kick air. Exercise the real transfer and ejection, restore, zero-work velocity and orientation changes, retained branch and subsequent first accepted burn. Fix any stale fragment atmosphere or intake sampling with a small, scoped, deterministic correction. Check actual engine output, LF, force and residual drive on both sides of the cutoff using the real engine axis. Preserve impulse accounting, zero consumption outside the envelope, hot and cold saves, unstaged controls, rocket-only motion, collision behavior and orbital physics. No version changes. Record in tracker/22.md with related links and reproducible regression.",
+  "details" : "On db204478 investigate a charged stage separation carrying a hot duct just across the lower Mach cutoff. Check whether the first released burn and live reading still use the pre-kick air. Exercise the real transfer and ejection, restore, zero-work velocity and orientation changes, retained branch and subsequent first accepted burn. Fix any stale fragment atmosphere or intake sampling with a small, scoped, deterministic correction. Check actual engine output, LF, force and residual drive on both sides of the cutoff using the real engine axis. Preserve impulse accounting, zero consumption outside the envelope, hot and cold saves, unstaged controls, rocket-only motion, collision behavior and orbital physics. No version changes. Record in tracker/22.md with related links and reproducible regression.\nAccepted 10fc0dd6 as a single delta. Cold and hot first-step cutoff, charged impulses, pressure, ground contact, restore, partial axis and residual drive checked. 1,238 headless tests passed, 51 ignored and 165 multiplayer excluded for combined recheck. Retain wt-79251ab1-7c3/dist/22-release-air, 20 entries 4fbe8cfd. Separate mass-center drain case in 22-drain-air.",
   "id" : "22-release-air",
   "labels" : [
     "M3",
@@ -20,7 +20,7 @@
     "T09"
   ],
   "parentID" : "22-air-power",
-  "status" : "review",
+  "status" : "done",
   "title" : "Refresh detached engine air at separation and impact",
-  "updatedAt" : "2026-12-31T20:20:03.831Z"
+  "updatedAt" : "2026-12-31T20:21:26.668Z"
 }
