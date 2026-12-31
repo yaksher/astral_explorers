@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-1d7bd03f-684",
   "createdAt" : "2026-12-31T23:05:14.652Z",
   "dependencies" : [
 
@@ -17,5 +18,5 @@
   "parentID" : "21-erasure",
   "status" : "todo",
   "title" : "Remove destroyed singleton and multi-part wreckage from the fleet",
-  "updatedAt" : "2026-12-31T23:05:14.655Z"
+  "updatedAt" : "2026-12-31T23:05:58.080Z"
 }
