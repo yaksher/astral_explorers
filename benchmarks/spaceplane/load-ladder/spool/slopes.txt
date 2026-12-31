@@ -1,0 +1,20 @@
+# Track samples for cross-range estimates, crest and last completed ticks before impact.
+fast-neutral-1031 sonic-jet 1031 0:stability 0:Z 187:S 252:- 336:gear
+fast-neutral-1103 sonic-jet 1103 0:stability 0:Z 187:S 252:- 336:gear
+fast-neutral-1107 sonic-jet 1107 0:stability 0:Z 187:S 252:- 336:gear
+fast-neutral-1108 sonic-jet 1108 0:stability 0:Z 187:S 252:- 336:gear
+spear-turn-810 sonic-jet 810 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf
+spear-turn-840 sonic-jet 840 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:-
+spear-turn-870 sonic-jet 870 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:-
+spear-turn-900 sonic-jet 900 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:-
+spear-turn-930 sonic-jet 930 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:- 900:Sf
+spear-turn-960 sonic-jet 960 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:- 900:Sf 930:-
+spear-turn-970 sonic-jet 970 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:- 900:Sf 930:-
+spear-turn-990 sonic-jet 990 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:- 900:Sf 930:-
+spear-turn-1020 sonic-jet 1020 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:- 900:Sf 930:-
+spear-turn-1050 sonic-jet 1050 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:- 900:Sf 930:- 1020:Sf
+spear-turn-1080 sonic-jet 1080 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:- 900:Sf 930:- 1020:Sf 1050:-
+spear-turn-1110 sonic-jet 1110 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:- 900:Sf 930:- 1020:Sf 1050:-
+spear-turn-1114 sonic-jet 1114 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:- 900:Sf 930:- 1020:Sf 1050:-
+spear-turn-1118 sonic-jet 1118 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:- 900:Sf 930:- 1020:Sf 1050:-
+spear-turn-1119 sonic-jet 1119 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:- 900:Sf 930:- 1020:Sf 1050:-

@@ -1,0 +1,28 @@
+# Cumulative samples on historical inputs. Stop before the edge at the tick limit.
+wren-mild-1 wren-trainer 1 0:Z
+wren-mild-60 wren-trainer 60 0:Z
+wren-mild-810 wren-trainer 810 0:Z
+dove-mild-1 aileron-jet 1 0:Z
+dove-mild-60 aileron-jet 60 0:Z
+dove-mild-365 aileron-jet 365 0:Z
+dove-mild-375 aileron-jet 375 0:Z 365:S 370:-
+spear-mild-1 sonic-jet 1 0:stability 0:Z
+spear-mild-60 sonic-jet 60 0:stability 0:Z
+spear-mild-187 sonic-jet 187 0:stability 0:Z
+spear-mild-224 sonic-jet 224 0:stability 0:Z 187:S 217:-
+heavy-mild-1 sonic-65 1 0:stability 0:Z
+heavy-mild-60 sonic-65 60 0:stability 0:Z
+heavy-mild-275 sonic-65 275 0:stability 0:Z
+heavy-mild-330 sonic-65 330 0:stability 0:Z 275:S 321:-
+heavy-mild-348 sonic-65 348 0:stability 0:Z 275:S 321:- 330:X
+heavy-mild-354 sonic-65 354 0:stability 0:Z 275:S 321:- 330:X 348:Sf
+spear-turn-252 sonic-jet 252 0:stability 0:Z 187:S
+spear-turn-336 sonic-jet 336 0:stability 0:Z 187:S 252:-
+spear-turn-600 sonic-jet 600 0:stability 0:Z 187:S 252:- 336:gear
+spear-turn-720 sonic-jet 720 0:stability 0:Z 187:S 252:- 336:gear
+spear-turn-780 sonic-jet 780 0:stability 0:Z 187:S 252:- 336:gear 720:35%
+heavy-turn-365 sonic-65 365 0:stability 0:Z 275:S
+heavy-turn-450 sonic-65 450 0:stability 0:Z 275:S 365:-
+heavy-turn-600 sonic-65 600 0:stability 0:Z 275:S 365:- 450:gear
+heavy-turn-678 sonic-65 678 0:stability 0:Z 275:S 365:- 450:gear
+heavy-turn-750 sonic-65 750 0:stability 0:Z 275:S 365:- 450:gear

@@ -1,0 +1,5 @@
+# Preserve the same -mild guard at each whole-schedule delay. Expect flags at 63 and 66.
+delay63-mild sonic-65 1800 0:stability 0:Z 338:S 384:- 393:X 411:Sf 417:-
+delay64-mild sonic-65 1800 0:stability 0:Z 339:S 385:- 394:X 412:Sf 418:-
+delay65-mild sonic-65 1800 0:stability 0:Z 340:S 386:- 395:X 413:Sf 419:-
+delay66-mild sonic-65 1800 0:stability 0:Z 341:S 387:- 396:X 414:Sf 420:-
