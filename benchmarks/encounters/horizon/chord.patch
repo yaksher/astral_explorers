@@ -1,0 +1,38 @@
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -4045,7 +4045,9 @@
+         let mut previous_floor = false;
+         let mut retrying = false;
+         let mut mixed = false;
++        let mut next_cap = f64::INFINITY;
+         while world.time < target {
++            let cap = std::mem::replace(&mut next_cap, f64::INFINITY);
+             // A restart, compression or simultaneous solve consumes the history.
+             let prior = std::mem::take(&mut previous_floor);
+             let retried = std::mem::take(&mut retrying);
+@@ -4278,6 +4280,12 @@
+                     max_turn = max_turn.min(drag_step.map_or(CONTROL_DT, |(limit, _)| limit));
+                 }
+                 until = until.min(start + max_turn);
++                // Only shorten this actual motion attempt. Keep the broad phase
++                // and the next quarter-limit floor on their original horizons.
++                if until > start + cap {
++                    eprintln!("L {start} {until} {}", start + cap);
++                    until = start + cap;
++                }
+                 if until <= start {
+                     break;
+                 }
+@@ -4519,10 +4527,9 @@
+                 if previous_floor && prior && old > minimum {
+                     let next = (advanced * 2.).max(minimum);
+                     eprintln!("K {} {old} {next}", world.time);
+-                    next
+-                } else {
+-                    old
++                    next_cap = next;
+                 }
++                old
+             } else {
+                 2.
+             };
