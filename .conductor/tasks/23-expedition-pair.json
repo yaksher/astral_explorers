@@ -8,7 +8,7 @@
     "30-eva-survey",
     "31-mission-board"
   ],
-  "details" : "Assemble only 4d6cc3b1b8398c43825876bcee87c71959789eab, c23041203b81138af6e454b9f2fbcb41eff1b886, f33fd74ce2696f8e33159532014a0bea7379f6e5, 05eaed26cb4b76795ef59bcb7b2412ad509077f6, 569d428ad9a204edf90560e6446867984ddf7b32 in that order as individual cherry-picks with provenance on the published air source with reports. Resolve additive overlaps only. Check the first-frame renderer with Split Ridge, edited slope and dry impact, shader controls and both site activities. Design and verify a real combined solo flow (e.g. fly a runway assignment, park, reload world and launch a pad survey, return, reopen and verify both records with correct craft, reset and isolated other world). Preserve old-world and practice isolation, malformed-save rejection, loaded flight denial, distinct pilot switches and replay. Add a focused automated integration test if practical. The checked-in World v29 is approved. Use a PRIVATE test-only copy for rehearsal of KSS55, ALC13, models 465/466 with KFS44 and KMR18. Provide exact version and tape regeneration notes for 23-terrain-expedition. No global version, tape or package commits here. Return tested source picks, test and tracker/23.md verification with reproducible results and limitations, safe to apply in order only under the later coordinated version bump.",
+  "details" : "Assemble only 4d6cc3b1b8398c43825876bcee87c71959789eab, c23041203b81138af6e454b9f2fbcb41eff1b886, f33fd74ce2696f8e33159532014a0bea7379f6e5, 05eaed26cb4b76795ef59bcb7b2412ad509077f6, 569d428ad9a204edf90560e6446867984ddf7b32 in that order as individual cherry-picks with provenance on the published air source with reports. Resolve additive overlaps only. Check the first-frame renderer with Split Ridge, edited slope and dry impact, shader controls and both site activities. Design and verify a real combined solo flow (e.g. fly a runway assignment, park, reload world and launch a pad survey, return, reopen and verify both records with correct craft, reset and isolated other world). Preserve old-world and practice isolation, malformed-save rejection, loaded flight denial, distinct pilot switches and replay. Add a focused automated integration test if practical. The checked-in World v29 is approved. Use a PRIVATE test-only copy for rehearsal of KSS55, ALC13, models 465/466 with KFS44 and KMR18. Provide exact version and tape regeneration notes for 23-terrain-expedition. No global version, tape or package commits here. Return tested source picks, test and tracker/23.md verification with reproducible results and limitations, safe to apply in order only under the later coordinated version bump.\nAccepted 084c597b on the reviewed fc56c832–32a13c28 series for coordinated version integration only. Main verified all five patch IDs and provenance, 36 retained hashes (32391845), test-only additions, 59 passes, shader controls and duplicate 2688-tick survey e39bd403. Untouched stamps except world v29, require coordinated model and snapshot changes before release. Wren flew on during the walk. Wreck and fatal EVA saved and replayed cleanly.",
   "id" : "23-expedition-pair",
   "labels" : [
     "M3",
@@ -22,7 +22,7 @@
     "task-51"
   ],
   "parentID" : "23-field-play",
-  "status" : "review",
+  "status" : "done",
   "title" : "Test mission records, EVA reports and terrain together in an isolated world",
-  "updatedAt" : "2026-12-31T23:02:29.470Z"
+  "updatedAt" : "2026-12-31T23:03:48.712Z"
 }

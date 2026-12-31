@@ -5,7 +5,7 @@
     "30-damage-shape",
     "30-damage-hud"
   ],
-  "details" : "Verify independent expected load anchors, damage flags and actual readability on integrated source. Use exact cabin/flight states at ordinary and narrow scales. Require tested native replayable frames before, under and after damage, incl asymmetric and long vehicles, frame and save determinism, no UI interference and no debug dependence. Preserve allocation and animation gates. tracker/23.md.\nVerify user update removing Flight computer and Hottest part components by default. Check labels and the whole panels/occupied space absent in actual DATA-off frames including auto strain/damage, crash, clean and paused cases. Test independently accessible miniature without full telemetry. Explicit DATA restores and hides details. Verify heat, joint, stall and control warnings and actions including pause stepping, resume, drag and run file.\nReview just the ordered pair 1d1aad3e92207e088e87f2092124778b5b5ebd60 and 2694c2c9944d6f5839ec07936c308774fa0afa67, verified test e1db71e8 and game f4553943, sources 58274048 before combining with EVA. Archive wt-2ee7b472-33d/dist/30-damage-hud manifest 3c8a1486. Preserve their inputs read-only.",
+  "details" : "Verify independent expected load anchors, damage flags and actual readability on integrated source. Use exact cabin/flight states at ordinary and narrow scales. Require tested native replayable frames before, under and after damage, incl asymmetric and long vehicles, frame and save determinism, no UI interference and no debug dependence. Preserve allocation and animation gates. tracker/23.md.\nVerify user update removing Flight computer and Hottest part components by default. Check labels and the whole panels/occupied space absent in actual DATA-off frames including auto strain/damage, crash, clean and paused cases. Test independently accessible miniature without full telemetry. Explicit DATA restores and hides details. Verify heat, joint, stall and control warnings and actions including pause stepping, resume, drag and run file.\nReview just the ordered pair 1d1aad3e92207e088e87f2092124778b5b5ebd60 and 2694c2c9944d6f5839ec07936c308774fa0afa67, verified test e1db71e8 and game f4553943, sources 58274048 before combining with EVA. Archive wt-2ee7b472-33d/dist/30-damage-hud manifest 3c8a1486. Preserve their inputs read-only.\nAccepted d1ae9f17 after the two HUD commits. Test-only registration, six new tests twice and tracker verification. 229 existing passes, three optional skipped. Verified 115 hashes (64afc254), sockets within 0.001 px and hidden-card input coverage. 32 native captures matched replays. Under-minimum test-metric type at 70% can be tiny. No Vulkan or timing claim.",
   "id" : "23-damage-check",
   "labels" : [
     "M3",
@@ -16,7 +16,7 @@
     "task-14"
   ],
   "parentID" : "30-damage-display",
-  "status" : "review",
+  "status" : "done",
   "title" : "Review hologram visibility, gameplay and response on the updated build",
-  "updatedAt" : "2026-12-31T23:03:22.520Z"
+  "updatedAt" : "2026-12-31T23:03:48.712Z"
 }
