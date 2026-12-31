@@ -266,10 +266,13 @@ impl Flight {
     }
 
     pub(super) fn valves(&self) -> Valves<'_> {
-        Valves {
-            main: self.throttle,
-            reaction: &self.reaction.fractions,
-        }
+        self.layout.routing.controlled(
+            self.stages.len() - 1,
+            self.time,
+            self.throttle,
+            &self.reaction.fractions,
+            self.reaction.supply,
+        )
     }
 
     pub(super) fn refresh_valves(&mut self) {
@@ -400,10 +403,7 @@ impl Flight {
         }
         let burn = routing.live(
             row,
-            Valves {
-                main: self.throttle,
-                reaction: &r.fractions,
-            },
+            routing.controlled(row, self.time, self.throttle, &r.fractions, r.supply),
             1.,
             self.time,
             dt,
@@ -549,6 +549,22 @@ mod tests {
         assert_eq!(f.engine_output(2), 0.);
         f.step(1. / 60.);
         assert!(f.engine_output(2) > 0.);
+        let hot = f.engine_response(2).unwrap();
+        let cap = 0.0001;
+        let before = f.propellants(1).unwrap();
+        f.set_rcs_supply(Some(cap)).unwrap();
+        let (limited, _) = f.motor_pulse(0, false, 1. / 60.);
+        assert!(limited.flow > 0. && limited.flow <= cap * (1. + 1e-10));
+        assert_eq!(limited.flow, f.rcs_allocation().unwrap().flow);
+        f.step(1. / 60.);
+        let after = f.propellants(1).unwrap();
+        assert!((before[0] - after[0] - limited.flow / 60.).abs() < 1e-10);
+        assert!(f.engine_response(2).unwrap() < hot);
+        assert!(f.engine_output(2) <= cap * f.engine_rating(2).isp * G0 * (1. + 1e-8));
+        f.set_rcs_supply(Some(0.)).unwrap();
+        assert_eq!(f.engine_output(2), 0.);
+        f.step(1. / 60.);
+        assert_eq!(f.propellants(1).unwrap(), after);
         f.set_rcs(false);
         assert_eq!(f.engine_output(2), 0.);
     }

@@ -144,6 +144,7 @@ fn spool_split_commands_detached_and_coasting_save_keep_physical_governors() {
     let command = Valves {
         main: 0.8,
         reaction: &[0., 0., 0., 0.25],
+        reaction_air: 1.,
     };
     let pulse = commit(&mut feed, command, 0., 0.35);
     for (id, target) in [(0, 0.8), (3, 0.25)] {
@@ -241,4 +242,141 @@ fn spool_duct_survives_closed_crossfeed_but_cannot_feed_a_separate_hull() {
     let failed = commit(&mut feed, full, 0.3, 0.1);
     assert_eq!((failed.flow, failed.thrust), (0., 0.));
     assert_eq!(feed.tanks, before);
+}
+
+fn sample_air(mach: f64, density: f64) -> Option<InletAir> {
+    Some(InletAir {
+        mach,
+        density,
+        velocity: Vec3::Y * (mach * 300.),
+    })
+}
+
+#[test]
+fn spool_design_points_reach_full_flow_then_cut_at_every_envelope_edge() {
+    for (motor, duct, mach, atm, density) in [
+        (Part::DartRamjet, Part::ConeInlet, 2.5, 0.20, 0.30),
+        (Part::LanceRamjet, Part::SpikeInlet, 3.4, 0.15, 0.24),
+        (Part::ArrowScramjet, Part::RampInlet, 5.2, 0.07, 0.11),
+        (Part::MeteorScramjet, Part::WedgeInlet, 6.8, 0.045, 0.07),
+    ] {
+        let mut craft = assembly(&[Capsule, Fuselage, motor]);
+        craft.attach(duct, 1, 0, 0, 2).unwrap();
+        let mut feed = craft.check().at_pressure(1.).routing;
+        let spec = motor.spec();
+        let (rise, fall) = spec.air_response().unwrap();
+        let full = Valves::direct(1.);
+        let cold = commit(&mut feed, full, 0., 1.);
+        assert_eq!((cold.thrust, cold.flow), (0., 0.));
+        assert_eq!(feed.response(2, 1.), Some(0.));
+        assert_eq!(feed.rotor_hz(2, 1.), None);
+        feed.pressure_atm = atm;
+        feed.inlet_air = sample_air(mach, density);
+        let tank = feed.tanks[1];
+        let first = commit(&mut feed, full, 1., rise);
+        check(first.thrust, spec.thrust / std::f64::consts::E);
+        check(
+            tank[0] - feed.tanks[1][0],
+            rated_flow(motor) * rise / std::f64::consts::E,
+        );
+        commit(&mut feed, full, 1. + rise, 35. * rise);
+        let now = 1. + 36. * rise;
+        let steady = feed.live(0, full, 1., now, 0.);
+        check(steady.thrust, spec.thrust);
+        check(steady.flow, rated_flow(motor));
+        let limits = spec.air_envelope().unwrap();
+        for (pressure, speed) in [
+            (atm, 0.),
+            (atm, limits.min_mach),
+            (atm, limits.max_mach),
+            (limits.min_atm, mach),
+            (limits.max_atm, mach),
+        ] {
+            let mut starved = feed.clone();
+            starved.pressure_atm = pressure;
+            starved.inlet_air = sample_air(speed, density);
+            let rejected = commit(&mut starved, full, now, fall);
+            assert_eq!((rejected.thrust, rejected.flow), (0., 0.));
+            assert_eq!(starved.tanks, feed.tanks);
+            check(starved.response(2, now + fall).unwrap(), (-1_f64).exp());
+        }
+        let damage = [0, 0, 0, 100, 0];
+        feed.apply_damage(0, &damage);
+        let limited = commit(&mut feed, full, now, 0.01);
+        let fraction = duct.spec().intake_kg_s / spec.air_draw_kg_s;
+        check(limited.thrust, spec.thrust * fraction);
+        check(limited.flow, rated_flow(motor) * fraction);
+    }
+}
+
+#[test]
+fn spool_mixed_core_handover_and_released_branch_share_only_their_own_fuel() {
+    // Build two independent installations, then put the second nozzle
+    // and its pair of inlets on the first vehicle's liquid network.
+    for (first, inlet, second, duct, low, high, atm) in [
+        (
+            Part::Spear,
+            Part::RootInlet,
+            Part::DartRamjet,
+            Part::ConeInlet,
+            0.5,
+            2.1,
+            0.3,
+        ),
+        (
+            Part::LanceRamjet,
+            Part::SpikeInlet,
+            Part::ArrowScramjet,
+            Part::RampInlet,
+            3.,
+            4.6,
+            0.08,
+        ),
+    ] {
+        let install = |motor, inlet| {
+            let mut c = assembly(&[Capsule, Fuselage, motor]);
+            c.attach(inlet, 1, 0, 0, 2).unwrap();
+            c.check().routing
+        };
+        let mut feed = install(first, inlet);
+        let donor = install(second, duct);
+        feed.sites.extend_from_slice(&donor.sites[2..]);
+        feed.tanks.extend_from_slice(&donor.tanks[2..]);
+        feed.pressure_atm = atm;
+        feed.inlet_air = sample_air(low, 1.225 * atm);
+        let full = Valves::direct(1.);
+        let first_burn = commit(&mut feed, full, 0., 0.2);
+        assert!(first_burn.outputs[2] > 0.);
+        assert_eq!(first_burn.outputs[5], 0.);
+        assert_eq!(feed.response(5, 0.2), Some(0.));
+        // The other class starts from rest; it cannot inherit drive.
+        feed.inlet_air = sample_air(high, 1.225 * atm);
+        let mut loose = feed.release(0, &Slots::all(8), full);
+        let trial = loose.plan_during(&[0; 8], 0.2, 0.07);
+        let before = feed.tanks[1][0];
+        let together = commit(&mut feed, full, 0.2, 0.07);
+        assert!(together.outputs[2] > 0. && together.outputs[5] > 0.);
+        assert_eq!(&*trial.outputs, &*together.outputs);
+        loose.consume(0.2, 0.27, &trial.drives);
+        check(before - feed.tanks[1][0], together.flow * 0.07);
+        check(loose.lines[1].tank[0], feed.tanks[1][0]);
+        let mut cut = loose.subset(&Slots::all(6));
+        let surviving = cut.plan_during(&[0; 6], 0.27, 0.1);
+        assert!(surviving.outputs[2] > 0.);
+        assert_eq!(surviving.outputs[5], 0.);
+        let both = loose.plan_during(&[0; 8], 0.27, 0.1);
+        assert!(both.outputs[5] > 0.);
+        check(surviving.outputs[2], both.outputs[2]);
+        assert!(surviving.flow < both.flow);
+        let mut restored: ReleasedFeed =
+            bincode::deserialize(&bincode::serialize(&loose).unwrap()).unwrap();
+        let replay = restored.plan_during(&[0; 8], 0.27, 0.1);
+        assert_eq!(replay.flow, both.flow);
+        loose.consume(0.27, 0.37, &both.drives);
+        restored.consume(0.27, 0.37, &replay.drives);
+        assert_eq!(
+            bincode::serialize(&loose).unwrap(),
+            bincode::serialize(&restored).unwrap()
+        );
+    }
 }

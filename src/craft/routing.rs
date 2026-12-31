@@ -110,6 +110,7 @@ struct Site {
 pub(crate) struct Valves<'a> {
     pub main: f64,
     pub reaction: &'a [f64],
+    reaction_air: f64,
 }
 
 impl Valves<'_> {
@@ -121,6 +122,15 @@ impl Valves<'_> {
         Self {
             main,
             reaction: &[],
+            reaction_air: 1.,
+        }
+    }
+
+    fn meter(self, site: &Site) -> f64 {
+        if site.role.reaction() {
+            self.reaction_air
+        } else {
+            1.
         }
     }
 
@@ -1280,6 +1290,7 @@ impl Routing {
             {
                 let valve = valves.map_or(1., |v| v.get(slot, p));
                 p.air_demand(p.limit(row) * valve / p.rated, window)
+                    * valves.map_or(1., |v| v.meter(p))
             } else {
                 0.
             };
@@ -1298,6 +1309,55 @@ impl Routing {
             circuits,
             self.connected(row).map(|(i, s)| (i, s, &self.tanks[i])),
         )
+    }
+
+    /// A mixer budgets equilibrium flow. After a downward command the
+    /// retained drive can still demand more. Reserve the non-air ports
+    /// first and cap each controlled motor's peak over this interval.
+    /// This limit is independent of the ducts, which are allocated next.
+    pub(crate) fn controlled<'a>(
+        &self,
+        row: usize,
+        now: f64,
+        main: f64,
+        reaction: &'a [f64],
+        supply: Option<f64>,
+    ) -> Valves<'a> {
+        let mut valves = Valves {
+            main,
+            reaction,
+            reaction_air: 1.,
+        };
+        let Some(mut left) = supply.filter(|_| self.turbines && !reaction.is_empty()) else {
+            return valves;
+        };
+        let circuits = self.supply(row);
+        let mut demand = 0.;
+        for (slot, (id, site)) in self.connected(row).enumerate() {
+            if !site.role.reaction() {
+                continue;
+            }
+            let command = site.limit(row) * valves.get(slot, site);
+            if command <= 0. || site.available(&self.tanks[id], &circuits[site.network]) <= EMPTY {
+                continue;
+            }
+            let spec = site.spec;
+            let (flow, _) =
+                spec.installed_performance(self.pressure_atm, self.inlet_air, site.axis);
+            if spec.airbreathing {
+                let peak = site.air_demand(command / site.rated, Some(Window { now, dt: 0. }));
+                demand += peak * site.rated * flow / (spec.isp * G0);
+            } else {
+                let (rated, isp) = site.impulse(self.pressure_atm);
+                if isp > 0. {
+                    left -= command * flow / (rated * G0);
+                }
+            }
+        }
+        if demand > 0. {
+            valves.reaction_air = (left / demand).clamp(0., 1.);
+        }
+        valves
     }
 
     pub(crate) fn reaction_limit(&self, row: usize) -> f64 {
@@ -1485,7 +1545,7 @@ impl Routing {
             // Catalogue validation reserves turbines and inlet demand for
             // airbreathers. A vacuum-only motor still cuts out in air.
             let (vacuum, efficiency, disk) = if p.spec.airbreathing {
-                let fraction = air.as_ref().map_or(1., |a| a.fraction(p));
+                let fraction = valves.meter(p) * air.as_ref().map_or(1., |a| a.fraction(p));
                 let (drive, target) = p.drive(command / p.rated, fraction, window);
                 let (flow, efficiency, disk) = p.performance(atm, inlet_air, drive);
                 if window.is_some_and(|w| w.dt > 0.) && flow > 0. && efficiency > 0. && target > 0.
@@ -1596,7 +1656,11 @@ impl Routing {
         if request <= 0. || !self.part_supply(id, row).supplied {
             return Some(PropellerOutput::default());
         }
-        let (drive, _) = site.drive(request, 1., now.map(|now| Window { now, dt: 0. }));
+        let (drive, _) = site.drive(
+            request,
+            valves.meter(site),
+            now.map(|now| Window { now, dt: 0. }),
+        );
         Some(
             site.spec
                 .propeller(self.pressure_atm, self.inlet_air, site.axis, drive),
@@ -1905,6 +1969,7 @@ mod tests {
         let valves = Valves {
             main: 0.8,
             reaction: &[0., 0., 0., 0.8, 0.375],
+            reaction_air: 1.,
         };
         let main = rated_flow(Engine) * valves.main;
         let jet = rated_flow(Part::GR1) * valves.reaction[4];
@@ -1975,6 +2040,7 @@ mod tests {
         let valves = Valves {
             main: 0.,
             reaction: &commands,
+            reaction_air: 1.,
         };
         // A snapshot reproduces the numbers without retaining shared Arcs.
         let mut restored: Routing =
@@ -2087,6 +2153,7 @@ mod tests {
                 let command = Valves {
                     main: 1.,
                     reaction: &[0., 0., 1.],
+                    reaction_air: 1.,
                 };
                 let burn = feed.commanded(0, command);
                 assert_eq!(burn.thrust > 0., supplied);
@@ -2161,6 +2228,7 @@ mod tests {
             let cmd = Valves {
                 main: 0.,
                 reaction: &[0., 0., 0.6],
+                reaction_air: 1.,
             };
             let burn = feed.commanded(0, cmd);
             if motor.spec().monopropellant {
@@ -2795,6 +2863,7 @@ mod tests {
         let jet = Valves {
             main: 0.,
             reaction: &[0., 0., 0., 0.7],
+            reaction_air: 1.,
         };
         for (limit, expected) in [(100, 2.35), (0, 1.6)] {
             set(&mut c, 2, |p| p.limit = limit);
@@ -2903,6 +2972,7 @@ mod tests {
             Valves {
                 main: 1.,
                 reaction: &[0., 0., 0., 1.],
+                reaction_air: 1.,
             },
         );
         close(both.rates[1][0] - rocket.rates[1][0], rated_flow(Part::GR1));
@@ -2932,6 +3002,7 @@ mod tests {
             Valves {
                 main: 0.,
                 reaction: &[0., 0., 0., 0.5],
+                reaction_air: 1.,
             },
         );
         assert!(burn.flow > 0.);
@@ -3017,6 +3088,7 @@ mod tests {
             Valves {
                 main: 1.,
                 reaction: &[0., 0., 0.25, 0., 1.],
+                reaction_air: 1.,
             },
         );
         for k in 0..2 {
@@ -3334,6 +3406,7 @@ mod tests {
             Valves {
                 main: 0.,
                 reaction: &[0., 0., 0., 0.5],
+                reaction_air: 1.,
             },
         );
         close(steering.outputs[3], 0.5 * Engine.spec().thrust);
