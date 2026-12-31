@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T20:52:15.298Z",
+  "dependencies" : [
+    "23-skid-copy",
+    "23-skid-cost"
+  ],
+  "details" : "From the retained 23-skid-copy and 23-skid-cost streams on matching inputs only, find which targets benefit from sharing terrain pages. Compare paired edit allocation bytes and calls, cut payload and ID plus bound payload, including growth. Sum any repeated calls first. Rank by the busiest 1% of targets by trial count and separately by casts with deterministic tie handling, show ties and the rest. Separate 0–59, 60–599, 600 onward and 181 opening, 500 and 250 natural and common, and fly and slow controls. Cross-check the hottest query groups separately if available. Verify binary provenance, work, time and state parity and worker settings 1 and 4. Identify whether the change reaches the initial burst, dense later skids, or ordinary late edits. Do not infer elapsed costs from counts. Offline checks only. Record in benchmarks/encounters and tracker/23.md.",
+  "id" : "23-copy-targets",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-33",
+    "T07"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Locate terrain allocation savings within busy crash steps",
+  "updatedAt" : "2026-12-31T20:52:15.300Z"
+}
