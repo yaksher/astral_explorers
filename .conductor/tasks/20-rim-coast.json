@@ -4,7 +4,7 @@
   "dependencies" : [
     "20-rim-tick"
   ],
-  "details" : "On the exact offline 60f61e11 fixture, start once around 10.39585 mm apart at 1 rad/s, then uninterrupted clear, arrival and recovery ticks. No reseating or Workspace reset. Stock first, confirm genuine prior clear advance and tilt, preserve save/restore at clear publication. Stop if stock handles the case, if intervention only works on cold placement or if a strict work bound cannot be supported. Otherwise privately test candidate with at most one geometric offer per eligible tick, zero precise search when conservatively clear in first ms, no overwritten earlier event. Track exact work, loss, both directed and finite bounds, control bytes including third body, mirrors with independent coasts, workers and restorations. Keep exported evidence small, prefer reuse. No game changes, clock, new Earth dynamics or relaxed thresholds. tracker/20.md.",
+  "details" : "On the exact offline 60f61e11 fixture, start once around 10.39585 mm apart at 1 rad/s, then uninterrupted clear, arrival and recovery ticks. No reseating or Workspace reset. Stock first, confirm genuine prior clear advance and tilt, preserve save/restore at clear publication. Stop if stock handles the case, if intervention only works on cold placement or if a strict work bound cannot be supported. Otherwise privately test candidate with at most one geometric offer per eligible tick, zero precise search when conservatively clear in first ms, no overwritten earlier event. Track exact work, loss, both directed and finite bounds, control bytes including third body, mirrors with independent coasts, workers and restorations. Keep exported evidence small, prefer reuse. No game changes, clock, new Earth dynamics or relaxed thresholds. tracker/20.md.\nAccepted a81a60ea7bc7f6595f7eb5a9574bf1c649370539 as an offline stock stop. Confirmed 85 hashes and manifest f21b48e9, 5 tests, 28 clear saves, one/four comparisons and 12 regular arrivals at +160.013711 µs under 0.031 µm. 16 strictly early by ≤2.376 ns within tolerance, 8 mirror jump misses distinct from later tide. No trial or game changes. Retain wt-f47985d1-a15/dist/20-rim-coast.",
   "id" : "20-rim-coast",
   "labels" : [
     "M3",
@@ -14,7 +14,7 @@
     "task-23"
   ],
   "parentID" : "20",
-  "status" : "review",
+  "status" : "done",
   "title" : "Check a continuous approach across the clear tick before rim contact",
-  "updatedAt" : "2026-12-31T22:31:23.621Z"
+  "updatedAt" : "2026-12-31T22:32:51.954Z"
 }
