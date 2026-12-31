@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-ae567add-1b1",
   "createdAt" : "2026-12-31T23:51:29.359Z",
   "dependencies" : [
 
@@ -16,5 +17,5 @@
   "parentID" : "30-holo-motion",
   "status" : "todo",
   "title" : "Rotate the posed 3D geometry, clip the enlarged view and align all socket locations",
-  "updatedAt" : "2026-12-31T23:51:29.361Z"
+  "updatedAt" : "2026-12-31T23:52:06.947Z"
 }
