@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-31T23:06:33.794Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Own the command and persistence aspects of terminal destruction on the shared feature branch. Coordinate fleet_snapshot.rs, docking.rs, astronaut.rs, electric.rs, part_control.rs, and related control/pilot semantics with lifecycle lead. Preserve pilot and ship identity as needed for saves and replay without any ghost control, dock, LAN, EVA, electrical or physics interactions. Respect inactive craft, nonroot crew loss, multiple command parts, destroyed root with surviving pieces and entire ship loss. Test same-state KSS resume and KMR replay at pending, completed and removed states, valid snapshots and malformed rejection. Separate pressure and impact semantics. No global stamps on this rehearsal. Document version needs and interoperation with future survey in tracker/33.md.",
+  "id" : "21-erasure-command",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-30",
+    "task-33",
+    "task-44"
+  ],
+  "parentID" : "21-erasure",
+  "status" : "todo",
+  "title" : "Keep pilot loss, docking and saved identity coherent when hardware disappears",
+  "updatedAt" : "2026-12-31T23:06:33.797Z"
+}
