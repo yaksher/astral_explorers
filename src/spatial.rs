@@ -143,6 +143,7 @@ pub struct Model {
     damage: Vec<u8>,
     folds: Vec<PartCrush>,
     pick_count: usize,
+    pilot_drive_heads: std::ops::Range<usize>,
     // Procedural hardware triangles remain authoritative when stock art is drawn.
     pick_indices: Vec<u32>,
     detached_indices: Vec<u32>,
@@ -708,9 +709,11 @@ impl Model {
             cockpit.filter(|_| eva),
             glazed,
         );
+        let start = self.mesh.indices.len();
         if !assembly {
             vehicle::append_drive_heads(&mut self.mesh, instances);
         }
+        self.pilot_drive_heads = start..self.mesh.indices.len();
         self.stand_bounds.take();
         self.launch_stands = stands;
         if let Some(plan) = &self.launch_stands {
@@ -800,6 +803,25 @@ impl Model {
         } else {
             &self.pick_indices
         }
+    }
+
+    /// Two independent slot-ordered spans. Drive heads follow their output
+    /// member and are drawn separately from the pilot's pick geometry.
+    /// Exclude cosmetic skins, scenery, stands, crew and other ships.
+    pub(crate) fn pilot_hardware(
+        &self,
+        f: &Flight,
+    ) -> Option<([&[u32]; 2], impl Fn(u32) -> Vec3 + '_)> {
+        if self.configuration.assembly
+            || self.instances != f.display_group().instances
+            || self.folds != f.part_crush()
+            || self.damage != f.impact_damage()
+        {
+            return None;
+        }
+        let hull = self.posed_hull(None, f.fin_angles())?;
+        let heads = hull.indices.get(self.pilot_drive_heads.clone())?;
+        Some(([self.hardware_triangles(), heads], move |id| hull.point(id)))
     }
 
     #[cfg(test)]
