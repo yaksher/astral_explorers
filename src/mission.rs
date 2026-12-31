@@ -47,6 +47,8 @@ use astral_explorers::pilot::{self, Command, Run, Sticks, Warp, WarpMode};
 pub(crate) mod drive;
 #[path = "network_flight.rs"]
 mod network_flight;
+#[cfg(test)]
+mod panel_flight;
 mod paused_step;
 #[path = "physics_worker.rs"]
 mod physics_worker;
