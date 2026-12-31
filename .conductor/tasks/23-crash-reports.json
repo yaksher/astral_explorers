@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-ce8e38b7-85a",
   "createdAt" : "2026-12-31T19:16:14.300Z",
   "dependencies" : [
     "00-review-push",
@@ -21,5 +22,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Verify and integrate offline crash scheduling and contact studies",
-  "updatedAt" : "2026-12-31T19:16:14.302Z"
+  "updatedAt" : "2026-12-31T19:29:50.432Z"
 }
