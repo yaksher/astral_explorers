@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-7392db07-8dd",
   "createdAt" : "2026-12-31T18:56:10.007Z",
   "dependencies" : [
 
@@ -17,5 +18,5 @@
   "parentID" : "22-air-power",
   "status" : "todo",
   "title" : "Show high-speed propulsion, inlet requirements and actual response",
-  "updatedAt" : "2026-12-31T18:56:10.009Z"
+  "updatedAt" : "2026-12-31T18:56:39.827Z"
 }
