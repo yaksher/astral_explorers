@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-61c2574d-84e",
   "createdAt" : "2026-12-31T18:48:22.580Z",
   "dependencies" : [
 
@@ -19,5 +20,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Add larger load-bearing aircraft and rover wheel options",
-  "updatedAt" : "2026-12-31T18:48:22.582Z"
+  "updatedAt" : "2026-12-31T18:49:07.321Z"
 }
