@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-3d481991-5e3",
   "createdAt" : "2026-12-31T20:16:32.404Z",
   "dependencies" : [
     "23-writer-drift"
@@ -18,5 +19,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Check the idle interval after late crash stops",
-  "updatedAt" : "2026-12-31T20:16:32.406Z"
+  "updatedAt" : "2026-12-31T20:16:32.770Z"
 }
