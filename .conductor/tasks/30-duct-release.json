@@ -6,7 +6,7 @@
     "13-air-feed",
     "13-air-maps"
   ],
-  "details" : "Add a separate portable test in src/effects.rs to compare a firing duct on a released stage through starvation against a session restored at release. Verify positive thrust, exhaust family 10 packet and duct gain on the detached engine first, then no thrust, fueled plume or gain once the supply ends despite residual drive. Check the independent firing flag versus delivered output on the same physical part. No new capture hooks or production change without reporting a defect. Preserve actual launch, release and restore code. Record verification in tracker/30.md. Coordinate with 22-release-air and 22-spool.",
+  "details" : "Add a separate portable test in src/effects.rs to compare a firing duct on a released stage through starvation against a session restored at release. Verify positive thrust, exhaust family 10 packet and duct gain on the detached engine first, then no thrust, fueled plume or gain once the supply ends despite residual drive. Check the independent firing flag versus delivered output on the same physical part. No new capture hooks or production change without reporting a defect. Preserve actual launch, release and restore code. Record verification in tracker/30.md. Coordinate with 22-release-air and 22-spool.\nAccepted b8c2eb7b only after f2e76272. At 18 km a pilot-command release works and runs dry at +10. At 13 km blackout blocks the pilot, physical cut and independent drive control match until loss of fuel at +5. Zero gain, thrust and exhaust, identical restore. Preserve all 41 entries in wt-333ac6a1-b6d/dist/30-duct-release manifest db80a7eb. Tests only.",
   "id" : "30-duct-release",
   "labels" : [
     "M3",
@@ -22,7 +22,7 @@
     "T09"
   ],
   "parentID" : "22-air-power",
-  "status" : "review",
+  "status" : "done",
   "title" : "Check a released engine’s sound and exhaust through fuel cutoff",
-  "updatedAt" : "2026-12-31T20:25:26.945Z"
+  "updatedAt" : "2026-12-31T20:27:11.516Z"
 }

@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-31T20:27:11.514Z",
+  "dependencies" : [
+    "23-contact-reports",
+    "00-floor-push"
+  ],
+  "details" : "Publish approved a15481b3 on GitHub main, after verification in isolation. Confirm 133 report files, eight additive tracker logs, 155 new links and the exact reversible patch. Keep the runtime, recordings, model numbers, earlier logs and first parent ticket tree unchanged. Clean main, SSH remote before and after, explicit non-force verified merge only. Verification at tracker/23.md and wt-aa3837dc-bcd/dist/23-contact-reports.",
+  "id" : "00-contact-push",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-00",
+    "task-14",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-32",
+    "task-33",
+    "task-51"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Publish the reviewed dry terrain and contact reports",
+  "updatedAt" : "2026-12-31T20:27:11.516Z"
+}

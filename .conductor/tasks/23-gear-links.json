@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-31T20:27:11.514Z",
+  "dependencies" : [
+    "00-contact-push",
+    "23-gear-check"
+  ],
+  "details" : "Integrate the approved gear branch into the published study archive in isolation. Retain all tracker entries, preserve the assigned ticket tree, verify every gameplay and recording file against the exact approved package, earlier benchmark trees against a15481b3 and all merged logs and links. No new gameplay edits, builds, timings or push. Use tracker/23.md for release verification.",
+  "id" : "23-gear-links",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-00",
+    "task-13",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-33"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Check the combined wheel release against the published study archive",
+  "updatedAt" : "2026-12-31T20:27:11.516Z"
+}

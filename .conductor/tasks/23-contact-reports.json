@@ -9,7 +9,7 @@
     "20-rest-pair",
     "23-writer-drift"
   ],
-  "details" : "Integrate approved offline studies into the published floor tree in isolation. Include the sanitized dry reports at 4254835e, failure-reference 86ebac06, impact-depth 73b15770, rest-pair e2bc690b, writer-drift f84d44cf and failed timing checkpoints 609b775f and 08491f6a. Verify exact portable inputs and frozen report and patch identities, tracker cross-links, representative saved reductions or equivalent with inputs read only. Distinguish synthetic and measured cases, game and common clocks, original source and dry model 457, unmeasured elapsed performance and the pending gameplay corrections. No runtime, activation, tapes, builds, live runs or deployment. Add verification in tracker/23.md. Keep personal files and original capture directories outside Git.",
+  "details" : "Integrate approved offline studies into the published floor tree in isolation. Include the sanitized dry reports at 4254835e, failure-reference 86ebac06, impact-depth 73b15770, rest-pair e2bc690b, writer-drift f84d44cf and failed timing checkpoints 609b775f and 08491f6a. Verify exact portable inputs and frozen report and patch identities, tracker cross-links, representative saved reductions or equivalent with inputs read only. Distinguish synthetic and measured cases, game and common clocks, original source and dry model 457, unmeasured elapsed performance and the pending gameplay corrections. No runtime, activation, tapes, builds, live runs or deployment. Add verification in tracker/23.md. Keep personal files and original capture directories outside Git.\nAccepted a15481b34f35a66911a15532f572578e95d0694b. Reverified 133 report files in nine subtrees with manifest c7dc1006, eight additive logs and all 155 links. Read-only control and signature checks, 41 tests plus 13 optimized repeats. Preserved failure cases and both unmeasured pilots. Retain wt-aa3837dc-bcd/dist/23-contact-reports with review.log 09ac1ff1.",
   "id" : "23-contact-reports",
   "labels" : [
     "M3",
@@ -27,7 +27,7 @@
     "T07"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Collect the dry contact, damage and desktop pacing evidence",
-  "updatedAt" : "2026-12-31T20:26:08.786Z"
+  "updatedAt" : "2026-12-31T20:27:11.516Z"
 }

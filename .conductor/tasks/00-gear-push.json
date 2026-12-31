@@ -2,9 +2,10 @@
   "createdAt" : "2026-12-31T20:12:17.348Z",
   "dependencies" : [
     "00-floor-push",
-    "23-gear-check"
+    "23-gear-check",
+    "23-gear-links"
   ],
-  "details" : "Publish the reviewed integrated gear release after final test and artifact review. Verify authenticated origin/main, source identity, models and save updates, six recordings, task-preserving merge, tracker/23.md verification and all retained app pins. Require clean main, one normal push of the approved merge, verify remote afterwards.",
+  "details" : "Publish the reviewed integrated gear release after final test and artifact review. Verify authenticated origin/main, source identity, models and save updates, six recordings, task-preserving merge, tracker/23.md verification and all retained app pins. Require clean main, one normal push of the approved merge, verify remote afterwards.\nUse the reviewed 23-gear-links combined source so the handoff preserves the published offline archive unchanged.",
   "id" : "00-gear-push",
   "labels" : [
     "M3",
@@ -20,5 +21,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Publish verified wheels, shielding and airframe changes",
-  "updatedAt" : "2026-12-31T20:12:17.350Z"
+  "updatedAt" : "2026-12-31T20:27:11.516Z"
 }
