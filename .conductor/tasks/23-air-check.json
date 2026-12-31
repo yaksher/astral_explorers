@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-2eb30a8e-41e",
   "createdAt" : "2026-12-31T18:56:10.007Z",
   "dependencies" : [
     "13-air-maps",
@@ -33,5 +34,5 @@
   "parentID" : "22-air-power",
   "status" : "todo",
   "title" : "Revalidate commercial and light aircraft and new propulsion together",
-  "updatedAt" : "2026-12-31T21:08:27.128Z"
+  "updatedAt" : "2026-12-31T21:09:22.041Z"
 }
