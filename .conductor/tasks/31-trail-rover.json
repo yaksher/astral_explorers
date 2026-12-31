@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-f74a1ca9-e2e",
   "createdAt" : "2026-12-31T22:08:26.060Z",
   "dependencies" : [
     "00-air-push"
@@ -16,5 +17,5 @@
   "parentID" : "23-field-play",
   "status" : "todo",
   "title" : "Drive a stock Trail rover from the hangar",
-  "updatedAt" : "2026-12-31T22:08:26.062Z"
+  "updatedAt" : "2026-12-31T22:08:30.422Z"
 }
