@@ -3,7 +3,7 @@
   "dependencies" : [
     "21-impact-depth"
   ],
-  "details" : "Follow the accepted material-point and pose witnesses in 21-impact-depth on stock 457 and the dry crater version. Reproduce the underlying cause with a focused control and isolate the earliest unsafe mutation. If present in current code, prepare a physically justified local correction on a separate candidate branch, preserving mass, angular and linear impulse, fuel accounting, intact surfaces and necessary support. Verify the real and reduced witness with an independent overlap check across internal accepted boundaries, adjacent births and successive ticks, not just endpoints. Recheck both Saturn speeds, fly, slow and high-speed cases, 1/4 workers, snapshots, limits, event ordering, new risks and solver work. No blanket correction, erased contacts, tolerance changes, deployment or changes to held projects. If no current defect or safe correction, retain a reproducible regression and explicit decision. Evidence in benchmarks/encounters and tracker/21.md with links in 20/23.",
+  "details" : "Follow the accepted material-point and pose witnesses in 21-impact-depth on stock 457 and the dry crater version. Reproduce the underlying cause with a focused control and isolate the earliest unsafe mutation. If present in current code, prepare a physically justified local correction on a separate candidate branch, preserving mass, angular and linear impulse, fuel accounting, intact surfaces and necessary support. Verify the real and reduced witness with an independent overlap check across internal accepted boundaries, adjacent births and successive ticks, not just endpoints. Recheck both Saturn speeds, fly, slow and high-speed cases, 1/4 workers, snapshots, limits, event ordering, new risks and solver work. No blanket correction, erased contacts, tolerance changes, deployment or changes to held projects. If no current defect or safe correction, retain a reproducible regression and explicit decision. Evidence in benchmarks/encounters and tracker/21.md with links in 20/23.\nOn stock at t=0.541690617701888, 11 moved 5.178865794 m after the rim stopped separating, causing deep 11/12 contact. Compare accepted poses to actual bed samples including the preceding buried condition, not just the tangent gap. Check that the first unsafe step is addressed without a jump through a neighbour, without a new burial or forced coast changes on separating contacts. Preserve the held 23-buried-rim investigation unchanged.",
   "id" : "21-impact-shift",
   "labels" : [
     "M3",
@@ -16,5 +16,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Prevent discontinuous fragment motion from creating a deep contact",
-  "updatedAt" : "2026-12-31T19:35:35.790Z"
+  "updatedAt" : "2026-12-31T19:44:08.741Z"
 }

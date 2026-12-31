@@ -5,7 +5,7 @@
     "00-review-push",
     "23-crash-reports"
   ],
-  "details" : "Verify reviewed offline archive against benchmarks/encounters/{duration,horizon,slices}, release checks and linked tracker notes. Preserve negative decisions, remove no caveats. No game, tape, layout or runtime change. On clean main merge only the approved integration tree, preserving canonical tickets. Push an exact reviewed SHA via normal fast-forward and confirm GitHub head.",
+  "details" : "Verify reviewed offline archive against benchmarks/encounters/{duration,horizon,slices}, release checks and linked tracker notes. Preserve negative decisions, remove no caveats. No game, tape, layout or runtime change. On clean main merge only the approved integration tree, preserving canonical tickets. Push an exact reviewed SHA via normal fast-forward and confirm GitHub head.\nGitHub main confirmed at 68cc98dd2209cf9fa8a31d7ab5d2bc0d86153afc over 6cdd9327. Parents ce75e151 and b27f20f0. Verified all non-ticket files equal the reviewed tip and the entire ticket tree unchanged from main parent. 57 files of reports and notes only, no activation or new clocks.",
   "id" : "00-crash-push",
   "labels" : [
     "M3",
@@ -15,7 +15,7 @@
     "task-23"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Publish the reviewed crash experiments and retained decisions",
-  "updatedAt" : "2026-12-31T19:43:29.929Z"
+  "updatedAt" : "2026-12-31T19:44:08.741Z"
 }
