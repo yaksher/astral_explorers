@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-9dc6c5b2-c13",
   "createdAt" : "2026-12-31T19:24:58.309Z",
   "dependencies" : [
     "21-crash-duration",
@@ -18,5 +19,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Identify real fragment overlap within the Saturn V crash tick",
-  "updatedAt" : "2026-12-31T19:24:58.310Z"
+  "updatedAt" : "2026-12-31T19:29:45.616Z"
 }
