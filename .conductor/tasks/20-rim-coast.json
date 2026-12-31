@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-31T22:14:35.919Z",
+  "dependencies" : [
+    "20-rim-tick"
+  ],
+  "details" : "On the exact offline 60f61e11 fixture, start once around 10.39585 mm apart at 1 rad/s, then uninterrupted clear, arrival and recovery ticks. No reseating or Workspace reset. Stock first, confirm genuine prior clear advance and tilt, preserve save/restore at clear publication. Stop if stock handles the case, if intervention only works on cold placement or if a strict work bound cannot be supported. Otherwise privately test candidate with at most one geometric offer per eligible tick, zero precise search when conservatively clear in first ms, no overwritten earlier event. Track exact work, loss, both directed and finite bounds, control bytes including third body, mirrors with independent coasts, workers and restorations. Keep exported evidence small, prefer reuse. No game changes, clock, new Earth dynamics or relaxed thresholds. tracker/20.md.",
+  "id" : "20-rim-coast",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-20",
+    "task-21",
+    "task-23"
+  ],
+  "parentID" : "20",
+  "status" : "todo",
+  "title" : "Check a continuous approach across the clear tick before rim contact",
+  "updatedAt" : "2026-12-31T22:14:35.921Z"
+}

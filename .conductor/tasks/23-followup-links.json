@@ -7,7 +7,7 @@
     "23-extended-evidence",
     "23-final-records"
   ],
-  "details" : "On the published air base, in a fresh worktree, integrate the exact 23-contact-followups tip 79d1f0f9027d8124c17acb51ad680709f0a25661 via --no-ff. Preserve all original and new logs, release links, records, resources, source and first parent ticket tree. Check the initial 133 files c7dc1006 and 178 new files 2f181072, portable combined readers, original 461 and 463 comparisons, historical references, combined relative links and release evidence. Keep genuine failure cases explicit. Only additive log conflict resolutions, with a small separate verification note in tracker/23.md. No game changes, releases, timing, builds, activation or push. Return exact tip and retained manifest for final review.\nUse the approved descendant from 23-extended-evidence to include its six additional evidence commits on 79d1f0f9. Reverify both totals and unchanged original contact files. Preserve the initial 463 test checkpoint reference separately from any revised final hinge policy.\nUse approved 23-final-records descendant to retain both 463 Kite checkpoints, fold reuse measurements, additional contact studies and the cleanup log. No build.\nApproved exact tip 5e3d609a289be603c41311f039a0351f96703ede for integration after 00-air-push. Audit 133 + 178 + 52 + 74 files (437 total), including reports 9b568620 and tracker/00.md cleanup note. Prior signatures and references retained. Keep the 281eab45 vs ef21a49a outcomes distinct. If using the previous verifiers respect their exact commit scope.",
+  "details" : "On the published air base, in a fresh worktree, integrate the exact 23-contact-followups tip 79d1f0f9027d8124c17acb51ad680709f0a25661 via --no-ff. Preserve all original and new logs, release links, records, resources, source and first parent ticket tree. Check the initial 133 files c7dc1006 and 178 new files 2f181072, portable combined readers, original 461 and 463 comparisons, historical references, combined relative links and release evidence. Keep genuine failure cases explicit. Only additive log conflict resolutions, with a small separate verification note in tracker/23.md. No game changes, releases, timing, builds, activation or push. Return exact tip and retained manifest for final review.\nUse the approved descendant from 23-extended-evidence to include its six additional evidence commits on 79d1f0f9. Reverify both totals and unchanged original contact files. Preserve the initial 463 test checkpoint reference separately from any revised final hinge policy.\nUse approved 23-final-records descendant to retain both 463 Kite checkpoints, fold reuse measurements, additional contact studies and the cleanup log. No build.\nApproved exact tip 5e3d609a289be603c41311f039a0351f96703ede for integration after 00-air-push. Audit 133 + 178 + 52 + 74 files (437 total), including reports 9b568620 and tracker/00.md cleanup note. Prior signatures and references retained. Keep the 281eab45 vs ef21a49a outcomes distinct. If using the previous verifiers respect their exact commit scope.\nAccepted 0f2b5ba1 on no-ff 91e3d697 with exact 5e3d609a and 00b4ca1e parents. First-parent tickets b078f663 and all runtime inputs preserved. Rechecked all 437 hashes 640a1073, 13 audit hashes cf9a4949, additive trackers and scope. Retain wt-d988b806-550/dist/23-followup-links 144 KiB. 5730 relative links checked.",
   "id" : "23-followup-links",
   "labels" : [
     "M3",
@@ -22,7 +22,7 @@
     "task-33"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Verify the merged collision and flight reports on the air release",
-  "updatedAt" : "2026-12-31T22:12:50.737Z"
+  "updatedAt" : "2026-12-31T22:14:35.921Z"
 }

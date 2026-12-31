@@ -3,9 +3,10 @@
   "dependencies" : [
     "00-air-push",
     "23-contact-followups",
-    "23-followup-links"
+    "23-followup-links",
+    "23-report-tail"
   ],
-  "details" : "Check the combined history after the air update. Preserve exact game, recordings, examples and all earlier reports and first-parent tickets. Verify every evidence and additive log change, links, preceding public tip and clean checkout. Publish only the reviewed evidence with a normal explicit merge and push to main. Check remote and clean local agreement after publication. See tracker/23.md.\nUse the approved 23-followup-links handoff after the isolated merge and offline checks. Keep primary tickets unchanged during publication.",
+  "details" : "Check the combined history after the air update. Preserve exact game, recordings, examples and all earlier reports and first-parent tickets. Verify every evidence and additive log change, links, preceding public tip and clean checkout. Publish only the reviewed evidence with a normal explicit merge and push to main. Check remote and clean local agreement after publication. See tracker/23.md.\nUse the approved 23-followup-links handoff after the isolated merge and offline checks. Keep primary tickets unchanged during publication.\nUse reviewed 23-report-tail descendant of 0f2b5ba1 to include the hinge guard relocation and two newest offline records. No runtime changes.",
   "id" : "00-followups-push",
   "labels" : [
     "M3",
@@ -21,5 +22,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Publish the accepted follow-up evidence alongside the verified game",
-  "updatedAt" : "2026-12-31T21:22:00.630Z"
+  "updatedAt" : "2026-12-31T22:14:35.921Z"
 }

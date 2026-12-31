@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-31T22:14:35.919Z",
+  "dependencies" : [
+    "00-air-push"
+  ],
+  "details" : "Implement a small optional geology activity using the deployed character. At rest on natural solid terrain log a site, move at least 15 m to take a second reading, return to the assigned hatch to file a concise report on boarding. Show body-fixed location, elevation, local slope, separation and next goal. Use actual nearest support at feet, not walking mode alone. No credit for vehicle, platform, pool, blackout, time or camera motion. Test local and lunar walks, rejection controls, save after first observation, replay/restore and one filing. Own src/astronaut/survey.rs, astronaut.rs, the EVA UI in instruments/crew.rs and narrowly necessary pilot command and serialization hooks. Keep information clear of bottom-right pilot damage UI, no changes to physical suit, art, dynamics or LAN play. Coordinate with lunar practice on disjoint recording hooks (tag 17 reserved for their start). Propose precise model/version consequences to main. No independent version edits, public deployment or catalogue work. tracker/30.md.",
+  "id" : "30-eva-survey",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-30",
+    "task-32",
+    "task-15",
+    "task-33",
+    "task-23"
+  ],
+  "parentID" : "23-field-play",
+  "status" : "todo",
+  "title" : "Survey two real sites on foot and return the report to the hatch",
+  "updatedAt" : "2026-12-31T22:14:35.921Z"
+}
