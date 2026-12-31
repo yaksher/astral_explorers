@@ -1,13 +1,16 @@
 //! Instruments sample the accepted step. A wheel in the air reads
 //! zero support even with its drive motor running.
-use super::{Choice, Display, Lane, Pedal, Target, files::Notice};
+use super::{Choice, Display, Lane, Pedal, Target, files::Notice, slalom::Phase};
 use crate::draw::*;
-use astral_explorers::flight::road::MountState;
+#[path = "track_guidance.rs"]
+mod guidance;
+use astral_explorers::flight::road::{MountState, TICK};
+pub(super) use guidance::pedals;
 
 const LIT: Color = 0x7df8bdff;
 const SHADE: Color = 0x576879ff;
 
-pub(super) fn hud(g: &mut Canvas, v: &Display, lane: Lane) -> (bool, Option<Target>) {
+pub(super) fn hud(g: &mut Canvas, v: &Display, lane: Lane) -> (bool, Option<Target>, bool) {
     let mut route = None;
     let mut d = &v.data;
     let interrupted = v.target.includes(0) && !v.links[0]
@@ -68,29 +71,34 @@ pub(super) fn hud(g: &mut Canvas, v: &Display, lane: Lane) -> (bool, Option<Targ
             route = Some(Target::Both);
         }
     }
-    let pod = rect(14., 12., 273., 66.);
-    panel(g, pod);
-    lamp(g, 34., 33., if v.suspended { GOLD } else { LIT });
-    g.txt(49., 23., 14., WHITE, BOLD, "ROVER TRACK");
-    g.txt(166., 23., 14., GOLD, BOLD, lane.title());
-    let clock = d.time as u64;
-    g.txt(
-        29.,
-        46.,
-        14.,
-        MUTED,
-        MONO,
-        format_args!("T+ {:02}:{:02}", clock / 60, clock % 60),
-    );
-    g.txt(
-        166.,
-        46.,
-        14.,
-        WHITE,
-        MONO,
-        format_args!("{:>7.1} m", d.distance),
-    );
+    let retry = if let Some(run) = v.slalom {
+        guidance::instructions(g, v, run)
+    } else {
+        let pod = rect(14., 12., 273., 66.);
+        panel(g, pod);
+        lamp(g, 34., 33., if v.suspended { GOLD } else { LIT });
+        g.txt(49., 23., 14., WHITE, BOLD, "ROVER TRACK");
+        g.txt(166., 23., 14., GOLD, BOLD, lane.title());
+        let clock = d.time as u64;
+        g.txt(
+            29.,
+            46.,
+            14.,
+            MUTED,
+            MONO,
+            format_args!("T+ {:02}:{:02}", clock / 60, clock % 60),
+        );
+        g.txt(
+            166.,
+            46.,
+            14.,
+            WHITE,
+            MONO,
+            format_args!("{:>7.1} m", d.distance),
+        );
 
+        false
+    };
     let menu = rect(g.w - 136., 14., 120., 42.);
     let open = key(g, menu, "Menu   Esc", false);
     let y = g.h - 150.;
@@ -238,6 +246,10 @@ pub(super) fn hud(g: &mut Canvas, v: &Display, lane: Lane) -> (bool, Option<Targ
         format_args!("{:.2} kJ", d.motor_work * 0.001),
     );
 
+    if v.slalom.is_some() {
+        guidance::controls(g, v);
+        return (open, route, retry);
+    }
     let x = g.w - 270.;
     panel(g, rect(x, y + 8., 256., 128.));
     for (i, (keys, caption)) in [
@@ -254,25 +266,32 @@ pub(super) fn hud(g: &mut Canvas, v: &Display, lane: Lane) -> (bool, Option<Targ
         g.txt(x + 17., top, 13., GOLD, MONO, keys);
         g.txt(x + 90., top, 14., WHITE, NORMAL, caption);
     }
-    (open, route)
+    (open, route, retry)
 }
 
 pub(super) fn menu(g: &mut Canvas, view: &Display, lane: Lane, notice: Notice) -> Option<Choice> {
     let blocked = view.blocked;
     g.fill(rect(0., 0., g.w, g.h), 0x08111b8c);
     let x = g.w * 0.5;
-    let y = g.h * 0.5 - 233.;
+    let y = g.h * 0.5 - 244.;
     let mut action = None;
-    panel(g, rect(x - 183., y, 366., 466.));
+    panel(g, rect(x - 183., y, 366., 488.));
     g.center(x, y + 8., 21., WHITE, BOLD, "Rover Track");
-    g.center(
-        x,
-        y + 33.,
-        13.,
-        MUTED,
-        MONO,
-        format_args!("{}   {:.2} s", lane.title(), view.data.time),
-    );
+    if view.slalom.is_some_and(|run| run.phase == Phase::Practice) {
+        g.center(x, y + 33., 13., GOLD, MONO, "Slalom   /   Untimed practice");
+    } else {
+        let seconds = view
+            .slalom
+            .map_or(view.data.time, |run| run.ticks as f64 * TICK);
+        g.center(
+            x,
+            y + 33.,
+            13.,
+            MUTED,
+            MONO,
+            format_args!("{}   {seconds:.2} s", lane.title()),
+        );
+    }
     if blocked {
         g.center(
             x,
@@ -323,17 +342,33 @@ pub(super) fn menu(g: &mut Canvas, view: &Display, lane: Lane, notice: Notice) -
             action = Some(Choice::Restart(lane));
         }
     }
+    let start = if lane == Lane::Slalom {
+        "G   Restart slalom"
+    } else {
+        "G   Slalom + precision stop"
+    };
+    if key(g, rect(x - 150., y + 364., 300., 39.), start, false) || g.hit(b'G') && !g.hit(27) {
+        action = Some(Choice::Restart(Lane::Slalom));
+    }
     if key(
         g,
-        rect(x - 150., y + 377., 300., 43.),
+        rect(x - 150., y + 410., 300., 43.),
         "Back to Scenarios",
         false,
     ) {
         action = Some(Choice::Scenarios);
     }
-    let footer = y + 434.;
+    let footer = y + 461.;
     match notice {
         Notice::Saved(n) => g.center(x, footer, 13., LIT, MONO, format_args!("Run saved  #{n}")),
+        Notice::Loaded(_) if lane == Lane::Slalom => g.center(
+            x,
+            footer,
+            13.,
+            GOLD,
+            BOLD,
+            "Practice loaded. Press G for a new timed run.",
+        ),
         Notice::Loaded(n) => g.center(x, footer, 13., LIT, MONO, format_args!("Run loaded  #{n}")),
         Notice::Error(message) => g.center(x, footer, 13., GOLD, BOLD, message),
         _ => g.center(
@@ -342,7 +377,11 @@ pub(super) fn menu(g: &mut Canvas, view: &Display, lane: Lane, notice: Notice) -
             13.,
             MUTED,
             NORMAL,
-            "One saved run across all courses",
+            if lane == Lane::Slalom {
+                "Saved slaloms load as untimed practice"
+            } else {
+                "One saved run across all courses"
+            },
         ),
     }
     action
