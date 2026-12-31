@@ -5,7 +5,7 @@
     "00-contact-push",
     "23-gear-check"
   ],
-  "details" : "Integrate the approved gear branch into the published study archive in isolation. Retain all tracker entries, preserve the assigned ticket tree, verify every gameplay and recording file against the exact approved package, earlier benchmark trees against a15481b3 and all merged logs and links. No new gameplay edits, builds, timings or push. Use tracker/23.md for release verification.\nResolve the seven historical heading links separately after the exact merge with tracker-only destination edits, verified against the relevant published revisions. Record any unresolvable reference. Keep the report note in a separate commit.",
+  "details" : "Integrate the approved gear branch into the published study archive in isolation. Retain all tracker entries, preserve the assigned ticket tree, verify every gameplay and recording file against the exact approved package, earlier benchmark trees against a15481b3 and all merged logs and links. No new gameplay edits, builds, timings or push. Use tracker/23.md for release verification.\nResolve the seven historical heading links separately after the exact merge with tracker-only destination edits, verified against the relevant published revisions. Record any unresolvable reference. Keep the report note in a separate commit.\nAccepted 33598ddcefc6812b96d9b2cdd8d590b678b6ea49. Isolated a571d49d preserves all 15 logs and both sources, dbbd73c1 seven link changes, verification-only note. 5,039 relative references, 6 history pins. Signed gear runtime c2b07ca5 and recordings exact. Both package manifests verified, evidence 2ef8028e in wt-06f316f8-51c/dist/23-gear-links. Heavy-mild count, extra 250 contacts and pitch fuel loss remain disclosed.",
   "id" : "23-gear-links",
   "labels" : [
     "M3",
@@ -19,7 +19,7 @@
     "task-33"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Check the combined wheel release against the published study archive",
-  "updatedAt" : "2026-12-31T20:59:52.382Z"
+  "updatedAt" : "2026-12-31T21:03:25.482Z"
 }

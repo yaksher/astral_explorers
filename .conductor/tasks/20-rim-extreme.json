@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-31T21:03:25.480Z",
+  "dependencies" : [
+    "20-uniform-cap",
+    "20-cap-patch"
+  ],
+  "details" : "Offline decision only on f34db77e. Compare the rejected four-arm trial and stock with one actual full-radius minimum normal-velocity material point on fresh coaxial caps at zero elapsed time. Preserve the narrow unpowered two-cylinder eligibility, exact contact, ordinary solve once, friction, momentum, work and contact event gate. Verify every free arc in both directions before correction at ≤120 µm, each published pose ≤50 µm, post-impulse continuous speed, no early or duplicate impacts, no repeated loss/hidden retries, determinism and split and restore behavior. Include both owners and signs, axial, aligned, diagonal and oblique, slow 0.02 rad/s as a positive case, 100/250 µs, 5.843 ms and full tick. Leave gapped, opening, stationary and already incoming controls unchanged. Preserve the achieved bounds, exact failures and any ambiguity. No gameplay edits, contact threshold or event changes, trial expansion, clocks, or held studies. Record in benchmarks/encounters and tracker/20.md, link 21/23.",
+  "id" : "20-rim-extreme",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T05"
+  ],
+  "parentID" : "20",
+  "status" : "todo",
+  "title" : "Resolve the fastest closing rim point in the isolated flush-cap trial",
+  "updatedAt" : "2026-12-31T21:03:25.482Z"
+}
