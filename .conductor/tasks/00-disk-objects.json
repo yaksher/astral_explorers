@@ -14,7 +14,7 @@
     "task-04",
     "W6"
   ],
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Reclaim obsolete Rust object files after checking debug symbol references",
-  "updatedAt" : "2026-12-31T21:37:48.344Z"
+  "updatedAt" : "2026-12-31T21:46:44.666Z"
 }
