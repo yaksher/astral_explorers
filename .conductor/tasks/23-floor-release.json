@@ -5,7 +5,7 @@
     "51-crater-floor",
     "20-crater-coast"
   ],
-  "details" : "After reviewed crater fix and independent tests, integrate the approved changes only. Own coherent version bump as needed and regenerate exact tapes under the new rules. Check full suite, targeted slow/fast terrain and vehicle controls, mission/replay and save/load, Metal, package verified Mac app separately. tracker/23.md, tracker/33.md and verification under own dist. Do not push before main review.",
+  "details" : "After reviewed crater fix and independent tests, integrate the approved changes only. Own coherent version bump as needed and regenerate exact tapes under the new rules. Check full suite, targeted slow/fast terrain and vehicle controls, mission/replay and save/load, Metal, package verified Mac app separately. tracker/23.md, tracker/33.md and verification under own dist. Do not push before main review.\nAccepted 9f58f60741b33303c5e438970a3c402256889305 for combination. Models 459 and 460 at f13d78f9. 2228 active default checks, 65 functional loopbacks, 80 schedules, 128 restores and 57 Metal matches. Independently verified signed executable f7dcf929 and 1058 entries in manifest 34ec3dbc under wt-5b82a920-550/dist/floor-f13d78f9. Pending 20-rest-pair and 21-impact-depth. Distinct from the later visual merge.",
   "id" : "23-floor-release",
   "labels" : [
     "M3",
@@ -21,7 +21,7 @@
     "T09"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Integrate and verify corrected crater behavior on the live game",
-  "updatedAt" : "2026-12-31T19:59:26.886Z"
+  "updatedAt" : "2026-12-31T19:59:50.844Z"
 }

@@ -5,7 +5,7 @@
     "00-crash-push",
     "23-visual-check"
   ],
-  "details" : "Publish the reviewed visual and editing integration matching tracker/30.md#individual-eva-boot-and-glove-placement and tracker/32.md#flying-a-wren-with-separate-ailerons. Confirm all reviewed source identities, no leftover capture hooks, no local user paths, intact task tree, no physics or recording changes. Verify GitHub head and exact ordinary push.",
+  "details" : "Publish the reviewed visual and editing integration matching tracker/30.md#individual-eva-boot-and-glove-placement and tracker/32.md#flying-a-wren-with-separate-ailerons. Confirm all reviewed source identities, no leftover capture hooks, no local user paths, intact task tree, no physics or recording changes. Verify GitHub head and exact ordinary push.\nPublished exact e11ced0b on GitHub main at 2b941d6f168a170f755e196163bb6cd2c9667ddb, two parents 72b50dde and e11ced0b. Verified 26 files, src 90e868bf and unchanged .conductor 82058703. All 176 referenced checksums match, no model or tape change.",
   "id" : "00-visual-push",
   "labels" : [
     "M3",
@@ -16,7 +16,7 @@
     "task-32"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Publish tested walking and editor changes",
-  "updatedAt" : "2026-12-31T19:58:03.097Z"
+  "updatedAt" : "2026-12-31T19:59:50.844Z"
 }

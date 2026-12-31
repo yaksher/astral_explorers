@@ -1,0 +1,29 @@
+{
+  "createdAt" : "2026-12-31T19:59:50.842Z",
+  "dependencies" : [
+    "00-visual-push",
+    "23-floor-release"
+  ],
+  "details" : "Combine 9f58f60741b33303c5e438970a3c402256889305 with published 2b941d6f in isolation. Preserve both sets of additive tracker entries and previous reports, no edits outside the exact delta except tracker links and verification. Verify models, tapes, awake and parked terrain, dry and wet contacts, scripted EVA climbing, control surfaces, stock editor, Dove, lunar landing and mission playback in the combined build. Check native frames and restore. Preserve evidence in dist, separate verified Mac bundle, concise tracker/23.md entry. No publication until reviewed.",
+  "id" : "23-floor-combine",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-15",
+    "task-20",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "task-51",
+    "T03",
+    "T05",
+    "T08",
+    "T09"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Check dry crater and walking changes on the same Mac build",
+  "updatedAt" : "2026-12-31T19:59:50.844Z"
+}
