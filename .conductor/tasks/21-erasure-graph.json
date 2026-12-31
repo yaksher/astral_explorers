@@ -15,7 +15,7 @@
     "task-21"
   ],
   "parentID" : "21-erasure",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Partition severed hardware without losing surviving components",
-  "updatedAt" : "2026-12-31T23:05:59.008Z"
+  "updatedAt" : "2026-12-31T23:20:56.596Z"
 }
