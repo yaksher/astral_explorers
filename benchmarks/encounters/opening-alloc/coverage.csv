@@ -1,0 +1,13 @@
+workers,case,calls,different_control_requests,different_control_bytes,higher_trial_requests,higher_trial_bytes,different_retained,max_events
+1,natural-500,181,0,0,0,0,0,22036
+1,common-500,182,0,0,0,0,0,28827
+1,natural-250,181,0,0,0,0,0,4670
+1,common-250,182,0,0,0,0,0,5015
+1,natural-fly,1200,0,0,0,0,0,2362
+1,common-fly,1201,0,0,0,0,0,1867
+4,natural-500,181,128,131,0,0,5,25260
+4,common-500,182,65,67,0,0,19,32687
+4,natural-250,181,100,102,0,0,2,4670
+4,common-250,182,61,64,0,0,3,5684
+4,natural-fly,1200,17,17,0,0,425,2362
+4,common-fly,1201,8,8,0,0,426,2024

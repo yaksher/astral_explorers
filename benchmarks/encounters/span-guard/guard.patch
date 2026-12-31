@@ -1,0 +1,195 @@
+diff --git a/src/flight.rs b/src/flight.rs
+index 8786da57..cfef7931 100644
+--- a/src/flight.rs
++++ b/src/flight.rs
+@@ -2457,2 +2457,3 @@ impl Flight {
+     fn advance_interval(&mut self, target: f64, warp_band: Option<usize>) {
++        intercraft::study::begin();
+         self.encounters = EncounterStats::default();
+diff --git a/src/intercraft.rs b/src/intercraft.rs
+index 81f9f2c5..ad2998cb 100644
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -2520,2 +2520,4 @@ impl Workspace {
+         let mut support_limit = f64::INFINITY;
++        let mut guarded = false;
++        let mut rejected = false;
+         for i in 0..self.pairs.len() {
+@@ -2721,3 +2723,9 @@ impl Workspace {
+                             ))
+-                            .first([dt, earliest], prior, initial, finish)
++                            .checked([dt, earliest], prior, initial, finish, |proof| {
++                                let active = study::decision(start, dt, earliest, ids,
++                                    [x.feature.index(), y.feature.index()], proof,
++                                    prior().is_some(), supported, one.projected || two.projected);
++                                guarded |= active;
++                                active && !proof.safe
++                            })
+                     };
+@@ -2737,3 +2745,3 @@ impl Workspace {
+                                 }
+-                                hit => hit,
++                                hit => Ok(hit),
+                             }
+@@ -2741,2 +2749,8 @@ impl Workspace {
+                     };
++                    // Separate result before any unresolved projection fallback.
++                    // Keep searching for simultaneous hits at the current pose.
++                    let Ok(candidate) = candidate else {
++                        rejected = true;
++                        continue;
++                    };
+                     let mut hit = match candidate {
+@@ -2902,2 +2916,7 @@ impl Workspace {
+         }
++        if rejected {
++            // Never spend motion or transfer any endpoint constraints on failure.
++            self.contacts.clear();
++            return Err(study::retry(start, dt, (dt * 0.5).min(earliest).min(support_limit), true));
++        }
+         if unresolved < earliest {
+@@ -2906,2 +2925,7 @@ impl Workspace {
+             Err(support_limit)
++        } else if guarded && earliest < dt && start.time + earliest > start.time {
++            // A shorter integration can produce a different projection.
++            // Recast from the same world, including the earlier arrival.
++            self.contacts.clear();
++            Err(study::retry(start, dt, earliest, false))
+         } else {
+@@ -3299,2 +3323,3 @@ impl Workspace {
+             .map(|_| StageMotion::sample(world));
++        study::impulses(world, &self.contacts[..mutual]);
+         self.transmit(world, count);
+@@ -3394,5 +3419,8 @@ impl Workspace {
+         if dt > 0. {
++            study::sample(world,"wear");
+             self.separate(world, mutual);
+         }
++        study::sample(world, "separate");
+         self.settle(world, mutual);
++        study::sample(world, "settle");
+     }
+@@ -3753,2 +3781,3 @@ impl Workspace {
+         std::mem::swap(world, trial);
++        study::sample(world, "motion");
+         carried
+@@ -4303,2 +4332,3 @@ impl Workspace {
+                 } else {
++                    study::trial(world, dt);
+                     match probe.and_then(|()| {
+@@ -4320,3 +4350,3 @@ impl Workspace {
+                             let progress = retry > start && retry < trial.time;
+-                            limit = if progress && trial.time - retry <= FLEX_INTERVAL {
++                            limit = if progress && !study::retrying() && trial.time - retry <= FLEX_INTERVAL {
+                                 self.refine_ground(world, &mut trial, retry)
+@@ -4426,2 +4456,3 @@ impl Workspace {
+             world.commit_piece_cuts();
++            study::sample(world, "cut");
+             // If an event consumed a tiny fraction of a full sweep,
+@@ -6984 +7015,3 @@ mod tests {
+ mod fixture;
++
++#[path="study.rs"] pub(super) mod study;
+diff --git a/src/swing.rs b/src/swing.rs
+index 0ec09705..55684f39 100644
+--- a/src/swing.rs
++++ b/src/swing.rs
+@@ -358,2 +358,13 @@ impl<'a> Pair<'a> {
+     ) -> Cast {
++        self.checked([dt, until], prior, initial, finish, |_| false).unwrap()
++    }
++
++    pub(super) fn checked(
++        &self,
++        [dt, until]: [f64; 2],
++        prior: impl FnOnce() -> Option<Vec3>,
++        initial: impl Fn(Touch) -> Vec3,
++        finish: impl Fn(Touch) -> Vec3,
++        mut reject: impl FnMut(Proof) -> bool,
++    ) -> Result<Cast, ()> {
+         let [a, b] = &self.shapes;
+@@ -361,2 +372,10 @@ impl<'a> Pair<'a> {
+         let (bv, ba) = b.bounds(dt);
++        // On [0, 1] the cubic term's first two derivatives in u are
++        // bounded by 1 and 4. Both u(1-u) and u²(1-u)² have bounds
++        // of 1 and 2 for their first and second derivatives.
++        let change = self.cubic.len();
++        let speed = self.drift.len() + change + self.quartic.len();
++        let accel = aa + ba + 2. * (speed + change) * a.inv_dt;
++        let v = b.proxy.path.velocity - a.proxy.path.velocity;
++        let bounds = [v.len() + av + bv + speed, accel];
+         // A motor held back at last contact tries to regain its free
+@@ -383,3 +402,8 @@ impl<'a> Pair<'a> {
+             {
+-                return if until < dt {
++                let last = Touch { penetration: -gap, ..last };
++                if reject(self.proof("loaded", [dt, until], [first, last],
++                    [initial(first).dot(first.normal), finish(last).dot(last.normal)], bounds)) {
++                    return Err(());
++                }
++                return Ok(if until < dt {
+                     Cast::Clear
+@@ -391,12 +415,5 @@ impl<'a> Pair<'a> {
+                     })
+-                };
++                });
+             }
+         }
+-        // On [0, 1] the cubic term's first two derivatives in u are
+-        // bounded by 1 and 4. Both u(1-u) and u²(1-u)² have bounds
+-        // of 1 and 2 for their first and second derivatives.
+-        let change = self.cubic.len();
+-        let speed = self.drift.len() + change + self.quartic.len();
+-        let accel = aa + ba + 2. * (speed + change) * a.inv_dt;
+-        let v = b.proxy.path.velocity - a.proxy.path.velocity;
+         let mut t = 0.;
+@@ -417,4 +434,4 @@ impl<'a> Pair<'a> {
+                 Cast::Clear if end < until => t = end,
+-                Cast::Clear => return Cast::Clear,
+-                Cast::Unresolved(span) => return Cast::Unresolved(t + span),
++                Cast::Clear => return Ok(Cast::Clear),
++                Cast::Unresolved(span) => return Ok(Cast::Unresolved(t + span)),
+                 Cast::Hit(h) => {
+@@ -444,5 +461,5 @@ impl<'a> Pair<'a> {
+             {
+-                return Cast::Clear;
++                return Ok(Cast::Clear);
+             }
+-            return if h.penetration == 0. && self.shallow(h, dt, accel, 1e-8) {
++            return Ok(if h.penetration == 0. && self.shallow(h, dt, accel, 1e-8) {
+                 Cast::Clear
+@@ -450,3 +467,3 @@ impl<'a> Pair<'a> {
+                 cast
+-            };
++            });
+         }
+@@ -454,3 +471,3 @@ impl<'a> Pair<'a> {
+         if relative.dot(h.normal) < -CLOSING {
+-            return cast;
++            return Ok(cast);
+         }
+@@ -458,6 +475,10 @@ impl<'a> Pair<'a> {
+         if let Some(last) = slide_end(x, y, h, relative, dt) {
++            if reject(self.proof("slide", [dt, until], [h, last],
++                [relative.dot(h.normal), finish(last).dot(last.normal)], bounds)) {
++                return Err(());
++            }
+             if until < dt || (finish(last).dot(last.normal) >= -1e-5 && last.penetration <= SLOP) {
+-                return Cast::Clear;
++                return Ok(Cast::Clear);
+             }
+-            return Cast::Hit(Touch { time: dt, ..last });
++            return Ok(Cast::Hit(Touch { time: dt, ..last }));
+         }
+@@ -475,5 +496,5 @@ impl<'a> Pair<'a> {
+         {
+-            Cast::Clear
++            Ok(Cast::Clear)
+         } else {
+-            Cast::Unresolved(0.)
++            Ok(Cast::Unresolved(0.))
+         }
+@@ -1713 +1734,3 @@ mod tests {
+ }
++
++include!("proof.rs");

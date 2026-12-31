@@ -1,0 +1,156 @@
+--- probe.rs
++++ probe.rs
+@@ -9,0 +10,43 @@
++// Reject a known positive gap or any tilt. The only geometric epsilon
++// below checks the arithmetic of the computed material point.
++fn extreme(a: Path, b: Path, h: Touch, d: &encounter::Disk, center: f64) -> Option<Touch> {
++    if h.time != 0.
++        || h.penetration != 0.
++        || d.gap != 0.
++        || d.slope != Vec3::ZERO
++        || d.radius != R
++        || d.arm != h.arm_a
++        || h.normal != d.normal
++        || center < -CLOSING
++    {
++        return None;
++    }
++    let g = d.normal.cross(b.spin - a.spin);
++    let rate = g.len();
++    if rate == 0. || center - d.radius * rate >= -1e-12 {
++        return None;
++    }
++    let r = g * (-d.radius / rate);
++    let arm_a = d.arm + r;
++    let arm_b = arm_a - (b.center - a.center);
++    for (p, arm, n) in [(a, arm_a, d.normal), (b, arm_b, d.normal * -1.)] {
++        let encounter::CrossSection::Disk {
++            center,
++            axis,
++            radius,
++        } = p.piece.cross_section(n * 5.)
++        else {
++            return None;
++        };
++        if axis != n
++            || radius != R
++            || center != n * H
++            || arm.dot(n) != H
++            || ((arm - center).len() - radius).abs() > 1e-14
++        {
++            return None;
++        }
++    }
++    Some(Touch { arm_a, arm_b, ..h })
++}
++
+@@ -80,0 +124,21 @@
++    if TRACE.with_borrow(|l| l.rim) {
++        let Some(p) = extreme(x.path, y.path, h, &d, speed(h)) else {
++            return false;
++        };
++        let measured = speed(p);
++        assert!((measured - (speed(h) - R * d.normal.cross(b.spin - a.spin).len())).abs() < 1e-12);
++        if measured >= -1e-12 {
++            return false;
++        }
++        point("rim", p, measured, Vec3::ZERO, 0., f.time);
++        let features = [x.feature, y.feature];
++        let slots = [x.slot, y.slot];
++        TRACE.with_borrow_mut(|l| l.anchor = Some((features, slots, p)));
++        w.contacts.clear();
++        w.contacts.push(Constraint {
++            features,
++            ..Constraint::new([0, 1], slots, p)
++        });
++        state("selected", f);
++        return true;
++    }
+@@ -106,0 +171,2 @@
++    rim: bool,
++    anchor: Option<([ContactFeature; 2], [usize; 2], Touch)>,
+@@ -173,0 +240,16 @@
++    if time == 0.
++        && let Some((features, slots, p)) = TRACE.with_borrow(|l| l.anchor)
++    {
++        let [c] = rows else {
++            panic!("single rim row required")
++        };
++        assert_eq!((c.features, c.slots), (features, slots));
++        assert_eq!(
++            (c.hit.arm_a, c.hit.arm_b, c.hit.normal),
++            (p.arm_a, p.arm_b, p.normal)
++        );
++        assert_eq!(
++            (c.drive, c.grip, c.rebound),
++            (Vec3::ZERO, HARDWARE.grip, 0.)
++        );
++    }
+@@ -224,0 +307,3 @@
++        if f.time == 0. && matches!(phase, "start" | "selected" | "before") {
++            assert!(v.props.inertia.body.axially_symmetric());
++        }
+@@ -235,0 +321,10 @@
++    values.push(xyz(a.props.inertia.body.diag));
++    values.push(xyz(b.props.inertia.body.diag));
++    for v in [&a, &b] {
++        let i = v.props.inertia.body;
++        values.push(xyz(Vec3::new(
++            i.apply(Vec3::Z).y,
++            i.apply(Vec3::X).z,
++            i.apply(Vec3::Y).x,
++        )));
++    }
+@@ -256 +351 @@
+-    trial: bool,
++    arm: &str,
+@@ -260 +355,2 @@
+-        l.trial = trial;
++        l.trial = arm != "stock";
++        l.rim = arm == "rim";
+@@ -331,0 +428 @@
++        let mut orders = Vec::new();
+@@ -342,0 +440,10 @@
++            let disk =
++                encounter::cap_disk(a, b, h, encounter::TOL, encounter::CAP_ALIGNMENT).unwrap();
++            let rim = extreme(a, b, h, &disk, speed_at(h));
++            orders.push(rim.map(|p| {
++                if i == 0 {
++                    (p.arm_a, p.arm_b, p.normal)
++                } else {
++                    (p.arm_b, p.arm_a, p.normal * -1.)
++                }
++            }));
+@@ -347,0 +455 @@
++        assert_eq!(orders[0], orders[1]);
+@@ -354 +462 @@
+-fn cap_patch_trial() {
++fn rim_extreme_trial() {
+@@ -359 +467 @@
+-        ("poses","phase,time,dx,dy,dz,vax,vay,vaz,vbx,vby,vbz,nax,nay,naz,wax,way,waz,lax,lay,laz,nbx,nby,nbz,wbx,wby,wbz,lbx,lby,lbz,events,event_time,jx,jy,jz,loss"),
++        ("poses","phase,time,dx,dy,dz,vax,vay,vaz,vbx,vby,vbz,nax,nay,naz,wax,way,waz,lax,lay,laz,nbx,nby,nbz,wbx,wby,wbz,lbx,lby,lbz,events,event_time,jx,jy,jz,loss,iax,iay,iaz,ibx,iby,ibz,iaox,iaoy,iaoz,ibox,iboy,iboz"),
+@@ -374,0 +483,2 @@
++                ("oblique", Vec3::new(0., 3., 4.).normalized(), sign, 0., 0.),
++                ("mixed", Vec3::new(3., 0., 4.).normalized(), sign, 0., 0.),
+@@ -396 +506,2 @@
+-                    let target = matches!(name, "aligned" | "diagonal");
++                    let target =
++                        matches!(name, "aligned" | "diagonal" | "oblique" | "mixed" | "slow");
+@@ -404,2 +515 @@
+-                    for trial in [false, true] {
+-                        let arm = if trial { "patch" } else { "stock" };
++                    for arm in ["stock", "patch", "rim"] {
+@@ -407,3 +517,3 @@
+-                        let (mut finish, tr) = launch(f.clone(), end, mode, trial, None);
+-                        let (paused, pt) = launch(f.clone(), end, mode, trial, Some(false));
+-                        let (restored, rt) = launch(f.clone(), end, mode, trial, Some(true));
++                        let (mut finish, tr) = launch(f.clone(), end, mode, arm, None);
++                        let (paused, pt) = launch(f.clone(), end, mode, arm, Some(false));
++                        let (restored, rt) = launch(f.clone(), end, mode, arm, Some(true));
+@@ -420 +530 @@
+-                            if trial {
++                            if arm != "stock" {
+@@ -423 +533,2 @@
+-                                    stock.take().unwrap() == bincode::serialize(&finish).unwrap(),
++                                    stock.as_ref().unwrap()
++                                        == &bincode::serialize(&finish).unwrap(),

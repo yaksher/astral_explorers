@@ -1,0 +1,4 @@
+case,lift,stowed,deployed,wheel,airframe,engine,damage,loss,lost,stop,rollout_xz_m,pilot_end,blackout,jam,last,status,max_h_m,max_g,max_utilization,max_joint_damage,max_impact_pct,max_crew_strain
+revised,540,794,1344,2515,,,2960,,0,3466,664.19,Some(1),,,3466,Landed,40.408036,4.38463,1.14463796,2.0432845501e-4,0,6.5412001897e-3
+flare2458,540,794,1344,2516,,,,,0,3466,658.03,Some(1),,,3466,Landed,40.408036,4.73073,0.96662834,0.0000000000e0,0,6.6569418038e-3
+flare2457,540,794,1344,2516,,,,,0,3462,655.66,Some(1),,,3462,Landed,40.408036,4.44465,0.98501896,0.0000000000e0,0,6.6088665680e-3

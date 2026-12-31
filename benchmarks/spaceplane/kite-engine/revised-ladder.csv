@@ -1,0 +1,2 @@
+case,wet_kg,ticks,status,max_agl_m,end_agl_m,max_airspeed_m_s,max_q_kpa,max_g,max_yield,max_yield_tick,max_damage,first_damage_tick,max_impact_pct,max_heat,max_crew,max_bank_deg,banked_ticks,end_track_deg,first_touch_tick,closing_m_s,paved,stop_tick,lost,missing_pad_ids,fractures,failures,cut_j,touch_x_m,end_x_m,exposed_ticks
+revised,14526.90,3455,Flying,40.408,0.000,92.481,5.219,4.4352,0.928448,2794,0.0000000000e0,0,0,0.000000,0.004797,15.224,267,-2.604,2515,1.4038,false,0,0,,0,0,0.000,3006.835,3669.295,14
