@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-31T21:16:25.042Z",
+  "dependencies" : [
+    "00-gear-push",
+    "31-prop-departure",
+    "31-load-ladder"
+  ],
+  "details" : "On exact 281eab45, independently classify the ten ladder flags dove-mild, fast-fine, fast-neutral, fast-pull, fast-roll, heavy-mild, heavy-turn, spear-mild, spear-turn and wren-mild. Use the original controls and evidence produced by 23-air-check plus old gear/ladder.csv. Find each first meaningful divergence and peak load, crew, gear, ground, damage and stall condition. Distinguish revised acceleration, command timing, measurement window and real overload from unexpected handling/structural defects. Demonstrate ordinary successful equivalent maneuvers alongside the old failures, without replacing the historical schedules. Keep weight, direction, load, structure, actual outcomes and safety limits including original heavy-mild explicit. Only add benchmark commands, reproducible checks, report and tracker/31.md links. No production, stock, model or test assertion changes. Report any real bug to main with smallest repro before proceeding.",
+  "id" : "31-spool-ladder",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-14",
+    "task-22",
+    "task-23",
+    "task-31",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "22-air-power",
+  "status" : "todo",
+  "title" : "Diagnose the ten flight ladder failures on the new engine model",
+  "updatedAt" : "2026-12-31T21:16:25.044Z"
+}

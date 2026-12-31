@@ -1,0 +1,27 @@
+{
+  "createdAt" : "2026-12-31T21:16:25.042Z",
+  "dependencies" : [
+    "00-gear-push",
+    "31-prop-departure",
+    "14-skin-loads"
+  ],
+  "details" : "Reproduce both required failures on exactly 281eab45, stock src/wheel_fold.rs and weighted tests/skin_loads.rs. Keep old fixed 187/252/336/504, clean 1350, cycle 660, weighted 600 +120 and all failed samples in evidence. Find the actual physical cause and compare gear release on unchanged design with engine spin-up. If pilot timing is sufficient, use one understandable revised runway technique with minimal command changes, ordinary cold startup, same craft, controls, loads, gear strokes and absolute checks whenever possible. Verify original altitude, horizontal speed, all phase, deployment, no harm, weighted seat norms, torque, neutral vs mixed expected separation, resume and KMR checks unchanged. No weakened physical assertion or masking a real defect. Keep old scripts reproducible and test a small input margin. Only test code and pilot instructions or records with tracker/31.md and links to relevant logs. Confirm with main before changing time horizons or hardware. Release integration via 23-air-check.",
+  "id" : "31-spear-rotation",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-14",
+    "task-20",
+    "task-22",
+    "task-23",
+    "task-30",
+    "task-31",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "22-air-power",
+  "status" : "todo",
+  "title" : "Fly Spear’s gear cycle and loaded wing tests with a spooling turbine",
+  "updatedAt" : "2026-12-31T21:16:25.044Z"
+}
