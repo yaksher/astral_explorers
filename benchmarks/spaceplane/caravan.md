@@ -25,6 +25,12 @@ still compares live propeller phase and the replayed snapshot.
 | Corrected, 139 cm | 342.25 | 28.94 | 43.05 | 15.53° |
 | Corrected, 140 cm after 180 idle ticks | 376.14 | 23.71 | 44.38 | 13.52° |
 
+On the combined `281eab45` engines, the original 142 cm mount gave
+19.09 m height at 19 s. The shipped 140 cm mount gave 23.72 m after
+375.39 m to the first metre, at 44.38 m/s horizontally and 13.52°
+pitch. With 180 idle ticks the result was 23.71 m after 376.14 m.
+Both starts used neutral controls throughout.
+
 The controls were `bcb2e0d8`, `77abdb12` and `db204478` in order.
 On the original airframe the cold PT6A delivered 14.22 kW at the first
 tick against 646.85 kW before startup was modelled. It reached 408.90 kW

@@ -1108,3 +1108,15 @@ groups and six lunar event ticks. The [Dove hop](../spaceplane/README.md#combine
 has 91 control edges, down from 95. Use the [same six recording commands](#dry-spaceport-craters)
 with the current checkout and catalogue. [Combined checks](../../tracker/23.md#aircraft-gear-and-airframe-integration)
 cover the new snapshot formats.
+
+### Cold engine starts
+
+Models 463 and 464 include airbreather drive in [KSS v54](FLIGHT.md#kss-v54)
+and ALC v12. The stock part file has CRC-32 `1788ed30`. All six
+recordings use KMR v18, model 463 and 60 Hz. The five mission streams
+preserve the gear commands, 22 contact groups and all six lunar event
+ticks. The [Dove controller](../spaceplane/dove.md#combined-flight)
+now peaks at tick 533 and stops at 1,533. Compare the temporary
+pre-integration run at 531 and 1,535. Run the [six recording checks](#dry-spaceport-craters)
+on this checkout. [Integration notes](../../tracker/23.md#airbreather-recordings-and-checkpoints)
+include the old-layout rejection tests.

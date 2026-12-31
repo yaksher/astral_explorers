@@ -15,7 +15,7 @@ airplane with a 140 kW piston engine and a two-blade propeller. Choose
    the wheels settle at walking speed. It should clear early in the roll.
 3. Keep full power and let the nose rise. Expect the pitch to rise and
    fall a little as the speed settles. The stock aircraft clears about
-   **26 m** above the ground at 20 seconds and **186 m** at one minute.
+   **25 m** above the ground at 20 seconds and **186 m** at one minute.
    The rate of climb measures height gained above sea level. The
    altimeter also reflects the changing ground underneath you.
 4. Watch the horizon on the navball. Tap **Q** to bank left or **E** to
@@ -49,12 +49,12 @@ unpowered path. A short time to impact there assumes you cut power.
 ## Short hop and landing
 
 **Leave room beyond the runway.** The Wren touches down on the strip
-and rolls another **89–137 m past the far end** before stopping.
+and rolls another **89–138 m past the far end** before stopping.
 
 1. Start on a clear runway with the original 8% fuel load. Leave
    **Pilot** and **SAS** off. Press **Z** and keep the controls centred.
 2. Watch **AIRSPEED** at the upper left. Tap **X** as it reaches
-   **37.0 m/s**, about 13½ seconds after **Z**. The wheels are only
+   **37.0 m/s**, about 13.6 seconds after **Z**. The wheels are only
    just clear. Waiting for 38 m/s can put touchdown beyond the pavement.
 3. Leave the power off and let the Wren settle. Expect a low hop,
    wheels down again about 16–18 seconds after **Z** and a stop at
