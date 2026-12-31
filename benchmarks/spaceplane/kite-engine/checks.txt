@@ -1,0 +1,85 @@
+wet_kg 14526.900 fuel_kg 3005.766 cg_m Vec3 { x: -0.0000, y: -17.7490, z: -0.5561 } clearance_m 0.00200 airframe_box_min_m 1.5550
+slot 11 shoulder_gap_m 0.001999 forward_m 8.5992 lateral_m 0.5600
+slot 12 shoulder_gap_m 0.001999 forward_m -0.8588 lateral_m 3.0710
+slot 13 shoulder_gap_m 0.001999 forward_m -0.8588 lateral_m -3.0710
+level_support_nose_fraction 0.09080 each_main 0.45460
+idle_60_mount_kN [1.1523, 53.0463, 50.9784] yield 0.150860
+gentle ladder boundary 1502
+gentle first Landed None, final tick 1502, status Crashed, unapplied [(2070, "Z"), (2160, "22%"), (2360, "X"), (2470, "S"), (2484, "-")]
+gentle impact Some(0) first_tick 1502
+gentle missing 1 first_tick 1502
+gentle missing 10 first_tick 1502
+gentle missing 11 first_tick 1502
+gentle missing 12 first_tick 1502
+gentle missing 13 first_tick 1502
+gentle missing 14 first_tick 1502
+gentle missing 15 first_tick 1502
+gentle missing 2 first_tick 1502
+gentle missing 3 first_tick 1502
+gentle missing 4 first_tick 1502
+gentle missing 5 first_tick 1502
+gentle missing 6 first_tick 1502
+gentle missing 7 first_tick 1502
+gentle missing 8 first_tick 1502
+gentle missing 9 first_tick 1502
+gentle redeployed first_tick 1344
+gentle stowed first_tick 794
+gentle restored from 1200
+gentle 4 events and replay match
+hard ladder boundary 1502
+hard first Landed None, final tick 1502, status Crashed, unapplied [(1750, "X")]
+hard impact Some(0) first_tick 1502
+hard missing 1 first_tick 1502
+hard missing 10 first_tick 1502
+hard missing 11 first_tick 1502
+hard missing 12 first_tick 1502
+hard missing 13 first_tick 1502
+hard missing 14 first_tick 1502
+hard missing 15 first_tick 1502
+hard missing 2 first_tick 1502
+hard missing 3 first_tick 1502
+hard missing 4 first_tick 1502
+hard missing 5 first_tick 1502
+hard missing 6 first_tick 1502
+hard missing 7 first_tick 1502
+hard missing 8 first_tick 1502
+hard missing 9 first_tick 1502
+hard redeployed first_tick 1344
+hard stowed first_tick 794
+hard restored from 1200
+hard 4 events and replay match
+early ladder boundary 1502
+early first Landed None, final tick 1502, status Crashed, unapplied [(2070, "Z"), (2160, "22%"), (2360, "X"), (2460, "S"), (2474, "-")]
+early impact Some(0) first_tick 1502
+early missing 1 first_tick 1502
+early missing 10 first_tick 1502
+early missing 11 first_tick 1502
+early missing 12 first_tick 1502
+early missing 13 first_tick 1502
+early missing 14 first_tick 1502
+early missing 15 first_tick 1502
+early missing 2 first_tick 1502
+early missing 3 first_tick 1502
+early missing 4 first_tick 1502
+early missing 5 first_tick 1502
+early missing 6 first_tick 1502
+early missing 7 first_tick 1502
+early missing 8 first_tick 1502
+early missing 9 first_tick 1502
+early redeployed first_tick 1344
+early stowed first_tick 794
+early restored from 1200
+early 4 events and replay match
+wet_kg 14526.900 fuel_kg 3005.766 cg_m Vec3 { x: -0.0000, y: -17.7490, z: -0.5561 } clearance_m 0.00200 airframe_box_min_m 1.5550
+slot 11 shoulder_gap_m 0.001999 forward_m 8.5992 lateral_m 0.5600
+slot 12 shoulder_gap_m 0.001999 forward_m -0.8588 lateral_m 3.0710
+slot 13 shoulder_gap_m 0.001999 forward_m -0.8588 lateral_m -3.0710
+level_support_nose_fraction 0.09080 each_main 0.45460
+idle_60_mount_kN [1.1523, 53.0463, 50.9784] yield 0.150860
+revised ladder boundary 3455
+revised first Landed Some(3464), final tick 3464, status Landed, unapplied []
+revised redeployed first_tick 1344
+revised stowed first_tick 794
+revised restored from 1200
+revised restored from 1750
+revised 254 events and replay match
