@@ -434,6 +434,36 @@ mod tests {
     }
 
     #[test]
+    fn grouped_fittings_can_be_picked_by_their_displayed_captions() {
+        for (category, part) in [
+            ("Ground", Part::LandingSkid),
+            ("Utility", Part::TrimBlock),
+            ("Electrical", Part::BrickCell),
+            ("Command and Control", Part::GyroPod),
+        ] {
+            let mut e = Editor::default();
+            e.capture_category(category).unwrap();
+            let mut frame = Frame::default();
+            let mut input = test_input();
+            e.catalogue(&mut Canvas::new(&mut frame, &input), craft::parts(), 0.);
+            let caption = frame
+                .texts
+                .iter()
+                .find(|t| t.text == *part.spec().label)
+                .unwrap();
+            input.mx = caption.x + 3.;
+            input.my = caption.y + 3.;
+            input.pressed = true;
+            e.catalogue(
+                &mut Canvas::new(&mut Frame::default(), &input),
+                craft::parts(),
+                0.,
+            );
+            assert_eq!(e.grip.unwrap().source, Source::New(part));
+        }
+    }
+
+    #[test]
     fn both_launch_stand_tiles_are_searchable_without_creating_flight_parts() {
         let mut e = Editor::default();
         let count = e.craft.count();

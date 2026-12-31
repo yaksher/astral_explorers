@@ -2231,6 +2231,8 @@ mod tests {
                 assert!(f.grounded() && f.launch_stands().is_some());
                 assert!((f.altitude() - 0.3048).abs() < 0.002, "{} m", f.altitude());
                 assert!(f.surface_velocity().len() < 1e-6);
+                let spin = f.attitude.basis.world(f.angular_velocity());
+                assert!((spin - f.body.rotation().spin()).len() < 1e-12);
             }
             let before = f.pos;
             f.launch();

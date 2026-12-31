@@ -524,29 +524,39 @@ mod tests {
     #[test]
     fn auto_reaches_the_open_cargo_floor_without_a_phantom_copy() {
         use crate::platform::{Frame, test_input};
-        let mut c = Craft::empty();
-        c.insert(Part::CargoBay, 0).unwrap();
-        let mut config = c.config(0).unwrap();
-        config.deployed = true;
-        c.set_config(0, config).unwrap();
-        let mut e = Editor::with_design(c, "Hold", false);
-        e.capture_placement("Sun tile", 2).unwrap();
-        let mut i = test_input();
-        let bay = rect(0., TOP, i.width, i.height - TOP - FOOT);
-        let camera = e.view.camera(bay, &e.orbit);
-        (i.mx, i.my) = camera.project(0., 2.25, -0.95);
-        let mut frame = Frame::default();
-        let (edit, label) = e
-            .placement_target(
-                &mut Canvas::new(&mut frame, &i),
-                bay,
-                &camera,
-                e.grip.as_ref().unwrap(),
-            )
-            .unwrap();
-        assert_eq!(label, "Face");
-        assert_eq!(edit.craft.count(), 2);
-        assert!(edit.report.instances()[1].center()[2] < -0.75);
+        for part in [Part::CargoBay, Part::ServiceBay] {
+            let mut c = Craft::empty();
+            c.insert(part, 0).unwrap();
+            let mut config = c.config(0).unwrap();
+            config.deployed = true;
+            c.set_config(0, config).unwrap();
+            let mut e = Editor::with_design(c, "Hold", false);
+            e.capture_placement("Sun tile", 2).unwrap();
+            let mut i = test_input();
+            let bay = rect(0., TOP, i.width, i.height - TOP - FOOT);
+            let camera = e.view.camera(bay, &e.orbit);
+            let floor = e.report.instances()[0]
+                .bay_plates()
+                .find(|p| p.floor)
+                .unwrap();
+            let face = floor.center[2] + 0.5 * floor.size[2];
+            (i.mx, i.my) = camera.project(0., -floor.center[1], face);
+            let mut frame = Frame::default();
+            let (edit, label) = e
+                .placement_target(
+                    &mut Canvas::new(&mut frame, &i),
+                    bay,
+                    &camera,
+                    e.grip.as_ref().unwrap(),
+                )
+                .unwrap();
+            assert_eq!(label, "Face");
+            assert_eq!(edit.craft.count(), 2);
+            // The rail on the floor stands proud of the plate. Allow for
+            // the raised mesh and the millimetre socket grid.
+            let seat = edit.report.instances()[1].wall_seat();
+            assert!((face - 0.001..=face + 0.2 * floor.size[2] + 0.001).contains(&seat[2]));
+        }
     }
 
     #[test]

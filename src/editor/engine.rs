@@ -551,6 +551,36 @@ mod tests {
     }
 
     #[test]
+    fn nozzle_templates_reuse_installed_diameters_on_a_different_bell() {
+        let mut c = Craft::empty();
+        c.insert(Part::Merlin, 0).unwrap();
+        c.insert(Part::Split, 1).unwrap();
+        c.insert(Part::RL10, 2).unwrap();
+        let mut cfg = c.config(0).unwrap();
+        let mut engine = EngineDesign::for_part(Part::Merlin).unwrap();
+        engine.throat = 18;
+        engine.exit = 73;
+        cfg.engine = Some(engine);
+        c.set_config(0, cfg).unwrap();
+
+        // The 990 mm and 1030 mm mounts each reserve 4% for the skirt.
+        // The nearest RL10 steps are round(18 * 990/1030) and round(73 * 990/1030).
+        let mut e = Editor::with_design(c.clone(), "Two bells", false);
+        e.open_engine(2);
+        click(&mut e, "Throat diameter");
+        click(&mut e, "168.1 mm");
+        click(&mut e, "Exit diameter");
+        click(&mut e, "692.2 mm");
+        assert_eq!(e.craft, c);
+        click(&mut e, "Apply    Enter");
+        let installed = e.craft.config(2).unwrap().engine.unwrap();
+        assert_eq!((installed.throat, installed.exit), (17, 70));
+        assert_eq!(e.craft.config(0).unwrap(), cfg);
+        e.history(true);
+        assert_eq!(e.craft, c);
+    }
+
+    #[test]
     fn custom_engine_sweep_limit_only_changes_linked_gimbals_on_apply() {
         // Two independent physical clusters on one linked mount.
         let original = Craft::decode("KSP7 0 ~0191a 0,90,0,2,0,0,~0191a~0192a").unwrap();

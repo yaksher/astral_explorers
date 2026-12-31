@@ -206,6 +206,10 @@ mod tests {
         let loaded = Craft::decode(&c.encode()).unwrap();
         assert_eq!(loaded, c);
         assert!(loaded.weld_sites().iter().all(|w| w.installed));
+        let loads = loaded.ignition_loads();
+        let mut welds = loads.joints.iter().filter(|j| j.weld);
+        assert_eq!(welds.clone().count(), 2);
+        assert!(welds.all(|j| j.fitting_ratio.is_finite() && j.fitting_ratio > 0.));
         let mut f = Flight::try_new(&loaded).unwrap();
         assert_eq!(f.mass(), mass);
         f.launch();
