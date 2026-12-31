@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-163a3528-d7d",
   "createdAt" : "2026-12-31T23:05:14.652Z",
   "dependencies" : [
 
@@ -16,5 +17,5 @@
   "parentID" : "21-erasure",
   "status" : "todo",
   "title" : "Establish crash and separator controls with comparable simulation work counts",
-  "updatedAt" : "2026-12-31T23:05:14.655Z"
+  "updatedAt" : "2026-12-31T23:06:13.338Z"
 }
