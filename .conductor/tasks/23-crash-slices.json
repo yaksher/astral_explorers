@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Prototype resumable work on dense impact ticks without changing underlying physics. Retain retry and solver state across service slices, advance at common epochs, publish completed state coherently. Verify stock hashes, input, save/replay, stalling, backlog and recovery. Compare full work, slice tails and presentation cadence, parked Saturn 500 and 250 and fly 120. Include reproducible offline code and limitations in benchmarks/encounters and tracker/23.md. Stage for review before enabling.",
+  "details" : "Prototype resumable work on dense impact ticks without changing underlying physics. Retain retry and solver state across service slices, advance at common epochs, publish completed state coherently. Verify stock hashes, input, save/replay, stalling, backlog and recovery. Compare full work, slice tails and presentation cadence, parked Saturn 500 and 250 and fly 120. Include reproducible offline code and limitations in benchmarks/encounters and tracker/23.md. Stage for review before enabling.\nAccepted b91d9587 and 0a84f887 as offline evidence. Verified 84 hashes and frozen plan 85f482a6. All 9,372 parity rows matched. Pilot postflight busy. 500 m/s 23.36 ms tick still missed budget and fixed 120 Hz grants modeled 50 ms gaps and 8 calls of debt. No scheduler change.",
   "id" : "23-crash-slices",
   "labels" : [
     "M2",
@@ -18,7 +18,7 @@
     "T09"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Bound crash work per update while preserving exact simulation progress",
-  "updatedAt" : "2026-12-31T19:15:17.188Z"
+  "updatedAt" : "2026-12-31T19:16:14.302Z"
 }
