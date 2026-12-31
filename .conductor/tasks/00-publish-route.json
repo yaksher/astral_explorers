@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0b1c58f2-be4",
   "createdAt" : "2026-12-31T18:48:22.580Z",
   "dependencies" : [
 
@@ -14,5 +15,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Check upstream main and prepare incremental publishing",
-  "updatedAt" : "2026-12-31T18:48:22.582Z"
+  "updatedAt" : "2026-12-31T18:49:00.005Z"
 }
