@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-31T23:32:30.369Z",
+  "dependencies" : [
+    "21-erasure-graph"
+  ],
+  "details" : "Companion to the reviewed 21-erasure-graph cuts in the same feature worktree. Account for the remaining shock at an immediate rigid removal before cutting the load path. Use only the accepted, paid normal wrench with a physical residual bound. Do not change bulk impulse, duplicate reserved work, reapply past shocks, or route through broken, absent or ambiguous connections. Test normal and reversed attachments, surviving loads, prior history, two losses, excluded paths, no duplicate work, and v4 versus trial deck, tank and 8/16 km/s controls with collaborators. Preserve the composition of survivor masks and recheck prior graph controls. Shared lead does all builds and the single feature commit. Document observed joules, limits and chosen response in tracker/14.md, links from tracker/21.md.",
+  "id" : "21-erasure-shock",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-44"
+  ],
+  "parentID" : "21-erasure",
+  "status" : "todo",
+  "title" : "Conserve the impact pulse when a rigid attachment disintegrates",
+  "updatedAt" : "2026-12-31T23:32:30.371Z"
+}
