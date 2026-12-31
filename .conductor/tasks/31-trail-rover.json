@@ -4,7 +4,7 @@
   "dependencies" : [
     "00-air-push"
   ],
-  "details" : "Build an original low, stable editable four-wheel Trail expedition rover with real battery, command and suspension for ordinary flight, independent of Rover Track. Own examples/<unique>.craft, short illustrated-by-controls guide, src/editor/builtins.rs and related picker tests, tests/field_rover.rs. Preserve Survey Rover and 20 stock examples. Verify hangar load/edit/save copy and Runway launch, 50 m on level ground at a useful pace, actual steering both ways, braking, reverse, motor charge use and wheel support, no damage, KSS resume and KMR. If stock hardware cannot do it, isolate the constraint and inform main rather than changing wheel physics. tracker/31.md.",
+  "details" : "Build an original low, stable editable four-wheel Trail expedition rover with real battery, command and suspension for ordinary flight, independent of Rover Track. Own examples/<unique>.craft, short illustrated-by-controls guide, src/editor/builtins.rs and related picker tests, tests/field_rover.rs. Preserve Survey Rover and 20 stock examples. Verify hangar load/edit/save copy and Runway launch, 50 m on level ground at a useful pace, actual steering both ways, braking, reverse, motor charge use and wheel support, no damage, KSS resume and KMR. If stock hardware cannot do it, isolate the constraint and inform main rather than changing wheel physics. tracker/31.md.\nAccepted 66aa9b2c380a608e0c8e790d2f37ab65f004e528. Confirmed 28 desktop and two live tests, 17-entry manifest 57f570a7 and both native previews. Battery use 90.3 kJ, 56.8 m in 10 s, 3.19 m braking and zero damage with turns from reduced speed. Fixed elastic mounts, no independent suspension. Abrupt full-speed steering incurs tyre damage. The misleading generic ballistic countdown on a supported rover needs its own display check. Preserve wt-681318f3-fba/dist/31-trail-rover, including drive.kmr. Await combined release.",
   "id" : "31-trail-rover",
   "labels" : [
     "M3",
@@ -15,7 +15,7 @@
     "task-13"
   ],
   "parentID" : "23-field-play",
-  "status" : "review",
+  "status" : "done",
   "title" : "Drive a stock Trail rover from the hangar",
-  "updatedAt" : "2026-12-31T22:23:15.288Z"
+  "updatedAt" : "2026-12-31T22:24:56.520Z"
 }
