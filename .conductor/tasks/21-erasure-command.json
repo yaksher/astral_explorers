@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-335e43c5-bd8",
   "createdAt" : "2026-12-31T23:06:33.794Z",
   "dependencies" : [
 
@@ -19,5 +20,5 @@
   "parentID" : "21-erasure",
   "status" : "todo",
   "title" : "Keep pilot loss, docking and saved identity coherent when hardware disappears",
-  "updatedAt" : "2026-12-31T23:06:33.797Z"
+  "updatedAt" : "2026-12-31T23:06:34.052Z"
 }
