@@ -320,3 +320,54 @@ fn deployment_gates_the_readout_and_stage_changes_invalidate_it() {
         }
     }
 }
+
+#[test]
+fn hangar_keys_compare_loaded_and_dry_support_without_changing_the_aircraft() {
+    for (name, design, loaded, dry) in [
+        ("Spear", SPEAR, "Margin +0.22 m", "Need 3 supports"),
+        ("Wren", WREN, "Margin +0.16 m", "Margin +0.28 m"),
+    ] {
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            let mut game = Game {
+                editor: Editor::with_design(Craft::decode(design).unwrap(), name, true),
+                ui_scale: scale,
+                ..Game::default()
+            };
+            let original = game.editor.craft.encode();
+            let key = |game: &mut Game, key: u8| {
+                let mut input = test_input();
+                input.dt = 0.1;
+                input.hits[key as usize] = 1;
+                let mut frame = Frame::default();
+                game.render(&input, &mut frame);
+                frame
+            };
+            key(&mut game, b'H');
+            // Let retractable gear run to the end of its real preview stroke.
+            for _ in 0..25 {
+                key(&mut game, 0);
+            }
+            for (step, pressed, expected) in [
+                ("loaded", 0, loaded),
+                ("dry", b'F', dry),
+                ("restored", b'F', loaded),
+            ] {
+                let frame = key(&mut game, pressed);
+                let has = |label: &str| frame.texts.iter().any(|t| t.text == label);
+                assert!(has(expected) && has("RUNWAY"), "{name} {step}");
+                assert_eq!(game.editor.legs.as_ref().unwrap().dry, step == "dry");
+                assert_eq!(game.editor.craft.encode(), original);
+                if let Some(out) = std::env::var_os("ASTRAL_STANCE_FRAMES") {
+                    let size = if scale == UiScale::MIN { 70 } else { 120 };
+                    let path = std::path::Path::new(&out).join(format!("{name}-{step}-{size}.kfr"));
+                    let frame = platform::test_record(&mut game, &test_input());
+                    std::fs::write(path, frame.encode().unwrap()).unwrap();
+                }
+            }
+            key(&mut game, b'H');
+            assert!(game.editor.legs.is_none());
+            assert!(game.editor.undo.is_empty() && game.editor.redo.is_empty());
+            assert_eq!(game.editor.craft.encode(), original);
+        }
+    }
+}

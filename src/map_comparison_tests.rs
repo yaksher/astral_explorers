@@ -608,3 +608,72 @@ fn solo_cue_yields_to_the_live_port_sight_then_returns_when_closed() {
         }
     }
 }
+
+#[test]
+fn solo_cue_leaves_hidden_data_panels_free_for_camera_drags() {
+    let s = fleet();
+    for scale in [UiScale::MIN, UiScale::MAX] {
+        let (mut game, input) = cockpit(&s, scale, 1340., 850.);
+        pick_ship(&mut game, &input, scale, 1);
+        game.mission().view = View::Pilot;
+        let mut toggle = input.clone();
+        toggle.hits[b'0' as usize] = 1;
+        let cards = ["TURN RATE", "FLIGHT COMPUTER"];
+        let check = |labels: &[String], detailed| {
+            for label in ["DATA", "STRUCTURE", "Scout", "BRG", "ELEV"] {
+                assert!(labels.iter().any(|t| t == label), "{label}");
+            }
+            for label in cards {
+                assert_eq!(labels.iter().any(|t| t == label), detailed, "{label}");
+            }
+        };
+        // Enter Pilot first. Its first frame initializes the saved camera pose.
+        check(&pilot_labels(&mut game, &input), false);
+        // The expanded miniature moves into the telemetry area when DATA
+        // closes. Fold it so both former text positions really are empty.
+        let mut fold = input.clone();
+        fold.hits[b';' as usize] = 1;
+        pilot_labels(&mut game, &fold);
+        let before = game.mission().solo_cue_save();
+        check(&pilot_labels(&mut game, &toggle), true);
+        let during = game.mission().solo_cue_save();
+        assert!(before[..before.len() - 1] == during[..during.len() - 1]);
+        assert_eq!(before.last().unwrap() ^ during.last().unwrap(), 2);
+        let tag = if scale == UiScale::MIN { "70" } else { "120" };
+        record_cue(&mut game, &input, &format!("data-{tag}"));
+        let mut frame = Frame::default();
+        game.render(&input, &mut frame);
+        let points = cards.map(|label| {
+            let t = frame.texts.iter().find(|t| t.text == label).unwrap();
+            (t.x + t.size * 0.5, t.y + t.size * 0.5)
+        });
+        let drag = |game: &mut Game, (mx, my)| {
+            let mut press = Input {
+                mx,
+                my,
+                pressed: true,
+                down: true,
+                ..input.clone()
+            };
+            let mut start = Frame::default();
+            game.render(&press, &mut start);
+            press.pressed = false;
+            press.mx -= 55.;
+            let mut end = Frame::default();
+            game.render(&press, &mut end);
+            pilot_labels(game, &input);
+            start.scene[23..26] != end.scene[23..26]
+        };
+        for point in points {
+            assert!(!drag(&mut game, point));
+        }
+        let compact = pilot_labels(&mut game, &toggle);
+        check(&compact, false);
+        assert!(compact.iter().any(|t| t == "+  SHOW"));
+        assert!(before == game.mission().solo_cue_save());
+        for point in points {
+            assert!(drag(&mut game, point));
+        }
+        check(&pilot_labels(&mut game, &input), false);
+    }
+}
