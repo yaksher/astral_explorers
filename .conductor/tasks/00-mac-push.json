@@ -5,7 +5,7 @@
     "33-native-mac",
     "00-publish-route"
   ],
-  "details" : "Publish reviewed f5a85234 including tracker/33.md#mac-saved-designs-and-ui-preferences. Verify clean main, unchanged ticket tree across merge, exact reviewed test-only delta and correct remote tip before and after a regular explicit fast-forward push to origin main. Exclude any other feature commits. No force or private files.",
+  "details" : "Publish reviewed f5a85234 including tracker/33.md#mac-saved-designs-and-ui-preferences. Verify clean main, unchanged ticket tree across merge, exact reviewed test-only delta and correct remote tip before and after a regular explicit fast-forward push to origin main. Exclude any other feature commits. No force or private files.\nPublished and reverified main at 0c4bddf5. Direct origin check matched, ticket tree adbb565a unchanged through the merge. Only the five reviewed files changed besides task updates.",
   "id" : "00-mac-push",
   "labels" : [
     "M3",
@@ -15,7 +15,7 @@
     "task-31"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Merge and push Mac storage regressions to main",
-  "updatedAt" : "2026-12-31T19:21:17.653Z"
+  "updatedAt" : "2026-12-31T19:21:57.905Z"
 }
