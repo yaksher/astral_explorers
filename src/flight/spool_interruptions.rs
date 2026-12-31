@@ -478,3 +478,49 @@ fn spool_supported_cut_still_requires_idle_controls_and_a_balanced_hull() {
         }
     }
 }
+
+#[test]
+fn spool_runway_hinges_follow_the_cast_interval_on_either_side_of_steady() {
+    let craft = Craft::decode(include_str!("../../examples/sonic-jet.craft")).unwrap();
+    let mut base = Flight::runway(&craft).unwrap();
+    // Keep the loaded pose and speed in the runway sweep band without
+    // an earlier tyre strike. Both elevator targets exceed six degrees.
+    base.pos = base.pos + base.up() * 0.5;
+    base.vel = base.vel + base.direction() * 65.;
+    base.refresh_pressure();
+    base.set_sas(false);
+    base.steer(1., 0., 0.);
+    for (drive, throttle, ramp) in [
+        (1. - 0.99e-10, 1., false),
+        (1. - 1.02e-10, 1., true),
+        (1., 0., false),
+    ] {
+        for loaded in [false, true] {
+            let mut f = base.clone();
+            f.set_throttle(1.);
+            let mut seed = f.motor_pulse(0, false, CONTROL_DT).0;
+            assert_eq!(seed.drives.len(), 1);
+            seed.drives[0].1 = drive;
+            f.layout.routing.rotate(&seed, f.time - 100., 100.);
+            f.set_throttle(throttle);
+            if loaded {
+                f.toggle_gear();
+                f.gear_groups.map(&mut f.gear, |g| g.with_speed(0.5));
+                assert!(f.gear.under_load());
+            }
+            let dt = if loaded { 1. / 480. } else { CONTROL_DT / 2. };
+            assert_eq!(f.motor_pulse(0, false, CONTROL_DT).0.ramping, ramp);
+            let mut split = f.clone();
+            f.step(CONTROL_DT);
+            split.step(dt);
+            let hinge = split.control_surfaces().find(|p| p.slot == 9).unwrap();
+            assert!((hinge.angle.to_degrees().abs() - 360. * dt).abs() < 1e-8);
+            assert!(split.panel_target(9).unwrap().to_degrees().abs() > 6.);
+            split.step_to(f.time);
+            assert!((f.angular_velocity() - split.angular_velocity()).len() < 1e-9);
+            assert!((f.vel - split.vel).len() < 1e-9);
+            assert!((f.mass() - split.mass()).abs() < 1e-9);
+            assert_eq!(f.gear(), split.gear());
+        }
+    }
+}

@@ -2778,6 +2778,28 @@ impl Flight {
                 .sync(&self.ground.hulls[row], &mut self.airframe, row);
             let mut arc = self.arc();
             if arc.in_air() {
+                // A changing motor already retries at the cast limit. Sample
+                // the same hinge travel at steady drive and after cutoff.
+                // The limit checks for torque, not its magnitude.
+                if !pulse.ramping
+                    && retry.is_none()
+                    && self.layout.routing.turbines
+                    && self.airframe.has_panels(row)
+                    && (!pulse.drives.is_empty()
+                        || self.layout.groups[row]
+                            .instances
+                            .iter()
+                            .any(|p| p.part.spec().airbreathing))
+                {
+                    let end = self.time + control.hinge_interval;
+                    let until = self
+                        .sweep(props, Some(Vec3::ZERO))
+                        .for_motion(arc, mass)
+                        .limit(arc, end, false, false);
+                    if until < end {
+                        control.hinge_interval = until - self.time;
+                    }
+                }
                 self.airframe.prepare_wakes(row, || {
                     self.attitude
                         .basis
