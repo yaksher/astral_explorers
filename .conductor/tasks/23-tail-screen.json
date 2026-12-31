@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-261ddba9-f10",
   "createdAt" : "2026-12-31T19:24:58.309Z",
   "dependencies" : [
     "51-crater-floor",
@@ -18,5 +19,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Test avoiding endpoint work discarded by crash retries",
-  "updatedAt" : "2026-12-31T19:24:58.310Z"
+  "updatedAt" : "2026-12-31T19:25:11.039Z"
 }
