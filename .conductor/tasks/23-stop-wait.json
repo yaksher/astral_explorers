@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-writer-drift"
   ],
-  "details" : "Offline only. Use the 1,562 dry 1× writer boundary controls from f84d44cf to compare the current after_tick reset against a single half-period wait after late ordinary crash stops followed by the same 60 Hz cadence. Preserve every simulation commitment and drop queued catch-up as now. Distinguish actual stop causes or label a hypothetical upper bound. Retain >100 ms lag resets, pause/resume, step, warp, terminal, long stall and ordinary no-stop behavior. Test exact deadlines and ±1 ns, isolated and clustered synthetic service overruns, reader phase sweeps, inputs and full drain. Check fixed wall horizons and final drain, no added catch-up bursts, no increase in maximum changed-view gap, missing feedback or input age. Require at least one tick of recovered schedule drift on both parked cases under clustered stress. Reject on any regression. Report all results and assumptions, including phase losses and exact feedback behavior. No clocks, runtime or deployment. Evidence in benchmarks/encounters/stop-wait and tracker/23.md with appropriate links.",
+  "details" : "Offline only. Use the 1,562 dry 1× writer boundary controls from f84d44cf to compare the current after_tick reset against a single half-period wait after late ordinary crash stops followed by the same 60 Hz cadence. Preserve every simulation commitment and drop queued catch-up as now. Distinguish actual stop causes or label a hypothetical upper bound. Retain >100 ms lag resets, pause/resume, step, warp, terminal, long stall and ordinary no-stop behavior. Test exact deadlines and ±1 ns, isolated and clustered synthetic service overruns, reader phase sweeps, inputs and full drain. Check fixed wall horizons and final drain, no added catch-up bursts, no increase in maximum changed-view gap, missing feedback or input age. Require at least one tick of recovered schedule drift on both parked cases under clustered stress. Reject on any regression. Report all results and assumptions, including phase losses and exact feedback behavior. No clocks, runtime or deployment. Evidence in benchmarks/encounters/stop-wait and tracker/23.md with appropriate links.\nAccepted f8faf4b2 as a negative offline experiment. Shorter wait rejected. Under six synthetic late stops 50 ms recovered but 3,359 of 6,201 comparisons overwrote additional views, 18 doubled internal changed-view gap and 2,112 of 4,134 FIFO cases delayed some input. No clock data or runtime changes. Preserve wt-80c04d83-795/dist/23-stop-wait, 6,201 rows SHA 75bbbe08.",
   "id" : "23-stop-wait",
   "labels" : [
     "M3",
@@ -17,7 +17,7 @@
     "T08"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Check the idle interval after late crash stops",
-  "updatedAt" : "2026-12-31T20:27:37.089Z"
+  "updatedAt" : "2026-12-31T20:28:32.959Z"
 }
