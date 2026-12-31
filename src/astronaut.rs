@@ -6,6 +6,9 @@ mod canopy;
 pub use canopy::Canopy;
 #[path = "astronaut/grip.rs"]
 mod grip;
+#[path = "astronaut/probes.rs"]
+mod probes;
+pub use probes::EvaSupport;
 #[path = "astronaut/surface.rs"]
 mod surface;
 

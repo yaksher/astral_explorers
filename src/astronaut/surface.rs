@@ -70,38 +70,46 @@ fn terrain(f: &Flight, world: Vec3, range: f64) -> Option<Contact> {
     }
 }
 
+/// The grip controller and the visual pads must use exactly the same
+/// deformed pieces, gear positions and model-space origin.
+pub(super) fn hull_near(
+    f: &Flight,
+    world: Vec3,
+    range: f64,
+) -> Option<(Vec3, impl Iterator<Item = Piece> + '_)> {
+    let (hull, center) = f.geometry(f.airframe.properties(&f.stages));
+    let basis = f.attitude.basis;
+    let offset = world - f.pos;
+    let (mid, half) = hull.enclosure(basis, center);
+    let d = offset - mid;
+    if d.x.abs() > half.x + range || d.y.abs() > half.y + range || d.z.abs() > half.z + range {
+        return None;
+    }
+    let probe = basis.local(offset) + center;
+    let gears = f.gears();
+    let pieces = hull.solids().iter().filter_map(move |solid| {
+        let gear = gears.at(solid.slot);
+        if solid.leg() && gear == Gear::Missing {
+            return None;
+        }
+        // Flexure can carry the entire part outside its rest bounds.
+        // Test the posed sphere before rotating any feature axes.
+        let pose = hull.pose(solid.slot);
+        let piece = hull.member_piece(solid, gear);
+        let (at, radius) = piece.bounds();
+        let delta = probe - pose.point(at);
+        (delta.dot(delta) <= (radius + range).powi(2)).then(|| piece.deformed(pose))
+    });
+    Some((probe, pieces))
+}
+
 /// World-space point and outward unit normal, with reach measured in metres.
 pub(super) fn nearest(f: &Flight, world: Vec3, kind: Kind, range: f64) -> Option<Contact> {
     let (gap, normal) = match kind {
         Kind::Hull => {
-            let (hull, center) = f.geometry(f.airframe.properties(&f.stages));
-            let basis = f.attitude.basis;
-            let offset = world - f.pos;
-            let (mid, half) = hull.enclosure(basis, center);
-            let d = offset - mid;
-            if d.x.abs() > half.x + range
-                || d.y.abs() > half.y + range
-                || d.z.abs() > half.z + range
-            {
-                return None;
-            }
-            let probe = basis.local(offset) + center;
-            let gears = f.gears();
-            let pieces = hull.solids().iter().filter_map(|solid| {
-                let gear = gears.at(solid.slot);
-                if solid.leg() && gear == Gear::Missing {
-                    return None;
-                }
-                // Flexure can carry the entire part outside its rest bounds.
-                // Test the posed sphere before rotating any feature axes.
-                let pose = hull.pose(solid.slot);
-                let piece = hull.member_piece(solid, gear);
-                let (at, radius) = piece.bounds();
-                let delta = probe - pose.point(at);
-                (delta.dot(delta) <= (radius + range).powi(2)).then(|| piece.deformed(pose))
-            });
+            let (probe, pieces) = hull_near(f, world, range)?;
             let (gap, n) = closest(pieces, probe, range)?;
-            (gap, basis.world(n))
+            (gap, f.attitude.basis.world(n))
         }
         Kind::Site => {
             if f.body != Body::Earth {
