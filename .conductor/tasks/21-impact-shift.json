@@ -15,7 +15,7 @@
     "T03"
   ],
   "parentID" : "23-runstead",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Prevent discontinuous fragment motion from creating a deep contact",
-  "updatedAt" : "2026-12-31T20:14:00.630Z"
+  "updatedAt" : "2026-12-31T20:14:00.966Z"
 }
