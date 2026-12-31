@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T21:26:25.860Z",
+  "dependencies" : [
+    "20-rim-extreme"
+  ],
+  "details" : "Extend the isolated db32593c investigation to the real 100 µm closing gap by finding the first true rim-on-face hit. Keep genuine initial clearance. Require fresh, free rigid contact using actual geometry and history, no fixture ID or exact initial symmetry gate. Seed from the precise uniform cast. Verify monotonicity and bracket a signed plane crossing on the finite opposing face, revalidate actual arms and normal after forward(t) and before accepting the prefix. Use one real constraint in the ordinary solve, with no early push, widening or retries. Compare 250 µs direct with 100 µs clear + restored 150 µs, either owner and sign, receiver offset 0.25 mm toward the rim and the reverse which must reject the face hypothesis. Verify absolute arrival time, impulse, work, momentum and loss, follow through a tick with continuous finite-depth ≤120 µm and publication ≤50 µm. Charge no more than one extra precise cast, 20 scalar refinements and one prefix. Stop on any mismatch, ineligible support or missing proof. Preserve rejected controls. Portable study under benchmarks/encounters, tracker/20.md and links to 21/23, no production changes, release or timing.",
+  "id" : "20-rim-arrival",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T05"
+  ],
+  "parentID" : "20",
+  "status" : "todo",
+  "title" : "Locate first finite rim contact from a positive clearance",
+  "updatedAt" : "2026-12-31T21:26:25.862Z"
+}
