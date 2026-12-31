@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Own intercraft.rs and submodules, strike and blast energy handoff in blast.rs and beam.rs where applicable, and tests. Ensure actual irreversible work per side reaches the same collapse-first policy as ground strikes. No deletion from approach speed, duplicated shock, charge, missed contact, invalid trial or stale manifold. Preserve simultaneity, subsequent impulses on retained islands, re-sweep and support, deterministic rollback, one-shot source event. Invalidate stale geometry for empty and compacted bodies even at the same roster count. Test singleton, attached, both orientations, blast/strike, gentler and deliberate miss, pause/resume, serial/parallel. Record tracker/20.md in a separate named section coordinated with work owner.",
+  "details" : "Own intercraft.rs and submodules, strike and blast energy handoff in blast.rs and beam.rs where applicable, and tests. Ensure actual irreversible work per side reaches the same collapse-first policy as ground strikes. No deletion from approach speed, duplicated shock, charge, missed contact, invalid trial or stale manifold. Preserve simultaneity, subsequent impulses on retained islands, re-sweep and support, deterministic rollback, one-shot source event. Invalidate stale geometry for empty and compacted bodies even at the same roster count. Test singleton, attached, both orientations, blast/strike, gentler and deliberate miss, pause/resume, serial/parallel. Record tracker/20.md in a separate named section coordinated with work owner.\nAccepted for the joint commit. Verified v9d 61b442e4 logs 14 focused, 183 broader and 6 ignored. Both ten-step histories byte-match v9. All four 259 m replay arms met 50 µm at the exact first and second tick after contact. Earlier shortened calls can retain up to 97.958 mm overlap where correcting spin is infeasible. Preserve those limits and counters in tracker/20.md and dist/21-erasure-pair, 6,648 KiB. More orbital searches in these cases and no measured timing gain. Lead owns full joint rerun and commit.",
   "id" : "21-erasure-pair",
   "labels" : [
     "M2",
@@ -15,7 +15,7 @@
     "task-44"
   ],
   "parentID" : "21-erasure",
-  "status" : "review",
+  "status" : "done",
   "title" : "Use accepted per-side impact work and retire stale collision contacts",
-  "updatedAt" : "2026-12-31T23:58:31.356Z"
+  "updatedAt" : "2026-12-31T23:58:46.179Z"
 }
