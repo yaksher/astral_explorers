@@ -642,6 +642,10 @@ impl Spec {
             self.valid_air_installation(),
             "air_engine and air_inlet must agree with external demand and inlet capacity",
         )?;
+        require(
+            !self.airbreathing || self.isp_curve.is_empty() && self.isp_sea_level.is_none(),
+            "air_engine already supplies installed pressure performance",
+        )?;
         if let Some(prop) = self.prop_installation() {
             require(
                 matches!(self.profile, Engine { cluster: false })
@@ -978,6 +982,36 @@ mod tests {
             .unwrap_err()
             .contains("oxidizer_ratio")
         );
+    }
+
+    #[test]
+    fn air_engines_require_one_consistent_map_and_duct_class() {
+        let engine = |fields: &str| {
+            parse(
+                r#"shape = "engine""#,
+                &format!("code = 1\nairbreathing = true\nthrust = 10000\nisp = 3000\n{fields}"),
+            )
+        };
+        let duct = |fields: &str| {
+            parse(
+                r#"shape = "module", radial = true"#,
+                &format!("code = 1\n{fields}"),
+            )
+        };
+        assert!(engine("air_engine = 'dart'\nair_draw_kg_s = 120").is_ok());
+        assert!(duct("air_inlet = 'cone'\nintake_kg_s = 65").is_ok());
+        for invalid in [
+            "",
+            "air_engine = 'arrow'",
+            "air_engine = 'light_fan'\nair_draw_kg_s = 10",
+            "air_engine = 'breeze'\nisp_curve = [[0,3000],[1,2000]]",
+            "air_engine = 'breeze'\nisp_sea_level = 2000",
+        ] {
+            assert!(engine(invalid).unwrap_err().contains("air_engine"));
+        }
+        for invalid in ["intake_kg_s = 65", "air_inlet = 'spike'"] {
+            assert!(duct(invalid).unwrap_err().contains("air_inlet"));
+        }
     }
 
     #[test]

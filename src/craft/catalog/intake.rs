@@ -580,6 +580,10 @@ impl Flow {
 }
 
 #[cfg(test)]
+#[path = "air_checks.rs"]
+mod air_checks;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::craft::{Craft, Part};
