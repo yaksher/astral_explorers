@@ -1,0 +1,131 @@
+--- a/src/structure.rs
++++ b/src/structure.rs
+@@ -20,4 +20,6 @@
+ #[path = "transient.rs"]
+ mod transient;
++#[path = "duration.rs"]
++pub(crate) mod duration;
+ pub(crate) use transient::PressureFactor;
+ pub(crate) use transient::bridge::{Mobility, Pad, Port};
+--- a/src/transient.rs
++++ b/src/transient.rs
+@@ -392,4 +392,6 @@
+     ) -> bool {
+         let n = self.masses.len();
++        super::duration::SOLVES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++        super::duration::WIDTH.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
+         let half = 0.5 * h;
+         let mut sample = Scratch::new(n, MaybeUninit::uninit());
+@@ -855,4 +857,5 @@
+             None
+         };
++        let overload = super::duration::overload(tail);
+         let full_decay = super::pulse_fraction(prepared_h);
+         let mut unspent = 1.;
+@@ -892,5 +895,7 @@
+                 }
+             };
+-            let decay = if h == prepared_h {
++            let decay = if overload > 0. {
++                super::duration::fraction(overload * unspent, h)
++            } else if h == prepared_h {
+                 full_decay
+             } else {
+@@ -1025,4 +1030,8 @@
+                 }
+             }
++            super::duration::ADVANCES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++            if overload * unspent > 1. {
++                super::duration::LOADED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++            }
+             stress.pulse_work += work;
+             // Lost energy not coupled into this interval decays with
+@@ -1080,4 +1089,13 @@
+         }
+         stress.pulse_loss = (initial - remaining - stress.pulse_work).max(0.);
++        // Check each attempted response separately, including shortened
++        // advances. Never sum work from retried or discarded proposals.
++        if overload > 0. {
++            let delivered = super::duration::fraction(overload, elapsed);
++            assert!((delivered + unspent - 1.).abs() < 1e-11);
++            assert!(remaining >= 0. && remaining <= initial);
++            assert!((initial - stress.pulse_work - stress.pulse_loss - remaining).abs()
++                < 1e-10 * initial.max(1.));
++        }
+         if initial > 0. {
+             let fraction = remaining / initial;
+--- a/src/ground.rs
++++ b/src/ground.rs
+@@ -176,5 +176,6 @@
+     dt: f64,
+ ) -> Vec3 {
+-    let fraction = crate::craft::structure::pulse_fraction(dt);
++    use crate::craft::structure::duration;
++    let fraction = duration::fraction(duration::overload(pending), dt);
+     let rate = fraction / dt;
+     *transmitting = false;
+@@ -246,12 +247,13 @@
+     }
+
+-    /// Apply an exponential pulse with a 25 ms time constant. Its integral
++    /// Apply the accepted internal pulse. Its integral
+     /// is the contact impulse regardless of how a step was split by the
+     /// impact search. Never feed this force back into the rigid motion.
+-    pub fn transmit(&mut self, parts: &mut [Loads], dt: f64) -> Vec3 {
++    pub fn transmit(&mut self, row: usize, parts: &mut [Loads], dt: f64) -> Vec3 {
+         if !self.transmitting || dt <= 0. {
+             return Vec3::ZERO;
+         }
+-        transmit(&mut self.pending, &mut self.transmitting, parts, dt)
++        let active = self.hulls[row].damage.len();
++        transmit(&mut self.pending[..active], &mut self.transmitting, parts, dt)
+     }
+
+@@ -3101,5 +3103,5 @@
+         let mut loads = vec![Loads::default(); craft.count()];
+         let dt = 0.025 * std::f64::consts::LN_2;
+-        let applied = f.ground.transmit(&mut loads, dt);
++        let applied = f.ground.transmit(0, &mut loads, dt);
+         assert!((applied * dt - Vec3::Y * 60.).len() < 1e-9);
+         assert!((loads[slot(0)].torque * dt - Vec3::Z * 4.).len() < 1e-9);
+--- a/src/flight.rs
++++ b/src/flight.rs
+@@ -2871,5 +2871,5 @@
+             };
+             let burned = self.thermal.commit(trial);
+-            let reaction = self.ground.transmit(&mut self.attitude.parts, elapsed);
++            let reaction = self.ground.transmit(row, &mut self.attitude.parts, elapsed);
+             if !dynamic {
+                 if reaction != Vec3::ZERO
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -3401,4 +3401,5 @@
+     // momentum also adjusts the loss reported by each collision.
+     fn transmit(&mut self, world: &mut Flight, count: usize) {
++        let ledger = duration_observe::begin(world, &self.contacts);
+         // Settle each field exactly once, even for multiple simultaneous
+         // contacts. A zero-mass terrain proxy has no internal field.
+@@ -3525,4 +3526,7 @@
+                 );
+             }
++        }
++        if let Some(old) = ledger {
++            duration_observe::transfer(old, world, &self.contacts, &self.motion);
+         }
+         // Every bulk impulse used the original contact arms. Only now
+@@ -4425,4 +4429,5 @@
+             }
+             world.commit_piece_cuts();
++            duration_observe::boundary(world);
+             // If an event consumed a tiny fraction of a full sweep,
+             // shorten the following chord. Otherwise the same grazing
+--- a/src/debris.rs
++++ b/src/debris.rs
+@@ -565,4 +565,7 @@
+             .map_or(0., |f| f.pending.iter().map(|p| p.joules).sum())
+     }
++    pub(super) fn duration_tail(&self) -> &[Impact] {
++        self.frame.as_ref().map_or(&[], |f| f.pending.as_slice())
++    }
+     pub fn stress(&self) -> Option<Stress> {
+         self.frame.as_ref().map(|f| f.stress.clone())
