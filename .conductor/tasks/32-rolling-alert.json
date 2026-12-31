@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-31T22:25:42.768Z",
+  "dependencies" : [
+    "31-trail-rover"
+  ],
+  "details" : "Reproduce 66aa9b2c Trail drive with EARTH IMPACT T−1 at 600 cm/s. Keep genuine orbital and airborne warnings. Gate only the generic Pilot coast readout in src/instruments/trajectory.rs after air and propeller instruments. Prefer hiding the irrelevant forecast on actual wheel support and letting the existing DRIVE and SURFACE readouts speak. Require current loaded tyre contact and no stale support. Use an additive pure read-only query in src/ground.rs and src/contact.rs if needed. No physics, save, prediction, map, time, camera, input or model changes. Avoid per-frame full terrain or hull scans on unrelated craft. Verify supported driving and braking with Trail, Survey and Wren taxi instruments, separation, jump, drop, unloading and real ballistic Moon and Earth arrivals, legacy ascent warnings, bytes and replay. Show before and after at 70/120%, update examples/trail-rover.md and tracker/32.md, link relevant verification logs. Preserve original rover evidence.",
+  "id" : "32-rolling-alert",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-32",
+    "task-31",
+    "task-21",
+    "task-30",
+    "task-23"
+  ],
+  "parentID" : "23-field-play",
+  "status" : "todo",
+  "title" : "Suppress the false impact countdown on a supported rover",
+  "updatedAt" : "2026-12-31T22:25:42.771Z"
+}
