@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-c65a65b4-e60",
   "createdAt" : "2026-12-31T22:44:30.997Z",
   "dependencies" : [
     "51-ground-cover",
@@ -23,5 +24,5 @@
   "parentID" : "23-field-play",
   "status" : "todo",
   "title" : "Test mission records, EVA reports and terrain together in an isolated world",
-  "updatedAt" : "2026-12-31T22:44:30.999Z"
+  "updatedAt" : "2026-12-31T22:44:47.653Z"
 }
