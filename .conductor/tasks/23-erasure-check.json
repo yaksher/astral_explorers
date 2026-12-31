@@ -11,7 +11,7 @@
     "21-erasure-command",
     "21-erasure-shock"
   ],
-  "details" : "Take the approved shared feature and compare with established reference at identical simulated targets. Audit work accounting and scaling, actual disappearance including detached root, post-cut charge and mass, pilot loss, rendering and counts. Run both worker settings, replays, saves, severe and mild controls including Wren, launch, wheel, 20/60/250 shared crush, mechanical separation and gameplay. Preserve all deviations explicitly. Record tracker/23.md with portable comparison and caveats.\nUse reference scripts from 23-erasure-reference. Reproduce configured AaBa~0305a[1.25:20:100] 3/15/250 m/s, powered and shielded variants, 4-point detached 1.246 MJ ring, 450 kJ equal-work 1.25/2.5 m pairs. Confirm full remaining motion before deletion, 10 m/s fin and 16 m/s broadside, 1/4 worker counts on 500/250 at matched simulated epochs. Verify rollback, repeat load after 100% HP, event-time IDs distinct from live or retired indices and catch-up interruptions. Do not infer wall-clock savings from these counts.",
+  "details" : "Take the approved shared feature and compare with established reference at identical simulated targets. Audit work accounting and scaling, actual disappearance including detached root, post-cut charge and mass, pilot loss, rendering and counts. Run both worker settings, replays, saves, severe and mild controls including Wren, launch, wheel, 20/60/250 shared crush, mechanical separation and gameplay. Preserve all deviations explicitly. Record tracker/23.md with portable comparison and caveats.\nUse reference scripts from 23-erasure-reference. Reproduce configured AaBa~0305a[1.25:20:100] 3/15/250 m/s, powered and shielded variants, 4-point detached 1.246 MJ ring, 450 kJ equal-work 1.25/2.5 m pairs. Confirm full remaining motion before deletion, 10 m/s fin and 16 m/s broadside, 1/4 worker counts on 500/250 at matched simulated epochs. Verify rollback, repeat load after 100% HP, event-time IDs distinct from live or retired indices and catch-up interruptions. Do not infer wall-clock savings from these counts.\nApply only f3328fa6c4911752e5fef6b4f356765216a45a74 for the portable baseline. Follow benchmarks/encounters/erasure-reference/README.md with MODE=counters for the approved runtime, record all 87 rows with 16 parked windows. Separate equal-clock from natural, count retries, collisions and peaks including early and late impacts. Preserve the inherited depth failures. Verify residual transfers to reachable survivors only against paired deck, split branch, 8/16 km/s and 45 m/s internal blast paths. Compare work against stock, since the transfer trial increased some collision counts against the disabled revision.",
   "id" : "23-erasure-check",
   "labels" : [
     "M3",
@@ -28,5 +28,5 @@
   "parentID" : "21-erasure",
   "status" : "todo",
   "title" : "Verify collapse-first disintegration, deterministic replay and equivalent crash workloads",
-  "updatedAt" : "2026-12-31T23:32:30.371Z"
+  "updatedAt" : "2026-12-31T23:38:42.779Z"
 }

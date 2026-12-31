@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "In a separate worktree on 5d0ea4ac runtime create an isolated reusable offline observer plus reductions for powered and loose disk and violent crash controls. Identify actual parts, fitted ratings and local work, selected real separator survivor(s) and their chronology. Measure 1/4 worker 500 and 250 parked crashes at equal simulated horizons through first 181 and late 1800 targets where feasible. Log live hardware, per-body part steps, body count and actual solver work including retries, distinguish opening peak and late cost. Preserve known misses before cuts. Add a focused playable violent separator case if stock cases lack them. Share calibrating cases and a reproducible comparison harness early with shared branch owners. No gameplay changes. Preserve observer and results in benchmarks/encounters and tracker/23.md.",
+  "details" : "In a separate worktree on 5d0ea4ac runtime create an isolated reusable offline observer plus reductions for powered and loose disk and violent crash controls. Identify actual parts, fitted ratings and local work, selected real separator survivor(s) and their chronology. Measure 1/4 worker 500 and 250 parked crashes at equal simulated horizons through first 181 and late 1800 targets where feasible. Log live hardware, per-body part steps, body count and actual solver work including retries, distinguish opening peak and late cost. Preserve known misses before cuts. Add a focused playable violent separator case if stock cases lack them. Share calibrating cases and a reproducible comparison harness early with shared branch owners. No gameplay changes. Preserve observer and results in benchmarks/encounters and tracker/23.md.\nReviewed f3328fa6c4911752e5fef6b4f356765216a45a74 against 5d0ea4ac, only observer and linked reports. Main reran the portable audit, 9 tests and verification of all 2,171 archived proof entries, 396 current and 251 earlier raw files. 79 runs, 1,452 historical rows and 3,966 one/four-worker matched calls. Preserve wt-b72f39dc-579/dist/23-erasure-reference (81 MiB, proof 7863126b). This establishes the baseline only. Downstream 23-erasure-check must run the counters on the approved candidate.",
   "id" : "23-erasure-reference",
   "labels" : [
     "M3",
@@ -15,7 +15,7 @@
     "task-23"
   ],
   "parentID" : "21-erasure",
-  "status" : "review",
+  "status" : "done",
   "title" : "Establish crash and separator controls with comparable simulation work counts",
-  "updatedAt" : "2026-12-31T23:36:29.222Z"
+  "updatedAt" : "2026-12-31T23:38:42.779Z"
 }
