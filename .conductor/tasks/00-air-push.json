@@ -5,7 +5,7 @@
     "00-gear-push",
     "23-air-check"
   ],
-  "details" : "Publish the reviewed air integration after verifying models, save and recording changes, playable example and test evidence, signatures and all links. Require clean main, exact approved source, tracker/23.md verification, task-preserving merge and explicit normal main push. Verify remote before and after.\nApproved tip 6b34a1a362056b2d0f4dcc72289477781a285279 only over 5e0e5dae. Exact non-ticket files required. Recheck 23-air-check runtime ef21a49a, b89e1114 Dove recording, six KMRs, signed app, four manifests and retained historical flags before publication.",
+  "details" : "Publish the reviewed air integration after verifying models, save and recording changes, playable example and test evidence, signatures and all links. Require clean main, exact approved source, tracker/23.md verification, task-preserving merge and explicit normal main push. Verify remote before and after.\nApproved tip 6b34a1a362056b2d0f4dcc72289477781a285279 only over 5e0e5dae. Exact non-ticket files required. Recheck 23-air-check runtime ef21a49a, b89e1114 Dove recording, six KMRs, signed app, four manifests and retained historical flags before publication.\nAccepted cb5e198b1ee0ac638bf9a599769f70f53d34091a. Direct SSH origin initially 5e0e5dae and verified after one ordinary merge push. Checked parents 1cbd6240 and 6b34a1a3, tree 5334f806, first parent tickets 014f65cd and identical non-tickets. Signed 712e6a49, 207 resources, six recordings, 4470 links and 4 evidence manifests verified. Preserve all four 23-air-check release and verification roots.",
   "id" : "00-air-push",
   "labels" : [
     "M3",
@@ -19,7 +19,7 @@
     "task-33"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Publish verified airbreathing propulsion and example aircraft",
-  "updatedAt" : "2026-12-31T22:03:01.985Z"
+  "updatedAt" : "2026-12-31T22:03:19.003Z"
 }

@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Dec 31 engine request. Add physical time response to all existing jets, turbofans and propellers, speed and pressure maps, selectable ramjet and scramjet families with compatible intake properties and automatic routing on one aircraft, in-game feedback and playable examples. Check fuel, controls, stock and edited flights, performance envelopes, saves, replay and combined regression tests. Merge and push after review. tracker/22.md and related logs.",
+  "details" : "Dec 31 engine request. Add physical time response to all existing jets, turbofans and propellers, speed and pressure maps, selectable ramjet and scramjet families with compatible intake properties and automatic routing on one aircraft, in-game feedback and playable examples. Check fuel, controls, stock and edited flights, performance envelopes, saves, replay and combined regression tests. Merge and push after review. tracker/22.md and related logs.\nPublished cb5e198b after all 16 child tickets passed review. Runtime ef21a49a. Both fast examples, four dedicated inlets and four high-speed engines, cold starts, spool and drive maps verified. Models 463/464 start fresh. Ten historical optional input failures and off-strip stops remain documented. No elapsed inference.",
   "id" : "22-air-power",
   "labels" : [
     "M3",
@@ -18,7 +18,7 @@
     "T09"
   ],
   "parentID" : "23-runstead",
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Model engine response and add high-speed airbreathing propulsion",
-  "updatedAt" : "2026-12-31T18:56:10.009Z"
+  "updatedAt" : "2026-12-31T22:03:19.003Z"
 }
