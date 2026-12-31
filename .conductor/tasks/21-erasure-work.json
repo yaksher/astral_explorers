@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-c0993153-c7f",
   "createdAt" : "2026-12-31T23:05:14.652Z",
   "dependencies" : [
 
@@ -15,5 +16,5 @@
   "parentID" : "21-erasure",
   "status" : "todo",
   "title" : "Reserve only local excess work after exhausting crush travel",
-  "updatedAt" : "2026-12-31T23:05:14.655Z"
+  "updatedAt" : "2026-12-31T23:05:57.582Z"
 }
