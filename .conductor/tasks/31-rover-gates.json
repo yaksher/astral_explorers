@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-31T22:08:26.060Z",
+  "dependencies" : [
+    "00-air-push"
+  ],
+  "details" : "Add an optional solo checkpoint slalom and controlled stop challenge on the existing Rover Track course. Make the challenge discoverable in the existing track menu. Use visible course markers, unambiguous direction and next gate, split times on simulation ticks and clean finish, missed-gate feedback and restart. Use swept ordered gate crossings with real vehicle pose, including reverse and wrong-way passes, no teleport credits or pause-time advantage. Preserve normal courses, ball, friction, two-rover mode and saves. Prefer deriving progress from existing replay or explicit restart of this optional exercise after loading, no silent reset or global schema change. Own track-specific road_panel/track_view/rover mesh and focused tests, no general Scenarios layout, ask main if shared entry needed. Demonstrate a full drive through and deliberate miss, pause and restart. tracker/31.md.",
+  "id" : "31-rover-gates",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-31",
+    "task-32",
+    "task-30"
+  ],
+  "parentID" : "23-field-play",
+  "status" : "todo",
+  "title" : "Add a precision driving challenge to Rover Track",
+  "updatedAt" : "2026-12-31T22:08:26.062Z"
+}

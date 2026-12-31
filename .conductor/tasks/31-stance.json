@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-31T22:08:26.060Z",
+  "dependencies" : [
+    "00-air-push"
+  ],
+  "details" : "In the existing Legs inspection add a clear static support footprint preview at deployment. Project the stage centre of mass along the declared gravity direction against actual deployed feet or wheels, show signed stability margin and identify a tipping edge or insufficient supports. Distinguish runway and upright, symmetric and asymmetric layouts, weight changes, blocked travel, stowed, degenerate and mixed-height gear. Never suggest load capacity or dynamic safety when unsupported. Own src/editor/legs.rs with an optional submodule and focused fixtures. Preserve existing interaction, obstruction witness and all editor bytes. Verify keyboard, touch, narrow UI and representative native captures. tracker/31.md.",
+  "id" : "31-stance",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-31",
+    "task-13",
+    "task-14"
+  ],
+  "parentID" : "23-field-play",
+  "status" : "todo",
+  "title" : "Check whether a vehicle can stand on its landing gear before launch",
+  "updatedAt" : "2026-12-31T22:08:26.062Z"
+}

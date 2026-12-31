@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-31T22:08:26.060Z",
+  "dependencies" : [
+    "00-air-push"
+  ],
+  "details" : "Implement a separate solo Scenarios entry for a brief, controllable final lunar descent using the lander near the real surveyed Lune site. Give the player a meaningful burn, attitude and gear decision with a brief initial cue and restart. Use ordinary flight and terrain. Prefer the established practice start flow, deterministic placement, isolated saves, no cached user snapshots or long mission fast-forward on click. Own lunar setup in src/flight/ and Start integration in recording.rs, main_menu/scenarios.rs and dedicated practice wiring. Coordinate with main before any format change, reserve additive start tag only, no shared version edits, old inputs must replay. Demonstrate a documented good landing and a failed no-burn case with actual inputs, pause, retry, restore and recording replay. Keep the guided Moon and both existing impacts unchanged. No orbital or controller retuning. tracker/31.md.",
+  "id" : "31-moon-practice",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-31",
+    "task-32",
+    "task-23",
+    "task-33",
+    "task-15"
+  ],
+  "parentID" : "23-field-play",
+  "status" : "todo",
+  "title" : "Start a short playable manual landing above the surveyed Moon",
+  "updatedAt" : "2026-12-31T22:08:26.062Z"
+}
