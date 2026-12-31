@@ -109,8 +109,8 @@ fn unequal_requests_share_two_damaged_inlets_by_kg_per_second() {
     let demand_b = b.spec.air_demand(atm, air, Vec3::Y);
     assert!(demand_a > 0. && demand_b > 0. && captured > 0. && captured < demand_a + demand_b);
     let requests = [(a, 0.4), (spike, 0.), (b, 1.), (cone, 0.)];
-    let allocation = Allocation::new(atm, air, requests.into_iter());
-    let reversed = Allocation::new(atm, air, requests.into_iter().rev());
+    let allocation = Allocation::new(atm, air, None, requests.into_iter());
+    let reversed = Allocation::new(atm, air, None, requests.into_iter().rev());
     assert_eq!(allocation.fraction(a), allocation.fraction(b));
     assert_eq!(reversed.fraction(a), allocation.fraction(a));
     close(
@@ -119,7 +119,10 @@ fn unequal_requests_share_two_damaged_inlets_by_kg_per_second() {
     );
     // At small throttle the remaining engine can use its whole request.
     let low = [(a, 0.01), (b, 0.), (cone, 0.), (spike, 0.)];
-    assert_eq!(Allocation::new(atm, air, low.into_iter()).fraction(a), 1.);
+    assert_eq!(
+        Allocation::new(atm, air, None, low.into_iter()).fraction(a),
+        1.
+    );
 }
 
 #[test]
@@ -133,7 +136,7 @@ fn mixed_ducts_do_not_cross_feed_when_both_classes_are_running() {
         let (a, b) = (&ram.sites[2], &other.sites[2]);
         let (spike, duct) = (&ram.sites[3], &other.sites[3]);
         let both = [(a, 1.), (b, 0.5), (spike, 0.), (duct, 0.)];
-        let share = |n| Allocation::new(atm, ram.inlet_air, both.into_iter().take(n));
+        let share = |n| Allocation::new(atm, ram.inlet_air, None, both.into_iter().take(n));
         let full = share(4);
         assert!(full.fraction(a) > 0. && full.fraction(b) > 0.);
         assert_eq!(share(3).fraction(a), full.fraction(a));
@@ -218,7 +221,7 @@ fn conventional_integral_engines_do_not_compete_with_external_intakes() {
         pod.detach(&Slots::one(3));
         let engine = &pod.sites[2];
         let mixed = [(&jet.sites[2], 1.), (engine, 1.), (&jet.sites[3], 0.)];
-        let share = Allocation::new(1., jet.inlet_air, mixed.into_iter());
+        let share = Allocation::new(1., jet.inlet_air, None, mixed.into_iter());
         close(share.fraction(&jet.sites[2]), expected);
         assert_eq!(share.fraction(engine), 1.);
         close(pod.pulse(0, 1.).thrust, baseline.thrust);

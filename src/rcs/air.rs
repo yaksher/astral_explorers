@@ -206,7 +206,7 @@ fn hold(f: &mut Flight, dt: f64) -> (f64, f64) {
         expected.torque = expected.torque + wrench.torque;
     }
     assert_eq!(mix.achieved, expected);
-    assert_eq!(mix.flow, pulse.flow);
+    assert_eq!(mix.flow, pulse.reaction_flow);
     let elapsed = dt.min(pulse.duration);
     let before = f.propellants(1).unwrap()[0];
     f.consume(&pulse, elapsed);
@@ -373,4 +373,154 @@ fn spool_duct_shared_disk_preserves_manual_power_and_respects_a_hot_cap() {
     assert!(limited > 0. && limited <= 0.1 * out.fuel_kg_s * (1. + 1e-10));
     f.set_rcs_supply(Some(0.)).unwrap();
     assert_eq!(hold(&mut f, CONTROL_DT), (0., 0.));
+}
+
+fn mixed_pair() -> Flight {
+    rig(
+        &[
+            (Part::JT8D, EngineRole::Main, -5, 100),
+            (Part::Ghost, EngineRole::Reaction, 0, 100),
+        ],
+        true,
+        0.,
+    )
+}
+
+#[test]
+fn mixed_intake_fixed_main_and_ghost_share_a_single_comet() {
+    let main = Part::JT8D.spec();
+    let jet = Part::Ghost.spec();
+    let share = 38. / (148.3 + 38.);
+    for (throttle, fraction, supply) in [
+        (1., 1., None),
+        (1., 0.5, None),
+        (0.5, 0.4, None),
+        (0.25, 1., None),
+        (0.15, 0.5, None),
+        (0., 1., None),
+        (1., 1., Some(0.04)),
+        (1., 1., Some(0.)),
+    ] {
+        let mut f = mixed_pair();
+        f.set_throttle(throttle);
+        let requested = jet.thrust * share * fraction;
+        ask(&mut f, 4, requested);
+        let granted = requested.min(supply.unwrap_or(f64::INFINITY) * jet.isp * G0);
+        f.set_rcs_supply(supply).unwrap();
+        let jet_drive = granted / jet.thrust;
+        let main_drive = f64::min(throttle, (38. - 38. * jet_drive) / 148.3);
+        let main_force = main.thrust * main_drive;
+        let main_flow = main_force / (main.isp * G0);
+        let jet_flow = granted / (jet.isp * G0);
+        let first = hold(&mut f, CONTROL_DT);
+        let first_jet = f.rcs_allocation().unwrap();
+        let partial = bincode::serialize(&f).unwrap();
+        let mean = |tau: f64| 1. + tau * (-CONTROL_DT / tau).exp_m1() / CONTROL_DT;
+        let m = mean(main.air_response().unwrap().0);
+        let j = mean(jet.air_response().unwrap().0);
+        for iteration in 0..2 {
+            if iteration != 0 {
+                f = bincode::deserialize(&partial).unwrap();
+            }
+            hold(&mut f, 65.);
+            let settled = hold(&mut f, CONTROL_DT);
+            let achieved = f.rcs_allocation().unwrap();
+            let common = f.part_supply(2).unwrap().intake;
+            let reaction = f.engine_output(4);
+            let fixed = f.engine_output(2);
+            println!(
+                "throttle={throttle} request={requested:.9} cap={supply:?} common={common:.10} Ghost={reaction:.9} Main={fixed:.9} LF={:.12}",
+                settled.1
+            );
+            near(reaction, granted);
+            near(fixed, main_force);
+            near(achieved.achieved.force.len(), granted);
+            near(achieved.flow, jet_flow);
+            near(achieved.residual.force.len(), requested - granted);
+            near(f.engine_response(4).unwrap(), jet_drive);
+            near(f.engine_response(2).unwrap(), main_drive);
+            near(settled.1, main_flow + jet_flow);
+            near(settled.0, main_force + granted);
+            near(f.part_supply(4).unwrap().intake, common);
+            near(
+                148.3 * fixed / main.thrust + 38. * reaction / jet.thrust,
+                (148.3 * throttle + 38. * jet_drive).min(38.),
+            );
+            if throttle > 0. {
+                near(common, main_drive / throttle);
+            }
+            near(first.0, main_force * m + granted * j);
+            near(first.1, main_flow * m + jet_flow * j);
+            near(first_jet.flow, jet_flow * j);
+            near(first_jet.achieved.force.len(), granted * j);
+        }
+    }
+}
+
+#[test]
+fn mixed_intake_hot_steps_keep_air_and_fuel_within_budget() {
+    let main = Part::JT8D.spec();
+    let jet = Part::Ghost.spec();
+    let share = 38. / (148.3 + 38.);
+    let mut f = mixed_pair();
+    assert!(f.set_engine_role(4, EngineRole::Shared));
+    f.set_rcs(false);
+    f.set_rcs_supply(Some(0.)).unwrap();
+    f.set_throttle(0.8);
+    let (pulse, _) = f.motor_pulse(0, false, 65.);
+    assert!(f.rcs_allocation().is_none());
+    f.consume(&pulse, 65.);
+    f.time += 65.;
+    // The closed supply has no effect on an unarmed Shared motor.
+    // Both engines draw in proportion to the same direct valve command.
+    near(f.engine_output(2), main.thrust * share);
+    near(f.engine_output(4), jet.thrust * share);
+    near(f.part_supply(2).unwrap().intake, share / 0.8);
+
+    assert!(f.set_engine_role(4, EngineRole::Reaction));
+    f.set_rcs(true);
+    f.set_throttle(1.);
+    for (fraction, cap) in [(0.2, 1.), (1., 0.04), (1., 1.), (0., 1.), (0.5, 1.)] {
+        ask(&mut f, 4, jet.thrust * share * fraction);
+        f.set_rcs_supply(Some(cap)).unwrap();
+        for _ in 0..10 {
+            let (thrust, flow) = hold(&mut f, CONTROL_DT);
+            let mix = f.rcs_allocation().unwrap();
+            let reaction = mix.achieved.force.len();
+            let fixed = thrust - reaction;
+            let air = 148.3 * fixed / main.thrust + 38. * reaction / jet.thrust;
+            assert!(air > 0. && air <= 38. + 1e-9);
+            near(mix.flow, reaction / (jet.isp * G0));
+            near(flow, mix.flow + fixed / (main.isp * G0));
+            assert!(mix.flow <= cap + 1e-12);
+            assert_eq!(reaction == 0., fraction == 0.);
+        }
+    }
+}
+
+#[test]
+fn mixed_intake_a_hot_jet_cannot_reserve_a_second_inlet() {
+    let mut f = mixed_pair();
+    let main = Part::JT8D.spec();
+    let jet = Part::Ghost.spec();
+    let share = 38. / (148.3 + 38.);
+    assert!(f.set_thrust_limit(2, 0));
+    ask(&mut f, 4, jet.thrust);
+    hold(&mut f, 65.);
+    near(f.engine_response(4).unwrap(), 1.);
+    // Reopening the JT8D with the Ghost already hot makes its previous
+    // drive impossible to sustain. Even at full upstream valve travel
+    // the two ports can now receive only their proportional shares.
+    assert!(f.set_thrust_limit(2, 100));
+    f.set_throttle(1.);
+    ask(&mut f, 4, jet.thrust * share * 0.5);
+    let (thrust, flow) = hold(&mut f, CONTROL_DT);
+    let tau = main.air_response().unwrap().0;
+    let mean = 1. + tau * (-CONTROL_DT / tau).exp_m1() / CONTROL_DT;
+    let fixed = main.thrust * share * mean;
+    let hot = jet.thrust * share;
+    near(f.rcs_allocation().unwrap().achieved.force.len(), hot);
+    near(thrust, fixed + hot);
+    near(flow, fixed / (main.isp * G0) + hot / (jet.isp * G0));
+    assert!(f.engine_response(4).unwrap() > share);
 }

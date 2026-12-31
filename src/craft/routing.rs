@@ -1332,7 +1332,8 @@ impl Routing {
             };
             (p, request)
         });
-        air::Allocation::new(atm, air, sites)
+        let controlled = valves.filter(|v| !v.reaction.is_empty()).map(|_| row);
+        air::Allocation::new(atm, air, controlled, sites)
     }
 
     fn full_air(&self, row: usize, circuits: &[Circuit]) -> air::Allocation {
@@ -1614,7 +1615,7 @@ impl Routing {
             // Catalogue validation reserves turbines and inlet demand for
             // airbreathers. A vacuum-only motor still cuts out in air.
             let (vacuum, efficiency, disk) = if p.spec.airbreathing {
-                let fraction = valves.meter(p) * air.as_ref().map_or(1., |a| a.fraction(p));
+                let fraction = valves.meter(p) * air.as_ref().map_or(1., |a| a.capacity(p));
                 let (drive, target) = p.drive(command / p.rated, fraction, window);
                 let (flow, efficiency, disk) = p.performance(atm, inlet_air, drive);
                 if window.is_some_and(|w| w.dt > 0.) && flow > 0. && efficiency > 0. && target > 0.
