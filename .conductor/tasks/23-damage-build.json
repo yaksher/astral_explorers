@@ -5,7 +5,7 @@
     "00-eva-fold-push",
     "23-damage-check"
   ],
-  "details" : "Apply only reviewed miniature and HUD changes to the published EVA and fragment release. Check exact runtime scope, verified version and recordings, both ignored and required controls, full test matrix and sealed release. Compare actual pilot frames with DATA off, on, rising load, jam or accumulated damage, stage, severe and surviving hits, deployed gear, long and asymmetric craft. Preserve legibility, target and crew, no stale locations. Confirm unchanged orbital trajectory, saves, replay, map, edit and LAN. Provide signed Mac app, full and close-up images with reproducible inputs and verification manifest in dist, tracker/23.md.\nUser explicitly wants Flight Computer and Hottest Part panels off by default. Capture real DATA-off clean and damaged craft, no hidden hit boxes, restore details on demand, ensure essential warnings and controls survive in signed game.\nBase is published 5d0ea4aca2ef5e4ca8d8e54d894496180b80ba9c with runtime db2193e6. Preserve exact EVA and fragment deltas and add geometry 1d1aad3e then HUD 2694c2c9. Re-verify published app 25498e09 and source a4b220e4 as the game baseline. Obtain expected controls from 23-damage-check.",
+  "details" : "Apply only reviewed miniature and HUD changes to the published EVA and fragment release. Check exact runtime scope, verified version and recordings, both ignored and required controls, full test matrix and sealed release. Compare actual pilot frames with DATA off, on, rising load, jam or accumulated damage, stage, severe and surviving hits, deployed gear, long and asymmetric craft. Preserve legibility, target and crew, no stale locations. Confirm unchanged orbital trajectory, saves, replay, map, edit and LAN. Provide signed Mac app, full and close-up images with reproducible inputs and verification manifest in dist, tracker/23.md.\nUser explicitly wants Flight Computer and Hottest Part panels off by default. Capture real DATA-off clean and damaged craft, no hidden hit boxes, restore details on demand, ensure essential warnings and controls survive in signed game.\nBase is published 5d0ea4aca2ef5e4ca8d8e54d894496180b80ba9c with runtime db2193e6. Preserve exact EVA and fragment deltas and add geometry 1d1aad3e then HUD 2694c2c9. Re-verify published app 25498e09 and source a4b220e4 as the game baseline. Obtain expected controls from 23-damage-check.\nAccepted 439b211ca76e93084bb08ddd4eab35696cb85a10 for publication. Verified exact 10 paths, ordered -x picks and tracker only at tip, unchanged .conductor, source 301b7f84, ad hoc signed executable 5cb077fc, 808 hashes 414a5904, 14 archive entries, both scales and compact map. The offline reviewer reproduced 2378 enabled, 61 LAN, four server, four Metal checks and 77 native views, 190 identical save endpoints and thirteen DATA triples. Pilot controls retain the ten plus two flags. No timing, window or Vulkan claims. See wt-3e42fc0d-c79/dist/23-damage-build, 878 MiB.",
   "id" : "23-damage-build",
   "labels" : [
     "M3",
@@ -17,7 +17,7 @@
     "task-04"
   ],
   "parentID" : "30-damage-display",
-  "status" : "review",
+  "status" : "done",
   "title" : "Integrate the verified holographic damage instrument into a signed game",
-  "updatedAt" : "2026-12-31T23:18:27.413Z"
+  "updatedAt" : "2026-12-31T23:19:32.365Z"
 }
