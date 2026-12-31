@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-1db19b71-3ca",
   "createdAt" : "2026-12-31T19:16:14.300Z",
   "dependencies" : [
     "51-crater-floor",
@@ -22,5 +23,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Measure and reduce repeated terrain work under fragment tracks",
-  "updatedAt" : "2026-12-31T19:16:14.302Z"
+  "updatedAt" : "2026-12-31T19:29:45.437Z"
 }
