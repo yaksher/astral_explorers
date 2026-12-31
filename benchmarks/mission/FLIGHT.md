@@ -15,7 +15,7 @@ in the flight directory. Formation, slow and fast approaches share the
 rendezvous slot. Docking and station docking have their own slots.
 **Revert to VAB** leaves the current bay design and the previously
 parked world intact.
-The **Home** manual slot lives in `Flight/v44/model459` under the game’s data
+The **Home** manual slot lives in `Flight/v44/model461` under the game’s data
 directory. On macOS this is `~/Library/Application Support/Astral Explorers`.
 On iOS the game uses the app container’s Application Support directory
 under `Astral Explorers`. Both flight and world slots use the current
@@ -26,7 +26,7 @@ disk. Use **New World** to create a slot for the current model.
 
 **New World** publishes an empty world before opening the space center.
 **Load World** lists worlds with a checkpoint for the current model.
-**Home** uses `World/v28/model459`. Other worlds use a `world-<name>`
+**Home** uses `World/v28/model461`. Other worlds use a `world-<name>`
 subdirectory in each of the world and manual flight directories. For
 example, the world **Horizon** keeps its fleet and its manual save in
 separate `world-Horizon` folders. A failed load keeps the active
@@ -69,7 +69,7 @@ storage thread handles file I/O, validates the snapshot and starts the
 replacement flight writer on load. The main thread installs the new
 mission at a frame boundary.
 
-A [KSS v52 snapshot](../../src/recording/snapshot.rs) captures the fleet,
+A [KSS v53 snapshot](../../src/recording/snapshot.rs) captures the fleet,
 debris, terrain edits, mission clock, warp setting, pilot and vessel roster.
 It preserves solver state, gimbal and hinge angles, damage, stores, sleeping pilot programs and any
 EVA in progress. Each craft retains its automatic speed reference between
@@ -104,7 +104,11 @@ preceding bytes ends the file.
   by two blobs in order, the KSS snapshot and the display. Each blob starts
   with its own little-endian u32 byte count.
 
-### KSS v52
+### KSS v53
+
+Detached landing gear keeps its contact geometry in the saved hull.
+A rolling tyre and the nonrolling metalwork have distinct link types.
+The [LAN checkpoint](../../src/lan/checkpoint.rs) stores the same hull in ALC v11.
 
 Each vessel stores a 64-bit appearance seed after its launch time. Pilot
 switches move the seed with the roster entry. Flight forces and control
@@ -143,8 +147,8 @@ Each aerodynamic side stores forward and reverse wake thresholds and two directi
 
 | Field | Encoding |
 |---|---|
-| Magic and version | Four bytes `KSS\x34` |
-| Simulation model | Little-endian u32, [model ID](FORMAT.md#layout) 459 for stock or 460 with imported hardware |
+| Magic and version | Four bytes `KSS\x35` |
+| Simulation model | Little-endian u32, [model ID](FORMAT.md#layout) 461 for stock or 462 with imported hardware |
 | Catalogue stamp | Little-endian u32, stock manifest CRC-32 combined by XOR with the local manifest CRC-32 if imported parts are in use |
 | Practice design | Little-endian u32 byte count followed by UTF-8 craft text up to 512 KiB. Practice flights retain the launch design. Other flights use zero bytes. |
 | Suspended state | `(Run, Vec<Vessel>)` encoded with bincode 1.3 `DefaultOptions::new()`, little-endian with variable-length integers |

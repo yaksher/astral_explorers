@@ -218,6 +218,11 @@ presets! {
     WrenProp = 802,
     WrenCabin = 803,
     WrenProp180 = 804,
+    KestrelGear = 805,
+    MammothGear = 806,
+    CondorGear = 807,
+    TrailWheel = 808,
+    QuarryWheel = 809,
     J2Engine = 453,
     DragonDockingPort = 700,
     StationDockingAdapter = 701,
@@ -331,10 +336,13 @@ impl Part {
     pub fn gear(self) -> bool {
         matches!(self.spec().profile, Legs)
     }
-    /// Both sliding wheels and landing rings use the pilot’s gear control.
-    /// Only rings have the articulated four-foot linkage.
+    /// Wheel installations with a powered stow mechanism, distinct from leg rings.
+    pub fn retractable_wheel(self) -> bool {
+        matches!(self, Self::SwiftGear | Self::CondorGear)
+    }
+    /// Both retractable wheels and landing rings use the pilot’s gear control.
     pub fn deployable_gear(self) -> bool {
-        self == Self::SwiftGear || self.gear()
+        self.retractable_wheel() || self.gear()
     }
     pub fn chute(self) -> bool {
         self.spec().chute_area > 0.
@@ -469,6 +477,36 @@ mod tests {
         assert!(wire.contains("wa[r:80:120:80:0:true]"));
         assert!(wire.contains("wa[i:65:110:38:0:false]"));
         assert_eq!(Craft::decode(&wire), Ok(craft));
+    }
+
+    #[test]
+    fn heavy_wheels_are_selectable_radial_parts_with_stable_design_codes() {
+        for (part, code, powered, retracts) in [
+            (Part::KestrelGear, 805, false, false),
+            (Part::MammothGear, 806, false, false),
+            (Part::CondorGear, 807, false, true),
+            (Part::TrailWheel, 808, true, false),
+            (Part::QuarryWheel, 809, true, false),
+        ] {
+            assert_eq!(Part::from_code(code), Some(part));
+            assert!(parts().contains(&part) && part.radial_module());
+            assert_eq!(part.category(), super::PartCategory::Ground);
+            assert_eq!(part.retractable_wheel(), retracts);
+            assert_eq!(part.deployable_gear(), retracts);
+            let spec = part.spec();
+            assert!(spec.runway_wheel && spec.mount_strength > 1.);
+            assert_eq!(spec.hub_nm > 0. && spec.hub_speed > 0., powered);
+            assert_eq!(spec.undercarriage.is_some(), !powered);
+            let mut craft = Craft::empty();
+            craft.insert(Part::Tank, 0).unwrap();
+            craft.attach(part, 0, 90, 0, 1).unwrap();
+            let encoded = craft.encode();
+            assert!(encoded.contains(&format!("~{code:04X}")));
+            assert_eq!(Craft::decode(&encoded), Ok(craft));
+        }
+        assert!(Part::SwiftGear.retractable_wheel());
+        assert!(!Part::Gear.retractable_wheel());
+        assert!(!Part::Dash8Gear.deployable_gear());
     }
 
     #[test]

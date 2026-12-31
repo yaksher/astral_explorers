@@ -1,0 +1,65 @@
+# Name, example file stem or sonic fuel edit, tick limit, commands after completed ticks.
+# Climbing turns. The sweep marker forks separate twelve-tick control checks.
+wren-turn wren-trainer 2250 0:Z 1200:sweep 1200:E 1224:- 1500:90% 1800:Q 1832:-
+caravan-turn caravan-pusher 2460 0:Z 1200:sweep 1200:E 1320:- 1500:90% 1950:Q 2130:-
+dove-turn aileron-jet 2100 0:Z 550:35% 1080:sweep 1080:E 1086:- 1680:Q 1692:-
+spear-turn sonic-jet 1700 0:stability 0:Z 187:S 252:- 336:gear 600:sweep 720:35% 780:stability 780:E 784:Sf 810:- 900:Sf 930:- 1020:Sf 1050:- 1140:Sf 1170:- 1260:Sf 1290:- 1380:Q 1384:- 1440:stability 1470:gear
+heavy-turn sonic-65 1900 0:stability 0:Z 275:S 365:- 450:gear 750:sweep 780:45% 840:stability 840:E 844:Sf 936:- 960:Sf 1056:- 1080:Sf 1176:- 1200:Sf 1296:- 1320:Sf 1416:- 1440:Q 1444:- 1500:stability 1600:gear
+
+# Short hops and harder returns, fixed wheels or retractable gear left down.
+wren-mild wren-trainer 1800 0:Z 810:X
+caravan-mild caravan-pusher 1800 0:Z 750:X
+dove-mild aileron-jet 1800 0:Z 365:S 370:- 375:X
+spear-mild sonic-jet 1800 0:stability 0:Z 187:S 217:- 224:X
+heavy-mild sonic-65 1800 0:stability 0:Z 275:S 321:- 330:X 348:Sf 354:-
+heavy-uncorrected sonic-65 1800 0:stability 0:Z 275:S 321:- 330:X
+wren-hard wren-trainer 2200 0:Z 1200:X
+caravan-hard caravan-pusher 1800 0:Z 790:X
+dove-hard aileron-jet 1800 0:Z 365:S 375:- 380:X
+spear-hard sonic-jet 1800 0:stability 0:Z 187:S 222:- 224:X
+heavy-hard sonic-65 1800 0:stability 0:Z 275:S 336:- 343:X
+
+# Combined full-deflection commands for up to two seconds.
+wren-mixed wren-trainer 1320 0:Z 1200:SDE
+caravan-mixed caravan-pusher 1320 0:Z 1200:SDE
+dove-mixed aileron-jet 1200 0:Z 550:35% 1080:SDE
+spear-mixed sonic-jet 720 0:stability 0:Z 187:S 252:- 336:gear 600:SDE
+heavy-mixed sonic-65 870 0:stability 0:Z 275:S 365:- 450:gear 750:SDE
+
+# Steady acceleration and controls at 20 seconds. Observe the response after release.
+fast-neutral sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear
+fast-fine sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:Sf
+fast-pull sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:S
+fast-push sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:W
+fast-mixed sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:SDE
+fast-roll sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:Q
+fast-yaw sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:D
+pull-01 sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:S 1201:-
+pull-02 sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:S 1202:-
+pull-03 sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:S 1203:-
+pull-04 sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:S 1204:-
+pull-05 sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:S 1205:-
+pull-06 sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:S 1206:-
+pull-07 sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:S 1207:-
+pull-08 sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:S 1208:-
+pull-09 sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:S 1209:-
+pull-10 sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:S 1210:-
+pull-11 sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:S 1211:-
+pull-12 sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear 1200:S 1212:-
+
+# Reuse one takeoff input, retaining all wheels throughout the attempt.
+fill-65 sonic-65 1200 0:stability 0:Z 275:S 365:-
+fill-70 sonic-70 1200 0:stability 0:Z 275:S 365:-
+fill-75 sonic-75 1200 0:stability 0:Z 275:S 365:-
+fill-80 sonic-80 1200 0:stability 0:Z 275:S 365:-
+fill-85 sonic-85 1200 0:stability 0:Z 275:S 365:-
+fill-90 sonic-90 1200 0:stability 0:Z 275:S 365:-
+fill-95 sonic-95 1200 0:stability 0:Z 275:S 365:-
+fill-100 sonic-100 1200 0:stability 0:Z 275:S 365:-
+
+# Same 80% load with ten and twenty extra ticks of pitch-up.
+rotate-10 sonic-80 1200 0:stability 0:Z 275:S 375:-
+rotate-20 sonic-80 1200 0:stability 0:Z 275:S 385:-
+
+# Guided launch through peak dynamic pressure.
+saturn saturn-v 5400 0:stage

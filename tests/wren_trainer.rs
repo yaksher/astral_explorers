@@ -503,3 +503,47 @@ fn wren_short_field_cutoff_window() {
         }
     }
 }
+
+#[test]
+fn wren_hard_nose_strike_releases_the_cabin_and_replays() {
+    use astral_explorers::flight::Cue;
+
+    let mut s = Session::recorded(wren(), Start::Runway).unwrap();
+    s.command(Command::Throttle(1.));
+    for _ in 0..1140 {
+        s.tick();
+    }
+    let f = &s.run().sim;
+    assert!(f.altitude() > 10. && f.has_control() && f.parts_lost == 0);
+    let mut mass = f.mass();
+    let start = f.time;
+    s.command(Command::Sticks(Sticks {
+        pitch: -1,
+        ..Default::default()
+    }));
+    s.command(Command::Throttle(0.));
+    for _ in 0..300 {
+        s.tick();
+        if s.run().sim.parts_lost != 0 {
+            break;
+        }
+        mass = s.run().sim.mass();
+    }
+    let f = &s.run().sim;
+    assert!(f.events().iter().any(|e| e.time >= start
+        && matches!(e.cue,
+        Cue::Impact { part: Part::WrenProp, other: None, closing, .. } if closing > 20.)));
+    // This design's root is the motor. A single torn seam leaves the
+    // cabin and its attached wings together in the released assembly.
+    assert_eq!(f.status, Status::Crashed);
+    assert_eq!(f.parts_lost, 11);
+    assert!(!f.has_control() && f.pilot_slot().is_none());
+    assert_eq!(f.impact_damage()[0], 100);
+    assert_eq!(f.debris().len(), 1);
+    assert_eq!(f.debris()[0].instances()[0].part, Part::WrenCabin);
+    assert!((f.mass() + f.debris()[0].mass() - mass).abs() < 1e-5);
+    s.command(Command::Suspend(true));
+    let tape = s.recording().unwrap().encode().unwrap();
+    let replay = Recording::decode(&tape).unwrap().resume().unwrap();
+    assert!(s.snapshot().unwrap() == replay.snapshot().unwrap());
+}

@@ -1,7 +1,10 @@
 //! Moving hardware cannot take the seating and clipping allowances of
 //! static joints. Check the blade sweep independently of the fixed casing.
 use super::{GAP, Instance, Shape, Solid, Vec3, vec};
-use crate::{craft::PropInstallation, flight::Gear};
+use crate::{
+    craft::PropInstallation,
+    flight::gear::{FOLD_ANGLE, WheelLink, wheel::metalwork},
+};
 
 impl Solid {
     fn rotor(v: Instance, prop: &PropInstallation) -> Self {
@@ -43,34 +46,77 @@ impl Solid {
     fn obstacle(v: Instance) -> Self {
         let mut solid = Self::new(v);
         let spec = v.part.spec();
-        if spec.runway_wheel {
+        if v.part.retractable_wheel() {
+            // Bound the whole arc by short chords. A capsule around the
+            // axle chord includes the sagitta even between angle samples.
+            let link = WheelLink::new(spec);
+            let wheels = spec.wheels();
+            let [x, y, z] = solid.axes;
+            let pivot = solid.center - z * link.offset();
+            let mut members = Vec::new();
+            const STEPS: usize = 32;
+            let half_step = FOLD_ANGLE / (2 * STEPS) as f64;
+            let (s, c) = half_step.sin_cos();
+            for i in 0..STEPS {
+                let (sin, cos) = ((2 * i + 1) as f64 * half_step).sin_cos();
+                let arm = z * cos - y * sin;
+                let tangent = y * cos + z * sin;
+                for lateral in wheels.centers(spec.width) {
+                    members.push(Self {
+                        center: pivot + x * f64::from(lateral) + arm * (link.length * c),
+                        axes: [x, arm, tangent],
+                        shape: Shape::Tyre {
+                            radius: f64::from(wheels.radius) + link.length * (1. - c),
+                            half_width: 0.5 * f64::from(wheels.tread),
+                            travel: link.length * s,
+                        },
+                        recess: 0.,
+                    });
+                }
+                metalwork(spec, |p, half| {
+                    // Project each box onto the midpoint frame over ±half_step.
+                    let reach = p.z + link.offset();
+                    let far = reach.abs() + half.z;
+                    let side = p.y.abs() + half.y;
+                    members.push(Self {
+                        center: pivot + x * p.x + tangent * p.y + arm * reach,
+                        axes: [x, tangent, arm],
+                        shape: Shape::Box(Vec3::new(
+                            half.x,
+                            half.y + far * s + side * (1. - c),
+                            half.z + side * s + far * (1. - c),
+                        )),
+                        recess: 0.,
+                    });
+                });
+            }
+            solid.shape = Shape::Assembly(members);
+        } else if spec.runway_wheel {
             // The axle is local X. Match the two tyre shoulders and the
-            // strut in the contact bake, including the sliding cartridge's
-            // continuous travel along local Z.
+            // strut in the fixed gear contact bake.
             let wheels = spec.wheels();
             let half = 0.5 * f64::from(spec.mount_depth);
             let radius = f64::from(wheels.radius);
-            let shift = 0.5 * Gear::Stowed.wheel_shift(v.part);
             let hub = half - radius;
             let [x, _, z] = solid.axes;
             let mut members = Vec::new();
             for lateral in wheels.centers(spec.width) {
                 members.push(Self {
-                    center: solid.center + x * f64::from(lateral) + z * (hub + shift),
+                    center: solid.center + x * f64::from(lateral) + z * hub,
                     axes: solid.axes,
                     shape: Shape::Tyre {
                         radius,
                         half_width: 0.5 * f64::from(wheels.tread),
-                        travel: shift.abs(),
+                        travel: 0.,
                     },
                     recess: 0.,
                 });
             }
             let strut = f64::from(wheels.strut_half(spec.width));
             members.push(Self {
-                center: solid.center + z * (0.5 * (hub - half) + shift),
+                center: solid.center + z * (0.5 * (hub - half)),
                 axes: solid.axes,
-                shape: Shape::Box(Vec3::new(strut, strut, 0.5 * (hub + half) + shift.abs())),
+                shape: Shape::Box(Vec3::new(strut, strut, 0.5 * (hub + half))),
                 recess: 0.,
             });
             solid.shape = Shape::Assembly(members);

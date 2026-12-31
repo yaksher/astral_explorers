@@ -1,0 +1,15 @@
+# Higher approaches off the paved strip. See README for the sample cutoffs.
+wren-field wren-trainer 3000 0:Z 1200:42% 2010:X
+caravan-2250 caravan-pusher 4200 0:Z 1200:46% 2250:X
+caravan-2270 caravan-pusher 4200 0:Z 1200:46% 2270:X
+caravan-2310 caravan-pusher 4200 0:Z 1200:46% 2310:X
+
+# All three have made wheel contact once and are airborne again.
+early-2250 caravan-pusher 2884 0:Z 1200:46% 2250:X
+early-2270 caravan-pusher 2884 0:Z 1200:46% 2270:X
+early-2310 caravan-pusher 2884 0:Z 1200:46% 2310:X
+
+# Last complete tick shared by all three on the stock build.
+common-2250 caravan-pusher 2896 0:Z 1200:46% 2250:X
+common-2270 caravan-pusher 2896 0:Z 1200:46% 2270:X
+common-2310 caravan-pusher 2896 0:Z 1200:46% 2310:X

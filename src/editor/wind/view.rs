@@ -156,11 +156,12 @@ impl Preview {
             let point = if self.wind.gear_down {
                 center
             } else {
-                center
-                    + spatial::wheel_offset(
-                        &self.instances[i],
-                        astral_explorers::flight::Gear::Stowed,
-                    )
+                spatial::wheel_pose(
+                    astral_explorers::flight::PartPose::IDENTITY,
+                    &self.instances[i],
+                    astral_explorers::flight::Gear::Stowed,
+                )
+                .point(center)
             };
             position(cam, point, area)
         };

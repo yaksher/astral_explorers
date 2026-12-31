@@ -9,6 +9,8 @@ pub use jettison::FairingRelease;
 #[path = "recovery.rs"]
 mod recovery;
 pub use recovery::Parachute;
+#[cfg(test)]
+mod bay_shield;
 #[path = "electric.rs"]
 mod electric;
 mod engine_control;

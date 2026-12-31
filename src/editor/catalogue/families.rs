@@ -328,6 +328,37 @@ mod tests {
     }
 
     #[test]
+    fn heavy_wheels_can_be_picked_by_name_in_both_assembly_rooms() {
+        for (part, group) in [
+            (Part::KestrelGear, "Landing gear"),
+            (Part::MammothGear, "Landing gear"),
+            (Part::CondorGear, "Landing gear"),
+            (Part::TrailWheel, "Rover wheels"),
+            (Part::QuarryWheel, "Rover wheels"),
+        ] {
+            assert_eq!(family(Tile::Hardware(part)).1, group);
+            for horizontal in [false, true] {
+                let mut editor = Editor::with_design(Craft::empty(), "Wheel test", horizontal);
+                editor.filter_parts(&part.spec().label).unwrap();
+                editor.capture_category("Ground").unwrap();
+                let b = tile(test_input().height, 0);
+                let input = Input {
+                    mx: b.cx(),
+                    my: b.cy(),
+                    pressed: true,
+                    ..test_input()
+                };
+                editor.catalogue(
+                    &mut Canvas::new(&mut Frame::default(), &input),
+                    craft::parts(),
+                    0.,
+                );
+                assert_eq!(editor.grip.unwrap().source, Source::New(part));
+            }
+        }
+    }
+
+    #[test]
     fn family_pages_account_for_every_part_and_stay_clear_of_controls() {
         let mut cache = FilterCache::default();
         for category in Category::tabs(craft::parts()).skip(1) {

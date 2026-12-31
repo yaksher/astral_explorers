@@ -113,9 +113,39 @@ Each deployable ring carries four linked legs. The [Surveyor and Eagle records](
 
 The swing path reaches beyond the deployed stance. Inspect the whole stroke in the assembly room after changing a side stage. Each ring uses a common 2.4 s stroke and torque limit. The hinge location, strut clearance and aerodynamic area are game estimates. The rendered pads are round and the collision solver bounds each pad with a square.
 
+### Transport wheels
+
+These are original game designs. Each assembly has one radial mount. Both
+tyres on a twin share that mount and its impact budget. Reach runs from
+the mounting face to the outermost tread along the strut.
+
+| Assembly | Mass | Tyres × diameter | Reach | Rolling / braking | Mount strength | Impact budget |
+|---|---:|---:|---:|---:|---:|---:|
+| Kestrel fixed | 245 kg | 1 × 1.00 m | 1.67 m | 0.024 / 0.50 | 1.6× | 210 kJ |
+| Mammoth fixed | 1,360 kg | 2 × 1.44 m | 3.10 m | 0.019 / 0.46 | 4.5× | 740 kJ |
+| Condor retractable | 1,120 kg | 2 × 1.20 m | 2.85 m | 0.021 / 0.46 | 3.5× | 545 kJ |
+| Trail drive | 145 kg | 1 × 0.92 m | 1.31 m | 0.045 / 0.58 | 1.65× | 146 kJ |
+| Quarry drive | 520 kg | 1 × 1.56 m | 2.02 m | 0.045 / 0.58 | 3× | 440 kJ |
+
+Strength scales first yield at the bearing and adjoining local wall patches.
+The rest of the vehicle still carries the load through its own joints. A long
+leg gives more clearance and increases bending under braking. The impact
+budget measures damage from a hard strike. For tested loads on the Earth
+runway, see the [roll and brake checks](../tracker/20.md#heavy-wheel-runway-checks).
+
+Each assembly uses one bulk thermal model for its strut, axle and tyres.
+Aircraft gear conducts heat at 35 W/(m·K) and the powered hubs at 25 W/(m·K).
+The heat limits are 1,150 K for Kestrel, 1,200 K for Mammoth, 1,300 K for
+Condor, 950 K for Trail and 1,000 K for Quarry. These are game tuning values.
+
 ## Driven rover wheels
 
 The [wheel survey](../research/hardware/catalogue/reserve.toml) sets tire diameters and gives estimates for tread width, hub mass and axle torque. Sojourner uses 0.35 N m and 1 cm/s. Perseverance uses 130 N m and [NASA's 152 m/h flat-ground speed](https://science.nasa.gov/mission/mars-2020-perseverance/rover-components/). The radial installation includes a fixed support. See the [runway walkthrough](../examples/survey-rover.md) for controls.
+
+Trail supplies 2,350 N·m per hub at up to 6 m/s tread speed. Quarry supplies
+17,500 N·m at up to 4 m/s. Divide torque by tyre radius to estimate the
+available force before rolling resistance and traction limits. This gives
+5.1 kN per Trail and 22.4 kN per Quarry. A stalled motor can still draw power.
 
 Each axle follows the tangent of a commanded turn. Terrain contact limits longitudinal impulse by the shared axle torque and tire grip. Housekeeping and robotic joints have priority over wheel motors. The bus pays for positive tractive work and rolling resistance at an estimated 70% efficiency. The parking brake has no regeneration. Wheel inertia, steering delay and rocker-bogie motion are omitted.
 

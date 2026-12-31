@@ -7,8 +7,8 @@
 # along the stack. Engine bells shorten from the rim and rails fold inward.
 # Optional mount_crush adds folding travel to the installed fitting, in
 # metres. It does not extend the limit for pulling the fitting apart.
-# mount_strength scales yield at a wing root or a full-width separator
-# face, including the local wall reinforcement. Defaults to 1.0.
+# mount_strength scales yield at a wing root, wheel bearing or full-width
+# separator face, including the local wall reinforcement. Defaults to 1.0.
 # Optional flex multiplies elastic compliance. Higher values flex more.
 # It defaults to 1.0 and must be finite and positive.
 # Optional heat_conductivity in W/(m K) controls heat flow within the
@@ -2346,7 +2346,7 @@ impact = 100000
 
 [[parts]]
 name = "SwiftGear"
-# Sliding wheel cartridge. The tyre retracts behind the parent skin.
+# Retractable single wheel. Allow space for the tyre and strut inside the parent.
 flex = 0.01
 code = 771
 category = "ground"
@@ -2380,6 +2380,71 @@ label = "Dash 8 gear"
 title = "Dash 8-style landing gear"
 kind = "Twin-wheel undercarriage"
 impact = 124110
+
+# Transport gear. The fitting reinforcement is relative to the standard
+# radial socket. Impact is a separate per-assembly energy budget in joules.
+[[parts]]
+name = "KestrelGear"
+code = 805
+category = "ground"
+profile = { shape = "module", radial = true }
+height = 1.08
+width = 0.54
+mount_depth = 1.67
+undercarriage = { radius = 0.50, tread = 0.34, twin = false, rolling = 0.024, braking = 0.50 }
+runway_wheel = true
+dry = 245
+mount_strength = 1.6
+mount_crush = 0.045
+flex = 0.01
+impact = 210000
+heat_conductivity = 35
+heat_limit = 1150
+label = "Kestrel gear"
+title = "Kestrel medium fixed gear"
+kind = "Reinforced single wheel"
+
+[[parts]]
+name = "MammothGear"
+code = 806
+category = "ground"
+profile = { shape = "module", radial = true }
+height = 1.60
+width = 1.44
+mount_depth = 3.10
+undercarriage = { radius = 0.72, tread = 0.52, twin = true, rolling = 0.019, braking = 0.46 }
+runway_wheel = true
+dry = 1360
+mount_strength = 4.5
+mount_crush = 0.12
+flex = 0.01
+impact = 740000
+heat_conductivity = 35
+heat_limit = 1200
+label = "Mammoth gear"
+title = "Mammoth heavy fixed gear"
+kind = "Reinforced twin wheels"
+
+[[parts]]
+name = "CondorGear"
+code = 807
+category = "ground"
+profile = { shape = "module", radial = true }
+height = 1.32
+width = 1.12
+mount_depth = 2.85
+undercarriage = { radius = 0.60, tread = 0.40, twin = true, rolling = 0.021, braking = 0.46 }
+runway_wheel = true
+dry = 1120
+mount_strength = 3.5
+mount_crush = 0.085
+flex = 0.01
+impact = 545000
+heat_conductivity = 35
+heat_limit = 1300
+label = "Condor gear"
+title = "Condor heavy retractable gear"
+kind = "Retractable twin wheels / G"
 
 [[parts]]
 name = "SojournerRollingWheel"
@@ -2418,6 +2483,52 @@ label = "Perseverance wheel"
 title = "Perseverance drive wheel"
 kind = "Electric rover wheel with brake"
 impact = 54000
+
+# Powered radial wheels use the full diameter and tread width. The common
+# rover tyre model supplies rolling resistance and parking brake grip.
+[[parts]]
+name = "TrailWheel"
+code = 808
+category = "ground"
+profile = { shape = "module", radial = true }
+height = 0.92
+width = 0.46
+mount_depth = 1.31
+runway_wheel = true
+hub_nm = 2350
+hub_speed = 6
+dry = 145
+mount_strength = 1.65
+mount_crush = 0.04
+flex = 0.01
+impact = 146000
+heat_conductivity = 25
+heat_limit = 950
+label = "Trail wheel"
+title = "Trail utility drive wheel"
+kind = "Electric hub with parking brake"
+
+[[parts]]
+name = "QuarryWheel"
+code = 809
+category = "ground"
+profile = { shape = "module", radial = true }
+height = 1.56
+width = 0.78
+mount_depth = 2.02
+runway_wheel = true
+hub_nm = 17500
+hub_speed = 4
+dry = 520
+mount_strength = 3
+mount_crush = 0.08
+flex = 0.01
+impact = 440000
+heat_conductivity = 25
+heat_limit = 1000
+label = "Quarry wheel"
+title = "Quarry heavy drive wheel"
+kind = "Electric hub with parking brake"
 
 [[parts]]
 name = "MercuryRingsail"

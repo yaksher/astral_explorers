@@ -2997,7 +2997,12 @@ fn generate(
                 let wing = instance.wing.unwrap();
                 b.lifting_panel(wing, flap_tag);
             }
-            Profile::Module { .. } if spec.runway_wheel => b.undercarriage(&spec),
+            Profile::Module { .. } if spec.runway_wheel => {
+                // Contact removes the complete moving assembly at failure.
+                if !destroyed || !part.retractable_wheel() {
+                    b.undercarriage(&spec, part.retractable_wheel());
+                }
+            }
             Profile::Module { .. } if part == Part::Turret => {
                 // The swivel and elevation drives share a ball bearing.
                 // A gold muzzle collar and dark bore mark the firing end.

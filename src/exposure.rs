@@ -280,11 +280,11 @@ impl Side {
             .collect();
         for (i, a) in sites.iter().enumerate() {
             for (j, b) in sites[..i].iter().enumerate() {
-                // A sliding wheel can disappear into the bay. Its full
+                // A folding wheel can disappear into the bay. Its full
                 // extension is never a fixed blocker in the baked wake.
                 if parts[i].column == parts[j].column
-                    || a.part == crate::craft::Part::SwiftGear
-                    || b.part == crate::craft::Part::SwiftGear
+                    || a.part.retractable_wheel()
+                    || b.part.retractable_wheel()
                 {
                     continue;
                 }

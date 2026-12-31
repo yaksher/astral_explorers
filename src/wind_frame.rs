@@ -212,6 +212,24 @@ mod tests {
                 let air = tunnel.sample(0, wind).unwrap();
                 let flex = frame.sample(&tunnel).unwrap().flex;
                 let peak = frame.worst().unwrap();
+                if gauge != 50 {
+                    // A symmetric wind load can put either wing first by roundoff.
+                    // Check both fittings, including the side that lost the tie.
+                    let pair = [6, 7].map(|slot| {
+                        let root = frame
+                            .frame
+                            .reactions(0)
+                            .find(|r| r.slots == [3, slot])
+                            .unwrap();
+                        assert!(report.instances()[slot].wing.is_some());
+                        assert!(root.fitting_ratio > root.wall_ratio);
+                        assert!(root.utilization() < 1.);
+                        root.utilization()
+                    });
+                    eprintln!("Wing root utilization {pair:?}");
+                    assert!((pair[0] - pair[1]).abs() < 1e-6);
+                    assert!(matches!(peak.slots, [3, 6 | 7]));
+                }
                 eprintln!(
                     "Frame {gauge}% M{mach} {:.1} kg, {:.2} mm, {:.1}% yield at {:?}",
                     air.mass,
@@ -233,7 +251,6 @@ mod tests {
             assert!(wall.wall_ratio > wall.fitting_ratio);
             assert!(fitting.fitting_ratio > fitting.wall_ratio);
             assert!(fitting.utilization() < 1.);
-            assert_eq!(fitting.slots, reinforced.slots);
             assert!((fitting.utilization() - reinforced.utilization()).abs() < 0.01);
         }
         assert!(light[0].2.utilization() < 1. && light[1].2.utilization() > 1.);
