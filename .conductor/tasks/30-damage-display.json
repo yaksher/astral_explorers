@@ -3,7 +3,7 @@
   "dependencies" : [
     "00-air-push"
   ],
-  "details" : "User specifically requests replacing the bottom-right damage readout with strain visible on a miniature holographic model like the Structural Loads debug display, making healthy connections less prominent. Preserve meaningful damage, fracture and warning information. Judge using real multi-craft native flight captures, tests and a signed integrated game. No physics, pilot or save changes. tracker/30.md.\nUser update Dec 31. Remove the Flight computer and Hottest part UI components by default. Both should be opt-in, independent of automatic damage display. Protect alerts and essential controls.",
+  "details" : "User specifically requests replacing the bottom-right damage readout with strain visible on a miniature holographic model like the Structural Loads debug display, making healthy connections less prominent. Preserve meaningful damage, fracture and warning information. Judge using real multi-craft native flight captures, tests and a signed integrated game. No physics, pilot or save changes. tracker/30.md.\nUser update Dec 31. Remove the Flight computer and Hottest part UI components by default. Both should be opt-in, independent of automatic damage display. Protect alerts and essential controls.\nAll five children accepted and published in cefe9b16. Signed game and comparison images in wt-3e42fc0d-c79/dist/23-damage-build. Real craft silhouette, quiet healthy links, live stress, wear and damage, DATA or 0 on demand, both full cards hidden by default. Compact warnings and paused controls remained. See tracker/23.md for 70/120%, tiny text and known flight limits.",
   "id" : "30-damage-display",
   "labels" : [
     "M3",
@@ -14,7 +14,7 @@
     "task-23"
   ],
   "parentID" : "23-runstead",
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Show structural strain on a holographic miniature of the active craft",
-  "updatedAt" : "2026-12-31T22:32:51.954Z"
+  "updatedAt" : "2026-12-31T23:24:53.210Z"
 }

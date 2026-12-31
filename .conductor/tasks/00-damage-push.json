@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-damage-build"
   ],
-  "details" : "Publish only accepted damage integration to main after exact preflight and normal guarded no-ff merge preserving first-parent ticket files. Verify app, source, UI evidence, six recordings, historical links and remote before and after the explicit push. See tracker/23.md.",
+  "details" : "Publish only accepted damage integration to main after exact preflight and normal guarded no-ff merge preserving first-parent ticket files. Verify app, source, UI evidence, six recordings, historical links and remote before and after the explicit push. See tracker/23.md.\nPublished cefe9b16214412f3b36f2e439741ea0dd3a87a67. Confirmed regular SSH push before/after, 70c3c696 + 439b211c, first-parent tickets f215e5a2 and expected tree e6b4088e. Independently verified all 10 game paths, no extra content, benchmarks or tape changes, tested source 301b7f84 and signed arm64 5cb077fc. All 808 hashes, 14 archived pins, 77 captures, 190 endpoints and 5,783 relative links checked. Only ticket writes followed.",
   "id" : "00-damage-push",
   "labels" : [
     "M3",
@@ -16,7 +16,7 @@
     "task-14"
   ],
   "parentID" : "30-damage-display",
-  "status" : "review",
+  "status" : "done",
   "title" : "Publish the signed and tested holographic craft damage display",
-  "updatedAt" : "2026-12-31T23:24:36.727Z"
+  "updatedAt" : "2026-12-31T23:24:53.210Z"
 }
