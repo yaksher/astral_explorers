@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-f1e790fb-c96",
   "createdAt" : "2026-12-31T22:11:48.789Z",
   "dependencies" : [
     "00-air-push"
@@ -15,5 +16,5 @@
   "parentID" : "30-damage-display",
   "status" : "todo",
   "title" : "Present live connection loads and damage on the miniature in the pilot HUD",
-  "updatedAt" : "2026-12-31T22:11:48.791Z"
+  "updatedAt" : "2026-12-31T22:11:53.053Z"
 }
