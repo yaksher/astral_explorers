@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0b1c58f2-be4",
   "createdAt" : "2026-12-31T20:27:11.514Z",
   "dependencies" : [
     "23-contact-reports",
@@ -22,5 +23,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Publish the reviewed dry terrain and contact reports",
-  "updatedAt" : "2026-12-31T20:27:11.516Z"
+  "updatedAt" : "2026-12-31T20:28:33.183Z"
 }
