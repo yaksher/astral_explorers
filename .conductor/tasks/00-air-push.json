@@ -4,7 +4,7 @@
     "00-gear-push",
     "23-air-check"
   ],
-  "details" : "Publish the reviewed air integration after verifying models, save and recording changes, playable example and test evidence, signatures and all links. Require clean main, exact approved source, tracker/23.md verification, task-preserving merge and explicit normal main push. Verify remote before and after.",
+  "details" : "Publish the reviewed air integration after verifying models, save and recording changes, playable example and test evidence, signatures and all links. Require clean main, exact approved source, tracker/23.md verification, task-preserving merge and explicit normal main push. Verify remote before and after.\nApproved tip 6b34a1a362056b2d0f4dcc72289477781a285279 only over 5e0e5dae. Exact non-ticket files required. Recheck 23-air-check runtime ef21a49a, b89e1114 Dove recording, six KMRs, signed app, four manifests and retained historical flags before publication.",
   "id" : "00-air-push",
   "labels" : [
     "M3",
@@ -20,5 +20,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Publish verified airbreathing propulsion and example aircraft",
-  "updatedAt" : "2026-12-31T20:12:17.350Z"
+  "updatedAt" : "2026-12-31T21:58:33.630Z"
 }
