@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Demonstrate editable working airbreathing craft with real controls and a practical way to accelerate into the useful range of each engine. Prefer a staged or combined-power demonstrator usable from launch. Verify transitions, altitude, heat, controllability, stable thrust, fuel use, loss of boost, correct and wrong intakes and actual save/replay. Preserve existing stock aircraft. Include usable craft and guide, reproducible checks and tracker/31.md. Coordinate design with air owners.",
+  "details" : "Demonstrate editable working airbreathing craft with real controls and a practical way to accelerate into the useful range of each engine. Prefer a staged or combined-power demonstrator usable from launch. Verify transitions, altitude, heat, controllability, stable thrust, fuel use, loss of boost, correct and wrong intakes and actual save/replay. Preserve existing stock aircraft. Include usable craft and guide, reproducible checks and tracker/31.md. Coordinate design with air owners.\nAccepted 31cddb8f after signed-axis 77abdb12 and prerequisites. Both examples load, stage, gain speed after a two-second delay, steer, flame out and replay. All nine pin hashes checked in wt-1db280c8-0c2/dist/31-fast-aircraft/signed. Harness plus 32 desktop checks. Shrike and Peregrine delivered 155.83 and 45.56 kN peak. Expendable winged climbing demonstrators with no recovery. Repeat on final model and regenerate evidence under 23-air-check.",
   "id" : "31-fast-aircraft",
   "labels" : [
     "M3",
@@ -17,7 +17,7 @@
     "T09"
   ],
   "parentID" : "22-air-power",
-  "status" : "review",
+  "status" : "done",
   "title" : "Build and fly practical ramjet and scramjet examples",
-  "updatedAt" : "2026-12-31T19:40:37.009Z"
+  "updatedAt" : "2026-12-31T19:41:50.318Z"
 }
