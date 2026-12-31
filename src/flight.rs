@@ -2371,7 +2371,9 @@ impl Flight {
         if self.pack_force != Vec3::ZERO {
             return self.pack_force.len();
         }
-        if self.layout.routing.turbines && self.reaction.delivered().is_some() {
+        if self.layout.routing.turbines
+            && (self.reaction.delivered().is_some() || self.metered_shared_air())
+        {
             return self.delivered_thrust(
                 self.layout
                     .routing

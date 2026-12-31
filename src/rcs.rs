@@ -272,7 +272,11 @@ impl Flight {
             self.time,
             self.throttle,
             &self.reaction.fractions,
-            self.reaction.supply,
+            if self.rcs() {
+                self.reaction.supply
+            } else {
+                None
+            },
         )
     }
 
@@ -311,14 +315,35 @@ impl Flight {
         self.reaction.outputs.copy_from_slice(&burn.outputs[..n]);
     }
 
+    // Even without steering or translation, an armed Shared airbreather
+    // draws from a capped jet feed. Check the installed main column since
+    // a cold engine still reads zero at this instant.
+    pub(super) fn metered_shared_air(&self) -> bool {
+        let row = self.stages.len() - 1;
+        let stage = &self.stages[row];
+        self.reaction.supply.is_some()
+            && self.rcs()
+            && self.air_starting()
+            && stage.reaction_mask.iter().any(|i| {
+                stage.engine_output(i, 1.) > 0.
+                    && self.layout.groups[row].instances[i]
+                        .part
+                        .spec()
+                        .airbreathing
+            })
+    }
+
     /// The jet envelope informs the other actuators' pointing demand.
     /// The only physical impulse from the jets is in the pulse itself.
     pub(super) fn motor_pulse(&mut self, row: usize, assisted: bool, dt: f64) -> (Pulse, Vec3) {
         let routing = &self.layout.routing;
         self.reaction.invalidate();
         if !self.rcs()
-            || (!assisted && !self.reaction.busy() && self.attitude.axes == Vec3::ZERO)
             || !self.has_rcs()
+            || (!assisted
+                && !self.reaction.busy()
+                && self.attitude.axes == Vec3::ZERO
+                && !self.metered_shared_air())
         {
             return (
                 routing.live(row, Valves::direct(self.throttle), 1., self.time, dt),
@@ -339,6 +364,7 @@ impl Flight {
             && self.attitude.axes == Vec3::ZERO
             && self.attitude.aim.is_none()
             && omega.dot(omega) < 1e-12
+            && !self.air_starting()
             && self.main_thrust() == 0.
         {
             return (
@@ -864,3 +890,7 @@ mod tests {
         assert!((impulse - measured).len() < impulse.len() * 1e-5);
     }
 }
+
+#[cfg(test)]
+#[path = "rcs/air.rs"]
+mod air;

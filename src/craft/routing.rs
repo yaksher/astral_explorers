@@ -1337,7 +1337,9 @@ impl Routing {
             reaction,
             reaction_air: 1.,
         };
-        let Some(mut left) = supply.filter(|_| self.turbines && !reaction.is_empty()) else {
+        // With RCS armed, Shared motors can still be on direct throttle
+        // between a supply change and the first allocation.
+        let Some(mut left) = supply.filter(|_| self.turbines && !valves.idle()) else {
             return valves;
         };
         let circuits = self.supply(row);
