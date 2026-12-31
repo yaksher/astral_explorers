@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T18:48:22.580Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Read-only pose queries for the live EVA rig, grounded on actual support geometry in a stable character frame with closest credible support and normals. Hull edges, irregular panels, moving/rotating grip and terrain fixtures. No movement/clock, orbital, save or collision response changes. Coordinate API early with 30-eva-feet. Tests, tracker/32.md.",
+  "id" : "32-eva-probes",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-32",
+    "task-30",
+    "task-20",
+    "T05"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Provide local surface contacts for the six EVA limbs",
+  "updatedAt" : "2026-12-31T18:48:22.582Z"
+}

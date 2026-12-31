@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-31T18:48:22.580Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Build coherent folding, including tyre, axle and articulated strut, in flight and editor. Align swept physical geometry, aerodynamic/exposure, fit and clearance tests to the animation. Keep fixed wheels fixed. Cover Swift and coordinate adding a larger retractable option with 13-heavy-wheels. Check mid-cycle reversal, left/right, control, damaged gear and save/load. Retain native angle series and logs in dist/30-wheel-fold, tracker/30.md and linked logs.",
+  "id" : "30-wheel-fold",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-20",
+    "task-22",
+    "task-30",
+    "task-31",
+    "task-32",
+    "T05",
+    "T08"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Replace sliding landing wheels with articulated folding gear",
+  "updatedAt" : "2026-12-31T18:48:22.582Z"
+}

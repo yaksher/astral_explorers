@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T18:48:22.580Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Complete outstanding separate-panel validation for 32-elevons. Use ordinary mirrored trailing-edge separate Ailerons on a fixed-wing aircraft, flight and saved state, pitch/roll signs and travel, replay and restore. Document in tracker/32.md and retain reproducible craft/tests. Correct any scoped failures separately.",
+  "id" : "32-panel-flight",
+  "labels" : [
+    "M3",
+    "P2",
+    "task-32",
+    "task-31",
+    "task-22",
+    "task-33",
+    "T06",
+    "T09"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Fly and verify an edited aircraft with separate control panels",
+  "updatedAt" : "2026-12-31T18:48:22.582Z"
+}

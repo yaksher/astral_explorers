@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-31T18:48:22.580Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Reproduce Wren surviving severe ground impacts at 30–40 m/s, varying attitude and normal vs horizontal speed. Distinguish benign landings, destructive crashes and in-flight loads. Diagnose load/work, fracture and failure paths. Implement physically justified broader fixes, no craft-specific instant kill or global durability multiplier. Validate extremes, stock trainer, increasing sizes with 31-load-ladder, attach/replay and primary collision controls. tracker/14.md, benchmarks/encounters. No orbital changes. Integration owns tape updates.",
+  "id" : "14-air-strength",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-14",
+    "task-13",
+    "task-20",
+    "task-21",
+    "task-22",
+    "T03",
+    "T05",
+    "T06"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Calibrate structural failure for hard ground strikes and ordinary flight",
+  "updatedAt" : "2026-12-31T18:48:22.582Z"
+}

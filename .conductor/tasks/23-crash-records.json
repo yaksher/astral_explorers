@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T18:48:22.580Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Own stock reference traces, comparison tools and measurement plan for resumable work, duration and horizon experiments. Use e786fb05, separate parked Saturn V 500 and 250, fly, 8 km/s ground and high speed small craft plus slow controls. Record feasibility of marker chronology, state hashes, totals, peaks and two-tick recovery. No change to runtime. Reuse valid existing data. benchmarks/encounters and tracker/23.md.",
+  "id" : "23-crash-records",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-20",
+    "task-21",
+    "task-14",
+    "T03",
+    "T05"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Establish comparable crash work, behavior and pacing tests",
+  "updatedAt" : "2026-12-31T18:48:22.582Z"
+}

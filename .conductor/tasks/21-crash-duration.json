@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T18:48:22.580Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Investigate spreading eligible fracture or fold work across physical ticks with explicit conserved residual state, immediate safety-critical contacts and no missed geometry or excessive behavioral change. Implement testable offline prototype and compare at equal simulated times. Show first hit, damage timing, mass/momentum/energy accounting, work peaks, topology and replay in both large impacts and small and slow controls. benchmarks/encounters and tracker/21.md. No activation.",
+  "id" : "21-crash-duration",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-21",
+    "task-14",
+    "task-20",
+    "task-23",
+    "T03",
+    "T05"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Trial finite-duration crash loads across physical ticks",
+  "updatedAt" : "2026-12-31T18:48:22.582Z"
+}

@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-31T18:48:22.580Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Reproducible headless playthroughs of at least four sensible editable craft from Wren, light and medium planes up to a heavier aircraft, controlling roll, yaw, pitch, throttle, flap/gear as available and landing; add representative rocket and sustained ordinary turns. Check sensible and deliberately extreme combinations, replay and damage events, identify first unsupported failure. Provide reproducible controls and measured results to 14-air-strength. benchmarks/spaceplane and tracker/31.md.",
+  "id" : "31-load-ladder",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-31",
+    "task-14",
+    "task-21",
+    "task-22",
+    "task-32",
+    "T03",
+    "T06",
+    "T09"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Playtest flight and structural loads across increasing craft sizes",
+  "updatedAt" : "2026-12-31T18:48:22.582Z"
+}

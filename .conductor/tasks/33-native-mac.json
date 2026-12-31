@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-31T18:48:22.580Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Advance 33-storage on the available Mac. Exercise desktop filenames, invalid and near miss cases, replacement and failure atomicity, UI scale and saved designs. Isolated worktree dist only, no player data. Record exact OS/filesystem, tests and limitations in tracker/33.md and fix reproducible defects. Leave Windows qualification open.",
+  "id" : "33-native-mac",
+  "labels" : [
+    "M3",
+    "P2",
+    "task-33",
+    "task-31",
+    "T09"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Verify native design and settings storage on macOS",
+  "updatedAt" : "2026-12-31T18:48:22.582Z"
+}

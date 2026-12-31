@@ -1,0 +1,18 @@
+{
+  "createdAt" : "2026-12-31T18:48:22.580Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Read-only preflight for user-requested regular main pushes. Check git origin, local/remote base, clean worktree, push readiness and hazards for release sequence. No edits, no push on this preflight. Report verified hashes and blockers to main. Actual pushes require reviewed commits and separate integration assignments.",
+  "id" : "00-publish-route",
+  "labels" : [
+    "M0",
+    "P0",
+    "task-00",
+    "task-23"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Check upstream main and prepare incremental publishing",
+  "updatedAt" : "2026-12-31T18:48:22.582Z"
+}

@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-31T18:48:22.580Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Dec 31 run. Fix blue near-center crater floors promptly, improve EVA support and gear, calibrate structural response, measure crash scheduling, and advance other high-impact tickets. Keep lunar mission playable. Review, merge and push coherent verified increments on main. Keep failed experiments offline. See tracker/23.md and linked subsystem records.",
+  "id" : "23-runstead",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-22",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "task-51"
+  ],
+  "status" : "inProgress",
+  "title" : "Improve crash pacing, character movement, aircraft and flight reliability",
+  "updatedAt" : "2026-12-31T18:48:22.582Z"
+}

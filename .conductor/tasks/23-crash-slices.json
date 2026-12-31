@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-31T18:48:22.580Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Prototype resumable work on dense impact ticks without changing underlying physics. Retain retry and solver state across service slices, advance at common epochs, publish completed state coherently. Verify stock hashes, input, save/replay, stalling, backlog and recovery. Compare full work, slice tails and presentation cadence, parked Saturn 500 and 250 and fly 120. Include reproducible offline code and limitations in benchmarks/encounters and tracker/23.md. Stage for review before enabling.",
+  "id" : "23-crash-slices",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-23",
+    "task-20",
+    "task-21",
+    "task-32",
+    "task-33",
+    "T05",
+    "T09"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Bound crash work per update while preserving exact simulation progress",
+  "updatedAt" : "2026-12-31T18:48:22.582Z"
+}

@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-31T18:48:22.580Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Implement procedural animated foot placement based on the actual nearby support for each of six limbs. Use the live skinned rig with appropriate reach constraints, foot orientation, lift arc and body adjustment. Preserve flat gait, motion commands, portrait, face, air, harness, ladder and replay. Check seams, curves, unevenness and missing support. tracker/30.md and tracker/32.md with before/after native frames, numeric gait/clearance checks. Coordinate surface API with 32-eva-probes.",
+  "id" : "30-eva-feet",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-30",
+    "task-32",
+    "T08"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Plant Yaktoron feet individually on hulls and rough ground",
+  "updatedAt" : "2026-12-31T18:48:22.582Z"
+}

@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-31T18:48:22.580Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Add useful mid and heavy options beyond existing fixed and twin gear, and stronger larger powered landing surface wheels for rovers. First-class selectable catalogue entries with physical mass, dimensions, traction, brakes, load paths, material and motor settings. Demonstrate useful supported loads beyond stock via headless tests including roll, brake, overload. Coordinate retractables with 30-wheel-fold. Document in tracker/13.md, tracker/20.md and player guide. Integration owns model numbers and tapes.",
+  "id" : "13-heavy-wheels",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-13",
+    "task-14",
+    "task-20",
+    "task-22",
+    "task-31",
+    "T03",
+    "T05"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Add larger load-bearing aircraft and rover wheel options",
+  "updatedAt" : "2026-12-31T18:48:22.582Z"
+}

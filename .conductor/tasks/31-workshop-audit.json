@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-31T18:48:22.580Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Exercise 31-size-library, 31-wing-struts and 31-workshop-polish against actual player input paths and Metal captures. Inspect diameter and tank ends, brace on swept skin and moving-part rejection, removal, mirrored editing and undo in both rooms. Record outstanding findings and closeable acceptance criteria, tests and tracker/31.md.",
+  "id" : "31-workshop-audit",
+  "labels" : [
+    "M3",
+    "P2",
+    "task-31",
+    "task-13",
+    "task-30",
+    "T03",
+    "T08"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Verify the remaining tank, strut and workshop interactions",
+  "updatedAt" : "2026-12-31T18:48:22.582Z"
+}
