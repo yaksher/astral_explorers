@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-3d481991-5e3",
   "createdAt" : "2026-12-31T21:19:09.523Z",
   "dependencies" : [
     "23-crash-slices",
@@ -21,5 +22,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Test whether unused time before the next physics tick can absorb crash work",
-  "updatedAt" : "2026-12-31T21:19:09.525Z"
+  "updatedAt" : "2026-12-31T21:19:40.763Z"
 }
