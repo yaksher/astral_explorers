@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-31T19:52:55.661Z",
+  "dependencies" : [
+    "23-skid-copy",
+    "23-skid-cost"
+  ],
+  "details" : "Use the frozen 23-skid-copy release pins 060dfbf6/140c69c1, plan 5f1f2d3a, original run order 378108b7 and the predeclared c2741b2c query join. Check pins and prior parity before requesting an exclusive timing window. Two initial preflights rejected due to indexing, zero launches. When builds are quiet and explicitly cleared by main, repeat host screen, only run if it passes. Preserve every launch, control, stall, phase and pre/post check. Report 500 and 250 ordinary and common targets, fly, slow cases and hot calls, distinguish physics, publication, encode, restoration, memory and late work. No runtime change. Link benchmarks/encounters and tracker/23.md.",
+  "id" : "23-skid-pilot",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-51",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Compare terrain snapshots at full speed and locate dense calls",
+  "updatedAt" : "2026-12-31T19:52:55.662Z"
+}

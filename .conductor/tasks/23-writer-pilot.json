@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T19:52:55.661Z",
+  "dependencies" : [
+    "23-writer-drift"
+  ],
+  "details" : "Use the parity-verified dry writer study and frozen order when the shared machine is quiet and explicitly cleared. Separate wall and simulated time, solve, publish, exchange, consume and reset. Keep all captures, control and observer effects, exact event comparisons, host preflight and postflight and tested pin identities, and report any invalid screen. No change to game scheduling or clock, no competing clocks. Record in benchmarks/encounters and tracker/23.md.",
+  "id" : "23-writer-pilot",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-20",
+    "task-23",
+    "task-32",
+    "task-33"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Quantify crash time lost during simulation and desktop handoff",
+  "updatedAt" : "2026-12-31T19:52:55.662Z"
+}

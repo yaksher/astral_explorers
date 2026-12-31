@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Own distinctive procedural engine and intake visuals, catalogue previews, placement and flight readouts. Show compatible intake needs, speed/pressure envelope and startup limits, actual thrust and spool or combustion state, flameout or air shortage; align exhaust and sound with delivered response. Check actual hangar and flight views and native Metal replay, partial and full throttle and no eligible air. Match shapes/axes with 13-air-maps. tracker/30.md and linked UI logs.",
+  "details" : "Own distinctive procedural engine and intake visuals, catalogue previews, placement and flight readouts. Show compatible intake needs, speed/pressure envelope and startup limits, actual thrust and spool or combustion state, flameout or air shortage; align exhaust and sound with delivered response. Check actual hangar and flight views and native Metal replay, partial and full throttle and no eligible air. Match shapes/axes with 13-air-maps. tracker/30.md and linked UI logs.\nAccepted independent UI commits e0f6e305 then f2e76272 for 23-air-check after 3202134c and the approved engine stack. Verified all 198 files in wt-333ac6a1-b6d/dist/30-air-hardware (1,083,148 KiB, manifest e412e592), including full and intake-limited Metal views. 30 Metal replays, 36 shader translations, 18 focused library checks and 897 wider desktop passes. Caravan, Dove and two catalogue-mismatched KMR failures remain assigned. No measurement of native Vulkan or later ground and thermal engine changes.",
   "id" : "30-air-hardware",
   "labels" : [
     "M3",
@@ -16,7 +16,7 @@
     "T08"
   ],
   "parentID" : "22-air-power",
-  "status" : "review",
+  "status" : "done",
   "title" : "Show high-speed propulsion, inlet requirements and actual response",
-  "updatedAt" : "2026-12-31T19:52:01.094Z"
+  "updatedAt" : "2026-12-31T19:52:55.662Z"
 }
