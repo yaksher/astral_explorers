@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-d8f71e31-a22",
   "createdAt" : "2026-12-31T21:36:09.658Z",
   "dependencies" : [
     "31-kite-engine",
@@ -22,5 +23,5 @@
   "parentID" : "22-air-power",
   "status" : "todo",
   "title" : "Verify final hinge timing on the loaded Kite flight",
-  "updatedAt" : "2026-12-31T21:36:09.660Z"
+  "updatedAt" : "2026-12-31T21:36:09.992Z"
 }
