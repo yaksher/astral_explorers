@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Advance 33-storage on the available Mac. Exercise desktop filenames, invalid and near miss cases, replacement and failure atomicity, UI scale and saved designs. Isolated worktree dist only, no player data. Record exact OS/filesystem, tests and limitations in tracker/33.md and fix reproducible defects. Leave Windows qualification open.",
+  "details" : "Advance 33-storage on the available Mac. Exercise desktop filenames, invalid and near miss cases, replacement and failure atomicity, UI scale and saved designs. Isolated worktree dist only, no player data. Record exact OS/filesystem, tests and limitations in tracker/33.md and fix reproducible defects. Leave Windows qualification open.\nReviewed f5a85234. Case-insensitive APFS, 46 desktop tests and ten fault/recovery stages passed, all 15 evidence digests matched in wt-b4b97b5e-c2b/dist/33-native-mac. Windows, device failures and power loss remain unverified. Test and verification changes only.",
   "id" : "33-native-mac",
   "labels" : [
     "M3",
@@ -14,7 +14,7 @@
     "T09"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Verify native design and settings storage on macOS",
-  "updatedAt" : "2026-12-31T19:00:33.183Z"
+  "updatedAt" : "2026-12-31T19:01:15.322Z"
 }

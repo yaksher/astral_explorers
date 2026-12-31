@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T19:01:15.320Z",
+  "dependencies" : [
+    "33-native-mac",
+    "00-publish-route"
+  ],
+  "details" : "Publish reviewed f5a85234 including tracker/33.md#mac-saved-designs-and-ui-preferences. Verify clean main, unchanged ticket tree across merge, exact reviewed test-only delta and correct remote tip before and after a regular explicit fast-forward push to origin main. Exclude any other feature commits. No force or private files.",
+  "id" : "00-mac-push",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-00",
+    "task-33",
+    "task-31"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Merge and push Mac storage regressions to main",
+  "updatedAt" : "2026-12-31T19:01:15.322Z"
+}
