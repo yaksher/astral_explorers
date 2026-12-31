@@ -14,7 +14,7 @@
     "task-00"
   ],
   "parentID" : "23-runstead",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Use the checkout’s shared Cargo target for the hinge reproducer",
-  "updatedAt" : "2026-12-31T22:04:34.957Z"
+  "updatedAt" : "2026-12-31T22:08:54.765Z"
 }
