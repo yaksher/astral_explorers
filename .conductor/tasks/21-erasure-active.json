@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-ddc9c1af-dd9",
   "createdAt" : "2026-12-31T23:05:14.652Z",
   "dependencies" : [
 
@@ -18,5 +19,5 @@
   "parentID" : "21-erasure",
   "status" : "todo",
   "title" : "Commit destruction on active and inactive ships at accepted topology boundaries",
-  "updatedAt" : "2026-12-31T23:05:14.655Z"
+  "updatedAt" : "2026-12-31T23:05:31.798Z"
 }
