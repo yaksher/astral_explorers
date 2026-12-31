@@ -1,0 +1,30 @@
+diff --git a/src/contact.rs b/src/contact.rs
+index ed555a73..fe3514ef 100644
+--- a/src/contact.rs
++++ b/src/contact.rs
+@@ -2975,6 +2975,11 @@ impl Hull {
+         }
+         result.terrain = soil.mark(body, time, props.mass, position, basis);
+         if let Some((point, part, slip, closing)) = sample {
++            #[cfg(test)]
++            if closing > super::feedback::MIN_CLOSING {
++                let incoming = before.at(point.arm, point.axis);
++                super::ground::air_strength::observe(time, part, closing, incoming.len());
++            }
+             let ground = position + basis.world(point.arm);
+             let primary = body.center(time);
+             result.feedback = Some(super::feedback::Contact {
+diff --git a/src/ground.rs b/src/ground.rs
+index 37f5d0ce..0ac3c354 100644
+--- a/src/ground.rs
++++ b/src/ground.rs
+@@ -2,6 +2,9 @@
+ //! the lowest actual contact feature, evaluated at that same instant.
+ #[path = "ground/buildings.rs"]
+ mod buildings;
++#[cfg(test)]
++#[path = "../benchmarks/encounters/air-strength/survey.rs"]
++pub(super) mod air_strength;
+ pub(super) use buildings::{BuildingPoint, WALL_SPEED_LIMIT, site_blocks, site_solids};
+ #[cfg(test)]
+ #[path = "ground/drops.rs"]

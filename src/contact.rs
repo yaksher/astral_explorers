@@ -97,6 +97,9 @@ pub(super) use rim::RimStart;
 pub(super) struct Contact {
     pub touching: bool,
     pub damaged: bool,
+    /// Excess compression above the struck hardware's remaining work
+    /// rating, per local slot. Nonpositive balances leave all mounts alone.
+    pub overloads: Vec<(usize, f64)>,
     pub supported: bool,
     pub seated: bool,
     pub drive_idle: bool,
@@ -2969,7 +2972,12 @@ impl Hull {
                 energy -= point.soil_share * normal;
             }
             let damage = &mut loss[frame.id];
-            if point.push > 0. && (*damage < 1. || frame.exposed || frame.wall()) {
+            let spec = frame.kind.spec();
+            let external = spec.runway_wheel
+                || frame.kind == Part::LandingSkid
+                || spec.airbreathing
+                || spec.wing_area > 0.;
+            if point.push > 0. && (*damage < 1. || frame.exposed || frame.wall() || external) {
                 let (mut work, mut normal) = point.damaging_work(&before, &motion);
                 if let Yield::Fin(fin) = point.yielding
                     && normal > 0.
@@ -3004,6 +3012,23 @@ impl Hull {
                             Some(crush),
                         ),
                     };
+                    // Rigid wheels, runners, lifting surfaces and air engines
+                    // have no shell stroke. Subtract the pre-strike rating
+                    // once per member across its whole contact patch. Shear
+                    // can wear hardware but cannot punch through the mount.
+                    if external && !frame.yields_on_ground() && !pulses.is_empty() {
+                        let compression = (normal * scale).min(energy);
+                        if let Some((_, excess)) =
+                            result.overloads.iter_mut().find(|(i, _)| *i == point.part)
+                        {
+                            *excess += compression;
+                        } else {
+                            result.overloads.push((
+                                point.part,
+                                compression - (1. - *damage) * frame.hardware().impact,
+                            ));
+                        }
+                    }
                     *damage = (*damage + work * scale / frame.hardware().impact).min(1.);
                     result.damaged |= percent(*damage) != self.damage[point.part];
                     if normal > 0.
