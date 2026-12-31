@@ -3522,6 +3522,40 @@ mod tests {
     }
 
     #[test]
+    fn gentle_fit_commits_the_nearest_clear_seat_on_either_side() {
+        let mut craft = Craft::decode("KSP7 0 Fa").unwrap();
+        craft.attach(Part::BrickCell, 0, 0, 0, 1).unwrap();
+        for sign in [-1, 1] {
+            // Two 53 cm packs can share a 1 cm recess, but not 2 cm.
+            let mut expected = craft.clone();
+            for distance in [50, 51] {
+                assert_eq!(
+                    expected.attach(Part::BrickCell, 0, 0, sign * distance, 1),
+                    Err("Parts overlap")
+                );
+            }
+            let index = expected
+                .attach(Part::BrickCell, 0, 0, sign * 52, 1)
+                .unwrap();
+            let mut e = Editor::with_design(craft.clone(), "Fit", false);
+            e.capture_placement("Brick 100", 1).unwrap();
+            let at = core_wall(&e, 0., f32::from(sign) * 0.50);
+            let frame = place(&mut e, at, false, false);
+            assert!(frame.texts.iter().any(|t| t.text.starts_with("Fit 1x")));
+            assert!(frame.vertices.iter().any(|v| v.color == 0x64f69aff));
+            assert_eq!(e.craft, craft);
+            place(&mut e, at, false, true);
+            assert!(e.grip.is_none());
+            assert_eq!(
+                e.report.instances()[index],
+                expected.check().instances()[index]
+            );
+            keypress(&mut e, b'Z', false);
+            assert_eq!(e.craft, craft);
+        }
+    }
+
+    #[test]
     fn welded_ring_outlines_the_actual_placement_and_previews_capacity() {
         let mut e = Editor::default();
         let c = Craft::decode("KSP7 0 ~02AFa").unwrap();
