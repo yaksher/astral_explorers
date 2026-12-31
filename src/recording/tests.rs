@@ -818,15 +818,17 @@ fn check_model(saved: &Session, tape: &Recording, model: u32) -> Session {
     assert_eq!(&recording[20..24], &model.to_le_bytes());
     assert_eq!(&checkpoint[8..12], &recording[24..28]);
     assert_eq!(&Recording::decode(&recording).unwrap(), tape);
-    assert_eq!(&checkpoint[..4], b"KSS\x35");
-    let mut wrong_layout = checkpoint.clone();
-    wrong_layout[..4].copy_from_slice(b"KSS\x34");
-    assert_eq!(
-        Session::from_snapshot(&wrong_layout).map(drop),
-        Err(Error::Format)
-    );
+    assert_eq!(&checkpoint[..4], b"KSS\x36");
+    for previous in [52, 53] {
+        let mut wrong_layout = checkpoint.clone();
+        wrong_layout[3] = previous;
+        assert_eq!(
+            Session::from_snapshot(&wrong_layout).map(drop),
+            Err(Error::Format)
+        );
+    }
     for old in [
-        1_u32, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460,
+        1_u32, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462,
     ] {
         let mut stale = checkpoint.clone();
         stale[4..8].copy_from_slice(&old.to_le_bytes());
@@ -863,7 +865,9 @@ fn wren_checkpoint_resumes_from_the_access_arm_and_a_powered_tractor() {
             s.tick();
         }
         assert!(s.run().sim.engine_output(0) > 0.);
-        assert!((24.0..26.0).contains(&s.run().sim.propeller_hz(0).unwrap()));
+        let rise = Part::WrenProp.spec().air_response().unwrap().0;
+        let expected = 40. * 0.5_f64.cbrt() * (1. - (-0.2 / rise).exp());
+        assert!((s.run().sim.propeller_hz(0).unwrap() - expected).abs() < 1e-7);
         s.command(Command::Suspend(true));
     }
     let hot = live.snapshot().unwrap();
@@ -882,7 +886,9 @@ fn wren_checkpoint_resumes_from_the_access_arm_and_a_powered_tractor() {
         for _ in 0..60 {
             s.tick();
         }
-        assert!(s.run().sim.propeller_hz(0).unwrap() > 39.);
+        let rise = Part::WrenProp.spec().air_response().unwrap().0;
+        let expected = 40. * 0.5_f64.cbrt() * (1. - (-1.2 / rise).exp());
+        assert!((s.run().sim.propeller_hz(0).unwrap() - expected).abs() < 1e-7);
         s.command(Command::Suspend(true));
     }
     let expected = live.snapshot().unwrap();

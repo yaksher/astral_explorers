@@ -528,6 +528,14 @@ fn both_workshops_load_the_guided_stack_jet_and_rcs_examples_with_undo() {
                 "Reach Gear",
                 Craft::decode(include_str!("../../examples/reach-gear.craft")).unwrap(),
             ),
+            (
+                "Shrike Ramjet",
+                Craft::decode(include_str!("../../examples/shrike-ramjet.craft")).unwrap(),
+            ),
+            (
+                "Peregrine Scramjet",
+                Craft::decode(include_str!("../../examples/peregrine-scramjet.craft")).unwrap(),
+            ),
             ("Dove Jet", Editor::survey()),
         ] {
             click(&mut e, "Load");

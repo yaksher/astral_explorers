@@ -1,7 +1,7 @@
 //! Take off on the real airframes and exercise their picked mounts under load.
 use astral_explorers::{
     craft::{Craft, Part, Placement, Socket, Source},
-    flight::{Hold, Status, Vec3},
+    flight::{Gear, Hold, Status, Vec3},
     pilot::{Command, Sticks},
     recording::{Recording, Session, Start},
 };
@@ -55,19 +55,33 @@ fn skin_loads_in_flight() {
         s.command(Command::Throttle(1.));
         for t in 0..start {
             if name == "spear" {
+                // Same cold departure as the stock gear cycle. The two
+                // trim blocks stay on for rotation and both load cases.
                 match t {
-                    187 => s.command(Command::Sticks(Sticks {
+                    250 => s.command(Command::Sticks(Sticks {
                         pitch: 1,
                         ..Sticks::default()
                     })),
-                    252 => s.command(Command::Sticks(Sticks::default())),
-                    336 => s.command(Command::Gear),
+                    315 => s.command(Command::Sticks(Sticks::default())),
+                    399 => {
+                        assert!(s.run().sim.altitude() > 20.);
+                        s.command(Command::Gear);
+                    }
                     _ => {}
                 }
             }
             s.tick();
+            if name == "spear" {
+                let f = &s.run().sim;
+                assert_eq!(f.status, Status::Flying);
+                assert!(f.impact_damage().iter().all(|&d| d == 0));
+                assert_eq!(f.stress.damage, 0.);
+            }
         }
         let f = &s.run().sim;
+        if name == "spear" {
+            assert_eq!(f.gear(), Gear::Stowed);
+        }
         println!(
             "{name} at {start}, {:.2} m clear, {:.2} m/s",
             f.altitude(),

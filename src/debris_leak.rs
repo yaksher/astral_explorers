@@ -41,8 +41,15 @@ impl Debris {
         };
         self.attitude.recenter(&mut state, self.props, after);
         self.props = after;
-        self.refresh_engines();
         let moved = self.pos != state.r || self.vel != state.v;
+        // The next released burn uses this sample directly. A spinning
+        // hull's new center can be on the other side of a duct cutoff.
+        // Keep the original pressure sample for rocket-only feeds.
+        if moved && self.feed.needs_air() {
+            self.refresh_engines_at(&Arc::new(self.body, self.time, state.r, state.v, None));
+        } else {
+            self.refresh_engines();
+        }
         self.pos = state.r;
         self.vel = state.v;
         if self.parked() {

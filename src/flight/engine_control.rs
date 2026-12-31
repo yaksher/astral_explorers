@@ -95,7 +95,7 @@ impl Flight {
             self.airframe.set_outputs(row, &stage.outputs);
         }
         self.refresh_valves();
-        if self.status == Status::Landed && self.thrust() > 0. {
+        if self.status == Status::Landed && (self.thrust() > 0. || self.air_starting()) {
             self.wake();
         }
     }
@@ -108,6 +108,50 @@ mod tests {
         craft::{Craft, Part},
         flight::Vec3,
     };
+
+    #[test]
+    fn spool_flameout_cutoff_and_warm_relight_follow_only_committed_time() {
+        let mut craft = Craft::empty();
+        for part in [Part::WrenProp, Part::WrenCabin, Part::Fuselage] {
+            craft.insert(part, craft.stack_len()).unwrap();
+        }
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.launch();
+        assert_eq!(f.engine_output(0), 0.);
+        assert!(!f.under_thrust() && !f.controls_idle());
+        assert_eq!(f.time_warp_limit().0, 1.);
+        f.step(0.5);
+        let running = f.engine_output(0);
+        assert!(running > 0. && f.under_thrust());
+        f.set_throttle(0.1);
+        assert_eq!(f.engine_output(0), running);
+        f.step(0.2);
+        let reducing = f.engine_output(0);
+        assert!(reducing < running && reducing > 0.);
+        let wet = f.propellants(2);
+        let speed = f.propeller_hz(0).unwrap();
+        f.set_throttle(0.);
+        assert_eq!(f.engine_output(0), 0.);
+        f.step(0.05);
+        assert_eq!(f.propellants(2), wet);
+        assert!(f.propeller_hz(0).unwrap() < speed);
+        f.set_throttle(1.);
+        let relit = f.engine_output(0);
+        assert!(relit > 0. && relit < reducing);
+        assert!(f.set_engine_active(0, false));
+        f.step(0.1);
+        assert_eq!(f.engine_output(0), 0.);
+        assert_eq!(f.propellants(2), wet);
+        assert!(f.set_engine_active(0, true));
+        assert!(f.engine_output(0) > 0. && f.engine_output(0) < relit);
+        f.step(0.1);
+        assert!(f.propellants(2).unwrap()[0] < wet.unwrap()[0]);
+        assert!(f.set_thrust_limit(0, 0));
+        assert_eq!(f.engine_output(0), 0.);
+        let wet = f.propellants(2);
+        f.step(0.5);
+        assert_eq!(f.propellants(2), wet);
+    }
 
     #[test]
     fn liquid_limits_restart_from_zero_and_draw_in_priority_order() {

@@ -151,10 +151,12 @@ Each axle follows the tangent of a commanded turn. Terrain contact limits longit
 
 ## Jet engines and ducts
 
-The [Dove Jet](../examples/ducted-jet.craft) combines a Dove cockpit and two resized 5 m LF sections, Skyhawk wing panels at 4° incidence, a Cub rudder, Archer stabilators at 3°, three Caravan wheels, a dorsal S-duct and one tail engine. This is a game trainer. The [airframe survey](../research/hardware/catalogue/airframes.toml) describes the individual aircraft. The hangar loads the trainer automatically. Throttle up with Z, then use S and W for small corrections towards 3–4° nose up above 62 m/s. The hangar estimates takeoff conditions at rest. In flight, right-click an engine to see how much of its inlet demand can be met at full load.
+The [Dove Jet](../examples/ducted-jet.craft) combines a Dove cockpit and two resized 5 m LF sections, Skyhawk wing panels at 4° incidence, a Cub rudder, Archer stabilators at 3°, three Caravan wheels, a dorsal S-duct and one tail engine. This is a game trainer. The [airframe survey](../research/hardware/catalogue/airframes.toml) describes the individual aircraft. The hangar loads the trainer automatically. Throttle up with Z, then use S and W for small corrections towards 3–4° nose up above 62 m/s. The hangar estimates takeoff conditions at rest. In flight, right-click an engine to see how much of its inlet demand can be met.
 
 | Engine | Intake | Static thrust | Fuel at full power |
 |---|---|---:|---:|
+| Breeze turbofan (Survey) | Integral | 120 kN | 1.165 kg/s |
+| Spear reheated turbojet | Two Comet intakes | 160 kN | 4.532 kg/s |
 | Ghost turbojet | Comet root intake | 22.2 kN | 0.625 kg/s |
 | JT8D-17 low bypass | 727 S-duct | 71.2 kN | 1.15 kg/s |
 | HF120 light fan | Integral | 8.845 kN | 0.090 kg/s |
@@ -163,7 +165,55 @@ The [Dove Jet](../examples/ducted-jet.craft) combines a Dove cockpit and two res
 
 [Palermo's Ghost section](https://museomotori.unipa.it/scheda.php?id=82&lang=en) informs the early turbojet's dimensions, mass and approximate thrust. [NASA's JT8D-17 table](https://ntrs.nasa.gov/api/citations/19780003124/downloads/19780003124.pdf#page=18) supplies bare dimensions, thrust and airflow. The installed JT8D uses a 1.25 m outer cowling. Static fuel rates for both engines and the Ghost's 38 kg/s demand are estimates. The [jet survey](../research/hardware/catalogue/jets.toml) gives the other two pods' installed thrust and fuel flows.
 
-The ducts are game approximations of wing-root and dorsal intakes. Their capacities add across open feed paths on the same stage. A damaged inlet loses capacity with its health. Requested flows share the remaining air proportionally. An idle engine takes none. Each [performance curve](../src/craft/catalog/intake.rs) interpolates separate thrust and fuel factors against Mach in rotating air. Static pressure scales both, and only Earth supplies oxygen. Cruise points and the high-speed cutoffs are estimates. This model omits spool lag, angle-dependent inlet losses, afterburning and altitude relight limits.
+The Comet and S-duct supply turbines. A ramjet needs a Cone or Spike, and a scramjet needs a Ramp or Wedge. Each class shares its available air across the attached aircraft in proportion to the engines’ requests. There is no air tank or manual duct connection. Fuel still requires a liquid fuel path. Engines with an integral intake stay independent. Only Earth supplies oxygen.
+
+### High-speed air engines
+
+Use another engine to accelerate. Point the inlet openings and the engine’s forward axis along the direction of flight. Both the aircraft’s Mach number and its component along each installation must clear the lower limit. The high limit uses the full airspeed. Output fades to zero at the edges of either the engine or intake envelope. All four [fictional engines](../content/parts.toml) have **zero static thrust**. The table gives full power at the design Mach with enough air.
+
+| Engine | Mach range | Pressure (atm) | Design Mach | Net thrust | Air | Liquid fuel | Suggested intakes |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Dart ramjet | 1.0–4.4 | 0.012–1.2 | 2.5 | 72 kN | 120 kg/s | 3.415 kg/s | Two Cone |
+| Lance ramjet | 1.6–5.5 | 0.006–0.7 | 3.4 | 165 kN | 250 kg/s | 8.207 kg/s | Two Spike |
+| Arrow scramjet | 3.8–7.4 | 0.003–0.32 | 5.2 | 66 kN | 150 kg/s | 5.099 kg/s | Two Ramp |
+| Meteor scramjet | 4.8–9.0 | 0.0015–0.18 | 6.8 | 120 kN | 300 kg/s | 12.486 kg/s | Two Wedge |
+
+| Intake | Family | Rated air (kg/s) | Mach range | Pressure (atm) |
+|---|---|---:|---:|---:|
+| Comet | Turbine | 38 | 0–3.0 | 0.01–1.35 |
+| S-duct | Turbine | 148.3 | 0–1.4 | 0.02–1.35 |
+| Cone | Ramjet | 65 | 0.9–4.6 | 0.01–1.25 |
+| Spike | Ramjet | 140 | 1.3–5.7 | 0.005–0.8 |
+| Ramp | Scramjet | 80 | 3.5–7.6 | 0.0025–0.35 |
+| Wedge | Scramjet | 160 | 4.2–9.2 | 0.001–0.22 |
+
+A [ramjet](https://www.grc.nasa.gov/www/k-12/airplane/ramjet.html) slows the air to subsonic speed before combustion. Scramjet combustion keeps it supersonic. The two [inlet types](https://www.grc.nasa.gov/www/k-12/airplane/inlet.html) represent these different compression requirements. Each high-speed duct uses [mass flow](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/mass-flow-rate/) through 80% of a circular area of the catalogue width, capped at its rating. That area is an estimate even for a rectangular ramp. A damaged inlet loses capacity with its health. An additional duct can relieve a shortage, but cannot extend an engine’s own operating range.
+
+### Installed performance estimates
+
+The [maps](../src/craft/catalog/intake.rs) linearly interpolate net thrust or shaft power and fuel flow against Mach in rotating air. The manifest supplies reference thrust and effective specific impulse. Their ratio divided by standard gravity gives the reference liquid fuel rate. The pressure factor rises linearly from zero at the minimum pressure to one at twice the minimum. Above 85% of maximum pressure it falls linearly to zero. The Comet and S-duct can draw still air. Their suction vanishes at 35 m/s of reverse flow. A high-speed intake needs forward motion and reaches full capture efficiency 0.5 Mach above its minimum, then loses efficiency over its final 0.65 Mach.
+
+For a high-speed core the available mass flux is air density times forward speed. Divide it by 160, 170, 90 or 75 kg/(m² s) for Dart, Lance, Arrow or Meteor and cap the result at one. The lower reference fluxes let scramjets operate higher. The Mach curves and pressure window then limit the available force, fuel and air demand. At Mach 2.5, 750 m/s and 0.08 kg/m³ in the full pressure window, Dart gets 60/160 of its rating, or 27 kN, and requests 45 kg/s of air. The inlet allocation reduces delivery only if actual capture falls short of that request. This avoids charging the same loss of density twice.
+
+Conventional turbine charge follows corrected flow, approximated by the square root of the product of relative pressure and relative density at rest. Forward motion adds a fraction of axial dynamic pressure to the static pressure before correction. The assumed fractions are 6% for Caravan, 10% for the integral fans and 20% for Ghost and JT8D. Spear retains its 64% pressure recovery without temperature correction. Wren uses relative density for a naturally aspirated piston charge. The governor maps hold fuel per unit shaft work constant. The disk then converts shaft power to thrust.
+
+Conventional engines can start from rest. Each has an upper pressure limit of 1.35 atm. Rise and fall times below are the estimated time constants for each installation.
+
+| Engine | Upper Mach limit | Minimum pressure (atm) | Rise / fall (s) |
+|---|---:|---:|---:|
+| Wren 140 | 0.47 | 0.15 | 0.20 / 0.70 |
+| Wren 180 | 0.47 | 0.15 | 0.24 / 0.78 |
+| Caravan | 0.62 | 0.07 | 0.75 / 1.10 |
+| HF120 | 1.05 | 0.035 | 0.95 / 1.30 |
+| PW1524G | 1.08 | 0.035 | 2.10 / 2.65 |
+| Breeze | 1.15 | 0.035 | 1.65 / 2.10 |
+| JT8D | 1.25 | 0.035 | 1.55 / 2.00 |
+| Ghost | 1.35 | 0.035 | 1.35 / 1.80 |
+| Spear | 2.8 | 0.015 | 1.05 / 1.50 |
+
+The larger estimate for the geared fan represents a slower rotor response. The four high-speed engines have no compressor to spin up. Their much shorter rise and fall times represent combustion response. Dart uses 0.12 / 0.07 s, Lance 0.16 / 0.09 s, Arrow 0.08 / 0.05 s and Meteor 0.10 / 0.06 s.
+
+All off-design curves, pressure recovery, flow limits and response times are game estimates. The [catalogue checks](../src/craft/catalog/air_checks.rs) bound mechanical power against an assumed 43 MJ/kg liquid fuel budget. They do not establish real engine efficiency, thermal endurance, inlet shock stability or a safe aircraft operating envelope.
 
 ### Propeller power
 
@@ -173,7 +223,7 @@ Assume 66% of shaft power goes into the disk at rest, rising to 85% at 85 m/s. T
 
 The game fits the engine as a pusher. Its four swept blades and spinner follow the [McCauley 102-inch Caravan EX option](https://mccauley.txtav.com/-/media/mccauley/files/stc_guide.pdf#page=145). Blade twist, chord and cowling shape are estimates. The 0.90 m circular mount accepts a matching fuselage or adaptor. Air loads and displaced water use the sealed casing. A separate 2.5908 m swept disk catches contacts even when stopped, with no water displacement. The estimated 65 kg of blades and spinner sits 1.72 m aft of the mount. The other 235 kg follows the casing profile.
 
-The governor turns toward the [PT6A-140 reference speed of 1,900 rpm](https://www.easa.europa.eu/sites/default/files/dfu/EASA_IM.E.094_TCDS_Issue_3_20230327.pdf#page=9) with an estimated 0.2 s time constant and slows with a 0.7 s time constant when unpowered. Rotation follows the accepted burn intervals through separation and save/load. Disk thrust uses steady-state power throughout.
+The [PT6A-140 reference speed of 1,900 rpm](https://www.easa.europa.eu/sites/default/files/dfu/EASA_IM.E.094_TCDS_Issue_3_20230327.pdf#page=9) sets the full-command governor target. At part load the game scales target rpm by the cube root of the available drive command, an approximation for a similar propeller operating point. The disk receives the evolving shaft power. Rotation follows the accepted burn intervals through separation and save/load.
 
 ### Wren tractor installations
 
@@ -184,9 +234,17 @@ The two Wren engines are fictional piston installations. The engine, spinner and
 | Wren 140 | 140 kW | 2 blades, 1.90 m | 2,400 rpm | 140 kg | 18 kg | 3.900 kN | 0.011 kg/s |
 | Wren 180 | 180 kW | 3 blades, 2.00 m | 2,400 rpm | 165 kg | 24 kg | 4.771 kN | 0.014 kg/s |
 
-These are game estimates at full power, 1 atm and 1.225 kg/m³. The integral intake supplies ambient oxygen. Both use the same disk losses and estimated Mach envelope as the Caravan. The [manifest](../content/parts.toml) uses `air_engine` for the installed map of each piston engine and turbine. Static thrust divided by effective specific impulse and standard gravity gives the rated liquid fuel flow.
+These are game estimates at full power, 1 atm and 1.225 kg/m³. The integral intake supplies ambient oxygen. Both use the Caravan disk losses with a lower estimated Mach cutoff. The [manifest](../content/parts.toml) uses `air_engine` for the installed map of each piston engine and turbine. Static thrust divided by effective specific impulse and standard gravity gives the rated liquid fuel flow.
 
-At 40 m/s in forward flight the 140 and 180 kW disks deliver 2.238 and 2.828 kN respectively. The integral intake needs oxygenated air and a connected tank must supply liquid fuel. A tank behind the cabin can feed the tractor. Removing that connection stops thrust even while the spinner coasts. Cutting off the throttle or losing all shaft power has the same effect. Each motor uses its own governed speed with the same 0.2 s spin-up and 0.7 s coast time constants. A fractional throttle changes available shaft power and fuel draw while the governor still targets rated speed.
+At 40 m/s in forward flight the 140 and 180 kW disks deliver 2.238 and 2.828 kN respectively. The integral intake needs oxygenated air and a connected tank must supply liquid fuel. A tank behind the cabin can feed the tractor. Removing that connection stops thrust even while the spinner coasts. Cutting off the throttle or losing all shaft power has the same effect. The two tractors retain independent shaft speeds and phases.
+
+### Engine response in flight
+
+The [drive model](../src/craft/routing/response.rs) stores a normalized response for each physical airbreather. A propeller also retains its azimuth and shaft speed. The throttle and the individual valve setting determine the target after the limiter, damage and available inlet air. Each motor approaches its target exponentially, so one rise or fall time constant closes about 63% of the difference. For a ramjet or scramjet this lag represents the combustor. There is no simulated compressor on those engines.
+
+The scheduler evaluates mean drive over a proposed pulse of at most one control interval. Fuel rate and the installed thrust or shaft-power map use that same drive. A changing rate near depletion is resampled to locate the first empty pool. During a transient, heat, steering, water or the existing near-ground step limit can shorten that interval before propagation. The scheduler samples again at most once, keeping the same valve commands. Once propagation starts, a collision or structural interruption can truncate the constant force and matching fuel rate. Only the accepted time advances the motor, turns the propeller and debits the fuel. Queries read the instantaneous state. Hangar performance, stage capacity and ideal burn planning use equilibrium output.
+
+Closing the fuel valve, cutting throttle to zero or losing fuel, usable air or an intact engine removes powered thrust and fuel draw immediately. The residual spool or shaft speed decays in simulation time and can help a quick restart. Reducing to a smaller positive throttle instead leaves the engine powered while it slows. An unpiloted separated motor keeps its previous valve command and has access only to the fuel and inlet capacity on its own fragment.
 
 ## Electrical hardware
 

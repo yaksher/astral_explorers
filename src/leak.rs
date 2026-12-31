@@ -128,7 +128,8 @@ impl Flight {
                 v: self.vel,
             };
             self.attitude.recenter(&mut state, before, after);
-            if self.pos != state.r || self.vel != state.v {
+            let moved = self.pos != state.r || self.vel != state.v;
+            if moved {
                 self.coast = None;
             }
             self.pos = state.r;
@@ -137,6 +138,10 @@ impl Flight {
                 self.park_on_hardware();
             } else if on_pad {
                 self.retain_support(after);
+            }
+            // Live output can be read before the next force step.
+            if moved && self.layout.routing.turbines {
+                self.refresh_pressure();
             }
         }
         self.recheck_supports();

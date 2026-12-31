@@ -261,38 +261,44 @@ mod tests {
         let mut run = Session::recorded(craft, Start::Runway).unwrap();
         run.command(Command::Hold(Hold::Stability));
         run.command(Command::Throttle(1.));
-        for tick in 1..=660 {
-            run.tick();
-            let f = &run.run().sim;
+        let intact = |f: &Flight| {
             assert_eq!(f.status, Status::Flying);
             assert!(f.impact_damage().iter().all(|&d| d == 0));
             assert_eq!(f.parts_lost, 0);
+            assert_eq!(f.stress.damage, 0.);
+            assert_eq!(f.heat_damage(), 0.);
+            assert!(!f.gear_jammed());
+        };
+        // With a cold turbine, 95 m/s comes 63 ticks later. Keep the
+        // 65-tick pull and both gear commands at the same offsets from it.
+        for tick in 1..=711 {
+            run.tick();
+            let f = &run.run().sim;
+            intact(f);
             match tick {
-                187 => run.command(Command::Sticks(Sticks {
+                250 => run.command(Command::Sticks(Sticks {
                     pitch: 1,
                     ..Default::default()
                 })),
-                252 => run.command(Command::Sticks(Sticks::default())),
-                336 | 504 => {
-                    let expected = if tick == 336 {
+                315 => run.command(Command::Sticks(Sticks::default())),
+                399 | 567 => {
+                    let expected = if tick == 399 {
                         Gear::Deployed
                     } else {
                         Gear::Stowed
                     };
                     assert_eq!(f.gear(), expected);
                     assert!(f.altitude() > 20.);
-                    if tick == 504 {
+                    if tick == 567 {
                         // Keep flying the clean departure in parallel with
                         // testing the return stroke on the original session.
                         let mut clean = run.checkpoint();
                         for _ in tick..1350 {
                             clean.tick();
+                            intact(&clean.run().sim);
+                            assert_eq!(clean.run().sim.gear(), Gear::Stowed);
                         }
                         let s = &clean.run().sim;
-                        assert_eq!(s.status, Status::Flying);
-                        assert_eq!(s.gear(), Gear::Stowed);
-                        assert_eq!(s.parts_lost, 0);
-                        assert!(s.impact_damage().iter().all(|&d| d == 0));
                         assert!(s.altitude() > 500. && s.horizontal_speed() > 390.);
                         eprintln!(
                             "Spear clean at tick 1350, {:.3} m altitude and {:.3} m/s horizontal",
@@ -302,11 +308,17 @@ mod tests {
                     }
                     run.command(Command::Gear);
                 }
-                408 | 576 => {
+                // Each free stroke takes exactly 144 ticks, including
+                // the return that's still in progress at tick 660.
+                400..=542 | 568..=710 => {
                     assert!(f.gear().moving());
-                    assert!((f.gear().fraction() - 0.5).abs() < 1e-6);
+                    assert_eq!(f.gear().extending(), tick > 567);
+                    if matches!(tick, 471 | 639) {
+                        assert!((f.gear().fraction() - 0.5).abs() < 1e-6);
+                    }
                 }
-                660 => assert_eq!(f.gear(), Gear::Deployed),
+                543..=566 => assert_eq!(f.gear(), Gear::Stowed),
+                711 => assert_eq!(f.gear(), Gear::Deployed),
                 _ => {}
             }
         }

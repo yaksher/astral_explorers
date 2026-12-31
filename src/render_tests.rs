@@ -242,8 +242,15 @@ fn t08_exhaust_has_its_own_expansion_limit_and_known_family() {
     f.effects.push(jet);
     assert!(f.encode().is_err());
     f.effects.pop();
+    for family in 0..16 {
+        f.effects.last_mut().unwrap().seed = 0xfeed_0000 | family;
+        if family <= 10 {
+            assert_eq!(RecordedFrame::decode(&f.encode().unwrap()).unwrap(), f);
+        } else {
+            assert!(f.encode().is_err());
+        }
+    }
     for bad in [
-        Effect { seed: 10, ..jet },
         Effect {
             normal: [1.1, 0., 0.],
             ..jet

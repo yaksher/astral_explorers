@@ -9,7 +9,9 @@ pub struct Part(NonZeroU16);
 mod spec;
 mod wall;
 use Profile::*;
-pub use spec::{PartCategory, Profile, PropInstallation, Spec, Undercarriage};
+pub use spec::{
+    AirClass, AirEnvelope, PartCategory, Profile, PropInstallation, Spec, Undercarriage,
+};
 pub(crate) use wall::Wall;
 mod load;
 pub(crate) use load::catalogue_stamp;
@@ -226,6 +228,14 @@ presets! {
     J2Engine = 453,
     DragonDockingPort = 700,
     StationDockingAdapter = 701,
+    DartRamjet = 810,
+    LanceRamjet = 811,
+    ArrowScramjet = 812,
+    MeteorScramjet = 813,
+    ConeInlet = 814,
+    SpikeInlet = 815,
+    RampInlet = 816,
+    WedgeInlet = 817,
     #[cfg(test)] TestFinnedEngine = 0xFF02,
     #[cfg(test)] ReferenceTank = 0xFF03,
     #[cfg(test)] SpinTank = 0xFF01,

@@ -1,0 +1,37 @@
+spear-turn sonic-jet 1122 0:stability 0:Z 187:S 252:- 336:gear 720:35% 780:stability 780:E 784:Sf 810:- 900:Sf 930:- 1020:Sf 1050:-
+heavy-turn sonic-65 759 0:stability 0:Z 275:S 365:- 450:gear
+spear-mixed sonic-jet 634 0:stability 0:Z 187:S 252:- 336:gear 600:SDE
+heavy-mixed sonic-65 788 0:stability 0:Z 275:S 365:- 450:gear 750:SDE
+fast-neutral sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+fast-fine sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+fast-pull sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+fast-push sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+fast-mixed sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+fast-roll sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+fast-yaw sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+pull-01 sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+pull-02 sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+pull-03 sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+pull-04 sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+pull-05 sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+pull-06 sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+pull-07 sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+pull-08 sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+pull-09 sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+pull-10 sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+pull-11 sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+pull-12 sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+fill-70 sonic-70 760 0:stability 0:Z 275:S 365:-
+fill-75 sonic-75 674 0:stability 0:Z 275:S 365:-
+fill-80 sonic-80 696 0:stability 0:Z 275:S 365:-
+fill-85 sonic-85 720 0:stability 0:Z 275:S 365:-
+fill-90 sonic-90 716 0:stability 0:Z 275:S 365:-
+fill-95 sonic-95 675 0:stability 0:Z 275:S 365:-
+fill-100 sonic-100 685 0:stability 0:Z 275:S 365:-
+rotate-10 sonic-80 678 0:stability 0:Z 275:S 375:-
+rotate-20 sonic-80 687 0:stability 0:Z 275:S 385:-
+caravan-2270 caravan-pusher 2896 0:Z 1200:46% 2270:X
+caravan-2310 caravan-pusher 2889 0:Z 1200:46% 2310:X
+common-2310 caravan-pusher 2889 0:Z 1200:46% 2310:X
+spear-clean sonic-jet 1109 0:stability 0:Z 187:S 252:- 336:gear
+nose-1140 wren-trainer 1301 0:Z 1140:W 1140:X

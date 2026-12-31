@@ -24,24 +24,26 @@ cargo run --frozen -- --capture target/spear.png recording target/spear.kmr --ti
 cargo run --frozen -- --capture target/wheels.png hangar --craft examples/sonic-jet.craft --legs 1.2
 ```
 
-[The flight](../../examples/supersonic.rs) starts on the runway. It engages Stability, opens the throttle, pitches up at 95 m/s and releases the stick at 11°. Above 30 m it retracts the gear. The reference run held S from tick 187 to 252, pressed G at tick 336, crossed Mach 1 at 14.73 s and Mach 2 at 85.80 s. After five seconds above Mach 2 it was climbing through 7,438 m above sea level with 54.9% fuel. Peaks were 4.64 g, 118.0 kPa dynamic pressure, 353.7 K in the hottest cell of the nose and 65.2% of structural yield. The replay reproduced the suspended snapshot byte for byte.
+[The flight](../../examples/supersonic.rs) starts on the runway. It engages Stability, opens the throttle, pitches up at 95 m/s and releases the stick at 11°. Above 30 m it retracts the gear. On the cold engine at `281eab45`, horizontal speed reached 95 m/s at tick 250 and pitch reached 11° at 313. The [fixed gear test](../../tracker/31.md#spear-rotation-after-turbine-startup) holds two ticks longer and retracts at 399. For the pilot exercise use the speed, pitch and 30 m clearance cues. The [old fixed inputs](../encounters/air-release/README.md#fixed-and-speed-triggered-spear-departures) gave insufficient clearance.
+
+On the speed and pitch cues the plane crossed Mach 1 at 15.83 s and Mach 2 at 85.98 s. After five seconds above Mach 2 it was climbing through 7,468 m above sea level with 55.3% fuel. Peaks were 4.72 g, 117.7 kPa dynamic pressure, 353.2 K in the hottest cell of the nose and 69.6% of structural yield. The replay reproduced the suspended snapshot byte for byte.
 
 With `--cruise` the pilot switches to [fine steering](../../tracker/32.md#fine-steering-and-supersonic-cruise) and holds W until TILT reaches 89.5°. With `--high-cruise` the pilot continues the climb until 150 s and releases fine W at 88.5°. Both runs keep Stability and full throttle. Allow ten seconds for level-off and settling, then measure one minute without further inputs.
 
 | Run | Altitude above sea level | Mach | Peak dynamic pressure | Launch fuel used in the minute | Fuel left at end |
 |---|---:|---:|---:|---:|---:|
-| `--cruise` | 7,630–7,741 m | 2.147–2.153 | 121.5 kPa | 28.3% | 21.6% |
-| `--high-cruise` | 14,886–14,953 m | 2.169–2.209 | 42.1 kPa | 10.0% | 23.8% |
+| `--cruise` | 7,663–7,785 m | 2.149–2.155 | 121.2 kPa | 28.2% | 22.2% |
+| `--high-cruise` | 14,961–15,056 m | 2.167–2.210 | 41.6 kPa | 9.9% | 24.6% |
 
-The higher run starts its level-off with 35.6% fuel, down from 54.9% in the lower run. The thinner air reduces both available thrust and drag. With eight thermal cells per part, peak nose temperature reached 377.1 K in the longer climb and 353.7 K in the shorter one. Capture the two flights using `cargo run --frozen -- --capture target/cruise.png recording target/cruise.kmr --tick 8400 --aero` and `cargo run --frozen -- --capture target/high.png recording target/high.kmr --tick 11700 --aero`.
+The higher run starts its level-off with 36.2% fuel, down from 55.3% in the lower run. The thinner air reduces both available thrust and drag. With eight thermal cells per part, peak nose temperature reached 376.6 K in the longer climb and 353.2 K in the shorter one. Capture the two flights using `cargo run --frozen -- --capture target/cruise.png recording target/cruise.kmr --tick 8400 --aero` and `cargo run --frozen -- --capture target/high.png recording target/high.kmr --tick 11700 --aero`.
 
-The longer test repeats the climb at 75, 85, 95 and 105 m/s with release angles of 10°, 11° and 12°. All twelve runs sustained Mach 2 for five seconds without strain, impact, heat or structural damage. Peak yield usage ranged from 52.3% to 76.0%. In a separate bank recovery test, the unpowered aircraft at 5 km and 160 or 560 m/s corrects a 0.12 rad disturbance to within 0.01 rad in three seconds. Stability uses the current wing control authority to estimate available braking torque and scale the hinges.
+The longer test repeats the climb at 75, 85, 95 and 105 m/s with release angles of 10°, 11° and 12°. All twelve runs sustained Mach 2 for five seconds without strain, impact, heat or structural damage. Peak yield usage ranged from 54.8% to 80.2%. In a separate bank recovery test, the unpowered aircraft at 5 km and 160 or 560 m/s corrects a 0.12 rad disturbance to within 0.01 rad in three seconds. Stability uses the current wing control authority to estimate available braking torque and scale the hinges.
 
 The [bank test](../../tracker/42.md#roll-control-across-mach-1) branches from the same climb for left and right inputs before, during and after the sonic transition. It measures bank three seconds after releasing the stick and checks the ailerons, roll rate and structure on each branch.
 
-The wheel test branches that recording five seconds into the flight and leaves the wheels down. At 90 s the two runs reached Mach 2.068 with the wheels up and 1.418 with them down. Each wheel exposes 70% of the projected tread area plus 90% of the fork area, scaled by the eased stroke and the local Mach drag multiplier. With all three wheels down, drag area increased by 0.495 m² at Mach 0.3, 0.673 m² at Mach 1.05 and 0.564 m² at Mach 2. The wheel and fork collision shapes follow the mesh. The game assumes internal bay clearance and uses a fixed mass distribution and load reference for each mount. It omits wheel wakes and bay door airflow.
+The wheel test branches at stick release. Both copies start with neutral input and the gear down. At 90 s the two runs reached Mach 2.066 with the wheels up and 1.417 with them down. Each wheel exposes 70% of the projected tread area plus 90% of the fork area, scaled by the eased stroke and the local Mach drag multiplier. With all three wheels down, drag area increased by 0.495 m² at Mach 0.3, 0.673 m² at Mach 1.05 and 0.564 m² at Mach 2. The wheel and fork collision shapes follow the mesh. The game assumes internal bay clearance and uses a fixed mass distribution and load reference for each mount. It omits wheel wakes and bay door airflow.
 
-The [Spear](../../src/craft/catalog/intake.rs) is a fictional reheated turbojet rated at 160 kN. Its thrust and fuel flow follow separate piecewise linear Mach curves ending at Mach 2.8. For inlet flow, add 64% of forward dynamic pressure to ambient pressure and cap at one atmosphere. A single Comet intake halves the available flow. The model omits inlet shock dynamics, compressor surge, spool time and variable nozzle geometry. Range and landing performance remain open.
+The [Spear](../../src/craft/catalog/intake.rs) is a fictional reheated turbojet rated at 160 kN. Its thrust and fuel flow follow separate piecewise linear Mach curves ending at Mach 2.8. For inlet flow, add 64% of forward dynamic pressure to ambient pressure and cap at one atmosphere. A single Comet intake halves the available flow. The engine takes time to spin up. The model omits inlet shock dynamics, compressor surge and variable nozzle geometry. Range and landing performance remain open.
 
 ### Slowing down through Mach 1
 
@@ -54,10 +56,10 @@ cargo run --frozen --release --no-default-features --example supersonic -- --hig
 
 | Starting cruise | Throttle | Time to Mach 1 | Time to target | Peak drag area | Mach at peak | Fuel left |
 |---|---|---:|---:|---:|---:|---:|
-| 7.7 km | Cut | 19.90 s | 35.47 s | 1.4322 m² | 1.414 | 21.6% |
-| 7.7 km | Full | 5.95 s | 33.67 s | 1.4314 m² | 1.414 | 9.7% |
-| 15 km | Cut | 57.80 s | 102.72 s | 1.4878 m² | 1.411 | 23.8% |
-| 15 km | Full | 16.77 s | 105.87 s | 1.4771 m² | 1.414 | 11.0% |
+| 7.7 km | Cut | 20.02 s | 35.68 s | 1.4323 m² | 1.414 | 22.2% |
+| 7.7 km | Full | 7.32 s | 35.15 s | 1.4314 m² | 1.414 | 10.2% |
+| 15 km | Cut | 58.38 s | 103.78 s | 1.4886 m² | 1.411 | 24.6% |
+| 15 km | Full | 18.10 s | 107.18 s | 1.4768 m² | 1.413 | 11.8% |
 
 The test measures D/q once per tick with the [flight instruments](../../src/atmosphere.rs). This isolates the drag change from the speed and density terms in dynamic pressure. The peak is specific to this aircraft and its moving controls. The Mach sweep in Wind holds incidence fixed. [Regression limits and replay checks](../../tracker/42.md#power-off-and-reacceleration).
 

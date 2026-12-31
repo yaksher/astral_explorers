@@ -1,0 +1,110 @@
+--- a/src/flight.rs
++++ b/src/flight.rs
+@@ -2778,6 +2778,28 @@
+                 .sync(&self.ground.hulls[row], &mut self.airframe, row);
+             let mut arc = self.arc();
+             if arc.in_air() {
++                // A changing motor already retries at the cast limit. Sample
++                // the same hinge travel at steady drive and after cutoff.
++                // The limit checks for torque, not its magnitude.
++                if !pulse.ramping
++                    && retry.is_none()
++                    && self.layout.routing.turbines
++                    && self.airframe.has_panels(row)
++                    && (!pulse.drives.is_empty()
++                        || self.layout.groups[row]
++                            .instances
++                            .iter()
++                            .any(|p| p.part.spec().airbreathing))
++                {
++                    let end = self.time + control.hinge_interval;
++                    let until = self
++                        .sweep(props, Some(Vec3::ZERO))
++                        .for_motion(arc, mass)
++                        .limit(arc, end, false, false);
++                    if until < end {
++                        control.hinge_interval = until - self.time;
++                    }
++                }
+                 self.airframe.prepare_wakes(row, || {
+                     self.attitude
+                         .basis
+--- a/src/rotation.rs
++++ b/src/rotation.rs
+@@ -206,6 +206,7 @@
+ #[derive(Default, Clone, Copy)]
+ pub(super) struct Control {
+     pub(super) sweep_nozzles: bool,
++    pub(super) hinge_interval: f64,
+     jet_braking: Vec3,
+     gimbals: Gimbals,
+     assisted: bool,
+@@ -505,6 +506,7 @@
+         }
+         Control {
+             sweep_nozzles: false,
++            hinge_interval: interval,
+             jet_braking,
+             gimbals,
+             assisted,
+@@ -599,7 +601,7 @@
+         } else {
+             (self.axes, diag(self.axes, cap))
+         };
+-        air.fins = Hinges::after(command, control.interval);
++        air.fins = Hinges::after(command, control.hinge_interval);
+         let (mut loads, mut max_step) = if let Some((layer, mut flow)) = sample {
+             self.density = layer.density;
+             self.absorbed.fill(0.);
+--- a/src/flight/spool_interruptions.rs
++++ b/src/flight/spool_interruptions.rs
+@@ -478,3 +478,49 @@
+         }
+     }
+ }
++
++#[test]
++fn spool_runway_hinges_follow_the_cast_interval_on_either_side_of_steady() {
++    let craft = Craft::decode(include_str!("../../examples/sonic-jet.craft")).unwrap();
++    let mut base = Flight::runway(&craft).unwrap();
++    // Keep the loaded pose and speed in the runway sweep band without
++    // an earlier tyre strike. Both elevator targets exceed six degrees.
++    base.pos = base.pos + base.up() * 0.5;
++    base.vel = base.vel + base.direction() * 65.;
++    base.refresh_pressure();
++    base.set_sas(false);
++    base.steer(1., 0., 0.);
++    for (drive, throttle, ramp) in [
++        (1. - 0.99e-10, 1., false),
++        (1. - 1.02e-10, 1., true),
++        (1., 0., false),
++    ] {
++        for loaded in [false, true] {
++            let mut f = base.clone();
++            f.set_throttle(1.);
++            let mut seed = f.motor_pulse(0, false, CONTROL_DT).0;
++            assert_eq!(seed.drives.len(), 1);
++            seed.drives[0].1 = drive;
++            f.layout.routing.rotate(&seed, f.time - 100., 100.);
++            f.set_throttle(throttle);
++            if loaded {
++                f.toggle_gear();
++                f.gear_groups.map(&mut f.gear, |g| g.with_speed(0.5));
++                assert!(f.gear.under_load());
++            }
++            let dt = if loaded { 1. / 480. } else { CONTROL_DT / 2. };
++            assert_eq!(f.motor_pulse(0, false, CONTROL_DT).0.ramping, ramp);
++            let mut split = f.clone();
++            f.step(CONTROL_DT);
++            split.step(dt);
++            let hinge = split.control_surfaces().find(|p| p.slot == 9).unwrap();
++            assert!((hinge.angle.to_degrees().abs() - 360. * dt).abs() < 1e-8);
++            assert!(split.panel_target(9).unwrap().to_degrees().abs() > 6.);
++            split.step_to(f.time);
++            assert!((f.angular_velocity() - split.angular_velocity()).len() < 1e-9);
++            assert!((f.vel - split.vel).len() < 1e-9);
++            assert!((f.mass() - split.mass()).abs() < 1e-9);
++            assert_eq!(f.gear(), split.gear());
++        }
++    }
++}

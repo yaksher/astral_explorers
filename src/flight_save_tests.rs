@@ -198,3 +198,66 @@ fn astronaut_save_restores_both_flights_and_the_braking_controller() {
     let f = &s.run().sim;
     assert!((f.eva().unwrap().velocity - f.hatch().unwrap().velocity).len() < 0.01);
 }
+
+#[test]
+fn airbreathing_examples_resume_a_manual_save_during_light_off() {
+    use astral_explorers::{craft::Part, flight::Hold};
+
+    for design in [
+        include_str!("../examples/shrike-ramjet.craft"),
+        include_str!("../examples/peregrine-scramjet.craft"),
+    ] {
+        let craft = Craft::decode(design).unwrap();
+        let report = craft.check();
+        let booster = report
+            .instances()
+            .iter()
+            .position(|p| p.part == Part::NineRutherford)
+            .unwrap();
+        let mut s = Session::new(craft, Start::Pad).unwrap();
+        s.command(Command::Hold(Hold::Stability));
+        s.command(Command::Stage);
+        for _ in 0..45 * 60 {
+            s.tick();
+            if s.run().sim.engine_output(booster) == 0. {
+                break;
+            }
+        }
+        assert_eq!(s.run().sim.throttle, 0.);
+        s.command(Command::Stage);
+        s.command(Command::Throttle(1.));
+        for _ in 0..3 {
+            s.tick();
+        }
+        let f = &s.run().sim;
+        let jet = f
+            .display_group()
+            .instances
+            .iter()
+            .position(|p| p.part.spec().airbreathing)
+            .unwrap();
+        let drive = f.engine_response(jet).unwrap();
+        assert!(f.engine_output(jet) > 0. && drive > 0. && drive < 1.);
+
+        s.command(Command::Suspend(true));
+        let mut mission = Mission::from_run(s.run().clone());
+        mission.hud.fine = true;
+        let dir = std::env::temp_dir().join(format!("air-light-off-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        publish(&dir, &s, &Display::capture(&mission)).unwrap();
+        let (_, mut resumed, display) = load(&dir).unwrap();
+        fs::remove_dir_all(dir).unwrap();
+        assert!(display.hud.fine);
+        let restored = Arc::get_mut(&mut resumed).unwrap();
+        assert_eq!(s.snapshot().unwrap(), restored.snapshot().unwrap());
+        for session in [&mut s, &mut *restored] {
+            session.command(Command::Suspend(false));
+            for _ in 0..120 {
+                session.tick();
+            }
+            assert!(session.run().sim.engine_output(jet) > 0.);
+            session.command(Command::Suspend(true));
+        }
+        assert_eq!(s.snapshot().unwrap(), restored.snapshot().unwrap());
+    }
+}

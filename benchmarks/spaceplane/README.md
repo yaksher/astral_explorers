@@ -103,9 +103,18 @@ they do not estimate a discrete GPU frame rate.
 
 ## Combined Survey Plane acceptance
 
+For the cold engines see the [Dove Jet departure and short hop](dove.md)
+and [Caravan Pusher departure and landing checks](caravan.md). Both use
+the original flight limits. See [the model 463 recordings](../mission/README.md#cold-engine-starts)
+for the current hop.
+
+### Instant-power reference
+
+The following results and capture tick describe the earlier aircraft.
+Use the [temporary recorder path](dove.md#reproduce) for a new check.
+
 ```sh
 cargo test --frozen --bin astral-explorers platform::survey_acceptance -- --nocapture
-cargo run --frozen --no-default-features --example short_hop -- benchmarks/spaceplane/short-hop.kmr
 cargo run --release --frozen -- --capture target/survey-hangar.png hangar
 cargo run --release --frozen -- --capture target/survey-runway.png runway
 cargo run --release --frozen -- --capture target/survey-hop.png recording benchmarks/spaceplane/short-hop.kmr --tick 438
@@ -132,7 +141,7 @@ and touches down at T+8.650 s at 70.42 m/s on the strip
 pavement and stops at T+24.167 s. All thirteen parts remain undamaged
 with a fuel fraction of 0.99238.
 
-The [current recording check](../mission/README.md#aircraft-gear-and-mounts)
+The [gear recording check](../mission/README.md#aircraft-gear-and-mounts)
 regenerates the hop alongside the five mission recordings. Models 459
 and 461 both reach the peak at tick 438. The first differing pitch
 release moves from tick 445 to 444. The new run stops at tick 1,450,
@@ -140,6 +149,15 @@ three ticks later. Replaying the recording reproduces its suspended
 snapshot byte for byte.
 
 ## Wren short hop
+
+On model 463 the same airspeed cues still work. The 37.0 m/s cue
+came at tick 817. Across both starts and all four delays, the wheels
+returned on the strip at X = 147.85–232.37 m, with rest at X =
+329.53–377.89 m beyond the pavement. With the 11° wing the 32.0 m/s
+cue came at tick 649. All ten stops stayed on the runway at X =
+180.85–212.26 m with at least 20.41 m end margin and 4.13 m side
+margin around the full vehicle. The following tables retain the
+earlier model 457 observations.
 
 The [stock Wren](../../examples/wren-trainer.md#short-hop-and-landing)
 touches down on the runway and stops on terrain beyond it. On model 457

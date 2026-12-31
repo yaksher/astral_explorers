@@ -206,6 +206,7 @@ fn diag(a: Vec3, b: Vec3) -> Vec3 {
 #[derive(Default, Clone, Copy)]
 pub(super) struct Control {
     pub(super) sweep_nozzles: bool,
+    pub(super) hinge_interval: f64,
     jet_braking: Vec3,
     gimbals: Gimbals,
     assisted: bool,
@@ -505,6 +506,7 @@ impl Attitude {
         }
         Control {
             sweep_nozzles: false,
+            hinge_interval: interval,
             jet_braking,
             gimbals,
             assisted,
@@ -599,7 +601,7 @@ impl Attitude {
         } else {
             (self.axes, diag(self.axes, cap))
         };
-        air.fins = Hinges::after(command, control.interval);
+        air.fins = Hinges::after(command, control.hinge_interval);
         let (mut loads, mut max_step) = if let Some((layer, mut flow)) = sample {
             self.density = layer.density;
             self.absorbed.fill(0.);

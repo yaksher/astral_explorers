@@ -102,7 +102,7 @@ impl Path {
         self,
         mix: &mut Mix,
         parts: &[Instance],
-        output: impl Fn(usize) -> f64,
+        mut output: impl FnMut(usize) -> f64,
         rating: impl Fn(usize) -> f64,
         shaft_hz: impl Fn(usize) -> Option<f64>,
         pressure: f64,
@@ -115,6 +115,10 @@ impl Path {
             let spec = p.part.spec();
             if spec.airbreathing {
                 let force = output(i);
+                if crate::air_power::high_speed(spec) {
+                    self.add(&mut mix.duct, level(force, 55_000.));
+                    continue;
+                }
                 let load = (force / spec.thrust).clamp(0., 1.) as f32;
                 let thrust = load.sqrt();
                 // Approximate compressor pitch by installed family. The
@@ -281,7 +285,7 @@ impl Effects {
         ear.path(f.pos, true).vehicle(
             mix,
             &f.display_group().instances,
-            |i| f.engine_output(i),
+            f.engine_outputs(),
             |i| f.engine_rating(i).thrust,
             |i| f.propeller_hz(i),
             f.air_data().map_or(0., |a| a.pressure),
@@ -587,8 +591,10 @@ impl Effects {
 mod tests {
     use super::*;
     use astral_explorers::{
-        craft::Craft,
+        craft::{Craft, EngineRole},
         flight::{ATMOSPHERE, Approach, EARTH_RADIUS},
+        pilot::Command,
+        recording::Session,
     };
 
     fn camera(distance: f64) -> Camera {
@@ -1171,6 +1177,252 @@ mod tests {
     }
 
     #[test]
+    fn air_hardware_duct_noise_and_exhaust_follow_delivered_output() {
+        use crate::air_power::tests::{design, start};
+        let sample = |f: &Flight| {
+            let mut fx = Effects {
+                mix: Some(Mix::default()),
+                ..Default::default()
+            };
+            let cam = camera(24.);
+            fx.listen(&cam, f);
+            let mix = fx.mix.unwrap();
+            assert_eq!(mix.turbine.gain(), 0.);
+            assert_eq!(mix.engine.gain(), 0.);
+            let mut packets = Vec::new();
+            exhaust_fx::draw(&mut packets, &cam, f, 1440., 900.);
+            let thrust = f.engine_output(2);
+            let gain = mix.duct.gain();
+            if thrust > 0. {
+                assert!(gain > 0.);
+                assert_eq!(packets.len(), 1);
+                let p = packets[0];
+                assert_eq!(p.seed & 15, 10);
+                let power = thrust / f.display_group().instances[2].part.spec().thrust;
+                assert!((f64::from(p.normal[0]).powi(2) - power).abs() < 1e-5);
+            } else {
+                assert_eq!(gain, 0.);
+                assert!(packets.is_empty());
+            }
+            gain
+        };
+        for (part, intake) in [
+            (Part::DartRamjet, Part::ConeInlet),
+            (Part::ArrowScramjet, Part::RampInlet),
+        ] {
+            let mut f = Flight::try_new(&design(part, Some(intake))).unwrap();
+            start(&mut f, 0.35);
+            let partial = sample(&f);
+            assert!(partial > 0.);
+            f.set_throttle(1.);
+            assert_eq!(sample(&f), partial);
+            f.step(0.1);
+            assert!(sample(&f) > partial);
+            f.set_throttle(0.);
+            assert!(f.engine_response(2).unwrap() > 0.);
+            assert_eq!(sample(&f), 0.);
+            let mut wrong = Flight::try_new(&design(part, Some(Part::RootInlet))).unwrap();
+            start(&mut wrong, 1.);
+            assert_eq!(sample(&wrong), 0.);
+        }
+    }
+
+    fn powered_dart(altitude: f64, speed: f64, pack_fill: u8) -> (Run, Instance) {
+        let mut craft = crate::air_power::tests::design(Part::DartRamjet, Some(Part::ConeInlet));
+        craft.insert(Part::StackSeparator, 1).unwrap();
+        // Keep all liquid fuel local to the stage, in two small ASCENT packs.
+        let packs = craft
+            .attach(Part::from_code(688).unwrap(), 2, 0, 0, 2)
+            .unwrap();
+        for (index, fill) in [(2, 0), (packs, pack_fill)] {
+            let mut config = craft.config(index).unwrap();
+            config.fuel = fill;
+            craft.set_config(index, config).unwrap();
+        }
+        let mut ring = craft.config(1).unwrap();
+        ring.separator.as_mut().unwrap().charge_g = 500;
+        craft.set_config(1, ring).unwrap();
+        assert_eq!(craft.config(3).unwrap().role, EngineRole::Main);
+
+        // Start in the Dart's envelope. Only the initial pose and speed
+        // are prescribed. Ignition, ejection and fuel use are ordinary flight.
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.set_autopilot(false);
+        f.launch();
+        f.pos = Vec3::Y * (EARTH_RADIUS + altitude);
+        f.vel = f.body.surface_velocity(f.pos) + f.direction() * speed;
+        let mut run = Run::new(f);
+        for _ in 0..12 {
+            run.tick();
+        }
+        let f = &run.sim;
+        let dart = f.display_group().instances[3];
+        assert_eq!(dart.part, Part::DartRamjet);
+        assert!(run.running() && f.has_control() && f.debris().is_empty());
+        assert!(f.engine_output(3) > 0. && f.engine_response(3).unwrap() > 0.5);
+        println!(
+            "{altitude} m  {speed} m/s  crew strain {:.4}  blackout {}",
+            f.crew_strain(),
+            f.blacked_out()
+        );
+        (run, dart)
+    }
+
+    #[test]
+    fn air_hardware_released_duct_goes_quiet_at_fuel_cutoff_after_restore() {
+        let (run, dart) = powered_dart(18_000., 650., 2);
+        assert!(!run.sim.blacked_out());
+        let mut live = Session::unrecorded(run);
+        live.command(Command::Stage);
+        check_released_duct(live, dart);
+    }
+
+    #[test]
+    fn air_hardware_released_duct_blackout_blocks_pilot_command() {
+        let (mut run, dart) = powered_dart(13_000., 900., 3);
+        assert!(run.sim.blacked_out());
+        let mut pilot = Session::unrecorded(run.clone());
+        pilot.command(Command::Stage);
+        let blocked = &pilot.run().sim;
+        assert!(blocked.debris().is_empty());
+        assert_eq!(blocked.topology_revision(), run.sim.topology_revision());
+        assert_eq!(blocked.engine_output(3), run.sim.engine_output(3));
+
+        // Independently match the physical cut in the library drive test.
+        assert!(run.sim.stage());
+        check_released_duct(Session::unrecorded(run), dart);
+    }
+
+    fn check_released_duct(mut live: Session, dart: Instance) {
+        let release = live.run().sim.time;
+        let cam = camera(24.);
+        let sample = |run: &Run, fx: &mut Effects| {
+            let f = &run.sim;
+            assert_eq!(f.display_group().instances.len(), 1);
+            let [d] = f.debris() else {
+                panic!("expected one released stage")
+            };
+            assert_eq!(d.born_at(), release);
+            assert_eq!(d.time, f.time);
+            let parts = d.instances();
+            // The only Dart moves to a different slot on the released hull.
+            let slot = parts.iter().position(|p| p.index == dart.index).unwrap();
+            assert_eq!(parts[slot].part, dart.part);
+            assert_eq!(d.impact_damage()[slot], 0);
+            let lf: f64 = (0..parts.len()).map(|i| d.propellants(i).unwrap()[0]).sum();
+            let thrust = d.engine_output(slot);
+            let rating = d.engine_rating(slot).thrust;
+            assert!(rating > 0.);
+            assert_eq!(parts[slot].firing, thrust > 0.);
+
+            fx.begin(run, false, 1. / 60.);
+            fx.listen(&cam, f);
+            let duct = fx.mix.unwrap().duct;
+            let mut packets = Vec::new();
+            exhaust_fx::draw(&mut packets, &cam, f, 1440., 900.);
+            if lf > 0. {
+                assert!(thrust > 0. && duct.gain() > 0.);
+                assert_eq!(packets.len(), 1);
+                let p = packets[0];
+                assert_eq!((p.kind, p.seed & 15), (Effect::EXHAUST, 10));
+                let power = thrust / dart.part.spec().thrust;
+                assert!((f64::from(p.normal[0]).powi(2) - power).abs() < 1e-5);
+            } else {
+                assert_eq!((lf, thrust, duct.gain()), (0., 0., 0.));
+                assert!(packets.is_empty());
+            }
+            (d.time, lf, thrust, rating, duct, packets)
+        };
+
+        // Keep each listener alive across the transition to catch stale gain.
+        let (mut a, mut b) = (Effects::default(), Effects::default());
+        let at_cut = sample(live.run(), &mut a);
+        assert!(at_cut.1 > 0.);
+        live.command(Command::Suspend(true));
+        let mut restored = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for s in [&mut live, &mut restored] {
+            s.command(Command::Suspend(false));
+        }
+        assert_eq!(at_cut, sample(restored.run(), &mut b));
+        let mut compare = |live: &Session, restored: &Session| {
+            let observed = sample(live.run(), &mut a);
+            assert_eq!(observed, sample(restored.run(), &mut b));
+            let (time, lf, thrust, rating, duct, _) = observed;
+            println!(
+                "{time:.6} s  LF {lf:.6} kg  thrust {thrust:.1} / {rating:.1} N  gain {:.5}",
+                duct.gain()
+            );
+            (time, lf, thrust / rating)
+        };
+        let (mut last, mut fuel, mut fraction) = compare(&live, &restored);
+        assert_eq!(last, release);
+        for tick in 1..=16 {
+            live.tick();
+            restored.tick();
+            let (time, lf, delivered) = compare(&live, &restored);
+            assert!(time > last && lf < fuel);
+            if lf == 0. {
+                // Even an immediate shutoff at the last lit sample cannot
+                // dissipate that much drive in one tick. The thrust fraction
+                // bounds the previous combustor response from below.
+                let (_, fall) = dart.part.spec().air_response().unwrap();
+                let residual = fraction * (-(time - last) / fall).exp();
+                println!("dry tick +{tick}, residual drive lower bound {residual:.5}");
+                assert!(tick > 1 && residual > 0.4);
+                live.tick();
+                restored.tick();
+                let (next, dry, _) = compare(&live, &restored);
+                assert!(next > time && dry == 0.);
+                for s in [&mut live, &mut restored] {
+                    s.command(Command::Suspend(true));
+                }
+                assert!(live.snapshot().unwrap() == restored.snapshot().unwrap());
+                return;
+            }
+            (last, fuel, fraction) = (time, lf, delivered);
+        }
+        panic!("released Dart did not exhaust its fuel");
+    }
+
+    #[test]
+    fn air_hardware_batch_keeps_a_mixed_shaft_and_turbine_separate_at_cutoff() {
+        let mut craft = Craft::empty();
+        for p in [Part::WrenProp, Part::WrenCabin, Part::Fuselage, Part::HF120] {
+            craft.insert(p, craft.stack_len()).unwrap();
+        }
+        let mut f = Flight::try_new(&craft).unwrap();
+        let sample = |f: &Flight| {
+            let cam = camera(24.);
+            let mut fx = Effects {
+                mix: Some(Mix::default()),
+                ..Default::default()
+            };
+            fx.listen(&cam, f);
+            let mut mix = fx.mix.unwrap();
+            let mut jets = Vec::new();
+            exhaust_fx::draw(&mut jets, &cam, f, 1440., 900.);
+            assert_eq!(mix.duct.gain(), 0.);
+            let shaft = mix.rotor(2).frequency();
+            let jet = mix.turbine.frequency();
+            assert_eq!(jets.len(), usize::from(jet > 0.));
+            if let Some(p) = jets.first() {
+                assert_eq!(p.seed & 15, 8);
+            }
+            (shaft, jet, jets)
+        };
+        assert_eq!(sample(&f), (0., 0., vec![]));
+        f.launch();
+        f.step(0.15);
+        let inventory = f.propellants(2);
+        let active = sample(&f);
+        assert!(active.0 > 0. && active.1 > 0.);
+        assert_eq!(sample(&f), active);
+        assert_eq!(f.propellants(2), inventory);
+        f.set_throttle(0.);
+        assert_eq!(sample(&f), (active.0, 0., vec![]));
+    }
+
+    #[test]
     fn aviation_audio_uses_delivered_thrust_and_measured_shaft_coast() {
         let hear = |flight: &Flight| {
             let mut fx = Effects {
@@ -1190,24 +1442,30 @@ mod tests {
             f.step(1. / 60.);
         }
         let mut powered = hear(&f);
-        assert!(powered.turbine.frequency() > 1600.);
+        let load = (f.engine_output(3) / Part::CaravanTurboprop.spec().thrust).clamp(0., 1.);
+        let pitch = 2050. * (0.47 + 0.53 * load.sqrt());
+        assert!((f64::from(powered.turbine.frequency()) - pitch).abs() < 0.032);
         assert!((powered.rotor(4).frequency() as f64 - f.propeller_hz(3).unwrap()).abs() < 0.032);
-        assert!(powered.rotor(4).frequency() > 31.);
+        assert!((10.0..31.7).contains(&powered.rotor(4).frequency()));
         f.set_throttle(0.);
         for _ in 0..42 {
             f.step(1. / 60.);
         }
         let mut coast = hear(&f);
-        assert!(
-            coast.turbine.frequency() == 0. && (11.0..12.0).contains(&coast.rotor(4).frequency())
-        );
+        assert_eq!(coast.turbine.frequency(), 0.);
+        assert!(coast.rotor(4).frequency() < powered.rotor(4).frequency());
+        assert!((f64::from(coast.rotor(4).frequency()) - f.propeller_hz(3).unwrap()).abs() < 0.032);
 
         let jet = Craft::decode(include_str!("../examples/ducted-jet.craft")).unwrap();
         let mut j = Flight::runway(&jet).unwrap();
         j.set_throttle(0.3);
+        assert_eq!(hear(&j).turbine.frequency(), 0.);
+        j.step(0.4);
         let mut partial = hear(&j);
         assert_eq!(partial.rotor(4).frequency(), 0.);
         j.set_throttle(1.);
+        assert_eq!(hear(&j).turbine.frequency(), partial.turbine.frequency());
+        j.step(0.4);
         assert!(
             partial.turbine.frequency() > 0.
                 && hear(&j).turbine.frequency() > partial.turbine.frequency()
@@ -1218,6 +1476,10 @@ mod tests {
         let sonic = Craft::decode(include_str!("../examples/sonic-jet.craft")).unwrap();
         let mut spear = Flight::runway(&sonic).unwrap();
         spear.set_throttle(1.);
+        assert_eq!(hear(&spear).turbine.frequency(), 0.);
+        for _ in 0..180 {
+            spear.step(1. / 60.);
+        }
         let pitch = hear(&spear).turbine.frequency();
         assert!((1200.0..=1280.0).contains(&pitch), "{pitch}");
     }

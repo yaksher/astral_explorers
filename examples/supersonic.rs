@@ -304,15 +304,29 @@ fn cross_mach_one_in_both_directions() {
 #[test]
 #[ignore = "two 90 second runway climbs"]
 fn swift_gear_speed_at_ninety_seconds() {
-    let flight = climb(95., 11., 0);
+    let release = 11.;
+    // The five-second Mach 2 hold can finish before the comparison.
+    let flight = climb(95., release, 90);
     let mut up = flight.recording().unwrap().playback().unwrap();
-    // At five seconds the stick has returned to neutral and the wheels
-    // are still down. Skip the one remaining command on the second run.
-    for _ in 0..5 * 60 {
+    // Playback dispatches the release on reaching the pitch cue. With a
+    // cold engine the pilot can still be pulling at five seconds.
+    while 90. - up.run().sim.tilt() < release {
         assert!(up.advance().unwrap());
     }
     let mut down = up.branch();
-    assert_eq!(down.run().sim.gear(), Gear::Deployed);
+    // Releasing the stick again on a copy must leave the pilot and
+    // aircraft unchanged. Neither trajectory gets an extra command.
+    let mut neutral = up.run().clone();
+    neutral.command(Command::Sticks(Sticks::default()));
+    let expected = bincode::serialize(&neutral).unwrap();
+    for branch in [up.run(), down.run()] {
+        assert_eq!(branch.sim.gear(), Gear::Deployed);
+        assert!(
+            bincode::serialize(branch).unwrap() == expected,
+            "expected neutral controls at tick {}",
+            up.tick()
+        );
+    }
     for _ in up.tick()..90 * 60 {
         assert!(up.advance().unwrap());
         assert!(down.run().running());

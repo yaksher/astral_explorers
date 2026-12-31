@@ -300,3 +300,101 @@ fn survey_plane_short_hop_touchdown_and_rollout() {
     assert_eq!(s.status, Status::Landed);
     assert!(s.surface_velocity().len() < 0.05);
 }
+
+#[test]
+fn caravan_delayed_start_keeps_the_disk_clear_and_climbs_at_full_power() {
+    use astral_explorers::{
+        facilities::{RUNWAY_HALF_LENGTH, RUNWAY_HALF_WIDTH, RUNWAY_Z},
+        flight::{PartPose, Vec3},
+        pilot::Command,
+        recording::{Recording, Session, Start},
+    };
+
+    let craft = Craft::decode(include_str!("../../examples/caravan-pusher.craft")).unwrap();
+    let mut session = Session::recorded(craft, Start::Runway).unwrap();
+    let idle = session.run().sim.time;
+    let fuel = session.run().sim.fuel_fraction();
+    for _ in 0..180 {
+        assert!(session.run().running());
+        let f = &session.run().sim;
+        let (before, status) = (f.time, f.status);
+        session.tick();
+        let f = &session.run().sim;
+        // Settling onto the wheels can end one idle tick early.
+        if f.time - before < 1. / 60. - 1e-8 {
+            assert_eq!((status, f.status), (Status::Flying, Status::Landed));
+        }
+    }
+    let f = &session.run().sim;
+    let start = f.time;
+    println!("Throttle after {:.6} s at idle", start - idle);
+    assert!((179. / 60. ..=3. + 1e-8).contains(&(start - idle)));
+    assert_eq!(f.status, Status::Landed);
+    assert_eq!(f.fuel_fraction(), fuel);
+    assert_eq!(f.propeller_hz(3), Some(0.));
+    session.command(Command::Throttle(1.));
+    let mut distance = 0.;
+    let mut first_metre = None;
+    let mut disk = f64::INFINITY;
+    for tick in 1..=60 * 60 {
+        assert!(session.run().running());
+        session.tick();
+        let f = &session.run().sim;
+        assert_eq!(f.status, Status::Flying);
+        assert_eq!(f.parts_lost, 0);
+        assert!(!f.sas() && f.crew_strain() == 0.);
+        assert_eq!(f.stress.damage, 0.);
+        assert_eq!(f.heat_damage(), 0.);
+        assert!(f.impact_damage().iter().all(|&d| d == 0));
+        let elapsed = f.time - start;
+        assert!((elapsed - f64::from(tick) / 60.).abs() < 1e-8);
+        distance += f.horizontal_speed() / 60.;
+        if f.altitude() > 1. {
+            first_metre.get_or_insert(distance);
+        }
+        let x = f.pos.rotated(Vec3::Z, f.body.angular_speed() * f.time).x;
+        if x <= f64::from(RUNWAY_HALF_LENGTH) {
+            assert!((f.pos.z - f64::from(RUNWAY_Z)).abs() < f64::from(RUNWAY_HALF_WIDTH));
+            // Enclose the swept cylinder in a sphere at its flexed hub.
+            // This bounds the lowest blade through every phase and attitude.
+            let p = f.display_group().instances[3];
+            let prop = p.part.spec().prop_installation().unwrap();
+            let [x, y, z] = p.point([0., -prop.depth, 0.]).map(f64::from);
+            let pose = f.part_poses().get(3).copied().unwrap_or(PartPose::IDENTITY);
+            let hub = pose.point(Vec3::new(x, y, z));
+            let up = f.up();
+            let vertical = Vec3::new(
+                f.right().dot(up),
+                f.direction().dot(up),
+                f.right().cross(f.direction()).dot(up),
+            );
+            let height = f.center_altitude() + f.model_tip_offset().dot(up) + hub.dot(vertical);
+            disk = disk.min(height - (0.5 * prop.diameter_m).hypot(f64::from(prop.half)));
+        }
+        if tick == 19 * 60 {
+            println!(
+                "First metre {first_metre:?} m, then {:.2} m high at {:.2} m/s, pitch {:.2}°, disk bound {disk:.3} m",
+                f.altitude(),
+                f.horizontal_speed(),
+                90. - f.tilt()
+            );
+            assert!(disk.is_finite() && disk > 0.2);
+            assert!(first_metre.unwrap() < 410.);
+            assert!(f.altitude() > 22. && f.horizontal_speed() > 42.);
+            assert!(90. - f.tilt() < 16.);
+        }
+    }
+    let f = &session.run().sim;
+    println!(
+        "At 60 s: height {:.2} m, speed {:.2} m/s, climb {:.2} m/s",
+        f.altitude(),
+        f.horizontal_speed(),
+        f.vertical_speed()
+    );
+    assert!(f.altitude() > 100. && f.vertical_speed() > 0.);
+    assert!(f.fuel_fraction() < fuel && f.engine_output(3) > 0.);
+    session.command(Command::Suspend(true));
+    let bytes = session.recording().unwrap().encode().unwrap();
+    let replay = Recording::decode(&bytes).unwrap().resume().unwrap();
+    assert!(session.snapshot().unwrap() == replay.snapshot().unwrap());
+}

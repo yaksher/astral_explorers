@@ -15,6 +15,8 @@ mod bay_shield;
 mod electric;
 mod engine_control;
 mod lunar_impact;
+#[cfg(test)]
+mod spool_interruptions;
 pub use lunar_impact::LunarApproach;
 mod part_control;
 pub use part_control::PartAction;
@@ -1353,6 +1355,13 @@ impl Flight {
         self.layout.routing.rating(self.hardware_id(slot))
     }
 
+    /// Normalized spool or combustor state, including unpowered decay.
+    /// A closed valve or missing supply can yield zero delivered thrust
+    /// even while this is positive.
+    pub fn engine_response(&self, slot: usize) -> Option<f64> {
+        self.layout.routing.response(self.part_id(slot)?, self.time)
+    }
+
     /// Propeller azimuth in radians, including the unpowered coast.
     pub fn propeller_angle(&self, slot: usize) -> Option<f64> {
         self.layout
@@ -1370,7 +1379,13 @@ impl Flight {
         let id = self.part_id(slot)?;
         self.layout
             .routing
-            .propeller_output(id, slot, self.physical_row(), self.valves())
+            .propeller_output(
+                id,
+                slot,
+                self.physical_row(),
+                self.valves(),
+                Some(self.time),
+            )
             .map(|out| {
                 if self.status == Status::Pad {
                     PropellerOutput::default()
@@ -1384,7 +1399,12 @@ impl Flight {
     /// event. Look up the original inventory even before that event.
     pub fn part_supply(&self, slot: usize) -> Option<PartSupply> {
         let id = self.part_id(slot)?;
-        Some(self.layout.routing.part_supply(id, self.physical_row()))
+        let live = (self.status != Status::Pad).then(|| (self.valves(), self.time));
+        Some(
+            self.layout
+                .routing
+                .supply_reading(id, self.physical_row(), live),
+        )
     }
 
     fn physical_row(&self) -> usize {
@@ -1582,9 +1602,7 @@ impl Flight {
         } else {
             elapsed
         };
-        self.layout
-            .routing
-            .rotate(self.stages.len() - 1, burn, self.time, dt);
+        self.layout.routing.rotate(burn, self.time, dt);
         self.layout.routing.consume(burn, dt);
         for (row, stage) in self.stages.iter_mut().enumerate() {
             self.layout.routing.update(row, stage);
@@ -2323,22 +2341,45 @@ impl Flight {
         }
     }
     fn main_thrust(&self) -> f64 {
-        if self.layout.routing.turbines && self.throttle > 0. && self.throttle < 1. {
+        if self.layout.routing.turbines && self.throttle > 0. {
             // A disk's force and a shared inlet's delivered flow can both
             // be nonlinear in throttle, even at fixed airspeed.
             return self.delivered_thrust(
                 self.layout
                     .routing
-                    .pulse(self.stages.len() - 1, self.throttle)
+                    .live(
+                        self.stages.len() - 1,
+                        crate::craft::routing::Valves::direct(self.throttle),
+                        1.,
+                        self.time,
+                        0.,
+                    )
                     .thrust,
             );
         }
         let s = self.stages.last().unwrap();
         self.delivered_thrust(s.solid_thrust + (s.thrust - s.solid_thrust) * self.throttle)
     }
+    // At ignition the instantaneous thrust can still be exactly zero.
+    // Keep the solver awake until it has a chance to integrate the drive.
+    fn air_starting(&self) -> bool {
+        self.layout.routing.turbines
+            && self.throttle > 0.
+            && self.stages.last().unwrap().available_thrust() > 0.
+    }
     fn thrust(&self) -> f64 {
         if self.pack_force != Vec3::ZERO {
             return self.pack_force.len();
+        }
+        if self.layout.routing.turbines
+            && (self.reaction.delivered().is_some() || self.metered_shared_air())
+        {
+            return self.delivered_thrust(
+                self.layout
+                    .routing
+                    .live(self.stages.len() - 1, self.valves(), 1., self.time, 0.)
+                    .thrust,
+            );
         }
         self.reaction
             .delivered()
@@ -2358,7 +2399,13 @@ impl Flight {
             Status::Crashed => self.ground.stationary().is_some(),
         }
     }
-    fn rest_on_pad(&mut self, target: f64, pulse: &Pulse, command: Vec3) -> bool {
+    fn rest_on_pad(
+        &mut self,
+        target: f64,
+        pulse: &Pulse,
+        command: Vec3,
+        resample: bool,
+    ) -> Result<bool, f64> {
         let until = if pulse.flow > 0. {
             target.min(self.time + CONTROL_DT.min(pulse.duration))
         } else {
@@ -2381,6 +2428,9 @@ impl Flight {
                 },
                 self.time..until,
             );
+            if resample && self.time < trial.end && trial.end < until {
+                return Err(trial.end);
+            }
             (trial.end, self.thermal.commit(trial))
         } else {
             (until, Slots::new())
@@ -2390,6 +2440,7 @@ impl Flight {
             .commit_steering(&mut self.airframe, props, command, until - self.time);
         self.spend(e, 0., until - self.time);
         self.crew.advance(EARTH_G / G0, until - self.time);
+        let air_cutoff = !pulse.drives.is_empty() && until >= self.time + pulse.duration;
         self.consume(pulse, until - self.time);
         self.time = until;
         self.seat_on_pad();
@@ -2397,7 +2448,7 @@ impl Flight {
             self.apply_failures(&burned);
             self.record_failures(&burned);
         }
-        !burned.is_empty()
+        Ok(air_cutoff || !burned.is_empty())
     }
     /// One entry for each body pair that began an impact in the latest
     /// advance. Read this on the simulation writer before the next step.
@@ -2563,28 +2614,9 @@ impl Flight {
         self.advance_forces(step, warp_band, false);
     }
 
-    fn advance_forces(&mut self, step: VehicleStep<'_>, warp_band: Option<usize>, paired: bool) {
-        let rebound = matches!(step, VehicleStep::Rebound(_));
-        let (mut target, contact, mut sweep_end) = match step {
-            VehicleStep::Free(t) => (t, None, None),
-            VehicleStep::Sweep(end) | VehicleStep::Rebound(end) => (*end, None, Some(end)),
-            VehicleStep::Contact(t, load) => (t, Some(load), None),
-        };
-        let long = target - self.time > CONTROL_DT + 1e-9;
-        // A restrained stack can wait on the rotating apron while another
-        // pilot flies. The solo pad clock is still parked in Flight::step.
-        if self.status == Status::Pad {
-            self.gear_groups.advance(&mut self.gear, target - self.time);
-            self.time = target;
-            self.seat_on_pad();
-            return;
-        }
-        self.ground.hulls[self.stages.len() - 1].begin_motion();
-        let bodies = self.debris.len();
-        let burning = self.open_releases();
-        if self.ground.on_pad() && contact.is_none() {
-            self.try_park_on_deck();
-        }
+    // An already parked body and an inert stack handed to the deck
+    // partway through a step must advance the same remaining interval.
+    fn advance_parked(&mut self, target: f64) -> bool {
         if self.ground.stationary().is_some() {
             while self.time < target {
                 let e = self.electricity();
@@ -2613,45 +2645,97 @@ impl Flight {
                 }
             }
             if self.time >= target || self.ground.stationary().is_some() {
-                return;
+                return true;
             }
         }
+        false
+    }
+
+    fn advance_forces(&mut self, step: VehicleStep<'_>, warp_band: Option<usize>, paired: bool) {
+        let rebound = matches!(step, VehicleStep::Rebound(_));
+        let (mut target, contact, mut sweep_end) = match step {
+            VehicleStep::Free(t) => (t, None, None),
+            VehicleStep::Sweep(end) | VehicleStep::Rebound(end) => (*end, None, Some(end)),
+            VehicleStep::Contact(t, load) => (t, Some(load), None),
+        };
+        let long = target - self.time > CONTROL_DT + 1e-9;
+        // A restrained stack can wait on the rotating apron while another
+        // pilot flies. The solo pad clock is still parked in Flight::step.
+        if self.status == Status::Pad {
+            self.gear_groups.advance(&mut self.gear, target - self.time);
+            self.time = target;
+            self.seat_on_pad();
+            return;
+        }
+        self.ground.hulls[self.stages.len() - 1].begin_motion();
+        let bodies = self.debris.len();
+        let burning = self.open_releases();
+        if self.ground.on_pad() && contact.is_none() {
+            self.try_park_on_deck();
+        }
+        if self.advance_parked(target) {
+            return;
+        }
         self.refresh_pressure();
+        // Reuse the chosen valves and guidance when a limit is known
+        // before propagation. At most one shorter load sample per step.
+        let mut resample = None;
         while self.time < target && matches!(self.status, Status::Flying | Status::Crashed) {
             let lost = self.status == Status::Crashed;
-            let initial = self.electricity();
-            if !initial.control && !lost {
-                self.neutralize();
-            }
-            self.attitude.wheel_limit = initial.wheels * initial.wheel_scale();
-            self.attitude.aim = None;
-            if self.hold != Hold::Stability || self.attitude.axes != Vec3::ZERO {
-                self.attitude.stability = None;
-            }
-            if lost {
-                self.attitude.axes = Vec3::ZERO;
-            } else if self.autopilot {
-                self.guide();
-                if bodies != self.debris.len() {
-                    break;
+            let retry: Option<(f64, Vec3)> = resample.take();
+            if retry.is_none() {
+                let initial = self.electricity();
+                if !initial.control && !lost {
+                    self.neutralize();
                 }
-            } else if self.hold == Hold::Stability {
-                self.attitude.hold_attitude();
-            } else {
-                self.attitude.aim = self.hold_direction(self.hold);
+                self.attitude.wheel_limit = initial.wheels * initial.wheel_scale();
+                self.attitude.aim = None;
+                if self.hold != Hold::Stability || self.attitude.axes != Vec3::ZERO {
+                    self.attitude.stability = None;
+                }
+                if lost {
+                    self.attitude.axes = Vec3::ZERO;
+                } else if self.autopilot {
+                    self.guide();
+                    if bodies != self.debris.len() {
+                        break;
+                    }
+                } else if self.hold == Hold::Stability {
+                    self.attitude.hold_attitude();
+                } else {
+                    self.attitude.aim = self.hold_direction(self.hold);
+                }
             }
             let row = self.stages.len() - 1;
             let assisted = !lost && self.sas();
-            let (mut pulse, jet_braking) = self.motor_pulse(row, assisted);
+            let span = retry.map_or(target, |(end, _)| end);
+            let motor_dt = (span - self.time).min(CONTROL_DT);
+            let (mut pulse, jet_braking) = if let Some((_, braking)) = retry {
+                (
+                    self.layout
+                        .routing
+                        .live(row, self.valves(), 1., self.time, motor_dt),
+                    braking,
+                )
+            } else {
+                self.motor_pulse(row, assisted, motor_dt)
+            };
             let e = self.circuit(Some(&pulse.outputs));
             // The power cap changes both acceleration and the xenon
             // exhaustion instant. Keep the same reaction jet allocation.
             if e.ion_scale() < 1. {
-                pulse = self
-                    .layout
-                    .routing
-                    .powered(row, self.valves(), e.ion_scale());
+                pulse = self.layout.routing.live(
+                    row,
+                    self.valves(),
+                    e.ion_scale(),
+                    self.time,
+                    motor_dt,
+                );
             }
+            if retry.is_some() {
+                self.resample_reaction(row, &pulse);
+            }
+            let resample_allowed = retry.is_none() && pulse.ramping;
             // The mixed pulse includes the actual jet demands. Clip
             // both clocks here, without running the mixer twice. A
             // sub-ULP remainder is debited by consume at this epoch.
@@ -2686,7 +2770,7 @@ impl Flight {
                 gimbals,
                 jet_braking,
                 assisted,
-                (target - self.time)
+                (target.min(span) - self.time)
                     .min(pulse.duration)
                     .min(e.limit(CONTROL_DT)),
             );
@@ -2694,6 +2778,28 @@ impl Flight {
                 .sync(&self.ground.hulls[row], &mut self.airframe, row);
             let mut arc = self.arc();
             if arc.in_air() {
+                // A changing motor already retries at the cast limit. Sample
+                // the same hinge travel at steady drive and after cutoff.
+                // The limit checks for torque, not its magnitude.
+                if !pulse.ramping
+                    && retry.is_none()
+                    && self.layout.routing.turbines
+                    && self.airframe.has_panels(row)
+                    && (!pulse.drives.is_empty()
+                        || self.layout.groups[row]
+                            .instances
+                            .iter()
+                            .any(|p| p.part.spec().airbreathing))
+                {
+                    let end = self.time + control.hinge_interval;
+                    let until = self
+                        .sweep(props, Some(Vec3::ZERO))
+                        .for_motion(arc, mass)
+                        .limit(arc, end, false, false);
+                    if until < end {
+                        control.hinge_interval = until - self.time;
+                    }
+                }
                 self.airframe.prepare_wakes(row, || {
                     self.attitude
                         .basis
@@ -2745,14 +2851,38 @@ impl Flight {
                 && force * axis.y
                     <= mass * (EARTH_G - Body::Earth.angular_speed().powi(2) * EARTH_RADIUS)
             {
-                if self.rest_on_pad(target, &pulse, air.fins.command)
-                    && ((!lost && self.status == Status::Crashed) || self.open_releases() > burning)
+                match self.rest_on_pad(target.min(span), &pulse, air.fins.command, resample_allowed)
                 {
-                    break;
+                    Err(end) => resample = Some((end, jet_braking)),
+                    Ok(true)
+                        if (!lost && self.status == Status::Crashed)
+                            || self.open_releases() > burning =>
+                    {
+                        break;
+                    }
+                    Ok(true)
+                        if !pulse.drives.is_empty()
+                            && self.time < target
+                            && contact.is_none()
+                            && self.open_releases() == 0 =>
+                    {
+                        // Loss of fuel or a heat failure can leave an
+                        // inert hull. Apply the same eligibility checks as
+                        // a fresh step at this epoch, before any free fall.
+                        if self.ground.on_pad() {
+                            self.try_park_on_deck();
+                            if self.advance_parked(target) {
+                                return;
+                            }
+                        }
+                    }
+                    Ok(_) => {}
                 }
                 continue;
             }
-            if self.ground.on_pad() {
+            // A shorter sample can change the lift-off decision. Keep
+            // the support intact until the trial duration is known.
+            if self.ground.on_pad() && !resample_allowed {
                 self.ground.release();
             }
             self.attitude
@@ -2805,13 +2935,22 @@ impl Flight {
             } else {
                 2.
             };
-            let until = target.min(
+            let until = target.min(span).min(
                 self.time
                     + self
                         .attitude
                         .limit_water(until_empty.min(e.limit(cap)))
                         .min(max_force_step),
             );
+            // Powered motion has no warped coast. The cast's existing
+            // near-ground bound depends only on the initial pose, speed,
+            // gear and the presence of torque. A shorter sample can
+            // tighten other limits but cannot extend this deadline.
+            let until = if resample_allowed {
+                sweep.for_motion(old, mass).limit(old, until, false, false)
+            } else {
+                until
+            };
             let exposure =
                 crate::thermal::Exposure::air(self.attitude.density, &self.attitude.incident);
             let predict = |end| {
@@ -2823,12 +2962,22 @@ impl Flight {
                 )
             };
             let trial = predict(until);
+            if resample_allowed
+                && trial.end > self.time
+                && trial.end < self.time + motor_dt.min(until_empty)
+            {
+                resample = Some((trial.end, jet_braking));
+                continue;
+            }
             // Keep one force curve for the original trial, any boundary
             // probes and a retry at the accepted structural interval.
             burn.prepare_drag(old.body, old.local, trial.end - old.time);
             let mut boundary = arc
                 .advance_to(trial.end, burn, CONTROL_DT, &sweep, warp_floor)
                 .expect("valid live flight trajectory");
+            if resample_allowed && self.ground.on_pad() {
+                self.ground.release();
+            }
             let mut elapsed = arc.time - self.time;
             let dynamic = transient && elapsed > 0.;
             if dynamic {

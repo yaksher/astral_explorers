@@ -1667,7 +1667,10 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     ];
     let duct = spec.intake_kg_s > 0.;
     let extra = equipment.iter().filter(|v| v.1 > 0.).count() + usize::from(duct);
-    let stats = if prop.is_some() {
+    let high_speed = crate::air_power::high_speed(spec);
+    let limits = spec.air_envelope();
+    let extra = extra + if limits.is_some() { 2 } else { 0 };
+    let stats = if high_speed && !duct || prop.is_some() {
         9
     } else if spec.thrust > 0. {
         6
@@ -1681,6 +1684,7 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let measured = crate::platform::measure(name, 16., BOLD);
     let prop_kind_width = prop.map(|_| crate::platform::measure(&spec.kind, 12., MONO));
     let width = (measured.max(prop_kind_width.unwrap_or(0.)) + 28.)
+        .max(if limits.is_some() { 288. } else { 0. })
         .min(g.w - LEFT - RIGHT - 16.)
         .max(244.);
     let r = rect(LEFT + 8., y, width, height);
@@ -1690,8 +1694,8 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     g.txt(x, y + 10., size, WHITE, BOLD, name);
     let kind = if p.retractable_wheel() {
         &spec.kind
-    } else if duct {
-        "Air intake"
+    } else if duct && !high_speed {
+        "Turbine intake"
     } else if let Some(gear) = gear {
         if gear.twin {
             "Twin-tyre landing gear"
@@ -1720,6 +1724,9 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     if let Some(prop) = prop {
         line(1, "Prop diameter", format_args!("{:.4} m", prop.diameter_m));
         line(2, "Shaft power", format_args!("{:.0} kW", prop.shaft_kw));
+    } else if high_speed {
+        line(1, "Length", format_args!("{:.2} m", spec.height));
+        line(2, "Width", format_args!("{:.2} m", spec.width));
     } else if p == Part::WrenCabin {
         line(1, "Length", format_args!("{:.2} m", spec.height));
         line(2, "Diameter", format_args!("{:.2} m", spec.width));
@@ -1781,6 +1788,25 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
             format_args!("{} blades / {:.0} rpm", prop.blades, prop.rpm),
         );
         line(8, "Requires", format_args!("Air + liquid fuel"));
+    } else if high_speed && !duct {
+        line(
+            3,
+            "Design thrust",
+            format_args!("{} kN", spec.thrust / 1000.),
+        );
+        line(4, "Isp (design)", format_args!("{:.0} s", spec.isp));
+        line(5, "Air demand", format_args!("{} kg/s", spec.air_draw_kg_s));
+        line(
+            6,
+            "Intake type",
+            format_args!("{}", spec.air_class().unwrap().label()),
+        );
+        line(7, "Fuel", format_args!("Liquid fuel"));
+        line(
+            8,
+            "Start",
+            format_args!("Boost above M{}", limits.unwrap().min_mach),
+        );
     } else if spec.thrust > 0. {
         let thrust_atm = if spec.ion_kw > 0. {
             0.
@@ -1829,14 +1855,24 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
             format_args!("{} kg/s", spec.intake_kg_s),
         );
     }
+    let mut next = stats + usize::from(duct);
+    if let Some(e) = limits {
+        line(
+            next,
+            "Mach range",
+            format_args!("{} - {}", e.min_mach, e.max_mach),
+        );
+        line(
+            next + 1,
+            "Pressure",
+            format_args!("{} - {} atm", e.min_atm, e.max_atm),
+        );
+        next += 2;
+    }
     for (i, (name, amount, unit)) in equipment.into_iter().filter(|v| v.1 > 0.).enumerate() {
         let value = format!("{amount:.3}");
         let value = value.trim_end_matches('0').trim_end_matches('.');
-        line(
-            i + stats + usize::from(duct),
-            name,
-            format_args!("{value} {unit}"),
-        );
+        line(i + next, name, format_args!("{value} {unit}"));
     }
     if config::editable(p) {
         g.center(
@@ -2594,6 +2630,12 @@ mod tests {
                 assert_eq!(rows[0][1].text, format!("{:.0} s", spec.isp));
                 continue;
             }
+            if crate::air_power::high_speed(spec) {
+                assert_eq!(rows.len(), 1);
+                assert_eq!(rows[0][0].text, "Isp (design)");
+                assert_eq!(rows[0][1].text, format!("{:.0} s", spec.isp));
+                continue;
+            }
             assert_eq!(rows.len(), if spec.airbreathing { 1 } else { 2 });
             assert_eq!(rows[0][0].text, "Isp (1 atm)");
             assert_eq!(
@@ -2604,6 +2646,70 @@ mod tests {
                 assert_eq!(rows[1][0].text, "Isp (vacuum)");
                 assert_eq!(rows[1][1].text, format!("{:.0} s", spec.isp));
                 assert!(rows[1][0].y > rows[0][0].y);
+            }
+        }
+    }
+
+    #[test]
+    fn air_hardware_catalogue_shows_design_values_and_attached_air_totals() {
+        use crate::{air_power::tests::design, ui_scale::UiScale};
+        for (engine, inlet, wrong) in [
+            (Part::DartRamjet, Part::ConeInlet, Part::RampInlet),
+            (Part::LanceRamjet, Part::SpikeInlet, Part::WedgeInlet),
+            (Part::ArrowScramjet, Part::RampInlet, Part::ConeInlet),
+            (Part::MeteorScramjet, Part::WedgeInlet, Part::SpikeInlet),
+        ] {
+            for scale in [UiScale::MIN, UiScale::MAX] {
+                let input = test_input();
+                for part in [engine, inlet] {
+                    let mut frame = Frame::default();
+                    let mut g = Canvas::scaled(&mut frame, &input, scale);
+                    let spec = part.spec();
+                    let e = spec.air_envelope().unwrap();
+                    info(&mut g, part, input.height, 0.);
+                    let texts = &g.f.texts[..g.text_count];
+                    let row = |label: &str| {
+                        let pair = texts.windows(2).find(|p| p[0].text == label).unwrap();
+                        let t = &pair[0];
+                        assert!(t.x + platform::measure(&t.text, t.size, t.font) < pair[1].x);
+                        assert!(t.y + t.size < input.height - FOOT * g.scale);
+                        pair[1].text.clone()
+                    };
+                    assert_eq!(
+                        row("Mach range"),
+                        format!("{} - {}", e.min_mach, e.max_mach)
+                    );
+                    assert_eq!(
+                        row("Pressure"),
+                        format!("{} - {} atm", e.min_atm, e.max_atm)
+                    );
+                    if part == engine {
+                        assert_eq!(row("Start"), format!("Boost above M{}", e.min_mach));
+                        assert_eq!(row("Design thrust"), format!("{} kN", spec.thrust / 1000.));
+                        assert_eq!(row("Intake type"), spec.air_class().unwrap().label());
+                    } else {
+                        assert_eq!(row("Duct capacity"), format!("{} kg/s", spec.intake_kg_s));
+                    }
+                }
+                for air in [inlet, wrong] {
+                    let mut editor = Editor::with_design(design(engine, Some(air)), "Fit", true);
+                    editor.capture_config(2).unwrap();
+                    let mut frame = Frame::default();
+                    let mut g = Canvas::scaled(&mut frame, &input, scale);
+                    editor.draw_part_window(&mut g);
+                    let texts = &g.f.texts[..g.text_count];
+                    let supply = if air == inlet {
+                        2. * inlet.spec().intake_kg_s
+                    } else {
+                        0.
+                    };
+                    assert!(texts.iter().any(|t| t.text
+                        == format!("{supply:.0} / {:.0} kg/s", engine.spec().air_draw_kg_s)));
+                    assert_eq!(
+                        texts.iter().any(|t| t.text.contains("Add matching")),
+                        air == wrong
+                    );
+                }
             }
         }
     }

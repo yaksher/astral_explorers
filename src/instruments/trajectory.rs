@@ -52,7 +52,7 @@ impl fmt::Display for Altitude {
     }
 }
 
-const CYAN: Color = 0x54efffff;
+pub(super) const CYAN: Color = 0x54efffff;
 const VIOLET: Color = 0xc6a0ffff;
 
 fn apsis(g: &mut Canvas, y: f32, apo: bool, altitude: Option<f64>, eta: Option<f64>) {
@@ -111,6 +111,9 @@ impl Mission {
         let f = &self.run.sim;
         // Glyphs are submitted on top of every panel, including help.
         if self.hud.help {
+            return;
+        }
+        if air::draw(g, f) {
             return;
         }
         // A coast ignores sustained powered flight. Leave that forecast on

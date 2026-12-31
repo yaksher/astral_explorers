@@ -434,6 +434,9 @@ impl Window {
 }
 
 fn rows_top(part: Part) -> f32 {
+    if crate::air_power::high_speed(part.spec()) {
+        return 133.;
+    }
     if part.deployable() {
         return 118.;
     }
@@ -1002,7 +1005,65 @@ impl Editor {
         if let Some(travel) = window.travel {
             travel.draw(g, r, self, self.craft.is_floating(i));
         }
-        if !editable(part) {
+        if crate::air_power::high_speed(part.spec()) {
+            let s = part.spec();
+            let class = s.air_class().unwrap();
+            let envelope = s.air_envelope().unwrap();
+            let mut intake = 0.;
+            let mut demand = 0.;
+            for p in self.report.instances() {
+                let other = p.part.spec();
+                if !p.floating && other.air_class() == Some(class) {
+                    intake += other.intake_kg_s;
+                    demand += other.air_draw_kg_s;
+                }
+            }
+            // Nameplate totals, not a prediction of in-flight capture.
+            g.txt(
+                x,
+                r.y + 74.,
+                12.,
+                STEEL,
+                BOLD,
+                format_args!("{} supply / need", class.label()),
+            );
+            g.right(
+                right,
+                r.y + 74.,
+                12.,
+                if intake < demand { AMBER } else { MINT },
+                MONO,
+                format_args!("{intake:.0} / {demand:.0} kg/s"),
+            );
+            g.txt(
+                x,
+                r.y + 93.,
+                12.,
+                WHITE,
+                MONO,
+                format_args!(
+                    "Mach {}-{}  /  {}-{} atm",
+                    envelope.min_mach, envelope.max_mach, envelope.min_atm, envelope.max_atm
+                ),
+            );
+            g.txt(
+                x,
+                r.y + 111.,
+                12.,
+                AMBER,
+                BOLD,
+                if s.intake_kg_s > 0. {
+                    "Face the intake into the airflow"
+                } else if intake == 0. {
+                    "Add matching intakes in Aerodynamics"
+                } else {
+                    "Boost into range with liquid fuel aboard"
+                },
+            );
+            if !editable(part) {
+                return;
+            }
+        } else if !editable(part) {
             fitted_label(
                 g,
                 (x, r.y + 76.),
@@ -1390,6 +1451,11 @@ impl Field {
                 "Shaft power limit",
                 AMBER,
                 shaft_power * f64::from(c.limit) / 100.,
+            ),
+            Limit if crate::air_power::high_speed(spec) => (
+                "Design limit",
+                AMBER,
+                spec.thrust * f64::from(c.limit) / 100000.,
             ),
             Limit if spec.ion_kw > 0. => (
                 "Thrust limiter",

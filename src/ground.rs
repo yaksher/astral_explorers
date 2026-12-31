@@ -1661,6 +1661,9 @@ impl Flight {
             self.ground.loss[id] = (self.ground.loss[id] + hit.work / kind.spec().impact).min(1.);
             self.apply_wear();
         }
+        if self.layout.routing.turbines && source.is_none() && hit.impulse != Vec3::ZERO {
+            self.refresh_pressure();
+        }
     }
 
     pub(super) fn receive_blows(
@@ -1700,6 +1703,7 @@ impl Flight {
 
     pub(super) fn controls_idle(&self) -> bool {
         self.thrust() == 0.
+            && !self.air_starting()
             && self.attitude.axes == Vec3::ZERO
             && !self.reaction.busy()
             && self.rover == [0; 2]

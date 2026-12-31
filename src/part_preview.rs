@@ -187,10 +187,19 @@ impl Preview {
         if part == Part::WrenCabin {
             vehicle::append_hatches(&mut mesh, &[instance], &[], &[], None, None);
         }
-        if part.tractor() || part == Part::WrenCabin {
+        if part.tractor() || part == Part::WrenCabin || crate::air_power::high_speed(s) {
             // In the catalogue, orbit about the aircraft's dorsal axis.
             // Show the blade count head-on and the port door in profile.
-            let yaw = if part.tractor() { 0.20_f32 } else { -0.65 };
+            // Face the pilot toward the opening on either end of the duct.
+            let yaw = if part.tractor() {
+                0.20_f32
+            } else if s.intake_kg_s > 0. {
+                -0.34
+            } else if s.airbreathing {
+                -1.64
+            } else {
+                -0.65
+            };
             let (s, c) = yaw.sin_cos();
             let level = |[x, y, z]: [f32; 3]| [-c * x + s * y, z, s * x + c * y];
             for v in &mut mesh.vertices {

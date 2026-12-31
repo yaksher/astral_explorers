@@ -12,6 +12,9 @@ mod leak;
 mod meteors;
 #[path = "debris_parallel.rs"]
 mod parallel;
+#[cfg(test)]
+#[path = "debris_air.rs"]
+mod release_air;
 use crate::{
     airframe::{Loads, Properties},
     craft::{
@@ -384,6 +387,9 @@ impl Debris {
         self.vel = self.vel + basis.world(extra.linear) * self.props.mass.recip();
         self.attitude.momentum =
             self.attitude.momentum + basis.world(extra.angular - offset.cross(extra.linear));
+        if extra.linear != Vec3::ZERO {
+            self.refresh_moved_air();
+        }
     }
 
     pub(super) fn can_split(&self) -> bool {
@@ -627,25 +633,32 @@ impl Debris {
     pub fn pressure_atm(&self) -> f64 {
         self.feed.pressure_atm
     }
-    fn refresh_engines(&mut self) {
-        let r = self.pos - self.body.position(self.time);
-        self.feed.pressure_atm = atmosphere::pressure_atm(self.body, r);
+    // A kick can cross a duct limit with no wear and no elapsed time. The
+    // zero-length plan updates both the live reading and the next burn's
+    // inlet, without consuming fuel or advancing the combustor.
+    fn refresh_moved_air(&mut self) {
         if self.feed.needs_air() {
-            self.feed.inlet_air = atmosphere::inlet_air(
-                self.body,
-                r,
-                self.vel - self.body.velocity(self.time),
-                self.attitude.basis,
-            );
+            self.refresh_engines();
         }
-        self.plan_engines();
     }
-    fn plan_engines(&mut self) {
-        let outputs = self.feed.plan(&self.hull.damage);
-        self.airframe.set_outputs(0, &outputs);
-        for (v, &force) in self.instances.iter_mut().zip(&outputs) {
+    fn refresh_engines(&mut self) {
+        self.refresh_engines_at(&Arc::new(self.body, self.time, self.pos, self.vel, None));
+    }
+    fn refresh_engines_at(&mut self, arc: &Arc) {
+        self.feed.pressure_atm = atmosphere::pressure_atm(arc.body, arc.local.r);
+        if self.feed.needs_air() {
+            self.feed.inlet_air =
+                atmosphere::inlet_air(arc.body, arc.local.r, arc.local.v, self.attitude.basis);
+        }
+        self.plan_engines(arc.time, 0.);
+    }
+    fn plan_engines(&mut self, now: f64, dt: f64) -> (Vec<(usize, f64)>, bool) {
+        let burn = self.feed.plan_during(&self.hull.damage, now, dt);
+        self.airframe.set_outputs(0, &burn.outputs);
+        for (v, &force) in self.instances.iter_mut().zip(&burn.outputs) {
             v.firing = force > 0.;
         }
+        (burn.drives, burn.ramping)
     }
     pub fn radius(&self) -> f64 {
         self.hull.radius(self.props.center)
@@ -853,6 +866,7 @@ impl Debris {
         self.vel = vel;
         self.attitude.basis = basis;
         self.attitude.momentum = momentum;
+        self.refresh_moved_air();
     }
 
     pub(super) fn add_turn(&mut self, delta: Vec3) {
@@ -863,6 +877,9 @@ impl Debris {
         self.motion = Motion::Free(None);
         self.quiet = 0.;
         self.pos = self.pos + shift;
+        if shift != Vec3::ZERO {
+            self.refresh_moved_air();
+        }
     }
 
     pub(super) fn strike(&mut self, hit: intercraft::Strike) {
@@ -897,6 +914,8 @@ impl Debris {
                     v: self.vel,
                 },
             );
+        } else if source.is_none() && hit.impulse != Vec3::ZERO {
+            self.refresh_moved_air();
         }
     }
 
@@ -1074,8 +1093,21 @@ impl Debris {
         self.hull.begin_motion();
         let mut arc = Arc::new(self.body, self.time, self.pos, self.vel, coast);
         let burning = self.open_releases();
+        // No command can open a new valve on an unpiloted piece.
+        let mut needs_air = self.feed.needs_air();
+        let mut resample = None;
         while arc.time < target {
             let start = arc.time;
+            let retry = resample.take();
+            let span = retry.unwrap_or(target);
+            let motor_dt = (span - start).min(CONTROL_DT);
+            // A released throttle stays latched, but the shaft and fuel
+            // follow this body’s own clock, damage and inlet conditions.
+            let (drives, ramping) = if self.feed.inlet_air.is_some() && needs_air {
+                self.plan_engines(start, motor_dt)
+            } else {
+                (Vec::new(), false)
+            };
             let terrain = terrain.for_contact(self.high_energy(arc));
             let rim =
                 self.hull
@@ -1152,13 +1184,24 @@ impl Debris {
             } else {
                 cap
             };
-            let until = target.min(
+            let until = span.min(
                 start
                     + self
                         .attitude
                         .limit_water(self.feed.duration.min(cap))
                         .min(max_air_step),
             );
+            // Powered motion has no warped coast. The cast's existing
+            // near-ground bound depends only on the initial pose, speed,
+            // gear and the presence of torque. A shorter sample can
+            // tighten other limits but cannot extend this deadline.
+            let until = if retry.is_none() && ramping {
+                sweep
+                    .for_motion(old, self.props.mass)
+                    .limit(old, until, false, false)
+            } else {
+                until
+            };
             let exposure =
                 crate::thermal::Exposure::air(self.attitude.density, &self.attitude.incident);
             let predict = |end| {
@@ -1166,6 +1209,14 @@ impl Debris {
                     .predict(0, self.feed.masses(), exposure, old.time..end)
             };
             let trial = predict(until);
+            if retry.is_none()
+                && ramping
+                && trial.end > start
+                && trial.end < start + motor_dt.min(self.feed.duration)
+            {
+                resample = Some(trial.end);
+                continue;
+            }
             let mut endpoint = None;
             let mut boundary = arc
                 .advance_probed(trial.end, burn, CONTROL_DT, &sweep, None, &mut endpoint)
@@ -1261,7 +1312,7 @@ impl Debris {
             }
             let mut replan = false;
             if force > 0. {
-                replan = self.feed.consume(start, arc.time);
+                replan = self.feed.consume(start, arc.time, &drives) || !drives.is_empty();
                 let after = self.airframe.moments(0, self.feed.masses());
                 let shift = self.attitude.recenter(&mut arc.local, self.props, after);
                 self.hull.fuel_shift = self.hull.fuel_shift + shift;
@@ -1291,10 +1342,10 @@ impl Debris {
             }
             if seized != 0 {
                 self.feed.seize(&seized);
+                needs_air = self.feed.needs_air();
             }
             // A detached solid or open valve travels through its own air
             // column. Re-evaluate after the accepted step, never a trial.
-            let needs_air = self.feed.needs_air();
             let air = if needs_air {
                 atmosphere::inlet_air(arc.body, arc.local.r, arc.local.v, self.attitude.basis)
             } else {
@@ -1309,7 +1360,7 @@ impl Debris {
             {
                 self.feed.inlet_air = air;
                 self.feed.pressure_atm = atm;
-                self.plan_engines();
+                self.plan_engines(arc.time, 0.);
                 if dt == 0. {
                     continue;
                 }
@@ -1346,7 +1397,13 @@ impl Debris {
             }
             // Recheck clearance for a slow rigid contact after recession.
             let measured = measured.filter(|_| ablation == 0.);
+            let before_contact = arc.local;
             let settled = self.contact(&mut arc, dt, terrain, applied, measured, rim.as_ref());
+            // Ground impulses are already in the accepted arc, while the
+            // fragment's world pose still belongs to the start of the step.
+            if needs_air && arc.local != before_contact {
+                self.refresh_engines_at(&arc);
+            }
             // Only an unpublished sweep can stop here. Keep the
             // original chord through the first discontinuity.
             // At the actual target the ordinary settling rule still applies.
@@ -1877,6 +1934,8 @@ fn wren_mirrored_engines_remain_identifiable_after_rail_and_stage_cuts() {
     f.part_controls(0, |action| offered.push(action));
     assert!(offered.contains(&PartAction::Engine(true)));
     f.launch();
+    assert!([0, 4, 7].into_iter().all(|i| f.engine_output(i) == 0.));
+    f.step(CONTROL_DT);
     for i in [0, 4, 7] {
         assert!(f.display_group().instances[i].exposed);
         assert!(f.engine_output(i) > 0.);
@@ -1916,6 +1975,8 @@ fn wren_cabin_fracture_leaves_no_command_or_fuel_on_an_isolated_motor() {
     c.insert(Part::SparFuselage, 2).unwrap();
     let mut f = Flight::try_new(&c).unwrap();
     f.launch();
+    assert_eq!(f.engine_output(0), 0.);
+    f.step(CONTROL_DT);
     assert!(f.engine_output(0) > 0. && f.has_control());
     let mut loads = [crate::airframe::Loads::default(); 3];
     loads[0].force = Vec3::Y * 5_000_000.;

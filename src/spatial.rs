@@ -3524,15 +3524,14 @@ mod tests {
         }
         let running = view(&mut model, &session.run().sim);
         let powered = session.run().sim.propeller_hz(slot).unwrap();
-        let drive = model.instances[slot]
-            .part
-            .spec()
-            .prop_installation()
-            .unwrap();
-        let rated = drive.rpm / 60.;
+        // Installed half-power target and the elapsed startup transient.
+        let spec = model.instances[slot].part.spec();
+        let rated = spec.prop_installation().unwrap().rpm / 60.;
+        let (rise, _) = spec.air_response().unwrap();
+        let expected = rated * 0.5_f64.cbrt() * -(-session.run().sim.time / rise).exp_m1();
         assert!(
-            (0.95 * rated..=rated).contains(&powered),
-            "{powered} / {rated} Hz"
+            (powered - expected).abs() < 1e-7,
+            "{powered} / {expected} Hz"
         );
         assert!(session.run().sim.propeller_output(slot).unwrap().shaft_kw > 0.);
         assert!((start - running).len() > 0.1);

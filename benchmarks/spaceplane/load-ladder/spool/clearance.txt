@@ -1,0 +1,7 @@
+# Spear departures only. Delay retraction by 63 ticks as well as rotation.
+spear-turn sonic-jet 1700 0:stability 0:Z 250:S 315:- 399:gear 600:sweep 720:35% 780:stability 780:E 784:Sf 810:- 900:Sf 930:- 1020:Sf 1050:- 1140:Sf 1170:- 1260:Sf 1290:- 1380:Q 1384:- 1440:stability 1470:gear
+heavy-turn sonic-65 1900 0:stability 0:Z 338:S 428:- 513:gear 750:sweep 780:45% 840:stability 840:E 844:Sf 936:- 960:Sf 1056:- 1080:Sf 1176:- 1200:Sf 1296:- 1320:Sf 1416:- 1440:Q 1444:- 1500:stability 1600:gear
+fast-neutral sonic-jet 1350 0:stability 0:Z 250:S 315:- 399:gear
+fast-fine sonic-jet 1350 0:stability 0:Z 250:S 315:- 399:gear 1200:Sf
+fast-roll sonic-jet 1350 0:stability 0:Z 250:S 315:- 399:gear 1200:Q
+fast-pull sonic-jet 1350 0:stability 0:Z 250:S 315:- 399:gear 1200:S

@@ -95,8 +95,8 @@ impl Readings {
             && f.electricity().ion_scale() < 1.
         {
             ("POWER LIMIT", AMBER)
-        } else if prop.is_some() && thrust > 0. {
-            ("RUNNING", LAMP)
+        } else if s.airbreathing {
+            air::state(f, i, supply, thrust)
         } else if thrust > 0. {
             ("FIRING", LAMP)
         } else if s.thrust > 0. || prop.is_some() {
@@ -104,18 +104,12 @@ impl Readings {
                 ("DISABLED", MUTED)
             } else if ion && f.pressure_atm() > 0. {
                 ("VACUUM ONLY", AMBER)
-            } else if prop.is_some() && f.pressure_atm() == 0. {
-                ("ATMOSPHERE ONLY", AMBER)
             } else if on_pad || !supply.enabled {
                 (if on_pad { "STAGED" } else { "INACTIVE" }, SILVER)
-            } else if s.airbreathing && prop.is_none() && supply.intake == 0. {
-                ("NO INTAKE AIR", AMBER)
             } else if ion && supply.amounts[2] == 0. {
                 ("NO XENON", AMBER)
             } else if !ion && !supply.supplied {
                 ("NO FUEL", AMBER)
-            } else if rpm >= 0.5 {
-                ("COASTING", SILVER)
             } else {
                 ("IDLE", MINT)
             }
@@ -233,7 +227,9 @@ impl Readings {
             if let Some(ratio) = ratio {
                 self.line("O/F by mass", format_args!("{ratio:.2} / 1"), WHITE);
             }
-            self.line("Engine", role, SILVER);
+            if !s.airbreathing {
+                self.line("Engine", role, SILVER);
+            }
             if let Some(gimbal) = f.gimbal_reading(i) {
                 self.line(
                     "Tilt / target",
@@ -246,20 +242,36 @@ impl Readings {
                 );
                 self.travel("Gimbal", gimbal.remaining);
             }
-            if s.airbreathing {
-                self.meter(
-                    "Air at full load",
-                    format_args!("{:.0}%", 100. * supply.intake),
-                    supply.intake,
-                    if supply.intake < 0.999 { AMBER } else { MINT },
-                );
-            }
             self.meter(
                 "Thrust",
                 format_args!("{:.2} kN", thrust * 0.001),
                 thrust / rated.max(1e-9),
                 MINT,
             );
+            if s.airbreathing {
+                let hot = crate::air_power::high_speed(s);
+                let response = f.engine_response(i).unwrap_or_default();
+                self.meter(
+                    if hot { "Burn response" } else { "Spool" },
+                    format_args!("{:.0}%", 100. * response),
+                    response,
+                    if thrust > 0. { MINT } else { SILVER },
+                );
+                if s.air_draw_kg_s > 0. {
+                    self.meter(
+                        if f.throttle == 0. && !f.jet_controlled(i) {
+                            "Air at full load"
+                        } else {
+                            "Class air supply"
+                        },
+                        format_args!("{:.0}%", 100. * supply.intake),
+                        supply.intake,
+                        if supply.intake < 0.999 { AMBER } else { MINT },
+                    );
+                }
+                // Leave room for all three meters on the smallest first page.
+                self.line("Engine", role, SILVER);
+            }
             if supply.solid {
                 self.line(
                     "Thrust limit",
@@ -284,6 +296,36 @@ impl Readings {
             } else {
                 self.line("Fuel flow", format_args!("{flow:.2} kg/s"), WHITE);
             }
+        }
+        if let Some(e) = s.air_envelope() {
+            if let Some(class) = s.air_class() {
+                self.line(
+                    if s.intake_kg_s > 0. {
+                        "Feeds"
+                    } else {
+                        "Intake type"
+                    },
+                    class.label(),
+                    SILVER,
+                );
+            }
+            if let Some(air) = f.air_data() {
+                self.line(
+                    "Conditions",
+                    format_args!("M{:.2} / {:.4} atm", air.mach, f.pressure_atm()),
+                    WHITE,
+                );
+            }
+            self.line(
+                "Mach range",
+                format_args!("{} - {}", e.min_mach, e.max_mach),
+                SILVER,
+            );
+            self.line(
+                "Pressure",
+                format_args!("{} - {} atm", e.min_atm, e.max_atm),
+                SILVER,
+            );
         }
         if s.intake_kg_s > 0. {
             self.line(
@@ -686,6 +728,66 @@ fn liquid_engine_readout_tracks_stock_and_custom_mixtures() {
 }
 
 #[test]
+fn air_hardware_engine_inspector_shows_three_live_meters_on_the_first_page() {
+    use crate::{
+        air_power::tests::{design, start},
+        platform::{Frame, measure, test_input},
+        ui_scale::UiScale,
+    };
+    use astral_explorers::craft::Part;
+    for (part, duct) in [
+        (Part::Ghost, Part::RootInlet),
+        (Part::DartRamjet, Part::ConeInlet),
+        (Part::ArrowScramjet, Part::RampInlet),
+    ] {
+        let mut f = Flight::try_new(&design(part, Some(duct))).unwrap();
+        let drive_label = if part == Part::Ghost {
+            f.set_autopilot(false);
+            f.launch();
+            f.set_throttle(0.35);
+            f.step(1. / 60.);
+            "Spool"
+        } else {
+            start(&mut f, 0.35);
+            "Burn response"
+        };
+        let mut window = Window {
+            id: f.part_id(2).unwrap(),
+            pinned: false,
+            bounds: rect(302., 112., WIDTH, 300.),
+            data: Readings::default(),
+            controls: Controls::default(),
+            first: 0,
+        };
+        window.data.refresh(&f, 2);
+        window.controls.refresh(&f, 2, true, false);
+        let force = f.engine_output(2);
+        let response = f.engine_response(2).unwrap();
+        let air = f.part_supply(2).unwrap().intake;
+        assert!(force > 0. && response > 0. && response < 0.35 && air > 0.);
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            let input = test_input();
+            let mut frame = Frame::default();
+            let mut g = Canvas::scaled(&mut frame, &input, scale);
+            window.draw(&mut g, false);
+            for (label, value) in [
+                ("Thrust", format!("{:.2} kN", force * 0.001)),
+                (drive_label, format!("{:.0}%", response * 100.)),
+                ("Class air supply", format!("{:.0}%", air * 100.)),
+            ] {
+                let pair = g.f.texts[..g.text_count]
+                    .windows(2)
+                    .find(|p| p[0].text == label)
+                    .unwrap_or_else(|| panic!("{part:?} missing {label}"));
+                let t = &pair[0];
+                assert!(t.x + measure(&t.text, t.size, t.font) < pair[1].x);
+                assert_eq!(pair[1].text, value);
+            }
+        }
+    }
+}
+
+#[test]
 fn wren_inspector_tracks_limited_output_and_measured_spin_after_reload() {
     use crate::{
         platform::{Frame, measure, test_input},
@@ -754,7 +856,9 @@ fn wren_inspector_tracks_limited_output_and_measured_spin_after_reload() {
         assert_eq!(check(&f, "STAGED", 0.), 0.);
         f.launch();
         f.step(1. / 60.);
-        let rpm = check(&f, "RUNNING", f64::from(rated) / 2.);
+        let kw = f.propeller_output(0).unwrap().shaft_kw;
+        assert!(kw > 0. && kw < f64::from(rated) / 2.);
+        let rpm = check(&f, "RUNNING", kw);
         assert!((0.1..2400.).contains(&rpm));
         f.set_throttle(0.);
         f.step(0.1);
@@ -840,10 +944,13 @@ fn caravan_readout_tracks_shaft_power_thrust_and_fuel() {
     f.set_throttle(1.);
     f.step(1. / 60.);
     let full = f.propeller_output(2).unwrap();
-    assert!((full.thrust - 13_305.).abs() < 30.);
-    assert!((full.fuel_kg_s - 0.11923).abs() < 0.0001);
+    assert!(full.thrust > output.thrust && full.thrust < 13_305.);
+    assert!(full.fuel_kg_s > output.fuel_kg_s && full.fuel_kg_s < 0.11923);
     window.data.refresh(&f, 2);
-    assert_eq!(value(&window.data, "Shaft power"), "647.0 / 647 kW");
+    assert_eq!(
+        value(&window.data, "Shaft power"),
+        format!("{:.1} / 647 kW", full.shaft_kw)
+    );
 
     let check_propeller = |window: &Window, rpm: f64| {
         let expected = format!("{rpm:.0} rpm / 2.5908 m");

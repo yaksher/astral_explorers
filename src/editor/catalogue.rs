@@ -891,6 +891,13 @@ impl NameQuery {
         result
     }
 
+    // A search for a ramjet must not offer incompatible scramjet ducts
+    // just because the family names overlap. Apply to both lookup paths.
+    fn compatible(&self, part: Part) -> bool {
+        !self.bytes[..self.len].starts_with(b"ramjet")
+            || part.spec().air_class() != Some(craft::AirClass::Scramjet)
+    }
+
     fn in_name(&self, name: &str) -> bool {
         if self.len == 0 {
             return self.empty;
@@ -912,9 +919,10 @@ impl NameQuery {
 }
 
 fn matches_name(part: Part, query: &NameQuery) -> bool {
-    SearchIndex::fields(part)
-        .into_iter()
-        .any(|field| query.in_name(field))
+    query.compatible(part)
+        && SearchIndex::fields(part)
+            .into_iter()
+            .any(|field| query.in_name(field))
 }
 
 // Normalize each immutable field once using the same rules as the live
@@ -949,6 +957,11 @@ impl SearchIndex {
             match spec.prop_installation() {
                 Some(prop) if prop.tractor => "Nose tractor piston propeller",
                 Some(_) => "Aft pusher propeller",
+                None if spec.intake_kg_s > 0. => match spec.air_class() {
+                    Some(craft::AirClass::Ramjet) => "Ramjet inlet",
+                    Some(craft::AirClass::Scramjet) => "Scramjet inlet",
+                    _ => "Turbine intake inlet",
+                },
                 None => "",
             },
         ]
@@ -1013,6 +1026,9 @@ impl SearchIndex {
                 .zip(&self.entries)
                 .filter_map(|(part, entry)| {
                     if category != Category::All && category != Category::Group(entry.category) {
+                        return None;
+                    }
+                    if !query.compatible(part) {
                         return None;
                     }
                     let [a, b, c, d, e] = entry.offsets.map(|v| v as usize);
@@ -2034,6 +2050,25 @@ mod filter_cache_tests {
             .copied()
             .filter(|&p| category.includes(p) && matches_name(p, &query))
             .collect()
+    }
+
+    #[test]
+    fn air_hardware_family_search_keeps_only_compatible_ducts() {
+        let parts = craft::parts();
+        let index = SearchIndex::build(parts, SEARCH_INDEX_BUDGET).unwrap();
+        for class in [craft::AirClass::Ramjet, craft::AirClass::Scramjet] {
+            let query = class.label();
+            let expected = reference(parts, Category::All, query);
+            assert_eq!(expected.len(), 4);
+            assert!(expected.iter().all(|p| p.spec().air_class() == Some(class)));
+            let mut actual = vec![];
+            index.append_matches(parts, Category::All, &NameQuery::new(query), &mut actual);
+            assert_eq!(actual, expected);
+            for noun in ["intake", "inlet"] {
+                let q = format!("{query} {noun}");
+                assert_eq!(reference(parts, Category::All, &q).len(), 2);
+            }
+        }
     }
 
     #[test]

@@ -461,7 +461,7 @@ impl RecordedFrame {
                         && (!(0.0..=1.).contains(&e.normal[0])
                             || !(0.0..=0.5).contains(&e.normal[1])))
                     || (e.kind == Effect::EXHAUST
-                        && (e.seed & 15 > 9
+                        && (e.seed & 15 > 10
                             || !(0.0..=1.).contains(&e.normal[0])
                             || e.normal[1] < 0.
                             || !(-1.0..=1.).contains(&e.normal[2])))

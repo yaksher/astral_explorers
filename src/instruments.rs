@@ -8,6 +8,8 @@ use astral_explorers::flight::{self, Gear, Hold, Reference, Status};
 use direction::radial;
 use std::borrow::Cow;
 use std::f32::consts::PI;
+#[path = "instruments/air.rs"]
+mod air;
 #[path = "instruments/crew.rs"]
 mod crew;
 #[path = "instruments/forces.rs"]
