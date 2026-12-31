@@ -3494,6 +3494,53 @@ mod tests {
     use super::*;
     use crate::{airframe::Airframe, craft::Craft};
 
+    #[test]
+    fn detached_condor_restores_rolling_tyres_and_nonrolling_fork() {
+        use crate::{
+            pilot::Command,
+            recording::{Recording, Session, Start},
+        };
+
+        let mut craft =
+            Craft::decode("KSP21 0 0 AaBa~0305a[1.905:35:145]Ba[3.5:3.5:6:M:100:0]").unwrap();
+        craft.attach(Part::CondorGear, 3, 180, 0, 1).unwrap();
+        let mut live = Session::recorded(craft, Start::Orbit(Body::Earth)).unwrap();
+        live.command(Command::Stage);
+        live.tick();
+        live.command(Command::Suspend(true));
+        let bytes = live.snapshot().unwrap();
+        let mut restored = Session::from_snapshot(&bytes).unwrap();
+        for s in [&mut live, &mut restored] {
+            let [released] = s.run().sim.debris() else {
+                panic!("expected one released stack")
+            };
+            let hull = released.collider().hull;
+            let tyres = hull
+                .solids()
+                .iter()
+                .filter(|solid| matches!(solid.gear, Some(Link::Tyre)));
+            assert_eq!(tyres.count(), 2);
+            assert!(
+                hull.solids()
+                    .iter()
+                    .any(|solid| matches!(solid.gear, Some(Link::Wheel)))
+            );
+            assert!(s.snapshot().unwrap() == bytes);
+            s.command(Command::Suspend(false));
+            for _ in 0..12 {
+                s.tick();
+            }
+            s.command(Command::Suspend(true));
+        }
+        let expected = live.snapshot().unwrap();
+        assert!(restored.snapshot().unwrap() == expected);
+        let replay = Recording::decode(&live.recording().unwrap().encode().unwrap())
+            .unwrap()
+            .resume()
+            .unwrap();
+        assert!(replay.snapshot().unwrap() == expected);
+    }
+
     fn lander() -> (Hull, Attitude, Properties, [f64; 3]) {
         let mut craft = Craft::empty();
         for part in [Part::Tank, Part::Gear, Part::Engine] {

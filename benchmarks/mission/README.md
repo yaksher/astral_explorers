@@ -1098,3 +1098,13 @@ cmp benchmarks/spaceplane/short-hop.kmr "$OUT/short-hop.kmr"
 grep ContactGroup "$OUT/mission/run.log" | cmp benchmarks/mission/contacts.txt -
 python3 -B benchmarks/mission/replay_events.py "$OUT/mission/run.log"
 ```
+
+### Aircraft gear and mounts
+
+Models 461 and 462 use the new wheel catalogue, folding gear, aircraft
+mounts and bay shielding. The stock catalogue CRC-32 is `5c592477`.
+The five missions retain their model 459 command streams, 22 contact
+groups and six lunar event ticks. The [Dove hop](../spaceplane/README.md#combined-survey-plane-acceptance)
+has 91 control edges, down from 95. Use the [same six recording commands](#dry-spaceport-craters)
+with the current checkout and catalogue. [Combined checks](../../tracker/23.md#aircraft-gear-and-airframe-integration)
+cover the new snapshot formats.

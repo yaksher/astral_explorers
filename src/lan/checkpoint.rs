@@ -9,7 +9,7 @@ use crate::{
 use bincode::Options;
 use std::io::{self, BufWriter, Write};
 
-const TAG: &[u8; 4] = b"ALC\x0a";
+const TAG: &[u8; 4] = b"ALC\x0b";
 const HEADER: usize = 13;
 const TRAILER: usize = 4;
 pub(super) const MAX_BYTES: usize = 256 * 1024 * 1024;
@@ -426,7 +426,9 @@ mod tests {
         let mut corrupt = bytes.clone();
         corrupt[HEADER] ^= 0b1000_0000;
         assert!(decode(&corrupt).is_err());
-        for offset in [0, 4, 8] {
+        assert_eq!(&bytes[..4], b"ALC\x0b");
+        // Flipping bit zero at offset three makes a validly checksummed v10 image.
+        for offset in [0, 3, 4, 8] {
             let mut incompatible = bytes[..bytes.len() - TRAILER].to_vec();
             incompatible[offset] ^= 1;
             incompatible.extend(checksum(&incompatible).to_le_bytes());
