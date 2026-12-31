@@ -7,7 +7,7 @@
     "23-crash-horizon",
     "21-crash-duration"
   ],
-  "details" : "Integrate only the reviewed offline records, scheduling, horizon and response reports on the release tree. Recheck all links, merged metadata, five horizon reducer fixtures, 9 comparison tests and reproducible reductions from retained data. Keep the historical 457 measurements distinct from corrected dry craters. No game changes or new clocks. tracker/23.md and benchmarks/encounters.",
+  "details" : "Integrate only the reviewed offline records, scheduling, horizon and response reports on the release tree. Recheck all links, merged metadata, five horizon reducer fixtures, 9 comparison tests and reproducible reductions from retained data. Keep the historical 457 measurements distinct from corrected dry craters. No game changes or new clocks. tracker/23.md and benchmarks/encounters.\nAccepted b27f20f0 above c17dbe9d. Exact three reviewed report trees, additive task log notes, no game, recording or ticket delta. Verified wt-6b2a76e1-d96/dist/23-crash-reports checksums 30ed3b21 and outputs for 14 fixtures, 99 links, 9,372 parity rows and 972 independently reproduced timing metrics. All runs preserved with experimental limitations. Model 457 only.",
   "id" : "23-crash-reports",
   "labels" : [
     "M3",
@@ -20,7 +20,7 @@
     "task-33"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Verify and integrate offline crash scheduling and contact studies",
-  "updatedAt" : "2026-12-31T19:36:12.771Z"
+  "updatedAt" : "2026-12-31T19:36:55.403Z"
 }
