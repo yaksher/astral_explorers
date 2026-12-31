@@ -2043,6 +2043,45 @@ mod tests {
         assert_eq!(Craft::decode(&e.craft.encode()).unwrap(), e.craft);
     }
 
+    #[test]
+    fn separate_panels_snap_from_either_wren_wing() {
+        use astral_explorers::craft::{Wing, WingControl};
+        use astral_explorers::flight::PanelClearance;
+        let stock = Craft::decode(include_str!("../examples/wren-trainer.craft")).unwrap();
+        let mut cfg = stock.config(4).unwrap();
+        cfg.wing.as_mut().unwrap().control = WingControl::Fixed;
+        let fixed = stock.reconfigured(4, cfg).unwrap();
+        let saved = include_str!("../benchmarks/spaceplane/panels/wren-panels.craft");
+        for slot in [4, 5] {
+            let mut e = Editor::with_design(fixed.clone(), "Wren", true);
+            e.orbit.yaw = 0.;
+            e.orbit.elevation = 1.42;
+            let wing = e.report.instances()[slot];
+            // Aim through the aft skin 73% of the way outboard.
+            let [x, y, z] = wing.point([0., -1.4, 0.23 * wing.wing.unwrap().span() as f32]);
+            let at = camera(&e).project(x, -y, z);
+            click_stock_tile(&mut e, Part::Aileron, &mut Frame::default());
+            place(&mut e, at, false, true);
+            let panel = e.selected.unwrap();
+            assert_eq!(e.craft.copies(panel), 2);
+            assert!(e.craft.mirror_group(panel));
+            assert_eq!(
+                e.craft.config(panel).unwrap().wing,
+                Wing::for_preset(Part::Aileron)
+            );
+            assert_eq!(
+                PanelClearance::check(e.report.instances(), panel),
+                Some(PanelClearance::default())
+            );
+            assert_eq!(e.craft.encode().trim(), saved.trim());
+            assert_eq!(Craft::decode(saved).unwrap(), e.craft);
+            keypress(&mut e, b'Z', false);
+            assert_eq!(e.craft, fixed);
+            keypress(&mut e, b'Y', false);
+            assert_eq!(e.craft.encode().trim(), saved.trim());
+        }
+    }
+
     // The placement fixtures include bench-only geometry. Click that
     // fixture in an isolated list, then use the live bay for placement.
     fn click_tile(e: &mut Editor, part: Part) {

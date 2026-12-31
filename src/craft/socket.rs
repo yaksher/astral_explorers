@@ -59,7 +59,7 @@ impl Socket {
         let chord = vec(host.direction([0., 1., 0.]));
         let rel = hit - vec(host.center());
         let z = (rel.dot(span) + 0.5 * wing.span()).clamp(0., wing.span());
-        let slope = (wing.sweep_offset() + 0.5 * (wing.tip() - wing.root())) / wing.span();
+        let slope = wing.trailing_slope();
         let width = wing.root() + (wing.tip() - wing.root()) * z / wing.span();
         if rel.dot(chord) + 0.5 * wing.root() + z * slope > 0.3 * width {
             return None;
@@ -69,7 +69,14 @@ impl Socket {
         let tangent = (span - chord * slope).normalized();
         let corner = vec(host.center()) + span * (start - 0.5 * wing.span())
             - chord * (0.5 * wing.root() + slope * start);
-        let seat = corner - (chord + span * slope).normalized() * (0.5 * blade.root());
+        // The loose blade turns about quarter chord. A flush leading face
+        // would drive one corner into the wing on the very first command.
+        // Allow its turning radius, plus rounding of the millimetre seat
+        // and the two tangent components stored in ten-thousandths.
+        let bearing = 0.25 * blade.root();
+        let fit = 0.001 + 0.00008 * blade.span();
+        let setback = bearing + bearing.hypot(0.5 * blade.width()) + fit;
+        let seat = corner - (chord + span * slope).normalized() * setback;
         Self::pick(host, seat, tangent, false)
     }
 
@@ -193,6 +200,68 @@ mod tests {
         assert_eq!(c.copies(id), 2);
         assert!(c.layout()[3].movable_panel());
         assert_eq!(Craft::decode(&c.encode()).unwrap(), c);
+    }
+
+    #[test]
+    fn separate_panels_clear_the_edge_until_a_real_interference() {
+        use crate::flight::PanelClearance;
+
+        for (tip, sweep) in [(160, 0), (100, 25), (85, -18)] {
+            let mut c = Craft::decode(&format!(
+                "KSP18 0 0 Ba 0,90,0,m2,0,0,wa[w:500:160:{tip}:{sweep}:false]"
+            ))
+            .unwrap();
+            c.tilt(1, [4, 2, 12]).unwrap();
+            let host = c.layout()[1];
+            let w = host.wing.unwrap();
+            let blade = Wing::for_preset(Part::Aileron).unwrap();
+            let hit = vec(host.center())
+                - vec(host.direction([0., 1., 0.]))
+                    * (0.5 * w.root() + 0.5 * w.span() * w.trailing_slope());
+            let socket = Socket::trailing_edge(host, hit, blade).unwrap();
+            let (mut c, id) = c
+                .placed(
+                    Source::New(Part::Aileron),
+                    Placement::Skin {
+                        host: 1,
+                        socket,
+                        copies: 2,
+                        mirror: true,
+                    },
+                    false,
+                )
+                .unwrap();
+            assert_eq!(Craft::decode(&c.encode()).unwrap(), c);
+            let check = |c: &Craft| PanelClearance::check(&c.layout(), id).unwrap();
+            assert_eq!(check(&c), PanelClearance::default(), "sweep {sweep}");
+            // Both leading corners sit just outside the actual moving
+            // envelope, including after mirroring the tilted host.
+            let parts = c.layout();
+            for (host, panel) in [(parts[1], parts[3]), (parts[2], parts[4])] {
+                let aft = (vec(host.direction([0., -1., 0.]))
+                    - vec(host.direction([0., 0., 1.])) * w.trailing_slope())
+                .normalized();
+                let edge = vec(host.point([0., -host.height(), -0.5 * w.span() as f32]));
+                for z in [-1., 1.] {
+                    let gap = (vec(panel.point([0., 0., z])) - edge).dot(aft);
+                    assert!((0.0053..0.0075).contains(&gap), "{gap}");
+                }
+            }
+            // Move the leading face 5 mm forward without moving the
+            // socket. A clear neutral pose now hits before the stop.
+            if sweep == 0 {
+                let mut cfg = c.config(id).unwrap();
+                let blade = cfg.wing.as_mut().unwrap();
+                blade.root_cm += 1;
+                blade.tip_cm += 1;
+                c.set_config(id, cfg).unwrap();
+                for limit in check(&c).limits {
+                    let hit = limit.unwrap();
+                    assert!(matches!(hit.slots, [3, 1] | [4, 2]));
+                    assert!(hit.radians > 0. && hit.radians < PanelClearance::THROW);
+                }
+            }
+        }
     }
 
     #[test]
