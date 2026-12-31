@@ -5,7 +5,8 @@
     "22-spool",
     "13-air-feed",
     "30-air-hardware",
-    "31-fast-aircraft"
+    "31-fast-aircraft",
+    "23-gear-check"
   ],
   "details" : "Integrate approved propulsion changes and exercises over prior reviewed gear, crater and structural releases. Check all stock aircraft, light vs heavy playtests, Wren and Wren Stop cues or update them on new evidence, maps, real controls, large Saturn and fast/slow controls, lunar mission, signed app, replay/serialization, hardware and performance regression. Own final model / format and fresh recording updates. Record in tracker/23.md and linked evidence. Bump the save format, any affected LAN checkpoint wrappers and both active model IDs at integration. Engine response adds normalized f64 drive in each airbreather Site.rotor including released copies. Check cold and powered resume and rejection of old layouts. No save migration.",
   "id" : "23-air-check",
@@ -26,5 +27,5 @@
   "parentID" : "22-air-power",
   "status" : "todo",
   "title" : "Revalidate commercial and light aircraft and new propulsion together",
-  "updatedAt" : "2026-12-31T18:59:16.775Z"
+  "updatedAt" : "2026-12-31T19:07:44.888Z"
 }

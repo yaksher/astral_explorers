@@ -1,8 +1,11 @@
 {
-  "id": "13-weld-balance",
-  "title": "Balance simultaneous welded tank copies",
-  "details": "Exercise an eightfold welded tank placement, preserve the total union and share its volume evenly among equivalent copies. See design/validation.md and tracker/13.md, tracker/31.md, tracker/22.md.",
-  "labels": [
+  "createdAt" : "2026-12-28T05:39:35.543Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Exercise an eightfold welded tank placement, preserve the total union and share its volume evenly among equivalent copies. See design/validation.md and tracker/13.md, tracker/31.md, tracker/22.md.\nAccepted on the stock game in 63b6c8f4. See tracker/23.md#workshop-acceptance-on-the-wren-release and the linked task checks.",
+  "id" : "13-weld-balance",
+  "labels" : [
     "M1",
     "task-13",
     "task-31",
@@ -10,11 +13,8 @@
     "W5",
     "T03"
   ],
-  "parentID": "13",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "createdAt": "2026-12-28T05:39:35.543Z",
-  "status": "review",
-  "updatedAt": "2026-12-28T05:40:27.554Z"
+  "parentID" : "13",
+  "status" : "done",
+  "title" : "Balance simultaneous welded tank copies",
+  "updatedAt" : "2026-12-31T19:07:44.888Z"
 }

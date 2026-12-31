@@ -1,19 +1,19 @@
 {
-  "id": "31-placement-capture",
-  "title": "Capture the live placement overlay for visual verification",
-  "details": "Render the actual placement preview over a saved design and verify the green contour, welds, sockets and blocked feedback. See design/validation.md and tracker/31.md, tracker/30.md.",
-  "labels": [
+  "createdAt" : "2026-12-28T05:43:48.256Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Render the actual placement preview over a saved design and verify the green contour, welds, sockets and blocked feedback. See design/validation.md and tracker/31.md, tracker/30.md.\nAccepted on the stock game in 63b6c8f4. See tracker/23.md#workshop-acceptance-on-the-wren-release and the linked task checks.",
+  "id" : "31-placement-capture",
+  "labels" : [
     "M3",
     "task-31",
     "task-30",
     "W5",
     "T03"
   ],
-  "parentID": "31",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "createdAt": "2026-12-28T05:43:48.256Z",
-  "status": "review",
-  "updatedAt": "2026-12-28T05:48:00.724Z"
+  "parentID" : "31",
+  "status" : "done",
+  "title" : "Capture the live placement overlay for visual verification",
+  "updatedAt" : "2026-12-31T19:07:44.888Z"
 }

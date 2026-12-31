@@ -1,8 +1,11 @@
 {
-  "id": "23-rig-replay",
-  "title": "Verify new structural and pad controls against reference flights",
-  "details": "Regenerate stock recordings with the final catalogue and versions. Validate all game and integration tests and replay checks. Version the LAN checkpoint, keep large craft data off the connection state and check host and guest tests. See design/validation.md and tracker/23.md, tracker/13.md, tracker/31.md, tracker/33.md, tracker/50.md.",
-  "labels": [
+  "createdAt" : "2026-12-28T05:52:52.154Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Regenerate stock recordings with the final catalogue and versions. Validate all game and integration tests and replay checks. Version the LAN checkpoint, keep large craft data off the connection state and check host and guest tests. See design/validation.md and tracker/23.md, tracker/13.md, tracker/31.md, tracker/33.md, tracker/50.md.\nAccepted on the stock game in 63b6c8f4. See tracker/23.md#workshop-acceptance-on-the-wren-release and the linked task checks.",
+  "id" : "23-rig-replay",
+  "labels" : [
     "M2",
     "task-23",
     "task-13",
@@ -12,11 +15,8 @@
     "W5",
     "T03"
   ],
-  "parentID": "23",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "createdAt": "2026-12-28T05:52:52.154Z",
-  "status": "review",
-  "updatedAt": "2026-12-28T06:24:11.552Z"
+  "parentID" : "23",
+  "status" : "done",
+  "title" : "Verify new structural and pad controls against reference flights",
+  "updatedAt" : "2026-12-31T19:07:44.888Z"
 }

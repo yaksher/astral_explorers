@@ -1,8 +1,11 @@
 {
-  "id": "13-workshop",
-  "title": "Build adjustable structural members and docking ports",
-  "details": "Check shape edits, mass, art, docking compatibility, persistence and flight setup. See design/validation.md and tracker/13.md, tracker/31.md, tracker/30.md, tracker/22.md, tracker/33.md.",
-  "labels": [
+  "createdAt" : "2026-12-28T04:50:24.262Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Check shape edits, mass, art, docking compatibility, persistence and flight setup. See design/validation.md and tracker/13.md, tracker/31.md, tracker/30.md, tracker/22.md, tracker/33.md.\nAccepted on the stock game in 63b6c8f4. See tracker/23.md#workshop-acceptance-on-the-wren-release and the linked task checks.",
+  "id" : "13-workshop",
+  "labels" : [
     "M1",
     "task-13",
     "task-31",
@@ -12,11 +15,8 @@
     "W5",
     "T03"
   ],
-  "parentID": "13",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "createdAt": "2026-12-28T04:50:24.262Z",
-  "status": "review",
-  "updatedAt": "2026-12-28T05:18:54.621Z"
+  "parentID" : "13",
+  "status" : "done",
+  "title" : "Build adjustable structural members and docking ports",
+  "updatedAt" : "2026-12-31T19:07:44.888Z"
 }

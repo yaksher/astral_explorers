@@ -1,8 +1,11 @@
 {
-  "id": "13-adjustable-electrical",
-  "title": "Size gyro and battery housings with physical ratings",
-  "details": "Verify on-craft dimensions, storage and control in the designer and at launch. See design/validation.md and tracker/13.md, tracker/22.md, tracker/31.md.",
-  "labels": [
+  "createdAt" : "2026-12-28T06:05:47.394Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Verify on-craft dimensions, storage and control in the designer and at launch. See design/validation.md and tracker/13.md, tracker/22.md, tracker/31.md.\nAccepted on the stock game in 63b6c8f4. See tracker/23.md#workshop-acceptance-on-the-wren-release and the linked task checks.",
+  "id" : "13-adjustable-electrical",
+  "labels" : [
     "M1",
     "task-13",
     "task-22",
@@ -10,11 +13,8 @@
     "W5",
     "T03"
   ],
-  "parentID": "13",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "createdAt": "2026-12-28T06:05:47.394Z",
-  "status": "review",
-  "updatedAt": "2026-12-28T06:11:02.985Z"
+  "parentID" : "13",
+  "status" : "done",
+  "title" : "Size gyro and battery housings with physical ratings",
+  "updatedAt" : "2026-12-31T19:07:44.888Z"
 }

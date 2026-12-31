@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Audit outstanding bounded workshop, support, structural editor and power reviews against their exact ticket requirements and current game, including the accepted Wren suite. Distinguish completed items from ones requiring actual input, visuals or platform tests. Produce a compact traceable matrix and targeted missing regressions if needed, tracker/23.md and link affected logs. No runtime changes or duplicate flight/panel checks.",
+  "details" : "Audit outstanding bounded workshop, support, structural editor and power reviews against their exact ticket requirements and current game, including the accepted Wren suite. Distinguish completed items from ones requiring actual input, visuals or platform tests. Produce a compact traceable matrix and targeted missing regressions if needed, tracker/23.md and link affected logs. No runtime changes or duplicate flight/panel checks.\nAccepted 63b6c8f4. 49 library, 38 desktop and 3 loopback checks passed. Verified the 38-item manifest fc54b829 and stock 447/449/457 scope in tracker/23.md#workshop-acceptance-on-the-wren-release. Optional imported fixture and player approval remain separate.",
   "id" : "23-builder-accept",
   "labels" : [
     "M3",
@@ -18,7 +18,7 @@
     "T09"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Recheck existing builder and support evidence against the current release",
-  "updatedAt" : "2026-12-31T19:06:04.119Z"
+  "updatedAt" : "2026-12-31T19:07:44.888Z"
 }

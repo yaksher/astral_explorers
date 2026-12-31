@@ -1,19 +1,19 @@
 {
-  "id": "31-branch-lift",
-  "title": "Move dependent assemblies together and offer individual extraction",
-  "details": "Check default pickup, side and axial descendants, extraction, discard, undo and parked assemblies. See design/validation.md and tracker/31.md, tracker/13.md.",
-  "labels": [
+  "createdAt" : "2026-12-28T05:06:36.971Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Check default pickup, side and axial descendants, extraction, discard, undo and parked assemblies. See design/validation.md and tracker/31.md, tracker/13.md.\nAccepted on the stock game in 63b6c8f4. See tracker/23.md#workshop-acceptance-on-the-wren-release and the linked task checks.",
+  "id" : "31-branch-lift",
+  "labels" : [
     "M3",
     "task-31",
     "task-13",
     "W5",
     "T03"
   ],
-  "parentID": "31",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "createdAt": "2026-12-28T05:06:36.971Z",
-  "status": "review",
-  "updatedAt": "2026-12-28T05:09:27.757Z"
+  "parentID" : "31",
+  "status" : "done",
+  "title" : "Move dependent assemblies together and offer individual extraction",
+  "updatedAt" : "2026-12-31T19:07:44.888Z"
 }

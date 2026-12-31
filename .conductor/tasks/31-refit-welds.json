@@ -1,8 +1,11 @@
 {
-  "id": "31-refit-welds",
-  "title": "Let shape edits make and break contact welds",
-  "details": "Allow a part resize to unseat a weld without locking the slider. Weld new contacts on configuration changes, preserve deliberate removals, cancel and undo. Revalidate manual stands when the surface changes. See design/validation.md and tracker/31.md, tracker/13.md, tracker/33.md.",
-  "labels": [
+  "createdAt" : "2026-12-28T06:13:42.795Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Allow a part resize to unseat a weld without locking the slider. Weld new contacts on configuration changes, preserve deliberate removals, cancel and undo. Revalidate manual stands when the surface changes. See design/validation.md and tracker/31.md, tracker/13.md, tracker/33.md.\nAccepted on the stock game in 63b6c8f4. See tracker/23.md#workshop-acceptance-on-the-wren-release and the linked task checks.",
+  "id" : "31-refit-welds",
+  "labels" : [
     "M3",
     "task-31",
     "task-13",
@@ -10,11 +13,8 @@
     "W5",
     "T03"
   ],
-  "parentID": "31",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "createdAt": "2026-12-28T06:13:42.795Z",
-  "status": "review",
-  "updatedAt": "2026-12-28T06:20:29.117Z"
+  "parentID" : "31",
+  "status" : "done",
+  "title" : "Let shape edits make and break contact welds",
+  "updatedAt" : "2026-12-31T19:07:44.888Z"
 }

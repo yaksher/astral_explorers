@@ -1,8 +1,11 @@
 {
-  "id": "31-gentle-fit",
-  "title": "Guide placement to a nearby clear fit and outline the result",
-  "details": "Check shallow intersections, nearest reachable clearances, visual outline and committed placement. See design/validation.md and tracker/31.md, tracker/13.md, tracker/30.md.",
-  "labels": [
+  "createdAt" : "2026-12-28T05:06:36.971Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Check shallow intersections, nearest reachable clearances, visual outline and committed placement. See design/validation.md and tracker/31.md, tracker/13.md, tracker/30.md.\nAccepted on the stock game in 63b6c8f4. See tracker/23.md#workshop-acceptance-on-the-wren-release and the linked task checks.",
+  "id" : "31-gentle-fit",
+  "labels" : [
     "M3",
     "task-31",
     "task-13",
@@ -10,11 +13,8 @@
     "W5",
     "T03"
   ],
-  "parentID": "31",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "createdAt": "2026-12-28T05:06:36.971Z",
-  "status": "review",
-  "updatedAt": "2026-12-28T05:13:33.964Z"
+  "parentID" : "31",
+  "status" : "done",
+  "title" : "Guide placement to a nearby clear fit and outline the result",
+  "updatedAt" : "2026-12-31T19:07:44.888Z"
 }

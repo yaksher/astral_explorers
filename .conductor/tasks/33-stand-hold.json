@@ -1,8 +1,11 @@
 {
-  "id": "33-stand-hold",
-  "title": "Hold the launch vehicle above ground until release",
-  "details": "Check pad and runway placement, spin while held, release, floating clearance and normal tyre launches. See design/validation.md and tracker/33.md, tracker/13.md, tracker/23.md.",
-  "labels": [
+  "createdAt" : "2026-12-28T05:59:50.946Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Check pad and runway placement, spin while held, release, floating clearance and normal tyre launches. See design/validation.md and tracker/33.md, tracker/13.md, tracker/23.md.\nAccepted on the stock game in 63b6c8f4. See tracker/23.md#workshop-acceptance-on-the-wren-release and the linked task checks.",
+  "id" : "33-stand-hold",
+  "labels" : [
     "M3",
     "task-33",
     "task-13",
@@ -10,11 +13,8 @@
     "W5",
     "T03"
   ],
-  "parentID": "33",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "createdAt": "2026-12-28T05:59:50.946Z",
-  "status": "review",
-  "updatedAt": "2026-12-28T05:59:51.153Z"
+  "parentID" : "33",
+  "status" : "done",
+  "title" : "Hold the launch vehicle above ground until release",
+  "updatedAt" : "2026-12-31T19:07:44.888Z"
 }

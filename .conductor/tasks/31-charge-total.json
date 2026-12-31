@@ -1,8 +1,11 @@
 {
-  "id": "31-charge-total",
-  "title": "Show installed battery charge in the assembly footer",
-  "details": "Match the hangar electricity readout to the configured initial charge of all copies and the launch bus. Check the rendered readout and undo. See design/validation.md and tracker/31.md, tracker/13.md, tracker/22.md, tracker/30.md.",
-  "labels": [
+  "createdAt" : "2026-12-28T06:21:02.476Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Match the hangar electricity readout to the configured initial charge of all copies and the launch bus. Check the rendered readout and undo. See design/validation.md and tracker/31.md, tracker/13.md, tracker/22.md, tracker/30.md.\nAccepted on the stock game in 63b6c8f4. See tracker/23.md#workshop-acceptance-on-the-wren-release and the linked task checks.",
+  "id" : "31-charge-total",
+  "labels" : [
     "M3",
     "task-31",
     "task-13",
@@ -11,11 +14,8 @@
     "W5",
     "T03"
   ],
-  "parentID": "31",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "createdAt": "2026-12-28T06:21:02.476Z",
-  "status": "review",
-  "updatedAt": "2026-12-28T06:21:55.350Z"
+  "parentID" : "31",
+  "status" : "done",
+  "title" : "Show installed battery charge in the assembly footer",
+  "updatedAt" : "2026-12-31T19:07:44.888Z"
 }
