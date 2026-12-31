@@ -5,7 +5,7 @@
     "23-skid-copy",
     "23-skid-cost"
   ],
-  "details" : "Use the frozen 23-skid-copy release pins 060dfbf6/140c69c1, plan 5f1f2d3a, original run order 378108b7 and the predeclared c2741b2c query join. Check pins and prior parity before requesting an exclusive timing window. Two initial preflights rejected due to indexing, zero launches. When builds are quiet and explicitly cleared by main, repeat host screen, only run if it passes. Preserve every launch, control, stall, phase and pre/post check. Report 500 and 250 ordinary and common targets, fly, slow cases and hot calls, distinguish physics, publication, encode, restoration, memory and late work. No runtime change. Link benchmarks/encounters and tracker/23.md.",
+  "details" : "Use the frozen 23-skid-copy release pins 060dfbf6/140c69c1, plan 5f1f2d3a, original run order 378108b7 and the predeclared c2741b2c query join. Check pins and prior parity before requesting an exclusive timing window. Two initial preflights rejected due to indexing, zero launches. When builds are quiet and explicitly cleared by main, repeat host screen, only run if it passes. Preserve every launch, control, stall, phase and pre/post check. Report 500 and 250 ordinary and common targets, fly, slow cases and hot calls, distinguish physics, publication, encode, restoration, memory and late work. No runtime change. Link benchmarks/encounters and tracker/23.md.\nCheckpoint 609b775f from 9e99325a. All 3 screens missed the idle gate due to indexing. Zero launches. Preserve the original 72-launch plan, six pins and host logs at wt-b23749d4-cdc/dist/23-skid-copy plus dist/23-skid-pilot. Resume after the writer window when indexing and builds are quiet.",
   "id" : "23-skid-pilot",
   "labels" : [
     "M3",
@@ -19,7 +19,7 @@
     "T07"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "blocked",
   "title" : "Compare terrain snapshots at full speed and locate dense calls",
-  "updatedAt" : "2026-12-31T20:04:03.361Z"
+  "updatedAt" : "2026-12-31T20:04:38.224Z"
 }

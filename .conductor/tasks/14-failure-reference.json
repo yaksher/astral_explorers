@@ -5,7 +5,7 @@
     "14-transient",
     "14-stack-compression"
   ],
-  "details" : "Compare the coupled response and production finite pulse with a separate unreduced transient reference for localized impacts outside gentle head-on contact. Include a changed payload, different load location, redundant load paths and reversed ordering. Use at least two durations with the same impulse. Anchor against the T03 free-fall, localized, yield, first jam, permanent set and separate failed seam controls. Report local reactions and material transitions, bulk motion, linear/angular impulse and energy through first failure, with reference convergence and reproducible error bounds. Retain negative controls and identify the first source of any disagreement. Independent validation only, no gameplay edits, equipment thresholds or model changes. See design/validation.md#t03--builder-stiffness-and-failure, tracker/14.md#evidence-and-gaps, tracker/21.md and benchmarks/encounters.",
+  "details" : "Compare the coupled response and production finite pulse with a separate unreduced transient reference for localized impacts outside gentle head-on contact. Include a changed payload, different load location, redundant load paths and reversed ordering. Use at least two durations with the same impulse. Anchor against the T03 free-fall, localized, yield, first jam, permanent set and separate failed seam controls. Report local reactions and material transitions, bulk motion, linear/angular impulse and energy through first failure, with reference convergence and reproducible error bounds. Retain negative controls and identify the first source of any disagreement. Independent validation only, no gameplay edits, equipment thresholds or model changes. See design/validation.md#t03--builder-stiffness-and-failure, tracker/14.md#evidence-and-gaps, tracker/21.md and benchmarks/encounters.\nAccepted 86ebac06 as a synthetic diagnostic only. All 15 manifest entries dc6e31d5 verified in wt-dee7eef1-bd7/dist/14-failure-reference/observed. The pressure bridge matches all 12 reference sequences, the 25 ms pulse matches 3 contact sequences and its own 12 controls. A single eccentric witness is outside the current live bridge. No thresholds changed. Parent remains open.",
   "id" : "14-failure-reference",
   "labels" : [
     "M1",
@@ -17,7 +17,7 @@
     "T03"
   ],
   "parentID" : "14",
-  "status" : "review",
+  "status" : "done",
   "title" : "Trace first jam and fracture under equal-impulse loads",
-  "updatedAt" : "2026-12-31T20:03:20.887Z"
+  "updatedAt" : "2026-12-31T20:04:38.224Z"
 }
