@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-9dc6c5b2-c13",
   "createdAt" : "2026-12-31T20:55:25.393Z",
   "dependencies" : [
     "14-attachment-depth"
@@ -18,5 +19,5 @@
   "parentID" : "14",
   "status" : "todo",
   "title" : "Separate permanent joint folding from transient tank overlap",
-  "updatedAt" : "2026-12-31T20:55:25.395Z"
+  "updatedAt" : "2026-12-31T20:55:25.624Z"
 }
