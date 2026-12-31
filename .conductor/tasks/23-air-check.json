@@ -1,0 +1,30 @@
+{
+  "createdAt" : "2026-12-31T18:56:10.007Z",
+  "dependencies" : [
+    "13-air-maps",
+    "22-spool",
+    "13-air-feed",
+    "30-air-hardware",
+    "31-fast-aircraft"
+  ],
+  "details" : "Integrate approved propulsion changes and exercises over prior reviewed gear, crater and structural releases. Check all stock aircraft, light vs heavy playtests, Wren and Wren Stop cues or update them on new evidence, maps, real controls, large Saturn and fast/slow controls, lunar mission, signed app, replay/serialization, hardware and performance regression. Own final model / format and fresh recording updates. Record in tracker/23.md and linked evidence.",
+  "id" : "23-air-check",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-14",
+    "task-22",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "T06",
+    "T09"
+  ],
+  "parentID" : "22-air-power",
+  "status" : "todo",
+  "title" : "Revalidate commercial and light aircraft and new propulsion together",
+  "updatedAt" : "2026-12-31T18:56:10.009Z"
+}

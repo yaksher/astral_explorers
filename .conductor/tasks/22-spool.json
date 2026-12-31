@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-31T18:56:10.007Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Own evolving spool/combustion response, routing integration, actual force, torque, mass flow, RPM, power, sound source state, restart and depletion for all airbreathers. No thrust discontinuity on startup, no free residual thrust under fuel/air starvation. Distinguish piston, turboprop, jet, ram and scram. Integrate on accepted time only with consistent per-engine commands through staging, damage, save/load, disconnected or severed machinery, split steps, warp and replay. No rocket or orbit changes. Own src/craft/routing.rs and Flight/Feed callers. Integrate 13-air-maps and 13-air-feed at agreed seams. Tests including transient and steady-state, tracker/22.md and tracker/33.md.",
+  "id" : "22-spool",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-22",
+    "task-13",
+    "task-21",
+    "task-32",
+    "task-33",
+    "T06",
+    "T09"
+  ],
+  "parentID" : "22-air-power",
+  "status" : "todo",
+  "title" : "Drive thrust and consumption from evolving engine state",
+  "updatedAt" : "2026-12-31T18:56:10.009Z"
+}

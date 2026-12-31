@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-31T18:56:10.007Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Own distinctive procedural engine and intake visuals, catalogue previews, placement and flight readouts. Show compatible intake needs, speed/pressure envelope and startup limits, actual thrust and spool or combustion state, flameout or air shortage; align exhaust and sound with delivered response. Check actual hangar and flight views and native Metal replay, partial and full throttle and no eligible air. Match shapes/axes with 13-air-maps. tracker/30.md and linked UI logs.",
+  "id" : "30-air-hardware",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-30",
+    "task-31",
+    "task-32",
+    "T08"
+  ],
+  "parentID" : "22-air-power",
+  "status" : "todo",
+  "title" : "Show high-speed propulsion, inlet requirements and actual response",
+  "updatedAt" : "2026-12-31T18:56:10.009Z"
+}

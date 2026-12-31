@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-31T18:56:10.007Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Own catalogue and installed performance maps in content/parts.toml, src/craft/catalog.rs and catalog modules. Preserve old part IDs. Use 810 onward. Add useful distinct selectable ramjets and scramjets and matching purpose-designed inlet variants with capture ratings and speed/pressure envelopes. Integrate realistic game maps of available force or shaft power and fuel over Mach, speed, ambient pressure and air properties for every airbreather including Wren and Caravan, plus response parameters. No off-envelope, no air, or stationary ram/scram thrust. Cover flow continuity, sensible limits, installations, profiles, test matrix and documented estimates. Keep actual prop disk and rocket paths. tracker/13.md and tracker/22.md.",
+  "id" : "13-air-maps",
+  "labels" : [
+    "M2",
+    "P1",
+    "task-13",
+    "task-22",
+    "task-31",
+    "T03",
+    "T06"
+  ],
+  "parentID" : "22-air-power",
+  "status" : "todo",
+  "title" : "Extend installed engine curves and add ramjet, scramjet and intake choices",
+  "updatedAt" : "2026-12-31T18:56:10.009Z"
+}

@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-31T18:56:10.007Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Dec 31 engine request. Add physical time response to all existing jets, turbofans and propellers, speed and pressure maps, selectable ramjet and scramjet families with compatible intake properties and automatic routing on one aircraft, in-game feedback and playable examples. Check fuel, controls, stock and edited flights, performance envelopes, saves, replay and combined regression tests. Merge and push after review. tracker/22.md and related logs.",
+  "id" : "22-air-power",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-22",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "T06",
+    "T09"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "inProgress",
+  "title" : "Model engine response and add high-speed airbreathing propulsion",
+  "updatedAt" : "2026-12-31T18:56:10.009Z"
+}

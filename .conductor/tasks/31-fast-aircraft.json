@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T18:56:10.007Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Demonstrate editable working airbreathing craft with real controls and a practical way to accelerate into the useful range of each engine. Prefer a staged or combined-power demonstrator usable from launch. Verify transitions, altitude, heat, controllability, stable thrust, fuel use, loss of boost, correct and wrong intakes and actual save/replay. Preserve existing stock aircraft. Include usable craft and guide, reproducible checks and tracker/31.md. Coordinate design with air owners.",
+  "id" : "31-fast-aircraft",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-31",
+    "task-22",
+    "task-13",
+    "task-32",
+    "T06",
+    "T09"
+  ],
+  "parentID" : "22-air-power",
+  "status" : "todo",
+  "title" : "Build and fly practical ramjet and scramjet examples",
+  "updatedAt" : "2026-12-31T18:56:10.009Z"
+}
