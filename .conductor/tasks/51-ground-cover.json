@@ -4,7 +4,7 @@
   "dependencies" : [
     "00-air-push"
   ],
-  "details" : "Reproduce any real near-surface holes or coarse ledges under cold Earth views and cuts first. Reference 07ce5daa, 279aa26a selectively, never merge those branches. Restore bounded near-surface coverage in src/landscape.rs and src/landscape/* where warranted. Keep the 160-grid normal allowance, preserve camera, cache invalidation, terrain edits and the current dry crater rendering. Test near-ground rays, patch and face seam, 160→12→160 m chase, cold camera cuts, low and ultra, parked impacts, zero budget and warmed convergence on current source. Do not edit trees, menu, shaders or physics. Quantify work and retained memory, provide paired images. If no real gap, stop with clear evidence. tracker/51.md.",
+  "details" : "Reproduce any real near-surface holes or coarse ledges under cold Earth views and cuts first. Reference 07ce5daa, 279aa26a selectively, never merge those branches. Restore bounded near-surface coverage in src/landscape.rs and src/landscape/* where warranted. Keep the 160-grid normal allowance, preserve camera, cache invalidation, terrain edits and the current dry crater rendering. Test near-ground rays, patch and face seam, 160→12→160 m chase, cold camera cuts, low and ultra, parked impacts, zero budget and warmed convergence on current source. Do not edit trees, menu, shaders or physics. Quantify work and retained memory, provide paired images. If no real gap, stop with clear evidence. tracker/51.md.\nAccepted 4d6cc3b1b8398c43825876bcee87c71959789eab for integrated checks. Verified 45 tests, 70 hashes and comparison image. 7,018/7,018 missing samples recovered, 798 edges paired, <1 mm crater discrepancy in tested views. Dry land on all 207 foreground scar posts at both scales and both first and loaded. 160-grid cap with 24 reserved, up to 64,800 extra point bytes retained, later horizon refinement possible. No timing or Vulkan claim. Keep wt-bd17e496-791/dist/51-ground-cover incl both preview and final.",
   "id" : "51-ground-cover",
   "labels" : [
     "M5",
@@ -14,7 +14,7 @@
     "task-15"
   ],
   "parentID" : "23-field-play",
-  "status" : "review",
+  "status" : "done",
   "title" : "Keep nearby ground visible on the first flight frame",
-  "updatedAt" : "2026-12-31T22:33:41.135Z"
+  "updatedAt" : "2026-12-31T22:34:20.375Z"
 }

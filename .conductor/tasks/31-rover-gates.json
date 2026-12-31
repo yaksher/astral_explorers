@@ -4,7 +4,7 @@
   "dependencies" : [
     "00-air-push"
   ],
-  "details" : "Add an optional solo checkpoint slalom and controlled stop challenge on the existing Rover Track course. Make the challenge discoverable in the existing track menu. Use visible course markers, unambiguous direction and next gate, split times on simulation ticks and clean finish, missed-gate feedback and restart. Use swept ordered gate crossings with real vehicle pose, including reverse and wrong-way passes, no teleport credits or pause-time advantage. Preserve normal courses, ball, friction, two-rover mode and saves. Prefer deriving progress from existing replay or explicit restart of this optional exercise after loading, no silent reset or global schema change. Own track-specific road_panel/track_view/rover mesh and focused tests, no general Scenarios layout, ask main if shared entry needed. Demonstrate a full drive through and deliberate miss, pause and restart. tracker/31.md.",
+  "details" : "Add an optional solo checkpoint slalom and controlled stop challenge on the existing Rover Track course. Make the challenge discoverable in the existing track menu. Use visible course markers, unambiguous direction and next gate, split times on simulation ticks and clean finish, missed-gate feedback and restart. Use swept ordered gate crossings with real vehicle pose, including reverse and wrong-way passes, no teleport credits or pause-time advantage. Preserve normal courses, ball, friction, two-rover mode and saves. Prefer deriving progress from existing replay or explicit restart of this optional exercise after loading, no silent reset or global schema change. Own track-specific road_panel/track_view/rover mesh and focused tests, no general Scenarios layout, ask main if shared entry needed. Demonstrate a full drive through and deliberate miss, pause and restart. tracker/31.md.\nAccepted 86c26261928b4cb172837e1a3765095a860e88ad after reviewing the crossing, practice restore, controls, pictures and 23 hashes. 16 tests passed, one timing test ignored. Scripted run crossed at ticks 173/355/542/723 and held still for 60 ticks to finish at 985. Straight miss at 119. Retain wt-aaf60e11-f1f/dist/31-rover-gates. Live touch, difficulty and other renderers unverified.",
   "id" : "31-rover-gates",
   "labels" : [
     "M3",
@@ -14,7 +14,7 @@
     "task-30"
   ],
   "parentID" : "23-field-play",
-  "status" : "review",
+  "status" : "done",
   "title" : "Add a precision driving challenge to Rover Track",
-  "updatedAt" : "2026-12-31T22:33:04.006Z"
+  "updatedAt" : "2026-12-31T22:34:20.375Z"
 }

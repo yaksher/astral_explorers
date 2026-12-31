@@ -4,7 +4,7 @@
   "dependencies" : [
     "00-air-push"
   ],
-  "details" : "Keep the player's chart target visible in the cockpit with bearing cue, range, signed closing speed and cross drift. Read the existing map selection and samples. Validate reference frame, slot and control on every pilot view. Give docking, practice and LAN precedence. Own src/map_vessels.rs, instruments/target.rs, map_comparison_tests.rs and only the necessary target call in instruments.rs. Exercise three ships, passing, closing, switching, clearing, own-vessel changes, occlusion/offscreen, deletion and port handoff at 70/120% UI and narrow display. Saves byte identical with/without cue. No guidance, physical, input or orbit changes. tracker/32.md.",
+  "details" : "Keep the player's chart target visible in the cockpit with bearing cue, range, signed closing speed and cross drift. Read the existing map selection and samples. Validate reference frame, slot and control on every pilot view. Give docking, practice and LAN precedence. Own src/map_vessels.rs, instruments/target.rs, map_comparison_tests.rs and only the necessary target call in instruments.rs. Exercise three ships, passing, closing, switching, clearing, own-vessel changes, occlusion/offscreen, deletion and port handoff at 70/120% UI and narrow display. Saves byte identical with/without cue. No guidance, physical, input or orbit changes. tracker/32.md.\nAccepted 452c39404b6b8a90a3892a3d3e081fca68e7112e for integration. Rechecked selection, sign, same epoch, precedence and target card. 126 related tests, one skipped timing case, separate LAN check, unchanged KFS and 35 hashes. Preserve wt-2192fcaa-5f0/dist/32-solo-cue. Small type at narrow 70%, occlusion uses only reference sphere.",
   "id" : "32-solo-cue",
   "labels" : [
     "M3",
@@ -14,7 +14,7 @@
     "task-23"
   ],
   "parentID" : "23-field-play",
-  "status" : "review",
+  "status" : "done",
   "title" : "Carry the selected solo ship from the map into pilot view",
-  "updatedAt" : "2026-12-31T22:33:09.135Z"
+  "updatedAt" : "2026-12-31T22:34:20.375Z"
 }
