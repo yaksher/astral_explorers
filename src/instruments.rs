@@ -2661,6 +2661,10 @@ impl Mission {
     }
 }
 
+#[cfg(test)]
+#[path = "instruments/damage_review.rs"]
+mod damage_review;
+
 #[test]
 fn astronaut_glide_warp_clock_and_keys_follow_the_suit() {
     use crate::platform::{Frame, test_input};
