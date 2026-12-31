@@ -1,0 +1,28 @@
+{
+  "createdAt" : "2026-12-31T21:30:07.361Z",
+  "dependencies" : [
+    "23-contact-followups",
+    "20-rim-extreme",
+    "21-floor-feasible",
+    "31-kite-engine",
+    "23-crash-lookahead"
+  ],
+  "details" : "Extend exact 79d1f0f9 offline evidence using only db32593c (rim-extreme), 0bbea76b (floor-feasible), 2cf658da (Kite comparison at 281eab45 only), 0e4872e7 then 4a919325 (lookahead) and 600d1c4c (third availability observation only). Preserve earlier trees, 461 and 463 flight results, simulated price assumptions and unchanged clock hold. No game, scheduling, model, example, control changes or launches. Check originals, fixture manifests, replay portable reductions, and verify the integrated checkout can reproduce using the available files, including readers referring to side-branch objects. Correct only additive log conflicts, note any issues and provide tracker/23.md audit, manifest and tip for later approval.",
+  "id" : "23-extended-evidence",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-22",
+    "task-23",
+    "task-31",
+    "task-32",
+    "task-33"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Preserve newer mechanics and flight evidence on the combined study branch",
+  "updatedAt" : "2026-12-31T21:30:07.364Z"
+}

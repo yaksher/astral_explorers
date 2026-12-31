@@ -2,9 +2,10 @@
   "createdAt" : "2026-12-31T21:22:00.627Z",
   "dependencies" : [
     "23-contact-followups",
-    "00-air-push"
+    "00-air-push",
+    "23-extended-evidence"
   ],
-  "details" : "On the published air base, in a fresh worktree, integrate the exact 23-contact-followups tip 79d1f0f9027d8124c17acb51ad680709f0a25661 via --no-ff. Preserve all original and new logs, release links, records, resources, source and first parent ticket tree. Check the initial 133 files c7dc1006 and 178 new files 2f181072, portable combined readers, original 461 and 463 comparisons, historical references, combined relative links and release evidence. Keep genuine failure cases explicit. Only additive log conflict resolutions, with a small separate verification note in tracker/23.md. No game changes, releases, timing, builds, activation or push. Return exact tip and retained manifest for final review.",
+  "details" : "On the published air base, in a fresh worktree, integrate the exact 23-contact-followups tip 79d1f0f9027d8124c17acb51ad680709f0a25661 via --no-ff. Preserve all original and new logs, release links, records, resources, source and first parent ticket tree. Check the initial 133 files c7dc1006 and 178 new files 2f181072, portable combined readers, original 461 and 463 comparisons, historical references, combined relative links and release evidence. Keep genuine failure cases explicit. Only additive log conflict resolutions, with a small separate verification note in tracker/23.md. No game changes, releases, timing, builds, activation or push. Return exact tip and retained manifest for final review.\nUse the approved descendant from 23-extended-evidence to include its six additional evidence commits on 79d1f0f9. Reverify both totals and unchanged original contact files. Preserve the initial 463 test checkpoint reference separately from any revised final hinge policy.",
   "id" : "23-followup-links",
   "labels" : [
     "M3",
@@ -21,5 +22,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Verify the merged collision and flight reports on the air release",
-  "updatedAt" : "2026-12-31T21:22:00.630Z"
+  "updatedAt" : "2026-12-31T21:30:07.364Z"
 }

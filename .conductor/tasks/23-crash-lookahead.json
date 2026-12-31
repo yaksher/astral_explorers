@@ -6,7 +6,7 @@
     "23-stop-wait",
     "23-writer-drift"
   ],
-  "details" : "Offline feasibility only. Test whether a private, cancellable start of at most the next one ordinary 1× tick from the previous coherent writer can reduce changed-view gaps without publishing early, diluting player input or changing simulated work. Use the existing matched 23-crash-slices block costs and 60 Hz boundaries on their own revision only. Separately assess control feasibility on dry writer rows without mixing costs. Freeze the selection rule using only information available before starting, bound a no-input ideal first, then include checkpoint cost, carryover or waste and command invalidation at each slice and immediately before due. Preserve FIFO order and input boundaries for neutral, stage, pause, save, resume and reset. Include clustered slow requests, quiet and active player cases, no hidden tick advances, no duplicate feedback. Compare deadlines, input age, overwrite, total and discarded work, end drain and queue pressure vs immediate resumption. State what is observed vs modeled. Reject on unsafe cancellation, unbounded work or no material benefit. Document limitations and decision under benchmarks/encounters and tracker/23.md. No runtime activation, clocks, releases, new builds or held changes.",
+  "details" : "Offline feasibility only. Test whether a private, cancellable start of at most the next one ordinary 1× tick from the previous coherent writer can reduce changed-view gaps without publishing early, diluting player input or changing simulated work. Use the existing matched 23-crash-slices block costs and 60 Hz boundaries on their own revision only. Separately assess control feasibility on dry writer rows without mixing costs. Freeze the selection rule using only information available before starting, bound a no-input ideal first, then include checkpoint cost, carryover or waste and command invalidation at each slice and immediately before due. Preserve FIFO order and input boundaries for neutral, stage, pause, save, resume and reset. Include clustered slow requests, quiet and active player cases, no hidden tick advances, no duplicate feedback. Compare deadlines, input age, overwrite, total and discarded work, end drain and queue pressure vs immediate resumption. State what is observed vs modeled. Reject on unsafe cancellation, unbounded work or no material benefit. Document limitations and decision under benchmarks/encounters and tracker/23.md. No runtime activation, clocks, releases, new builds or held changes.\nRejected offline policy at 0e4872e7 and 4a919325. Rechecked 8 tests, 720 blocks and probes, all 144 charged scenarios failed a gate. Quiet 500 improved but sparse input moved from call 33 to 34 and active input discarded all 270 attempts. No game or scheduling change. Keep wt-80c04d83-795/dist/23-crash-lookahead 124 KiB bfad15aa.",
   "id" : "23-crash-lookahead",
   "labels" : [
     "M3",
@@ -20,7 +20,7 @@
     "T07"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Test whether unused time before the next physics tick can absorb crash work",
-  "updatedAt" : "2026-12-31T21:29:20.166Z"
+  "updatedAt" : "2026-12-31T21:30:07.364Z"
 }
