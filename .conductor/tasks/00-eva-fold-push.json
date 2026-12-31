@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-31T21:42:22.348Z",
+  "dependencies" : [
+    "23-eva-fold-check",
+    "00-followups-push"
+  ],
+  "details" : "Publish only accepted integration from 23-eva-fold-check after clean checkout and matching direct remote verification. Check branch scope, links, app signature, content and recordings. Preserve primary ticket tree through ordinary non-fast-forward merge and push reviewed commit to main. Verify remote and local match. See tracker/23.md.",
+  "id" : "00-eva-fold-push",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-00",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-30",
+    "task-32"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Publish verified EVA and fragment copy changes",
+  "updatedAt" : "2026-12-31T21:42:22.350Z"
+}

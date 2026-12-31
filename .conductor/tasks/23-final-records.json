@@ -1,0 +1,30 @@
+{
+  "createdAt" : "2026-12-31T21:42:22.348Z",
+  "dependencies" : [
+    "23-extended-evidence",
+    "21-ground-arm",
+    "21-side-ingress",
+    "20-rim-arrival",
+    "23-opening-alloc",
+    "31-kite-final",
+    "00-disk-objects"
+  ],
+  "details" : "Extend 1916d9b30c9f38b5dfe240d8147130c2366f02b4 with the exact approved report deltas from 0ad6c665, 6957bfc3, 34a1c73f, 728a9ace then 0c321c1e, final 31-kite-final and the tracker/00.md-only cleanup record. Preserve the 133 + 178 + 52 existing files and historical Kite checks. Integrated reproductions must keep ef21a49a separate from 281eab45. Include no live source, task files, builds, clocks, deployment or user paths. Verify all supplied hashes, ordinary checkout inputs, additive logs, combined links, limitations and repeatable offline checks. Keep evidence in benchmarks and a small tracker/23.md verification, existing worktree, no large new output.",
+  "id" : "23-final-records",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-00",
+    "task-14",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-22",
+    "task-23",
+    "task-31"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Preserve the final flight and impact controls before publication",
+  "updatedAt" : "2026-12-31T21:42:22.350Z"
+}

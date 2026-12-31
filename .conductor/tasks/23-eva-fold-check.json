@@ -1,0 +1,29 @@
+{
+  "createdAt" : "2026-12-31T21:42:22.348Z",
+  "dependencies" : [
+    "00-followups-push",
+    "30-eva-transition",
+    "23-fold-reuse"
+  ],
+  "details" : "On the published air package source plus accepted evidence, apply the rig-only 64d263e5 and any explicitly approved independent 23-fold-reuse source delta. Preserve released gameplay and saved bytes exactly. Recheck 1,200 flat poses, matched hull seam and camera captures, tip and diagonal controls, movement and restore. Check current collision state and ordered events, new drives on released craft, snapshots through interrupted trials, LAN and replay. Compare original pilot inputs and actual outcomes to ef21a49a. Verify any allocation delta on identical inputs, no speed claim. Run integrated suites, check fresh signed package and resources, replay and links, retain one compact release archive and checks in tracker/23.md. Avoid recompiling historical studies, additional caches or duplicate artifacts.",
+  "id" : "23-eva-fold-check",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-14",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-22",
+    "task-23",
+    "task-30",
+    "task-32",
+    "task-33",
+    "T03",
+    "T05"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Verify smoother EVA seam motion and fragment copies on the combined game",
+  "updatedAt" : "2026-12-31T21:42:22.350Z"
+}
