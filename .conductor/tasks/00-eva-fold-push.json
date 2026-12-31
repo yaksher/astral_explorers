@@ -4,7 +4,7 @@
     "23-eva-fold-check",
     "00-followups-push"
   ],
-  "details" : "Publish only accepted integration from 23-eva-fold-check after clean checkout and matching direct remote verification. Check branch scope, links, app signature, content and recordings. Preserve primary ticket tree through ordinary non-fast-forward merge and push reviewed commit to main. Verify remote and local match. See tracker/23.md.\nPost-freeze offline 20-rim-coast evidence also approved for inclusion with tracker/20.md only. Verify source stays exactly db2193e6.",
+  "details" : "Publish only accepted integration from 23-eva-fold-check after clean checkout and matching direct remote verification. Check branch scope, links, app signature, content and recordings. Preserve primary ticket tree through ordinary non-fast-forward merge and push reviewed commit to main. Verify remote and local match. See tracker/23.md.\nPost-freeze offline 20-rim-coast evidence also approved for inclusion with tracker/20.md only. Verify source stays exactly db2193e6.\nPublish only 492537450cf6531be957bba45b2bfb6ce3ef5c83 against 023a32e70eb0f1110790f0e70cd36ddefcec0ffd. Verify manifest a99516dd, release 3cca136f, signed executable 25498e09 and all original game and tracker inputs.",
   "id" : "00-eva-fold-push",
   "labels" : [
     "M3",
@@ -20,5 +20,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Publish verified EVA and fragment copy changes",
-  "updatedAt" : "2026-12-31T22:32:51.954Z"
+  "updatedAt" : "2026-12-31T22:46:31.652Z"
 }
