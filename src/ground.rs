@@ -1306,6 +1306,33 @@ impl Flight {
         self.arc().local.r.len() - self.body.radius()
     }
 
+    /// A tyre on the active craft is carrying a terrain load now. Unlike
+    /// grounded(), this also covers a moving vehicle under power or braking.
+    pub fn wheel_supported(&self) -> bool {
+        if !self.ground.touching || self.ground.last_touch != self.time {
+            return false;
+        }
+        let hull = &self.ground.hulls[self.stages.len() - 1];
+        let mut treads = hull.loaded_treads(self.time).peekable();
+        if treads.peek().is_none() {
+            return false;
+        }
+        // Check the loaded tread itself at the displayed pose. A different
+        // part touching the ground cannot keep an unloaded wheel supported.
+        let arc = self.arc();
+        let props = self.airframe.properties(&self.stages);
+        let terrain =
+            self.terrain
+                .for_contact(arc.high_energy(props.mass, &self.attitude, props.inertia));
+        let Some(patch) = arc.contact_patch(hull.radius(props.center), terrain) else {
+            return false;
+        };
+        treads.any(|arm| {
+            let (_, gap) = patch.tangent(arc.local.r + self.attitude.basis.world(arm));
+            hull.carrying_load(self.time, gap.abs())
+        })
+    }
+
     /// Clearance to the lowest hull or foot. Only resolve the local
     /// slope near the ground, where the contact solver needs it too.
     pub fn altitude(&self) -> f64 {

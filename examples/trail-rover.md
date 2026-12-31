@@ -19,8 +19,9 @@ the throttle at zero.
    at full speed can damage the inside tyres.
 4. Hold **K** to back up. Release it to park.
 
-The orbit display can count down to **Earth impact** even on a smooth
-runway. Use the **DRIVE** panel and **SURFACE** speed while driving.
+Watch **DRIVE** or **BRAKE** and **SURFACE** speed in Pilot view. While the
+tyres carry the rover, the orbit forecast stays on the map. The impact
+countdown can return as soon as the wheels unload, even on a short hop.
 
 To customise Trail, use **Save As**. Try removing the small roof camera.
 Each mirrored pair of side battery packs also carries a pair of wheels.

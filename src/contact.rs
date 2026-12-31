@@ -2273,6 +2273,20 @@ impl Hull {
         gap <= SKIN && (time - self.last_push).abs() <= 1e-9
     }
 
+    /// Body-frame arms of tyres loaded by the terrain in this solve.
+    /// A runner also has a rolling direction, and a fork shares the
+    /// wheel's part type. Only a tread satisfies both tests.
+    pub(super) fn loaded_treads(&self, time: f64) -> impl Iterator<Item = Vec3> {
+        self.points.iter().filter_map(move |p| {
+            (self.last_push == time
+                && p.push > 0.
+                && p.building.is_none()
+                && p.roll != Vec3::ZERO
+                && self.shape.frames[p.part].kind.spec().runway_wheel)
+                .then_some(p.arm)
+        })
+    }
+
     /// A predicted touch can withdraw as the structure advances to
     /// the same epoch. This hint can only shorten the next integration.
     /// It never admits an impulse or reuses a previous support.
@@ -3493,6 +3507,45 @@ mod heavy_wheels;
 mod tests {
     use super::*;
     use crate::{airframe::Airframe, craft::Craft};
+
+    #[test]
+    fn wheel_support_requires_a_current_loaded_terrain_tread() {
+        let craft = Craft::decode(include_str!("../examples/trail-rover.craft")).unwrap();
+        let mut f = crate::flight::Flight::runway(&craft).unwrap();
+        f.drive_wheels([0, 1]);
+        f.step(0.25);
+        assert!(f.wheel_supported());
+        let hull = &mut f.ground.hulls[0];
+        let p = *hull.points.iter().find(|p| p.push > 0.).unwrap();
+        hull.points = vec![p];
+        assert!(hull.loaded_treads(f.time).next().is_some());
+        assert!(hull.loaded_treads(f.time + 1e-6).next().is_none());
+        let body = hull
+            .shape
+            .frames
+            .iter()
+            .position(|r| !r.kind.spec().runway_wheel)
+            .unwrap();
+        for other in [
+            Point { push: 0., ..p },
+            Point {
+                roll: Vec3::ZERO,
+                ..p
+            },
+            Point { part: body, ..p },
+            Point {
+                building: Some(BuildingPair::new(0, 0)),
+                ..p
+            },
+        ] {
+            hull.points[0] = other;
+            assert!(hull.loaded_treads(f.time).next().is_none());
+        }
+        // A pose correction can separate a tread even at the same epoch.
+        hull.points[0] = p;
+        f.pos = f.pos + f.up() * 0.01;
+        assert!(!f.wheel_supported());
+    }
 
     #[test]
     fn detached_condor_restores_rolling_tyres_and_nonrolling_fork() {
