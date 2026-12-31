@@ -5,7 +5,7 @@
     "21-crash-duration",
     "51-crater-floor"
   ],
-  "details" : "Explain the 4.421738547 m support-query overlap observed at 0.5416906177 s in 21-crash-duration. Capture responsible pair, features, transforms, shape and contact ownership at internal accepted boundaries around ticks 31–35 and follow to two ticks. Compare an independent surface or hull measurement, initial attachment overlap, pre-existing damage and cut topology, separate 250 and 500. Check whether corrected crater 525f8ccf reproduces a substantial issue and whether motion is accepted or speculative. Preserve exact state verification at one and four workers, no runtime changes, no suppressed failures. tracker/21.md, benchmarks/encounters.",
+  "details" : "Explain the 4.421738547 m support-query overlap observed at 0.5416906177 s in 21-crash-duration. Capture responsible pair, features, transforms, shape and contact ownership at internal accepted boundaries around ticks 31–35 and follow to two ticks. Compare an independent surface or hull measurement, initial attachment overlap, pre-existing damage and cut topology, separate 250 and 500. Check whether corrected crater 525f8ccf reproduces a substantial issue and whether motion is accepted or speculative. Preserve exact state verification at one and four workers, no runtime changes, no suppressed failures. tracker/21.md, benchmarks/encounters.\nAccepted 73b15770 as diagnosis only. On model 457 the stock 11 rim crossed between 0.538305426 and 0.538345233 s. Ground translation by 5.178866 m later caused over 4.52 m overlap with 12/3. Dry whole tank moved while clear at ticks 34 and 35. Preserve 1,448 markers, both source journals and 291 entries in wt-ad1cbea9-ac1/dist/21-impact-depth, manifest 89b8eac0. Separate 21-impact-shift and 21-cut-depth remain.",
   "id" : "21-impact-depth",
   "labels" : [
     "M3",
@@ -17,7 +17,7 @@
     "T07"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Identify real fragment overlap within the Saturn V crash tick",
-  "updatedAt" : "2026-12-31T20:06:40.371Z"
+  "updatedAt" : "2026-12-31T20:10:11.465Z"
 }

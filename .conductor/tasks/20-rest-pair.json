@@ -5,7 +5,7 @@
     "51-crater-floor",
     "20-crater-coast"
   ],
-  "details" : "Diagnose the dry crater 525f8ccf 500 m/s fixed-step follow-up. Explain 4,136 starts by bodies 10/11 at 10–120 s despite 29 others parked. Distinguish genuine repeated loss, gravity and moving support, repeated contact thresholds, restitution, bias, energy injection or repeated counting. Check 65.3 nm slop overage, precise geometry and motion in body-fixed coordinates. Compare actual game clock at 1/4 workers, 250 m/s, fly, slow stacked and ordinary controls. No tolerance changes, hidden contacts or orbital changes. Provide bounded regression and separate candidate only if justified, no deployment. tracker/20.md and benchmarks/encounters.",
+  "details" : "Diagnose the dry crater 525f8ccf 500 m/s fixed-step follow-up. Explain 4,136 starts by bodies 10/11 at 10–120 s despite 29 others parked. Distinguish genuine repeated loss, gravity and moving support, repeated contact thresholds, restitution, bias, energy injection or repeated counting. Check 65.3 nm slop overage, precise geometry and motion in body-fixed coordinates. Compare actual game clock at 1/4 workers, 250 m/s, fly, slow stacked and ordinary controls. No tolerance changes, hidden contacts or orbital changes. Provide bounded regression and separate candidate only if justified, no deployment. tracker/20.md and benchmarks/encounters.\nAccepted e2bc690b as diagnosis and six saved local regressions on 525f8ccf model 457. All 4,136 late common-target starts have an impulse, translations restore 13.15 MJ, net loss 242 kJ, ordinary clock settles. Strict independent overages remain. Preserve all 1,314 entries in wt-f5c4d0a2-648/dist/20-rest-pair manifest 12648a7e, including seeds and restart controls. Recheck with 21-impact-shift.",
   "id" : "20-rest-pair",
   "labels" : [
     "M3",
@@ -18,7 +18,7 @@
     "T07"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Trace two debris pieces repeatedly colliding after a Saturn V breakup",
-  "updatedAt" : "2026-12-31T20:07:41.103Z"
+  "updatedAt" : "2026-12-31T20:10:11.465Z"
 }

@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T20:10:11.463Z",
+  "dependencies" : [
+    "14-failure-reference"
+  ],
+  "details" : "Exercise actual paired vehicles across the axial compression entry cutoff. Use centered caps, co-rotation and matched poses. Compare the ordinary production path to an isolated test bypassing only entry spin. Verify eligibility, actual spin, four witnesses, handoff and work and impulse for both bodies. Measure permanent set, jam and cuts through release and 125 ms later. Refine any discrepancy with the T04 checks, then match load history integrals and available work from the same initial state to attribute differences. Preserve all guards outside the test and stop if no irreversible differences. No gameplay edits. Report in benchmarks/encounters and tracker/14.md with related links.",
+  "id" : "14-spin-entry",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T03",
+    "T04"
+  ],
+  "parentID" : "14",
+  "status" : "todo",
+  "title" : "Test irreversible impact damage across the axial spin cutoff",
+  "updatedAt" : "2026-12-31T20:10:11.465Z"
+}
