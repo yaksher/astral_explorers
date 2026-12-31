@@ -3,7 +3,7 @@
   "dependencies" : [
     "13"
   ],
-  "details" : "Follow loads through crush, permanent set, seizure and rupture outside the gentle head-on case. Compare the finite pulse and coupled response with an unreduced transient reference. Include changed payloads and redundant paths.\n\nVary pulse duration, member order and load location. Report local reactions, bulk motion, momentum and energy through failure. Check free fall, localized loading, the first jam and the failed seam against T03 independently of the solver.\n\ntracker/14.md#evidence-and-gaps · src/transient.rs · design/validation.md (T03)",
+  "details" : "Follow loads through crush, permanent set, seizure and rupture outside the gentle head-on case. Compare the finite pulse and coupled response with an unreduced transient reference. Include changed payloads and redundant paths.\n\nVary pulse duration, member order and load location. Report local reactions, bulk motion, momentum and energy through failure. Check free fall, localized loading, the first jam and the failed seam against T03 independently of the solver.\n\ntracker/14.md#evidence-and-gaps · src/transient.rs · design/validation.md (T03)\n\nActive subcases include 14-failure-reference, 14-spin-entry and 14-attachment-depth. The free slider reference and the live cap pair produce different load histories. The attached FiveF1 shoulder still needs a physical explanation through rupture. Keep the full T03 exit open until checked across the requested cases.",
   "id" : "14",
   "labels" : [
     "M1",
@@ -11,7 +11,7 @@
     "W1",
     "T03"
   ],
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Validate structural failure under coupled impact loads",
-  "updatedAt" : "2026-12-27T06:42:19.595Z"
+  "updatedAt" : "2026-12-31T20:43:34.788Z"
 }

@@ -5,7 +5,7 @@
     "12",
     "13"
   ],
-  "details" : "Maintain conservative bounds and synchronized orientations as contacts move between faces, rims and edges. Refresh sustained manifolds under load. Keep local f32 queries with wider CPU refinement when uncertain.\n\nReplay the T05 walls and two carts with split steps and reordered contacts. Count each restitution and loss once, retain the second hit and keep hollow openings clear. Check sliding, spin and a support change against independent motion and impulse totals.\n\ntracker/20.md#evidence-and-gaps · src/impact_fixture.rs · design/validation.md (T05)",
+  "details" : "Maintain conservative bounds and synchronized orientations as contacts move between faces, rims and edges. Refresh sustained manifolds under load. Keep local f32 queries with wider CPU refinement when uncertain.\n\nReplay the T05 walls and two carts with split steps and reordered contacts. Count each restitution and loss once, retain the second hit and keep hollow openings clear. Check sliding, spin and a support change against independent motion and impulse totals.\n\ntracker/20.md#evidence-and-gaps · src/impact_fixture.rs · design/validation.md (T05)\n\nActive subcases include 20-rest-pair, 20-support-span, 20-span-guard and 20-uniform-cap. Check accepted depths before projection as well as published poses. Rejected trials stay offline. Keep the full T05 exit open pending the sustained contact and changing patch evidence.",
   "id" : "20",
   "labels" : [
     "M2",
@@ -14,7 +14,7 @@
     "W3",
     "T05"
   ],
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Resolve changing contact patches through the rest of the step",
-  "updatedAt" : "2026-12-27T06:42:19.595Z"
+  "updatedAt" : "2026-12-31T20:43:34.788Z"
 }
