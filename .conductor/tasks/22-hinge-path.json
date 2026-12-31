@@ -4,7 +4,7 @@
   "dependencies" : [
     "00-air-push"
   ],
-  "details" : "The new offline hinge script checks a single local path after computing the project's shared target. Allow a relocated primary checkout and its linked worktrees while retaining shared-target protection. Keep target derived from the common Git directory per AGENTS, reject dubious roots, preserve lock, build flags, isolation and pin checks. Change only benchmarks/spaceplane/ramp-hinge/build.sh plus a short tracker/22.md verification note. Exercise guard/target discovery without building using the primary and linked layouts and a dummy spaced path, verify shell syntax and invalid-root handling. No runtime, evidence, packaging or cleanup changes.",
+  "details" : "The new offline hinge script checks a single local path after computing the project's shared target. Allow a relocated primary checkout and its linked worktrees while retaining shared-target protection. Keep target derived from the common Git directory per AGENTS, reject dubious roots, preserve lock, build flags, isolation and pin checks. Change only benchmarks/spaceplane/ramp-hinge/build.sh plus a short tracker/22.md verification note. Exercise guard/target discovery without building using the primary and linked layouts and a dummy spaced path, verify shell syntax and invalid-root handling. No runtime, evidence, packaging or cleanup changes.\nReviewed d27230b5 against cb5e198b, just the guard in the reproduction script and tracker/22.md. Shell syntax and primary and linked layout checks passed. Rejects redirected targets and nonstandard layouts. No runtime or build changes.",
   "id" : "22-hinge-path",
   "labels" : [
     "M3",
@@ -14,7 +14,7 @@
     "task-00"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Use the checkout’s shared Cargo target for the hinge reproducer",
-  "updatedAt" : "2026-12-31T22:08:54.765Z"
+  "updatedAt" : "2026-12-31T22:11:48.791Z"
 }

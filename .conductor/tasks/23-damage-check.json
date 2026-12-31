@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-31T22:11:48.789Z",
+  "dependencies" : [
+    "30-damage-shape",
+    "30-damage-hud"
+  ],
+  "details" : "Verify independent expected load anchors, damage flags and actual readability on integrated source. Use exact cabin/flight states at ordinary and narrow scales. Require tested native replayable frames before, under and after damage, incl asymmetric and long vehicles, frame and save determinism, no UI interference and no debug dependence. Preserve allocation and animation gates. tracker/23.md.",
+  "id" : "23-damage-check",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-23",
+    "task-30",
+    "task-32",
+    "task-14"
+  ],
+  "parentID" : "30-damage-display",
+  "status" : "todo",
+  "title" : "Review hologram visibility, gameplay and response on the updated build",
+  "updatedAt" : "2026-12-31T22:11:48.791Z"
+}

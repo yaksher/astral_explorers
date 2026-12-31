@@ -5,7 +5,7 @@
     "20-rim-arrival",
     "00-disk-objects"
   ],
-  "details" : "After the disk cleanup, replay 34a1c73f evidence and check first for an actual stock failure in an ordinary uninterrupted 1× Run::tick at a nonzero epoch. Compare centered and toward offset 100 µm arrivals and the known flush witness. No imposed 250 µs cut. If stock handles the gap stop that route. For a live failure only, privately test a bounded ≤1 ms geometric search within the full motion trial, preserving all earlier casts. Do not advance to any extra boundary without a certified hit. Verify actual prefix in speculative state before acceptance. A late veto, earlier or concurrent conflict, invalid data or changed history must use stock once from untouched state. No assert-based behavior, retry loops or production changes. Include reverse offset, forced veto and a real earlier or simultaneous third-body collision. Check ordinary controls, snapshot restore, 1 and 4 workers, complete event order and fallback bytes, at most one loss, impulse balance, ≤120 µm continuous finite overlap and ≤50 µm published through next tick. Charge all casts and trial work. Small benchmark and tracker/20.md, cross-links 21/23.",
+  "details" : "After the disk cleanup, replay 34a1c73f evidence and check first for an actual stock failure in an ordinary uninterrupted 1× Run::tick at a nonzero epoch. Compare centered and toward offset 100 µm arrivals and the known flush witness. No imposed 250 µs cut. If stock handles the gap stop that route. For a live failure only, privately test a bounded ≤1 ms geometric search within the full motion trial, preserving all earlier casts. Do not advance to any extra boundary without a certified hit. Verify actual prefix in speculative state before acceptance. A late veto, earlier or concurrent conflict, invalid data or changed history must use stock once from untouched state. No assert-based behavior, retry loops or production changes. Include reverse offset, forced veto and a real earlier or simultaneous third-body collision. Check ordinary controls, snapshot restore, 1 and 4 workers, complete event order and fallback bytes, at most one loss, impulse balance, ≤120 µm continuous finite overlap and ≤50 µm published through next tick. Charge all casts and trial work. Small benchmark and tracker/20.md, cross-links 21/23.\nAccepted 60f61e11 as diagnostic only. Verified raw 76 histories with 12 accepted and 32 exact fallbacks, 6 negative checks and independent mirror coast within 2.84e−16 m/s. Two clear publications on each target despite ~10.2 mm stock overlap. The late 1e−11 screen and off-domain failures remain. Higher cost. Retain wt-f47985d1-a15/dist/20-rim-tick manifest ab2a276d.",
   "id" : "20-rim-tick",
   "labels" : [
     "M3",
@@ -18,7 +18,7 @@
     "T05"
   ],
   "parentID" : "20",
-  "status" : "review",
+  "status" : "done",
   "title" : "Check finite cap arrival during an uninterrupted flight tick with competing contact",
-  "updatedAt" : "2026-12-31T22:07:43.389Z"
+  "updatedAt" : "2026-12-31T22:11:48.791Z"
 }

@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T22:11:48.789Z",
+  "dependencies" : [
+    "00-air-push"
+  ],
+  "details" : "User specifically requests replacing the bottom-right damage readout with strain visible on a miniature holographic model like the Structural Loads debug display, making healthy connections less prominent. Preserve meaningful damage, fracture and warning information. Judge using real multi-craft native flight captures, tests and a signed integrated game. No physics, pilot or save changes. tracker/30.md.",
+  "id" : "30-damage-display",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-30",
+    "task-32",
+    "task-14",
+    "task-23"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "inProgress",
+  "title" : "Show structural strain on a holographic miniature of the active craft",
+  "updatedAt" : "2026-12-31T22:11:48.791Z"
+}
