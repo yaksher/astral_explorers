@@ -8,7 +8,7 @@
     "31-kite-engine",
     "23-crash-lookahead"
   ],
-  "details" : "Extend exact 79d1f0f9 offline evidence using only db32593c (rim-extreme), 0bbea76b (floor-feasible), 2cf658da (Kite comparison at 281eab45 only), 0e4872e7 then 4a919325 (lookahead) and 600d1c4c (third availability observation only). Preserve earlier trees, 461 and 463 flight results, simulated price assumptions and unchanged clock hold. No game, scheduling, model, example, control changes or launches. Check originals, fixture manifests, replay portable reductions, and verify the integrated checkout can reproduce using the available files, including readers referring to side-branch objects. Correct only additive log conflicts, note any issues and provide tracker/23.md audit, manifest and tip for later approval.",
+  "details" : "Extend exact 79d1f0f9 offline evidence using only db32593c (rim-extreme), 0bbea76b (floor-feasible), 2cf658da (Kite comparison at 281eab45 only), 0e4872e7 then 4a919325 (lookahead) and 600d1c4c (third availability observation only). Preserve earlier trees, 461 and 463 flight results, simulated price assumptions and unchanged clock hold. No game, scheduling, model, example, control changes or launches. Check originals, fixture manifests, replay portable reductions, and verify the integrated checkout can reproduce using the available files, including readers referring to side-branch objects. Correct only additive log conflicts, note any issues and provide tracker/23.md audit, manifest and tip for later approval.\nAccepted 1916d9b3 on 79d1f0f9. All 52 more report paths verified. 106 additions across ten logs plus tracker audit. 5,351 links, 393 checked inputs 76842610. Retain wt-98f0f13a-ae8/dist/23-extended-evidence 132 KiB 704d439d. Keep 281eab45 historical Kite distinct from ef21a49a. No production changes.",
   "id" : "23-extended-evidence",
   "labels" : [
     "M3",
@@ -23,7 +23,7 @@
     "task-33"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Preserve newer mechanics and flight evidence on the combined study branch",
-  "updatedAt" : "2026-12-31T21:39:48.999Z"
+  "updatedAt" : "2026-12-31T21:40:28.649Z"
 }

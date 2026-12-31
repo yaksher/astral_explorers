@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-31T21:40:28.646Z",
+  "dependencies" : [
+    "20-rim-arrival",
+    "00-disk-objects"
+  ],
+  "details" : "After the disk cleanup, replay 34a1c73f evidence and check first for an actual stock failure in an ordinary uninterrupted 1× Run::tick at a nonzero epoch. Compare centered and toward offset 100 µm arrivals and the known flush witness. No imposed 250 µs cut. If stock handles the gap stop that route. For a live failure only, privately test a bounded ≤1 ms geometric search within the full motion trial, preserving all earlier casts. Do not advance to any extra boundary without a certified hit. Verify actual prefix in speculative state before acceptance. A late veto, earlier or concurrent conflict, invalid data or changed history must use stock once from untouched state. No assert-based behavior, retry loops or production changes. Include reverse offset, forced veto and a real earlier or simultaneous third-body collision. Check ordinary controls, snapshot restore, 1 and 4 workers, complete event order and fallback bytes, at most one loss, impulse balance, ≤120 µm continuous finite overlap and ≤50 µm published through next tick. Charge all casts and trial work. Small benchmark and tracker/20.md, cross-links 21/23.",
+  "id" : "20-rim-tick",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T03",
+    "T05"
+  ],
+  "parentID" : "20",
+  "status" : "todo",
+  "title" : "Check finite cap arrival during an uninterrupted flight tick with competing contact",
+  "updatedAt" : "2026-12-31T21:40:28.649Z"
+}

@@ -5,7 +5,7 @@
     "22-mixed-intake",
     "00-gear-push"
   ],
-  "details" : "Audit 281eab45 for a possible discontinuity when a ground limit resamples a ramping motor pulse and changes the sampled hinge deflection. Reproduce on near-identical steady vs barely ramping states across the real ramping threshold. Isolate command, hinge sample, commit, aero load, moment, fuel, mixed actuator and attitude over the earliest accepted substep and full tick, retain continuity controls. Check the real Spear departure. Determine whether the effect is physical or a rate-dependent controller error, quantify significance. If confirmed propose and privately test the minimal correction with no retuning. Preserve earlier gear, controls, mass and work, cold and steady, non-air controls, splitting and restore. No production delta until main reviews the evidence. Record under benchmarks/spaceplane and tracker/22.md with relevant links.",
+  "details" : "Audit 281eab45 for a possible discontinuity when a ground limit resamples a ramping motor pulse and changes the sampled hinge deflection. Reproduce on near-identical steady vs barely ramping states across the real ramping threshold. Isolate command, hinge sample, commit, aero load, moment, fuel, mixed actuator and attitude over the earliest accepted substep and full tick, retain continuity controls. Check the real Spear departure. Determine whether the effect is physical or a rate-dependent controller error, quantify significance. If confirmed propose and privately test the minimal correction with no retuning. Preserve earlier gear, controls, mass and work, cold and steady, non-air controls, splitting and restore. No production delta until main reviews the evidence. Record under benchmarks/spaceplane and tracker/22.md with relevant links.\nAccepted b715579f evidence and SHA-256 9a6b6553 patch verified exactly in ef21a49a. 7,258 N m pitch moment jump removed. 7/8 long checks identical, older weighted no-return crashes 1278 to 1305, remains a failure. One extra steady sweep in eligible cases. Later contact or heat cuts still possible. Keep wt-50f9fb48-2da/dist/22-ramp-hinge 186588 KiB d4cf518a. Current release rechecks in 23-air-check.",
   "id" : "22-ramp-hinge",
   "labels" : [
     "M3",
@@ -19,7 +19,7 @@
     "T07"
   ],
   "parentID" : "22-air-power",
-  "status" : "review",
+  "status" : "done",
   "title" : "Check control-surface sampling when spooling power shortens a runway step",
-  "updatedAt" : "2026-12-31T21:35:46.477Z"
+  "updatedAt" : "2026-12-31T21:40:28.649Z"
 }

@@ -7,7 +7,7 @@
     "23-visual-check",
     "00-gear-push"
   ],
-  "details" : "Follow up 30-eva-feet on its verified game paths. Reproduce and localize the residual 158 mm one-tick rear boot motion at the hull base. Try a deterministic local contact or release improvement within procedural rendering, retaining support on available faces, limiting foot slide, preserving swing clearance and reach on sharp seams, tip, taper and gap. Require a substantial reduction on the actual path with no worse penetration, supported error or new jumps elsewhere. Preserve 1,200 flat poses and high-quality existing climbing, ladder and deck shots, movement, commands, captures on repeated seeks, save/replay identity and camera independence. No changes to orbit, locomotion, head, body proportions, suit design, collision shapes or other pending approval. Verify measured before/after trajectory, matched close-up offscreen Metal frames and self-contained regressions. Keep rejected attempts offline. Report in tracker/30.md with links to 32/23, provide separate small delta for review after air integration.",
+  "details" : "Follow up 30-eva-feet on its verified game paths. Reproduce and localize the residual 158 mm one-tick rear boot motion at the hull base. Try a deterministic local contact or release improvement within procedural rendering, retaining support on available faces, limiting foot slide, preserving swing clearance and reach on sharp seams, tip, taper and gap. Require a substantial reduction on the actual path with no worse penetration, supported error or new jumps elsewhere. Preserve 1,200 flat poses and high-quality existing climbing, ladder and deck shots, movement, commands, captures on repeated seeks, save/replay identity and camera independence. No changes to orbit, locomotion, head, body proportions, suit design, collision shapes or other pending approval. Verify measured before/after trajectory, matched close-up offscreen Metal frames and self-contained regressions. Keep rejected attempts offline. Report in tracker/30.md with links to 32/23, provide separate small delta for review after air integration.\nAccepted 64d263e5 only for subsequent visual integration. Verified matched views, isolated source changes and 63 manifest entries 4d5b98cd in wt-eafb10b3-e91/dist/30-eva-transition 130388 KiB. Rear stance change 158.0 to 50.6 mm at lip, full descent max 95.9 mm. 1,200 flat poses and 18 paired seeks preserved, free swing can travel 25.1 mm further, original diagonal contact and tip limitations retained. No suit, gameplay or approval change.",
   "id" : "30-eva-transition",
   "labels" : [
     "M3",
@@ -18,7 +18,7 @@
     "T07"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Smooth the rear boot transition at abrupt changes in spacecraft shape",
-  "updatedAt" : "2026-12-31T21:35:00.567Z"
+  "updatedAt" : "2026-12-31T21:40:28.649Z"
 }
