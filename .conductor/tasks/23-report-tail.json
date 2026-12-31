@@ -6,7 +6,7 @@
     "20-rim-tick",
     "22-hinge-path"
   ],
-  "details" : "In the same isolated 23-followup-links worktree on approved 0f2b5ba19b74db02b471c627b377527e68454f37, apply exactly the individual deltas d27230b5 (hinge script and tracker), e0b85183 (the fourth blocked writer availability only), 60f61e11 (offline ordinary tick beam/rim test and tracker links). Cherry-pick with provenance. Preserve 91e3d697 and its first-parent tickets. Resolve additive tracker changes only and no other differences. Verify shell discovery/guard without building, 437-file previous manifest, new blob matches, 76 histories including controlled fallbacks and raw mirror failures vs independent coast, logger 8 rows, 0 launches, all links and unchanged game source. Keep previous audits intact at their exact revision. Additional compact scope hashes and brief note tracker/23.md. No release changes, clock, activations, builds, browser or push.",
+  "details" : "In the same isolated 23-followup-links worktree on approved 0f2b5ba19b74db02b471c627b377527e68454f37, apply exactly the individual deltas d27230b5 (hinge script and tracker), e0b85183 (the fourth blocked writer availability only), 60f61e11 (offline ordinary tick beam/rim test and tracker links). Cherry-pick with provenance. Preserve 91e3d697 and its first-parent tickets. Resolve additive tracker changes only and no other differences. Verify shell discovery/guard without building, 437-file previous manifest, new blob matches, 76 histories including controlled fallbacks and raw mirror failures vs independent coast, logger 8 rows, 0 launches, all links and unchanged game source. Keep previous audits intact at their exact revision. Additional compact scope hashes and brief note tracker/23.md. No release changes, clock, activations, builds, browser or push.\nAccepted d38a30d70c3d912a7928c732931fee2a8f34eab1, tree a5b98052, unchanged b078f663 tickets, only three approved deltas plus audit on 0f2b5ba1, tracker additions matched. Independently rechecked 437 + 21 reports and 13 + 11 audit files. Keep wt-d988b806-550/dist/{23-followup-links,23-report-tail} 144 and 64 KiB. Eight readiness samples with no clocks and six strict mirror misses retained.",
   "id" : "23-report-tail",
   "labels" : [
     "M3",
@@ -18,7 +18,7 @@
     "task-22"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Keep the latest contact checks and portable build guard with the published reports",
-  "updatedAt" : "2026-12-31T22:19:23.126Z"
+  "updatedAt" : "2026-12-31T22:19:54.474Z"
 }

@@ -6,7 +6,7 @@
     "23-followup-links",
     "23-report-tail"
   ],
-  "details" : "Check the combined history after the air update. Preserve exact game, recordings, examples and all earlier reports and first-parent tickets. Verify every evidence and additive log change, links, preceding public tip and clean checkout. Publish only the reviewed evidence with a normal explicit merge and push to main. Check remote and clean local agreement after publication. See tracker/23.md.\nUse the approved 23-followup-links handoff after the isolated merge and offline checks. Keep primary tickets unchanged during publication.\nUse reviewed 23-report-tail descendant of 0f2b5ba1 to include the hinge guard relocation and two newest offline records. No runtime changes.",
+  "details" : "Check the combined history after the air update. Preserve exact game, recordings, examples and all earlier reports and first-parent tickets. Verify every evidence and additive log change, links, preceding public tip and clean checkout. Publish only the reviewed evidence with a normal explicit merge and push to main. Check remote and clean local agreement after publication. See tracker/23.md.\nUse the approved 23-followup-links handoff after the isolated merge and offline checks. Keep primary tickets unchanged during publication.\nUse reviewed 23-report-tail descendant of 0f2b5ba1 to include the hinge guard relocation and two newest offline records. No runtime changes.\nApproved exact tip d38a30d70c3d912a7928c732931fee2a8f34eab1 over cb5e198b1ee0ac638bf9a599769f70f53d34091a. Published runtime ef21a49a, release resources and all recordings byte-identical. Verify both 437 + 21 scope manifests and first parent ticket preservation.",
   "id" : "00-followups-push",
   "labels" : [
     "M3",
@@ -22,5 +22,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Publish the accepted follow-up evidence alongside the verified game",
-  "updatedAt" : "2026-12-31T22:14:35.921Z"
+  "updatedAt" : "2026-12-31T22:19:54.474Z"
 }
