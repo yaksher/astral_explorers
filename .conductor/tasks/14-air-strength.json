@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-25beca3c-c57",
   "createdAt" : "2026-12-31T18:48:22.580Z",
   "dependencies" : [
 
@@ -20,5 +21,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Calibrate structural failure for hard ground strikes and ordinary flight",
-  "updatedAt" : "2026-12-31T18:48:22.582Z"
+  "updatedAt" : "2026-12-31T18:49:06.747Z"
 }
