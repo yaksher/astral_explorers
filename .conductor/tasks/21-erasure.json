@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-31T23:05:14.652Z",
+  "dependencies" : [
+
+  ],
+  "details" : "New user request at 22:59 UTC: \"Let's make it so that parts receiving extreme damage are destroyed entirely, with the threshold increasing based on size. In particular, I'd like to avoid the current problem of small disk parts like stack separators being left lying around visually intact after a violent crash. Hopefully this can additionally help with performance, by reducing the number of parts that need to be simulated. Parts which can collapse should dissipate all energy they can by fully doing so before energy goes towards deleting them\". Current published 5d0ea4ac, Rust src a4b220e4.  Develop the physical removal as one cohesive isolated feature, preserve normal impacts and all usable collapse, confirm size response and genuine part removal, measure work counts without inferring frame speed. Publish after integrated play checks. Crosslink tracker/21.md, tracker/23.md and subsystem logs.",
+  "id" : "21-erasure",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-14",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-30",
+    "task-33",
+    "task-44"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "inProgress",
+  "title" : "Destroy hardware after extreme impact work has exhausted collapse",
+  "updatedAt" : "2026-12-31T23:05:14.655Z"
+}

@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T23:05:14.652Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Lead the single shared destruction implementation. Own flight.rs, ground.rs, new module, lifecycle API, integration, crew/control, feedback and all shared build pins. Set interface with collaborators first. Consume stable paid IDs exactly once per body, post-blow and after advancing actual folds, never on speculative/retried ticks. Nonroot loss compacts survivors, updates fuel, pilots, live command and stages. Slot-zero loss hands off other islands before becoming a nonphysical, unselectable terminal record with a distinct reason. Coordinate debris retirement, graph removal, saves, marker and UI. Preserve regular crash/pressure/meteor behavior. Account expelled mass, cargo, momentum and energy, no material creation. Integrate and test collaborator modules on an isolated current-source branch. Demonstrate violent real separator loss, complete collapse first and non-destructive gentler cases. Add tracker/21.md record, design rationale and linked tests. No public version edits or publication.",
+  "id" : "21-erasure-active",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-33",
+    "task-44"
+  ],
+  "parentID" : "21-erasure",
+  "status" : "todo",
+  "title" : "Commit destruction on active and inactive ships at accepted topology boundaries",
+  "updatedAt" : "2026-12-31T23:05:14.655Z"
+}

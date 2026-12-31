@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T23:05:14.652Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Own intercraft.rs and submodules, strike and blast energy handoff in blast.rs and beam.rs where applicable, and tests. Ensure actual irreversible work per side reaches the same collapse-first policy as ground strikes. No deletion from approach speed, duplicated shock, charge, missed contact, invalid trial or stale manifold. Preserve simultaneity, subsequent impulses on retained islands, re-sweep and support, deterministic rollback, one-shot source event. Invalidate stale geometry for empty and compacted bodies even at the same roster count. Test singleton, attached, both orientations, blast/strike, gentler and deliberate miss, pause/resume, serial/parallel. Record tracker/20.md in a separate named section coordinated with work owner.",
+  "id" : "21-erasure-pair",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-44"
+  ],
+  "parentID" : "21-erasure",
+  "status" : "todo",
+  "title" : "Use accepted per-side impact work and retire stale collision contacts",
+  "updatedAt" : "2026-12-31T23:05:14.655Z"
+}

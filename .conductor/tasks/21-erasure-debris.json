@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-31T23:05:14.652Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Own debris.rs, debris_parallel.rs, fleet.rs and meteors.rs with related tests. Detached disks must actually disappear from simulation. Preserve adjoining pieces including survivors after root loss. Handle empty singleton with no assembly, spawned and already separated, mixed multi-hit masks, pressure/rocks, support links, retirement and compression, vessel/target indices, incoming and outgoing momentum with physically accounted expelled material. Coordinate with active lifecycle, graph, contact and pair owners. Avoid large per-debris scratch. No invisible active colliders or duplicated resources. Verify serial vs parallel, fresh/reloaded, disconnected and dormant fragments. Record tracker/44.md.",
+  "id" : "21-erasure-debris",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-44"
+  ],
+  "parentID" : "21-erasure",
+  "status" : "todo",
+  "title" : "Remove destroyed singleton and multi-part wreckage from the fleet",
+  "updatedAt" : "2026-12-31T23:05:14.655Z"
+}

@@ -1,0 +1,30 @@
+{
+  "createdAt" : "2026-12-31T23:05:14.652Z",
+  "dependencies" : [
+    "21-erasure-active",
+    "21-erasure-work",
+    "21-erasure-graph",
+    "21-erasure-debris",
+    "21-erasure-pair",
+    "30-erasure",
+    "23-erasure-reference"
+  ],
+  "details" : "Take the approved shared feature and compare with established reference at identical simulated targets. Audit work accounting and scaling, actual disappearance including detached root, post-cut charge and mass, pilot loss, rendering and counts. Run both worker settings, replays, saves, severe and mild controls including Wren, launch, wheel, 20/60/250 shared crush, mechanical separation and gameplay. Preserve all deviations explicitly. Record tracker/23.md with portable comparison and caveats.",
+  "id" : "23-erasure-check",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-14",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-30",
+    "task-33",
+    "task-44"
+  ],
+  "parentID" : "21-erasure",
+  "status" : "todo",
+  "title" : "Verify collapse-first disintegration, deterministic replay and equivalent crash workloads",
+  "updatedAt" : "2026-12-31T23:05:14.655Z"
+}

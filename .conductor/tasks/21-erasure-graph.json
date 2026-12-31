@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T23:05:14.652Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Own structure.rs, rigid_strut.rs and local tests. Implement deletion-aware release at accepted cuts. Open incident joints including bypasses, weld and strut anchors. Partition once, preserve survivor links, separate discarded IDs from ordinary moving components without splitting deleted walls. Correct root, empty and mixed simultaneous cuts, future stage overlap and supported/released strut handling. Expose actual local mount expenditure and avoid spending destruction work twice with work owner. Assert later reconnect and retained stress, IDs and topology. Test graph and energy cases and record in tracker/14.md.",
+  "id" : "21-erasure-graph",
+  "labels" : [
+    "M2",
+    "P0",
+    "task-13",
+    "task-14",
+    "task-20",
+    "task-21"
+  ],
+  "parentID" : "21-erasure",
+  "status" : "todo",
+  "title" : "Partition severed hardware without losing surviving components",
+  "updatedAt" : "2026-12-31T23:05:14.655Z"
+}

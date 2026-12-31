@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-31T23:05:14.652Z",
+  "dependencies" : [
+    "00-expedition-push",
+    "23-erasure-check"
+  ],
+  "details" : "Integrate accepted series on latest published expedition. Coordinate model and any changed persisted format increments, update recordings, compatible version documentation, full simulation, UI, server, replay and mission verification with real separator, mobile controls where feasible, extreme crashes and HUD. Recheck save/restore around delayed collapse and loss of crew and hardware with surveys. Retain signed app, paired controls, trial and surviving counts in dist and tracker/23.md.",
+  "id" : "23-erasure-build",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-14",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-30",
+    "task-33",
+    "task-44"
+  ],
+  "parentID" : "21-erasure",
+  "status" : "todo",
+  "title" : "Integrate, version and sign the verified impact destruction mechanic",
+  "updatedAt" : "2026-12-31T23:05:14.655Z"
+}
