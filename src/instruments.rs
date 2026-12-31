@@ -12,6 +12,10 @@ use std::f32::consts::PI;
 mod air;
 #[path = "instruments/crew.rs"]
 mod crew;
+#[path = "instruments/damage.rs"]
+mod damage;
+#[path = "instruments/damage_shape.rs"]
+mod damage_shape;
 #[path = "instruments/forces.rs"]
 mod forces;
 #[path = "instruments/jets.rs"]
@@ -274,6 +278,8 @@ pub(super) struct Instruments {
     pub(super) dragging: bool,
     pub(super) fine: bool,
     data: bool,
+    folded: bool,
+    inspection: damage::Inspection,
     forces: forces::Overlays,
     pub(super) parts: parts::Inspector,
 }
@@ -467,6 +473,7 @@ impl Mission {
     pub(super) fn over_dial(&self, g: &Canvas) -> bool {
         let center = g.w * 0.5;
         self.network.is_some() && (g.over(Self::lan_panel(g)) || g.over(rect(0., 0., 260., 82.)))
+            || self.view == View::Map && g.mx >= g.w - 244. && self.over_status(g)
             || g.over(gear_panel(g.w))
             || self.run.sim.has_fairing() && g.over(fairing_panel(g.w, &self.run.sim))
             || self.run.sim.dock_telemetry().is_some() && g.over(docking_panel(g.w))
@@ -497,7 +504,7 @@ impl Mission {
             || self.run.sim.has_rcs() && !self.rover_drive_active() && g.over(jets::bounds(g.w))
             || g.over(rect(0., g.h - 70., 162., 70.))
             || self.over_dial(g)
-            || g.mx >= g.w - 244. && g.my >= crew::pilot_top(g.h, &self.run.sim) - 130.
+            || g.mx >= g.w - 244. && self.over_status(g)
             || self.hud.help && g.over(HELP)
     }
 
@@ -1710,118 +1717,19 @@ impl Mission {
         }
     }
 
-    fn impact_panel(&self, g: &mut Canvas, bottom: f32) {
-        let f = &self.run.sim;
-        let damage = f.impact_damage();
-        let count = damage
-            .iter()
-            .enumerate()
-            .filter(|&(i, &d)| d > 0 || f.jammed(i) || f.overheated(i))
-            .count();
-        let lost = f.parts_lost;
-        if count == 0 && f.last_break.is_none() {
-            return;
-        }
-        let parts = &f.group(f.stages().len() - 1).instances;
-        let offset = if f.last_break.is_some() { 24. } else { 0. };
-        let h = 34. + offset + 24. * count.min(3) as f32;
-        let (x, y) = (g.w - 244., bottom - h);
-        panel(g, rect(x, y, 252., h));
-        lamp(g, x + 19., y + 15., AMBER);
-        g.txt(x + 34., y + 9., 11., WHITE, BOLD, "VEHICLE DAMAGE");
-        if let Some(failure) = f.last_break {
-            use flight::Fracture;
-            let (part, color, text) = match failure {
-                Fracture::Seam(p) => (p, AMBER, "SEAM LOST"),
-                Fracture::Detached(p) => (p, RED, "DETACHED"),
-                Fracture::Torn(p) => (p, RED, "WALL TORN"),
-            };
-            well(g, rect(x + 11., y + 26., 222., 23.));
-            let spec = part.spec();
-            let width = 224. - 19. - 7. - crate::platform::measure(text, 12., MONO);
-            let name = fitted_telemetry_name(&spec.title, &spec.label, width);
-            g.txt(x + 19., y + 30., TELEMETRY_NAME_SIZE, WHITE, NORMAL, name);
-            g.right(x + 224., y + 30., 12., color, MONO, text);
-        }
-        if lost > 1 {
-            g.right(
-                x + 224.,
-                y + 9.,
-                11.,
-                SILVER,
-                MONO,
-                format_args!("{lost} LOST"),
-            );
-        } else if count > 3 {
-            g.right(
-                x + 224.,
-                y + 9.,
-                11.,
-                SILVER,
-                MONO,
-                format_args!("+{} more", count - 3),
-            );
-        }
-        let mut shown = astral_explorers::craft::Slots::new();
-        for row in 0..count.min(3) {
-            let (slot, &loss) = damage
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| !shown.contains(*i))
-                .max_by_key(|&(i, &loss)| (f.overheated(i), f.jammed(i), loss))
-                .unwrap();
-            shown.insert(slot);
-            let part = parts[slot].part;
-            let spec = part.spec();
-            let top = y + 26. + offset + 24. * row as f32;
-            well(g, rect(x + 11., top, 222., 23.));
-            // Leave room for the longest damage status, including
-            // "BURNED OUT" on the Mercury Friendship 7 capsule.
-            let width = 198. - crate::platform::measure("-99% THRUST", 12., MONO);
-            let name = fitted_telemetry_name(&spec.title, &spec.label, width);
-            g.txt(x + 19., top + 4., TELEMETRY_NAME_SIZE, WHITE, NORMAL, name);
-            if f.overheated(slot) {
-                g.right(x + 224., top + 4., 12., RED, MONO, "BURNED OUT");
-            } else if loss == 100 {
-                use flight::ShellSection;
-                let result = match f.part_crush().get(slot).map(|fold| fold.section) {
-                    Some(ShellSection::Fore) => "FORE HALF",
-                    Some(ShellSection::Aft) => "AFT HALF",
-                    _ if spec.thrust > 0. => "OFFLINE",
-                    _ if part.deployable_gear() => "COLLAPSED",
-                    _ => "CRUSHED",
-                };
-                g.right(x + 224., top + 4., 12., RED, MONO, result);
-            } else if f.jammed(slot) {
-                g.right(x + 224., top + 4., 12., AMBER, MONO, "JAMMED");
-            } else if spec.thrust > 0. {
-                g.right(
-                    x + 224.,
-                    top + 4.,
-                    12.,
-                    AMBER,
-                    MONO,
-                    format_args!("-{loss}% THRUST"),
-                );
-            } else {
-                g.right(
-                    x + 224.,
-                    top + 4.,
-                    12.,
-                    AMBER,
-                    MONO,
-                    format_args!("{loss}%"),
-                );
-            }
-        }
+    pub(crate) fn show_data(&mut self) {
+        self.hud.data = true;
     }
 
     fn attitude(&mut self, g: &mut Canvas) {
         let (x, y) = (g.w - 244., g.h - 46.);
         panel(g, rect(x, y, 252., 51.));
-        if key(g, rect(x + 7., y + 7., 55., 32.), "DATA", self.hud.data) {
+        let button = rect(x + 7., y + 7., 55., 32.);
+        if g.clicked(button) || self.instrument_shortcuts(g) && g.hit(b'0') {
+            self.hud.inspection = Default::default();
             self.hud.data = !self.hud.data;
         }
+        key(g, button, "DATA", self.hud.data);
         let f = &self.run.sim;
         let mode = if f.pressure_loss() {
             "CRUSHED BY PRESSURE"
@@ -1839,42 +1747,85 @@ impl Mission {
         g.center(x + 153., y + 15., 12., SILVER, BOLD, mode);
     }
 
-    // Normal telemetry stays tucked away until requested. Heat, structural
-    // load, stalls and damaged fins can reveal it independently of the pilot's preference.
-    fn telemetry(&self, g: &mut Canvas, bottom: f32) -> f32 {
+    fn instrument_shortcuts(&self, g: &Canvas) -> bool {
+        use crate::platform::{ALT, CONTROL, SHIFT};
+        self.view == View::Pilot
+            && !self.free_cam.enabled()
+            && !self.hud.help
+            && !self.menu
+            && !self.confirm_reset
+            && !g.i.focus_lost
+            && ![ALT, CONTROL, SHIFT].iter().any(|&key| g.i.keys[key] != 0)
+    }
+
+    fn telemetry(&self, g: &mut Canvas, r: Rect, readings: &damage::Readings) {
         let f = &self.run.sim;
-        let mut heat = 0.0_f64;
-        let (slot, peak) = f
-            .group(f.stages().len() - 1)
-            .instances
-            .iter()
-            .enumerate()
-            .map(|(slot, _)| {
-                let cell = f.part_heat(slot).unwrap();
-                heat = heat.max(cell.damage);
-                (slot, cell.kelvin)
-            })
-            .max_by(|a, b| a.1.total_cmp(&b.1))
-            .unwrap();
-        if !self.hud.data
-            && peak < 450.
-            && heat == 0.
-            && f.stress.utilization < 0.8
-            && f.stress.damage == 0.
-            && f.stalled_fins() == 0
-            && !f.panels_stalled()
-            && !f
-                .fin_condition()
-                .is_some_and(|f| f.locked || f.folded != [0; 4])
-        {
-            return bottom;
+        let x = r.x;
+        let compact = r.h < 120.;
+        let y = r.y + if compact { 49. } else { 57. };
+        panel(g, r);
+        well(g, r.inset(if compact { 4. } else { 7. }));
+        self.heat_row(g, x, y - 46., readings);
+        self.joint_row(g, x, y - if compact { 28. } else { 19. });
+        let y = if compact { r.y - 12. } else { r.y + 16. };
+        for dy in [46., 67., 87.].into_iter().filter(|_| !compact) {
+            g.fill(rect(x + 17., y + dy, 210., 1.), 0x86c4ce39);
         }
-        let top = bottom - 132.;
-        let (x, y) = (g.w - 244., top + 57.);
-        panel(g, rect(x, top, 252., 130.));
-        well(g, rect(x + 11., y - 50., 222., 116.));
+        for (i, label) in ["TURN RATE", "AIR DRAG", "FINS"].iter().enumerate() {
+            g.txt(
+                x + 20.,
+                y + 51. + i as f32 * 20. + if compact { (2 - i) as f32 * 3. } else { 0. },
+                11.,
+                SILVER,
+                BOLD,
+                label,
+            );
+        }
+        let rate = f.angular_velocity().len().to_degrees();
+        g.right(
+            x + 224.,
+            y + if compact { 55. } else { 49. },
+            if compact { 12. } else { 14. },
+            MINT,
+            MONO,
+            format_args!("{rate:.1} deg/s"),
+        );
+        g.right(
+            x + 224.,
+            y + if compact { 72. } else { 69. },
+            if compact { 12. } else { 14. },
+            MINT,
+            MONO,
+            format_args!("{:.2} kN", f.drag() * 0.001),
+        );
+        fin_readout(g, f, x, y);
+    }
+
+    fn warning_rows(&self, g: &mut Canvas, area: Rect, r: &damage::Readings) {
+        if area.h == 0. {
+            return;
+        }
+        g.rounded(area, 4., 0x10161def);
+        let mut y = area.y + 3.;
+        if r.hot {
+            self.heat_row(g, area.x, y, r);
+            y += damage::ALERT;
+        }
+        if r.joint {
+            self.joint_row(g, area.x, y);
+            y += damage::ALERT;
+        }
+        if r.fins {
+            g.txt(area.x + 19., y + 2., 10., SILVER, BOLD, "FINS");
+            fin_readout(g, &self.run.sim, area.x, y - 90.);
+        }
+    }
+
+    fn heat_row(&self, g: &mut Canvas, x: f32, top: f32, readings: &damage::Readings) {
+        let f = &self.run.sim;
+        let (slot, peak, heat) = (readings.hottest, readings.peak, readings.heat);
         let hot_part =
-            (peak >= 450.).then(|| f.group(f.stages().len() - 1).instances[slot].part.spec());
+            (peak >= 450. || readings.hot).then(|| f.display_group().instances[slot].part.spec());
         let color = match hot_part {
             Some(_) if f.overheated(slot) => RED,
             Some(spec) if peak >= 0.8 * spec.heat_limit => AMBER,
@@ -1882,40 +1833,35 @@ impl Mission {
             None => MINT,
         };
         let temperature = g.text_count;
-        g.right(
-            x + 224.,
-            y - 46.,
-            13.,
-            color,
-            MONO,
-            format_args!("{peak:.0} K"),
-        );
+        g.right(x + 224., top, 13., color, MONO, format_args!("{peak:.0} K"));
         if let Some(spec) = hot_part {
             let name_x = x + 60.;
             let width = g.f.texts[temperature].x / g.scale - name_x - 6.;
             let name = fitted_telemetry_name(&spec.title, &spec.label, width);
-            g.txt(x + 19., y - 44., 10., SILVER, BOLD, "HEAT");
-            g.txt(name_x, y - 45., TELEMETRY_NAME_SIZE, WHITE, NORMAL, name);
+            g.txt(x + 19., top + 2., 10., SILVER, BOLD, "HEAT");
+            g.txt(name_x, top + 1., TELEMETRY_NAME_SIZE, WHITE, NORMAL, name);
         } else {
-            g.txt(x + 19., y - 44., 10., SILVER, BOLD, "HOTTEST PART");
+            g.txt(x + 19., top + 2., 10., SILVER, BOLD, "HOTTEST PART");
         }
         if heat > 0. {
-            g.fill(rect(x + 12., y - 29., 220. * heat as f32, 3.), RED);
+            g.fill(rect(x + 12., top + 17., 220. * heat as f32, 3.), RED);
         }
-
+    }
+    fn joint_row(&self, g: &mut Canvas, x: f32, top: f32) {
+        let f = &self.run.sim;
         let stress = &f.stress;
         let c = if stress.utilization >= 1. {
             RED
-        } else if stress.utilization >= 0.8 {
+        } else if stress.utilization >= damage::WARNING {
             AMBER
         } else {
             MINT
         };
-        g.txt(x + 19., y - 17., 10., SILVER, BOLD, "JOINT");
+        g.txt(x + 19., top + 2., 10., SILVER, BOLD, "JOINT");
         let percent = g.text_count;
         g.right(
             x + 224.,
-            y - 19.,
+            top,
             13.,
             c,
             MONO,
@@ -1926,82 +1872,138 @@ impl Mission {
             let name_x = x + 64.;
             let width = g.f.texts[percent].x / g.scale - name_x - 6.;
             let name = fitted_telemetry_name(&spec.title, &spec.label, width);
-            g.txt(name_x, y - 18., TELEMETRY_NAME_SIZE, WHITE, NORMAL, name);
+            g.txt(name_x, top + 1., TELEMETRY_NAME_SIZE, WHITE, NORMAL, name);
         }
         if stress.damage > 0. {
-            g.fill(rect(x + 12., y - 2., 220. * stress.damage as f32, 3.), RED);
+            g.fill(
+                rect(x + 12., top + 17., 220. * stress.damage as f32, 3.),
+                RED,
+            );
         }
-        let y = top + 16.;
-        for dy in [46., 67., 87.] {
-            g.fill(rect(x + 17., y + dy, 210., 1.), 0x86c4ce39);
-        }
-        for (i, label) in ["TURN RATE", "AIR DRAG", "FINS"].iter().enumerate() {
-            g.txt(x + 20., y + 51. + i as f32 * 20., 11., SILVER, BOLD, label);
-        }
-        let rate = f.angular_velocity().len().to_degrees();
-        g.right(
-            x + 224.,
-            y + 49.,
-            14.,
-            MINT,
-            MONO,
-            format_args!("{rate:.1} deg/s"),
-        );
-        g.right(
-            x + 224.,
-            y + 69.,
-            14.,
-            MINT,
-            MONO,
-            format_args!("{:.2} kN", f.drag() * 0.001),
-        );
-        fin_readout(g, f, x, y);
-        top - 2.
     }
 
-    fn status_panel(&mut self, g: &mut Canvas) {
-        use super::pilot::Computer;
+    fn run_file<'a>(&self, g: &Canvas<'a>) -> Option<&'a std::path::Path> {
         let f = &self.run.sim;
-        let pilot = self.view == View::Pilot;
-        let bottom = if pilot { crew::pilot_top(g.h, f) } else { g.h };
-        let file = g.i.pilot_file().filter(|_| {
+        g.i.pilot_file().filter(|_| {
             !self.paused()
                 && matches!(f.status, Status::Flying | Status::Landed)
                 && !f.blacked_out()
-        });
-        let expanded = self.run.paused
-            || pilot && self.hud.data
-            || f.status == Status::Crashed
-            || !matches!(self.run.warp(), Warp::Manual(_))
+        })
+    }
+
+    fn quiet_guidance(&self) -> bool {
+        let f = &self.run.sim;
+        f.immersion().is_none()
+            && (f.status == Status::Landed
+                || f.status == Status::Flying && !f.autopilot && !f.grounded())
+    }
+
+    // Shared with scene input. No reservation for idle manual flight.
+    fn status_height(&self, g: &Canvas) -> f32 {
+        use super::pilot::Computer;
+        let f = &self.run.sim;
+        if self.view == View::Pilot && self.hud.data {
+            129.
+        } else if self.inspecting_pause() {
+            91.
+        } else if self.run.paused {
+            38.
+        } else if self.loader.notice.is_some()
+            && matches!(f.status, Status::Flying | Status::Landed)
             || f.blacked_out()
             || f.crew_strain() >= 0.005
-            || self.loader.notice.is_some() && matches!(f.status, Status::Flying | Status::Landed)
-            || !matches!(self.run.computer(), Computer::Idle);
-        let top = if expanded {
-            self.readout(g, bottom - 127.);
-            bottom - 129.
+            || !matches!(self.run.computer(), Computer::Idle | Computer::Finished)
+        {
+            73.
+        } else if !matches!(self.run.warp(), Warp::Manual(_)) || f.status == Status::Crashed {
+            53.
+        } else if self.run_file(g).is_some()
+            || matches!(self.run.computer(), Computer::Finished)
+            || !self.quiet_guidance()
+        {
+            35.
         } else {
-            let r = rect(g.w - 244., bottom - 38., 252., 38.);
-            g.rounded(r, 4., 0x10161def);
-            let guidance = if f.status == Status::Landed && f.immersion().is_none() {
-                "Manual flight"
+            0.
+        }
+    }
+
+    fn armed_parachute(&self) -> Option<flight::Parachute> {
+        let f = &self.run.sim;
+        (0..f.display_group().instances.len())
+            .filter_map(|i| f.parachute(i))
+            .find(|p| p.armed)
+    }
+
+    fn power_reading(&self) -> Option<flight::Electricity> {
+        let e = self.run.sim.electricity();
+        (e.capacity > 0. || e.seats > 0 || e.probes > 0 || e.generation > 0. || !e.control)
+            .then_some(e)
+    }
+
+    fn over_status(&self, g: &Canvas) -> bool {
+        let f = &self.run.sim;
+        if f.eva().is_some() {
+            return false;
+        }
+        let pilot = self.view == View::Pilot;
+        let bottom = if pilot { crew::pilot_top(g.h, f) } else { g.h };
+        let top = bottom
+            - self.status_height(g)
+            - if self.armed_parachute().is_some() {
+                28.
             } else {
-                f.guidance()
-            };
-            let center = if file.is_some() {
-                r.x + 80.
+                0.
+            }
+            - if self.power_reading().is_some() {
+                48.
             } else {
-                r.cx() - 4.
+                0.
             };
-            g.center(center, r.y + 9., 15., MINT, MONO, guidance);
-            bottom - 40.
+        g.my >= top
+            || pilot
+                && self
+                    .instrument_stack(g, top)
+                    .is_some_and(|(_, layout)| g.over(layout.bounds))
+    }
+
+    fn instrument_stack(
+        &self,
+        g: &Canvas,
+        bottom: f32,
+    ) -> Option<(damage::Readings, damage::Layout)> {
+        let f = &self.run.sim;
+        let readings = damage::Readings::sample(f, self.hud.data, self.hud.folded)?;
+        let limit = if self.rover_drive_active() {
+            163.
+        } else if f.has_rcs() {
+            jets::bounds(g.w).bottom() + 4.
+        } else {
+            128.
         };
+        let layout = damage::Layout::new(g.w, bottom, limit, &readings, f.last_break.is_some());
+        Some((readings, layout))
+    }
+
+    fn status_panel(&mut self, g: &mut Canvas) {
+        let f = &self.run.sim;
+        let pilot = self.view == View::Pilot;
+        let bottom = if pilot { crew::pilot_top(g.h, f) } else { g.h };
+        let height = self.status_height(g);
+        let top = bottom - height;
+        let file = self.run_file(g);
+        if height > 0. {
+            self.readout(
+                g,
+                rect(g.w - 244., top + 2., 244., height - 2.),
+                file.is_some(),
+            );
+        }
         let f = &self.run.sim;
         if let Some(path) = file {
-            let run = if expanded {
+            let run = if pilot && self.hud.data {
                 rect(g.w - 111., top + 5., 74., 23.)
             } else {
-                rect(g.w - 84., top + 6., 74., 30.)
+                rect(g.w - 84., top + 5., 74., 26.)
             };
             if key(g, run, "RUN FILE", false)
                 && !g.i.pilot_changed
@@ -2012,11 +2014,7 @@ impl Mission {
                     .start(path, f.topology_revision(), self.pilot_file_lease());
             }
         }
-        let e = f.electricity();
-        let top = if let Some(p) = (0..f.display_group().instances.len())
-            .filter_map(|i| f.parachute(i))
-            .find(|p| p.armed)
-        {
+        let top = if let Some(p) = self.armed_parachute() {
             let r = rect(g.w - 244., top - 26., 252., 26.);
             g.rounded(r, 4., 0x10161def);
             g.txt(r.x + 12., r.y + 5., 12., WHITE, BOLD, "PARACHUTE");
@@ -2038,66 +2036,80 @@ impl Mission {
         } else {
             top
         };
-        let top =
-            if e.capacity > 0. || e.seats > 0 || e.probes > 0 || e.generation > 0. || !e.control {
-                let r = rect(g.w - 244., top - 46., 252., 46.);
-                g.rounded(r, 4., 0x10161def);
-                let color = if !e.control {
-                    RED
-                } else if e.charge < 0.1 * e.capacity {
-                    AMBER
-                } else {
-                    MINT
-                };
+        let top = if let Some(e) = self.power_reading() {
+            let r = rect(g.w - 244., top - 46., 252., 46.);
+            g.rounded(r, 4., 0x10161def);
+            let color = if !e.control {
+                RED
+            } else if e.charge < 0.1 * e.capacity {
+                AMBER
+            } else {
+                MINT
+            };
+            g.txt(
+                r.x + 12.,
+                r.y + 5.,
+                12.,
+                color,
+                MONO,
+                format_args!("BAT {}", ChargeReading(e.charge, e.capacity)),
+            );
+            g.right(
+                g.w - 10.,
+                r.y + 5.,
+                12.,
+                WHITE,
+                MONO,
+                format_args!("{} NET", PowerReading(e.generation - e.demand)),
+            );
+            if e.control {
                 g.txt(
                     r.x + 12.,
-                    r.y + 5.,
-                    12.,
-                    color,
+                    r.y + 23.,
+                    11.,
+                    MUTED,
                     MONO,
-                    format_args!("BAT {}", ChargeReading(e.charge, e.capacity)),
+                    format_args!("SEATS {}   PROBES {}", e.seats, e.probes),
                 );
-                g.right(
-                    g.w - 10.,
-                    r.y + 5.,
-                    12.,
-                    WHITE,
-                    MONO,
-                    format_args!("{} NET", PowerReading(e.generation - e.demand)),
-                );
-                if e.control {
-                    g.txt(
-                        r.x + 12.,
-                        r.y + 23.,
-                        11.,
-                        MUTED,
-                        MONO,
-                        format_args!("SEATS {}   PROBES {}", e.seats, e.probes),
-                    );
-                    if e.sunlight {
-                        g.right(g.w - 10., r.y + 23., 11., AMBER, BOLD, "SOLAR");
-                    }
-                } else {
-                    g.txt(
-                        r.x + 12.,
-                        r.y + 23.,
-                        11.,
-                        RED,
-                        BOLD,
-                        if e.probes > 0 {
-                            "PROBE OFFLINE"
-                        } else {
-                            "NO COMMAND MODULE"
-                        },
-                    );
+                if e.sunlight {
+                    g.right(g.w - 10., r.y + 23., 11., AMBER, BOLD, "SOLAR");
                 }
-                top - 48.
             } else {
-                top
-            };
+                g.txt(
+                    r.x + 12.,
+                    r.y + 23.,
+                    11.,
+                    RED,
+                    BOLD,
+                    if e.probes > 0 {
+                        "PROBE OFFLINE"
+                    } else {
+                        "NO COMMAND MODULE"
+                    },
+                );
+            }
+            top - 48.
+        } else {
+            top
+        };
         if pilot {
-            let top = self.telemetry(g, top);
-            self.impact_panel(g, top);
+            if let Some((readings, layout)) = self.instrument_stack(g, top) {
+                let shortcuts = self.instrument_shortcuts(g);
+                let lease = self.pilot_file_lease();
+                self.hud
+                    .inspection
+                    .draw(g, f, &readings, layout, shortcuts, lease);
+                if readings.foldable && (g.clicked(layout.header()) || shortcuts && g.hit(b';')) {
+                    self.hud.folded = !self.hud.folded;
+                }
+                if self.hud.data {
+                    self.telemetry(g, layout.telemetry, &readings);
+                } else {
+                    self.warning_rows(g, layout.telemetry, &readings);
+                }
+            } else {
+                self.hud.inspection = Default::default();
+            }
             if f.pilot_slot().is_some() {
                 crew::pilot(g, self, bottom);
             }
@@ -2105,53 +2117,74 @@ impl Mission {
     }
 
     pub(super) fn flight_computer_status(&self, g: &Canvas) -> Rect {
-        rect(
-            g.w - 233.,
-            crew::pilot_top(g.h, &self.run.sim) - 98.,
-            222.,
-            43.,
-        )
+        let bottom = crew::pilot_top(g.h, &self.run.sim);
+        if self.hud.data {
+            rect(g.w - 233., bottom - 98., 222., 43.)
+        } else {
+            rect(g.w - 233., bottom - 66., 222., 29.)
+        }
     }
 
-    fn readout(&mut self, g: &mut Canvas, y: f32) {
+    fn readout(&mut self, g: &mut Canvas, r: Rect, file: bool) {
         use super::pilot::Computer;
         let f = &self.run.sim;
         let (warp_mode, warp_index) = self.warp_selection();
-        let x = g.w - 244.;
-        panel(g, rect(x, y, 252., 127.));
-        if self.inspecting_pause() && !self.hud.help && self.run.can_step_paused() {
-            g.txt(x + 18., y + 9., 11., MINT, BOLD, "PAUSED");
+        let (x, y) = (r.x, r.y);
+        let full = self.view == View::Pilot && self.hud.data;
+        let inspecting = self.inspecting_pause();
+        if full {
+            panel(g, rect(x, y, 252., r.h));
+            if !inspecting {
+                g.txt(x + 18., y + 9., 11., MUTED, BOLD, "FLIGHT COMPUTER");
+            }
+            lamp(
+                g,
+                x + 222.,
+                y + 15.,
+                if f.autopilot || self.run.computer().active() {
+                    LAMP
+                } else if matches!(self.run.computer(), Computer::Failed(_)) {
+                    RED
+                } else {
+                    AMBER
+                },
+            );
         } else {
-            g.txt(x + 18., y + 9., 11., MUTED, BOLD, "FLIGHT COMPUTER");
+            g.rounded(r, 4., 0x10161def);
         }
-        if self.run.paused && self.view == View::Pilot && self.worker.is_some() {
-            // Early collision stops can be shorter than a millisecond.
-            // Leave room for the whole seconds on a longer mission.
+        let action = rect(x + 11., y + 79., 222., 38.);
+        if inspecting {
+            if !self.hud.help && self.run.can_step_paused() {
+                g.txt(x + 13., y + 6., 11., MINT, BOLD, "PAUSED");
+            }
             let (time, digits) = inspection_time(f.time);
             let elapsed = format!("{time:.digits$} s");
-            if crate::platform::measure(&elapsed, 11., MONO) <= 85. {
-                g.right(x + 207., y + 9., 11., MINT, MONO, elapsed);
+            if crate::platform::measure(&elapsed, 11., MONO) <= 125. {
+                g.right(x + 207., y + 6., 11., MINT, MONO, elapsed);
             }
-        }
-        lamp(
-            g,
-            x + 222.,
-            y + 15.,
-            if f.autopilot || self.run.computer().active() {
-                LAMP
-            } else if matches!(self.run.computer(), Computer::Failed(_)) {
-                RED
+            let status = self.flight_computer_status(g);
+            let action = if full {
+                action
             } else {
-                AMBER
-            },
-        );
-        let status_slot = rect(x + 11., y + 29., 222., 43.);
-        let action = rect(x + 11., y + 79., 222., 38.);
-        if self.inspecting_pause() {
-            self.paused_actions(g, self.flight_computer_status(g), action);
+                rect(status.x, status.bottom() + 4., status.w, 29.)
+            };
+            self.paused_actions(g, status, action);
             return;
         }
-        well(g, status_slot);
+        if full {
+            well(g, rect(x + 11., y + 29., 222., 43.));
+        }
+        let (title_x, title_y, size, hint_y, footer_y) = if full {
+            (x + 122., y + 40., 16., y + 79., y + 101.)
+        } else {
+            (
+                x + if file || self.run.paused { 79. } else { 122. },
+                y + 8.,
+                13.,
+                y + 30.,
+                y + 50.,
+            )
+        };
         let blackout = f.blacked_out() && f.status != Status::Crashed;
         if let Some(notice) = self.loader.notice
             && !blackout
@@ -2173,14 +2206,14 @@ impl Mission {
                 Notice::File => ("Load failed", "Could not read this file", RED),
                 Notice::Invalid(e) => ("File rejected", e.fault.message(), RED),
             };
-            g.center(x + 122., y + 40., 16., color, MONO, title);
-            g.center(x + 122., y + 79., 12., WHITE, BOLD, text);
+            g.center(title_x, title_y, size, color, MONO, title);
+            g.center(x + 122., hint_y, 12., WHITE, BOLD, text);
             if let Notice::Invalid(e) = notice
                 && e.line != 0
             {
                 g.center(
                     x + 122.,
-                    y + 101.,
+                    footer_y,
                     11.,
                     AMBER,
                     MONO,
@@ -2193,14 +2226,14 @@ impl Mission {
             {
                 g.center(
                     x + 122.,
-                    y + 101.,
+                    footer_y,
                     11.,
                     SILVER,
                     MONO,
                     format_args!("{name:.27}"),
                 );
             } else {
-                g.center(x + 122., y + 101., 11., SILVER, MONO, continuing);
+                g.center(x + 122., footer_y, 11., SILVER, MONO, continuing);
             }
             return;
         }
@@ -2239,13 +2272,19 @@ impl Mission {
             "Program stopped"
         } else if f.grounded() && matches!(f.status, Status::Pad | Status::Flying) {
             "On the pad"
+        } else if !full && self.quiet_guidance() {
+            if file {
+                "Pilot file"
+            } else {
+                "High acceleration"
+            }
         } else {
             f.guidance()
         };
         g.center(
-            x + 122.,
-            y + 40.,
-            16.,
+            title_x,
+            title_y,
+            size,
             if blackout || matches!(self.run.computer(), Computer::Failed(_)) {
                 RED
             } else {
@@ -2255,9 +2294,17 @@ impl Mission {
             status,
         );
         if self.run.paused {
+            let action = if full {
+                action
+            } else {
+                rect(x + 148., y + 3., 91., 30.)
+            };
             if key(g, action, "RESUME    P", true) {
                 self.toggle_pause();
             }
+            return;
+        }
+        if !full && r.h < 40. {
             return;
         }
         let hint = if self.run.warp() == Warp::AtNode {
@@ -2280,26 +2327,28 @@ impl Mission {
             "Warp    ,  slower    .  faster"
         } else if f.autopilot {
             "Click PILOT to take control"
+        } else if !full && f.crew_strain() >= 0.005 {
+            "Reduce acceleration"
         } else if self.hud.fine {
             "Fine pitch and yaw    6 for full"
         } else {
             "S Up   W Down   A/D Yaw   Q/E Roll"
         };
-        g.center(x + 122., y + 79., 12., WHITE, BOLD, hint);
+        g.center(x + 122., hint_y, 12., WHITE, BOLD, hint);
         if f.crew_strain() >= 0.005 && f.status != Status::Crashed {
             let color = if blackout { RED } else { AMBER };
-            g.txt(x + 15., y + 100., 11., color, BOLD, "CREW STRAIN");
+            g.txt(x + 15., footer_y, 11., color, BOLD, "CREW STRAIN");
             g.right(
                 x + 228.,
-                y + 99.,
+                footer_y,
                 12.,
                 color,
                 MONO,
                 format_args!("{:.0}%", f.crew_strain() * 100.),
             );
-            g.fill(rect(x + 15., y + 117., 213., 3.), NIGHT);
+            g.fill(rect(x + 15., footer_y + 15., 213., 3.), NIGHT);
             g.fill(
-                rect(x + 15., y + 117., 213. * f.crew_strain() as f32, 3.),
+                rect(x + 15., footer_y + 15., 213. * f.crew_strain() as f32, 3.),
                 color,
             );
             return;
@@ -2308,7 +2357,7 @@ impl Mission {
             Computer::Active(p) if p.sleeping() => {
                 g.center(
                     x + 122.,
-                    y + 101.,
+                    footer_y,
                     11.,
                     AMBER,
                     MONO,
@@ -2319,7 +2368,7 @@ impl Mission {
             Computer::Active(p) => {
                 g.center(
                     x + 122.,
-                    y + 101.,
+                    footer_y,
                     11.,
                     MINT,
                     MONO,
@@ -2330,7 +2379,7 @@ impl Mission {
             Computer::Failed(e) if e.line != 0 => {
                 g.center(
                     x + 122.,
-                    y + 101.,
+                    footer_y,
                     11.,
                     AMBER,
                     MONO,
@@ -2340,10 +2389,13 @@ impl Mission {
             }
             _ => {}
         }
-        if f.status == Status::Landed && self.hud.data {
+        if !full {
+            return;
+        }
+        if f.status == Status::Landed {
             g.center(
                 x + 122.,
-                y + 101.,
+                footer_y,
                 11.,
                 SILVER,
                 MONO,
@@ -2368,7 +2420,7 @@ impl Mission {
         } else {
             "Drag  Orbit     Scroll  Zoom     C  Reset"
         };
-        g.center(x + 122., y + 101., 11., SILVER, NORMAL, footer);
+        g.center(x + 122., footer_y, 11., SILVER, NORMAL, footer);
     }
     fn overlay(&mut self, g: &mut Canvas) -> Action {
         let f = &self.run.sim;
@@ -2947,7 +2999,7 @@ fn last_break_names_fit_beside_all_three_statuses() {
         for scale in [UiScale::MIN, UiScale::MAX] {
             let mut frame = Frame::default();
             let mut g = Canvas::scaled(&mut frame, &input, scale);
-            mission.impact_panel(&mut g, 750.);
+            mission.status_panel(&mut g);
             let labels = &g.f.texts[..g.text_count];
             let badge = labels.iter().find(|t| t.text == status).unwrap();
             let name = labels
@@ -2995,10 +3047,13 @@ fn heat_readout_fits_friendship_name_beside_temperature() {
     for scale in [UiScale::MIN, UiScale::MAX] {
         let mut frame = Frame::default();
         let mut g = Canvas::scaled(&mut frame, &input, scale);
-        mission.telemetry(&mut g, 750.);
+        mission.status_panel(&mut g);
         let labels = &g.f.texts[..g.text_count];
         let heat = labels.iter().find(|t| t.text == "HEAT").unwrap();
-        let name = labels.iter().find(|t| t.text == "Friendship 7").unwrap();
+        let name = labels
+            .iter()
+            .find(|t| t.text == "Friendship 7" && (t.y - heat.y).abs() <= 2. * g.scale)
+            .unwrap();
         let temp = labels
             .iter()
             .find(|t| t.text == expected_temperature)
@@ -3006,12 +3061,11 @@ fn heat_readout_fits_friendship_name_beside_temperature() {
         let right = |t: &crate::platform::Text| t.x + measure(&t.text, t.size, t.font);
         assert!(right(heat) < name.x);
         assert!(right(name) + 5. * g.scale <= temp.x);
-        let mut frame = Frame::default();
-        let mut g = Canvas::scaled(&mut frame, &input, scale);
-        mission.impact_panel(&mut g, 750.);
-        let labels = &g.f.texts[..g.text_count];
-        let name = labels.iter().find(|t| t.text == "Friendship 7").unwrap();
         let warning = labels.iter().find(|t| t.text == "BURNED OUT").unwrap();
+        let name = labels
+            .iter()
+            .find(|t| t.y == warning.y && t.text == "Friendship 7")
+            .unwrap();
         assert!(right(name) + 5. * g.scale <= warning.x);
     }
     let short = fitted_telemetry_name("Long title", "Label", 33.);
