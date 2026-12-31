@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-31T20:49:32.289Z",
+  "dependencies" : [
+    "23-contact-followups",
+    "00-air-push"
+  ],
+  "details" : "Check the combined history after the air update. Preserve exact game, recordings, examples and all earlier reports and first-parent tickets. Verify every evidence and additive log change, links, preceding public tip and clean checkout. Publish only the reviewed evidence with a normal explicit merge and push to main. Check remote and clean local agreement after publication. See tracker/23.md.",
+  "id" : "00-followups-push",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-00",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-32",
+    "task-33"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Publish the accepted follow-up evidence alongside the verified game",
+  "updatedAt" : "2026-12-31T20:49:32.291Z"
+}
