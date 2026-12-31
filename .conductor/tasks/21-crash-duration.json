@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-072d9f3e-ae0",
   "createdAt" : "2026-12-31T18:48:22.580Z",
   "dependencies" : [
 
@@ -18,5 +19,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Trial finite-duration crash loads across physical ticks",
-  "updatedAt" : "2026-12-31T18:48:22.582Z"
+  "updatedAt" : "2026-12-31T18:49:14.285Z"
 }
