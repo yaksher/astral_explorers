@@ -129,14 +129,15 @@ On the short hop the controls start levelling the nose at 0.05 m clearance.
 Throttle and fuel use stop at 0.15 m. The trainer reaches 1.63 m clearance
 and touches down at T+8.667 s at 70.38 m/s on the strip
 (runway X=206.13 m, Z=65.02 m, centreline Z=65 m). It rolls beyond the
-pavement and stops at T+24.100 s. All thirteen parts remain undamaged
+pavement and stops at T+24.108 s. All thirteen parts remain undamaged
 with a fuel fraction of 0.99238.
 
-The [current recording check](../mission/README.md#wren-hardware-and-pad-boarding)
-regenerates the hop alongside the five mission recordings. Model 457
-preserved all 1,446 ticks and the complete control stream of the model
-455 hop. Both runs reached the peak on tick 438 and each replay produced
-a byte-identical suspended snapshot.
+The [current recording check](../mission/README.md#dry-spaceport-craters)
+regenerates the hop alongside the five mission recordings. Models 457
+and 459 both reach the peak at tick 438. After touchdown the pitch
+controller first changes its input at tick 807 instead of 800. The new
+run stops at tick 1,447, one tick later. Replaying the new recording
+reproduces its suspended snapshot byte for byte.
 
 ## Wren short hop
 

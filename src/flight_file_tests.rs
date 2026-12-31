@@ -730,7 +730,7 @@ fn saturn_strike_capture_and_replay_stop_on_the_requested_control_tick() {
         craft::Craft,
         recording::{Start, StrikeSpeed},
     };
-    for (speed, tick) in [(StrikeSpeed::Mps500, 21), (StrikeSpeed::Mps250, 40)] {
+    for (speed, tick) in [(StrikeSpeed::Mps500, 21), (StrikeSpeed::Mps250, 41)] {
         let mut session = Session::recorded(Craft::lunar(), Start::SaturnStrike(speed)).unwrap();
         session.command(Command::Pause);
         for _ in 0..tick {

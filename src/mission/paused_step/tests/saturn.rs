@@ -6,8 +6,8 @@ fn saturn_strike_steps_follow_continuous_contact_and_resume() {
 
     // One-based player requests. Benchmark row i is player request i + 1.
     for (speed, first_short, stop_time, fixed) in [
-        (Mps500, 21_u32, 0.35034975371799548, &[33, 34][..]),
-        (Mps250, 40, 0.67652014103076130, &[46, 102, 103][..]),
+        (Mps500, 21_u32, 0.3553770436753031, &[33, 34][..]),
+        (Mps250, 41, 0.6932373686630887, &[46, 102, 103][..]),
     ] {
         let mut inspected = Session::recorded(Craft::lunar(), Start::SaturnStrike(speed)).unwrap();
         let mut natural = inspected.clone();
@@ -101,24 +101,13 @@ fn saturn_strike_steps_follow_continuous_contact_and_resume() {
                 reloaded.command(Command::Suspend(true));
                 assert!(saved == expected, "{speed:?} step {tick} suspended writer");
                 assert!(reloaded.checkpoint().snapshot().unwrap() == saved);
-                let continuous = snapshot(&natural);
+                assert!(
+                    snapshot(&natural) == saved,
+                    "{speed:?} at {tick} continuous"
+                );
                 if let Some(probe) = yaw_probe {
                     assert!(!m.run.sim.has_control());
                     assert!(probe == saved);
-                    assert_eq!(continuous.len(), saved.len());
-                    let offsets: Vec<_> = continuous
-                        .iter()
-                        .zip(&saved)
-                        .enumerate()
-                        .filter_map(|(i, (a, b))| (a != b).then_some(i))
-                        .collect();
-                    assert_eq!(offsets.len(), 1);
-                    let end = offsets[0] + 1;
-                    assert_eq!(&continuous[end - 8..end], &0_f64.to_le_bytes());
-                    assert_eq!(&saved[end - 8..end], &(-0_f64).to_le_bytes());
-                    eprintln!("neutral yaw sign at KSS offset {}", end - 1);
-                } else {
-                    assert!(continuous == saved, "{speed:?} at {tick} continuous");
                 }
                 if tick == 1 {
                     reloaded = Session::from_snapshot(&expected).unwrap();
