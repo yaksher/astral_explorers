@@ -1195,7 +1195,13 @@ impl Routing {
                 // Unpiloted wreckage carries no live electric bus.
                 site.thrust = 0.;
             } else if !site.solid {
-                site.thrust *= valves.get(slot, &site);
+                // The external supply can have closed since the last
+                // allocation. Do not latch a now inactive valve at a cut.
+                site.thrust *= if site.spec.airbreathing && valves.meter(&site) == 0. {
+                    0.
+                } else {
+                    valves.get(slot, &site)
+                };
                 site.role = EngineRole::Main;
             }
             lines.push(Line {

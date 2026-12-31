@@ -588,6 +588,10 @@ mod tests {
         assert!(f.engine_output(2) <= cap * f.engine_rating(2).isp * G0 * (1. + 1e-8));
         f.set_rcs_supply(Some(0.)).unwrap();
         assert_eq!(f.engine_output(2), 0.);
+        let mut loose = super::super::debris::release_whole(&f);
+        assert_eq!(loose.engine_output(2), 0.);
+        loose.step_to(f.time + 1. / 60., &f.terrain);
+        assert_eq!(loose.propellants(1).unwrap(), after);
         f.step(1. / 60.);
         assert_eq!(f.propellants(1).unwrap(), after);
         f.set_rcs(false);
