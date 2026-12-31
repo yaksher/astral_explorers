@@ -5,7 +5,7 @@
     "13-air-maps",
     "13-air-feed"
   ],
-  "details" : "Reproduce the measured Caravan Pusher 19.07 m at 19 s on the signed-axis propulsion stack vs >22 m needed. Keep stock and matched inputs visible. Check benchmarks/spaceplane/acceptance.rs launch and flight profiles and guide. Preserve neutral stick, disk clearance, distance, altitude, speed, attitude, no damage and replay criteria. Check Wren and Spear for related departures. Resolve via measured and justified example trim or other small physical craft adjustment if needed, after excluding simulation errors. No weakening tests or global engine retune. Recheck delayed throttle and steady flight. Document differences and evidence in tracker/31.md plus linked cases in benchmarks/spaceplane. Coordinate with 31-fast-aircraft and 22-spool.",
+  "details" : "Reproduce the measured Caravan Pusher 19.07 m at 19 s on the signed-axis propulsion stack vs >22 m needed. Keep stock and matched inputs visible. Check benchmarks/spaceplane/acceptance.rs launch and flight profiles and guide. Preserve neutral stick, disk clearance, distance, altitude, speed, attitude, no damage and replay criteria. Check Wren and Spear for related departures. Resolve via measured and justified example trim or other small physical craft adjustment if needed, after excluding simulation errors. No weakening tests or global engine retune. Recheck delayed throttle and steady flight. Document differences and evidence in tracker/31.md plus linked cases in benchmarks/spaceplane. Coordinate with 31-fast-aircraft and 22-spool.\nAlso own the startup assertion in tests/wren_trainer.rs. Verify cold response through the first 0.5 simulation seconds including the first accepted tick, with Wren 140 kW / 0.20 s exponential rise at actual local density, then retain the >125 kW lower bound throughout powered climb. Preserve cutoff, exact replay, clearance, no-damage, handling and landing checks.",
   "id" : "31-prop-departure",
   "labels" : [
     "M3",
@@ -19,5 +19,5 @@
   "parentID" : "22-air-power",
   "status" : "inProgress",
   "title" : "Preserve the Caravan and stock departures through engine startup",
-  "updatedAt" : "2026-12-31T19:32:45.655Z"
+  "updatedAt" : "2026-12-31T19:34:47.515Z"
 }
