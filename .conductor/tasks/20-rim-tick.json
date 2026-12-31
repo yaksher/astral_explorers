@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-2c442810-af2",
   "createdAt" : "2026-12-31T21:40:28.646Z",
   "dependencies" : [
     "20-rim-arrival",
@@ -19,5 +20,5 @@
   "parentID" : "20",
   "status" : "todo",
   "title" : "Check finite cap arrival during an uninterrupted flight tick with competing contact",
-  "updatedAt" : "2026-12-31T21:40:28.649Z"
+  "updatedAt" : "2026-12-31T21:47:01.449Z"
 }
