@@ -8,20 +8,26 @@ example is unchanged.
 
 ## Combined flight
 
-At `281eab45` the neutral departure cleared a metre in 410.58 m.
+At `ef21a49a` the neutral departure cleared a metre in 410.58 m.
 At 10.5 s the aircraft was 3.23 m clear with 0.89° pitch. The
 controlled departure cleared a metre in 301.41 m, then climbed to
 11.45 m after another 120 ticks. On the [recorded hop](short-hop.kmr)
 the peak was 1.69 m at tick 533. The 4 cm cue came at 10.267 s and
-X = 222.11 m. The returning wheel reached pavement at 10.27046 s,
-X = 227.95 m, Z = 64.89 m, closing at 2.08 m/s. The jet rolled off
-the end of the 480 m strip and stopped at X = 773.18 m on tick 1,533,
+X = 222.11 m. The returning wheel reached pavement at 10.27895 s,
+X = 228.54 m, Z = 64.89 m, closing at 2.08 m/s. The jet rolled off
+the end of the 480 m strip and stopped at X = 780.13 m on tick 1,539,
 with 99.2367% fuel. All 13 parts were intact.
 
-With 180 idle ticks before takeoff, the wheel returned at X = 220.89 m.
-At 15% and 17% fill on immediate starts, it returned at 224.75 and
-238.69 m. All three landed on the strip and rolled beyond it. The
-following development trials predate the combined engine changes.
+With 180 idle ticks before takeoff, the wheel returned at X = 221.35 m.
+At 15% and 17% fill on immediate starts, it returned at 226.25 and
+239.86 m. All three landed on the strip and rolled beyond it. At 17%
+only 14 cm of pavement remained at first contact.
+
+Before the [hinge interval correction](ramp-hinge/README.md),
+the same controller on `281eab45` also peaked at tick 533. The first
+wheel touched at 10.27046 s and X = 227.95 m. The jet stopped on tick
+1,533 at X = 773.18 m. The following development trials predate the
+combined engine changes.
 
 ## Departure
 

@@ -1116,7 +1116,8 @@ and ALC v12. The stock part file has CRC-32 `1788ed30`. All six
 recordings use KMR v18, model 463 and 60 Hz. The five mission streams
 preserve the gear commands, 22 contact groups and all six lunar event
 ticks. The [Dove controller](../spaceplane/dove.md#combined-flight)
-now peaks at tick 533 and stops at 1,533. Compare the temporary
-pre-integration run at 531 and 1,535. Run the [six recording checks](#dry-spaceport-craters)
+now peaks at tick 533 and stops at 1,539. Before the hinge change
+the same controller stopped at 1,533. The temporary pre-integration
+run peaked at 531 and stopped at 1,535. Run the [six recording checks](#dry-spaceport-craters)
 on this checkout. [Integration notes](../../tracker/23.md#airbreather-recordings-and-checkpoints)
 include the old-layout rejection tests.
