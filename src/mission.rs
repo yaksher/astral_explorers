@@ -206,6 +206,15 @@ impl Mission {
         Ok(mission)
     }
 
+    pub(crate) fn moon_landing(realtime: bool) -> Result<Self, &'static str> {
+        let craft = astral_explorers::recording::MoonLanding::craft();
+        Self::practice(
+            Session::new(craft, Start::MoonLanding)?,
+            "moon-landing",
+            realtime,
+        )
+    }
+
     pub(crate) fn lunar_impact(angle: LunarApproach, realtime: bool) -> Result<Self, &'static str> {
         let slot = match angle {
             LunarApproach::Vertical => "lunar-vertical",

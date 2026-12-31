@@ -994,3 +994,77 @@ fn lunar_impact_live_save_replay_retry_and_regular_lunar_orbit() {
         });
     }
 }
+
+#[test]
+fn moon_landing_has_its_own_save_and_restarts_at_the_loaded_instant() {
+    store("moon-landing", |dir| {
+        let mut m = Mission::moon_landing(true).unwrap();
+        assert!(
+            m.files
+                .dir
+                .as_ref()
+                .unwrap()
+                .ends_with("scenarios/moon-landing")
+        );
+        m.files.dir = Some(dir.into());
+        let opening = m.run.sim.sample();
+        m.toggle_pause();
+        m.command(Command::Gear);
+        wait(&mut m, |m| {
+            m.run.timing.steps >= 3 && m.run.sim.gear().extending()
+        });
+        m.toggle_pause();
+        wait(&mut m, |m| m.run.paused());
+        m.set_menu(true);
+        m.save_run();
+        complete(&mut m, Notice::Saved(1));
+        let saved = writer(&m);
+        assert!(saved.run().sim.time > 0.);
+        assert!(World::default().park(&m).is_err());
+        let editor = Editor::default();
+        let fresh = m.retry(&editor).unwrap();
+        assert_eq!(fresh.run.sim.sample(), opening);
+        assert!(fresh.run.paused());
+        m.load_run();
+        complete(&mut m, Notice::Loaded(1));
+        assert!(m.in_scenario() && m.resumed);
+        assert!(writer(&m).snapshot().unwrap() == saved.snapshot().unwrap());
+        let retry = m.retry(&editor).unwrap();
+        assert!(retry.run.paused() && !retry.run.suspended);
+        assert_eq!(retry.files.dir.as_deref(), Some(dir));
+        assert_eq!(retry.run.sim.sample(), saved.run().sim.sample());
+        assert_eq!(retry.run.sim.gear(), saved.run().sim.gear());
+    });
+}
+
+#[test]
+fn moon_landing_can_be_flown_with_the_keyboard_alone() {
+    use astral_explorers::flight::Gear;
+    let mut m = Mission::moon_landing(false).unwrap();
+    let mut previous = 0;
+    // Draw the actual key transitions and advance the quiet intervals
+    // without rendering. W pitches out the initial ten degrees.
+    for (tick, key, pitch) in [
+        (0, Some(b'P'), false),
+        (60, None, true),
+        (90, Some(b'G'), true),
+        (172, None, false),
+        (346, Some(b'Z'), false),
+        (766, Some(b'X'), false),
+    ] {
+        m.advance(f64::from(tick - previous) / 60.);
+        previous = tick;
+        let mut i = test_input();
+        i.dt = 0.;
+        i.keys[b'W' as usize] = pitch as u8;
+        if let Some(key) = key {
+            i.hits[key as usize] = 1;
+        }
+        draw(&mut m, &i);
+    }
+    m.advance(6.);
+    let f = &m.run.sim;
+    assert_eq!((f.status, f.gear()), (Status::Landed, Gear::Deployed));
+    assert!(f.tilt() < 3. && f.touchdown_speed < 2. && !f.autopilot);
+    assert_eq!(f.impact_damage(), [0; 4]);
+}

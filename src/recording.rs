@@ -16,7 +16,7 @@ mod command;
 mod snapshot;
 mod strike;
 mod world;
-pub use crate::flight::LunarApproach;
+pub use crate::flight::{LunarApproach, MoonLanding};
 pub use snapshot::MAX_SNAPSHOT_BYTES;
 pub use strike::StrikeSpeed;
 pub use world::{Edit, Vessel, cull_indices};
@@ -77,6 +77,7 @@ pub enum Start {
     Rendezvous(Craft, Approach),
     SaturnStrike(StrikeSpeed),
     LunarImpact(LunarApproach),
+    MoonLanding,
 }
 
 impl Start {
@@ -89,6 +90,7 @@ impl Start {
                 | Self::Asteroids
                 | Self::SaturnStrike(_)
                 | Self::LunarImpact(_)
+                | Self::MoonLanding
         )
     }
 
@@ -98,7 +100,11 @@ impl Start {
         } else {
             Flight::try_new(craft)?
         };
-        if matches!(self, Self::LunarImpact(_)) {
+        if *self == Self::MoonLanding {
+            if *craft != MoonLanding::craft() {
+                return Err("Moon landing requires the stock Eagle lander");
+            }
+        } else if matches!(self, Self::LunarImpact(_)) {
             if *craft != LunarApproach::craft() {
                 return Err("Moon impact requires the stock dry capsule and tank");
             }
@@ -113,11 +119,15 @@ impl Start {
             Self::Meteors => sim.meteor_watch(),
             Self::Asteroids => sim.asteroid_flyby(),
             Self::LunarImpact(angle) => angle.place(&mut sim),
+            Self::MoonLanding => MoonLanding::place(&mut sim),
             Self::SaturnStrike(speed) => speed.place(&mut sim, craft)?,
             Self::Rendezvous(target, approach) => sim.rendezvous_test(target, *approach)?,
         }
         let mut run = Run::new(sim);
-        if matches!(self, Self::SaturnStrike(_) | Self::LunarImpact(_)) {
+        if matches!(
+            self,
+            Self::SaturnStrike(_) | Self::LunarImpact(_) | Self::MoonLanding
+        ) {
             run.command(Command::Pause);
         }
         Ok(run)
@@ -154,6 +164,12 @@ impl LunarApproach {
 }
 
 fn initial_roster(f: &Flight, start: Option<&Start>) -> Vec<Vessel> {
+    if let Some(Start::MoonLanding) = start {
+        return vec![Vessel {
+            name: "Eagle".into(),
+            ..Vessel::default()
+        }];
+    }
     if let Some(Start::LunarImpact(angle)) = start {
         return vec![Vessel {
             name: angle.vessel_name().into(),
@@ -431,6 +447,7 @@ impl Recording {
             Start::SaturnStrike(StrikeSpeed::Mps250) => 14,
             Start::LunarImpact(LunarApproach::Vertical) => 15,
             Start::LunarImpact(LunarApproach::Angled) => 16,
+            Start::MoonLanding => 17,
         };
         if let Start::Rendezvous(target, _) = &self.start {
             write(target)?;
@@ -491,6 +508,7 @@ impl Recording {
                     LunarApproach::Angled
                 })
             }
+            17 if other.is_empty() && craft == MoonLanding::craft() => Start::MoonLanding,
             12 => Start::Rendezvous(
                 Craft::decode(other).map_err(|_| Error::Design)?,
                 Approach::Hypervelocity,

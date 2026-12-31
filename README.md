@@ -70,7 +70,11 @@ Click a building or its label. Select **VAB** (**V**) to edit a rocket, **Plane 
 
 **Esc → Return to Space Center** saves the solo world, including other craft, released stages, terrain changes and elapsed time. The next launch joins that world. The whole fleet advances while you fly or run the tracking station clock. Time stops at the center and in the VAB. Return to the center before quitting to keep the current flight. Board any astronaut and let an impact finish before returning. Rendezvous, sea drop, meteor watch, asteroid flyby and the rover track are separate practice runs.
 
-**Scenarios** offers Rover Track, Sea Drop, Meteor Watch, Start in Orbit, Asteroid Flyby, Rendezvous, Docking, Station Docking, Moon impact and Saturn V impact. Each flight comes with a suitable craft. Where available, select **Load craft** and choose from **Examples** or **Saved**. **Use workbench** copies the design from the most recently used assembly room. Neither room loses its edits.
+**Scenarios** offers Rover Track, Sea Drop, Meteor Watch, Start in Orbit, Asteroid Flyby, Rendezvous, Docking, Station Docking, Moon landing, Moon impact and Saturn V impact. Each flight comes with a suitable craft. Where available, select **Load craft** and choose from **Examples** or **Saved**. **Use workbench** copies the design from the most recently used assembly room. Neither room loses its edits.
+
+Choose **Scenarios → Moon landing → Start Flight** to fly Eagle over the [surveyed lunar site](content/terrain/landing.md). You start paused, 120 m up with the engine ready. Press **P**, click **UP** below SAS to level the cabin, then press **G** to lower the legs. For keyboard flight, hold **W** for about 1.9 seconds instead of clicking **UP**.
+
+Press **Z** for full thrust as the altimeter passes **58 m**. Watch the vertical speed above the digits. Press **X** when the descent slows to **−1 m/s**, or immediately on contact if you touch down sooner. Aim for an upright **LANDED** with all four legs intact. **Esc → Restart Scenario** returns to the opening pause or, after loading a practice save, to that saved instant.
 
 Choose **Scenarios → Moon impact** to inspect an 8 km/s collision. Click, tap or press **1** for **Vertical** (8 m clear of the slope) or **2** for **Angled** (4.8 m clear). Vertical means perpendicular to the hillside. The instruments measure tilt and lateral speed relative to the Moon’s radius, so both can be nonzero. Each approach opens paused at 1× and has its own save.
 

@@ -713,3 +713,103 @@ fn lunar_impact_picker_and_live_controls_fit_small_screens() {
         }
     }
 }
+
+#[test]
+fn moon_landing_briefing_and_restart_preserve_bench_and_world() {
+    use astral_explorers::flight::Gear;
+    let small = Input {
+        width: 800.,
+        height: 450.,
+        ..test_input()
+    };
+    let key = |game: &mut Game, code: usize| {
+        let mut input = small.clone();
+        input.hits[code] = 1;
+        render(game, input);
+    };
+    let choose = |game: &mut Game, label: &str| {
+        let frame = render(game, small.clone());
+        let text = frame.texts[..frame.active_labels]
+            .iter()
+            .find(|t| t.text == label)
+            .unwrap();
+        render(
+            game,
+            Input {
+                pressed: true,
+                mx: text.x + 2.,
+                my: text.y + text.size * 0.5,
+                ..small.clone()
+            },
+        );
+    };
+    for scale in [UiScale::MIN, UiScale::default(), UiScale::MAX] {
+        let mut game = Game {
+            ui_scale: scale,
+            ..Game::default()
+        };
+        game.editor.load_jets();
+        let bench = game.editor.craft.clone();
+        game.scenarios();
+        let check = |game: &mut Game, expected: &str| {
+            let frame = render(game, small.clone());
+            assert!(has(&frame, expected));
+            let labels = &frame.texts[..frame.active_labels];
+            for (i, t) in labels.iter().enumerate() {
+                let right = t.x + measure(&t.text, t.size, t.font);
+                assert!(
+                    t.x >= 0. && t.y >= 0. && right <= small.width && t.y + t.size <= small.height,
+                    "Clipped {}",
+                    t.text
+                );
+                for u in &labels[..i] {
+                    assert!(
+                        t.y + t.size <= u.y
+                            || u.y + u.size <= t.y
+                            || right <= u.x
+                            || u.x + measure(&u.text, u.size, u.font) <= t.x,
+                        "{} overlaps {}",
+                        t.text,
+                        u.text
+                    );
+                }
+            }
+        };
+        check(&mut game, "Moon landing");
+        for (label, hint) in [
+            ("Saturn V impact", "500 m/s"),
+            ("Moon impact", "Vertical"),
+            ("Moon landing", "Extend the landing legs."),
+        ] {
+            key(&mut game, platform::UP);
+            key(&mut game, 13);
+            check(&mut game, hint);
+            key(&mut game, 27);
+            choose(&mut game, label);
+            check(&mut game, hint);
+            if label != "Moon landing" {
+                key(&mut game, 27);
+            }
+        }
+        if scale == UiScale::MAX {
+            choose(&mut game, "Start Flight    Enter");
+        } else {
+            key(&mut game, 13);
+        }
+        let opening = game.mission().run.sim.sample();
+        assert!(game.mission().run.can_step_paused());
+        key(&mut game, b'P' as usize);
+        key(&mut game, b'G' as usize);
+        assert!(game.mission().run.sim.gear().extending());
+        key(&mut game, 27);
+        choose(&mut game, "RESTART SCENARIO");
+        assert!(game.mission().run.can_step_paused());
+        assert_eq!(game.mission().run.sim.sample(), opening);
+        assert_eq!(game.mission().run.sim.gear(), Gear::Stowed);
+        key(&mut game, 27);
+        choose(&mut game, "BACK TO SCENARIOS");
+        assert!(matches!(game.menu.page, Page::Scenarios));
+        assert_eq!(game.editor.craft, bench);
+        assert!(game.world.parked.is_none());
+    }
+}
