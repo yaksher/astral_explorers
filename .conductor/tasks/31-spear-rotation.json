@@ -6,7 +6,7 @@
     "31-prop-departure",
     "14-skin-loads"
   ],
-  "details" : "Reproduce both required failures on exactly 281eab45, stock src/wheel_fold.rs and weighted tests/skin_loads.rs. Keep old fixed 187/252/336/504, clean 1350, cycle 660, weighted 600 +120 and all failed samples in evidence. Find the actual physical cause and compare gear release on unchanged design with engine spin-up. If pilot timing is sufficient, use one understandable revised runway technique with minimal command changes, ordinary cold startup, same craft, controls, loads, gear strokes and absolute checks whenever possible. Verify original altitude, horizontal speed, all phase, deployment, no harm, weighted seat norms, torque, neutral vs mixed expected separation, resume and KMR checks unchanged. No weakened physical assertion or masking a real defect. Keep old scripts reproducible and test a small input margin. Only test code and pilot instructions or records with tracker/31.md and links to relevant logs. Confirm with main before changing time horizons or hardware. Release integration via 23-air-check.",
+  "details" : "Reproduce both required failures on exactly 281eab45, stock src/wheel_fold.rs and weighted tests/skin_loads.rs. Keep old fixed 187/252/336/504, clean 1350, cycle 660, weighted 600 +120 and all failed samples in evidence. Find the actual physical cause and compare gear release on unchanged design with engine spin-up. If pilot timing is sufficient, use one understandable revised runway technique with minimal command changes, ordinary cold startup, same craft, controls, loads, gear strokes and absolute checks whenever possible. Verify original altitude, horizontal speed, all phase, deployment, no harm, weighted seat norms, torque, neutral vs mixed expected separation, resume and KMR checks unchanged. No weakened physical assertion or masking a real defect. Keep old scripts reproducible and test a small input margin. Only test code and pilot instructions or records with tracker/31.md and links to relevant logs. Confirm with main before changing time horizons or hardware. Release integration via 23-air-check.\nAccepted 465ffc0c only on 281eab45. Cold pitch 250–315 and gear 399/567 restore both 144-tick strokes, extending at 660 and complete at 711. 1350 clean 585.535 m, 395.805 m/s. Loaded fork still 600, wing 7 alone lost at 645 mixed, no neutral loss. Both originals, full margins and short release miss at 479.167 m preserved. 11 focused checks, 24 observations and 293 hashes confirmed, 91a84e57. Tests and records only. Rerun at final 23-air-check.",
   "id" : "31-spear-rotation",
   "labels" : [
     "M3",
@@ -22,7 +22,7 @@
     "T07"
   ],
   "parentID" : "22-air-power",
-  "status" : "review",
+  "status" : "done",
   "title" : "Fly Spear’s gear cycle and loaded wing tests with a spooling turbine",
-  "updatedAt" : "2026-12-31T21:27:33.895Z"
+  "updatedAt" : "2026-12-31T21:27:55.523Z"
 }
