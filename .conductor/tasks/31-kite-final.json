@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-31T21:36:09.658Z",
+  "dependencies" : [
+    "31-kite-engine",
+    "31-spool-ladder",
+    "31-spear-rotation"
+  ],
+  "details" : "On ef21a49a8f51f9d3f4b03acd3db73134aa58fbb4 with final 04610561 load ladder and e6f16280 catalogue, repeat 2cf658da’s three historical routes and single revised landing unchanged. Compare actual result rows, events, snapshots, first divergence, collision/crew and stop, replay and all reachable restores. Equal model numbers or KMR bytes alone are insufficient. Keep all historical results separate. Use one compact matched diagnostic from exact sources. No handling edits, aircraft changes, output overwrites or clocks. Add a small independent delta in benchmarks/spaceplane/kite-engine and tracker/31.md with pin hashes and limits. DM final results to air and main.",
+  "id" : "31-kite-final",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-14",
+    "task-22",
+    "task-23",
+    "task-30",
+    "task-31",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "22-air-power",
+  "status" : "todo",
+  "title" : "Verify final hinge timing on the loaded Kite flight",
+  "updatedAt" : "2026-12-31T21:36:09.660Z"
+}

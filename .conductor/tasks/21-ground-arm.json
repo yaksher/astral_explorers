@@ -5,7 +5,7 @@
     "21-cut-depth",
     "21-impact-shift"
   ],
-  "details" : "On a3dbd209 and the underlying original dry 525f8ccf parked 500 only, audit 27 at 53/4133. The tangent used an arm 0.548/0.860 m clear when another wall was metres buried and applied 519,798 N s. Reconstruct the earliest large contribution to closing against 29. Using saved geometry and exact journal chronology, bound which real surface features could carry the load, distinguish the center-of-pressure of a broad patch from a genuinely inadmissible point. Track material, pose, speeds, edits, support, lever and torque. Can any combination of actual closing unilateral contacts reproduce the reported force and moment within ordinary friction and work constraints? Use conservative inner/outer bounds, report ambiguity explicitly, preserve 1/4-worker history. If records insufficient stop and identify minimal missing measurements. No new game behavior, no fresh observer builds, no broad runs or overlap with later tick 58 feasibility. Reproducible check in benchmarks/encounters, tracker/21.md and links to 20/23.",
+  "details" : "On a3dbd209 and the underlying original dry 525f8ccf parked 500 only, audit 27 at 53/4133. The tangent used an arm 0.548/0.860 m clear when another wall was metres buried and applied 519,798 N s. Reconstruct the earliest large contribution to closing against 29. Using saved geometry and exact journal chronology, bound which real surface features could carry the load, distinguish the center-of-pressure of a broad patch from a genuinely inadmissible point. Track material, pose, speeds, edits, support, lever and torque. Can any combination of actual closing unilateral contacts reproduce the reported force and moment within ordinary friction and work constraints? Use conservative inner/outer bounds, report ambiguity explicitly, preserve 1/4-worker history. If records insufficient stop and identify minimal missing measurements. No new game behavior, no fresh observer builds, no broad runs or overlap with later tick 58 feasibility. Reproducible check in benchmarks/encounters, tracker/21.md and links to 20/23.\nAccepted 6957bfc3 over 1342c457. Rechecked the 181 markers, 41 audit and 22 ground records on both settings, two tube bounds and four certificates. The preceding crater adds 526.466 mm of clearance. No single contact or converged simultaneous patch explains the 4133 force and torque. Six loads pass only the weaker budget test. Preserve the 76 KiB negative result, no activation.",
   "id" : "21-ground-arm",
   "labels" : [
     "M3",
@@ -19,7 +19,7 @@
     "T05"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Reconstruct the first large off-surface load on the dry Saturn tank",
-  "updatedAt" : "2026-12-31T21:34:07.002Z"
+  "updatedAt" : "2026-12-31T21:36:09.660Z"
 }

@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-31T21:36:09.658Z",
+  "dependencies" : [
+    "23-opening-alloc",
+    "00-gear-push"
+  ],
+  "details" : "Prepare the actual narrow Debris::clone_from optimization from 0c321c1e for ef21a49a. Keep fresh clone, ground, cold, empty and mismatch paths unchanged. Every Fold and Slots field eagerly copied with independent ownership, exhaustive fields so future Crush additions cannot silently disappear. No caching, serialization, cadence, work or scheduler changes. Keep the safety proof and regression concise. Verify restored/repeated/cut snapshots, newly released engines, allocation and capacity behavior, spilled Slots, roster shrink/growth, independent mutation and actual presentation copies. Compare state, saved bytes, events, TER and work at 1/4 workers on final stock and candidate including parked 500/250, fly and contrasting small/slow/fast impacts. Highlight any mismatch before widening tests. No clocks or speed claim. Preserve earlier offline study as-is. Provide separate small code, regression and tracker/23.md delta tested on exact integrated air source for later review.",
+  "id" : "23-fold-reuse",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-14",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-32",
+    "task-33",
+    "T03",
+    "T05"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Reuse exact-size crush buffers when refreshing fragment snapshots",
+  "updatedAt" : "2026-12-31T21:36:09.660Z"
+}
