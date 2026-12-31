@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-df960006-cdf",
   "createdAt" : "2026-12-31T22:14:35.919Z",
   "dependencies" : [
     "00-air-push"
@@ -16,5 +17,5 @@
   "parentID" : "23-field-play",
   "status" : "todo",
   "title" : "Take optional flight assignments at the space center",
-  "updatedAt" : "2026-12-31T22:14:35.921Z"
+  "updatedAt" : "2026-12-31T22:14:52.829Z"
 }
