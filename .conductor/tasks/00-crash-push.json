@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T19:34:02.775Z",
+  "dependencies" : [
+    "00-review-push",
+    "23-crash-reports"
+  ],
+  "details" : "Verify reviewed offline archive against benchmarks/encounters/{duration,horizon,slices}, release checks and linked tracker notes. Preserve negative decisions, remove no caveats. No game, tape, layout or runtime change. On clean main merge only the approved integration tree, preserving canonical tickets. Push an exact reviewed SHA via normal fast-forward and confirm GitHub head.",
+  "id" : "00-crash-push",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-20",
+    "task-21",
+    "task-23"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Publish the reviewed crash experiments and retained decisions",
+  "updatedAt" : "2026-12-31T19:34:02.776Z"
+}

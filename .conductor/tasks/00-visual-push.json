@@ -1,0 +1,21 @@
+{
+  "createdAt" : "2026-12-31T19:34:02.775Z",
+  "dependencies" : [
+    "00-crash-push",
+    "23-visual-check"
+  ],
+  "details" : "Publish the reviewed visual and editing integration matching tracker/30.md#individual-eva-boot-and-glove-placement and tracker/32.md#flying-a-wren-with-separate-ailerons. Confirm all reviewed source identities, no leftover capture hooks, no local user paths, intact task tree, no physics or recording changes. Verify GitHub head and exact ordinary push.",
+  "id" : "00-visual-push",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Publish tested walking and editor changes",
+  "updatedAt" : "2026-12-31T19:34:02.776Z"
+}
