@@ -83,28 +83,31 @@ pub(super) fn state(
 }
 
 // Keep delivery and limits visible while accelerating on a booster.
-// Inspect a single labelled unit rather than summing incompatible maps.
-// Only ask the feed solver for this unit, even on a multi-engine plane.
+// Prefer the unit delivering the most thrust. Show residual response
+// after cutoff only when no high-speed unit is actually producing thrust.
 pub(super) fn draw(g: &mut Canvas, f: &Flight) -> bool {
     let Some(air) = f.air_data() else {
         return false;
     };
-    let Some((i, part)) = f
+    let mut output = f.engine_outputs();
+    let Some((i, thrust)) = f
         .display_group()
         .instances
         .iter()
         .enumerate()
         .filter(|(_, p)| p.part.spec().airbreathing && crate::air_power::high_speed(p.part.spec()))
-        .max_by(|(a, _), (b, _)| {
-            let drive = |i| f.engine_response(i).unwrap_or_default();
-            drive(*a).total_cmp(&drive(*b))
+        .map(|(i, _)| (i, output(i)))
+        .max_by(|(a, left), (b, right)| {
+            left.total_cmp(right).then_with(|| {
+                let drive = |i| f.engine_response(i).unwrap_or_default();
+                drive(*a).total_cmp(&drive(*b))
+            })
         })
     else {
         return false;
     };
-    let s = part.part.spec();
+    let s = f.display_group().instances[i].part.spec();
     let e = s.air_envelope().unwrap();
-    let thrust = f.engine_output(i);
     let drive = f.engine_response(i).unwrap_or_default();
     let (status, color) = state(f, i, f.part_supply(i).unwrap(), thrust);
     let y = 105.;

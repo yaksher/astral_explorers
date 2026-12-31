@@ -209,8 +209,9 @@ fn engine(
 fn ship_streams(f: &Flight, steered: bool, mut visit: impl FnMut(Stream)) {
     // Companions use the passive, unsteered hull mesh.
     let steering = if steered { f.gimbal_axes() } else { &[] };
+    let mut output = f.engine_outputs();
     for (slot, &part) in f.display_group().instances.iter().enumerate() {
-        let force = f.engine_output(slot);
+        let force = output(slot);
         if force <= 0. {
             continue;
         }

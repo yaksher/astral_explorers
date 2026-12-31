@@ -102,7 +102,7 @@ impl Path {
         self,
         mix: &mut Mix,
         parts: &[Instance],
-        output: impl Fn(usize) -> f64,
+        mut output: impl FnMut(usize) -> f64,
         rating: impl Fn(usize) -> f64,
         shaft_hz: impl Fn(usize) -> Option<f64>,
         pressure: f64,
@@ -285,7 +285,7 @@ impl Effects {
         ear.path(f.pos, true).vehicle(
             mix,
             &f.display_group().instances,
-            |i| f.engine_output(i),
+            f.engine_outputs(),
             |i| f.engine_rating(i).thrust,
             |i| f.propeller_hz(i),
             f.air_data().map_or(0., |a| a.pressure),
@@ -1226,6 +1226,44 @@ mod tests {
     }
 
     #[test]
+    fn air_hardware_batch_keeps_a_mixed_shaft_and_turbine_separate_at_cutoff() {
+        let mut craft = Craft::empty();
+        for p in [Part::WrenProp, Part::WrenCabin, Part::Fuselage, Part::HF120] {
+            craft.insert(p, craft.stack_len()).unwrap();
+        }
+        let mut f = Flight::try_new(&craft).unwrap();
+        let sample = |f: &Flight| {
+            let cam = camera(24.);
+            let mut fx = Effects {
+                mix: Some(Mix::default()),
+                ..Default::default()
+            };
+            fx.listen(&cam, f);
+            let mut mix = fx.mix.unwrap();
+            let mut jets = Vec::new();
+            exhaust_fx::draw(&mut jets, &cam, f, 1440., 900.);
+            assert_eq!(mix.duct.gain(), 0.);
+            let shaft = mix.rotor(2).frequency();
+            let jet = mix.turbine.frequency();
+            assert_eq!(jets.len(), usize::from(jet > 0.));
+            if let Some(p) = jets.first() {
+                assert_eq!(p.seed & 15, 8);
+            }
+            (shaft, jet, jets)
+        };
+        assert_eq!(sample(&f), (0., 0., vec![]));
+        f.launch();
+        f.step(0.15);
+        let inventory = f.propellants(2);
+        let active = sample(&f);
+        assert!(active.0 > 0. && active.1 > 0.);
+        assert_eq!(sample(&f), active);
+        assert_eq!(f.propellants(2), inventory);
+        f.set_throttle(0.);
+        assert_eq!(sample(&f), (active.0, 0., vec![]));
+    }
+
+    #[test]
     fn aviation_audio_uses_delivered_thrust_and_measured_shaft_coast() {
         let hear = |flight: &Flight| {
             let mut fx = Effects {
@@ -1245,7 +1283,9 @@ mod tests {
             f.step(1. / 60.);
         }
         let mut powered = hear(&f);
-        assert!(powered.turbine.frequency() > 1500.);
+        let load = (f.engine_output(3) / Part::CaravanTurboprop.spec().thrust).clamp(0., 1.);
+        let pitch = 2050. * (0.47 + 0.53 * load.sqrt());
+        assert!((f64::from(powered.turbine.frequency()) - pitch).abs() < 0.032);
         assert!((powered.rotor(4).frequency() as f64 - f.propeller_hz(3).unwrap()).abs() < 0.032);
         assert!((10.0..31.7).contains(&powered.rotor(4).frequency()));
         f.set_throttle(0.);
