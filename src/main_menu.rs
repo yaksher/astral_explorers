@@ -34,6 +34,7 @@ enum Page {
     Disconnect,
     Scenarios,
     Prepare(Scenario, Box<editor::Editor>),
+    MoonLanding(Box<Flight>),
     Strike {
         focus: usize,
         preview: scenarios::ImpactPreview,
@@ -301,6 +302,10 @@ impl Game {
             self.draw_multiplayer(g);
             return;
         }
+        if matches!(self.menu.page, Page::MoonLanding(_)) {
+            self.draw_moon_landing(g);
+            return;
+        }
         if matches!(self.menu.page, Page::Strike { .. }) {
             self.draw_strike(g);
             return;
@@ -342,7 +347,9 @@ impl Game {
             },
             Page::Scenarios => self.draw_scenarios(g, x),
             Page::Disconnect => self.confirm_disconnect(g, x),
-            Page::Multiplayer | Page::Prepare(..) | Page::Strike { .. } => unreachable!(),
+            Page::Multiplayer | Page::Prepare(..) | Page::MoonLanding(_) | Page::Strike { .. } => {
+                unreachable!()
+            }
             Page::New(field, names) => {
                 let y = g.h * 0.5 - 171.;
                 heading(g, x, y, "New World");

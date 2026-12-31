@@ -5,7 +5,7 @@ use crate::{Departure, Destination, Editor, Mission};
 use astral_explorers::{
     craft::Part,
     flight::Approach,
-    recording::{LunarApproach, Start, StrikeSpeed},
+    recording::{LunarApproach, MoonLanding, Start, StrikeSpeed},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -18,6 +18,7 @@ pub(super) enum Scenario {
     Rendezvous,
     Dock,
     Station,
+    Landing,
     Moon,
     Strike,
 }
@@ -27,7 +28,7 @@ pub(super) enum ImpactPreview {
     Moon([Box<Flight>; 2]),
 }
 
-const ALL: [Scenario; 10] = [
+const ALL: [Scenario; 11] = [
     Scenario::Track,
     Scenario::Sea,
     Scenario::Meteors,
@@ -36,6 +37,7 @@ const ALL: [Scenario; 10] = [
     Scenario::Rendezvous,
     Scenario::Dock,
     Scenario::Station,
+    Scenario::Landing,
     Scenario::Moon,
     Scenario::Strike,
 ];
@@ -60,6 +62,10 @@ impl Scenario {
             Self::Rendezvous => ("Rendezvous", "Match another craft's orbit and speed."),
             Self::Dock => ("Docking", "Guide two capsules to a soft capture."),
             Self::Station => ("Station Docking", "Approach a powered station and dock."),
+            Self::Landing => (
+                "Moon landing",
+                "Fly Eagle through the final 120 m of descent.",
+            ),
             Self::Moon => (
                 "Moon impact",
                 "Inspect a vertical or angled impact at 8 km/s.",
@@ -137,6 +143,15 @@ impl Scenario {
                     g.line((x + 12. * d, y - 6.), (x + 12. * d, y + 6.), 2., c);
                 }
             }
+            Self::Landing => {
+                g.ring(x, y - 6., 6., 2., c);
+                g.line((x - 8., y), (x + 8., y), 2., c);
+                for d in [-1., 1.] {
+                    g.line((x + 5. * d, y), (x + 10. * d, y + 8.), 2., c);
+                    g.line((x + 7. * d, y + 8.), (x + 13. * d, y + 8.), 2., c);
+                }
+                g.line((x - 13., y + 13.), (x + 13., y + 13.), 1.5, c);
+            }
             Self::Moon => {
                 g.ring(x - 3., y + 3., 9., 2., c);
                 g.ring(x - 6., y + 4., 2., 1.5, c);
@@ -167,6 +182,10 @@ impl Scenario {
     }
 
     fn prepare(self, rendezvous: Approach) -> Result<Page, &'static str> {
+        if self == Self::Landing {
+            let preview = Start::MoonLanding.run(&MoonLanding::craft())?;
+            return Ok(Page::MoonLanding(Box::new(preview.sim)));
+        }
         if self == Self::Moon {
             let craft = LunarApproach::craft();
             let preview = |angle| {
@@ -226,9 +245,10 @@ impl Menu {
             "--station" => Scenario::Station,
             "--saturn" => Scenario::Strike,
             "--lunar-impact" => Scenario::Moon,
+            "--moon-landing" => Scenario::Landing,
             _ => {
                 return Err(
-                    "Expected --sea, --meteors, --asteroids, --orbit, --rendezvous, --hypervelocity, --dock, --station, --saturn or --lunar-impact",
+                    "Expected --sea, --meteors, --asteroids, --orbit, --rendezvous, --hypervelocity, --dock, --station, --saturn, --lunar-impact or --moon-landing",
                 );
             }
         };
@@ -299,6 +319,71 @@ impl Game {
                     Err(error) => self.menu.notify(error),
                 }
             }
+        }
+    }
+
+    pub(super) fn draw_moon_landing(&mut self, g: &mut Canvas) {
+        let Page::MoonLanding(ship) = &self.menu.page else {
+            unreachable!()
+        };
+        g.scene(1, rect(0., 0., g.w, g.h), self.elapsed);
+        let area = rect(g.w * 0.4, 0., g.w * 0.6, g.h);
+        spatial::pilot(
+            g,
+            area,
+            &mut spatial::FlightCamera::default(),
+            ship.display_group(),
+            ship,
+        );
+        g.f.scene[18] = self.clouds as u8 as f32;
+
+        let r = rect(54., g.h * 0.5 - 206., 444., 412.);
+        let x = r.x + 24.;
+        let y = r.y + 24.;
+        panel(g, r);
+        g.txt(x, y, 14., GOLD, BOLD, "SCENARIOS");
+        g.txt(x, y + 25., 30., WHITE, BOLD, Scenario::Landing.label().0);
+        g.txt(
+            x,
+            y + 77.,
+            16.,
+            WHITE,
+            NORMAL,
+            "Eagle is tilted 10 degrees and falling at 6 m/s.",
+        );
+        g.txt(
+            x,
+            y + 103.,
+            15.,
+            MUTED,
+            NORMAL,
+            "Start paused, 120 m above the surveyed site.",
+        );
+        for (i, (control, action)) in [
+            ("P", "Resume the descent."),
+            ("W / S", "Level Eagle or click UP below SAS."),
+            ("G", "Extend the landing legs."),
+            ("Z", "Apply full thrust near 58 m."),
+            ("X", "Cut at -1 m/s or at ground contact."),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let line = y + 151. + 29. * i as f32;
+            g.txt(x, line, 15., GOLD, BOLD, control);
+            g.txt(x + 68., line, 16., WHITE, NORMAL, action);
+        }
+        let go = key(
+            g,
+            rect(r.right() - 246., y + 316., 222., 48.),
+            "Start Flight    Enter",
+            true,
+        );
+        if back(g, x, y + 318.) {
+            self.scenarios();
+        } else if go || g.hit(13) {
+            self.menu.show(Page::Scenarios);
+            self.enter_flight(Mission::moon_landing(self.realtime));
         }
     }
 

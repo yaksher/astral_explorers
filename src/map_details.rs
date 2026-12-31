@@ -1,5 +1,6 @@
 //! Keep a reference to the event, never its old screen position or countdown.
 use super::*;
+use astral_explorers::terrain::Terrain;
 use map_camera::Projection;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -289,10 +290,17 @@ impl Chart {
                     if hot { WHITE } else { MUTED },
                 );
             }
-            let r = place(&self.tags, area, p, row, matches!(id.kind, Kind::Point(_)));
+            // Only a visible detail needs a site. Re-read the current snapshot
+            // even when a pin survives an edit to the forecast's terrain.
+            let site = (id.kind == Kind::Impact && s.body.is_solid())
+                .then(|| Site::survey(f.terrain(), s));
+            let r = place(&self.tags, area, p, row, id.kind, site.as_ref());
             self.tags.reserve(r.inset(-4.));
             let eta = (!conic_only).then_some(s.time - f.time);
             id.card(g, r, s, eta, pinned, map.origin.body);
+            if let Some(site) = site {
+                site.draw(g, r, pinned);
+            }
             Some(r)
         };
         for pin in &mut pins {
@@ -313,9 +321,21 @@ impl Chart {
 }
 
 // Try the outer side first and keep simultaneous readouts clear of labels.
-fn place(tags: &Tags, area: Rect, p: Point, row: Option<Rect>, small: bool) -> Rect {
-    let (w, h) = if small { (157., 24.) } else { (182., 78.) };
-    let gap = if tags.used.iter().any(|r| r.has(p.0, p.1)) {
+fn place(
+    tags: &Tags,
+    area: Rect,
+    p: Point,
+    row: Option<Rect>,
+    kind: Kind,
+    site: Option<&Site>,
+) -> Rect {
+    let (w, h) = match kind {
+        Kind::Point(_) => (157., 24.),
+        Kind::Impact => (220., site.map_or(99., Site::card_height)),
+        _ => (182., 78.),
+    };
+    // Leave room for the IMPACT callout between the cross and the card.
+    let gap = if kind == Kind::Impact || tags.used.iter().any(|r| r.has(p.0, p.1)) {
         98.
     } else {
         57.
@@ -345,6 +365,134 @@ fn place(tags: &Tags, area: Rect, p: Point, row: Option<Rect>, small: bool) -> R
     fallback.unwrap()
 }
 
+fn pin_tint(muted: bool, color: Color) -> Color {
+    if muted {
+        mix(color, 0x8c969ffa, 0.48)
+    } else {
+        color
+    }
+}
+
+struct Site {
+    height: f64,
+    floor: f64,
+    slope: f64,
+    spread: f64,
+    shore: bool,
+}
+
+impl Site {
+    fn survey(terrain: &Terrain, event: Sample) -> Self {
+        let body = event.body;
+        let up = event.local().normalized();
+        let center = terrain.surface(body, up, event.time);
+        let floor = center.floor(body);
+        let liquid = center.height > floor;
+        let ground = up * (body.radius() + floor);
+        let mut low = floor;
+        let mut high = floor;
+        let mut shore = false;
+        let mut sample = |r: Vec3| {
+            let s = terrain.surface(body, r.normalized(), event.time);
+            let h = s.floor(body);
+            low = low.min(h);
+            high = high.max(h);
+            shore |= (s.height > h) != liquid;
+            h
+        };
+
+        // Match Terrain::normal's one-metre stencil, reusing the same four
+        // heights for relief. Terrain::survey would hide those samples.
+        let east = if up.z.abs() < 0.9 {
+            up.clockwise()
+        } else {
+            up.cross(Vec3::X)
+        }
+        .normalized();
+        let north = up.cross(east);
+        let dx = (sample(ground + east) - sample(ground - east)) * 0.5;
+        let dy = (sample(ground + north) - sample(ground - north)) * 0.5;
+        // Four more samples at the rim of the 10 m diameter footprint.
+        for dir in [east + north, east - north] {
+            let offset = dir * (5. * std::f64::consts::FRAC_1_SQRT_2);
+            sample(ground + offset);
+            sample(ground - offset);
+        }
+        Self {
+            height: center.height,
+            floor,
+            slope: dx.hypot(dy).atan().to_degrees(),
+            spread: high - low,
+            shore,
+        }
+    }
+
+    fn liquid(&self) -> bool {
+        self.height > self.floor
+    }
+
+    fn card_height(&self) -> f32 {
+        if self.liquid() { 182. } else { 163. }
+    }
+
+    fn draw(&self, g: &mut Canvas, r: Rect, muted: bool) {
+        let tint = |color| pin_tint(muted, color);
+        let (left, right) = (r.x + 14., r.right() - 14.);
+        let mut y = r.y + 76.;
+        let (kind, color) = match (self.liquid(), self.shore) {
+            (false, false) => ("DRY LAND", WHITE),
+            (false, true) => ("DRY / SHORE", WHITE),
+            (true, false) => ("LIQUID", BLUE),
+            (true, true) => ("LIQUID / SHORE", BLUE),
+        };
+        g.txt(left, y, 13., tint(color), BOLD, kind);
+        g.right(
+            right,
+            y,
+            14.,
+            tint(color),
+            MONO,
+            format_args!("{:.2} m", self.height),
+        );
+        if self.liquid() {
+            y += 19.;
+            g.txt(left, y, 13., tint(MUTED), BOLD, "BED");
+            g.right(
+                right,
+                y,
+                14.,
+                tint(WHITE),
+                MONO,
+                format_args!("{:.2} m", self.floor),
+            );
+        }
+        y += 19.;
+        let slope = if self.liquid() { "BED SLOPE" } else { "SLOPE" };
+        g.txt(left, y, 13., tint(MUTED), BOLD, slope);
+        g.right(
+            right,
+            y,
+            14.,
+            tint(WHITE),
+            MONO,
+            format_args!("{:.1} deg", self.slope),
+        );
+        y += 21.;
+        well(g, rect(r.x + 7., y - 3., r.w - 14., 43.));
+        g.txt(left, y, 13., tint(MUTED), BOLD, "10 m across");
+        g.right(right, y, 13., tint(MUTED), NORMAL, "9 samples");
+        g.txt(left, y + 19., 13., tint(WHITE), BOLD, "Floor spread");
+        g.right(
+            right,
+            y + 19.,
+            14.,
+            tint(WHITE),
+            MONO,
+            format_args!("{:.2} m", self.spread),
+        );
+    }
+}
+
 impl Id {
     fn card(
         self,
@@ -355,13 +503,7 @@ impl Id {
         muted: bool,
         origin: Body,
     ) {
-        let tint = |color| {
-            if muted {
-                mix(color, 0x8c969ffa, 0.48)
-            } else {
-                color
-            }
-        };
+        let tint = |color| pin_tint(muted, color);
         let seconds = eta.unwrap_or_default().max(0.).ceil() as u64;
         let (h, m, s) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
         let (title, primary) = match self.kind {
@@ -403,12 +545,23 @@ impl Id {
         g.right(right, r.y + 7., 11., tint(MUTED), MONO, body);
         well(g, rect(r.x + 7., r.y + 25., r.w - 14., 46.));
         let altitude = (event.pos - primary.position(event.time)).len() - primary.radius();
-        let (value, unit, precision) = if altitude < 1000. {
+        let (value, unit, precision) = if altitude < 1000. || self.kind == Kind::Impact {
             (altitude, "m", 1)
         } else {
             (altitude / 1000., "km", 3)
         };
         let color = if self.kind == Kind::Impact {
+            g.txt(left, r.y + 31., 12., tint(MUTED), BOLD, "CRAFT ALT");
+            if !self.body.is_solid() {
+                g.center(
+                    r.cx(),
+                    r.y + 76.,
+                    12.,
+                    tint(MUTED),
+                    BOLD,
+                    "NO SOLID SURFACE",
+                );
+            }
             RED
         } else {
             self.color(origin)
@@ -468,6 +621,224 @@ mod tests {
             ..Default::default()
         });
         (f, chart)
+    }
+
+    fn over_site(body: Body, fixed: Vec3, time: f64) -> Sample {
+        let up = fixed.rotated(Vec3::Z, -body.angular_speed() * time);
+        Sample {
+            pos: body.position(time) + up * (body.radius() + 80.),
+            vel: Vec3::ZERO,
+            body,
+            time,
+        }
+    }
+
+    #[test]
+    fn impact_uses_the_rotating_hillside_and_moving_lunar_site_at_arrival() {
+        let terrain = Terrain::default();
+        let hillside = Vec3::new(7100., EARTH_RADIUS, -1320.).normalized();
+        for (body, fixed) in [
+            (Body::Earth, hillside),
+            (Body::Moon, Vec3::Y),
+            (Body::Moon, Vec3::Z),
+        ] {
+            let base = terrain.survey(body, fixed, 0.);
+            if body == Body::Earth {
+                assert!(fixed.dot(base.normal) < 0.99999 && base.surface.height > 0.);
+            }
+            for time in [21_600., 127_000.] {
+                let event = over_site(body, fixed, time);
+                let site = Site::survey(&terrain, event);
+                let up = event.local().normalized();
+                let normal = terrain.survey(body, up, time).normal;
+                let slope = up.dot(normal).clamp(-1., 1.).acos().to_degrees();
+                assert!((site.height - base.surface.height).abs() < 1e-5);
+                assert!((site.slope - slope).abs() < 1e-4);
+                assert!(!site.liquid() && site.spread > 0.);
+                assert!((event.local_radius() - body.radius() - 80.).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn impact_reports_both_sides_of_a_natural_coast_and_the_submerged_floor() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.drop_offshore();
+        let (mut land, mut water) = (Vec3::Y, f.up());
+        let ocean = Site::survey(f.terrain(), over_site(f.body, water, 0.));
+        assert!(ocean.liquid() && ocean.height == 0. && ocean.floor < -100.);
+        assert!(!ocean.shore);
+        while (land - water).len() * EARTH_RADIUS > 0.25 {
+            let middle = (land + water).normalized();
+            if f.terrain().surface(f.body, middle, 0.).floor(f.body) < 0. {
+                water = middle;
+            } else {
+                land = middle;
+            }
+        }
+        for (fixed, liquid) in [(land, false), (water, true)] {
+            let site = Site::survey(f.terrain(), over_site(f.body, fixed, 21_600.));
+            assert_eq!(site.liquid(), liquid);
+            assert!(site.shore && site.spread > 0.);
+        }
+    }
+
+    #[test]
+    fn impact_spread_includes_each_outer_sample_without_moving_the_centre() {
+        let event = over_site(Body::Earth, Vec3::Y, 21_600.);
+        for x in [-1., 1.] {
+            for z in [-1., 1.] {
+                // Only one of the nine sites is inside this two-metre-radius pool.
+                let rim = Vec3::Y * EARTH_RADIUS + Vec3::new(x, 0., z).normalized() * 5.;
+                let mut terrain = Terrain::default();
+                terrain.excavate(Body::Earth, rim, 2., 0.4).unwrap();
+                let site = Site::survey(&terrain, event);
+                assert_eq!((site.height, site.slope, site.spread), (0., 0., 0.4));
+                assert!(!site.liquid() && site.shore);
+            }
+        }
+    }
+
+    #[test]
+    fn impact_keeps_the_negative_floor_of_an_isolated_strike_dry() {
+        let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
+        let mut tank = craft.config(1).unwrap();
+        tank.fuel = 0;
+        tank.oxidizer = 0;
+        craft.set_config(1, tank).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.launch();
+        f.set_autopilot(false);
+        f.set_throttle(0.);
+        f.pos = Vec3::new(90., EARTH_RADIUS, -120.).normalized() * (f.pos.len() + 0.001);
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 160.;
+        f.step(0.01);
+        let (body, center, _, radius) = f.terrain().damage_regions().next().unwrap();
+        let event = over_site(body, center.normalized(), 21_600.);
+        let site = Site::survey(f.terrain(), event);
+        assert!((site.height + 0.22 * radius).abs() < 1e-6);
+        assert!(!site.liquid() && !site.shore && site.spread > 0.);
+    }
+
+    #[test]
+    fn impact_pin_updates_after_excavation_without_advancing_the_ship() {
+        use astral_explorers::{
+            pilot::{Command, Run},
+            recording::Session,
+        };
+
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
+        f.drop_offshore();
+        let up = Vec3::new(90., EARTH_RADIUS, -120.).normalized();
+        f.pos = up * (EARTH_RADIUS + 3000.);
+        f.vel = f.body.surface_velocity(f.pos) - up * 250.;
+        let mut session = Session::unrecorded(Run::new(f));
+        session.command(Command::Suspend(true));
+        let f = &session.run().sim;
+        let state = session.snapshot().unwrap();
+        let mut chart = Chart::default();
+        chart.camera.set_view(0., 0., 1500.);
+        let away = (0., 0.);
+        let shown =
+            |texts: &[(String, Color)], name: &str| texts.iter().filter(|(t, _)| t == name).count();
+        assert_eq!(shown(&draw(&mut chart, f, away, false), "9 samples"), 0);
+        let path = chart.coast.data.samples.clone();
+        let event = chart.coast.data.impact.unwrap();
+        let frame = Reference::new(f, chart.focus);
+        let area = rect(210., 105., 925., 500.);
+        let map = chart.camera.view(area, chart.focus, frame, f, &[], false);
+        let p = map.project(frame.position(event)).unwrap();
+        let texts = draw(&mut chart, f, p, false);
+        assert_eq!(shown(&texts, "DRY LAND"), 1);
+        assert_eq!(shown(&draw(&mut chart, f, p, true), "9 samples"), 1);
+        assert_eq!(chart.details.len(), 1);
+        assert_eq!(shown(&draw(&mut chart, f, away, false), "DRY LAND"), 1);
+        assert_eq!(chart.coast.data.samples, path);
+        assert!(session.snapshot().unwrap() == state);
+
+        let fixed = event
+            .local()
+            .normalized()
+            .rotated(Vec3::Z, f.body.angular_speed() * event.time);
+        let mut f = f.clone();
+        for depth in [0.5, 1.] {
+            // Distinct histories with equal edit counts must both refresh the pin.
+            let mut pool = Terrain::default();
+            pool.excavate(f.body, fixed, 8., depth).unwrap();
+            f.set_terrain(pool);
+            let texts = draw(&mut chart, &f, away, false);
+            assert_eq!(shown(&texts, "LIQUID"), 1);
+            assert_eq!(shown(&texts, &format!("-{depth:.2} m")), 1);
+            assert_eq!(shown(&texts, "BED SLOPE"), 1);
+            assert_eq!(shown(&texts, "DRY LAND"), 0);
+            assert_eq!(f.sample(), session.run().sim.sample());
+        }
+        let bounds = chart.details[0].bounds.unwrap();
+        draw(&mut chart, &f, (bounds.cx(), bounds.bottom() - 12.), true);
+        assert!(chart.details.is_empty());
+    }
+
+    #[test]
+    fn impact_labels_fit_at_both_scales_and_pressure_has_no_ground_readings() {
+        use crate::{platform::measure, ui_scale::UiScale};
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            for body in [Body::Earth, Body::Moon, Body::Jupiter] {
+                let mut input = test_input();
+                input.width = 1024.;
+                input.height = 640.;
+                let mut frame = Frame::default();
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                let mut f = Flight::try_new(&Craft::default()).unwrap();
+                f.orbit_test_at(body);
+                let mut chart = Chart::default();
+                chart.refresh(&f);
+                let mut event = over_site(body, Vec3::Y, 360_000.);
+                let altitude = if body == Body::Moon {
+                    12_345.
+                } else {
+                    -12_345.
+                };
+                event.pos = body.position(event.time)
+                    + event.local().normalized() * (body.radius() + altitude);
+                chart.coast.data.impact = Some(event);
+                let id = Id::impact(Path::Pilot, body, chart.coast.data.patches.len() - 1);
+                toggle(&mut chart.details, id);
+                if body == Body::Earth {
+                    let mut pool = Terrain::default();
+                    pool.excavate(body, Vec3::Y, 4., 1.).unwrap();
+                    f.set_terrain(pool);
+                }
+                chart.focus_body(body);
+                let area = rect(210., 105., g.w - 415., g.h - MAP_VERTICAL_INSET);
+                let view = Reference::new(&f, chart.focus);
+                let map = chart.camera.view(area, chart.focus, view, &f, &[], false);
+                chart.draw_details(&mut g, &f, area, &map, None, true);
+                let r = chart.details[0].bounds.unwrap();
+                let labels = &g.f.texts[..g.text_count];
+                let has = |s: &str| labels.iter().any(|t| t.text == s);
+                assert!(has("CRAFT ALT") && has(&format!("{altitude:.1} m")));
+                assert_eq!(has("10 m across"), body.is_solid());
+                assert_eq!(has("LIQUID / SHORE"), body == Body::Earth);
+                assert_eq!(has("1.00 m"), body == Body::Earth);
+                assert_eq!(has("NO SOLID SURFACE"), !body.is_solid());
+                for (i, t) in labels.iter().enumerate() {
+                    let width = measure(&t.text, t.size, t.font);
+                    assert!(r.has(t.x / g.scale, t.y / g.scale));
+                    assert!(r.has((t.x + width) / g.scale, (t.y + t.size) / g.scale));
+                    for u in &labels[..i] {
+                        assert!(
+                            t.y + t.size <= u.y
+                                || u.y + u.size <= t.y
+                                || t.x + width <= u.x
+                                || u.x + measure(&u.text, u.size, u.font) <= t.x,
+                            "{} overlaps {}",
+                            t.text,
+                            u.text
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

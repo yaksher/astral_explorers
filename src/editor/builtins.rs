@@ -98,6 +98,11 @@ pub(super) const EXAMPLES: &[Example] = &[
         design: include_str!("../../examples/survey-rover.craft"),
     },
     Example {
+        name: "Trail Rover",
+        hint: "Runway / I K drive, J L steer",
+        design: include_str!("../../examples/trail-rover.craft"),
+    },
+    Example {
         name: "Workshop",
         hint: "Orbit / cargo and folding arrays",
         design: include_str!("../../examples/workshop.craft"),
@@ -114,7 +119,7 @@ fn embedded_examples_fit_and_use_stock_picker_parts() {
     use astral_explorers::craft::{Craft, parts};
     use std::collections::HashSet;
 
-    assert_eq!(EXAMPLES.len(), 20);
+    assert_eq!(EXAMPLES.len(), 21);
     let printable = |s: &str, limit| {
         !s.is_empty()
             && s.len() <= limit

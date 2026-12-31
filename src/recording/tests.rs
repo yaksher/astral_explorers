@@ -1585,3 +1585,116 @@ fn lunar_impact_origins_require_empty_target_and_the_dry_stack() {
         assert_eq!(recheck(bad), Err(Error::Design));
     }
 }
+
+#[test]
+fn moon_landing_requires_a_solo_eagle_and_preserves_the_survey() {
+    use crate::flight::{Gear, Status};
+    let craft = MoonLanding::craft();
+    let session = Session::recorded(craft.clone(), Start::MoonLanding).unwrap();
+    let f = &session.run().sim;
+    assert!(session.run().can_step_paused());
+    assert_eq!(session.practice_craft(), Some(&craft));
+    assert!(session.lunar_approach().is_none());
+    assert_eq!((f.body, f.time, f.status), (Body::Moon, 0., Status::Flying));
+    assert_eq!(f.gear(), Gear::Stowed);
+    assert!(f.has_control() && f.sas() && !f.autopilot);
+    assert_eq!(f.throttle, 0.);
+    assert_eq!(f.stages().len(), 1);
+    assert_eq!(f.display_group().instances.len(), 4);
+    assert_eq!(f.terrain().revision(), 0);
+    let tile = crate::terrain::lunar_surveys()[1];
+    let up = f.up();
+    let east = up.x.atan2(up.y);
+    let north = -up.z.asin();
+    // Inside the full-resolution core of the real descent survey.
+    assert!((east - tile.east).hypot(north - tile.north) * f.body.radius() < 500.);
+    assert!((f.altitude() - 120.).abs() < 1e-5);
+    assert!((f.tilt() - 10.).abs() < 1e-5);
+    assert!((f.vertical_speed() + 6.).abs() < 1e-6 && f.horizontal_speed() < 1e-6);
+    let tape = session.recording().unwrap();
+    let bytes = tape.encode().unwrap();
+    assert_eq!(bytes[bytes.len() - 9], 17);
+    restore(&session);
+    assert!(Start::MoonLanding.run(&Craft::lunar()).is_err());
+    let mut invalid = tape.clone();
+    invalid.craft = Craft::lunar();
+    assert_eq!(
+        Recording::decode(&invalid.encode().unwrap()),
+        Err(Error::Design)
+    );
+    invalid.craft = craft;
+    invalid.start = Start::Rendezvous(target(), Approach::Closing);
+    let mut pair = invalid.encode().unwrap();
+    let index = pair.len() - 9;
+    pair[index] = 17;
+    assert_eq!(recheck(pair), Err(Error::Design));
+}
+
+#[test]
+fn moon_landing_replays_a_burn_and_a_hands_off_crash() {
+    use crate::flight::{Gear, Status};
+    for burn in [true, false] {
+        let mut live = Session::recorded(MoonLanding::craft(), Start::MoonLanding).unwrap();
+        assert!(live.tick());
+        assert_eq!(live.run().sim.time, 0.);
+        live.command(Command::Pause);
+        let mut loaded = None;
+        for tick in 0..1200 {
+            if tick == 480 {
+                live.command(Command::Pause);
+                live.command(Command::Suspend(true));
+                let mut saved = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+                for s in [&mut live, &mut saved] {
+                    s.command(Command::Suspend(false));
+                    assert!(s.run().paused() && s.tick());
+                    s.command(Command::Pause);
+                }
+                loaded = Some(saved);
+            }
+            // Both writers receive exactly the same remaining control edges.
+            for s in std::iter::once(&mut live).chain(&mut loaded) {
+                if burn {
+                    match tick {
+                        60 => s.command(Command::Hold(Hold::Upright)),
+                        90 => s.command(Command::Gear),
+                        346 => {
+                            assert_eq!(s.run().sim.altitude().round(), 58.);
+                            s.command(Command::Throttle(1.));
+                        }
+                        766 => {
+                            assert!((s.run().sim.vertical_speed() + 1.).abs() < 0.05);
+                            s.command(Command::Throttle(0.));
+                        }
+                        _ => {}
+                    }
+                }
+                s.tick();
+            }
+            if live.run().sim.status != Status::Flying {
+                break;
+            }
+        }
+        let f = &live.run().sim;
+        if burn {
+            assert_eq!(f.status, Status::Landed);
+            assert_eq!(f.gear(), Gear::Deployed);
+            assert!(f.has_control() && f.tilt() < 3. && f.touchdown_speed < 2.);
+            assert_eq!(f.impact_damage(), [0; 4]);
+        } else {
+            assert_eq!(f.status, Status::Crashed);
+            assert!(!f.has_control() && f.touchdown_speed > 20.);
+        }
+        eprintln!(
+            "{:?} at tick {} / {:.3} m/s",
+            f.status,
+            live.recording().unwrap().ticks(),
+            f.touchdown_speed
+        );
+        live.command(Command::Suspend(true));
+        let mut loaded = loaded.unwrap();
+        loaded.command(Command::Suspend(true));
+        let bytes = live.snapshot().unwrap();
+        assert!(loaded.snapshot().unwrap() == bytes);
+        assert!(restore(&live).snapshot().unwrap() == bytes);
+    }
+}

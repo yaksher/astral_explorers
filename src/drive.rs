@@ -12,6 +12,8 @@ mod files;
 mod panel;
 #[path = "track_save.rs"]
 mod save;
+#[path = "track_slalom.rs"]
+pub(crate) mod slalom;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Lane {
@@ -19,6 +21,7 @@ enum Lane {
     Ramp,
     Slick,
     Paired,
+    Slalom,
 }
 impl Lane {
     fn title(self) -> &'static str {
@@ -27,6 +30,7 @@ impl Lane {
             Self::Ramp => "Jump ramp",
             Self::Slick => "Low grip",
             Self::Paired => "Paired run",
+            Self::Slalom => "Slalom",
         }
     }
     fn run(self) -> Road {
@@ -35,6 +39,7 @@ impl Lane {
             Self::Ramp => Road::new(7.),
             Self::Slick => Road::new(-7.),
             Self::Paired => Road::paired(),
+            Self::Slalom => Road::new(slalom::LANE),
         }
     }
 }
@@ -70,6 +75,7 @@ pub(super) struct Display {
     peer: Option<Telemetry>,
     target: Target,
     control: Input,
+    slalom: Option<slalom::Run>,
     blocked: bool,
     suspended: bool,
 }
@@ -81,17 +87,22 @@ struct Trial {
     target: Target,
     control: Input,
     suspended: bool,
+    slalom: Option<slalom::Run>,
     blocked: bool,
 }
 impl Trial {
     fn new(lane: Lane, world: u64) -> Self {
-        Self::at_boundary(
+        let mut trial = Self::at_boundary(
             lane.run(),
             world,
             Target::Both,
             [true, lane == Lane::Paired],
             false,
-        )
+        );
+        if lane == Lane::Slalom {
+            trial.slalom = Some(slalom::Run::default());
+        }
+        trial
     }
 
     fn at_boundary(
@@ -119,6 +130,7 @@ impl Trial {
             target,
             control: Input::default(),
             suspended,
+            slalom: None,
             blocked: false,
         };
         // A linked rover starts with neutral steering. An unlinked
@@ -163,6 +175,7 @@ impl Trial {
     // Capture the sampled demands after revocation and same-tick
     // replacement. A rejected log write must leave both queues intact.
     fn advance(&mut self, log: Option<&mut InputLog>) -> Result<(), InputLogError> {
+        let before = self.slalom.map(|_| self.world.view().frame);
         let step = if let Some(log) = log {
             let mut pending = self.ports.clone();
             let inputs = pending.each_mut().map(Port::sample);
@@ -178,6 +191,11 @@ impl Trial {
                 .drive_units(a.sample(), b.sample())
                 .map_err(InputLogError::Unresolved)
         };
+        if step.is_ok()
+            && let (Some(run), Some(before)) = (&mut self.slalom, before)
+        {
+            run.step(before, &self.world.view(), self.control.pedal);
+        }
         for (port, revision) in self.ports.iter_mut().zip(self.world.revisions()) {
             port.reconfigure(revision);
         }
@@ -193,6 +211,7 @@ impl Trial {
             target: self.target,
             control: self.control,
             suspended: self.suspended,
+            slalom: self.slalom,
             blocked: self.blocked,
         }
     }
@@ -273,7 +292,7 @@ impl Track {
         Self {
             lane,
             world,
-            camera: TrackCamera::default(),
+            camera: TrackCamera::for_track(lane == Lane::Slalom),
             view,
             worker,
             sent: Input::default(),
@@ -307,15 +326,17 @@ impl Track {
     }
     fn controls(&mut self, g: &Canvas) {
         if g.hit(b'F') {
-            self.camera = TrackCamera::default();
+            self.camera = TrackCamera::for_track(self.lane == Lane::Slalom);
         }
-        if g.hit(b'C') {
+        let buttons = panel::pedals(g);
+        let held = |index: usize| self.lane == Lane::Slalom && g.i.down && g.over(buttons[index]);
+        if g.hit(b'C') || self.lane == Lane::Slalom && g.clicked(buttons[4]) {
             self.crawl = !self.crawl;
         }
         let down = |ch, key: usize| g.held(ch) || g.i.keys[key] != 0;
-        let forward = down(b'W', platform::UP);
-        let reverse = down(b'S', platform::DOWN);
-        let brake = g.held(b' ') || forward && reverse;
+        let forward = down(b'W', platform::UP) || held(1);
+        let reverse = down(b'S', platform::DOWN) || held(3);
+        let brake = g.held(b' ') || held(5) || forward && reverse;
         if brake || forward || reverse {
             self.crawl = false;
         }
@@ -330,7 +351,8 @@ impl Track {
         } else {
             Pedal::Coast
         };
-        let steering = i8::from(down(b'A', platform::LEFT)) - i8::from(down(b'D', platform::RIGHT));
+        let steering = i8::from(down(b'A', platform::LEFT) || held(0))
+            - i8::from(down(b'D', platform::RIGHT) || held(2));
         let target = match self.lane {
             Lane::Paired if g.hit(b'1') => Some(Target::Amber),
             Lane::Paired if g.hit(b'2') => Some(Target::Blue),
@@ -357,6 +379,7 @@ impl Track {
             &self.view.data,
             self.view.peer.as_ref(),
             self.view.target,
+            self.view.slalom,
             !self.menu,
         );
         if self.menu {
@@ -369,8 +392,10 @@ impl Track {
                 None => {}
             }
         } else {
-            let (open, route) = panel::hud(g, &self.view, self.lane);
-            if open {
+            let (open, route, retry) = panel::hud(g, &self.view, self.lane);
+            if retry {
+                *self = Self::start(Lane::Slalom, self.world + 1);
+            } else if open {
                 self.open(true);
             } else if let Some(target) = route {
                 self.input(self.sent, Some(target));
@@ -429,15 +454,21 @@ pub fn capture(
         (restored.lane, restored.trial, restored.camera, Some(n))
     } else {
         let time = crate::seconds(first, 0.)?;
-        let lane = match args.next().as_deref() {
+        let course = args.next();
+        let lane = match course.as_deref() {
             None | Some("steps") => Lane::Steps,
             Some("slick") => Lane::Slick,
             Some("ramp") => Lane::Ramp,
             Some("pair") => Lane::Paired,
-            _ => return Err("Expected steps, ramp, slick or pair"),
+            Some("slalom" | "slalom-miss") => Lane::Slalom,
+            _ => return Err("Expected steps, ramp, slick, pair, slalom or slalom-miss"),
         };
-        let mut trial = captured_trial(time, lane)?;
-        let camera = TrackCamera::default();
+        let mut trial = if course.as_deref() == Some("slalom") {
+            slalom::demonstration(time)?
+        } else {
+            captured_trial(time, lane)?
+        };
+        let camera = TrackCamera::for_track(lane == Lane::Slalom);
         let generation = match (args.next().as_deref(), args.next(), args.next()) {
             (None, None, None) => None,
             (Some("--save"), Some(dir), None) => {
@@ -463,7 +494,14 @@ pub fn capture(
     platform::screenshot(path, 1440, 900, move |i, f| {
         f.terrain_quality = terrain_quality;
         let mut c = Canvas::scaled(f, i, ui_scale);
-        camera.draw(&mut c, &view.data, view.peer.as_ref(), view.target, false);
+        camera.draw(
+            &mut c,
+            &view.data,
+            view.peer.as_ref(),
+            view.target,
+            view.slalom,
+            false,
+        );
         if menu {
             let notice = match generation {
                 None => files::Notice::Ready,
@@ -572,7 +610,7 @@ mod tests {
         game.render(&i, &mut f);
         i.hits.fill(0);
         i.pressed = true;
-        i.my = i.height * 0.5 + 158.;
+        i.my = i.height * 0.5 + 187.;
         game.render(&i, &mut f);
         assert!(matches!(game.screen, Screen::Menu));
         game.render(&test_input(), &mut f);

@@ -1,6 +1,6 @@
 //! Retained 3D course and an orbit camera in a separate instance of Earth.
 use super::*;
-use crate::drive::Target;
+use crate::drive::{Target, slalom};
 use astral_explorers::flight::road::{COURSE, Finish, Pose, Telemetry};
 
 #[derive(Clone, Copy)]
@@ -22,6 +22,22 @@ impl Default for TrackCamera {
 
 impl TrackCamera {
     const ZOOM: (f32, f32) = (0.2, 2.3);
+
+    pub(crate) fn for_track(slalom: bool) -> Self {
+        if slalom {
+            Self {
+                orbit: Orbit {
+                    yaw: 0.,
+                    elevation: 0.38,
+                    // Keep the rear tires above the speedometer during a turn.
+                    zoom: 0.72,
+                    ..Orbit::default()
+                },
+            }
+        } else {
+            Self::default()
+        }
+    }
 
     pub fn angles(&self) -> (f64, f64, f32) {
         (self.orbit.yaw, self.orbit.elevation, self.orbit.zoom)
@@ -51,6 +67,7 @@ impl TrackCamera {
         data: &Telemetry,
         peer: Option<&Telemetry>,
         watch: Target,
+        run: Option<slalom::Run>,
         interactive: bool,
     ) {
         let area = crate::draw::rect(0., 0., g.w, g.h);
@@ -170,13 +187,22 @@ impl TrackCamera {
             s[88] = other.frame.ahead.x as f32;
             s[89] = other.frame.ahead.z as f32;
         }
-        g.f.model.course(cam.eye, data, peer);
+        g.f.model.course(cam.eye, data, peer, run);
     }
 }
 
 impl Model {
-    fn course(&mut self, eye: Vec3, data: &Telemetry, peer: Option<&Telemetry>) {
-        if self.track.is_none() {
+    fn course(
+        &mut self,
+        eye: Vec3,
+        data: &Telemetry,
+        peer: Option<&Telemetry>,
+        run: Option<slalom::Run>,
+    ) {
+        if self
+            .track
+            .is_none_or(|parts| parts.signs.is_some() != run.is_some())
+        {
             // Invalidate the flight and assembly spans together. Keep the
             // mesh allocation and advance the host's GPU upload revision.
             *self = Self {
@@ -184,7 +210,7 @@ impl Model {
                 mesh: std::mem::take(&mut self.mesh),
                 ..Self::default()
             };
-            let course = vehicle::rover::build(&mut self.mesh);
+            let course = vehicle::rover::build(&mut self.mesh, run.is_some());
             self.active_count = course.fixed;
             self.track = Some(course);
         }
@@ -229,6 +255,25 @@ impl Model {
             }
         }
         draw(parts.ball, data.ball);
+        if let (Some(signs), Some(run)) = (parts.signs, run) {
+            for (i, center) in slalom::GATES.into_iter().chain([slalom::STOP]).enumerate() {
+                if let Some(active) = run.marker(i) {
+                    let pair = if i == slalom::GATES.len() {
+                        signs.stop
+                    } else {
+                        signs.gate
+                    };
+                    draw(
+                        pair[usize::from(active)],
+                        Pose {
+                            center,
+                            ahead: Vec3::X,
+                            up: Vec3::Y,
+                        },
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -292,7 +337,7 @@ fn track_is_a_separate_scene_between_visits_to_the_space_center() {
     assert!(frame.model.flex.is_empty() && frame.model.pick_count == 0);
     assert_eq!(frame.model.draws.len(), 9);
     let mut course = Mesh::default();
-    vehicle::rover::build(&mut course);
+    vehicle::rover::build(&mut course, false);
     assert_eq!(frame.model.mesh.vertices, course.vertices);
     assert_eq!(frame.model.mesh.indices, course.indices);
     let revision = frame.model.revision;

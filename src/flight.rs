@@ -15,9 +15,11 @@ mod bay_shield;
 mod electric;
 mod engine_control;
 mod lunar_impact;
+mod moon_landing;
 #[cfg(test)]
 mod spool_interruptions;
 pub use lunar_impact::LunarApproach;
+pub use moon_landing::MoonLanding;
 mod part_control;
 pub use part_control::PartAction;
 mod separation;

@@ -14,7 +14,7 @@ pub use groups::GearView;
 
 #[path = "gear_sweep.rs"]
 mod sweep;
-pub use sweep::{Clearance, Travel};
+pub use sweep::{Clearance, GearFootprint, Travel};
 
 pub(super) fn clear_phase(hull: &super::contact::Hull) -> f64 {
     sweep::trace(hull).until() / SECONDS

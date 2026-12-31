@@ -628,6 +628,142 @@ fn wren_trainer_edits_survive_a_personal_save_without_changing_the_example() {
 }
 
 #[test]
+fn trail_rover_loads_in_the_hangar_and_saves_edits_to_a_separate_copy() {
+    use crate::ui_scale::UiScale;
+
+    in_library("trail", |e| {
+        let mut plane = Editor::plane_bench();
+        std::mem::swap(&mut plane.library, &mut e.library);
+        *e = plane;
+        let stock = Craft::decode(include_str!("../../examples/trail-rover.craft")).unwrap();
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            click(e, "Load");
+            click(e, "Examples");
+            let mut input = test_input();
+            input.text_edits[..5].copy_from_slice(b"trail");
+            let mut frame = Frame::default();
+            assert!(
+                e.draw(&mut Canvas::scaled(&mut frame, &input, scale), 0.)
+                    .is_none()
+            );
+            let label = frame
+                .texts
+                .iter()
+                .find(|t| t.text == "Trail Rover")
+                .unwrap();
+            let hint = frame
+                .texts
+                .iter()
+                .find(|t| t.text.contains("J L steer"))
+                .unwrap();
+            assert_eq!(label.color, MINT);
+            assert!(label.x + measure(&label.text, label.size, label.font) < hint.x);
+            assert!(hint.x + measure(&hint.text, hint.size, hint.font) < input.width);
+            let mut activate = test_input();
+            if scale == UiScale::MIN {
+                activate.mx = label.x + label.size;
+                activate.my = label.y + 0.5 * label.size;
+                activate.pressed = true;
+                activate.hits[DOUBLE_CLICK] = 1;
+            } else {
+                activate.hits[13] = 1;
+            }
+            assert!(
+                e.draw(&mut Canvas::scaled(&mut frame, &activate, scale), 0.)
+                    .is_none()
+            );
+            assert!(e.is_hangar() && e.dialog.is_none() && !e.title.saved);
+            assert_eq!(e.craft, stock);
+            assert_eq!(e.design_name(), "Trail Rover");
+            if scale == UiScale::MIN {
+                let camera = e
+                    .report
+                    .instances()
+                    .iter()
+                    .find(|p| p.part.spec().label.as_ref() == "Mastcam-Z")
+                    .unwrap();
+                e.remove(camera.index);
+                assert_ne!(e.craft, stock);
+                click(e, "Save As");
+                enter(e, "Local Trail");
+                assert_eq!(e.library.load("Local Trail").unwrap(), e.craft);
+            }
+        }
+        let mut input = test_input();
+        input.hits[13] = 1;
+        assert!(matches!(
+            e.draw(&mut Canvas::new(&mut Frame::default(), &input), 0.),
+            Some(Destination::Flight(Departure::Runway))
+        ));
+        click(e, "Load");
+        click(e, "Local Trail");
+        hit(e, 13);
+        assert!(e.title.saved && e.report.stages().is_ok());
+        assert_eq!(e.craft, e.library.load("Local Trail").unwrap());
+        assert_ne!(e.craft, stock);
+    });
+}
+
+#[test]
+fn trail_support_preview_survives_save_as_and_matches_the_runway() {
+    in_library("trail-stance", |e| {
+        let mut plane = Editor::plane_bench();
+        std::mem::swap(&mut plane.library, &mut e.library);
+        *e = plane;
+        click(e, "Load");
+        click(e, "Examples");
+        enter(e, "Trail Rover");
+        let stock = e.craft.encode();
+        let preview = |e: &mut Editor, key: u8, loading: &str| {
+            hit(e, key as usize);
+            let frame = draw(e, test_input());
+            let has = |label: &str| frame.texts.iter().any(|t| t.text == label);
+            assert!(has("RUNWAY") && has("4/4 touching") && has("Inside"));
+            // Trail is battery powered. Neither preview should drain its cells.
+            assert!(has(&format!("{loading} 971 kg")));
+        };
+        preview(e, b'H', "Loaded");
+        preview(e, b'F', "Dry");
+        hit(e, 27);
+        click(e, "Save As");
+        enter(e, "Trail Test");
+        click(e, "New");
+        click(e, "Load");
+        enter(e, "Trail Test");
+        assert!(e.title.saved);
+        assert_eq!(e.craft.encode(), stock);
+        preview(e, b'H', "Loaded");
+        hit(e, 27);
+
+        let mut input = test_input();
+        input.hits[13] = 1;
+        let mut frame = Frame::default();
+        let Some(Destination::Flight(Departure::Runway)) =
+            e.draw(&mut Canvas::new(&mut frame, &input), 0.)
+        else {
+            panic!("Runway departure expected");
+        };
+        let mut m = crate::mission::Mission::depart(e, Departure::Runway, false).unwrap();
+        assert_eq!(m.run.sim.mass().round(), 971.);
+        m.advance(2.);
+        let mut forward = test_input();
+        forward.keys[b'I' as usize] = 1;
+        forward.dt = 0.1;
+        let mut pilot = Frame::default();
+        m.draw(
+            &mut Canvas::new(&mut pilot, &forward),
+            0.,
+            &mut None,
+            &mut Default::default(),
+        );
+        assert!(m.run.sim.wheel_supported());
+        assert_eq!(m.run.sim.wheel_drive_input(), [0, 1]);
+        assert!(pilot.texts.iter().any(|t| t.text == "DRIVE"));
+        assert!(!pilot.texts.iter().any(|t| t.text.contains("IMPACT")));
+    });
+}
+
+#[test]
 fn mercury_visitor_loads_the_orbital_docking_craft() {
     in_library("mercury-visitor", |e| {
         click(e, "Load");

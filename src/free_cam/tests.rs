@@ -283,6 +283,52 @@ fn first_person_looks_without_dragging_and_escape_only_releases_the_mouse() {
 }
 
 #[test]
+fn first_person_map_returns_to_trail_and_eagle_with_data_still_open() {
+    for scale in [UiScale::MIN, UiScale::MAX] {
+        for eagle in [false, true] {
+            let mut ui = Rig::default();
+            ui.game.ui_scale = scale;
+            if eagle {
+                ui.game
+                    .enter_flight(crate::mission::Mission::moon_landing(false));
+            } else {
+                ui.game.open_bench(true);
+                let trail = include_str!("../../examples/trail-rover.craft");
+                ui.game
+                    .editor
+                    .replace(astral_explorers::craft::Craft::decode(trail).unwrap());
+                ui.game.start_flight(Departure::Runway);
+                ui.press(b'P');
+            }
+            let has = |ui: &Rig, label: &str| {
+                ui.frame.texts[..ui.frame.active_labels]
+                    .iter()
+                    .any(|t| t.text == label)
+            };
+            ui.press(b'0');
+            assert!(has(&ui, "STRUCTURE") && has(&ui, "TURN RATE"));
+            let epoch = ui.game.mission().run.sim.time;
+            ui.toggle();
+            ui.click("FIRST PERSON");
+            let mut mouse = test_input();
+            mouse.mouse_captured = true;
+            mouse.hits[b'M' as usize] = 1;
+            mouse.hits[b'0' as usize] = 1;
+            ui.draw(mouse);
+            assert!(ui.frame.capture_mouse && ui.view().map);
+            assert!(!has(&ui, "STRUCTURE") && !has(&ui, "DATA"));
+            ui.press(27);
+            assert!(!ui.frame.capture_mouse);
+            ui.click("EXIT FREE CAM");
+            ui.draw(test_input());
+            assert!(has(&ui, "STRUCTURE") && has(&ui, "TURN RATE"));
+            assert!(ui.game.mission().run.paused());
+            assert_eq!(ui.game.mission().run.sim.time, epoch);
+        }
+    }
+}
+
+#[test]
 fn first_person_returns_to_drag_on_focus_loss_or_refused_capture() {
     let mut ui = Rig::paused_orbit();
     ui.toggle();

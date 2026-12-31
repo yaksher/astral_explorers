@@ -2042,6 +2042,50 @@ impl Hull {
             .map(|(frame, &loss)| (frame.kind, loss))
     }
 
+    /// Read-only assembly inspection on a flat plane. Terrain sites are
+    /// baked deployed, including each sole corner and tyre shoulder. Return
+    /// the lowest other feature so e.g. a bell cannot masquerade as a foot.
+    pub(super) fn deployed_sites(
+        &self,
+        up: Vec3,
+        mut support: impl FnMut(usize, u8, Vec3),
+    ) -> Option<(usize, f64)> {
+        let mut other = None;
+        for site in &self.shape.features {
+            let frame = self.shape.frames[site.part];
+            let spec = frame.kind.spec();
+            let out = frame.right.cross(frame.axis);
+            let offset = site.at - frame.center;
+            let unit = match site.gear {
+                Some(Link::Sole(leg)) if frame.axis.dot(up) > 0. => {
+                    // Only the underside of the shoe, never its pin or top.
+                    let pin = leg.pin(frame, Gear::Deployed.pose());
+                    ((site.at - pin).dot(frame.axis) < -SOLE_DROP).then_some(leg.0)
+                }
+                // As in the rolling contact law, reject inverted wheels
+                // and folding forks. Fixed strut points lie on the mount.
+                Some(Link::Tyre) | None
+                    if spec.runway_wheel
+                        && out.dot(up) < -0.55
+                        && offset.dot(out) > -0.5 * f64::from(spec.mount_depth) + 1e-6 =>
+                {
+                    Some(u8::from(spec.wheels().twin && offset.dot(frame.right) > 0.))
+                }
+                _ => None,
+            };
+            if let Some(unit) = unit {
+                support(site.part, unit, site.at);
+            } else {
+                // A circular rim reaches below its centre when tilted.
+                let height = up.dot(site.at) - site.radius * up.cross(frame.axis).len();
+                if other.is_none_or(|(_, low)| height < low) {
+                    other = Some((site.part, height));
+                }
+            }
+        }
+        other
+    }
+
     /// Conservative extent about a moving mass center, for both gear poses.
     pub fn radius(&self, center: Vec3) -> f64 {
         self.extent + self.growth + (self.midpoint - center).len()
@@ -2271,6 +2315,20 @@ impl Hull {
     /// contact. Neither a close flyby nor a new shape can claim it.
     pub fn carrying_load(&self, time: f64, gap: f64) -> bool {
         gap <= SKIN && (time - self.last_push).abs() <= 1e-9
+    }
+
+    /// Body-frame arms of tyres loaded by the terrain in this solve.
+    /// A runner also has a rolling direction, and a fork shares the
+    /// wheel's part type. Only a tread satisfies both tests.
+    pub(super) fn loaded_treads(&self, time: f64) -> impl Iterator<Item = Vec3> {
+        self.points.iter().filter_map(move |p| {
+            (self.last_push == time
+                && p.push > 0.
+                && p.building.is_none()
+                && p.roll != Vec3::ZERO
+                && self.shape.frames[p.part].kind.spec().runway_wheel)
+                .then_some(p.arm)
+        })
     }
 
     /// A predicted touch can withdraw as the structure advances to
@@ -3493,6 +3551,45 @@ mod heavy_wheels;
 mod tests {
     use super::*;
     use crate::{airframe::Airframe, craft::Craft};
+
+    #[test]
+    fn wheel_support_requires_a_current_loaded_terrain_tread() {
+        let craft = Craft::decode(include_str!("../examples/trail-rover.craft")).unwrap();
+        let mut f = crate::flight::Flight::runway(&craft).unwrap();
+        f.drive_wheels([0, 1]);
+        f.step(0.25);
+        assert!(f.wheel_supported());
+        let hull = &mut f.ground.hulls[0];
+        let p = *hull.points.iter().find(|p| p.push > 0.).unwrap();
+        hull.points = vec![p];
+        assert!(hull.loaded_treads(f.time).next().is_some());
+        assert!(hull.loaded_treads(f.time + 1e-6).next().is_none());
+        let body = hull
+            .shape
+            .frames
+            .iter()
+            .position(|r| !r.kind.spec().runway_wheel)
+            .unwrap();
+        for other in [
+            Point { push: 0., ..p },
+            Point {
+                roll: Vec3::ZERO,
+                ..p
+            },
+            Point { part: body, ..p },
+            Point {
+                building: Some(BuildingPair::new(0, 0)),
+                ..p
+            },
+        ] {
+            hull.points[0] = other;
+            assert!(hull.loaded_treads(f.time).next().is_none());
+        }
+        // A pose correction can separate a tread even at the same epoch.
+        hull.points[0] = p;
+        f.pos = f.pos + f.up() * 0.01;
+        assert!(!f.wheel_supported());
+    }
 
     #[test]
     fn detached_condor_restores_rolling_tyres_and_nonrolling_fork() {

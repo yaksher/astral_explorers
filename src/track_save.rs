@@ -1,7 +1,7 @@
 //! KTS v1 wraps one KTR track record at a neutral, paused input boundary.
 //! Keep the view and link choices. Leases and pending commands belong
 //! exclusively to the worker that issued them.
-use super::{Lane, Target, TrackCamera, Trial};
+use super::{Lane, Target, TrackCamera, Trial, slalom};
 use astral_explorers::{checkpoint::CheckpointStore, flight::road::Road};
 use std::{io, path::Path};
 
@@ -82,14 +82,24 @@ fn decode(bytes: &[u8], session: u64) -> io::Result<Restored> {
         (false, 0.) => Lane::Steps,
         (false, 7.) => Lane::Ramp,
         (false, -7.) => Lane::Slick,
+        (false, slalom::LANE) => Lane::Slalom,
         _ => return Err(invalid()),
     };
     if lane != Lane::Paired && (target != Target::Both || links[1]) {
         return Err(invalid());
     }
+    let mut trial = Trial::at_boundary(road, session, target, links, true);
+    // KTS stores the physical run and camera, not a history of gate crossings.
+    // Never infer a split or grant a fresh timer at the saved position.
+    if lane == Lane::Slalom {
+        trial.slalom = Some(slalom::Run {
+            phase: slalom::Phase::Practice,
+            ..Default::default()
+        });
+    }
     Ok(Restored {
         lane,
-        trial: Trial::at_boundary(road, session, target, links, true),
+        trial,
         camera,
     })
 }
@@ -210,5 +220,39 @@ mod tests {
         assert!(decode(&bytes, 2).is_err());
         trial.blocked = true;
         assert!(encode(&trial, TrackCamera::default()).is_err());
+    }
+
+    #[test]
+    fn paused_slalom_preserves_progress_but_reloading_requires_a_fresh_start() {
+        use super::super::slalom::{Phase, demonstration};
+        let mut trial = demonstration(5.).unwrap();
+        trial.command(Command::Suspend(true));
+        assert!(!trial.running());
+        let paused = trial.display();
+        assert_eq!(paused.slalom.unwrap().next, 1);
+        let mut frame = paused;
+        for _ in 0..20 {
+            trial.publish(&mut frame);
+            assert_eq!(frame.slalom, paused.slalom);
+        }
+        let camera = TrackCamera::for_track(true);
+        let bytes = encode(&trial, camera).unwrap();
+        let mut restored = decode(&bytes, 2).unwrap();
+        assert_eq!(restored.lane, Lane::Slalom);
+        assert_eq!(restored.trial.display().data, paused.data);
+        assert_eq!(encode(&restored.trial, restored.camera).unwrap(), bytes);
+        restored.trial.command(Command::Suspend(false));
+        trial.command(Command::Suspend(false));
+        for run in [&mut trial, &mut restored.trial] {
+            assert!(run.running());
+            assert!(!run.tick());
+        }
+        assert_eq!(
+            trial.slalom.unwrap().ticks,
+            paused.slalom.unwrap().ticks + 1
+        );
+        assert_eq!(restored.trial.display().data, trial.display().data);
+        assert_eq!(restored.trial.slalom.unwrap().phase, Phase::Practice);
+        assert_eq!(restored.trial.slalom.unwrap().ticks, 0);
     }
 }

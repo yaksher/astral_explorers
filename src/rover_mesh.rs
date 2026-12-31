@@ -1,6 +1,7 @@
 //! A single retained index buffer for the test course. The four tires
 //! reuse one mesh and the two halves of each shock move with their mounts.
 use super::*;
+use crate::drive::slalom;
 use astral_explorers::flight::{
     Vec3,
     mechanism::RunningGear,
@@ -19,6 +20,13 @@ pub struct Parts {
     pub wheel: Span,
     pub slide: Span,
     pub ball: Span,
+    pub signs: Option<Signs>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Signs {
+    pub gate: [Span; 2],
+    pub stop: [Span; 2],
 }
 
 const RUBBER: u32 = 0x17202aff;
@@ -30,7 +38,7 @@ fn v(p: Vec3) -> V {
     [p.x as f32, p.y as f32, p.z as f32]
 }
 
-pub fn build(mesh: &mut Mesh) -> Parts {
+pub fn build(mesh: &mut Mesh, slalom: bool) -> Parts {
     mesh.imports.prepare(std::iter::empty());
     mesh.vertices.clear();
     mesh.indices.clear();
@@ -60,10 +68,77 @@ pub fn build(mesh: &mut Mesh) -> Parts {
         wheel: span(|b| b.wheel()),
         slide: span(|b| b.slide()),
         ball: span(|b| b.weight()),
+        signs: slalom.then(|| Signs {
+            gate: [span(|b| b.gate(false)), span(|b| b.gate(true))],
+            stop: [span(|b| b.stop_box(false)), span(|b| b.stop_box(true))],
+        }),
     }
 }
 
 impl Builder<'_> {
+    fn gate(&mut self, active: bool) {
+        let paint = if active { 0x39ecffff } else { AMBER };
+        let half = slalom::OPENING as f32;
+        for side in [-1., 1.] {
+            let z = side * (half + 0.10);
+            self.box_at([0., 0.055, z], [0.42, 0.11, 0.28], RUBBER);
+            let h = slalom::POST_HEIGHT as f32;
+            self.box_at([0., 0.5 * h, z], [0.19, h, 0.20], paint);
+            for y in [0.3, 0.58, 1.19] {
+                self.box_at([0., y, z], [0.20, 0.11, 0.21], CERAMIC);
+            }
+            self.box_at([0., 1.46, z], [0.21, 0.06, 0.22], INK);
+            if active {
+                self.box_at([0., 1.56, z], [0.22, 0.14, 0.23], paint);
+            }
+        }
+        self.box_at([0., 0.008, 0.], [0.11, 0.008, 2. * half], paint);
+        // Two painted chevrons point through the active gate in +X.
+        if active {
+            for x in [-1.75, -1.] {
+                for side in [-1., 1.] {
+                    let mut points = [
+                        [x, 0.012, 0.],
+                        [x - 0.5, 0.012, side * 0.61],
+                        [x - 0.75, 0.012, side * 0.61],
+                        [x - 0.25, 0.012, 0.],
+                    ];
+                    if side > 0. {
+                        points.reverse();
+                    }
+                    self.face(points, paint);
+                }
+            }
+        }
+    }
+
+    fn stop_box(&mut self, active: bool) {
+        let paint = if active { 0x39ecffff } else { AMBER };
+        let x = slalom::BOX_X as f32;
+        let z = slalom::BOX_Z as f32;
+        for side in [-1., 1.] {
+            self.box_at([0., 0.008, side * z], [2. * x, 0.008, 0.14], paint);
+            self.box_at([side * x, 0.008, 0.], [0.14, 0.008, 2. * z], paint);
+            for end in [-1., 1.] {
+                self.box_at([end * x, 0.18, side * z], [0.18, 0.36, 0.18], paint);
+                self.box_at([end * x, 0.25, side * z], [0.19, 0.08, 0.19], INK);
+            }
+        }
+        for row in 0..2 {
+            for col in 0..14 {
+                self.box_at(
+                    [
+                        x - 0.23 - row as f32 * 0.3,
+                        0.006,
+                        -z + (col as f32 + 0.5) * 0.3,
+                    ],
+                    [0.30, 0.006, 0.30],
+                    if (row + col) % 2 == 0 { INK } else { CERAMIC },
+                );
+            }
+        }
+    }
+
     fn ground(&mut self) {
         for slab in COURSE {
             let start = self.out.vertices.len();

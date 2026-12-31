@@ -122,6 +122,11 @@ impl Mission {
             panel.draw(g);
             return;
         }
+        // A free coast ignores tyre loads. Keep that prediction on the
+        // map while the wheels support the vehicle.
+        if f.wheel_supported() {
+            return;
+        }
         let coast = self.chart.coast();
         let apsides = coast.patches[0].apsides;
         let next_body = coast
@@ -317,6 +322,11 @@ impl Mission {
 mod tests {
     use super::*;
     use crate::platform::{Frame, test_input};
+    use astral_explorers::{
+        craft::Craft,
+        pilot::Sticks,
+        recording::{Recording, Session, Start},
+    };
     use flight::Maneuver;
 
     fn render(m: &mut Mission) -> Vec<String> {
@@ -330,6 +340,139 @@ mod tests {
             &mut Default::default(),
         );
         frame.texts.into_iter().map(|t| t.text).collect()
+    }
+
+    const TRAIL: &str = include_str!("../../examples/trail-rover.craft");
+
+    fn drive(s: &mut Session, travel: i8, ticks: usize) {
+        s.command(Command::Sticks(Sticks {
+            translation: [0, travel, 0],
+            ..Sticks::default()
+        }));
+        for _ in 0..ticks {
+            s.tick();
+        }
+    }
+
+    fn rolling(s: &Session, state: &str) -> Mission {
+        let mut m = Mission::from_session(s);
+        m.publish_replay(s.run());
+        let f = &m.run.sim;
+        assert!(
+            f.wheel_supported() && !f.grounded(),
+            "t={} {:?}",
+            f.time,
+            f.status
+        );
+        let bytes = bincode::serialize(&*m.run).unwrap();
+        let labels = render(&mut m);
+        assert!(
+            labels.contains(&state.into()) && labels.contains(&"SURFACE".into()),
+            "{labels:?}"
+        );
+        assert!(
+            !labels
+                .iter()
+                .any(|s| s.contains("IMPACT") || s == "APOAPSIS")
+        );
+        assert!(bincode::serialize(&*m.run).unwrap() == bytes);
+        m
+    }
+
+    #[test]
+    fn rolling_rovers_keep_the_map_forecast_through_drive_braking_and_replay() {
+        for design in [TRAIL, include_str!("../../examples/survey-rover.craft")] {
+            let mut s = Session::recorded(Craft::decode(design).unwrap(), Start::Runway).unwrap();
+            drive(&mut s, 0, 120);
+            drive(&mut s, 1, 530);
+            let mut m = rolling(&s, "DRIVE");
+            if design == TRAIL {
+                assert!(render(&mut m).contains(&"600.0 cm/s".into()));
+                let impact = m.chart.coast().impact.unwrap();
+                assert_eq!(impact.body, flight::Body::Earth);
+                let eta = Clock(impact.time - m.run.sim.time).to_string();
+                assert_eq!(eta, "00:00:01");
+                m.view = View::Map;
+                let map = render(&mut m);
+                assert!(map.contains(&"IMPACT".into()) && map.contains(&eta));
+            }
+            s.command(Command::Suspend(true));
+            let saved = s.snapshot().unwrap();
+            let tape = s.recording().unwrap().encode().unwrap();
+            let mut replay = Recording::decode(&tape).unwrap().resume().unwrap();
+            assert!(replay.snapshot().unwrap() == saved);
+            let mut restored = Session::from_snapshot(&saved).unwrap();
+            for run in [&mut restored, &mut replay] {
+                run.command(Command::Suspend(false));
+                rolling(run, "DRIVE");
+                drive(run, 0, 1);
+                rolling(run, "BRAKE");
+                drive(run, 0, 120);
+                drive(run, -1, 90);
+                let f = &run.run().sim;
+                assert!(f.surface_velocity().dot(f.direction()) < 0.);
+                rolling(run, "DRIVE");
+                run.command(Command::Suspend(true));
+            }
+            assert!(replay.snapshot().unwrap() == restored.snapshot().unwrap());
+        }
+    }
+
+    #[test]
+    fn powered_rover_hop_restores_impact_on_the_way_up_and_down() {
+        let mut s = Session::new(Craft::decode(TRAIL).unwrap(), Start::Runway).unwrap();
+        drive(&mut s, 1, 120);
+        let mut m = rolling(&s, "DRIVE");
+        let f = &mut m.run.sim;
+        f.vel = f.vel + f.up() * 2.5;
+        for (dt, climbing) in [(0.05, true), (0.35, false)] {
+            let f = &mut m.run.sim;
+            f.step(dt);
+            assert!((0.01..1.).contains(&f.altitude()));
+            assert_eq!(f.surface_velocity().dot(f.up()) > 0., climbing);
+            assert!(!f.wheel_supported());
+            assert_eq!(f.wheel_drive_input(), [0, 1]);
+            let labels = render(&mut m);
+            assert!(labels.contains(&"EARTH IMPACT".into()), "{labels:?}");
+            assert!(labels.contains(&"DRIVE".into()));
+        }
+    }
+
+    #[test]
+    fn ballistic_water_drop_and_lunar_arrival_keep_the_impact_clock() {
+        use flight::LunarApproach;
+        for (craft, start, label) in [
+            (Craft::decode(TRAIL).unwrap(), Start::Splash, "EARTH IMPACT"),
+            (
+                LunarApproach::craft(),
+                Start::LunarImpact(LunarApproach::Vertical),
+                "MOON IMPACT",
+            ),
+        ] {
+            let s = Session::new(craft, start).unwrap();
+            let mut m = Mission::from_session(&s);
+            m.publish_replay(s.run());
+            let labels = render(&mut m);
+            assert!(labels.contains(&label.into()), "{labels:?}");
+            let impact = m.chart.coast().impact.unwrap();
+            assert!(labels.contains(&format!("T- {}", Clock(impact.time - m.run.sim.time))));
+        }
+    }
+
+    #[test]
+    fn wren_keeps_propeller_instruments_during_taxi_and_after_liftoff() {
+        let craft = Craft::decode(include_str!("../../examples/wren-trainer.craft")).unwrap();
+        let s = Session::new(craft, Start::Runway).unwrap();
+        let mut m = Mission::from_session(&s);
+        m.run.sim.set_throttle(1.);
+        for (dt, taxi) in [(1., true), (19., false)] {
+            m.run.sim.step(dt);
+            assert_eq!(m.run.sim.wheel_supported(), taxi);
+            let labels = render(&mut m);
+            for readout in ["AIRSPEED", "BANK", "PROPELLER"] {
+                assert!(labels.contains(&readout.into()), "{labels:?}");
+            }
+        }
     }
 
     #[test]
