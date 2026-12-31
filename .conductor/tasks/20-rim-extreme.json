@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-2c442810-af2",
   "createdAt" : "2026-12-31T21:03:25.480Z",
   "dependencies" : [
     "20-uniform-cap",
@@ -17,5 +18,5 @@
   "parentID" : "20",
   "status" : "todo",
   "title" : "Resolve the fastest closing rim point in the isolated flush-cap trial",
-  "updatedAt" : "2026-12-31T21:03:25.482Z"
+  "updatedAt" : "2026-12-31T21:09:27.048Z"
 }
