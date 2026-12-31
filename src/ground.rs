@@ -4,6 +4,9 @@
 mod buildings;
 pub(super) use buildings::{BuildingPoint, WALL_SPEED_LIMIT, site_blocks, site_solids};
 #[cfg(test)]
+#[path = "ground/crater_coast.rs"]
+mod crater_coast;
+#[cfg(test)]
 #[path = "ground/drops.rs"]
 mod drops;
 #[cfg(test)]
