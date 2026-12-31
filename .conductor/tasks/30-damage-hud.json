@@ -14,7 +14,7 @@
     "task-14"
   ],
   "parentID" : "30-damage-display",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Present live connection loads and damage on the miniature in the pilot HUD",
-  "updatedAt" : "2026-12-31T22:32:51.954Z"
+  "updatedAt" : "2026-12-31T22:48:17.182Z"
 }
