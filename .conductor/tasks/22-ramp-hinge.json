@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-31T21:19:56.721Z",
+  "dependencies" : [
+    "22-mixed-intake",
+    "00-gear-push"
+  ],
+  "details" : "Audit 281eab45 for a possible discontinuity when a ground limit resamples a ramping motor pulse and changes the sampled hinge deflection. Reproduce on near-identical steady vs barely ramping states across the real ramping threshold. Isolate command, hinge sample, commit, aero load, moment, fuel, mixed actuator and attitude over the earliest accepted substep and full tick, retain continuity controls. Check the real Spear departure. Determine whether the effect is physical or a rate-dependent controller error, quantify significance. If confirmed propose and privately test the minimal correction with no retuning. Preserve earlier gear, controls, mass and work, cold and steady, non-air controls, splitting and restore. No production delta until main reviews the evidence. Record under benchmarks/spaceplane and tracker/22.md with relevant links.",
+  "id" : "22-ramp-hinge",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-22",
+    "task-23",
+    "task-31",
+    "task-32",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "22-air-power",
+  "status" : "todo",
+  "title" : "Check control-surface sampling when spooling power shortens a runway step",
+  "updatedAt" : "2026-12-31T21:19:56.724Z"
+}
