@@ -5,7 +5,7 @@
     "20-crater-coast",
     "23-crash-slices"
   ],
-  "details" : "Study the actual physics writer on corrected dry terrain with stock scheduling. Observe due time, start, stop, simulated epoch, publish, exchange, deadline reset reason and consumed generation, distinguishing repeated reads, coalescing and lost simulation time from genuine recovery. Track event/input age and drift against 60 Hz, both 500 and 250 ordinary parked cases and fly controls. Verify identical simulation, compare the natural writer with an isolated observer control for overhead. No new load curve, quota, rendering or runtime changes. Prepare an offline observer and reproducible plan in benchmarks/encounters, tracker/23.md. All actual measurements require a separate explicit timing window.",
+  "details" : "Study the actual physics writer on corrected dry terrain with stock scheduling. Observe due time, start, stop, simulated epoch, publish, exchange, deadline reset reason and consumed generation, distinguishing repeated reads, coalescing and lost simulation time from genuine recovery. Track event/input age and drift against 60 Hz, both 500 and 250 ordinary parked cases and fly controls. Verify identical simulation, compare the natural writer with an isolated observer control for overhead. No new load curve, quota, rendering or runtime changes. Prepare an offline observer and reproducible plan in benchmarks/encounters, tracker/23.md. All actual measurements require a separate explicit timing window.\nAccepted f84d44cf as an untimed observer only. Verified all six pin inputs in wt-5ebeb147-cb8/dist/23-writer-drift/pin4, manifest 459430d9, release 0529ff72 and 34-process order dc8ee894. The paired and fly controls preserve work and feedback at each boundary, allowing the independently demonstrated neutral yaw sign at byte 1679 in the first 120 fly states. 23-writer-pilot owns the separate timing study.",
   "id" : "23-writer-drift",
   "labels" : [
     "M3",
@@ -16,7 +16,7 @@
     "task-33"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Measure crash delivery and simulation time on the desktop writer",
-  "updatedAt" : "2026-12-31T20:00:02.428Z"
+  "updatedAt" : "2026-12-31T20:00:32.997Z"
 }
