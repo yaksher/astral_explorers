@@ -4,7 +4,7 @@
   "dependencies" : [
     "22-release-air"
   ],
-  "details" : "Check whether after_drain in debris_leak.rs uses the previous position or velocity after changes to the mass center. Use a naturally reachable off-axis leak with appreciable rotation, a powered airbreathing fragment and independent comparison of the sampled state, thrust, force and fuel debit before and after the first accepted interval. Include a retained-body control, replay, zero-drain, cutoff and pure rocket cases. Confirm any material effect with an unchanged control. Fix only if reproduced, keeping inventory and recentering, motion, inert rocket steps and non-air behavior intact. Otherwise document a bounded negative result. No broad changes. Record in tracker/22.md and retain evidence in dist/22-drain-air.",
+  "details" : "Check whether after_drain in debris_leak.rs uses the previous position or velocity after changes to the mass center. Use a naturally reachable off-axis leak with appreciable rotation, a powered airbreathing fragment and independent comparison of the sampled state, thrust, force and fuel debit before and after the first accepted interval. Include a retained-body control, replay, zero-drain, cutoff and pure rocket cases. Confirm any material effect with an unchanged control. Fix only if reproduced, keeping inventory and recentering, motion, inert rocket steps and non-air behavior intact. Otherwise document a bounded negative result. No broad changes. Record in tracker/22.md and retain evidence in dist/22-drain-air.\nAccepted 58ec964a after 10fc0dd6. The before-build failed both live leakage cases. Four final checks twice and 28 controls passed. A 1.25 kg off-axis leak now resamples the recentered state and spends zero LF just below Mach 1. Restore and rocket controls matched. See wt-79251ab1-7c3/dist/22-drain-air SHA256SUMS 099018ae. Separate small post-contact readout discrepancy documented, no collision edit.",
   "id" : "22-drain-air",
   "labels" : [
     "M3",
@@ -18,7 +18,7 @@
     "T09"
   ],
   "parentID" : "22-air-power",
-  "status" : "review",
+  "status" : "done",
   "title" : "Check engine air sampling after a tank leak moves the mass center",
-  "updatedAt" : "2026-12-31T20:35:41.842Z"
+  "updatedAt" : "2026-12-31T20:38:54.836Z"
 }

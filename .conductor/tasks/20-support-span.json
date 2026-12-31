@@ -4,7 +4,7 @@
   "dependencies" : [
     "20-rest-pair"
   ],
-  "details" : "Check whether a persistent loaded pair can be accepted at deep overlap by the aligned endpoint or slide paths when initial speed is close to zero. Compare a closed-form span against Pair::first, then the enclosing first_sweep and retry decision where representable. Use flush unspun caps without a ground correction, shallow and deep accelerating normal approaches, a returning interior excursion, prior support present and absent, partial horizons, reversed order and split spans. Check per-span maximum and first crossing, point velocity, alignment, support, retry and the difference between an internal hit and an accepted outer step. Preserve strict slow behavior, identify actual branch reachability, and keep the separate 27/29 data independent. No production edits, relaxed guards or clocks. Record reproducible witnesses and any next step in benchmarks/encounters/support-span and tracker/20.md with links for 21 and 23.",
+  "details" : "Check whether a persistent loaded pair can be accepted at deep overlap by the aligned endpoint or slide paths when initial speed is close to zero. Compare a closed-form span against Pair::first, then the enclosing first_sweep and retry decision where representable. Use flush unspun caps without a ground correction, shallow and deep accelerating normal approaches, a returning interior excursion, prior support present and absent, partial horizons, reversed order and split spans. Check per-span maximum and first crossing, point velocity, alignment, support, retry and the difference between an internal hit and an accepted outer step. Preserve strict slow behavior, identify actual branch reachability, and keep the separate 27/29 data independent. No production edits, relaxed guards or clocks. Record reproducible witnesses and any next step in benchmarks/encounters/support-span and tracker/20.md with links for 21 and 23.\nAccepted diagnostic ddd4bc10 on e2bc690b. Verified 512 casts, 256 sweeps, 24 prefixes, 16 powered runs, four curves and seven portable tests. Both curved deferrals committed 372–670 µm before correction in powered controls without ground shifts. The prescribed return curve is a mathematical control only. Evidence wt-f5c4d0a2-648/dist/20-support-span SHA256SUMS c243c053. 20-span-guard owns the private candidate. No activation.",
   "id" : "20-support-span",
   "labels" : [
     "M3",
@@ -16,7 +16,7 @@
     "T07"
   ],
   "parentID" : "20",
-  "status" : "review",
+  "status" : "done",
   "title" : "Verify depth bounds on accelerating face contacts",
-  "updatedAt" : "2026-12-31T20:36:02.500Z"
+  "updatedAt" : "2026-12-31T20:38:54.836Z"
 }
