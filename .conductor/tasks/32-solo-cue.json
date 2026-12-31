@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-7afdf482-209",
   "createdAt" : "2026-12-31T22:08:26.060Z",
   "dependencies" : [
     "00-air-push"
@@ -15,5 +16,5 @@
   "parentID" : "23-field-play",
   "status" : "todo",
   "title" : "Carry the selected solo ship from the map into pilot view",
-  "updatedAt" : "2026-12-31T22:08:26.062Z"
+  "updatedAt" : "2026-12-31T22:08:35.003Z"
 }
