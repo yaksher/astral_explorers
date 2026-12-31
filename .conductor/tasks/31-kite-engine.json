@@ -5,7 +5,7 @@
     "00-gear-push",
     "31-heavy-flight"
   ],
-  "details" : "Run the same model 461 Kite craft, load and three control schedules at 1916d0fa on the exact new 23-air-check runtime checkpoint. Wait for that checkpoint. The historical reproduce.sh hardcodes c2b07ca5. Keep it and its earlier checks intact. Use a private copy of the new sources, matched catalogue and examples/kite.craft, the integration owner’s full-load_ladder-test pin with LADDER_CASES=cases.txt, and one pinned diagnostic based on the existing trial.rs with kite-cases.txt. Capture original-input flight timing, wheel and engine contact, loss and damage, first stop, pilot, event replay, tick 1750 restore or documented earlier divergence. Keep any changed outcome or failure explicit before trying a revised pilot input. Use ordinary commands only. If needed, fly a revised schedule for a safe demonstration alongside the original outcome. Record portable evidence in benchmarks/spaceplane and tracker/31.md. No stock edits, publication, solver or tuning changes.",
+  "details" : "Run the same model 461 Kite craft, load and three control schedules at 1916d0fa on the exact new 23-air-check runtime checkpoint. Wait for that checkpoint. The historical reproduce.sh hardcodes c2b07ca5. Keep it and its earlier checks intact. Use a private copy of the new sources, matched catalogue and examples/kite.craft, the integration owner’s full-load_ladder-test pin with LADDER_CASES=cases.txt, and one pinned diagnostic based on the existing trial.rs with kite-cases.txt. Capture original-input flight timing, wheel and engine contact, loss and damage, first stop, pilot, event replay, tick 1750 restore or documented earlier divergence. Keep any changed outcome or failure explicit before trying a revised pilot input. Use ordinary commands only. If needed, fly a revised schedule for a safe demonstration alongside the original outcome. Record portable evidence in benchmarks/spaceplane and tracker/31.md. No stock edits, publication, solver or tuning changes.\nPrepared separate, untested observe.rs and reduce.py in wt-0984d48d-cee, on unchanged 1916d0fa. No new flights yet. Waiting for owner worker-2eb30a8e-41e to provide exact integrated runtime SHA, matched catalogue and full-load_ladder-test pin. Resume worker-d8f71e31-a22 at that handoff.",
   "id" : "31-kite-engine",
   "labels" : [
     "M3",
@@ -20,7 +20,7 @@
     "T07"
   ],
   "parentID" : "22-air-power",
-  "status" : "review",
+  "status" : "blocked",
   "title" : "Recheck the loaded Kite with the combined airbreathing engine model",
-  "updatedAt" : "2026-12-31T21:11:57.480Z"
+  "updatedAt" : "2026-12-31T21:12:16.794Z"
 }
