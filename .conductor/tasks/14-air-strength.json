@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Reproduce Wren surviving severe ground impacts at 30–40 m/s, varying attitude and normal vs horizontal speed. Distinguish benign landings, destructive crashes and in-flight loads. Diagnose load/work, fracture and failure paths. Implement physically justified broader fixes, no craft-specific instant kill or global durability multiplier. Validate extremes, stock trainer, increasing sizes with 31-load-ladder, attach/replay and primary collision controls. tracker/14.md, benchmarks/encounters. No orbital changes. Integration owns tape updates.",
+  "details" : "Reproduce Wren surviving severe ground impacts at 30–40 m/s, varying attitude and normal vs horizontal speed. Distinguish benign landings, destructive crashes and in-flight loads. Diagnose load/work, fracture and failure paths. Implement physically justified broader fixes, no craft-specific instant kill or global durability multiplier. Validate extremes, stock trainer, increasing sizes with 31-load-ladder, attach/replay and primary collision controls. tracker/14.md, benchmarks/encounters. No orbital changes. Integration owns tape updates.\nAccepted d63db1ac then 5714029a as candidate for integrated tests. Verified 1906 retained entries in wt-1f886693-3e6/dist/14-air-strength. 24/24 severe drops separated vs 5/24 stock, real 39.326 m/s pilot crash sheared motor, 34.055 m/s gentle touchdown undamaged. 1319 enabled library and nine trainer checks. The revised heavy-mild assertion still fails for two positive endpoint samples at lower peak and dose. After the flying Saturn crash changed fin failure alters fuel rupture starting at 759. Integrated controls and retest assigned to 23-gear-check. No crew law change.",
   "id" : "14-air-strength",
   "labels" : [
     "M2",
@@ -19,7 +19,7 @@
     "T06"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Calibrate structural failure for hard ground strikes and ordinary flight",
-  "updatedAt" : "2026-12-31T19:33:00.932Z"
+  "updatedAt" : "2026-12-31T19:33:39.765Z"
 }
