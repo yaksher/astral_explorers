@@ -280,3 +280,6 @@ fn loose_engine_samples_the_accepted_ground_impulse() {
         d.body.pressure_at_altitude(d.pos.len() - d.body.radius())
     );
 }
+
+#[path = "drain_air.rs"]
+mod drain_air;
