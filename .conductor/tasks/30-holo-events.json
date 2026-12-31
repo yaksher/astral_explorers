@@ -15,7 +15,7 @@
     "task-23"
   ],
   "parentID" : "30-holo-motion",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Track new damage and animate a stable focus with positive flight time",
-  "updatedAt" : "2026-12-31T23:52:07.170Z"
+  "updatedAt" : "2026-12-31T23:52:07.566Z"
 }
