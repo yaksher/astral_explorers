@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-23e86cb2-a7c",
   "createdAt" : "2026-12-31T22:11:48.789Z",
   "dependencies" : [
     "30-damage-shape",
@@ -17,5 +18,5 @@
   "parentID" : "30-damage-display",
   "status" : "todo",
   "title" : "Review hologram visibility, gameplay and response on the updated build",
-  "updatedAt" : "2026-12-31T22:50:34.223Z"
+  "updatedAt" : "2026-12-31T22:50:38.539Z"
 }
