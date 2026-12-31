@@ -523,6 +523,11 @@ fn yield_forces(radius: f64, imported: bool) -> (f64, f64) {
 
 fn mount_strength(child: &Instance, parent: &Instance, axial: bool, radius: f64) -> f64 {
     if !axial {
+        // Reinforce only the wheel's own bearing and local mounting patch.
+        // Loads still pass through the stock structure of the host vehicle.
+        if child.part.spec().runway_wheel {
+            return f64::from(child.part.spec().mount_strength);
+        }
         // Editable panels share a part handle. The preset supplies the root fitting.
         return child
             .wing
