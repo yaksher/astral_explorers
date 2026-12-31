@@ -122,6 +122,20 @@ def self_test():
     assert slow["clear_read"] == 4 and slow["drain_ms"] == 16.6667
 
 
+def slots(proof):
+    # One synthetic nanosecond keeps every completion strictly after its
+    # grant. Use only the clock-free 32-unit proof, no measured durations.
+    output = None
+    for case, n in CASES.items():
+        ticks = [[120] * (1 + int(r["yields"])) for r in rows(proof / f"4-proof-{case}.csv", n)]
+        for hz in (120, 60):
+            result = dict(case=case, grant_hz=hz, **model(ticks, hz))
+            if output is None:
+                output = csv.DictWriter(sys.stdout, result, lineterminator="\n")
+                output.writeheader()
+            output.writerow(result)
+
+
 def reduce(root, proof):
     output = None
     for case, n in CASES.items():
@@ -144,5 +158,7 @@ def reduce(root, proof):
 
 if __name__ == "__main__":
     self_test()
-    if len(sys.argv) > 1:
+    if sys.argv[1:2] == ["--slots"]:
+        slots(Path(sys.argv[2]))
+    elif len(sys.argv) > 1:
         reduce(*map(Path, sys.argv[1:]))
