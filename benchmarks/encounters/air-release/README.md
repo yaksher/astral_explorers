@@ -7,6 +7,9 @@ started from the published [gear build](../gear/README.md). The first
 inputs.** The rows in this directory preserve that run, including its
 early stops. They are the controls for subsequent decisions.
 
+See [the integrated release](integrated/README.md) for the retimed
+Spear tests, hinge correction and original controls run again.
+
 ## Original flights
 
 Check the [file hashes](inputs.sha256) in a checkout of `281eab45`. Use

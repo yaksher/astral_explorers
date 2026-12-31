@@ -1,0 +1,6 @@
+weighted-fold weighted 1350 0:stability 0:Z 187:S 252:- 336:gear
+weighted-before weighted 544 0:stability 0:Z 187:S 252:- 336:gear
+weighted-release weighted 545 0:stability 0:Z 187:S 252:- 336:gear
+weighted-prefix weighted 1278 0:stability 0:Z 187:S 252:- 336:gear
+wren-prefix wren-trainer 1300 0:Z 1140:W 1140:X
+heavy-prefix sonic-65 755 0:stability 0:Z 275:S 365:- 450:gear
