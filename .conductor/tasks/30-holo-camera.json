@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-81b6536d-4bc",
   "createdAt" : "2026-12-31T23:51:29.359Z",
   "dependencies" : [
 
@@ -16,5 +17,5 @@
   "parentID" : "30-holo-motion",
   "status" : "todo",
   "title" : "Control the hologram independently of the flight camera",
-  "updatedAt" : "2026-12-31T23:51:29.361Z"
+  "updatedAt" : "2026-12-31T23:51:52.996Z"
 }
