@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-893a647e-13f",
   "createdAt" : "2026-12-31T19:07:44.887Z",
   "dependencies" : [
     "23-floor-release",
@@ -34,5 +35,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Verify heavy gear, mirrored mounts and airframe failure in flight",
-  "updatedAt" : "2026-12-31T20:12:17.350Z"
+  "updatedAt" : "2026-12-31T20:16:38.153Z"
 }
