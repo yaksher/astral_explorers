@@ -1,0 +1,27 @@
+Availability on the project Mac in UTC
+ddbe8f835f5b8b948de626898ff82b246301ebb214199e5af069e0405a5b9ae2 availability-200342/queue.log
+2026-12-31T20:03:42.327+00:00 to 2026-12-31T20:06:11.698+00:00 samples 48 longest quiet (s) 0
+deferred before endpoint check
+1e471e1f522ef51d5a18f9a9745e6ef401039bec0ebb33c8a84d9df4c050403b availability-200849/queue.log
+2026-12-31T20:08:49.874+00:00 to 2026-12-31T20:11:18.741+00:00 samples 48 longest quiet (s) 22.136
+deferred before endpoint check
+384a5f5b9d398b83b58be38b8d121f4bbf629685ac9a0059e9b1a06af8996e4e availability-201135/queue.log
+2026-12-31T20:11:35.705+00:00 to 2026-12-31T20:13:39.094+00:00 samples 40 longest quiet (s) 31.691
+a9f0f4294d64d7202ddb76e03a81568daa1d8d059b0e9a4ae2800bbfe885eb1c availability-201135/screen.log
+available bytes 18386190336 idle (%) 79.83 82.36 79.98 82.9 rejected idle
+Untimed simulation controls
+500-4 500 (181, 3356, 1417, 13094, 739, [20]) last 3.0220437103419644 stops 52 events 581 digest f84c59d126257e2e
+500-trace 500 (181, 3356, 1417, 13094, 739, [20]) last 3.0220437103419644 stops 52 events 581 digest f84c59d126257e2e
+500-input 500 (181, 3356, 1417, 13094, 739, [20]) last 3.0220437103419644 stops 52 events 581 digest f84c59d126257e2e
+500-1 500 (181, 3356, 1417, 13094, 739, [20]) last 3.0220437103419644 stops 52 events 581 digest f84c59d126257e2e
+500 nominal_ns 3016666667 advanced_ns 3005377044 loss_ns 11289623 short_tick 20
+250-4 250 (181, 1921, 338, 4828, 241, [40]) last 3.026570701996416 stops 34 events 612 digest 214fcea475ab8a48
+250-trace 250 (181, 1921, 338, 4828, 241, [40]) last 3.026570701996416 stops 34 events 612 digest 214fcea475ab8a48
+250-input 250 (181, 1921, 338, 4828, 241, [40]) last 3.026570701996416 stops 34 events 612 digest 214fcea475ab8a48
+250-1 250 (181, 1921, 338, 4828, 241, [40]) last 3.026570701996416 stops 34 events 612 digest 214fcea475ab8a48
+250 nominal_ns 3016666667 advanced_ns 3009904035 loss_ns 6762632 short_tick 40
+fly-4 fly (1200, 4317, 802, 29564, 315, [632]) last 19.9949586099133 stops 78 events 817 digest 0e5911985142b7cd
+fly-trace fly (1200, 4317, 802, 29564, 315, [632]) last 19.9949586099133 stops 78 events 817 digest 0e5911985142b7cd
+fly-input fly (1200, 4317, 802, 29564, 315, [632]) last 19.9949586099133 stops 78 events 817 digest 0e5911985142b7cd
+fly-1 fly (1200, 4317, 802, 29564, 315, [632]) last 19.9949586099133 stops 78 events 817 digest 0e5911985142b7cd
+fly nominal_ns 20000000000 advanced_ns 19994958610 loss_ns 5041390 short_tick 632
