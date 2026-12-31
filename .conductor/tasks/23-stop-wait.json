@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T20:16:32.404Z",
+  "dependencies" : [
+    "23-writer-drift"
+  ],
+  "details" : "Offline only. Use the 1,562 dry 1× writer boundary controls from f84d44cf to compare the current after_tick reset against a single half-period wait after late ordinary crash stops followed by the same 60 Hz cadence. Preserve every simulation commitment and drop queued catch-up as now. Distinguish actual stop causes or label a hypothetical upper bound. Retain >100 ms lag resets, pause/resume, step, warp, terminal, long stall and ordinary no-stop behavior. Test exact deadlines and ±1 ns, isolated and clustered synthetic service overruns, reader phase sweeps, inputs and full drain. Check fixed wall horizons and final drain, no added catch-up bursts, no increase in maximum changed-view gap, missing feedback or input age. Require at least one tick of recovered schedule drift on both parked cases under clustered stress. Reject on any regression. Report all results and assumptions, including phase losses and exact feedback behavior. No clocks, runtime or deployment. Evidence in benchmarks/encounters/stop-wait and tracker/23.md with appropriate links.",
+  "id" : "23-stop-wait",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-32",
+    "T07",
+    "T08"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Check the idle interval after late crash stops",
+  "updatedAt" : "2026-12-31T20:16:32.406Z"
+}

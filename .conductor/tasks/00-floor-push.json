@@ -6,7 +6,7 @@
     "23-floor-release",
     "23-floor-combine"
   ],
-  "details" : "After review publish the versioned dry terrain improvement with updated recordings, linked evidence and limitations. Resolve additive notes in isolation, keep checked gameplay sources unchanged, check compatibility with other accepted work on main, confirm replay and smoke on combined sources. Verify clean merge, preserve canonical tickets and confirm GitHub before/after exact non-force push.",
+  "details" : "After review publish the versioned dry terrain improvement with updated recordings, linked evidence and limitations. Resolve additive notes in isolation, keep checked gameplay sources unchanged, check compatibility with other accepted work on main, confirm replay and smoke on combined sources. Verify clean merge, preserve canonical tickets and confirm GitHub before/after exact non-force push.\nPublished 83a422ca54280978019ae024fc1fb9e376371283 on GitHub main with 3b5d7c98 and 36 canonical ticket commits over 2b941d6f. Verified all 42 paths and unchanged task tree from first parent, all other paths equal to the reviewed build. Strict signature, 330 hashes, six recordings and 207 resources matched. Retain wt-ba0994c1-ebc/dist/spaceport-c522446d. Models 459/460 require a new world.",
   "id" : "00-floor-push",
   "labels" : [
     "M3",
@@ -18,7 +18,7 @@
     "task-51"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Publish corrected terrain and coherent replay versions",
-  "updatedAt" : "2026-12-31T20:16:13.734Z"
+  "updatedAt" : "2026-12-31T20:16:32.406Z"
 }
