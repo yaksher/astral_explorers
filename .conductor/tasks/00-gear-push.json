@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2026-12-31T20:12:17.348Z",
+  "dependencies" : [
+    "00-floor-push",
+    "23-gear-check"
+  ],
+  "details" : "Publish the reviewed integrated gear release after final test and artifact review. Verify authenticated origin/main, source identity, models and save updates, six recordings, task-preserving merge, tracker/23.md verification and all retained app pins. Require clean main, one normal push of the approved merge, verify remote afterwards.",
+  "id" : "00-gear-push",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-00",
+    "task-13",
+    "task-14",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-33"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Publish verified wheels, shielding and airframe changes",
+  "updatedAt" : "2026-12-31T20:12:17.350Z"
+}

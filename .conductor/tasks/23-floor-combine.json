@@ -5,7 +5,7 @@
     "00-visual-push",
     "23-floor-release"
   ],
-  "details" : "Combine 9f58f60741b33303c5e438970a3c402256889305 with published 2b941d6f in isolation. Preserve both sets of additive tracker entries and previous reports, no edits outside the exact delta except tracker links and verification. Verify models, tapes, awake and parked terrain, dry and wet contacts, scripted EVA climbing, control surfaces, stock editor, Dove, lunar landing and mission playback in the combined build. Check native frames and restore. Preserve evidence in dist, separate verified Mac bundle, concise tracker/23.md entry. No publication until reviewed.",
+  "details" : "Combine 9f58f60741b33303c5e438970a3c402256889305 with published 2b941d6f in isolation. Preserve both sets of additive tracker entries and previous reports, no edits outside the exact delta except tracker links and verification. Verify models, tapes, awake and parked terrain, dry and wet contacts, scripted EVA climbing, control surfaces, stock editor, Dove, lunar landing and mission playback in the combined build. Check native frames and restore. Preserve evidence in dist, separate verified Mac bundle, concise tracker/23.md entry. No publication until reviewed.\nAccepted 3b5d7c98 over c522446d, merging 332bc11d and 9f58f607, 42 files. 166 library and 109 desktop tests passed with four optional skipped. Six recordings, 15 Metal views and 19 restores matched. Sea Drop variation isolated to fresh pilot colours. Protect wt-ba0994c1-ebc/dist/spaceport-c522446d including signed arm64 executable 2f0c1e95 and 330-entry verification manifest dda579e5. Keep early impact and late rocking findings open. No visible timing results.",
   "id" : "23-floor-combine",
   "labels" : [
     "M3",
@@ -24,7 +24,7 @@
     "T09"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Check dry crater and walking changes on the same Mac build",
-  "updatedAt" : "2026-12-31T20:11:42.964Z"
+  "updatedAt" : "2026-12-31T20:12:17.350Z"
 }
