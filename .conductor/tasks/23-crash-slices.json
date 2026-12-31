@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-3d481991-5e3",
   "createdAt" : "2026-12-31T18:48:22.580Z",
   "dependencies" : [
 
@@ -19,5 +20,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Bound crash work per update while preserving exact simulation progress",
-  "updatedAt" : "2026-12-31T18:48:22.582Z"
+  "updatedAt" : "2026-12-31T18:49:13.357Z"
 }
