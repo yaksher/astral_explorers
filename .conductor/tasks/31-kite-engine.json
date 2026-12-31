@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-31T20:58:45.507Z",
+  "dependencies" : [
+    "00-gear-push",
+    "31-heavy-flight"
+  ],
+  "details" : "Run the same model 461 Kite craft, load and three control schedules at 1916d0fa on the exact new 23-air-check runtime checkpoint. Wait for that checkpoint. The historical reproduce.sh hardcodes c2b07ca5. Keep it and its earlier checks intact. Use a private copy of the new sources, matched catalogue and examples/kite.craft, the integration owner’s full-load_ladder-test pin with LADDER_CASES=cases.txt, and one pinned diagnostic based on the existing trial.rs with kite-cases.txt. Capture original-input flight timing, wheel and engine contact, loss and damage, first stop, pilot, event replay, tick 1750 restore or documented earlier divergence. Keep any changed outcome or failure explicit before trying a revised pilot input. Use ordinary commands only. If needed, fly a revised schedule for a safe demonstration alongside the original outcome. Record portable evidence in benchmarks/spaceplane and tracker/31.md. No stock edits, publication, solver or tuning changes.",
+  "id" : "31-kite-engine",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-14",
+    "task-22",
+    "task-23",
+    "task-30",
+    "task-31",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "22-air-power",
+  "status" : "todo",
+  "title" : "Recheck the loaded Kite with the combined airbreathing engine model",
+  "updatedAt" : "2026-12-31T20:58:45.509Z"
+}
