@@ -599,7 +599,7 @@ pub(super) fn sample(
     if let Some(surface) = surface
         && support == Support::Plane
     {
-        footing::place(&mut joints, limbs, surface);
+        footing::place(gait, &mut joints, limbs, surface);
     }
     for &limb in limbs.iter() {
         solve(&mut joints, limb);
