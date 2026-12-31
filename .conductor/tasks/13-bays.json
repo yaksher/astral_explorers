@@ -1,8 +1,11 @@
 {
-  "id": "13-bays",
-  "title": "Protect cargo with hollow opening bays and heat shields",
-  "details": "Check fit, door states, controls, save, exposure, heating and rendering. See design/validation.md and tracker/13.md, tracker/22.md, tracker/30.md, tracker/31.md, tracker/42.md, tracker/33.md.",
-  "labels": [
+  "createdAt" : "2026-12-28T04:50:24.266Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Check fit, door states, controls, save, exposure, heating and rendering. See design/validation.md and tracker/13.md, tracker/22.md, tracker/30.md, tracker/31.md, tracker/42.md, tracker/33.md.\nAccepted matched entry, exposure and geometry tests and scoped fixes in 7dc07a51, 9aa785ee and cb9859b9. See tracker/13.md. Flight doors still switch directly between endpoints without a path obstruction check.",
+  "id" : "13-bays",
+  "labels" : [
     "M1",
     "task-13",
     "task-22",
@@ -13,11 +16,8 @@
     "W5",
     "T03"
   ],
-  "parentID": "13",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "createdAt": "2026-12-28T04:50:24.266Z",
-  "status": "review",
-  "updatedAt": "2026-12-28T05:28:45.147Z"
+  "parentID" : "13",
+  "status" : "done",
+  "title" : "Protect cargo with hollow opening bays and heat shields",
+  "updatedAt" : "2026-12-31T19:24:58.310Z"
 }

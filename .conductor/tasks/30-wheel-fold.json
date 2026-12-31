@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Build coherent folding, including tyre, axle and articulated strut, in flight and editor. Align swept physical geometry, aerodynamic/exposure, fit and clearance tests to the animation. Keep fixed wheels fixed. Cover Swift and coordinate adding a larger retractable option with 13-heavy-wheels. Check mid-cycle reversal, left/right, control, damaged gear and save/load. Retain native angle series and logs in dist/30-wheel-fold, tracker/30.md and linked logs.",
+  "details" : "Build coherent folding, including tyre, axle and articulated strut, in flight and editor. Align swept physical geometry, aerodynamic/exposure, fit and clearance tests to the animation. Keep fixed wheels fixed. Cover Swift and coordinate adding a larger retractable option with 13-heavy-wheels. Check mid-cycle reversal, left/right, control, damaged gear and save/load. Retain native angle series and logs in dist/30-wheel-fold, tracker/30.md and linked logs.\nAccepted 08c017f0 on catalogue-equivalent 9d270cd8. Confirmed 91-entry manifest, inspected paired flight and 50% Condor. 335 tests passed, internal space assumed clear, no independent suspension travel. In 23-gear-check take only 08c017f0 after be11fe94/2156994a and rerun loaded stops, bump versions.",
   "id" : "30-wheel-fold",
   "labels" : [
     "M3",
@@ -19,7 +19,7 @@
     "T08"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Replace sliding landing wheels with articulated folding gear",
-  "updatedAt" : "2026-12-31T19:22:16.133Z"
+  "updatedAt" : "2026-12-31T19:24:58.310Z"
 }

@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T19:24:58.309Z",
+  "dependencies" : [
+    "21-crash-duration",
+    "51-crater-floor"
+  ],
+  "details" : "Explain the 4.421738547 m support-query overlap observed at 0.5416906177 s in 21-crash-duration. Capture responsible pair, features, transforms, shape and contact ownership at internal accepted boundaries around ticks 31–35 and follow to two ticks. Compare an independent surface or hull measurement, initial attachment overlap, pre-existing damage and cut topology, separate 250 and 500. Check whether corrected crater 525f8ccf reproduces a substantial issue and whether motion is accepted or speculative. Preserve exact state verification at one and four workers, no runtime changes, no suppressed failures. tracker/21.md, benchmarks/encounters.",
+  "id" : "21-impact-depth",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T07"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Identify real fragment overlap within the Saturn V crash tick",
+  "updatedAt" : "2026-12-31T19:24:58.310Z"
+}

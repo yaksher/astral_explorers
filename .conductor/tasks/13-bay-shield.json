@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Fill remaining 13-bays acceptance gaps. Verify exposure, drag and heating along matched trajectories and after a save/reload using actual bay door control. Cover payload children, staging, door travel and clearance checks as relevant. Add focused regression and tracker/13.md. Isolate and propose fixes if material gaps. No sweeping model changes.",
+  "details" : "Fill remaining 13-bays acceptance gaps. Verify exposure, drag and heating along matched trajectories and after a save/reload using actual bay door control. Cover payload children, staging, door travel and clearance checks as relevant. Add focused regression and tracker/13.md. Isolate and propose fixes if material gaps. No sweeping model changes.\nVerified 7dc07a51, 9aa785ee and cb9859b9 as one reviewed series. 72 library, 4 desktop, two flight checks. Production fixes for placement and manual jettison need a model revision with 23-gear-check.",
   "id" : "13-bay-shield",
   "labels" : [
     "M2",
@@ -17,7 +17,7 @@
     "T09"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Compare the same payload with open and closed bay doors in flight",
-  "updatedAt" : "2026-12-31T19:23:54.067Z"
+  "updatedAt" : "2026-12-31T19:24:58.310Z"
 }

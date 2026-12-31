@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T19:24:58.309Z",
+  "dependencies" : [
+    "51-crater-floor",
+    "23-crash-horizon"
+  ],
+  "details" : "Study dense impact endpoint work on 525f8ccf. At Debris::step_piece after advance_probed and frame shortening, test an exact shadow split before endpoint wear/thermal updates, ground response and marks. Only for positive motion already at the exact target and with no way to shorten further. Determine whether strictly earlier stops, prefixes and zero-time solves can safely discard this work. Preserve every cut and acceptance, never defer across committed calls. Include cost of extra passes and joins and count terminal work on the serial and last worker path. Stop unless plausible 10% net hot call opportunity. Guard deterministic stock physics, events, roster, terrain bytes and strict slow controls. Parked 500/250, fly, fast ground and small contacts. Offline patch or negative study only in benchmarks/encounters and tracker/23.md.",
+  "id" : "23-tail-screen",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Test avoiding endpoint work discarded by crash retries",
+  "updatedAt" : "2026-12-31T19:24:58.310Z"
+}
