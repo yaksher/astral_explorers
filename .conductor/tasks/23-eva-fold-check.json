@@ -5,7 +5,7 @@
     "30-eva-transition",
     "23-fold-reuse"
   ],
-  "details" : "On the published air package source plus accepted evidence, apply the rig-only 64d263e5 and any explicitly approved independent 23-fold-reuse source delta. Preserve released gameplay and saved bytes exactly. Recheck 1,200 flat poses, matched hull seam and camera captures, tip and diagonal controls, movement and restore. Check current collision state and ordered events, new drives on released craft, snapshots through interrupted trials, LAN and replay. Compare original pilot inputs and actual outcomes to ef21a49a. Verify any allocation delta on identical inputs, no speed claim. Run integrated suites, check fresh signed package and resources, replay and links, retain one compact release archive and checks in tracker/23.md. Avoid recompiling historical studies, additional caches or duplicate artifacts.",
+  "details" : "On the published air package source plus accepted evidence, apply the rig-only 64d263e5 and any explicitly approved independent 23-fold-reuse source delta. Preserve released gameplay and saved bytes exactly. Recheck 1,200 flat poses, matched hull seam and camera captures, tip and diagonal controls, movement and restore. Check current collision state and ordered events, new drives on released craft, snapshots through interrupted trials, LAN and replay. Compare original pilot inputs and actual outcomes to ef21a49a. Verify any allocation delta on identical inputs, no speed claim. Run integrated suites, check fresh signed package and resources, replay and links, retain one compact release archive and checks in tracker/23.md. Avoid recompiling historical studies, additional caches or duplicate artifacts.\nApply only 64d263e5fb0e2b0b6eb5ef2211fbc5e861efcb72 and 8ad9dfd62a0bfa3f560749674f8039ba5e439e4d. Verify source matches the reviewed deltas over ef21a49a. Fold code patch 15851faf directly from 0c321c1e to 8ad9dfd6 (debris includes intervening air work on the integrated source). Retain both additive tracker entries after all existing evidence. Same KSS, ALC, catalogue, models, KMRs and gameplay.",
   "id" : "23-eva-fold-check",
   "labels" : [
     "M3",
@@ -25,5 +25,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Verify smoother EVA seam motion and fragment copies on the combined game",
-  "updatedAt" : "2026-12-31T21:42:22.350Z"
+  "updatedAt" : "2026-12-31T21:55:49.875Z"
 }

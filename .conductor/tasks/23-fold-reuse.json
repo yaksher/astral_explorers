@@ -5,7 +5,7 @@
     "23-opening-alloc",
     "00-gear-push"
   ],
-  "details" : "Prepare the actual narrow Debris::clone_from optimization from 0c321c1e for ef21a49a. Keep fresh clone, ground, cold, empty and mismatch paths unchanged. Every Fold and Slots field eagerly copied with independent ownership, exhaustive fields so future Crush additions cannot silently disappear. No caching, serialization, cadence, work or scheduler changes. Keep the safety proof and regression concise. Verify restored/repeated/cut snapshots, newly released engines, allocation and capacity behavior, spilled Slots, roster shrink/growth, independent mutation and actual presentation copies. Compare state, saved bytes, events, TER and work at 1/4 workers on final stock and candidate including parked 500/250, fly and contrasting small/slow/fast impacts. Highlight any mismatch before widening tests. No clocks or speed claim. Preserve earlier offline study as-is. Provide separate small code, regression and tracker/23.md delta tested on exact integrated air source for later review.",
+  "details" : "Prepare the actual narrow Debris::clone_from optimization from 0c321c1e for ef21a49a. Keep fresh clone, ground, cold, empty and mismatch paths unchanged. Every Fold and Slots field eagerly copied with independent ownership, exhaustive fields so future Crush additions cannot silently disappear. No caching, serialization, cadence, work or scheduler changes. Keep the safety proof and regression concise. Verify restored/repeated/cut snapshots, newly released engines, allocation and capacity behavior, spilled Slots, roster shrink/growth, independent mutation and actual presentation copies. Compare state, saved bytes, events, TER and work at 1/4 workers on final stock and candidate including parked 500/250, fly and contrasting small/slow/fast impacts. Highlight any mismatch before widening tests. No clocks or speed claim. Preserve earlier offline study as-is. Provide separate small code, regression and tracker/23.md delta tested on exact integrated air source for later review.\nAccepted only 8ad9dfd62a0bfa3f560749674f8039ba5e439e4d on 0c321c1e, checked patch SHA-256 15851faf and applicability to ef21a49a. Distinct source hashes and 3,917 matching records per setting, including presentation and state bytes. Across 14 targets, requests 64,605→40,208 and 74,316→48,244, 47,283→33,484 presentation on parked series. No elapsed claim. Preserve wt-b23749d4-cdc/dist/23-fold-reuse 98724 KiB with exact.tar.xz 0656b40f and manifest.",
   "id" : "23-fold-reuse",
   "labels" : [
     "M3",
@@ -21,7 +21,7 @@
     "T05"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Reuse exact-size crush buffers when refreshing fragment snapshots",
-  "updatedAt" : "2026-12-31T21:55:17.648Z"
+  "updatedAt" : "2026-12-31T21:55:49.875Z"
 }
