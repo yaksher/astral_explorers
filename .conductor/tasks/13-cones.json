@@ -1,8 +1,11 @@
 {
-  "id": "13-cones",
-  "title": "Make customizable nose cones and structural tail spikes",
-  "details": "Check adjustable profiles, end fitting, geometry, picking, save and mass. See design/validation.md and tracker/13.md, tracker/31.md, tracker/30.md, tracker/33.md.",
-  "labels": [
+  "createdAt" : "2026-12-28T05:52:52.151Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Check adjustable profiles, end fitting, geometry, picking, save and mass. See design/validation.md and tracker/13.md, tracker/31.md, tracker/30.md, tracker/33.md.\nAccepted at f88fe832. See tracker/31.md#assembly-room-input-and-metal-review. Scripted Game::render events in both rooms plus native Metal captures, with cropped initial zoom for the large weld and an advisory on touching struts.",
+  "id" : "13-cones",
+  "labels" : [
     "M1",
     "task-13",
     "task-31",
@@ -11,11 +14,8 @@
     "W5",
     "T03"
   ],
-  "parentID": "13",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "createdAt": "2026-12-28T05:52:52.151Z",
-  "status": "review",
-  "updatedAt": "2026-12-28T05:58:12.427Z"
+  "parentID" : "13",
+  "status" : "done",
+  "title" : "Make customizable nose cones and structural tail spikes",
+  "updatedAt" : "2026-12-31T19:19:50.190Z"
 }

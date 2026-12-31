@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Exercise 31-size-library, 31-wing-struts and 31-workshop-polish against actual player input paths and Metal captures. Inspect diameter and tank ends, brace on swept skin and moving-part rejection, removal, mirrored editing and undo in both rooms. Record outstanding findings and closeable acceptance criteria, tests and tracker/31.md.",
+  "details" : "Exercise 31-size-library, 31-wing-struts and 31-workshop-polish against actual player input paths and Metal captures. Inspect diameter and tank ends, brace on swept skin and moving-part rejection, removal, mirrored editing and undo in both rooms. Record outstanding findings and closeable acceptance criteria, tests and tracker/31.md.\nf88fe832 reviewed, 52 desktop and 27 library tests passed. Confirmed 10 evidence and 26 image entries. Retain the diagnostic patch offline and use a portable evidence link when integrating. Physical input and wider milestones remain open.",
   "id" : "31-workshop-audit",
   "labels" : [
     "M3",
@@ -16,7 +16,7 @@
     "T08"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Verify the remaining tank, strut and workshop interactions",
-  "updatedAt" : "2026-12-31T19:17:44.585Z"
+  "updatedAt" : "2026-12-31T19:19:50.190Z"
 }

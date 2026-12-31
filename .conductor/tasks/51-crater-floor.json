@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Reproduce blue crater floors near the space center from actual imprints. Locate root cause and implement a minimal sound correction. Verify before/after native Metal from above and grazing, patch boundaries, altitude, distant crater, genuine ocean/coast, untouched terrain and crater shape, shared Vulkan shader translation if applicable. Add regression, tracker/51.md and tracker/30.md, retained views in dist/51-crater-floor. First release priority.",
+  "details" : "Reproduce blue crater floors near the space center from actual imprints. Locate root cause and implement a minimal sound correction. Verify before/after native Metal from above and grazing, patch boundaries, altitude, distant crater, genuine ocean/coast, untouched terrain and crater shape, shared Vulkan shader translation if applicable. Add regression, tracker/51.md and tracker/30.md, retained views in dist/51-crater-floor. First release priority.\nReviewed 525f8ccf, 91 library and 41 desktop passed, 79 archive checks verified. Dry center at −0.395 m, positive material, intentional fused rock highlight. Coast, ocean, altitude and untouched views byte-identical. Independent checks and model revision required before publication.",
   "id" : "51-crater-floor",
   "labels" : [
     "M3",
@@ -15,7 +15,7 @@
     "T08"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Fix blue crater floors by the space center",
-  "updatedAt" : "2026-12-31T19:18:42.311Z"
+  "updatedAt" : "2026-12-31T19:19:50.190Z"
 }

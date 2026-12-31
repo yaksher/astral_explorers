@@ -2,9 +2,10 @@
   "assignee" : "worker-c6b9851b-7c4",
   "createdAt" : "2026-12-31T18:56:10.007Z",
   "dependencies" : [
-
+    "13-air-maps",
+    "13-air-feed"
   ],
-  "details" : "Own evolving spool/combustion response, routing integration, actual force, torque, mass flow, RPM, power, sound source state, restart and depletion for all airbreathers. No thrust discontinuity on startup, no free residual thrust under fuel/air starvation. Distinguish piston, turboprop, jet, ram and scram. Integrate on accepted time only with consistent per-engine commands through staging, damage, save/load, disconnected or severed machinery, split steps, warp and replay. No rocket or orbit changes. Own src/craft/routing.rs and Flight/Feed callers. Integrate 13-air-maps and 13-air-feed at agreed seams. Tests including transient and steady-state, tracker/22.md and tracker/33.md.",
+  "details" : "Own evolving spool/combustion response, routing integration, actual force, torque, mass flow, RPM, power, sound source state, restart and depletion for all airbreathers. No thrust discontinuity on startup, no free residual thrust under fuel/air starvation. Distinguish piston, turboprop, jet, ram and scram. Integrate on accepted time only with consistent per-engine commands through staging, damage, save/load, disconnected or severed machinery, split steps, warp and replay. No rocket or orbit changes. Own src/craft/routing.rs and Flight/Feed callers. Integrate 13-air-maps and 13-air-feed at agreed seams. Tests including transient and steady-state, tracker/22.md and tracker/33.md.\nCheckpoint 63bed4af is incomplete without production inputs. Resume in wt-50f9fb48-2da after maps and feed. Include those exact prerequisites in order and verify the actual maps with live and detached mixed power, thermal or structural truncation, RCS limits, stop/restart, shortage and playback. No solo merge.",
   "id" : "22-spool",
   "labels" : [
     "M2",
@@ -18,7 +19,7 @@
     "T09"
   ],
   "parentID" : "22-air-power",
-  "status" : "review",
+  "status" : "todo",
   "title" : "Drive thrust and consumption from evolving engine state",
-  "updatedAt" : "2026-12-31T19:18:15.740Z"
+  "updatedAt" : "2026-12-31T19:19:50.190Z"
 }

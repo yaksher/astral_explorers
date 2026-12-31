@@ -1,0 +1,31 @@
+{
+  "createdAt" : "2026-12-31T19:19:50.188Z",
+  "dependencies" : [
+    "00-review-push",
+    "31-workshop-audit",
+    "32-panel-flight",
+    "32-eva-probes",
+    "30-eva-feet"
+  ],
+  "details" : "Integrate the reviewed EVA, editor evidence and aileron fixes on a single branch. Preserve probe a744dffc once. Apply f88fe832 as a reviewed delta with the absolute file URI in tracker/31.md replaced before commit by a portable evidence reference and a relative link to the reproduction instructions. Include 7f2771a3 and 60a729cf. Verify actual shared-surface poses, selected old replay and flat/curved native frames, complete workshop tests, wing and mid-throw replay, edited Wren, lunar walk, stock mission and no format or physics drift. No diagnostic hooks in the release. Record tracker/23.md and retain checks in dist. No push before approval.",
+  "id" : "23-visual-check",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-20",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "task-42",
+    "T03",
+    "T08",
+    "T09"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Verify procedural EVA poses and control-surface edits together",
+  "updatedAt" : "2026-12-31T19:19:50.190Z"
+}

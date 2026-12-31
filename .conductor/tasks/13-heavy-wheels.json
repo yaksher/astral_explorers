@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Add useful mid and heavy options beyond existing fixed and twin gear, and stronger larger powered landing surface wheels for rovers. First-class selectable catalogue entries with physical mass, dimensions, traction, brakes, load paths, material and motor settings. Demonstrate useful supported loads beyond stock via headless tests including roll, brake, overload. Coordinate retractables with 30-wheel-fold. Document in tracker/13.md, tracker/20.md and player guide. Integration owns model numbers and tapes.",
+  "details" : "Add useful mid and heavy options beyond existing fixed and twin gear, and stronger larger powered landing surface wheels for rovers. First-class selectable catalogue entries with physical mass, dimensions, traction, brakes, load paths, material and motor settings. Demonstrate useful supported loads beyond stock via headless tests including roll, brake, overload. Coordinate retractables with 30-wheel-fold. Document in tracker/13.md, tracker/20.md and player guide. Integration owns model numbers and tapes.\nAccepted be11fe94 and 2156994a for combined checks, five selectable assemblies 805–809. Verified the 37-member manifest, 93 library, 11 desktop, plus eight direct and eight mirror scenarios. Rerun with folded contact and failure changes in 23-gear-check.",
   "id" : "13-heavy-wheels",
   "labels" : [
     "M2",
@@ -18,7 +18,7 @@
     "T05"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Add larger load-bearing aircraft and rover wheel options",
-  "updatedAt" : "2026-12-31T19:19:03.913Z"
+  "updatedAt" : "2026-12-31T19:19:50.190Z"
 }

@@ -1,19 +1,19 @@
 {
-  "id": "31-wing-struts",
-  "title": "Brace the fixed skin of control wings from Structural",
-  "details": "Check actual feet on swept and tapered panels at either pick and on restore, reject moving blades, offer the brace in the searchable Structural grid. See design/validation.md and tracker/31.md, tracker/13.md.",
-  "labels": [
+  "createdAt" : "2026-12-28T04:50:24.591Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Check actual feet on swept and tapered panels at either pick and on restore, reject moving blades, offer the brace in the searchable Structural grid. See design/validation.md and tracker/31.md, tracker/13.md.\nAccepted at f88fe832. See tracker/31.md#assembly-room-input-and-metal-review. Scripted Game::render events in both rooms plus native Metal captures, with cropped initial zoom for the large weld and an advisory on touching struts.",
+  "id" : "31-wing-struts",
+  "labels" : [
     "M3",
     "task-31",
     "task-13",
     "W5",
     "T03"
   ],
-  "parentID": "31",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "createdAt": "2026-12-28T04:50:24.591Z",
-  "status": "review",
-  "updatedAt": "2026-12-28T04:53:16.516Z"
+  "parentID" : "31",
+  "status" : "done",
+  "title" : "Brace the fixed skin of control wings from Structural",
+  "updatedAt" : "2026-12-31T19:19:50.190Z"
 }

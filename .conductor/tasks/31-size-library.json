@@ -1,8 +1,11 @@
 {
-  "id": "31-size-library",
-  "title": "Reuse exact installed sizes and finish adjustable tank ends",
-  "details": "Check stock and installed size choices, precise dimensions, previews and tank rendering. See design/validation.md and tracker/31.md, tracker/13.md, tracker/30.md.",
-  "labels": [
+  "createdAt" : "2026-12-28T04:50:24.262Z",
+  "dependencies" : [
+    "13-catalogue"
+  ],
+  "details" : "Check stock and installed size choices, precise dimensions, previews and tank rendering. See design/validation.md and tracker/31.md, tracker/13.md, tracker/30.md.\nAccepted at f88fe832. See tracker/31.md#assembly-room-input-and-metal-review. Scripted Game::render events in both rooms plus native Metal captures, with cropped initial zoom for the large weld and an advisory on touching struts.",
+  "id" : "31-size-library",
+  "labels" : [
     "M3",
     "task-31",
     "task-13",
@@ -10,11 +13,8 @@
     "W5",
     "T03"
   ],
-  "parentID": "31",
-  "dependencies": [
-    "13-catalogue"
-  ],
-  "createdAt": "2026-12-28T04:50:24.262Z",
-  "status": "review",
-  "updatedAt": "2026-12-28T05:09:07.184Z"
+  "parentID" : "31",
+  "status" : "done",
+  "title" : "Reuse exact installed sizes and finish adjustable tank ends",
+  "updatedAt" : "2026-12-31T19:19:50.190Z"
 }
