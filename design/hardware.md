@@ -223,7 +223,7 @@ Assume 66% of shaft power goes into the disk at rest, rising to 85% at 85 m/s. T
 
 The game fits the engine as a pusher. Its four swept blades and spinner follow the [McCauley 102-inch Caravan EX option](https://mccauley.txtav.com/-/media/mccauley/files/stc_guide.pdf#page=145). Blade twist, chord and cowling shape are estimates. The 0.90 m circular mount accepts a matching fuselage or adaptor. Air loads and displaced water use the sealed casing. A separate 2.5908 m swept disk catches contacts even when stopped, with no water displacement. The estimated 65 kg of blades and spinner sits 1.72 m aft of the mount. The other 235 kg follows the casing profile.
 
-The governor turns toward the [PT6A-140 reference speed of 1,900 rpm](https://www.easa.europa.eu/sites/default/files/dfu/EASA_IM.E.094_TCDS_Issue_3_20230327.pdf#page=9) with an estimated 0.2 s time constant and slows with a 0.7 s time constant when unpowered. Rotation follows the accepted burn intervals through separation and save/load. Disk thrust uses steady-state power throughout.
+The [PT6A-140 reference speed of 1,900 rpm](https://www.easa.europa.eu/sites/default/files/dfu/EASA_IM.E.094_TCDS_Issue_3_20230327.pdf#page=9) sets the full-command governor target. At part load the game scales target rpm by the cube root of the available drive command, an approximation for a similar propeller operating point. The disk receives the evolving shaft power. Rotation follows the accepted burn intervals through separation and save/load.
 
 ### Wren tractor installations
 
@@ -236,7 +236,15 @@ The two Wren engines are fictional piston installations. The engine, spinner and
 
 These are game estimates at full power, 1 atm and 1.225 kg/m³. The integral intake supplies ambient oxygen. Both use the Caravan disk losses with a lower estimated Mach cutoff. The [manifest](../content/parts.toml) uses `air_engine` for the installed map of each piston engine and turbine. Static thrust divided by effective specific impulse and standard gravity gives the rated liquid fuel flow.
 
-At 40 m/s in forward flight the 140 and 180 kW disks deliver 2.238 and 2.828 kN respectively. The integral intake needs oxygenated air and a connected tank must supply liquid fuel. A tank behind the cabin can feed the tractor. Removing that connection stops thrust even while the spinner coasts. Cutting off the throttle or losing all shaft power has the same effect. Each motor uses its own governed speed with the same 0.2 s spin-up and 0.7 s coast time constants. A fractional throttle changes available shaft power and fuel draw while the governor still targets rated speed.
+At 40 m/s in forward flight the 140 and 180 kW disks deliver 2.238 and 2.828 kN respectively. The integral intake needs oxygenated air and a connected tank must supply liquid fuel. A tank behind the cabin can feed the tractor. Removing that connection stops thrust even while the spinner coasts. Cutting off the throttle or losing all shaft power has the same effect. The two tractors retain independent shaft speeds and phases.
+
+### Engine response in flight
+
+The [drive model](../src/craft/routing/response.rs) stores a normalized response for each physical airbreather. A propeller also retains its azimuth and shaft speed. The throttle and the individual valve setting determine the target after the limiter, damage and available inlet air. Each motor approaches its target exponentially, so one rise or fall time constant closes about 63% of the difference. For a ramjet or scramjet this lag represents the combustor. There is no simulated compressor on those engines.
+
+The scheduler evaluates mean drive over a proposed pulse of at most one control interval. Fuel rate and the installed thrust or shaft-power map use that same drive. A changing rate near depletion is resampled to locate the first empty pool. As with other external loads, a collision or structural interruption can truncate a constant-force pulse. Only the accepted time advances the motor, turns the propeller and debits the fuel. Queries read the instantaneous state. Hangar performance, stage capacity and ideal burn planning use equilibrium output.
+
+Closing the fuel valve, cutting throttle to zero or losing fuel, usable air or an intact engine removes powered thrust and fuel draw immediately. The residual spool or shaft speed decays in simulation time and can help a quick restart. Reducing to a smaller positive throttle instead leaves the engine powered while it slows. An unpiloted separated motor keeps its previous valve command and has access only to the fuel and inlet capacity on its own fragment.
 
 ## Electrical hardware
 

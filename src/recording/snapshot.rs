@@ -300,7 +300,7 @@ mod tests {
         let mut live = Session::recorded(c, Start::Runway).unwrap();
         live.command(Command::Throttle(0.5));
         let start = live.run.sim.propeller_output(2).unwrap();
-        assert!(start.thrust > 8300. && start.thrust < 8500.);
+        assert_eq!(start.thrust, 0.);
         for _ in 0..120 {
             live.tick();
         }
@@ -314,11 +314,62 @@ mod tests {
             let f = &s.run.sim;
             let p = f.propeller_output(2).unwrap();
             assert!(
-                p.efficiency > 0. && p.thrust < start.thrust && p.thrust > 1000.,
+                p.efficiency > 0. && p.thrust < 8500. && p.thrust > 1000.,
                 "{p:?}"
             );
             assert_eq!(p.thrust, f.engine_output(2));
             assert!((0.01..std::f64::consts::TAU).contains(&f.propeller_angle(2).unwrap()));
+            s.command(Command::Suspend(true));
+        }
+        let replay = Recording::decode(&live.recording().unwrap().encode().unwrap())
+            .unwrap()
+            .resume()
+            .unwrap();
+        let expected = live.snapshot().unwrap();
+        assert!(resumed.snapshot().unwrap() == expected);
+        assert!(replay.snapshot().unwrap() == expected);
+    }
+
+    #[test]
+    fn spool_jet_replay_survives_a_coasting_snapshot_and_relight() {
+        use crate::recording::Recording;
+        let c = Craft::decode(include_str!("../../examples/ducted-jet.craft")).unwrap();
+        let mut live = Session::recorded(c, Start::Runway).unwrap();
+        let slot = live
+            .run
+            .sim
+            .display_group()
+            .instances
+            .iter()
+            .position(|v| v.part.spec().airbreathing)
+            .unwrap();
+        live.command(Command::Throttle(1.));
+        assert_eq!(live.run.sim.engine_output(slot), 0.);
+        for _ in 0..20 {
+            live.tick();
+        }
+        let hot = live.run.sim.engine_response(slot).unwrap();
+        assert!(hot > 0. && hot < 1.);
+        live.command(Command::Throttle(0.));
+        let mass = live.run.sim.mass();
+        assert_eq!(live.run.sim.engine_output(slot), 0.);
+        for _ in 0..9 {
+            live.tick();
+        }
+        let coast = live.run.sim.engine_response(slot).unwrap();
+        assert!(coast > 0. && coast < hot);
+        assert_eq!(live.run.sim.mass(), mass);
+        live.command(Command::Suspend(true));
+        let mut resumed = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for s in [&mut live, &mut resumed] {
+            s.command(Command::Suspend(false));
+            s.command(Command::Throttle(0.7));
+            assert_eq!(s.run.sim.engine_response(slot), Some(coast));
+            for _ in 0..30 {
+                s.tick();
+            }
+            assert!(s.run.sim.engine_output(slot) > 0.);
+            assert!(s.run.sim.mass() < mass);
             s.command(Command::Suspend(true));
         }
         let replay = Recording::decode(&live.recording().unwrap().encode().unwrap())

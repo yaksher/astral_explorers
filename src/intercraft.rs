@@ -536,7 +536,8 @@ impl Flight {
         }
         let props = self.airframe.properties(&self.stages);
         let (hull, _) = self.geometry(props);
-        let rest = self.grounded() && self.thrust() == 0. && !self.driving();
+        let rest =
+            self.grounded() && !self.air_starting() && self.thrust() == 0. && !self.driving();
         let basis = self.attitude.basis;
         View {
             coast: self.coast,

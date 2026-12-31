@@ -107,6 +107,13 @@ impl Flight {
     /// interval's first allocation. Never reuse a clean coast certificate
     /// solely because the preceding tick had zero thrust.
     pub(super) fn thrust_bound(&self) -> f64 {
+        if self.air_starting() {
+            // A cold spool is not a passive coast. Include the full
+            // main-engine envelope and any separately allocated jets.
+            let row = self.stages.len() - 1;
+            return self.stages[row].thrust.max(self.thrust())
+                + self.layout.routing.reaction_limit(row);
+        }
         if !self.rcs()
             || self.status != Status::Flying
             || !self.reaction.busy() && !self.sas() && self.attitude.axes == Vec3::ZERO
@@ -203,10 +210,15 @@ impl Flight {
         if !matches!(self.status, Status::Flying | Status::Crashed) {
             return 0.;
         }
-        if self.layout.routing.turbines
-            && let Some(out) = self.propeller_output(slot)
-        {
-            return out.thrust;
+        if self.layout.routing.turbines && self.engine_response(slot).is_some() {
+            if let Some(out) = self.propeller_output(slot) {
+                return out.thrust;
+            }
+            return self
+                .layout
+                .routing
+                .live(self.stages.len() - 1, self.valves(), 1., self.time, 0.)
+                .outputs[slot];
         }
         let raw = self.reaction.outputs.get(slot).copied().unwrap_or_else(|| {
             self.stages
@@ -236,10 +248,10 @@ impl Flight {
 
     pub(super) fn refresh_valves(&mut self) {
         if self.reaction.last.is_some() {
-            let pulse = self
-                .layout
-                .routing
-                .commanded(self.stages.len() - 1, self.valves());
+            let pulse =
+                self.layout
+                    .routing
+                    .live(self.stages.len() - 1, self.valves(), 1., self.time, 0.);
             self.reaction.delivered = pulse.thrust;
             let out = &mut self.reaction.outputs;
             let n = out.len();
@@ -249,14 +261,17 @@ impl Flight {
 
     /// The jet envelope informs the other actuators' pointing demand.
     /// The only physical impulse from the jets is in the pulse itself.
-    pub(super) fn motor_pulse(&mut self, row: usize, assisted: bool) -> (Pulse, Vec3) {
+    pub(super) fn motor_pulse(&mut self, row: usize, assisted: bool, dt: f64) -> (Pulse, Vec3) {
         let routing = &self.layout.routing;
         self.reaction.invalidate();
         if !self.rcs()
             || (!assisted && !self.reaction.busy() && self.attitude.axes == Vec3::ZERO)
             || !self.has_rcs()
         {
-            return (routing.pulse(row, self.throttle), Vec3::ZERO);
+            return (
+                routing.live(row, Valves::direct(self.throttle), 1., self.time, dt),
+                Vec3::ZERO,
+            );
         }
 
         let props = self.airframe.properties(&self.stages);
@@ -274,7 +289,10 @@ impl Flight {
             && omega.dot(omega) < 1e-12
             && self.main_thrust() == 0.
         {
-            return (routing.pulse(row, self.throttle), Vec3::ZERO);
+            return (
+                routing.live(row, Valves::direct(self.throttle), 1., self.time, dt),
+                Vec3::ZERO,
+            );
         }
         let damping = assisted
             && (self.attitude.aim.is_some()
@@ -284,6 +302,15 @@ impl Flight {
             self.electricity().ion_scale()
         } else {
             1.
+        };
+        let fixed = routing
+            .turbines
+            .then(|| routing.live(row, Valves::direct(self.throttle), 1., self.time, dt));
+        let fixed_output = |i: usize| {
+            fixed.as_ref().map_or_else(
+                || stage.engine_output(i, self.throttle),
+                |pulse| pulse.outputs[i],
+            )
         };
         let r = &mut self.reaction;
         let w = &mut r.work;
@@ -313,7 +340,7 @@ impl Flight {
                     if stage.reaction_motor(i) {
                         0.
                     } else {
-                        stage.engine_output(i, self.throttle)
+                        fixed_output(i)
                     }
                 });
                 self.attitude.servo(
@@ -328,7 +355,7 @@ impl Flight {
         // Main-only and solid motors are fixed inputs. A shared motor
         // contributes its throttle request above and has no fixed output.
         for i in 0..count {
-            let mut fixed = stage.engine_output(i, self.throttle);
+            let mut fixed = fixed_output(i);
             if power < 1. && self.layout.groups[row].instances[i].part.spec().ion_kw > 0. {
                 fixed *= power;
             }
@@ -338,21 +365,48 @@ impl Flight {
             }
         }
         w.newtons.resize(w.jets.len(), 0.);
-        let allocation = w
+        let mut allocation = w
             .mixer
             .allocate(&w.jets, demand, r.priority, supply, &mut w.newtons);
         r.fractions.resize(count, 0.);
         for (&(slot, limit), &output) in w.ports.iter().zip(&w.newtons) {
             r.fractions[slot] = (output / limit).clamp(0., 1.);
         }
-        r.last = Some(allocation);
-        let burn = routing.commanded(
+        let burn = routing.live(
             row,
             Valves {
                 main: self.throttle,
                 reaction: &r.fractions,
             },
+            1.,
+            self.time,
+            dt,
         );
+        if routing.turbines
+            && w.ports.iter().any(|&(slot, _)| {
+                self.layout.groups[row].instances[slot]
+                    .part
+                    .spec()
+                    .airbreathing
+            })
+        {
+            // The mixer's steady envelope commands the valves. Report the
+            // wrench the lagging engines actually sent to the mounts.
+            let mut achieved = Wrench::default();
+            for &(slot, _) in &w.ports {
+                let (point, axis) = self.airframe.nozzle(row, slot);
+                let load = Wrench::at(point - props.center, axis * burn.outputs[slot]);
+                achieved.force = achieved.force + load.force;
+                achieved.torque = achieved.torque + load.torque;
+            }
+            allocation.achieved = achieved;
+            allocation.flow = burn.reaction_flow;
+            allocation.residual = Wrench {
+                force: achieved.force - demand.force,
+                torque: achieved.torque - demand.torque,
+            };
+        }
+        r.last = Some(allocation);
         r.outputs.extend_from_slice(&burn.outputs[..count]);
         r.delivered = burn.thrust;
         (burn, braking)
@@ -398,6 +452,43 @@ mod tests {
         assert_eq!(f.coast_epoch(), Some(0.));
         f.set_rcs(true);
         f
+    }
+
+    #[test]
+    fn spool_reaction_column_reports_actual_off_axis_thrust_torque_and_draw() {
+        let mut craft = Craft::empty();
+        for p in [Part::Capsule, Part::Fuselage, Part::HF120] {
+            craft.insert(p, craft.stack_len()).unwrap();
+        }
+        let mut cfg = craft.config(2).unwrap();
+        cfg.role = EngineRole::Reaction;
+        craft.set_config(2, cfg).unwrap();
+        let mut pose = craft.pose(2).unwrap();
+        pose.rotation[2] = 5;
+        craft.set_pose(2, pose).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.launch();
+        f.set_rcs(true);
+        let props = f.airframe.properties(&f.stages);
+        let (point, axis) = f.airframe.nozzle(0, 2);
+        let requested = Wrench::at(point - props.center, axis * 4000.);
+        assert!(requested.torque.len() > 1.);
+        f.request_rcs(Some(requested)).unwrap();
+        let (pulse, _) = f.motor_pulse(0, false, 1. / 60.);
+        let mix = f.rcs_allocation().unwrap();
+        let applied = Wrench::at(point - props.center, axis * pulse.outputs[2]);
+        assert!(pulse.thrust > 0. && pulse.thrust < 4000.);
+        assert_eq!(mix.achieved, applied);
+        assert_eq!(mix.flow, pulse.flow);
+        assert_eq!(mix.residual.force, applied.force - requested.force);
+        assert_eq!(mix.residual.torque, applied.torque - requested.torque);
+        // Sampling and reallocation alone must not light a cold engine.
+        assert_eq!(f.engine_response(2), Some(0.));
+        assert_eq!(f.engine_output(2), 0.);
+        f.step(1. / 60.);
+        assert!(f.engine_output(2) > 0.);
+        f.set_rcs(false);
+        assert_eq!(f.engine_output(2), 0.);
     }
 
     #[test]

@@ -863,7 +863,9 @@ fn wren_checkpoint_resumes_from_the_access_arm_and_a_powered_tractor() {
             s.tick();
         }
         assert!(s.run().sim.engine_output(0) > 0.);
-        assert!((24.0..26.0).contains(&s.run().sim.propeller_hz(0).unwrap()));
+        let rise = Part::WrenProp.spec().air_response().unwrap().0;
+        let expected = 40. * 0.5_f64.cbrt() * (1. - (-0.2 / rise).exp());
+        assert!((s.run().sim.propeller_hz(0).unwrap() - expected).abs() < 1e-7);
         s.command(Command::Suspend(true));
     }
     let hot = live.snapshot().unwrap();
@@ -882,7 +884,9 @@ fn wren_checkpoint_resumes_from_the_access_arm_and_a_powered_tractor() {
         for _ in 0..60 {
             s.tick();
         }
-        assert!(s.run().sim.propeller_hz(0).unwrap() > 39.);
+        let rise = Part::WrenProp.spec().air_response().unwrap().0;
+        let expected = 40. * 0.5_f64.cbrt() * (1. - (-1.2 / rise).exp());
+        assert!((s.run().sim.propeller_hz(0).unwrap() - expected).abs() < 1e-7);
         s.command(Command::Suspend(true));
     }
     let expected = live.snapshot().unwrap();

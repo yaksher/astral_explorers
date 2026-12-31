@@ -638,14 +638,15 @@ impl Debris {
                 self.attitude.basis,
             );
         }
-        self.plan_engines();
+        self.plan_engines(self.time, 0.);
     }
-    fn plan_engines(&mut self) {
-        let outputs = self.feed.plan(&self.hull.damage);
-        self.airframe.set_outputs(0, &outputs);
-        for (v, &force) in self.instances.iter_mut().zip(&outputs) {
+    fn plan_engines(&mut self, now: f64, dt: f64) -> Vec<(usize, f64)> {
+        let burn = self.feed.plan_during(&self.hull.damage, now, dt);
+        self.airframe.set_outputs(0, &burn.outputs);
+        for (v, &force) in self.instances.iter_mut().zip(&burn.outputs) {
             v.firing = force > 0.;
         }
+        burn.drives
     }
     pub fn radius(&self) -> f64 {
         self.hull.radius(self.props.center)
@@ -1074,8 +1075,17 @@ impl Debris {
         self.hull.begin_motion();
         let mut arc = Arc::new(self.body, self.time, self.pos, self.vel, coast);
         let burning = self.open_releases();
+        // No command can open a new valve on an unpiloted piece.
+        let mut needs_air = self.feed.needs_air();
         while arc.time < target {
             let start = arc.time;
+            // A released throttle stays latched, but the shaft and fuel
+            // follow this body’s own clock, damage and inlet conditions.
+            let drives = if self.feed.inlet_air.is_some() && needs_air {
+                self.plan_engines(start, (target - start).min(CONTROL_DT))
+            } else {
+                Vec::new()
+            };
             let terrain = terrain.for_contact(self.high_energy(arc));
             let rim =
                 self.hull
@@ -1261,7 +1271,7 @@ impl Debris {
             }
             let mut replan = false;
             if force > 0. {
-                replan = self.feed.consume(start, arc.time);
+                replan = self.feed.consume(start, arc.time, &drives) || !drives.is_empty();
                 let after = self.airframe.moments(0, self.feed.masses());
                 let shift = self.attitude.recenter(&mut arc.local, self.props, after);
                 self.hull.fuel_shift = self.hull.fuel_shift + shift;
@@ -1291,10 +1301,10 @@ impl Debris {
             }
             if seized != 0 {
                 self.feed.seize(&seized);
+                needs_air = self.feed.needs_air();
             }
             // A detached solid or open valve travels through its own air
             // column. Re-evaluate after the accepted step, never a trial.
-            let needs_air = self.feed.needs_air();
             let air = if needs_air {
                 atmosphere::inlet_air(arc.body, arc.local.r, arc.local.v, self.attitude.basis)
             } else {
@@ -1309,7 +1319,7 @@ impl Debris {
             {
                 self.feed.inlet_air = air;
                 self.feed.pressure_atm = atm;
-                self.plan_engines();
+                self.plan_engines(arc.time, 0.);
                 if dt == 0. {
                     continue;
                 }
@@ -1877,6 +1887,8 @@ fn wren_mirrored_engines_remain_identifiable_after_rail_and_stage_cuts() {
     f.part_controls(0, |action| offered.push(action));
     assert!(offered.contains(&PartAction::Engine(true)));
     f.launch();
+    assert!([0, 4, 7].into_iter().all(|i| f.engine_output(i) == 0.));
+    f.step(CONTROL_DT);
     for i in [0, 4, 7] {
         assert!(f.display_group().instances[i].exposed);
         assert!(f.engine_output(i) > 0.);
@@ -1916,6 +1928,8 @@ fn wren_cabin_fracture_leaves_no_command_or_fuel_on_an_isolated_motor() {
     c.insert(Part::SparFuselage, 2).unwrap();
     let mut f = Flight::try_new(&c).unwrap();
     f.launch();
+    assert_eq!(f.engine_output(0), 0.);
+    f.step(CONTROL_DT);
     assert!(f.engine_output(0) > 0. && f.has_control());
     let mut loads = [crate::airframe::Loads::default(); 3];
     loads[0].force = Vec3::Y * 5_000_000.;

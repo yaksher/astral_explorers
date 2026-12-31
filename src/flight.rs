@@ -1353,6 +1353,13 @@ impl Flight {
         self.layout.routing.rating(self.hardware_id(slot))
     }
 
+    /// Normalized spool or combustor state, including unpowered decay.
+    /// A closed valve or missing supply can yield zero delivered thrust
+    /// even while this is positive.
+    pub fn engine_response(&self, slot: usize) -> Option<f64> {
+        self.layout.routing.response(self.part_id(slot)?, self.time)
+    }
+
     /// Propeller azimuth in radians, including the unpowered coast.
     pub fn propeller_angle(&self, slot: usize) -> Option<f64> {
         self.layout
@@ -1370,7 +1377,13 @@ impl Flight {
         let id = self.part_id(slot)?;
         self.layout
             .routing
-            .propeller_output(id, slot, self.physical_row(), self.valves())
+            .propeller_output(
+                id,
+                slot,
+                self.physical_row(),
+                self.valves(),
+                Some(self.time),
+            )
             .map(|out| {
                 if self.status == Status::Pad {
                     PropellerOutput::default()
@@ -1384,7 +1397,12 @@ impl Flight {
     /// event. Look up the original inventory even before that event.
     pub fn part_supply(&self, slot: usize) -> Option<PartSupply> {
         let id = self.part_id(slot)?;
-        Some(self.layout.routing.part_supply(id, self.physical_row()))
+        let live = (self.status != Status::Pad).then(|| (self.valves(), self.time));
+        Some(
+            self.layout
+                .routing
+                .supply_reading(id, self.physical_row(), live),
+        )
     }
 
     fn physical_row(&self) -> usize {
@@ -1582,9 +1600,7 @@ impl Flight {
         } else {
             elapsed
         };
-        self.layout
-            .routing
-            .rotate(self.stages.len() - 1, burn, self.time, dt);
+        self.layout.routing.rotate(burn, self.time, dt);
         self.layout.routing.consume(burn, dt);
         for (row, stage) in self.stages.iter_mut().enumerate() {
             self.layout.routing.update(row, stage);
@@ -2323,22 +2339,43 @@ impl Flight {
         }
     }
     fn main_thrust(&self) -> f64 {
-        if self.layout.routing.turbines && self.throttle > 0. && self.throttle < 1. {
+        if self.layout.routing.turbines && self.throttle > 0. {
             // A disk's force and a shared inlet's delivered flow can both
             // be nonlinear in throttle, even at fixed airspeed.
             return self.delivered_thrust(
                 self.layout
                     .routing
-                    .pulse(self.stages.len() - 1, self.throttle)
+                    .live(
+                        self.stages.len() - 1,
+                        crate::craft::routing::Valves::direct(self.throttle),
+                        1.,
+                        self.time,
+                        0.,
+                    )
                     .thrust,
             );
         }
         let s = self.stages.last().unwrap();
         self.delivered_thrust(s.solid_thrust + (s.thrust - s.solid_thrust) * self.throttle)
     }
+    // At ignition the instantaneous thrust can still be exactly zero.
+    // Keep the solver awake until it has a chance to integrate the drive.
+    fn air_starting(&self) -> bool {
+        self.layout.routing.turbines
+            && self.throttle > 0.
+            && self.stages.last().unwrap().available_thrust() > 0.
+    }
     fn thrust(&self) -> f64 {
         if self.pack_force != Vec3::ZERO {
             return self.pack_force.len();
+        }
+        if self.layout.routing.turbines && self.reaction.delivered().is_some() {
+            return self.delivered_thrust(
+                self.layout
+                    .routing
+                    .live(self.stages.len() - 1, self.valves(), 1., self.time, 0.)
+                    .thrust,
+            );
         }
         self.reaction
             .delivered()
@@ -2642,15 +2679,19 @@ impl Flight {
             }
             let row = self.stages.len() - 1;
             let assisted = !lost && self.sas();
-            let (mut pulse, jet_braking) = self.motor_pulse(row, assisted);
+            let motor_dt = (target - self.time).min(CONTROL_DT);
+            let (mut pulse, jet_braking) = self.motor_pulse(row, assisted, motor_dt);
             let e = self.circuit(Some(&pulse.outputs));
             // The power cap changes both acceleration and the xenon
             // exhaustion instant. Keep the same reaction jet allocation.
             if e.ion_scale() < 1. {
-                pulse = self
-                    .layout
-                    .routing
-                    .powered(row, self.valves(), e.ion_scale());
+                pulse = self.layout.routing.live(
+                    row,
+                    self.valves(),
+                    e.ion_scale(),
+                    self.time,
+                    motor_dt,
+                );
             }
             // The mixed pulse includes the actual jet demands. Clip
             // both clocks here, without running the mixer twice. A

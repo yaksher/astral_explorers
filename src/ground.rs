@@ -1700,6 +1700,7 @@ impl Flight {
 
     pub(super) fn controls_idle(&self) -> bool {
         self.thrust() == 0.
+            && !self.air_starting()
             && self.attitude.axes == Vec3::ZERO
             && !self.reaction.busy()
             && self.rover == [0; 2]

@@ -1,0 +1,244 @@
+//! Accepted-time checks use independent constant-air exponential integrals.
+use super::*;
+use crate::craft::stock::{Capsule, Fuselage, Turbofan};
+
+fn assembly(parts: &[Part]) -> Craft {
+    let mut craft = Craft::empty();
+    for &part in parts {
+        craft.insert(part, craft.stack_len()).unwrap();
+    }
+    craft
+}
+
+fn check(a: f64, b: f64) {
+    assert!(
+        (a - b).abs() < 1e-9 * b.abs().max(1.),
+        "got {a}, expected {b}"
+    );
+}
+
+fn commit(feed: &mut Routing, valves: Valves<'_>, now: f64, dt: f64) -> Pulse {
+    let pulse = feed.live(0, valves, 1., now, dt);
+    assert!(pulse.duration >= dt);
+    feed.rotate(&pulse, now, dt);
+    feed.consume(&pulse, dt);
+    pulse
+}
+
+#[test]
+fn spool_jet_queries_do_not_ignite_and_split_intervals_conserve_fuel_and_impulse() {
+    for (part, duct) in [
+        (Turbofan, None),
+        (Part::HF120, None),
+        (Part::PW1524G, None),
+        (Part::Ghost, Some(Part::RootInlet)),
+        (Part::JT8D, Some(Part::SDuct)),
+        (Part::Spear, Some(Part::SDuct)),
+    ] {
+        let mut c = assembly(&[Capsule, Fuselage, part]);
+        if let Some(duct) = duct {
+            c.attach(duct, 1, 0, 0, 1).unwrap();
+        }
+        let mut feed = c.check().at_pressure(1.).routing;
+        let start = bincode::serialize(&feed).unwrap();
+        let full = feed.pulse(0, 1.);
+        let (rise, fall) = part.spec().air_response().unwrap();
+        let command = Valves::direct(1.);
+        let cold = feed.live(0, command, 1., 0., 0.);
+        assert_eq!((cold.thrust, cold.flow), (0., 0.));
+        assert_eq!(feed.rotor_angle(2, 0.), None);
+        assert_eq!(feed.rotor_hz(2, 0.), None);
+        for _ in 0..10 {
+            let probe = feed.live(0, command, 1., 0., rise);
+            check(probe.thrust, full.thrust / std::f64::consts::E);
+            check(probe.flow, full.flow / std::f64::consts::E);
+        }
+        assert_eq!(start, bincode::serialize(&feed).unwrap());
+        let mut split = feed.clone();
+        let impulse = commit(&mut feed, command, 0., rise).thrust * rise;
+        let mut sum = 0.;
+        for i in 0..64 {
+            let step = rise / 64.;
+            sum += commit(&mut split, command, f64::from(i) * step, step).thrust * step;
+        }
+        check(impulse, sum);
+        check(feed.tanks[1][0], split.tanks[1][0]);
+        let peak = 1. - (-1_f64).exp();
+        check(feed.response(2, rise).unwrap(), peak);
+        check(split.response(2, rise).unwrap(), peak);
+        let low = Valves::direct(0.03);
+        check(feed.live(0, low, 1., rise, 0.).thrust, full.thrust * peak);
+        let down = commit(&mut feed, low, rise, fall);
+        check(down.flow, full.flow * (0.03 + (peak - 0.03) * peak));
+        let now = rise + fall;
+        let reduced = feed.response(2, now).unwrap();
+        check(reduced, 0.03 + (peak - 0.03) / std::f64::consts::E);
+        commit(&mut feed, command, now, 0.1 * rise);
+        let now = now + 0.1 * rise;
+        assert!(feed.response(2, now).unwrap() > reduced);
+        commit(&mut feed, low, now, 36. * fall);
+        let settled = feed.live(0, low, 1., now + 36. * fall, 0.);
+        check(settled.thrust, 0.03 * full.thrust);
+        check(settled.flow, 0.03 * full.flow);
+        assert!(settled.flow > 0.);
+    }
+}
+
+#[test]
+fn spool_shortening_a_trial_and_rising_or_falling_through_fuel_cutoff() {
+    let template = assembly(&[Capsule, Fuselage, Part::HF120])
+        .check()
+        .at_pressure(1.)
+        .routing;
+    let (rise, fall) = Part::HF120.spec().air_response().unwrap();
+    for (initial, target, tau) in [(0., 1., rise), (1., 0.1, fall)] {
+        let mut feed = template.clone();
+        let now = 30_000.;
+        if initial > 0. {
+            commit(
+                &mut feed,
+                Valves::direct(initial),
+                now - 50. * rise,
+                50. * rise,
+            );
+        }
+        let duration = 0.009;
+        let amount = rated_flow(Part::HF120)
+            * (target * duration + (initial - target) * tau * (1. - (-duration / tau).exp()));
+        feed.tanks[1][0] = amount;
+        let valves = Valves::direct(target);
+        let pulse = feed.live(0, valves, 1., now, 1. / 60.);
+        check(pulse.duration, duration);
+        check(pulse.flow * pulse.duration, amount);
+        // A rejected longer probe has no right to spend time on this shaft.
+        check(feed.response(2, now).unwrap(), initial);
+        feed.rotate(&pulse, now, pulse.duration);
+        feed.consume(&pulse, pulse.duration);
+        let end = now + duration;
+        assert_eq!(feed.tanks[1][0], 0.);
+        let cutoff = feed.live(0, valves, 1., end, 0.1);
+        assert_eq!((cutoff.thrust, cutoff.flow), (0., 0.));
+        assert!(cutoff.drives.is_empty());
+        let drive = target + (initial - target) * (-duration / tau).exp();
+        check(feed.response(2, end).unwrap(), drive);
+        check(
+            feed.response(2, end + fall).unwrap(),
+            drive / std::f64::consts::E,
+        );
+        check(feed.response(2, end + 1e8).unwrap(), 0.);
+    }
+}
+
+#[test]
+fn spool_split_commands_detached_and_coasting_save_keep_physical_governors() {
+    let mut feed = assembly(&[
+        Part::WrenProp,
+        Part::WrenCabin,
+        Fuselage,
+        Part::CaravanTurboprop,
+    ])
+    .check()
+    .at_pressure(1.)
+    .routing;
+    assert!(feed.set_engine_role(3, EngineRole::Shared));
+    let command = Valves {
+        main: 0.8,
+        reaction: &[0., 0., 0., 0.25],
+    };
+    let pulse = commit(&mut feed, command, 0., 0.35);
+    for (id, target) in [(0, 0.8), (3, 0.25)] {
+        assert!(pulse.outputs[id] > 0.);
+        let rise = feed.sites[id].spec.air_response().unwrap().0;
+        check(
+            feed.response(id, 0.35).unwrap(),
+            target * (1. - (-0.35 / rise).exp()),
+        );
+    }
+    let mut loose = feed.release(0, &Slots::all(4), command);
+    let detached = loose.plan_during(&[0; 4], 0.35, 0.2);
+    let intact = commit(&mut feed, command, 0.35, 0.2);
+    assert_eq!(&*intact.outputs, &*detached.outputs);
+    loose.consume(0.35, 0.55, &detached.drives);
+    let mut restored: ReleasedFeed =
+        bincode::deserialize(&bincode::serialize(&loose).unwrap()).unwrap();
+    for now in [0.55, 0.7, 5., 1e9] {
+        for slot in [0, 3] {
+            assert_eq!(
+                loose.rotor_angle(slot, now),
+                restored.rotor_angle(slot, now)
+            );
+            check(
+                loose.rotor_hz(slot, now).unwrap(),
+                feed.rotor_hz(slot, now).unwrap(),
+            );
+        }
+    }
+    // The exposed nose alone still coasts but can no longer draw liquid.
+    let mut nose = restored.subset(&Slots::one(0));
+    nose.restrict(std::iter::empty());
+    let dry = nose.plan_during(&[0], 0.55, 1.);
+    assert_eq!((dry.thrust, dry.flow), (0., 0.));
+    assert!(nose.rotor_hz(0, 0.55).unwrap() > nose.rotor_hz(0, 1.55).unwrap());
+    // Losing the other engine must leave this one independently operable.
+    for f in [&mut loose, &mut restored] {
+        let pulse = f.plan_during(&[100, 0, 0, 0], 0.55, 0.3);
+        assert_eq!(pulse.outputs[0], 0.);
+        assert!(pulse.outputs[3] > 0.);
+        f.consume(0.55, 0.85, &pulse.drives);
+        f.inlet_air = None;
+        let cold = f.plan_during(&[100, 0, 0, 0], 0.85, 0.1);
+        assert_eq!((cold.flow, cold.thrust), (0., 0.));
+        assert!(f.rotor_hz(3, 1.).unwrap() > 0.);
+    }
+    assert_eq!(
+        bincode::serialize(&loose).unwrap(),
+        bincode::serialize(&restored).unwrap()
+    );
+    let mut coast: ReleasedFeed =
+        bincode::deserialize(&bincode::serialize(&restored).unwrap()).unwrap();
+    for f in [&mut loose, &mut coast] {
+        f.inlet_air = Some(InletAir::still(1.));
+        let pulse = f.plan_during(&[100, 0, 0, 0], 1., 0.1);
+        assert!(pulse.thrust > 0.);
+        f.consume(1., 1.1, &pulse.drives);
+    }
+    assert_eq!(
+        bincode::serialize(&loose).unwrap(),
+        bincode::serialize(&coast).unwrap()
+    );
+}
+
+#[test]
+fn spool_duct_survives_closed_crossfeed_but_cannot_feed_a_separate_hull() {
+    let mut craft = assembly(&[Capsule, Fuselage, Part::Ghost]);
+    craft.attach(Part::RootInlet, 1, 0, 0, 1).unwrap();
+    let mut feed = craft.check().at_pressure(1.).routing;
+    // Keep the duct attached, but with no liquid connection. Give a
+    // second engine its own empty liquid circuit on the same aircraft.
+    feed.sites[3].network = 3;
+    let mut dry = feed.sites[2].clone();
+    dry.network = 4;
+    feed.sites.push(dry);
+    feed.tanks.push([0.; 3]);
+    let full = Valves::direct(1.);
+    let running = commit(&mut feed, full, 0., 0.2);
+    let rise = Part::Ghost.spec().air_response().unwrap().0;
+    check(feed.response(2, 0.2).unwrap(), 1. - (-0.2 / rise).exp());
+    assert!(running.outputs[2] > 0.);
+    assert_eq!(running.outputs[4], 0.);
+    assert_eq!(feed.response(4, 0.2), Some(0.));
+    let mut separated = feed.release(0, &Slots::all(3), full);
+    let cold = separated.plan_during(&[0; 3], 0.2, 0.1);
+    assert_eq!((cold.flow, cold.thrust), (0., 0.));
+    // A fresh source is required on every trial. A hot motor cannot
+    // spend an earlier inlet's capacity after a cut or an air exit.
+    let before = feed.tanks.clone();
+    feed.inlet_air = None;
+    let vacuum = commit(&mut feed, full, 0.2, 0.1);
+    assert_eq!((vacuum.flow, vacuum.thrust), (0., 0.));
+    feed.inlet_air = Some(InletAir::still(1.));
+    feed.apply_damage(0, &[0, 0, 0, 100, 0]);
+    let failed = commit(&mut feed, full, 0.3, 0.1);
+    assert_eq!((failed.flow, failed.thrust), (0., 0.));
+    assert_eq!(feed.tanks, before);
+}
