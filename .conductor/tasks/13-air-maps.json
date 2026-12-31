@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-d0378332-30b",
   "createdAt" : "2026-12-31T18:56:10.007Z",
   "dependencies" : [
 
@@ -17,5 +18,5 @@
   "parentID" : "22-air-power",
   "status" : "todo",
   "title" : "Extend installed engine curves and add ramjet, scramjet and intake choices",
-  "updatedAt" : "2026-12-31T18:56:10.009Z"
+  "updatedAt" : "2026-12-31T18:56:40.048Z"
 }
