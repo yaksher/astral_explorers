@@ -1,6 +1,41 @@
 //! The renderer and collider share the exact moving segments of each bay.
 use super::*;
 
+#[test]
+fn bay_mesh_plate_corners_match_the_moving_shell_in_both_views() {
+    use astral_explorers::craft::Craft;
+    let mut mesh = Mesh::default();
+    for part in [Part::ServiceBay, Part::CargoBay] {
+        let mut craft = Craft::empty();
+        craft.insert(part, 0).unwrap();
+        craft.tilt(0, [27, -19, 33]).unwrap();
+        let mut bay = craft.check().instances()[0];
+        for open in [false, true] {
+            bay.deployed = open;
+            for flight in [false, true] {
+                if flight {
+                    build_flight(&mut mesh, &[bay], &[], &[], None);
+                } else {
+                    build(&mut mesh, &[bay], false, &[], &[], None);
+                }
+                for p in bay.bay_plates() {
+                    let (s, c) = p.angle.sin_cos();
+                    let [w, h, t] = p.size.map(|x| 0.5 * x);
+                    let diagonal = [c * w + s * t, h, c * t - s * w];
+                    for sign in [-1., 1.] {
+                        let corner = bay.point(add(p.center, scale(diagonal, sign)));
+                        assert!(
+                            mesh.vertices
+                                .iter()
+                                .any(|v| sub(v.pos, corner).into_iter().all(|d| d.abs() < 2e-6))
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
 impl Builder<'_> {
     pub(super) fn clamshell(&mut self, v: Instance) {
         let h = v.height();

@@ -89,16 +89,21 @@ pub(super) fn draw(
             }
         }
         for (slot, load) in sample.loads().enumerate() {
-            let offset = crate::spatial::wheel_offset(&group.instances[slot], f.part_gear(slot));
-            let center = if offset == Vec3::ZERO {
-                load.center
-            } else {
-                let frame = f
+            let part = &group.instances[slot];
+            let center = if part.part.retractable_wheel() {
+                let base = f
                     .part_poses()
                     .get(slot)
                     .copied()
                     .unwrap_or(PartPose::IDENTITY);
-                load.center + frame.direction(offset)
+                let [x, y, z] = part.center();
+                crate::spatial::wheel_pose(base, part, f.part_gear(slot)).point(Vec3::new(
+                    x.into(),
+                    y.into(),
+                    z.into(),
+                ))
+            } else {
+                load.center
             };
             let Some(p) = project(cam, center) else {
                 continue;

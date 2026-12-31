@@ -14,7 +14,7 @@ use crate::{
 #[derive(Debug, Clone, Copy)]
 pub struct Clearance {
     pub rings: usize,
-    /// Recessed cartridges share the stroke. Their internal bays are assumed clear.
+    /// Folding wheels share the stroke. Their internal bays are assumed clear.
     pub wheels: usize,
     pub travel: Travel,
 }
@@ -65,7 +65,7 @@ impl Clearance {
         let wheels = group
             .instances
             .iter()
-            .filter(|v| v.part == crate::craft::Part::SwiftGear)
+            .filter(|v| v.part.retractable_wheel())
             .count();
         if rings + wheels == 0 {
             return None;
@@ -236,13 +236,12 @@ impl<'a> StrokeSweep<'a> {
     fn wheel_travel(&self, i: usize, bay: WheelBay, mut first: Travel) -> Travel {
         let hull = self.hull;
         let a = &hull.solids()[i];
-        let wheel = self.deployed(a);
-        let (center, r) = wheel.bounds();
+        let (center, r) = bay.envelope(self.deployed(a));
         for (j, b) in hull.solids().iter().enumerate() {
             if a.slot == b.slot || bay.host == Some(b.slot) {
                 continue;
             }
-            // Test two moving cartridges once. The ring loop tests wheels
+            // Test two folding wheels once. The ring loop tests wheels
             // against swinging legs in either slot order.
             if b.leg() && self.selected(b.slot) && j < i {
                 continue;
@@ -258,26 +257,12 @@ impl<'a> StrokeSweep<'a> {
                 continue;
             }
             let piece = self.deployed(b);
-            let (other, s) = piece.bounds();
+            let (other, s) = self
+                .bay(b)
+                .map_or_else(|| piece.bounds(), |peer| peer.envelope(piece));
             let d = center - other;
-            let travel = Gear::WHEEL_STROKE * if b.leg() { 2. } else { 1. };
-            if d.dot(d) > (r + s + travel + 1e-6).powi(2) {
+            if d.dot(d) > (r + s + 1e-6).powi(2) {
                 continue;
-            }
-            if b.leg() {
-                let Some(peer) = self.bay(b) else {
-                    continue;
-                };
-                // Folded cartridges can share the fuselage. A plane between
-                // diverging axes can separate the exterior sweeps even if the
-                // two mounts are staggered along the fuselage.
-                let offset = peer.mouth - bay.mouth;
-                let separate = |n: Vec3| {
-                    offset.dot(n) > bay.reach(wheel, n) + peer.reach(piece, n * -1.) + 1e-6
-                };
-                if separate((peer.out - bay.out).normalized()) || separate(offset.normalized()) {
-                    continue;
-                }
             }
             if let Some(event) = self.pair(a, b, first.until()) {
                 first = event;
@@ -368,13 +353,12 @@ impl<'a> StrokeSweep<'a> {
 }
 
 impl WheelBay {
-    // Along the normal the exposed portion stays between the bay mouth
-    // and the deployed tip. Translation preserves tangential support.
-    fn reach(&self, piece: Piece, n: Vec3) -> f64 {
-        let tangent = n - self.out * n.dot(self.out);
-        let side = piece.support(tangent.normalized()) - self.mouth;
-        let tip = piece.support(self.out) - self.mouth;
-        side.dot(tangent) + tip.dot(self.out).max(0.) * n.dot(self.out).max(0.)
+    // Rotating the deployed bounding sphere about the bearing encloses
+    // every intermediate pose, including the recessed portion of the arc.
+    fn envelope(&self, piece: Piece) -> (Vec3, f64) {
+        let pivot = self.mouth - self.out * self.inset;
+        let (center, r) = piece.bounds();
+        (pivot, (center - pivot).len() + r)
     }
 }
 
@@ -411,8 +395,8 @@ fn opening_prefix(
 #[test]
 fn swift_gear_external_tank_stops_the_tyre_in_mid_stroke() {
     use crate::{craft::Pose, flight::Flight};
-    // The side tank is below the axle line. Its upper edge is clear of
-    // the strut, but the rolling shoulder sweeps across it on deployment.
+    // The tank is aft of the deployed wheel and clear of its stowed
+    // bay. The tyre emerges into the tank's inner wall in mid-stroke.
     let mut craft = Craft::decode(include_str!("../examples/wheel-fit.craft")).unwrap();
     let r = craft.check();
     let check = Clearance::check(&craft, &r, 0).unwrap();
@@ -426,17 +410,16 @@ fn swift_gear_external_tank_stops_the_tyre_in_mid_stroke() {
         panic!("missed the tank {check:?}")
     };
     assert_eq!(slots, [3, 4]);
-    // At first touch the near edge of the flat top lies on a circle
-    // of radius 265 mm about the hub. The tank is mounted 55 cm lower,
-    // raised by 27 cm and moved 26 cm out from the bay. Both ends clear.
-    let dy = 0.55 - 0.27 - 0.125;
-    let reach = (0.265_f64.powi(2) - dy * dy).sqrt();
-    let hub = 1.15 - 0.265;
-    let movement = 0.26 - reach - (hub - 1.19);
-    assert!(movement > 0. && 0.26 + 0.20 < hub - reach);
+    // Independent side elevation. The wall starts 26 cm out from
+    // the mount and spans 0.775 to 1.025 m aft. The 265 mm tyre just
+    // reaches it from the bearing recessed by 110 mm.
     let t = seconds / 2.4;
-    assert!((t * t * (3. - 2. * t) * 1.19 - movement).abs() < 1e-6);
-    assert!((point.y + 2.45 + dy).abs() < 1e-6);
+    let angle = 103_f64.to_radians() * (1. - t * t * (3. - 2. * t));
+    assert!((0.995 * angle.cos() - 0.11 + 0.265 - 0.26).abs() < 2e-6);
+    let aft = 0.995 * angle.sin();
+    assert!((0.775..1.025).contains(&aft));
+    let station = f64::from(r.instances()[3].center()[1]);
+    assert!((station - point.y - aft).abs() < 1e-5);
     assert!(matches!(
         Flight::runway(&craft),
         Err("Landing gear cannot fully extend for runway start")
@@ -446,7 +429,7 @@ fn swift_gear_external_tank_stops_the_tyre_in_mid_stroke() {
     f.step(SECONDS);
     let stop = f.gear();
     assert!(stop.blocked());
-    assert!((stop.fraction() - movement / 1.19).abs() < 1e-6);
+    assert!((stop.fraction() - Gear::preview(seconds).fraction()).abs() < 1e-6);
     // A restored hull has to recover the same limit without its cache.
     let mut copy: Flight = bincode::deserialize(&bincode::serialize(&f).unwrap()).unwrap();
     copy.toggle_gear();
@@ -459,7 +442,7 @@ fn swift_gear_external_tank_stops_the_tyre_in_mid_stroke() {
         .set_pose(
             4,
             Pose {
-                offset: [0, 27, 140],
+                offset: [0, -35, 140],
                 ..Pose::default()
             },
         )
@@ -474,8 +457,8 @@ fn swift_wheel_stop_follows_the_stage_layout() {
     // Lift the outboard tank on the lower stage through the wheel path.
     // It has the same position as wheel-fit while both stages are present.
     let c = Craft::decode(concat!(
-        "KSP15 0 AaBaDaEaBaDa 1,0,0,1,0,0,~0303a",
-        " 4,0,55,1,0,0,Ba[0.2:0.2:0.25:M];7,-1,0,297,26,0,0,0"
+        "KSP15 0 AaBa[1.25:1.25:3:M]DaEaBaDa 1,0,0,1,0,0,~0303a",
+        " 4,0,55,1,0,0,Ba[0.2:0.2:0.25:M];7,-1,0,300,26,0,0,0"
     ))
     .unwrap();
     let r = c.check();
@@ -483,7 +466,7 @@ fn swift_wheel_stop_follows_the_stage_layout() {
         panic!("the lower tank must block travel before the cut");
     };
     assert_eq!(slots, [6, 7]);
-    assert!((seconds - 0.86170444).abs() < 1e-6);
+    assert!((seconds - 0.65948561).abs() < 1e-6);
     assert!(matches!(
         Clearance::check(&c, &r, 0).unwrap().travel,
         Travel::Clear
@@ -499,16 +482,15 @@ fn swift_wheel_stop_follows_the_stage_layout() {
 
 #[test]
 fn swift_wheels_diverging_from_a_shared_bay_clear_the_whole_stroke() {
-    // Each mount is at least 625 mm from the axis. At the mouth,
-    // even the inner shoulder is on its own side of the bisector.
-    // The margin only grows as the wheels emerge. Offsetting one
-    // wheel along the host cannot change this separation.
+    // The innermost shoulder stays at least 0.64 m from the
+    // vehicle axis on this 2.5 m fuselage, even inside the bay.
     for angle in 29..=70 {
         let half = (angle as f64).to_radians() * 0.5;
-        assert!(0.625 * half.sin() > 0.090 * half.cos());
+        assert!(0.64 * half.sin() > 0.090 * half.cos());
         for station in (0..=55).step_by(2) {
-            let design =
-                format!("KSP7 0 AaBaDa 1,0,0,1,0,0,~0303a 1,{angle},{station},1,0,0,~0303a");
+            let design = format!(
+                "KSP15 0 AaBa[2.5:2.5:4:M]Da 1,0,0,1,0,0,~0303a 1,{angle},{station},1,0,0,~0303a"
+            );
             let c = Craft::decode(&design).unwrap();
             let travel = Clearance::check(&c, &c.check(), 0).unwrap().travel;
             assert!(matches!(travel, Travel::Clear), "{design} {travel:?}");
@@ -581,12 +563,19 @@ fn swift_wheels_on_a_common_host_can_meet_outside_their_bays() {
     };
     assert_eq!(slots, [3, 4]);
     let center = f64::from(report.instances()[3].center()[2]);
-    let advance = 1.19 * Gear::preview(seconds).fraction();
-    assert!((advance - (center + 1.19 - 1.15 * 0.5)).abs() < 1e-6);
+    // Both hinges are behind the mounts. At first touch, each tyre
+    // centre lies one radius from the common plane.
+    let pivot = center + 0.685;
+    let angle = |gear: Gear| 103_f64.to_radians() * (1. - gear.fraction());
+    let reach = 0.995 * angle(Gear::preview(seconds)).cos();
+    assert!(
+        (pivot - reach - 0.265).abs() < 1e-6,
+        "{travel:?} {pivot} {reach}"
+    );
     assert!(point.z.abs() < 1e-6);
 
     // With one wheel parked, the other can take its full stroke. The
-    // second then travels exactly the rest of the original gap. Check
+    // second touches its deployed peer one diameter away. Check
     // both physical orders to catch incorrectly skipped earlier peers.
     for (first, second) in [(3, 4), (4, 3)] {
         let mut f = crate::flight::Flight::try_new(&c).unwrap();
@@ -599,7 +588,9 @@ fn swift_wheels_on_a_common_host_can_meet_outside_their_bays() {
         let stop = f.part_gear(second);
         assert_eq!(f.part_gear(first), Gear::Deployed);
         assert!(stop.blocked());
-        assert!((1.19 * (1. + stop.fraction()) - 2. * advance).abs() < 1e-6);
+        let (sin, cos) = angle(stop).sin_cos();
+        let gap = (2. * pivot - 0.995 * (1. + cos)).hypot(0.995 * sin);
+        assert!((gap - 0.53).abs() < 1e-6, "{gap} at {stop:?}");
         f.command_gear(Some(second));
         f.step(SECONDS);
         assert_eq!(f.part_gear(second), Gear::Stowed);
@@ -612,12 +603,15 @@ fn swift_tyre_meets_a_swinging_leg_at_the_same_instant() {
     // At 45° a leg swings down past the extending wheel. At 0° the
     // same wheel passes through the gap between two legs.
     for angle in [0, 45] {
-        let c = Craft::decode(&format!("KSP7 0 AaCaBaDa 2,{angle},0,1,0,0,~0303a")).unwrap();
+        let c = Craft::decode(&format!(
+            "KSP15 0 AaCaBa[1.25:1.25:3:M]Da 2,{angle},-80,1,0,0,~0303a"
+        ))
+        .unwrap();
         let r = c.check();
         let check = Clearance::check(&c, &r, 0).unwrap();
         assert_eq!((check.rings, check.wheels), (1, 1));
         if angle == 0 {
-            assert!(matches!(check.travel, Travel::Clear));
+            assert!(matches!(check.travel, Travel::Clear), "{check:?}");
             continue;
         }
         let Travel::Contact {
@@ -632,17 +626,20 @@ fn swift_tyre_meets_a_swinging_leg_at_the_same_instant() {
         // Independently place the hub from the mount on the diagonal.
         // The leg must touch the 265 mm tread at this time, with neither
         // mechanism frozen at the folded or fully extended pose.
-        assert!((seconds - 1.91806819).abs() < 1e-6);
+        assert!((0.0..2.4).contains(&seconds), "{check:?}");
         let t = seconds / 2.4;
-        let hub = 1.21 + 1.15 * 0.5 - 0.265 - 1.19 * (1. - t * t * (3. - 2. * t));
-        let radius = point.x.hypot(point.z);
-        assert!(((radius - hub).hypot(point.y + 2.8) - 0.265).abs() < 1e-6);
+        let theta = 103_f64.to_radians() * (1. - t * t * (3. - 2. * t));
+        let hub_radius = 0.525 + 0.995 * theta.cos();
+        let hub_y = -2.65 - 0.995 * theta.sin();
+        let radius = (point.x + point.z) / 2_f64.sqrt();
+        let gap = (radius - hub_radius).hypot(point.y - hub_y);
+        assert!((gap - 0.265).abs() < 2e-6, "{gap} at {check:?}");
     }
 }
 
 #[test]
 fn manual_wheel_sweeps_against_the_actual_ring_position() {
-    let c = Craft::decode("KSP7 0 AaCaBaDa 2,45,0,1,0,0,~0303a").unwrap();
+    let c = Craft::decode("KSP15 0 AaCaBa[1.25:1.25:3:M]Da 2,45,-80,1,0,0,~0303a").unwrap();
     let mut f = crate::flight::Flight::try_new(&c).unwrap();
     f.command_gear(Some(1));
     f.step(SECONDS);

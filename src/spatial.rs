@@ -227,25 +227,23 @@ fn posed_point([x, y, z, w, dx, dy, dz, _]: [f32; 8], p: Vec3) -> Vec3 {
     p + u.cross(u.cross(p) + p * f64::from(w)) * 2. + offset
 }
 
-/// Wheel travel along the installed member's local +Z axis, shared by
-/// mesh instances and their force and temperature markers.
-#[inline]
-pub(crate) fn wheel_offset(instance: &Instance, gear: Gear) -> Vec3 {
-    let shift = gear.wheel_shift(instance.part);
-    if shift == 0. {
-        return Vec3::ZERO;
+/// One mounted hinge transform for the mesh, picking and editor traces.
+pub(crate) fn wheel_pose(
+    base: flight::PartPose,
+    instance: &Instance,
+    gear: Gear,
+) -> flight::PartPose {
+    if !instance.part.retractable_wheel() || gear == Gear::Deployed {
+        return base;
     }
-    vector(instance.transform().direction([0., 0., shift as f32]))
-}
-
-#[inline]
-fn wheel_pose(base: flight::PartPose, instance: &Instance, gear: Gear) -> flight::PartPose {
-    let offset = wheel_offset(instance, gear);
-    if offset == Vec3::ZERO {
-        base
-    } else {
-        base.translated(base.direction(offset))
-    }
+    let t = instance.transform();
+    flight::gear::WheelLink::new(instance.part.spec()).pose(
+        base,
+        vector(t.center()),
+        vector(t.direction([1., 0., 0.])).normalized(),
+        vector(t.direction([0., 1., 0.])).normalized(),
+        gear.wheel_angle(),
+    )
 }
 
 /// A pose block starts with the single-ring leg stroke, the windward
@@ -276,7 +274,7 @@ fn append_poses(
     };
     let shifted = matches!(ring, Gear::Travel(_) | Gear::Deployed);
     let wheel = |i: usize| {
-        if instances[i].part == astral_explorers::craft::Part::SwiftGear {
+        if instances[i].part.retractable_wheel() {
             gears.at(i)
         } else {
             Gear::Missing
@@ -296,7 +294,7 @@ fn append_poses(
         && ablation == [0.; 3]
         && (0..count).all(|i| {
             encoded(i) == 0.
-                && wheel(i).wheel_shift(instances[i].part) == 0.
+                && (!instances[i].part.retractable_wheel() || wheel(i) == Gear::Deployed)
                 && !vehicle::has_rotor(&instances[i])
         })
     {
@@ -552,14 +550,14 @@ fn translate_peer(image: &mut Debris, ship: &Flight) -> bool {
 }
 
 impl Model {
-    /// Preview translating wheels after the bay has baked its landing-leg
+    /// Preview folding wheels after the bay has baked its landing-leg
     /// configuration. The wind tunnel has no frame flex or thermal effects.
     pub fn preview_wheels(&mut self, instances: &[Instance], gear: Gear) {
         if gear == Gear::Deployed {
             return;
         }
         for (i, instance) in instances.iter().enumerate() {
-            if gear.wheel_shift(instance.part) != 0. {
+            if instance.part.retractable_wheel() {
                 self.ensure_poses();
                 let pose = wheel_pose(flight::PartPose::IDENTITY, instance, gear).packed();
                 self.flex[i + 1][..7].copy_from_slice(&pose[..7]);
@@ -1959,13 +1957,16 @@ mod tests {
         let mut wheel = Craft::default().check().instances()[0];
         wheel.part = Part::SwiftGear;
         let base = flight::PartPose::IDENTITY.rotated_about(Vec3::ZERO, Vec3::Y, 0.4);
-        let shift = Gear::Stowed.wheel_shift(wheel.part);
-        assert!(shift < 0.);
-        let [x, y, z] = wheel.transform().direction([0., 0., shift as f32]);
-        let expected = base.direction(Vec3::new(x.into(), y.into(), z.into()));
-        let moved =
-            wheel_pose(base, &wheel, Gear::Stowed).point(Vec3::ZERO) - base.point(Vec3::ZERO);
-        assert!((moved - expected).len() < 1e-6);
+        let hinge = vector(wheel.point([0., -0.5 * wheel.height(), -0.685]));
+        let hub = vector(wheel.point([0., -0.5 * wheel.height(), 0.310]));
+        for t in [0., 0.6, 1.2, 1.8, 2.4] {
+            let gear = Gear::preview(t);
+            let pose = wheel_pose(base, &wheel, gear);
+            let axis = vector(wheel.direction([1., 0., 0.])).normalized();
+            let expected = base.point(hinge + (hub - hinge).rotated(axis, gear.wheel_angle()));
+            assert!((pose.point(hinge) - base.point(hinge)).len() < 1e-6);
+            assert!((pose.point(hub) - expected).len() < 1e-6);
+        }
         assert_eq!(
             wheel_pose(base, &wheel, Gear::Deployed).packed(),
             base.packed()

@@ -102,7 +102,7 @@ impl Flight {
             .layout
             .instances()
             .iter()
-            .any(|v| v.part == crate::craft::Part::SwiftGear)
+            .any(|v| v.part.retractable_wheel())
         {
             let gear = Gear::Stowed
                 .reverse()

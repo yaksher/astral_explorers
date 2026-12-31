@@ -1,9 +1,9 @@
-//! Fixed aircraft gear. The pivot stations, wheel centers and ground
+//! Fixed and folding aircraft gear. The pivot stations, wheel centers and ground
 //! envelope come from the same loaded dimensions as the contact solver.
 use super::*;
 
 impl Builder<'_> {
-    pub(super) fn undercarriage(&mut self, spec: &Spec) {
+    pub(super) fn undercarriage(&mut self, spec: &Spec, folding: bool) {
         let gear = spec.wheels();
         let r = gear.radius;
         let d = 0.5 * spec.height;
@@ -15,16 +15,30 @@ impl Builder<'_> {
         let fork =
             !gear.twin && spec.undercarriage.is_some() && gear.tread < spec.width && leg > 1.3 * r;
         let stop = if fork { hub - 1.12 * r } else { hub };
-        let boot = -half + mount;
+        let boot = if folding {
+            -astral_explorers::flight::gear::WheelLink::new(spec).offset() as f32
+        } else {
+            -half + mount
+        };
         let collar = boot + 0.62 * (stop - boot);
 
-        self.block(
-            0.,
-            d,
-            -half + mount * 0.5,
-            [spec.width, 0.5 * spec.height, mount],
-            IRON,
-        );
+        if folding {
+            // The circular trunnion stays seated as the cylinder swings.
+            let x = 0.45 * spec.width;
+            self.tube([-x, -d, boot], [x, -d, boot], strut, IRON);
+            let cap = 0.10 * strut;
+            for side in [-x, x] {
+                self.box_at([side, -d, boot], [cap, 1.36 * strut, 1.36 * strut], STEEL);
+            }
+        } else {
+            self.block(
+                0.,
+                d,
+                -half + mount * 0.5,
+                [spec.width, 0.5 * spec.height, mount],
+                IRON,
+            );
+        }
         self.tube([0., -d, boot], [0., -d, collar], strut, PANEL);
         self.tube([0., -d, collar], [0., -d, stop], 0.62 * strut, STEEL);
         for (z, color) in [(boot + 0.1 * (collar - boot), IRON), (collar, INK)] {
@@ -37,6 +51,16 @@ impl Builder<'_> {
         }
         // Torque links connect the two tubes behind the oleo.
         let knee = [0., -d - 1.96 * strut, collar + (stop - collar) * 0.27];
+        if folding {
+            // Knuckle and paired arms on the trailing side of the oleo.
+            let [_, y, z] = knee;
+            self.tube(
+                [-0.44 * strut, y, z],
+                [0.44 * strut, y, z],
+                strut * 0.29,
+                STEEL,
+            );
+        }
         for z in [collar - strut, stop - 0.33 * strut] {
             self.tube([0., -d - 0.5 * strut, z], knee, strut * 0.22, IRON);
         }
@@ -121,6 +145,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn folding_wheel_damage_removes_the_moving_assembly_only() {
+        use astral_explorers::craft::Craft;
+        for part in [
+            Part::SwiftGear,
+            Part::CondorGear,
+            Part::CaravanGear,
+            Part::Dash8Gear,
+        ] {
+            let mut craft = Craft::empty();
+            craft.insert(Part::Tank, 0).unwrap();
+            craft.attach(part, 0, 90, 0, 1).unwrap();
+            let report = craft.check();
+            let mut mesh = Mesh::default();
+            for wear in [0, 50, 100] {
+                build_flight(&mut mesh, report.instances(), &[0, wear], &[], None);
+                let visible = mesh.vertices.iter().any(|v| v.slot == 1);
+                assert_eq!(visible, wear < 100 || !part.retractable_wheel());
+                assert!(mesh.vertices.iter().any(|v| v.slot == 0));
+            }
+        }
+    }
+
+    #[test]
     fn sidewalls_close_at_the_axle_and_treads_reach_the_ground() {
         for part in [Part::CaravanGear, Part::Dash8Gear] {
             let spec = part.spec();
@@ -132,7 +179,7 @@ mod tests {
                 part: 23,
                 sides: 28,
             }
-            .undercarriage(spec);
+            .undercarriage(spec, false);
             for v in &mesh.vertices {
                 assert!(v.pos[0].abs() <= 0.5 * spec.width + 1e-6);
                 assert!((-spec.height..=0.).contains(&v.pos[1]));

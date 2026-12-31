@@ -3,6 +3,8 @@
 //! into the flight loop. Every socket, pose and shape edit uses this path.
 use super::{Craft, Instance, WingControl};
 use crate::flight::Vec3;
+#[cfg(test)]
+mod bay;
 pub(super) mod rotor;
 
 // Allow a small recess for seams and brackets. Limit it by the
@@ -47,10 +49,9 @@ impl Solid {
             Shape::Assembly(
                 v.bay_plates()
                     .map(|plate| {
-                        let [x, y, z] = plate.center;
                         let (s, c) = plate.angle.sin_cos();
                         Solid {
-                            center: center + vec(t.direction([x, y, z])),
+                            center: vec(t.point(plate.center)),
                             axes: [
                                 vec(t.direction([c, 0., -s])),
                                 axes[1],

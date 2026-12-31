@@ -523,6 +523,11 @@ fn yield_forces(radius: f64, imported: bool) -> (f64, f64) {
 
 fn mount_strength(child: &Instance, parent: &Instance, axial: bool, radius: f64) -> f64 {
     if !axial {
+        // Reinforce only the wheel's own bearing and local mounting patch.
+        // Loads still pass through the stock structure of the host vehicle.
+        if child.part.spec().runway_wheel {
+            return f64::from(child.part.spec().mount_strength);
+        }
         // Editable panels share a part handle. The preset supplies the root fitting.
         return child
             .wing
@@ -690,9 +695,6 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
         for copy in 0..ring.copies {
             let first = base + usize::from(copy) * ring.len();
             let parent = craft.host_slot(ring, copy);
-            let host = parts[parent].transform();
-            let spec = parts[parent].hardware();
-            let surface = spec.wall_at(ring.offset);
             let start = first + usize::from(ring.rail.is_some());
             let end = first + ring.len();
             let anchor = start + ring.anchor;
@@ -724,18 +726,35 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
                     false,
                 );
             }
-            let mut angle = f32::from(ring.degrees).to_radians();
-            if ring.host < craft.stack.len() {
-                angle += std::f32::consts::TAU * f32::from(copy) / f32::from(ring.copies);
-            }
-            let (s, c) = angle.sin_cos();
+            let (socket, normal) =
+                if let Some((point, axes)) = craft.skin_frame(ring, copy, parts[parent]) {
+                    // Both are already in assembly space. An edited child can
+                    // move away from this anchor, adding a real bending arm.
+                    (point, axes[2])
+                } else {
+                    let host = parts[parent].transform();
+                    let surface = parts[parent].hardware().wall_at(ring.offset);
+                    let mut angle = f32::from(ring.degrees).to_radians();
+                    // The second mirrored mount reflects in its own host's YZ plane.
+                    // Only a radial array steps around the centre stack by copy.
+                    if ring.mirror && copy == 1 {
+                        angle = -angle;
+                    } else if ring.host < craft.stack.len() {
+                        angle += std::f32::consts::TAU * f32::from(copy) / f32::from(ring.copies);
+                    }
+                    let (s, c) = angle.sin_cos();
+                    (
+                        host.point(surface.point(s, c)),
+                        host.normal(surface.axes(s, c)[2]),
+                    )
+                };
             let wall = if ring.rail.is_some() { first } else { anchor };
             attach(
                 wall,
                 parent,
                 (
-                    vector(host.normal(surface.axes(s, c)[2])),
-                    vector(host.point(surface.point(s, c))),
+                    vector(normal),
+                    vector(socket),
                     if ring.rail.is_some() {
                         FITTING
                     } else {
@@ -1862,6 +1881,130 @@ impl Structure {
         Some((cuts, host))
     }
 
+    /// A failed rigid member can drive its fittings through the remaining
+    /// fracture stroke before the slower elastic pulse has time to peak.
+    /// Spend only its local excess normal work. No extra impulse is applied.
+    pub(crate) fn absorb_mount_work(
+        &mut self,
+        row: usize,
+        stress: &mut Stress,
+        overloads: &[(usize, f64)],
+        pending: &mut [Impact],
+    ) -> Vec<(usize, f64)> {
+        if !overloads.iter().any(|&(_, work)| work > 0.) {
+            return Vec::new();
+        }
+        let stack = &self.stacks[row];
+        // Estimate work to rupture as yield force times available stroke.
+        // Give a continuous shell its full concertina allowance even on
+        // oblique hits. Fittings, welds and braces resist in parallel.
+        let capacity = |j: &Joint, damage: f64| {
+            let compression = if j.continuous { 2. } else { 1. };
+            (1. - damage) * compression * (j.limits.fracture + j.mount_crush) / j.inv_force
+        };
+        let mut mounts = Scratch::new(stack.members.len(), (0., 0., 0.));
+        for j in &stack.joints {
+            let joules = capacity(j, self.damage[j.id]);
+            mounts[j.parent].0 += joules;
+            mounts[j.child].0 += joules;
+        }
+        for &(slot, work) in overloads {
+            let (total, share, _) = &mut mounts[slot];
+            if work > 0. && *total > 0. {
+                *share = (work.min(pending[slot].joules) / *total).min(1.);
+            }
+        }
+        // Both ends may hit at once. Charge a shared joint only once,
+        // pro rata, independent of contact order or tree orientation.
+        for j in &stack.joints {
+            let offered = mounts[j.child].1 + mounts[j.parent].1;
+            if offered <= 0. {
+                continue;
+            }
+            let damage = &mut self.damage[j.id];
+            let unit = capacity(j, *damage) / offered.max(1.);
+            for slot in [j.parent, j.child] {
+                let paid = (mounts[slot].1 * unit).min(pending[slot].joules);
+                pending[slot].joules -= paid;
+                mounts[slot].2 += paid;
+                stress.pulse_loss += paid;
+            }
+            *damage += (1. - *damage) * offered.min(1.);
+            if *damage > stress.damage {
+                stress.damage = *damage;
+                if *damage >= 1. {
+                    stress.part = Some(j.part);
+                }
+            }
+        }
+        if stress.damage < 1. {
+            return Vec::new();
+        }
+        overloads
+            .iter()
+            .filter_map(|&(slot, work)| {
+                let (_, share, paid) = mounts[slot];
+                let isolated = || {
+                    stack
+                        .joints
+                        .iter()
+                        .all(|j| (j.child != slot && j.parent != slot) || self.damage[j.id] >= 1.)
+                };
+                (share > 0. && isolated()).then_some((slot, (work - paid).max(0.)))
+            })
+            .collect()
+    }
+
+    /// The contact impulse has already accelerated the intact assembly.
+    /// Only the newly applied impulse on a torn-off member is split here.
+    /// The pending tail and the rigid state are independent of this step.
+    pub(crate) fn split_mount_impulse(
+        &self,
+        row: usize,
+        fuel: &[f64],
+        detached: &[(usize, f64)],
+        load_center: impl Fn(usize) -> Vec3,
+        loads: &mut [Loads],
+        pending: &mut [Impact],
+    ) {
+        let stack = &self.stacks[row];
+        let mut source = Scratch::new(stack.members.len(), Loads::default());
+        let mut spare = 0.;
+        for &(slot, excess) in detached {
+            source[slot] = loads[slot];
+            // Bring the applied free couple to the same material frame
+            // used by the section sweep, even for a displaced mounting.
+            let arm = load_center(slot) - stack.members[slot].center;
+            source[slot].torque = source[slot].torque + arm.cross(source[slot].force);
+            let transfer = excess.min(pending[slot].joules);
+            pending[slot].joules -= transfer;
+            spare += transfer;
+        }
+        // Balance a delta in momentum, so there is no centripetal term.
+        // At each broken section send just the residual wrench across
+        // the cut, about its common socket. Connected parts retain their
+        // own applied loads and the local reaction at the failed seat.
+        let relief = stack.balance(fuel, Vec3::ZERO, &mut source);
+        stack.gather(&mut source);
+        for j in stack.links().0 {
+            if self.damage[j.id] < 1. {
+                continue;
+            }
+            let reaction = source[j.child];
+            for (slot, sign) in [(j.parent, 1.), (j.child, -1.)] {
+                let arm = j.socket - load_center(slot);
+                let at_center = reaction.torque + arm.cross(reaction.force);
+                loads[slot].force = loads[slot].force + reaction.force * sign;
+                loads[slot].torque = loads[slot].torque + at_center * sign;
+            }
+        }
+        // Only compression left after paying for the hardware and
+        // fracture is available to drive a response across the cut.
+        for (i, p) in stack.members.iter().enumerate() {
+            pending[i].joules += spare * ((p.dry + fuel[i]) / relief.mass);
+        }
+    }
+
     pub fn failed_release(&mut self, row: usize) -> Release {
         self.release_unsupported_struts(row);
         let from = &self.stacks[row];
@@ -2114,10 +2257,158 @@ impl Structure {
 mod ladder;
 
 #[cfg(test)]
+#[path = "skin_loads.rs"]
+mod skin_loads;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::craft::RAIL_DEPTH;
     use crate::craft::{Placement, Source};
+
+    #[test]
+    fn excess_impact_work_is_local_paid_once_and_shared_with_braces() {
+        let craft = Craft::decode(include_str!("../examples/wren-trainer.craft")).unwrap();
+        let report = craft.check();
+        let mut frame = Structure::new(&craft, &report);
+        let mut pending = vec![Impact::default(); report.instances().len()];
+        let mut stress = Stress::default();
+
+        // Overrunning the tyre is insufficient until the contact actually
+        // pays for the fitting. Even then, leave its opposite number alone.
+        let slot = 10;
+        let cost = 480_000. * 0.02;
+        frame.absorb_mount_work(0, &mut stress, &[(slot, cost)], &mut pending);
+        assert_eq!(frame.damage[slot], 0.);
+        pending[slot].joules = cost * 0.5;
+        frame.absorb_mount_work(0, &mut stress, &[(slot, cost)], &mut pending);
+        assert!((frame.damage[slot] - 0.5).abs() < 1e-12);
+        assert_eq!(pending[slot].joules, 0.);
+        assert_eq!(frame.damage[11], 0.);
+        assert_eq!(stress.pulse_loss, cost * 0.5);
+        pending[slot].joules = cost * 2.;
+        frame.absorb_mount_work(0, &mut stress, &[(slot, cost)], &mut pending);
+        assert_eq!(frame.damage[slot], 1.);
+        assert_eq!(frame.damage[11], 0.);
+        assert!((pending[slot].joules - 1.5 * cost).abs() < 1e-7);
+        assert!((stress.pulse_loss - cost).abs() < 1e-7);
+        assert_eq!(frame.failed_release(0).components(), &[Slots::one(slot)]);
+
+        // The braced wing's direct fitting and strut both resist failure.
+        let slot = 4;
+        let incident: Vec<_> = frame.stacks[0]
+            .joints
+            .iter()
+            .filter(|j| j.child == slot || j.parent == slot)
+            .copied()
+            .collect();
+        assert_eq!(incident.len(), 2);
+        assert!(incident.iter().any(|j| j.strut_length > 0.));
+        let budget = incident
+            .iter()
+            .map(|j| j.limits.fracture / j.inv_force)
+            .sum::<f64>();
+        pending[slot].joules = budget;
+        frame.absorb_mount_work(0, &mut stress, &[(slot, 0.25 * budget)], &mut pending);
+        for j in &incident {
+            assert!((frame.damage[j.id] - 0.25).abs() < 1e-12);
+        }
+        assert!((pending[slot].joules - 0.75 * budget).abs() < 1e-7);
+    }
+
+    #[test]
+    fn a_failed_mount_is_not_charged_twice_on_simultaneous_impacts() {
+        let mut c = Craft::empty();
+        c.insert(Part::WrenCabin, 0).unwrap();
+        c.insert(Part::WrenProp, 0).unwrap();
+        for slots in [[0, 1], [1, 0]] {
+            let mut frame = Structure::new(&c, &c.check());
+            let joint = frame.stacks[0].joints[0];
+            assert!(joint.continuous);
+            let cost = 2. * (joint.limits.fracture + joint.mount_crush) / joint.inv_force;
+            let mut stress = Stress::default();
+            let mut pending = [Impact {
+                joules: cost,
+                ..Default::default()
+            }; 2];
+            frame.absorb_mount_work(
+                0,
+                &mut stress,
+                &slots.map(|slot| (slot, cost)),
+                &mut pending,
+            );
+            assert_eq!(stress.damage, 1.);
+            assert_eq!(stress.pulse_loss, cost);
+            assert_eq!(pending[0].joules, cost * 0.5);
+            assert_eq!(pending[1].joules, cost * 0.5);
+        }
+    }
+
+    #[test]
+    fn torn_wheels_share_the_new_impulse_once_about_a_common_origin() {
+        let c = Craft::decode(include_str!("../examples/wren-trainer.craft")).unwrap();
+        let report = c.check();
+        let stages = report.stages().unwrap();
+        let fuel = &stages[0].loads;
+        let frame = Structure::new(&c, &report);
+        let stack = &frame.stacks[0];
+        let origin = Vec3::new(1.9, -2.7, 3.5);
+        let at = |slot: usize| {
+            stack.members[slot].center + Vec3::new(0.003, 0.005 * slot as f64, -0.018)
+        };
+        let total = |loads: &[Loads]| {
+            let mut sum = Loads::default();
+            for (slot, load) in loads.iter().enumerate() {
+                sum.force = sum.force + load.force;
+                sum.torque = sum.torque + load.torque + (at(slot) - origin).cross(load.force);
+            }
+            sum
+        };
+        // A single loss, simultaneous opposite-side losses, and the same
+        // pair visited in reverse order. The nose stays connected.
+        for slots in [&[10][..], &[10, 11], &[11, 10]] {
+            let mut frame = frame.clone();
+            let mut stress = Stress::default();
+            let mut pending = vec![
+                Impact {
+                    force: Vec3::new(-17., 32., -14.),
+                    torque: Vec3::new(2., -4., -5.),
+                    joules: 71.,
+                };
+                fuel.len()
+            ];
+            let mut loads = vec![Loads::default(); fuel.len()];
+            loads[9].force = Vec3::new(200., 450., -720.);
+            let mut overloads = Vec::new();
+            for &slot in slots {
+                let sign = if slot == 10 { 1. } else { -1. };
+                loads[slot].force = Vec3::new(110. * sign, -3200., -8900.);
+                loads[slot].torque = Vec3::new(142., -400., 19. * sign);
+                pending[slot].joules += 28000.;
+                overloads.push((slot, 28000.));
+            }
+            let prior = pending.clone();
+            let before = total(&loads);
+            let detached = frame.absorb_mount_work(0, &mut stress, &overloads, &mut pending);
+            assert_eq!(detached.len(), slots.len());
+            frame.split_mount_impulse(0, fuel, &detached, at, &mut loads, &mut pending);
+            let after = total(&loads);
+            assert!((before.force - after.force).len() < 1e-8);
+            assert!((before.torque - after.torque).len() < 1e-8);
+            assert_eq!(loads[9].force, Vec3::new(200., 450., -720.));
+            assert!(loads[1].force.len() > 6000.);
+            for (p, old) in pending.iter().zip(&prior) {
+                assert_eq!(p.force, old.force);
+                assert_eq!(p.torque, old.torque);
+                assert!(p.joules >= 71.);
+            }
+            let work = pending.iter().map(|p| p.joules).sum::<f64>() + stress.pulse_loss;
+            assert!((work - prior.iter().map(|p| p.joules).sum::<f64>()).abs() < 1e-7);
+            let again = frame.absorb_mount_work(0, &mut stress, &overloads, &mut pending);
+            assert!(again.is_empty());
+            assert!((stress.pulse_loss - slots.len() as f64 * 9600.).abs() < 1e-8);
+        }
+    }
 
     #[test]
     fn propeller_tractor_relief_matches_displaced_and_tilted_flight_mass() {
@@ -2991,6 +3282,79 @@ mod tests {
         assert_eq!(cuts.components(), &[0b11000]);
         assert_eq!(frame.detach_failed(&mut report, 0, &cuts), 2);
         assert_eq!(report.instances().len(), 3);
+    }
+
+    #[test]
+    fn wall_joints_match_the_installed_seats_after_mirroring_and_rotation() {
+        fn check(c: &Craft, part: Part, copies: usize, gap: f64) {
+            let report = c.check();
+            let parts = report.instances();
+            let mut seen = 0;
+            for joint in joints(c, &report) {
+                let child = parts[joint.child];
+                if child.part != part || joint.strut_length > 0. {
+                    continue;
+                }
+                seen += 1;
+                // Derive both quantities from the installed copy. Rails
+                // sit flush. The barrel leaves 1 cm behind fixed gear.
+                let normal = vector(child.direction([0., 0., 1.]));
+                let seat = vector(child.wall_seat()) - normal * gap;
+                assert!((joint.socket - seat).len() < 2e-5, "{joint:?}, {seat:?}");
+                assert!((joint.normal - normal).len() < 2e-5);
+            }
+            assert_eq!(seen, copies);
+        }
+
+        let stock = Craft::decode(include_str!("../examples/wren-trainer.craft")).unwrap();
+        check(&stock, Part::CaravanGear, 3, 0.01);
+        for degrees in [37, 157, 203, 323] {
+            let mut center = Craft::empty();
+            center.insert(Part::Core, 0).unwrap();
+            center.rotate(0, false).unwrap();
+            center.tilt(0, [9, -12, 17]).unwrap();
+            let (mut pair, rail) = center
+                .placed(
+                    Source::New(Part::Radial),
+                    Placement::Mirror {
+                        host: 0,
+                        degrees,
+                        offset: 13,
+                    },
+                    false,
+                )
+                .unwrap();
+            check(&pair, Part::Radial, 2, 0.);
+            let original = pair.clone();
+            let left = degrees % 180 > 90;
+            pair.rotate(rail, left).unwrap();
+            check(&pair, Part::Radial, 2, 0.);
+            pair.rotate(rail, !left).unwrap();
+            assert_eq!(pair, original);
+            check(&pair.split_ring(rail).unwrap().0, Part::Radial, 2, 0.);
+            for copies in [2, 3, 4] {
+                let mut radial = center.clone();
+                radial.attach(Part::Radial, 0, degrees, 13, copies).unwrap();
+                check(&radial, Part::Radial, copies as usize, 0.);
+            }
+        }
+
+        let mut c = Craft::empty();
+        c.insert(Part::Core, 0).unwrap();
+        let (mut c, tank) = c
+            .placed(
+                Source::New(Part::Tank),
+                Placement::Mirror {
+                    host: 0,
+                    degrees: 65,
+                    offset: 0,
+                },
+                false,
+            )
+            .unwrap();
+        c.attach(Part::Radial, tank, 30, 0, 2).unwrap();
+        c.tilt(tank, [7, 16, -9]).unwrap();
+        check(&c, Part::Radial, 2, 0.);
     }
 
     #[test]

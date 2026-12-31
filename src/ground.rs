@@ -1804,6 +1804,23 @@ impl Flight {
         }
         self.structure
             .attenuate(self.stages.len() - 1, &mut self.stress, hit.remaining);
+        let detached = self.structure.absorb_mount_work(
+            self.stages.len() - 1,
+            &mut self.stress,
+            &hit.overloads,
+            &mut self.ground.pending,
+        );
+        if !detached.is_empty() {
+            let row = self.stages.len() - 1;
+            self.structure.split_mount_impulse(
+                row,
+                &self.stages[row].loads,
+                &detached,
+                |slot| self.ground.hulls[row].load_center(slot),
+                &mut self.attitude.parts,
+                &mut self.ground.pending,
+            );
+        }
         // The first real impact ends automatic descent. A manual pilot
         // retains throttle and can lift off during a soft brush.
         if !self.ground.touching {
@@ -1852,6 +1869,58 @@ impl Flight {
 mod tests {
     use super::*;
     use crate::craft::Part;
+
+    #[test]
+    fn released_wheels_still_transmit_the_stop_to_the_cabin() {
+        let c = Craft::decode(include_str!("../examples/wren-trainer.craft")).unwrap();
+        for (sink, forward, lost) in [(1., 35., 0), (35., 0., 2), (35., 35., 3)] {
+            let mut f = Flight::runway(&c).unwrap();
+            let up = f.up();
+            let east = up.cross(f.right()).normalized();
+            let center = f.airframe.properties(&f.stages).center;
+            let gap = f.ground.hulls[0].clearance(
+                GroundPatch::level(f.body),
+                f.pos,
+                f.attitude.basis,
+                center,
+                f.gear,
+            );
+            f.pos = f.pos + up * (0.002 - gap);
+            f.vel = f.body.surface_velocity(f.pos) - up * sink + east * forward;
+            let before = bincode::serialize(&f).unwrap();
+            let mut retry = f.clone();
+            // A discarded trial must never pre-charge the real assembly.
+            retry.step_to(CONTROL_DT);
+            assert_eq!(before, bincode::serialize(&f).unwrap());
+            f.step_to(CONTROL_DT);
+            assert!(bincode::serialize(&retry).unwrap() == bincode::serialize(&f).unwrap());
+            let mut peak = 0_f64;
+            for tick in 1..=if lost == 0 { 60 } else { 600 } {
+                let end = f64::from(tick) * CONTROL_DT;
+                while f.time < end {
+                    let previous = f.time;
+                    f.step_to(end);
+                    assert!(!f.encounters.limited && f.time > previous);
+                }
+                peak = peak.max(f.crew_strain());
+                if lost > 0 && tick == 60 {
+                    assert!(f.blacked_out() && f.has_control());
+                }
+            }
+            assert_eq!(f.parts_lost, lost);
+            if lost == 0 {
+                assert_eq!(peak, 0.);
+                assert_eq!(f.stress.damage, 0.);
+                assert!(f.impact_damage().iter().all(|&value| value == 0));
+            } else {
+                assert!(peak > 0.95 && !f.blacked_out());
+                assert_eq!(f.crew_strain(), 0.);
+                assert_eq!(f.status, Status::Landed);
+                assert!(f.has_control());
+                assert!(f.vertical_speed().abs() < 2.);
+            }
+        }
+    }
 
     #[test]
     fn stage_loss_waits_for_the_last_booster_and_preserves_the_next_cut() {

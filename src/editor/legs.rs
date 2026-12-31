@@ -51,17 +51,17 @@ impl Path {
     fn append(paths: &mut Vec<Self>, v: Instance) {
         let transform = v.transform();
         let vec = |[x, y, z]: [f32; 3]| Vec3::new(x.into(), y.into(), z.into());
-        if v.part == Part::SwiftGear {
+        if v.part.retractable_wheel() {
             let spec = v.part.spec();
-            let radial = vec(transform.direction([0., 0., 1.]));
-            let axle = vec(transform.point([
-                0.,
-                -0.5 * v.height(),
-                0.5 * spec.mount_depth - spec.wheels().radius,
-            ]));
+            // Work from the installed centre just like the hinge. Adding
+            // the half-height to a distant f32 socket twice offsets the overlay.
+            let radial = vec(transform.direction([0., 0., 1.])).normalized();
+            let axle = vec(transform.center())
+                + radial * f64::from(0.5 * spec.mount_depth - spec.wheels().radius);
             let points = std::array::from_fn(|k| {
                 let gear = Gear::preview(SECONDS * k as f64 / (DOTS - 1) as f64);
-                axle + radial * gear.wheel_shift(v.part)
+                spatial::wheel_pose(astral_explorers::flight::PartPose::IDENTITY, &v, gear)
+                    .point(axle)
             });
             paths.push(Self { radial, points });
             return;
@@ -612,15 +612,24 @@ fn swift_gear_preview_tracks_three_wheel_centers() {
     assert_eq!(view.limit(), SECONDS);
     assert_eq!(view.seconds, SECONDS * 0.5);
     assert_eq!(view.paths.len(), 3);
+    // One aft-folding nose and two forward-folding mains.
+    let mut aft = 0;
     for path in &view.paths {
         let stroke = path.points[DOTS - 1] - path.points[0];
-        assert!((stroke.dot(path.radial) - 1.19).abs() < 1e-6);
+        let arc = 103_f64.to_radians();
+        assert!((stroke.dot(path.radial) - 0.995 * (1. - arc.cos())).abs() < 1e-6);
+        assert!(
+            (stroke.y.abs() - 0.995 * arc.sin()).abs() < 1e-6,
+            "{stroke:?}"
+        );
+        aft += usize::from(stroke.y > 0.);
         assert!(
             path.points
                 .windows(2)
                 .all(|p| (p[1] - p[0]).dot(path.radial) > 0.)
         );
     }
+    assert_eq!(aft, 1);
 }
 
 #[test]
@@ -644,7 +653,7 @@ fn swift_wheel_inspection_selects_the_obstructing_copy() {
     for label in [
         "Travel obstructed",
         "1 WHEEL",
-        "0.862 s",
+        "0.659 s",
         "T-22 tank",
         "#06",
     ] {

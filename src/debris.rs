@@ -1480,6 +1480,19 @@ impl Debris {
         }
         if let Some(f) = &mut self.frame {
             f.structure.attenuate(0, &mut f.stress, hit.remaining);
+            let detached =
+                f.structure
+                    .absorb_mount_work(0, &mut f.stress, &hit.overloads, &mut f.pending);
+            if !detached.is_empty() {
+                f.structure.split_mount_impulse(
+                    0,
+                    &self.feed.mass_slice(),
+                    &detached,
+                    |slot| self.hull.load_center(slot),
+                    &mut self.attitude.parts,
+                    &mut f.pending,
+                );
+            }
             f.transmitting = true;
             for (tail, impulse) in f.pending.iter_mut().zip(&self.attitude.parts) {
                 tail.force = tail.force + impulse.force;

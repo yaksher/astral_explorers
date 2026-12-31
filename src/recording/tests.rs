@@ -818,7 +818,16 @@ fn check_model(saved: &Session, tape: &Recording, model: u32) -> Session {
     assert_eq!(&recording[20..24], &model.to_le_bytes());
     assert_eq!(&checkpoint[8..12], &recording[24..28]);
     assert_eq!(&Recording::decode(&recording).unwrap(), tape);
-    for old in [1_u32, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458] {
+    assert_eq!(&checkpoint[..4], b"KSS\x35");
+    let mut wrong_layout = checkpoint.clone();
+    wrong_layout[..4].copy_from_slice(b"KSS\x34");
+    assert_eq!(
+        Session::from_snapshot(&wrong_layout).map(drop),
+        Err(Error::Format)
+    );
+    for old in [
+        1_u32, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460,
+    ] {
         let mut stale = checkpoint.clone();
         stale[4..8].copy_from_slice(&old.to_le_bytes());
         assert_eq!(Session::from_snapshot(&stale).map(drop), Err(Error::Model));

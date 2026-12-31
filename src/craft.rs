@@ -130,6 +130,9 @@ impl Ring {
     fn len(&self) -> usize {
         self.stack.len() + usize::from(self.rail.is_some())
     }
+    fn step(&self) -> f64 {
+        std::f64::consts::TAU / f64::from(self.copies)
+    }
     fn drops(&self) -> bool {
         self.rail
             .is_some_and(|rail| !self.stack.is_empty() || rail.spec().ejection_energy > 0.)
@@ -404,6 +407,30 @@ impl Craft {
         unreachable!("validated radial parent")
     }
 
+    // A picked socket is stored in parent coordinates. Resolve it before
+    // the rail or payload applies its own offset and rotation. A nested
+    // host already carries the azimuth of its physical copy.
+    fn skin_frame(
+        &self,
+        ring: &Ring,
+        copy: u8,
+        host: Instance,
+    ) -> Option<([f32; 3], [[f32; 3]; 3])> {
+        let socket = ring.socket?;
+        let reflected = ring.mirror && copy == 1;
+        let turn = f32::from(ring.degrees).to_radians();
+        let phase = if ring.host < self.stack.len() && !ring.mirror {
+            (ring.step() * f64::from(copy)) as f32
+        } else {
+            0.
+        };
+        Some(socket.frame(
+            host,
+            phase + if reflected { -turn } else { turn },
+            reflected,
+        ))
+    }
+
     fn layout(&self) -> Vec<Instance> {
         let mut out = Vec::with_capacity(self.count());
         let mut depth = 0.;
@@ -450,7 +477,7 @@ impl Craft {
             } else {
                 f64::from(origin.angle) + f64::from(ring.degrees).to_radians()
             };
-            let step = std::f64::consts::TAU / f64::from(ring.copies);
+            let step = ring.step();
             for copy in 0..ring.copies {
                 let host = out[self.host_slot(ring, copy)];
                 let reflected = ring.mirror && copy == 1;
@@ -478,18 +505,7 @@ impl Craft {
                 } else {
                     (s as f32, c as f32)
                 };
-                let seat = ring.socket.map(|socket| {
-                    let phase = if ring.host < self.stack.len() && !ring.mirror {
-                        (step * f64::from(copy)) as f32
-                    } else {
-                        0.
-                    };
-                    socket.frame(
-                        host,
-                        phase + sign as f32 * f32::from(ring.degrees).to_radians(),
-                        reflected,
-                    )
-                });
+                let seat = self.skin_frame(ring, copy, host);
                 let mut parent = host;
                 if let Some(part) = ring.rail {
                     column += 1;

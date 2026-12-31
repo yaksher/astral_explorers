@@ -619,7 +619,7 @@ mod tests {
 
     #[test]
     fn independent_gear_sweeps_follow_each_fitting_and_velocity() {
-        let craft = Craft::decode("KSP7 0 AaCaBaDa 2,0,0,1,0,0,~0303a").unwrap();
+        let craft = Craft::decode("KSP15 0 AaCaBa[1.25:1.25:3:M]Da 2,0,-65,1,0,0,~0303a").unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
         f.orbit_test();
         for slot in [1, 4] {
@@ -642,7 +642,9 @@ mod tests {
                 seen.insert(p.slot);
                 let moving = p.slot == 1 || slot == 4;
                 assert_eq!(p.swinging, moving);
-                assert_eq!(old.drive(p.feature, p.center).len() > 0., moving);
+                // The trunnion centre lies exactly on the hinge.
+                let witness = p.center + old.basis.world(Vec3::Y) * 0.02;
+                assert_eq!(old.drive(p.feature, witness).len() > 0., moving);
                 let shape = Shape::new(p, &old, &f, 0, dt, &w.sweeps[0]);
                 let cast = shape.at(dt);
                 let actual = new.contact_piece(p.feature).unwrap().0;

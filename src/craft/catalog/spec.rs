@@ -240,7 +240,7 @@ pub struct Spec {
     /// fitting, in metres. Additional welds have no folding sleeve.
     #[serde(default)]
     pub mount_crush: f32,
-    /// Yield multiplier for a panel root or a separator's full-width faces.
+    /// Yield multiplier for a panel root, wheel mount or separator's full-width faces.
     #[serde(default = "unit_scale")]
     pub mount_strength: f32,
     /// Multiplier on the elastic compliance of this member's shell.
@@ -578,8 +578,11 @@ impl Spec {
             "invalid radial wing area",
         )?;
         require(
-            self.mount_strength == 1. || self.wing_area > 0. || matches!(self.profile, Separator),
-            "mount_strength needs a lifting panel or separator",
+            self.mount_strength == 1.
+                || self.wing_area > 0.
+                || self.runway_wheel
+                || matches!(self.profile, Separator),
+            "mount_strength needs a lifting panel, wheel or separator",
         )?;
         require(
             self.wing_sweep_deg == 0
