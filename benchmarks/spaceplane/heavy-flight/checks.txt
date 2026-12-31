@@ -1,0 +1,19 @@
+wet_kg 14526.900 fuel_kg 3005.766 cg_m Vec3 { x: -0.0000, y: -17.7490, z: -0.5561 } clearance_m 0.00200 airframe_box_min_m 1.5550
+slot 11 shoulder_gap_m 0.001999 forward_m 8.5992 lateral_m 0.5600
+slot 12 shoulder_gap_m 0.001999 forward_m -0.8588 lateral_m 3.0710
+slot 13 shoulder_gap_m 0.001999 forward_m -0.8588 lateral_m -3.0710
+level_support_nose_fraction 0.09080 each_main 0.45460
+idle_60_mount_kN [1.1523, 53.0463, 50.9784] yield 0.150860
+gentle 3455 ticks, 204 events, replay and restore match
+hard impact slot 11 first_tick 2125
+hard impact slot 12 first_tick 2128
+hard joint [2, 11] first_tick 2125
+hard joint [3, 12] first_tick 2128
+hard joint [3, 13] first_tick 2127
+hard joint [3, 4] first_tick 2128
+hard joint [3, 6] first_tick 2128
+hard joint [3, 7] first_tick 2128
+hard joint [4, 5] first_tick 2126
+hard 2965 ticks, 201 events, replay and restore match
+early impact slot 5 first_tick 2558
+early 3455 ticks, 203 events, replay and restore match
