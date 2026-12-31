@@ -436,3 +436,49 @@ fn spool_unexpected_clipping_keeps_the_trial_force_and_fuel_paired() {
         }
     }
 }
+
+#[test]
+fn mixed_intake_spent_cap_closes_a_dormant_shared_valve_before_release() {
+    let mut c = assembly(&[Capsule, Part::Tank, Part::HF120]);
+    c.attach(Part::R4D, 1, 45, 0, 1).unwrap();
+    let mut feed = c.check().at_pressure(1.).routing;
+    feed.set_engine_role(2, EngineRole::Shared);
+    feed.set_engine_role(3, EngineRole::Reaction);
+    let now = 0.2;
+    commit(&mut feed, Valves::direct(1.), 0., now);
+    let drive = feed.response(2, now).unwrap();
+    assert!(drive > 0.);
+    feed.inlet_air = None;
+    feed.pressure_atm = 0.;
+    let cost = rated_flow(Part::R4D);
+    for (supply, open) in [(None, true), (Some(cost + 0.1), true), (Some(cost), false)] {
+        let valves = feed.controlled(0, now, 1., &[0., 0., 1., 1.], supply);
+        let p = feed.live(0, valves, 1., now, 0.01);
+        check(p.flow, cost);
+        check(p.thrust, Part::R4D.spec().thrust);
+        assert_eq!(p.outputs[2], 0.);
+        // Split off the tank and fan. Pressure and oxygen return, but
+        // the latched valve has to respect the other port's last draw.
+        let mut loose = feed.release(0, &Slots::all(3), valves);
+        loose.pressure_atm = 1.;
+        loose.inlet_air = Some(InletAir::still(1.));
+        let p = loose.plan_during(&[0; 3], now, 0.01);
+        println!(
+            "R4D cost={cost} cap={supply:?} fan N={} LF={}",
+            p.thrust, p.flow
+        );
+        assert_eq!(p.thrust > 0., open);
+        assert_eq!(p.flow > 0., open);
+        let initial = loose.lines[1].tank;
+        loose.consume(now, now + 0.01, &p.drives);
+        check(initial[0] - loose.lines[1].tank[0], p.flow * 0.01);
+        assert_eq!(initial[1], loose.lines[1].tank[1]);
+        let after = loose.response(2, now + 0.01).unwrap();
+        if open {
+            assert!(after > drive);
+        } else {
+            let fall = Part::HF120.spec().air_response().unwrap().1;
+            check(after, drive * (-0.01 / fall).exp());
+        }
+    }
+}

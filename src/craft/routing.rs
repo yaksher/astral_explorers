@@ -1393,8 +1393,13 @@ impl Routing {
                 }
             }
         }
-        if demand > 0. {
-            valves.reaction_air = (left / demand).clamp(0., 1.);
+        // A cut can put an off-envelope Shared engine back into working
+        // air before the next mix. Latch a closed valve even when it
+        // drew nothing at the instant the budget ran out.
+        if left <= 0. {
+            valves.reaction_air = 0.;
+        } else if demand > 0. {
+            valves.reaction_air = (left / demand).min(1.);
         }
         valves
     }

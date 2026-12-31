@@ -894,3 +894,7 @@ mod tests {
 #[cfg(test)]
 #[path = "rcs/air.rs"]
 mod air;
+
+#[cfg(test)]
+#[path = "rcs/air_cut.rs"]
+mod air_cut;
