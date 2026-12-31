@@ -9,7 +9,7 @@
     "23-gear-check",
     "31-prop-departure"
   ],
-  "details" : "Integrate approved propulsion changes and exercises over prior reviewed gear, crater and structural releases. Check all stock aircraft, light vs heavy playtests, Wren and Wren Stop cues or update them on new evidence, maps, real controls, large Saturn and fast/slow controls, lunar mission, signed app, replay/serialization, hardware and performance regression. Own final model / format and fresh recording updates. Record in tracker/23.md and linked evidence. Bump the save format, any affected LAN checkpoint wrappers and both active model IDs at integration. Engine response adds normalized f64 drive in each airbreather Site.rotor including released copies. Check cold and powered resume and rejection of old layouts. No save migration.\nConfirm all prior signed visual and flight work inherited. Smoke-test a planted EVA pose and load both high-speed examples via the Examples picker in the release build. Preserve the Caravan >22 m climb at 19 s with neutral stick and document original and current measurements. Recheck Wren shaft power and fuel using real local density.",
+  "details" : "Integrate approved propulsion changes and exercises over prior reviewed gear, crater and structural releases. Check all stock aircraft, light vs heavy playtests, Wren and Wren Stop cues or update them on new evidence, maps, real controls, large Saturn and fast/slow controls, lunar mission, signed app, replay/serialization, hardware and performance regression. Own final model / format and fresh recording updates. Record in tracker/23.md and linked evidence. Bump the save format, any affected LAN checkpoint wrappers and both active model IDs at integration. Engine response adds normalized f64 drive in each airbreather Site.rotor including released copies. Check cold and powered resume and rejection of old layouts. No save migration.\nConfirm all prior signed visual and flight work inherited. Smoke-test a planted EVA pose and load both high-speed examples via the Examples picker in the release build. Preserve the Caravan >22 m climb at 19 s with neutral stick and document original and current measurements. Recheck Wren shaft power and fuel using real local density.\nRefresh all six recordings with current catalogue and model IDs. Check matching headers, palette/restore at src/flight_file_tests.rs:146 (lune.kmr), timeline at src/mission_profile.rs:171 (impact.kmr), stock Dove neutral departure plus short hop, controller-produced tape and same-strip touchdown. Preserve all existing assertions. Verify changed catalogue/model rejections before refresh.",
   "id" : "23-air-check",
   "labels" : [
     "M3",
@@ -28,5 +28,5 @@
   "parentID" : "22-air-power",
   "status" : "todo",
   "title" : "Revalidate commercial and light aircraft and new propulsion together",
-  "updatedAt" : "2026-12-31T19:32:22.576Z"
+  "updatedAt" : "2026-12-31T19:39:57.603Z"
 }
