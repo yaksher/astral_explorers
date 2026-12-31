@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-2c4e5684-004",
   "createdAt" : "2026-12-31T19:52:55.661Z",
   "dependencies" : [
     "23-skid-copy",
@@ -20,5 +21,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Compare terrain snapshots at full speed and locate dense calls",
-  "updatedAt" : "2026-12-31T19:52:55.662Z"
+  "updatedAt" : "2026-12-31T19:55:31.667Z"
 }
