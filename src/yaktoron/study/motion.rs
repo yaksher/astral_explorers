@@ -1,9 +1,15 @@
-//! Metres in the support frame. The soles touch y=0, travel is along +Z.
+//! Metres in the support frame. Travel is along +Z, nominal contact at y=0.
 //! A wall or overhang only changes the orientation of the whole frame.
 use astral_explorers::flight::{Vec3, astronaut::Canopy};
 use std::f64::consts::TAU;
 
+#[path = "footing.rs"]
+mod footing;
+
+pub(super) type Surface<'a> = dyn Fn(f64, f64) -> Option<(f64, Vec3)> + 'a;
+
 const P: fn(f64, f64, f64) -> Vec3 = Vec3::new;
+const PAD_YAW: f64 = 0.169;
 pub(super) const PELVIS: usize = 0;
 pub(super) const CHEST: usize = 1;
 pub(super) const HEAD: usize = 2;
@@ -69,6 +75,10 @@ impl Pair {
         self.scale() * if self == Hind { 0.063 } else { 0.072 }
     }
 
+    fn splay(self) -> f64 {
+        if self == Hind { -0.012 } else { 0.035 }
+    }
+
     pub fn lengths(self) -> [f64; 2] {
         match self {
             Hind => [0.175, 0.161],
@@ -131,20 +141,36 @@ struct Step {
 }
 
 impl Step {
-    // Constant world position during support. Match its velocity at both
-    // ends of swing, so the fingers don't skate at touchdown or toe-off.
-    fn path(self) -> (f64, f64) {
+    // Fraction of a stride advanced during swing, and normalized lift.
+    fn swing(self) -> (f64, f64) {
         if self.distance == 0. {
             return (0., 0.);
         }
         let t = ((self.phase - self.stance) / (1. - self.stance)).max(0.);
         let advance = t * t * (3. - 2. * t);
         let lift = (4. * t * (1. - t)).powi(2);
+        (advance, lift)
+    }
+
+    // Constant world position during support. Match its velocity at both
+    // ends of swing, so the fingers don't skate at touchdown or toe-off.
+    fn path(self) -> (f64, f64) {
+        let (advance, lift) = self.swing();
         (
             self.distance * (self.stance * 0.5 - self.phase + advance),
             lift,
         )
     }
+}
+
+#[derive(Clone, Copy)]
+struct Limb {
+    root: Joint,
+    goal: Joint,
+    pole: Vec3,
+    pair: Pair,
+    mid: &'static str,
+    step: Option<Step>,
 }
 
 fn step(gait: Gait, pair: Pair, right: bool, time: f64) -> Option<Step> {
@@ -191,14 +217,15 @@ fn step(gait: Gait, pair: Pair, right: bool, time: f64) -> Option<Step> {
 
 // The flexion plane fixes twist as well as the elbow or knee location.
 // The two links keep their lengths even at maximum extension.
-fn solve(
-    joints: &mut Vec<Joint>,
-    root: Joint,
-    end: Joint,
-    pole: Vec3,
-    pair: Pair,
-    mid_name: &'static str,
-) {
+fn solve(joints: &mut Vec<Joint>, limb: Limb) {
+    let Limb {
+        root,
+        goal: end,
+        pole,
+        pair,
+        mid: mid_name,
+        ..
+    } = limb;
     let [a, b] = pair.lengths();
     let span = end.origin - root.origin;
     let along = span.normalized();
@@ -247,6 +274,16 @@ pub(super) fn pose(gait: Gait, time: f64) -> Pose {
     skeleton(gait, time, true, Support::Plane)
 }
 pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support) -> Pose {
+    sample(gait, time, articulate, support, None)
+}
+
+pub(super) fn sample(
+    gait: Gait,
+    time: f64,
+    articulate: bool,
+    support: Support,
+    surface: Option<&Surface<'_>>,
+) -> Pose {
     let t = TAU * time;
     let breath = t.sin();
     let twice = (2. * t).cos();
@@ -370,8 +407,13 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
     // Knees open out and back once the trunk folds. Otherwise the tucked
     // hind legs would pass through the rear shoulder sockets. The hands
     // pass in separate lanes, with the balancing pair outboard.
-    for (i, side) in [-1., 1.].into_iter().enumerate() {
-        for (pair, [name, mid, tip]) in PAIRS.into_iter().zip(NAMES[i]) {
+    let mut limbs = [0, 1].map(|i| {
+        let side = [-1., 1.][i];
+        [0, 1, 2].map(|k| {
+            let pair = PAIRS[k];
+            let [name, mid, tip] = NAMES[i][k];
+            let n = i * 3 + k;
+            let step = step(gait, pair, i == 1, time);
             let (parent, base, pole) = match pair {
                 Hind => (
                     PELVIS,
@@ -404,7 +446,7 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
                 ),
             };
             let root = Joint::new(name, Some(parent), base);
-            let end = Joint::new(tip, Some(joints.len() + 1), Vec3::ZERO);
+            let end = Joint::new(tip, Some(LIMBS + 3 * n + 1), Vec3::ZERO);
             let goal = if let Support::Harness(c) = support {
                 // Raise the outside balancing arm in a turn. A flare
                 // brings both boots below the hips for first contact.
@@ -465,7 +507,7 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
                         .turn(Vec3::Z, side * amount * 0.46 * across);
                 }
                 palm
-            } else if let Some(step) = step(gait, pair, i == 1, time) {
+            } else if let Some(step) = step {
                 let (travel, lift) = step.path();
                 let (spread, z) = match pair {
                     Hind => match gait {
@@ -503,7 +545,7 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
                 };
                 let y = pair.height();
                 let point = P(
-                    side * (spread + lift * if pair == Hind { -0.012 } else { 0.035 }),
+                    side * (spread + lift * pair.splay()),
                     y + lift * step.clearance,
                     z + travel,
                 );
@@ -511,7 +553,7 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
                     origin: point,
                     ..end
                 }
-                .turn(Vec3::Y, side * 0.169)
+                .turn(Vec3::Y, side * PAD_YAW)
                 .turn(
                     Vec3::X,
                     lift * step.clearance * (1.28 - 1.19 * (step.phase * TAU).cos()),
@@ -543,8 +585,24 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
                 .turn(Vec3::X, -0.52 - 0.17 * side * breath)
                 .turn(Vec3::Y, -side * 0.43)
             };
-            solve(&mut joints, root, goal, pole, pair, mid);
-        }
+            Limb {
+                root,
+                goal,
+                pole,
+                pair,
+                mid,
+                step,
+            }
+        })
+    });
+    let limbs = limbs.as_flattened_mut();
+    if let Some(surface) = surface
+        && support == Support::Plane
+    {
+        footing::place(&mut joints, limbs, surface);
+    }
+    for &limb in limbs.iter() {
+        solve(&mut joints, limb);
     }
     for (n, names) in [
         ["Inner toe.L", "Toe.L", "Outer toe.L", "Hallux.L"],
@@ -561,7 +619,7 @@ pub(super) fn skeleton(gait: Gait, time: f64, articulate: bool, support: Support
         let side = if n >= 3 { 1. } else { -1. };
         let index = LIMBS + n * 3 + 2;
         let palm = joints[index];
-        let contact = step(gait, pair, n >= 3, time);
+        let contact = limbs[n].step;
         for (d, name) in names.into_iter().enumerate() {
             let thumb = d == 3;
             let local = if thumb {
