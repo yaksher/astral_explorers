@@ -1,0 +1,35 @@
+# Fixed cold starts for 31-spear-rotation. Run from an isolated directory.
+# examples/weighted.craft is the unchanged Spear exported by tests/skin_loads.rs.
+# These are observations. The wheel and skin tests enforce the physical limits.
+
+# Original controls, repeated on the gear release and the spooling turbine.
+stock-pull sonic-jet 187 0:stability 0:Z
+stock-release sonic-jet 252 0:stability 0:Z 187:S
+stock-wheel sonic-jet 336 0:stability 0:Z 187:S 252:-
+stock-cycle sonic-jet 660 0:stability 0:Z 187:S 252:- 336:gear 504:gear
+stock-clean sonic-jet 1350 0:stability 0:Z 187:S 252:- 336:gear
+load-start weighted 600 0:stability 0:Z 187:S 252:- 336:gear
+load-neutral weighted 720 0:stability 0:Z 187:S 252:- 336:gear 600:-
+load-mix weighted 720 0:stability 0:Z 187:S 252:- 336:gear 600:SDE
+
+# Same 65-tick rotation and gear spacing, starting 63 ticks later.
+cold-wheel sonic-jet 399 0:stability 0:Z 250:S 315:-
+cold-cycle sonic-jet 711 0:stability 0:Z 250:S 315:- 399:gear 567:gear
+cold-clean sonic-jet 1350 0:stability 0:Z 250:S 315:- 399:gear
+cold-start weighted 600 0:stability 0:Z 250:S 315:- 399:gear
+cold-neutral weighted 720 0:stability 0:Z 250:S 315:- 399:gear 600:-
+cold-mix weighted 720 0:stability 0:Z 250:S 315:- 399:gear 600:SDE
+
+# Move the pull three ticks either way, then vary just its release.
+early-pull sonic-jet 1350 0:stability 0:Z 247:S 312:- 399:gear
+late-pull sonic-jet 1350 0:stability 0:Z 253:S 318:- 399:gear
+early-release sonic-jet 1350 0:stability 0:Z 250:S 312:- 399:gear
+late-release sonic-jet 1350 0:stability 0:Z 250:S 318:- 399:gear
+
+# Isolate the gear command. The last two retract below the required 20 m.
+old-stock-down sonic-jet 1350 0:stability 0:Z 187:S 252:-
+old-load-down weighted 600 0:stability 0:Z 187:S 252:-
+old-stock-late sonic-jet 1350 0:stability 0:Z 187:S 252:- 399:gear
+old-load-late weighted 600 0:stability 0:Z 187:S 252:- 399:gear
+new-stock-early sonic-jet 1350 0:stability 0:Z 250:S 315:- 336:gear
+new-load-early weighted 600 0:stability 0:Z 250:S 315:- 336:gear
