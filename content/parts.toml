@@ -7,8 +7,8 @@
 # along the stack. Engine bells shorten from the rim and rails fold inward.
 # Optional mount_crush adds folding travel to the installed fitting, in
 # metres. It does not extend the limit for pulling the fitting apart.
-# mount_strength scales yield at a wing root or a full-width separator
-# face, including the local wall reinforcement. Defaults to 1.0.
+# mount_strength scales yield at a wing root, wheel bearing or full-width
+# separator face, including the local wall reinforcement. Defaults to 1.0.
 # Optional flex multiplies elastic compliance. Higher values flex more.
 # It defaults to 1.0 and must be finite and positive.
 # Optional heat_conductivity in W/(m K) controls heat flow within the

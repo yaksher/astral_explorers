@@ -3382,6 +3382,10 @@ impl Motion {
 }
 
 #[cfg(test)]
+#[path = "heavy_wheels.rs"]
+mod heavy_wheels;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{airframe::Airframe, craft::Craft};
@@ -3453,6 +3457,10 @@ mod tests {
         for (part, count, radius, reach) in [
             (Part::CaravanGear, 1, 0.295, 1.15),
             (Part::Dash8Gear, 2, 0.39, 2.35),
+            (Part::KestrelGear, 1, 0.50, 1.67),
+            (Part::MammothGear, 2, 0.72, 3.10),
+            (Part::TrailWheel, 1, 0.46, 1.31),
+            (Part::QuarryWheel, 1, 0.78, 2.02),
         ] {
             let mut craft = Craft::empty();
             craft.insert(Part::DoveLfFuselage, 0).unwrap();
