@@ -122,8 +122,13 @@ impl Attitude {
             return None;
         }
         let up = r * distance.recip();
-        let bed = terrain.levels(arc.body, up, arc.time).floor;
-        if bed > 0. {
+        let levels = terrain.levels(arc.body, up, arc.time);
+        let bed = levels.floor;
+        // An isolated depression can be below the reference radius.
+        // Only a layer of water above the solid floor displaces a hull.
+        if levels.height == bed
+            && (bed != 0. || crate::terrain::Terrain::dry_interior(arc.body, up, arc.time))
+        {
             return None;
         }
         let basis = self.basis;

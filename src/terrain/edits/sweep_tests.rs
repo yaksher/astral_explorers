@@ -56,7 +56,7 @@ fn cached_depth_matches_relief_across_snapshot_eviction_and_in_place_edits() {
         let p = at(56. + f64::from(i) / 24.);
         for terrain in [&t, fast, &t, &other, &loaded, fast] {
             for b in [body, Body::Moon, body] {
-                let (depth, _) = terrain.relief(b, p, 0.);
+                let depth = terrain.relief(b, p, 0.).lowering();
                 for base in [0., 31., -1e6] {
                     assert_eq!(
                         terrain.edited_floor(b, p, base).to_bits(),
@@ -139,11 +139,16 @@ fn sweep_bend_requires_a_consistent_bed_and_water_surface() {
     assert_eq!(bend(&both, 0., true), None);
     assert!(bend(&both, 0.01, true).is_some());
 
-    // The smooth shoulder rises through sea level on the apron.
-    // Only a submerged hull can follow the bed through that crossing.
+    // A dry groove retains its smooth shoulder through the datum.
+    // The same groove connected to a pool needs the waterline guard.
     let lip = 0.15 + 0.305;
     assert!(floor(&right, lip - travel) < 0. && floor(&right, lip + travel) > 0.);
     assert!(bend(&right, lip, true).is_some());
+    assert_eq!(bend(&right, lip, false), bend(&right, lip, true));
+    assert_eq!(bend(&both, 0., false), None);
+    for t in [&mut right, &mut both] {
+        t.excavate(body, at(-4.5, 0.), 2., 0.1).unwrap();
+    }
     assert_eq!(bend(&right, lip, false), None);
     // Outside the bed, crossing the edge of a raised bank cannot
     // create water. Deep inside, only the flat water surface matters.

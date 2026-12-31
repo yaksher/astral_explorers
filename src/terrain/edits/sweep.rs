@@ -79,7 +79,8 @@ impl Terrain {
         let r = body.radius();
         let p = fixed * r;
         let (low, high) = body.terrain_bounds();
-        let h = self.fixed_levels(body, fixed).floor;
+        let levels = self.fixed_levels(body, fixed);
+        let h = levels.floor;
         // The natural floor and the edited result are clamped separately.
         let base = Terrain::default().fixed_levels(body, fixed).floor;
         let margin = grade * (travel + 2.);
@@ -87,7 +88,7 @@ impl Terrain {
             return None;
         }
         let water_margin = grade * travel + 1e-6;
-        if !solid && body.has_ocean() && h < -water_margin {
+        if !solid && levels.height > h && h < -water_margin {
             // Water entry uses the level surface throughout this chord.
             return Some(0.);
         }
@@ -128,7 +129,7 @@ impl Terrain {
                     if d2 > (cut.extent() + span).powi(2) {
                         continue;
                     }
-                    if i == 0 && water {
+                    if i == 0 && water && cut.flooded {
                         // On the apron the unedited floor is exactly zero.
                         // An outer bank or rim can only raise it. Retain
                         // the rate bound if any depression can reach it.

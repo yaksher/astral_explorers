@@ -247,7 +247,8 @@ struct Bounds {
 }
 
 fn inner_radius(body: Body) -> f64 {
-    // Oceans fill depressions, including excavations, up to sea level.
+    // Keep cached tangent lengths relative to the unedited inner shell.
+    // Visibility accounts for dry cuts without rebuilding distant grids.
     body.radius()
         + if body.has_ocean() {
             0.
@@ -745,14 +746,17 @@ struct Visibility {
 }
 
 impl Visibility {
-    fn new(body: Body, range: f64, tan: [f64; 2]) -> Self {
+    fn new(body: Body, range: f64, tan: [f64; 2], lowering: f64) -> Self {
         // Beyond the two tangent lengths even the highest peak is hidden.
-        let inner = inner_radius(body);
+        let reference = inner_radius(body);
+        let inner = reference - lowering;
         let outer = body.radius() + body.terrain_bounds().1;
         let tangent = |radius: f64| (radius * radius - inner * inner).max(0.).sqrt();
         Self {
             horizon: tangent(range) + tangent(outer),
-            eye_tangent: tangent(range),
+            // Cached patch tangents use the reference shell. The sum
+            // of the two tangent lengths bounds hypot(old, correction).
+            eye_tangent: tangent(range) + tangent(reference),
             outer2: outer * outer,
             relief2: (outer - inner).powi(2),
             tan,
@@ -989,7 +993,16 @@ impl Landscape {
                 1.
             },
             altitude: altitude / r,
-            clip: Visibility::new(body, range, tan),
+            clip: Visibility::new(
+                body,
+                range,
+                tan,
+                if body == Body::Earth {
+                    terrain.dry_depth_bound()
+                } else {
+                    0.
+                },
+            ),
         };
         observer.focus_damage(&self.damage[body as usize]);
         let cache = &mut self.cache[body as usize];
@@ -1557,7 +1570,7 @@ mod tests {
                     projection,
                     min_facing: 1.,
                     altitude,
-                    clip: Visibility::new(body, eye.len(), [1., 1.]),
+                    clip: Visibility::new(body, eye.len(), [1., 1.], 0.),
                     angle,
                 };
                 // Tree scatter must still visit its anchor grids.
@@ -1604,7 +1617,7 @@ mod tests {
                             projection: SPLIT * N as f64 * angle.tan(),
                             min_facing,
                             altitude,
-                            clip: Visibility::new(body, body.radius(), [1.; 2]),
+                            clip: Visibility::new(body, body.radius(), [1.; 2], 0.),
                             angle,
                         };
                         // Include the exact eye direction (distance can
@@ -2605,6 +2618,9 @@ mod tests {
             f.step(0.01);
             let edits = f.terrain();
             let (_, center, _, width) = edits.damage_regions().next().unwrap();
+            let floor = edits.sample(body, center.normalized(), 0.);
+            assert!(floor.height < 0. && floor.material > 0.);
+            assert_eq!(floor.floor(body), floor.height);
             // The default mesh would have a target spacing three times
             // the radius, beyond the two-radius cutoff of the sampler.
             let mut view = view();
@@ -2624,6 +2640,12 @@ mod tests {
                     mesh.vertices.len()
                 );
                 assert!(peak > 25);
+                assert!(
+                    mesh.vertices
+                        .iter()
+                        .filter(|v| v.cover as u8 > 25)
+                        .all(|v| v.material > 0.)
+                );
                 assert!(mesh.vertices.len() < count * 3);
                 check_shared_edges(&mesh, [0.5, 0.3]);
                 mesh.begin();

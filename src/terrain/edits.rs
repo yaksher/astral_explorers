@@ -1,9 +1,10 @@
 //! Ordered local excavations on the reference sphere. Sparse 3D grids in
 //! planet-fixed metres span all render faces, including edges and poles.
 //! The sparse index is derived and never written to the save.
-use super::{APRON, Body, Surface, Vec3, smooth};
+use super::{APRON, Body, Levels, Surface, Vec3, smooth};
 use std::{collections::HashMap, fmt, sync::Arc};
 
+mod basins;
 mod neighborhood;
 mod patch;
 mod sweep;
@@ -57,6 +58,9 @@ struct Cut {
     radius: f64,
     depth: f64,
     profile: Profile,
+    flooded: bool,
+    // The high-energy index omits these preceding grooves.
+    skipped: u16,
 }
 
 #[derive(Default)]
@@ -65,6 +69,24 @@ struct Relief {
     scar: f64,
     bed: f64,
     lip: f64,
+    flooded: bool,
+}
+
+impl Relief {
+    fn lowering(&self) -> f64 {
+        self.depth + (self.bed - self.lip)
+    }
+}
+
+impl Levels {
+    fn edited(body: Body, base: f64, depth: f64, flooded: bool) -> Self {
+        let floor = body.limit_height(base - depth);
+        let water = body.has_ocean() && (body != Body::Earth || base < 0. || flooded);
+        Levels {
+            floor,
+            height: if water { floor.max(0.) } else { floor },
+        }
+    }
 }
 
 impl Cut {
@@ -230,6 +252,9 @@ impl Cut {
         if d2 >= self.extent().powi(2) {
             return;
         }
+        if self.flooded && d2 < self.basin().powi(2) {
+            out.flooded = true;
+        }
         let q = d2 / self.radius.powi(2);
         let weight = 1. - smooth(0.5 * self.radius, 2. * self.radius, spacing);
         match self.profile {
@@ -364,6 +389,8 @@ struct Journal {
     grids: Vec<Grid>,
     apron_edited: bool,
     manual_shores: Vec<u16>,
+    water_inland: bool,
+    dry_count: usize,
     deck_removed: bool,
     runway_removed: bool,
 }
@@ -376,7 +403,9 @@ impl Journal {
             .flat_map(move |b| b.candidates(p, 0.))
     }
 
-    fn push(&mut self, cut: Cut) {
+    fn push(&mut self, mut cut: Cut) {
+        cut.flooded = false;
+        cut.skipped = 0;
         debug_assert!(self.cuts.len() < MAX_CUTS && MAX_CUTS <= u16::MAX as usize);
         if matches!(cut.profile, Profile::Trough(_)) {
             if self.substrate.is_none() {
@@ -385,6 +414,7 @@ impl Journal {
                 ));
             }
         } else if let Some(terrain) = &mut self.substrate {
+            cut.skipped = (self.cuts.len() - terrain.revision()) as u16;
             Arc::make_mut(terrain.0.get_or_insert_with(Arc::default)).push(cut);
         }
         // A zero-depth record in a file is inert, just as in a live stroke.
@@ -456,7 +486,12 @@ impl Journal {
                 self.runway_removed |= cut.closes_runway();
             }
         }
+        let id = self.cuts.len();
         self.cuts.push(cut);
+        if cut.body == Body::Earth {
+            self.dry_count += 1;
+            self.flood(id);
+        }
     }
 }
 
@@ -627,6 +662,8 @@ impl Terrain {
             center: fixed.normalized() * body.radius(),
             radius,
             depth,
+            flooded: false,
+            skipped: 0,
             profile: Profile::Manual,
         })
     }
@@ -638,6 +675,8 @@ impl Terrain {
             center: fixed.normalized() * body.radius(),
             radius,
             depth: radius * 0.22,
+            flooded: false,
+            skipped: 0,
             profile: Profile::Impact,
         })
     }
@@ -657,6 +696,8 @@ impl Terrain {
             center: from.normalized() * body.radius(),
             radius,
             depth,
+            flooded: false,
+            skipped: 0,
             profile: Profile::Trough(to.normalized() * body.radius()),
         };
         cut.validate()?;
@@ -672,6 +713,14 @@ impl Terrain {
             if old == merged {
                 return Ok(());
             }
+            // A refitted centerline could disconnect a flooded branch.
+            // Keep the existing bed and append a new stroke in that case.
+            if old.flooded
+                && (old.center - Vec3::Y * body.radius()).len()
+                    <= basins::INLAND + MERGE_SPAN + old.radius
+            {
+                continue;
+            }
             // Preserve existing closures when simplifying a slight bend.
             let at_site = body == Body::Earth
                 && (old.center - Vec3::Y * body.radius()).len() < APRON + MERGE_SPAN;
@@ -683,6 +732,9 @@ impl Terrain {
             }
             let journal = Arc::make_mut(self.0.as_mut().unwrap());
             journal.cuts[i] = merged;
+            if !old.flooded {
+                journal.flood(i);
+            }
             if at_site {
                 journal.deck_removed |= merged.closes_deck();
                 journal.runway_removed |= merged.closes_runway();
@@ -770,6 +822,20 @@ impl Terrain {
         })
     }
 
+    /// Bound the visible terrain below Earth's reference sphere. The grid
+    /// already bounds additive cuts and the deepest stroke per cell.
+    pub fn dry_depth_bound(&self) -> f64 {
+        let Some(j) = &self.0 else { return 0. };
+        if j.dry_count == 0 {
+            return 0.;
+        }
+        j.grids
+            .iter()
+            .map(|g| g.depth[Body::Earth as usize])
+            .sum::<f64>()
+            .min(-Body::Earth.terrain_bounds().0)
+    }
+
     /// Maximum extra relief that a finer mesh can expose inside a tile.
     /// The caller supplies a point on its central ray and the distance
     /// between coarse posts on the reference cube in metres.
@@ -806,19 +872,24 @@ impl Terrain {
         self.edited(body, unit, 0., super::point(body, unit))
     }
 
-    fn relief(&self, body: Body, unit: Vec3, spacing: f64) -> (f64, f64) {
+    fn relief(&self, body: Body, unit: Vec3, spacing: f64) -> Relief {
         let Some(journal) = &self.0 else {
-            return (0., 0.);
+            return Relief::default();
         };
         let p = unit * body.radius();
         let mut relief = Relief::default();
         for i in journal.nearby(body, p) {
             journal.cuts[i as usize].sample(p, spacing, &mut relief);
         }
-        (relief.depth + (relief.bed - relief.lip), relief.scar)
+        relief
     }
 
-    pub(super) fn edited_floor(&self, body: Body, unit: Vec3, base: f64) -> f64 {
+    #[cfg(test)]
+    fn edited_floor(&self, body: Body, unit: Vec3, base: f64) -> f64 {
+        self.edited_levels(body, unit, base).floor
+    }
+
+    pub(super) fn edited_levels(&self, body: Body, unit: Vec3, base: f64) -> Levels {
         use std::cell::RefCell;
         use std::sync::Weak;
 
@@ -831,6 +902,7 @@ impl Terrain {
             body: Body,
             bits: [u64; 3],
             depth: f64,
+            flooded: bool,
         }
         const N: usize = 256;
         struct Table {
@@ -853,12 +925,12 @@ impl Terrain {
             }) };
         }
         let Some(journal) = self.0.as_ref() else {
-            return body.limit_height(base);
+            return Levels::edited(body, base, 0., false);
         };
         let bits = [unit.x, unit.y, unit.z].map(f64::to_bits);
         let key = bits[0] ^ bits[1].rotate_left(22) ^ bits[2].rotate_left(43);
         let i = (key ^ (key >> 24) ^ (key >> 48)) as usize & (N - 1);
-        let depth = CACHE.with_borrow_mut(|cache| {
+        let edit = CACHE.with_borrow_mut(|cache| {
             let ptr = Arc::as_ptr(journal);
             if cache.tables[cache.recent].snapshot.as_ptr() != ptr {
                 cache.recent ^= 1;
@@ -875,38 +947,44 @@ impl Terrain {
                 && entry.body == body
                 && entry.bits == bits
             {
-                return entry.depth;
+                return *entry;
             }
-            let depth = table
+            let relief = table
                 .tiles
-                .depth(journal, body, unit * body.radius())
-                .unwrap_or_else(|| self.relief(body, unit, 0.).0);
-            table.entries[i] = Some(Entry { body, bits, depth });
-            depth
+                .relief(journal, body, unit * body.radius())
+                .unwrap_or_else(|| self.relief(body, unit, 0.));
+            let entry = Entry {
+                body,
+                bits,
+                depth: relief.lowering(),
+                flooded: relief.flooded,
+            };
+            table.entries[i] = Some(entry);
+            entry
         });
-        body.limit_height(base - depth)
+        Levels::edited(body, base, edit.depth, edit.flooded)
     }
 
     fn edited(&self, body: Body, unit: Vec3, spacing: f64, base: Surface) -> Surface {
-        let (depth, scar) = self.relief(body, unit, spacing);
-        if depth == 0. && scar == 0. {
+        let relief = self.relief(body, unit, spacing);
+        if relief.lowering() == 0. && relief.scar == 0. {
             return base;
         }
-        let floor = body.limit_height(base.floor(body) - depth);
-        if body.has_ocean() {
-            let vale_land = body == Body::Earth && floor >= 0.;
-            Surface {
-                height: floor.max(0.),
-                material: if vale_land { floor + 32. } else { floor },
-                scar,
-                ..base
-            }
+        let Levels { floor, height } =
+            Levels::edited(body, base.floor(body), relief.lowering(), relief.flooded);
+        let material = if body == Body::Earth && height == floor {
+            // Dry bowls can be deeper than the terrestrial palette offset.
+            floor.max(0.) + 32.
+        } else if body.has_ocean() {
+            floor
         } else {
-            Surface {
-                height: floor,
-                scar,
-                ..base
-            }
+            base.material
+        };
+        Surface {
+            height,
+            material,
+            scar: relief.scar,
+            ..base
         }
     }
 
@@ -946,6 +1024,7 @@ impl Terrain {
     fn mesh_material(&self, body: Body, unit: Vec3, spacing: f64, mut s: Surface) -> Surface {
         if let Some(journal) = &self.0
             && body == Body::Earth
+            && s.scar == 0.
             && !journal.manual_shores.is_empty()
             && (unit - Vec3::Y).len() * body.radius() < APRON
         {
@@ -1028,6 +1107,8 @@ impl Terrain {
                 center: Vec3::new(x, y, z),
                 radius,
                 depth,
+                flooded: false,
+                skipped: 0,
                 profile: match record[RECORD - 1] {
                     0 => Profile::Manual,
                     1 => Profile::Impact,
@@ -1502,7 +1583,7 @@ mod tests {
     }
 
     #[test]
-    fn impact_floods_flat_ground_and_manual_cuts_have_no_scar() {
+    fn inland_impact_exposes_the_floor_and_manual_pools_have_no_scar() {
         let body = Body::Earth;
         let mut impact = Terrain::default();
         impact.crater(body, Vec3::Y, 40.).unwrap();
@@ -1513,14 +1594,15 @@ mod tests {
             scar: 0.,
         };
         let center = impact.edited(body, Vec3::Y, 0., flat);
-        assert_eq!(center.height, 0.);
-        assert!(center.material < 0.);
+        assert_eq!(center.height, -8.8);
+        assert!(center.material > 0.);
         assert_eq!(center.scar, 1.);
         let rim = (Vec3::Y * body.radius() + Vec3::X * 40.).normalized();
         assert!(impact.edited(body, rim, 0., flat).height > 0.);
         let mut manual = Terrain::default();
         manual.excavate(body, Vec3::Y, 40., 8.).unwrap();
-        assert_eq!(manual.edited(body, Vec3::Y, 0., flat).scar, 0.);
+        let pool = manual.edited(body, Vec3::Y, 0., flat);
+        assert_eq!((pool.height, pool.material, pool.scar), (0., -8., 0.));
         assert_eq!(manual.edited(body, rim, 0., flat).height, 0.);
     }
 }

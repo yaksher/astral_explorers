@@ -361,9 +361,9 @@ impl Arc {
             - terrain.height(self.body, self.local.r.normalized(), self.time)
     }
 
-    // On ocean worlds the visible surface is never below sea level.
-    // Inside the requested band we already know that a close sweep is
-    // required. Save the exact floor sample for the contact patch.
+    // A point near sea level may require a close sweep. Even over a
+    // deep dry bowl, taking that path is conservative. The exact patch
+    // distinguishes water entry from contact with exposed ground.
     fn near_sea(self, range: f64) -> bool {
         self.body.has_ocean() && self.local.r.len() - self.body.radius() <= range
     }
