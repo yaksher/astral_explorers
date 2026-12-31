@@ -15,7 +15,7 @@
     "task-23"
   ],
   "parentID" : "30-holo-motion",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Control the hologram independently of the flight camera",
-  "updatedAt" : "2026-12-31T23:51:52.996Z"
+  "updatedAt" : "2026-12-31T23:51:53.813Z"
 }
