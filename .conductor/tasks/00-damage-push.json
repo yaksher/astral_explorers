@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0b1c58f2-be4",
   "createdAt" : "2026-12-31T22:17:34.173Z",
   "dependencies" : [
     "23-damage-build"
@@ -17,5 +18,5 @@
   "parentID" : "30-damage-display",
   "status" : "todo",
   "title" : "Publish the signed and tested holographic craft damage display",
-  "updatedAt" : "2026-12-31T22:17:34.176Z"
+  "updatedAt" : "2026-12-31T23:19:32.810Z"
 }
