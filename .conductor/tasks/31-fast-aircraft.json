@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-f219d1e9-74b",
   "createdAt" : "2026-12-31T18:56:10.007Z",
   "dependencies" : [
 
@@ -18,5 +19,5 @@
   "parentID" : "22-air-power",
   "status" : "todo",
   "title" : "Build and fly practical ramjet and scramjet examples",
-  "updatedAt" : "2026-12-31T18:56:10.009Z"
+  "updatedAt" : "2026-12-31T18:56:45.635Z"
 }
