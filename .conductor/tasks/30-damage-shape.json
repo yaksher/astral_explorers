@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-b7f3e01e-66d",
   "createdAt" : "2026-12-31T22:11:48.789Z",
   "dependencies" : [
     "00-air-push"
@@ -15,5 +16,5 @@
   "parentID" : "30-damage-display",
   "status" : "todo",
   "title" : "Draw the actual posed vehicle as a fitted holographic model",
-  "updatedAt" : "2026-12-31T22:11:48.791Z"
+  "updatedAt" : "2026-12-31T22:11:58.063Z"
 }
