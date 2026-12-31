@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-b731e220-e83",
   "createdAt" : "2026-12-31T23:05:14.652Z",
   "dependencies" : [
 
@@ -16,5 +17,5 @@
   "parentID" : "21-erasure",
   "status" : "todo",
   "title" : "Partition severed hardware without losing surviving components",
-  "updatedAt" : "2026-12-31T23:05:14.655Z"
+  "updatedAt" : "2026-12-31T23:05:57.858Z"
 }
