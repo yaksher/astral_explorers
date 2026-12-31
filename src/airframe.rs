@@ -822,13 +822,7 @@ impl Airframe {
             for pair in &seams {
                 pair.update(&mut sites, &mut shoulders);
             }
-            for &bay in group.iter().filter(|v| v.part.bay() && !v.deployed) {
-                for (site, &v) in sites.iter_mut().zip(group) {
-                    if bay.shelters(v) {
-                        site.covered = true;
-                    }
-                }
-            }
+            Self::cover_bays(&mut sites, group);
             let shell = Shell::bake(group, &mut sites);
             frame.stacks.push(Stack {
                 pressure_bound: pressure_bound + shell.as_ref().map_or(0., |s| s.bound()),
@@ -850,6 +844,16 @@ impl Airframe {
             });
         }
         frame
+    }
+
+    fn cover_bays(sites: &mut [Site], group: &[Instance]) {
+        for &bay in group.iter().filter(|v| v.part.bay() && !v.deployed) {
+            for (site, &v) in sites.iter_mut().zip(group) {
+                if bay.shelters(v) {
+                    site.covered = true;
+                }
+            }
+        }
     }
 
     /// A tank retains its contents unless breached. Use the folded length

@@ -107,7 +107,7 @@ impl Airframe {
     pub(crate) fn has_shell(&self, row: usize) -> bool {
         self.stacks[row].shell.is_some()
     }
-    pub(crate) fn uncover(&mut self, row: usize) {
+    pub(crate) fn uncover(&mut self, row: usize, group: &[Instance]) {
         let stack = &mut self.stacks[row];
         let Some(shell) = stack.shell.take() else {
             return;
@@ -125,5 +125,8 @@ impl Airframe {
         for site in &mut stack.sites {
             site.covered = false;
         }
+        // A single flag holds the union of fairing and closed-bay cover.
+        // Removing the fairing must leave every surviving bay in force.
+        Self::cover_bays(&mut stack.sites, group);
     }
 }

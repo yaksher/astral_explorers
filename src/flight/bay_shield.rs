@@ -256,3 +256,37 @@ fn matching_ceramic_shield_covers_the_service_bay_on_axial_entry() {
         }
     }
 }
+
+#[test]
+fn jettison_releases_the_outer_shell_but_keeps_the_inner_bay_closed() {
+    let mut craft = payload(Part::ServiceBay, Part::Fairing);
+    for (staged, release) in [
+        (true, Command::Stage),
+        (true, Command::Jettison),
+        (false, Command::Jettison),
+    ] {
+        let mut cfg = craft.config(2).unwrap();
+        cfg.fairing.as_mut().unwrap().staged = staged;
+        craft.set_config(2, cfg).unwrap();
+        let mut s = entry(&craft, 400.);
+        assert!(s.run().sim.has_fairing());
+        assert_eq!(
+            s.run().sim.aerodynamic_loads().nth(1).unwrap().drag,
+            Vec3::ZERO
+        );
+        s.command(release);
+        assert!(!s.run().sim.has_fairing());
+        check_tick(&mut s, false);
+        let mut restored = Session::from_snapshot(&checkpoint(&mut s)).unwrap();
+        restored.command(Command::Suspend(false));
+        for run in [&mut s, &mut restored] {
+            check_tick(run, false);
+            run.command(Command::Stage);
+            assert_eq!(run.run().sim.debris().len(), 1);
+            check_tick(run, false);
+            doors(run, true);
+            check_tick(run, true);
+        }
+        assert!(checkpoint(&mut s) == checkpoint(&mut restored));
+    }
+}

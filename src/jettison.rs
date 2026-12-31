@@ -194,7 +194,7 @@ impl Flight {
             if let Some(v) = g.instances.iter_mut().find(|v| v.index == base.index)
                 && v.fairing.take().is_some()
             {
-                self.airframe.uncover(row);
+                self.airframe.uncover(row, &g.instances);
                 // Scheduled rows already have the open hull.
                 let mut hull = contact::Hull::linked(&g.instances, &self.structure, row);
                 hull.apply_wear(&self.ground.loss, &self.ground.crush);
