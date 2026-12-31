@@ -15,6 +15,8 @@ mod bay_shield;
 mod electric;
 mod engine_control;
 mod lunar_impact;
+#[cfg(test)]
+mod spool_interruptions;
 pub use lunar_impact::LunarApproach;
 mod part_control;
 pub use part_control::PartAction;
@@ -2395,7 +2397,13 @@ impl Flight {
             Status::Crashed => self.ground.stationary().is_some(),
         }
     }
-    fn rest_on_pad(&mut self, target: f64, pulse: &Pulse, command: Vec3) -> bool {
+    fn rest_on_pad(
+        &mut self,
+        target: f64,
+        pulse: &Pulse,
+        command: Vec3,
+        resample: bool,
+    ) -> Result<bool, f64> {
         let until = if pulse.flow > 0. {
             target.min(self.time + CONTROL_DT.min(pulse.duration))
         } else {
@@ -2418,6 +2426,9 @@ impl Flight {
                 },
                 self.time..until,
             );
+            if resample && self.time < trial.end && trial.end < until {
+                return Err(trial.end);
+            }
             (trial.end, self.thermal.commit(trial))
         } else {
             (until, Slots::new())
@@ -2434,7 +2445,7 @@ impl Flight {
             self.apply_failures(&burned);
             self.record_failures(&burned);
         }
-        !burned.is_empty()
+        Ok(!burned.is_empty())
     }
     /// One entry for each body pair that began an impact in the latest
     /// advance. Read this on the simulation writer before the next step.
@@ -2654,33 +2665,49 @@ impl Flight {
             }
         }
         self.refresh_pressure();
+        // Reuse the chosen valves and guidance when a limit is known
+        // before propagation. At most one shorter load sample per step.
+        let mut resample = None;
         while self.time < target && matches!(self.status, Status::Flying | Status::Crashed) {
             let lost = self.status == Status::Crashed;
-            let initial = self.electricity();
-            if !initial.control && !lost {
-                self.neutralize();
-            }
-            self.attitude.wheel_limit = initial.wheels * initial.wheel_scale();
-            self.attitude.aim = None;
-            if self.hold != Hold::Stability || self.attitude.axes != Vec3::ZERO {
-                self.attitude.stability = None;
-            }
-            if lost {
-                self.attitude.axes = Vec3::ZERO;
-            } else if self.autopilot {
-                self.guide();
-                if bodies != self.debris.len() {
-                    break;
+            let retry: Option<(f64, Vec3)> = resample.take();
+            if retry.is_none() {
+                let initial = self.electricity();
+                if !initial.control && !lost {
+                    self.neutralize();
                 }
-            } else if self.hold == Hold::Stability {
-                self.attitude.hold_attitude();
-            } else {
-                self.attitude.aim = self.hold_direction(self.hold);
+                self.attitude.wheel_limit = initial.wheels * initial.wheel_scale();
+                self.attitude.aim = None;
+                if self.hold != Hold::Stability || self.attitude.axes != Vec3::ZERO {
+                    self.attitude.stability = None;
+                }
+                if lost {
+                    self.attitude.axes = Vec3::ZERO;
+                } else if self.autopilot {
+                    self.guide();
+                    if bodies != self.debris.len() {
+                        break;
+                    }
+                } else if self.hold == Hold::Stability {
+                    self.attitude.hold_attitude();
+                } else {
+                    self.attitude.aim = self.hold_direction(self.hold);
+                }
             }
             let row = self.stages.len() - 1;
             let assisted = !lost && self.sas();
-            let motor_dt = (target - self.time).min(CONTROL_DT);
-            let (mut pulse, jet_braking) = self.motor_pulse(row, assisted, motor_dt);
+            let span = retry.map_or(target, |(end, _)| end);
+            let motor_dt = (span - self.time).min(CONTROL_DT);
+            let (mut pulse, jet_braking) = if let Some((_, braking)) = retry {
+                (
+                    self.layout
+                        .routing
+                        .live(row, self.valves(), 1., self.time, motor_dt),
+                    braking,
+                )
+            } else {
+                self.motor_pulse(row, assisted, motor_dt)
+            };
             let e = self.circuit(Some(&pulse.outputs));
             // The power cap changes both acceleration and the xenon
             // exhaustion instant. Keep the same reaction jet allocation.
@@ -2693,6 +2720,10 @@ impl Flight {
                     motor_dt,
                 );
             }
+            if retry.is_some() {
+                self.resample_reaction(row, &pulse);
+            }
+            let resample_allowed = retry.is_none() && pulse.ramping;
             // The mixed pulse includes the actual jet demands. Clip
             // both clocks here, without running the mixer twice. A
             // sub-ULP remainder is debited by consume at this epoch.
@@ -2727,7 +2758,7 @@ impl Flight {
                 gimbals,
                 jet_braking,
                 assisted,
-                (target - self.time)
+                (target.min(span) - self.time)
                     .min(pulse.duration)
                     .min(e.limit(CONTROL_DT)),
             );
@@ -2786,14 +2817,22 @@ impl Flight {
                 && force * axis.y
                     <= mass * (EARTH_G - Body::Earth.angular_speed().powi(2) * EARTH_RADIUS)
             {
-                if self.rest_on_pad(target, &pulse, air.fins.command)
-                    && ((!lost && self.status == Status::Crashed) || self.open_releases() > burning)
+                match self.rest_on_pad(target.min(span), &pulse, air.fins.command, resample_allowed)
                 {
-                    break;
+                    Err(end) => resample = Some((end, jet_braking)),
+                    Ok(true)
+                        if (!lost && self.status == Status::Crashed)
+                            || self.open_releases() > burning =>
+                    {
+                        break;
+                    }
+                    Ok(_) => {}
                 }
                 continue;
             }
-            if self.ground.on_pad() {
+            // A shorter sample can change the lift-off decision. Keep
+            // the support intact until the trial duration is known.
+            if self.ground.on_pad() && !resample_allowed {
                 self.ground.release();
             }
             self.attitude
@@ -2846,13 +2885,22 @@ impl Flight {
             } else {
                 2.
             };
-            let until = target.min(
+            let until = target.min(span).min(
                 self.time
                     + self
                         .attitude
                         .limit_water(until_empty.min(e.limit(cap)))
                         .min(max_force_step),
             );
+            // Powered motion has no warped coast. The cast's existing
+            // near-ground bound depends only on the initial pose, speed,
+            // gear and the presence of torque. A shorter sample can
+            // tighten other limits but cannot extend this deadline.
+            let until = if resample_allowed {
+                sweep.for_motion(old, mass).limit(old, until, false, false)
+            } else {
+                until
+            };
             let exposure =
                 crate::thermal::Exposure::air(self.attitude.density, &self.attitude.incident);
             let predict = |end| {
@@ -2864,12 +2912,22 @@ impl Flight {
                 )
             };
             let trial = predict(until);
+            if resample_allowed
+                && trial.end > self.time
+                && trial.end < self.time + motor_dt.min(until_empty)
+            {
+                resample = Some((trial.end, jet_braking));
+                continue;
+            }
             // Keep one force curve for the original trial, any boundary
             // probes and a retry at the accepted structural interval.
             burn.prepare_drag(old.body, old.local, trial.end - old.time);
             let mut boundary = arc
                 .advance_to(trial.end, burn, CONTROL_DT, &sweep, warp_floor)
                 .expect("valid live flight trajectory");
+            if resample_allowed && self.ground.on_pad() {
+                self.ground.release();
+            }
             let mut elapsed = arc.time - self.time;
             let dynamic = transient && elapsed > 0.;
             if dynamic {

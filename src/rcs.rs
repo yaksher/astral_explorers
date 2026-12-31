@@ -8,6 +8,7 @@ use crate::{
 
 #[cfg(test)]
 thread_local! {
+    pub(super) static MIXER_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static OUTPUT_SAMPLES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
@@ -288,6 +289,28 @@ impl Flight {
         }
     }
 
+    /// Correct the recorded loads on a shorter preflight sample without
+    /// allocating a second set of valves or changing the requested wrench.
+    pub(super) fn resample_reaction(&mut self, row: usize, burn: &Pulse) {
+        let Some(last) = &mut self.reaction.last else {
+            return;
+        };
+        let center = self.airframe.properties(&self.stages).center;
+        for &(slot, _) in &self.reaction.work.ports {
+            let (point, axis) = self.airframe.nozzle(row, slot);
+            let change = burn.outputs[slot] - self.reaction.outputs[slot];
+            let delta = Wrench::at(point - center, axis * change);
+            last.achieved.force = last.achieved.force + delta.force;
+            last.achieved.torque = last.achieved.torque + delta.torque;
+            last.residual.force = last.residual.force + delta.force;
+            last.residual.torque = last.residual.torque + delta.torque;
+        }
+        last.flow = burn.reaction_flow;
+        self.reaction.delivered = burn.thrust;
+        let n = self.reaction.outputs.len();
+        self.reaction.outputs.copy_from_slice(&burn.outputs[..n]);
+    }
+
     /// The jet envelope informs the other actuators' pointing demand.
     /// The only physical impulse from the jets is in the pulse itself.
     pub(super) fn motor_pulse(&mut self, row: usize, assisted: bool, dt: f64) -> (Pulse, Vec3) {
@@ -394,6 +417,8 @@ impl Flight {
             }
         }
         w.newtons.resize(w.jets.len(), 0.);
+        #[cfg(test)]
+        MIXER_CALLS.set(MIXER_CALLS.get() + 1);
         let mut allocation = w
             .mixer
             .allocate(&w.jets, demand, r.priority, supply, &mut w.newtons);

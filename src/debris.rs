@@ -640,13 +640,13 @@ impl Debris {
         }
         self.plan_engines(self.time, 0.);
     }
-    fn plan_engines(&mut self, now: f64, dt: f64) -> Vec<(usize, f64)> {
+    fn plan_engines(&mut self, now: f64, dt: f64) -> (Vec<(usize, f64)>, bool) {
         let burn = self.feed.plan_during(&self.hull.damage, now, dt);
         self.airframe.set_outputs(0, &burn.outputs);
         for (v, &force) in self.instances.iter_mut().zip(&burn.outputs) {
             v.firing = force > 0.;
         }
-        burn.drives
+        (burn.drives, burn.ramping)
     }
     pub fn radius(&self) -> f64 {
         self.hull.radius(self.props.center)
@@ -1077,14 +1077,18 @@ impl Debris {
         let burning = self.open_releases();
         // No command can open a new valve on an unpiloted piece.
         let mut needs_air = self.feed.needs_air();
+        let mut resample = None;
         while arc.time < target {
             let start = arc.time;
+            let retry = resample.take();
+            let span = retry.unwrap_or(target);
+            let motor_dt = (span - start).min(CONTROL_DT);
             // A released throttle stays latched, but the shaft and fuel
             // follow this body’s own clock, damage and inlet conditions.
-            let drives = if self.feed.inlet_air.is_some() && needs_air {
-                self.plan_engines(start, (target - start).min(CONTROL_DT))
+            let (drives, ramping) = if self.feed.inlet_air.is_some() && needs_air {
+                self.plan_engines(start, motor_dt)
             } else {
-                Vec::new()
+                (Vec::new(), false)
             };
             let terrain = terrain.for_contact(self.high_energy(arc));
             let rim =
@@ -1162,13 +1166,24 @@ impl Debris {
             } else {
                 cap
             };
-            let until = target.min(
+            let until = span.min(
                 start
                     + self
                         .attitude
                         .limit_water(self.feed.duration.min(cap))
                         .min(max_air_step),
             );
+            // Powered motion has no warped coast. The cast's existing
+            // near-ground bound depends only on the initial pose, speed,
+            // gear and the presence of torque. A shorter sample can
+            // tighten other limits but cannot extend this deadline.
+            let until = if retry.is_none() && ramping {
+                sweep
+                    .for_motion(old, self.props.mass)
+                    .limit(old, until, false, false)
+            } else {
+                until
+            };
             let exposure =
                 crate::thermal::Exposure::air(self.attitude.density, &self.attitude.incident);
             let predict = |end| {
@@ -1176,6 +1191,14 @@ impl Debris {
                     .predict(0, self.feed.masses(), exposure, old.time..end)
             };
             let trial = predict(until);
+            if retry.is_none()
+                && ramping
+                && trial.end > start
+                && trial.end < start + motor_dt.min(self.feed.duration)
+            {
+                resample = Some(trial.end);
+                continue;
+            }
             let mut endpoint = None;
             let mut boundary = arc
                 .advance_probed(trial.end, burn, CONTROL_DT, &sweep, None, &mut endpoint)

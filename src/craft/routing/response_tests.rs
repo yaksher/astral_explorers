@@ -380,3 +380,59 @@ fn spool_mixed_core_handover_and_released_branch_share_only_their_own_fuel() {
         );
     }
 }
+
+#[test]
+fn spool_unexpected_clipping_keeps_the_trial_force_and_fuel_paired() {
+    // Model an interruption discovered after a cast. The trajectory used
+    // the original pulse. The shaft must only see the accepted time.
+    for (motor, duct, mach, atm, density) in [
+        (Part::HF120, None, 0., 1., 1.225),
+        (Part::ArrowScramjet, Some(Part::RampInlet), 5.2, 0.07, 0.11),
+    ] {
+        let mut craft = assembly(&[Capsule, Fuselage, motor]);
+        if let Some(inlet) = duct {
+            craft.attach(inlet, 1, 0, 0, 2).unwrap();
+        }
+        let mut template = craft.check().routing;
+        template.pressure_atm = atm;
+        template.inlet_air = sample_air(mach, density);
+        let full = Valves::direct(1.);
+        let tau = motor.spec().air_response().unwrap().0;
+        for (accepted, repeats) in [(0.006, 1), (0.0001, 1), (0.0001, 10_000)] {
+            let t: f64 = accepted * f64::from(repeats);
+            let exact = t + tau * (-t / tau).exp_m1();
+            let mut previous = f64::INFINITY;
+            for proposal in [1. / 60., 1. / 120., 1. / 240., accepted] {
+                let proposal = proposal.max(accepted);
+                let mut feed = template.clone();
+                let mut impulse = 0.;
+                for i in 0..repeats {
+                    let start = accepted * f64::from(i);
+                    let pulse = feed.live(0, full, 1., start, proposal);
+                    assert!(pulse.duration > proposal);
+                    feed.rotate(&pulse, start, accepted);
+                    feed.consume(&pulse, accepted);
+                    impulse += pulse.thrust * accepted;
+                }
+                let force = motor.spec().thrust;
+                let gas = rated_flow(motor);
+                let fuel = template.tanks[1][0] - feed.tanks[1][0];
+                let error = impulse / force - exact;
+                println!(
+                    "{motor:?}, proposed={proposal:.9}, accepted={accepted:.9}, repeats={repeats}, error={:.9} Ns, {:.9} kg, {:.6}%",
+                    force * error,
+                    fuel - gas * exact,
+                    100. * error / exact
+                );
+                check(feed.response(2, t).unwrap(), -(-t / tau).exp_m1());
+                check(fuel / gas, impulse / force);
+                assert!(error.abs() < previous + 1e-12);
+                previous = error.abs();
+                if repeats > 1 {
+                    assert!(error.abs() < 0.015 * exact);
+                }
+            }
+            assert!(previous < 1e-12);
+        }
+    }
+}

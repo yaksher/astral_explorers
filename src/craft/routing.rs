@@ -453,6 +453,8 @@ pub(crate) struct Pulse {
     // even when the physical output slots are compacted by a cut.
     pub(crate) drives: Vec<(usize, f64)>,
     pub(crate) reaction_flow: f64,
+    // Only a changing powered motor depends on the proposed interval.
+    pub(crate) ramping: bool,
     pub outputs: Scratch<f64>,
     pub thrust: f64,
     pub flow: f64,
@@ -467,6 +469,7 @@ impl Pulse {
             rates: Scratch::new(inventory, [0.; 3]),
             drives: Vec::new(),
             reaction_flow: 0.,
+            ramping: false,
             outputs: Scratch::new(count, 0.),
             thrust: 0.,
             flow: 0.,
@@ -1550,6 +1553,7 @@ impl Routing {
                 let (flow, efficiency, disk) = p.performance(atm, inlet_air, drive);
                 if window.is_some_and(|w| w.dt > 0.) && flow > 0. && efficiency > 0. && target > 0.
                 {
+                    burn.ramping |= (drive - target).abs() > 1e-10;
                     burn.drives.push((id, target));
                 }
                 (p.rated * drive * flow, efficiency, disk)
