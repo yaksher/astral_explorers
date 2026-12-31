@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T19:35:35.789Z",
+  "dependencies" : [
+    "21-impact-depth"
+  ],
+  "details" : "Follow the accepted material-point and pose witnesses in 21-impact-depth on stock 457 and the dry crater version. Reproduce the underlying cause with a focused control and isolate the earliest unsafe mutation. If present in current code, prepare a physically justified local correction on a separate candidate branch, preserving mass, angular and linear impulse, fuel accounting, intact surfaces and necessary support. Verify the real and reduced witness with an independent overlap check across internal accepted boundaries, adjacent births and successive ticks, not just endpoints. Recheck both Saturn speeds, fly, slow and high-speed cases, 1/4 workers, snapshots, limits, event ordering, new risks and solver work. No blanket correction, erased contacts, tolerance changes, deployment or changes to held projects. If no current defect or safe correction, retain a reproducible regression and explicit decision. Evidence in benchmarks/encounters and tracker/21.md with links in 20/23.",
+  "id" : "21-impact-shift",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T03"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Prevent discontinuous fragment motion from creating a deep contact",
+  "updatedAt" : "2026-12-31T19:35:35.790Z"
+}
