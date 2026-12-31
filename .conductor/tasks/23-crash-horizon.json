@@ -15,7 +15,7 @@
     "T05"
   ],
   "parentID" : "23-runstead",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Avoid repeated speculative ground retries after a dense breakup",
-  "updatedAt" : "2026-12-31T18:49:14.778Z"
+  "updatedAt" : "2026-12-31T18:49:15.691Z"
 }
