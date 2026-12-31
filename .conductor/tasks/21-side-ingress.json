@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-31T21:15:25.238Z",
+  "dependencies" : [
+    "21-floor-feasible"
+  ],
+  "details" : "Use only the original dry 525f8ccf model 457 and isolate body 27 on journal 12. Establish whether the azimuth 109/256, axial 6/64 wall mark (first +9.149 mm to −26.330 mm) enters previously unoccupied bed, rotates within an already buried footprint, or follows an edit or same-time correction. Check the 4397→4403 split first, then 4403 to 0.983104024 s, both bed versions at identical poses. Invert fixed terrain sites into finite cylinder coordinates. Require actual advancing shape, local bed closing and distinct leading support in a 3×3 stencil, with axial-spin-only control, at most 14 local refinements. Stop on ambiguity, placement-only, edit-only or turnover. For a positive witness only, assess a single cold velocity constraint through existing contact math with normal and arm on the material, no inherited projection, do not replace a prior loaded row or disturb pair constraints. Bound post-speed, work, pair/floor growth through remaining substeps, no duplicate impulse, no repeated retry. No live solver, activation, tuning, clock or broad rerun. Keep the limited inference and earlier 4133 issue explicit. Portable evidence in benchmarks/encounters and tracker/21.md with links to 20/23.",
+  "id" : "21-side-ingress",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-14",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T03",
+    "T05"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Distinguish new ground intrusion from a rotating material point on a buried tank",
+  "updatedAt" : "2026-12-31T21:15:25.240Z"
+}
