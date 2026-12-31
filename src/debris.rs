@@ -12,6 +12,9 @@ mod leak;
 mod meteors;
 #[path = "debris_parallel.rs"]
 mod parallel;
+#[cfg(test)]
+#[path = "debris_air.rs"]
+mod release_air;
 use crate::{
     airframe::{Loads, Properties},
     craft::{
@@ -384,6 +387,9 @@ impl Debris {
         self.vel = self.vel + basis.world(extra.linear) * self.props.mass.recip();
         self.attitude.momentum =
             self.attitude.momentum + basis.world(extra.angular - offset.cross(extra.linear));
+        if extra.linear != Vec3::ZERO {
+            self.refresh_moved_air();
+        }
     }
 
     pub(super) fn can_split(&self) -> bool {
@@ -627,18 +633,24 @@ impl Debris {
     pub fn pressure_atm(&self) -> f64 {
         self.feed.pressure_atm
     }
-    fn refresh_engines(&mut self) {
-        let r = self.pos - self.body.position(self.time);
-        self.feed.pressure_atm = atmosphere::pressure_atm(self.body, r);
+    // A kick can cross a duct limit with no wear and no elapsed time. The
+    // zero-length plan updates both the live reading and the next burn's
+    // inlet, without consuming fuel or advancing the combustor.
+    fn refresh_moved_air(&mut self) {
         if self.feed.needs_air() {
-            self.feed.inlet_air = atmosphere::inlet_air(
-                self.body,
-                r,
-                self.vel - self.body.velocity(self.time),
-                self.attitude.basis,
-            );
+            self.refresh_engines();
         }
-        self.plan_engines(self.time, 0.);
+    }
+    fn refresh_engines(&mut self) {
+        self.refresh_engines_at(&Arc::new(self.body, self.time, self.pos, self.vel, None));
+    }
+    fn refresh_engines_at(&mut self, arc: &Arc) {
+        self.feed.pressure_atm = atmosphere::pressure_atm(arc.body, arc.local.r);
+        if self.feed.needs_air() {
+            self.feed.inlet_air =
+                atmosphere::inlet_air(arc.body, arc.local.r, arc.local.v, self.attitude.basis);
+        }
+        self.plan_engines(arc.time, 0.);
     }
     fn plan_engines(&mut self, now: f64, dt: f64) -> (Vec<(usize, f64)>, bool) {
         let burn = self.feed.plan_during(&self.hull.damage, now, dt);
@@ -854,6 +866,7 @@ impl Debris {
         self.vel = vel;
         self.attitude.basis = basis;
         self.attitude.momentum = momentum;
+        self.refresh_moved_air();
     }
 
     pub(super) fn add_turn(&mut self, delta: Vec3) {
@@ -864,6 +877,9 @@ impl Debris {
         self.motion = Motion::Free(None);
         self.quiet = 0.;
         self.pos = self.pos + shift;
+        if shift != Vec3::ZERO {
+            self.refresh_moved_air();
+        }
     }
 
     pub(super) fn strike(&mut self, hit: intercraft::Strike) {
@@ -898,6 +914,8 @@ impl Debris {
                     v: self.vel,
                 },
             );
+        } else if source.is_none() && hit.impulse != Vec3::ZERO {
+            self.refresh_moved_air();
         }
     }
 
@@ -1379,7 +1397,13 @@ impl Debris {
             }
             // Recheck clearance for a slow rigid contact after recession.
             let measured = measured.filter(|_| ablation == 0.);
+            let before_contact = arc.local;
             let settled = self.contact(&mut arc, dt, terrain, applied, measured, rim.as_ref());
+            // Ground impulses are already in the accepted arc, while the
+            // fragment's world pose still belongs to the start of the step.
+            if needs_air && arc.local != before_contact {
+                self.refresh_engines_at(&arc);
+            }
             // Only an unpublished sweep can stop here. Keep the
             // original chord through the first discontinuity.
             // At the actual target the ordinary settling rule still applies.

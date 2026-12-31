@@ -756,6 +756,10 @@ impl ReleasedFeed {
     pub fn rotor_angle(&self, slot: usize, t: f64) -> Option<f64> {
         self.lines.get(slot)?.site.rotor_angle(t)
     }
+    #[cfg(test)]
+    pub(crate) fn response(&self, slot: usize, t: f64) -> Option<f64> {
+        self.lines.get(slot)?.site.response(t)
+    }
     pub fn rotor_hz(&self, slot: usize, t: f64) -> Option<f64> {
         self.lines.get(slot)?.site.rotor_hz(t)
     }
