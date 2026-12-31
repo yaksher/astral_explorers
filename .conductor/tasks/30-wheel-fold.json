@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-66e7318b-05e",
   "createdAt" : "2026-12-31T18:48:22.580Z",
   "dependencies" : [
 
@@ -20,5 +21,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Replace sliding landing wheels with articulated folding gear",
-  "updatedAt" : "2026-12-31T18:48:22.582Z"
+  "updatedAt" : "2026-12-31T18:49:07.515Z"
 }
