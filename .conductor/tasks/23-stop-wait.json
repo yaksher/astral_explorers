@@ -17,7 +17,7 @@
     "T08"
   ],
   "parentID" : "23-runstead",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Check the idle interval after late crash stops",
-  "updatedAt" : "2026-12-31T20:16:32.770Z"
+  "updatedAt" : "2026-12-31T20:16:33.077Z"
 }
