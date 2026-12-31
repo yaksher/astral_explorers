@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-00f100c7-772",
   "createdAt" : "2026-12-31T22:08:26.060Z",
   "dependencies" : [
     "00-air-push"
@@ -16,5 +17,5 @@
   "parentID" : "23-field-play",
   "status" : "todo",
   "title" : "Show terrain at a predicted impact on the map",
-  "updatedAt" : "2026-12-31T22:08:26.062Z"
+  "updatedAt" : "2026-12-31T22:08:39.395Z"
 }
