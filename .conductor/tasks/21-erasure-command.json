@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Own the command and persistence aspects of terminal destruction on the shared feature branch. Coordinate fleet_snapshot.rs, docking.rs, astronaut.rs, electric.rs, part_control.rs, and related control/pilot semantics with lifecycle lead. Preserve pilot and ship identity as needed for saves and replay without any ghost control, dock, LAN, EVA, electrical or physics interactions. Respect inactive craft, nonroot crew loss, multiple command parts, destroyed root with surviving pieces and entire ship loss. Test same-state KSS resume and KMR replay at pending, completed and removed states, valid snapshots and malformed rejection. Separate pressure and impact semantics. No global stamps on this rehearsal. Document version needs and interoperation with future survey in tracker/33.md.",
+  "details" : "Own the command and persistence aspects of terminal destruction on the shared feature branch. Coordinate fleet_snapshot.rs, docking.rs, astronaut.rs, electric.rs, part_control.rs, and related control/pilot semantics with lifecycle lead. Preserve pilot and ship identity as needed for saves and replay without any ghost control, dock, LAN, EVA, electrical or physics interactions. Respect inactive craft, nonroot crew loss, multiple command parts, destroyed root with surviving pieces and entire ship loss. Test same-state KSS resume and KMR replay at pending, completed and removed states, valid snapshots and malformed rejection. Separate pressure and impact semantics. No global stamps on this rehearsal. Document version needs and interoperation with future survey in tracker/33.md.\nShared code and v6b source manifest verified. Accepted 17 focused and overlapping 143 broader checks with one optional timing ignored, seven KSS and decoded KMR checkpoints plus next step. At 250 m/s no published queue, verified actual sequence of removals. Preserve LAN vote caveat. Lead owns commit. Version changes and survey review due in integration.",
   "id" : "21-erasure-command",
   "labels" : [
     "M2",
@@ -18,7 +18,7 @@
     "task-44"
   ],
   "parentID" : "21-erasure",
-  "status" : "review",
+  "status" : "done",
   "title" : "Keep pilot loss, docking and saved identity coherent when hardware disappears",
-  "updatedAt" : "2026-12-31T23:42:37.762Z"
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
 }

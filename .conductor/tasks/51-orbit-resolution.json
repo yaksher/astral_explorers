@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T23:51:29.359Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Own a separate isolated host/reconstruction trial only. Inspect native/host.m, native/vulkan/host.c and sky reconstruction. Both appear limited to 1152 long edge at half resolution. Reproduce on equivalent actual frame packets at ordinary and panel sizes. Determine how much the resolution cap and upscale contribute vs volume grid. Try bounded footprint-aware improvement for Earth low orbit Balanced/High and both renderers, avoid blanket pixel cost or breaking adaptive steps, preserve ground, Off, cache consistency and shader parity. No changes to clouds.metal or scenery.metal. Coordinate with 51-orbit-cloud promptly, send their team empirical advice. Only recommend shipping if visible and justified. Document resource costs and limits without timing claims. Matched native proof, tracker/04.md and tests.",
+  "id" : "51-orbit-resolution",
+  "labels" : [
+    "M5",
+    "P0",
+    "task-51",
+    "task-30",
+    "task-04",
+    "task-23"
+  ],
+  "parentID" : "51-orbit-sky",
+  "status" : "todo",
+  "title" : "Check reconstruction quality and sky resolution from low orbit",
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
+}

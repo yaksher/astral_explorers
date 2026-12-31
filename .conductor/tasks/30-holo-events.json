@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T23:51:29.359Z",
+  "dependencies" : [
+
+  ],
+  "details" : "On the lead's tree own a separate new src/instruments/damage_focus.rs and internal tests plus tracker/32.md. Agree APIs immediately. Compare real published damage by physical ID, including impacts, partial crushing, heat, jam, and joint wear by stable endpoints. Distinguish transient strain, stale wear and new damage. Choose stable, meaningful targets in a burst and avoid chatter. Never jump to a sibling when a part is lost. Positive Flight.time advances only, hold repeated/paused frames, step once, rebaseline on rewind/load/pilot change. Handle staging, compacted slots, hidden/return, manual drag priority. Ease to the target over multiple frames, briefly hold and return to whole craft, preserving player orientation. No serialization or simulation. Lead owns integration, builds and commit.",
+  "id" : "30-holo-events",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-30",
+    "task-14",
+    "task-32",
+    "task-23"
+  ],
+  "parentID" : "30-holo-motion",
+  "status" : "todo",
+  "title" : "Track new damage and animate a stable focus with positive flight time",
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
+}

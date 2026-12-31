@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T23:51:29.359Z",
+  "dependencies" : [
+    "30-holo-camera",
+    "30-holo-projection",
+    "30-holo-events"
+  ],
+  "details" : "Review the joint change independently with the released HUD. Test through the actual UI, moving and stationary, over a true damage event, with a symmetric craft and clipped view, pause, pilot switches and DATA. Verify matched default and reset projection, KSS and recordings unaffected. Include compact Metal previews and tracker/23.md.",
+  "id" : "23-holo-check",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-30",
+    "task-14",
+    "task-32",
+    "task-23"
+  ],
+  "parentID" : "30-holo-motion",
+  "status" : "todo",
+  "title" : "Verify camera isolation and simulated-time focus in the hologram",
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
+}

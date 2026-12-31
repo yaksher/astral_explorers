@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-31T23:51:29.359Z",
+  "dependencies" : [
+    "51-orbit-cloud",
+    "51-space-stars",
+    "51-orbit-resolution",
+    "51-orbit-grid"
+  ],
+  "details" : "Combine approved cloud and star improvements with retained grid checks. Verify matched 180 km and wider orbit in motion, body and camera seam crossings, ground, atmosphere, moon, low sun, ring, planet nights, quality and cost bounds on both graphics paths. Provide paired images and diagnostics in tracker/23.md, reject unhelpful experiments.",
+  "id" : "23-orbit-sky-check",
+  "labels" : [
+    "M5",
+    "P0",
+    "task-51",
+    "task-30",
+    "task-04",
+    "task-23"
+  ],
+  "parentID" : "51-orbit-sky",
+  "status" : "todo",
+  "title" : "Combine the orbital sky changes and check the player views",
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
+}

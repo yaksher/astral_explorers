@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T23:51:29.359Z",
+  "dependencies" : [
+
+  ],
+  "details" : "On the hologram lead's tree own src/instruments/damage_shape.rs, isolated helper as needed, tests and tracker/14.md. Work directly with lead on API. Preserve exact existing view() at zero rotation. Real two-axis rotation in 3D before extrema, depth and shading, using posed geometry. One transform for body, swept rotor bounds, attachments, damage target and picking. Support smooth pan/zoom with bounded clip inside the glass for mesh, glows and marks, no spills or edge clamping distortions. Provide lead a clip helper for the socket overlays. Verify fixed identity, off-axis turns, pivots, rotor, moving parts, zoomed edge and rear-side selection at 70/120 and stress sizes. No new rendering backend or simulation. Lead builds and commits all.",
+  "id" : "30-holo-projection",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-30",
+    "task-14",
+    "task-32",
+    "task-23"
+  ],
+  "parentID" : "30-holo-motion",
+  "status" : "todo",
+  "title" : "Rotate the posed 3D geometry, clip the enlarged view and align all socket locations",
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
+}

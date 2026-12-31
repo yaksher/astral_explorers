@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Own debris.rs, debris_parallel.rs, fleet.rs and meteors.rs with related tests. Detached disks must actually disappear from simulation. Preserve adjoining pieces including survivors after root loss. Handle empty singleton with no assembly, spawned and already separated, mixed multi-hit masks, pressure/rocks, support links, retirement and compression, vessel/target indices, incoming and outgoing momentum with physically accounted expelled material. Coordinate with active lifecycle, graph, contact and pair owners. Avoid large per-debris scratch. No invisible active colliders or duplicated resources. Verify serial vs parallel, fresh/reloaded, disconnected and dormant fragments. Record tracker/44.md.",
+  "details" : "Own debris.rs, debris_parallel.rs, fleet.rs and meteors.rs with related tests. Detached disks must actually disappear from simulation. Preserve adjoining pieces including survivors after root loss. Handle empty singleton with no assembly, spawned and already separated, mixed multi-hit masks, pressure/rocks, support links, retirement and compression, vessel/target indices, incoming and outgoing momentum with physically accounted expelled material. Coordinate with active lifecycle, graph, contact and pair owners. Avoid large per-debris scratch. No invisible active colliders or duplicated resources. Verify serial vs parallel, fresh/reloaded, disconnected and dormant fragments. Record tracker/44.md.\nVerified focused 79 passes on v6 and v8, 12 ignored. Reviewed sibling observer patch bb42737c on original 1f1cf795, source 0f2ead78. Remaining 150 m live sibling gap with Pair, real edited terrain contact correction with Lead. Joint commit only. Tracker 44, 904 KiB evidence under dist/21-erasure-debris.",
   "id" : "21-erasure-debris",
   "labels" : [
     "M2",
@@ -16,7 +16,7 @@
     "task-44"
   ],
   "parentID" : "21-erasure",
-  "status" : "review",
+  "status" : "done",
   "title" : "Remove destroyed singleton and multi-part wreckage from the fleet",
-  "updatedAt" : "2026-12-31T23:48:33.176Z"
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
 }

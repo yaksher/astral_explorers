@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T23:51:29.359Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Lead the joint hologram work on the published HUD. User: “For the holographic display, make it pan and zoom in positive time in response to damage and also make it a rotatable 3D model, though keep the current default angle”. Own src/instruments/damage.rs, instruments.rs, necessary gesture routing, tests, play instructions and tracker/30.md. Coordinate 30-holo-projection and 30-holo-events on one tree. Smooth automatic pan and visibly useful zoom over positive published sim time to new localized damage, brief dwell and smooth return to the whole craft at the player's current orientation. No snapping, repeated static wear retriggers, idle wobble or lost identical siblings. Drag in field to rotate in two axes, genuine click still selects sockets, release outside safe, preserve sky-origin drags and existing right-drag/wheel, work paused. Simple discoverable return to original angle/fit, no clutter. Keep quiet healthy HUD, DATA defaults, fold, shortcuts, no flight camera bleed, no sim or save change. Test at 70/120% and compact sizes, controls, fresh damage vs warning, manual override, step/pause and resets. Lead owns all shared builds, matched Metal proof including same pilot neutral, mid-motion, focused, recovered, rotated, reset and one atomic feature commit. Ensure later destruction branch compatibility.",
+  "id" : "30-holo-camera",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-30",
+    "task-14",
+    "task-32",
+    "task-23"
+  ],
+  "parentID" : "30-holo-motion",
+  "status" : "todo",
+  "title" : "Control the hologram independently of the flight camera",
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
+}

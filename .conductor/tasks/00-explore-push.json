@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-explore-flight"
   ],
-  "details" : "Check the approved 23-explore-flight branch and publication scope. Verify app, examples, links, user control paths and old recordings. Guarded no-ff merge and single ordinary push. Verify remote and ticket tree, tracker/23.md.",
+  "details" : "Check the approved 23-explore-flight branch and publication scope. Verify app, examples, links, user control paths and old recordings. Guarded no-ff merge and single ordinary push. Verify remote and ticket tree, tracker/23.md.\nPublished 0d54a4b116e9a84db29b8586bbe2be662f1a9540, second parent 03b2b153, original first-parent task tree af605281 preserved. Verified all 49 non-ticket paths, signed app 33014138, 938 entries, 21 designs, recordings and checkpoints. Brief coast alerts on unloaded wheel ticks and 10+2 optional flags remain. Local Mac release kept in wt-6184823b-c1a/dist/23-explore-flight.",
   "id" : "00-explore-push",
   "labels" : [
     "M3",
@@ -17,7 +17,7 @@
     "task-51"
   ],
   "parentID" : "23-field-play",
-  "status" : "review",
+  "status" : "done",
   "title" : "Publish verified practice scenarios and new instruments",
-  "updatedAt" : "2026-12-31T23:44:39.358Z"
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
 }

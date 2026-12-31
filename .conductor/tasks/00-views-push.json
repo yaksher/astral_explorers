@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T23:51:29.359Z",
+  "dependencies" : [
+    "23-views-build"
+  ],
+  "details" : "After main approval verify exact candidate, source, local app, graphics changes, docs and releases, then guarded ordinary main merge and push. Preserve canonical ticket tree. See tracker/23.md.",
+  "id" : "00-views-push",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-00",
+    "task-23",
+    "task-30",
+    "task-51"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Publish the verified hologram and sky changes",
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
+}

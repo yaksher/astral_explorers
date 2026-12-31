@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T23:51:29.359Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Resolve flat, noisy and visibly gridded clouds and the disjoint bright skybox. Verify matched orbital and ground views in both render paths, retain native visual proof and player guide in tracker/51.md.",
+  "id" : "51-orbit-sky",
+  "labels" : [
+    "M5",
+    "P0",
+    "task-51",
+    "task-30",
+    "task-04",
+    "task-23"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "inProgress",
+  "title" : "Improve low-orbit clouds and make the space sky seamless",
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
+}

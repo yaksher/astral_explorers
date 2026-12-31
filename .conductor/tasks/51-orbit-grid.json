@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T23:51:29.359Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Independent, isolated benchmark under benchmarks/sky/orbit-grid and tracker/23.md only. Identify and document the visible grids on Earth clouds from low orbit and farther out. Separate periodic volume and weather lattices, projection seams and reconstruction artifacts. Share exact reproducible native packet cameras and diagnostic evidence with both cloud owners early, verify fixed repeats, crops and motion. Quantify directional patterns and periodicity while retaining contrast and detail. Include 180 km, higher globe, default Balanced normal/panel, High, Fast, Off, clear limb and central sunlit bank. Make checks reusable on final revision. Coordinate captures and avoid redundant builds. No production edits.",
+  "id" : "51-orbit-grid",
+  "labels" : [
+    "M5",
+    "P0",
+    "task-51",
+    "task-30",
+    "task-04",
+    "task-23"
+  ],
+  "parentID" : "51-orbit-sky",
+  "status" : "todo",
+  "title" : "Reproduce orbital cloud grids and measure motion and alignment",
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
+}

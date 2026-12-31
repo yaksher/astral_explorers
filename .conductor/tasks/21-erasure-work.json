@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Own contact.rs, crumple.rs, contact/ and tests. Determine size-scaled threshold using fitted actual hardware and local accepted irreversible impact joules. Handle thin custom diameters, HP already saturated, scale and both material responders. Preserve all ordinary behavior below threshold. No destruction from gentle repeated hits, instantaneous strain or overheated HP alone. Debit collapse including tank/column, side and fin channels first and let paid motion actually finish. Protect rejected trials, stalled or partly spent folds. Avoid duplicate shock, spin, heat or axial work. Resolve queued excess deterministically via Crush through split/retain/fragment/remaps and restore with collaborators. Check threshold neighbors, two disc sizes, real ground and pair, single/multi, opposing ends, collapse tail, second impact, spin and no-energy cases. Record in tracker/20.md and share dial with reference owner.",
+  "details" : "Own contact.rs, crumple.rs, contact/ and tests. Determine size-scaled threshold using fitted actual hardware and local accepted irreversible impact joules. Handle thin custom diameters, HP already saturated, scale and both material responders. Preserve all ordinary behavior below threshold. No destruction from gentle repeated hits, instantaneous strain or overheated HP alone. Debit collapse including tank/column, side and fin channels first and let paid motion actually finish. Protect rejected trials, stalled or partly spent folds. Avoid duplicate shock, spin, heat or axial work. Resolve queued excess deterministically via Crush through split/retain/fragment/remaps and restore with collaborators. Check threshold neighbors, two disc sizes, real ground and pair, single/multi, opposing ends, collapse tail, second impact, spin and no-energy cases. Record in tracker/20.md and share dial with reference owner.\nAccepted v6 source hashes and 17 work tests for joint commit. Use max(4 × installed impact rating, 10 kJ/kg × installed dry mass), remaining share once. Both ring widths cross at 141–142 m/s and separate at 450 kJ. Original fin, adapter and opposing tank controls preserved. Separate 45 m/s release and opposed-pair gaps remain with Lead and Pair.",
   "id" : "21-erasure-work",
   "labels" : [
     "M2",
@@ -14,7 +14,7 @@
     "task-21"
   ],
   "parentID" : "21-erasure",
-  "status" : "review",
+  "status" : "done",
   "title" : "Reserve only local excess work after exhausting crush travel",
-  "updatedAt" : "2026-12-31T23:42:30.290Z"
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
 }

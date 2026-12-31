@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T23:51:29.359Z",
+  "dependencies" : [
+
+  ],
+  "details" : "User reports “The clouds look flat, noisy, and low res when viewed from low orbit” and “Distinct grid patterns are still visible in the clouds from space as well”. Own native/clouds.metal, related shader code and focused tests, tracker/51.md. Reproduce stock in native orbital and globe captures first. Address periodic grid and low-res flatness at their source. Aim for coherent banks, rounded sunlit tops, readable light and shade, natural edges, broad gaps and fine structure without pixel fizz. Check repeating noise volume, cubemap axis and seams, weather/ice, ray cone, LOD and sampling. Preserve day/night, terrain and weather drift, wind and cache, no screen noise, avoid blanket blur/sharpen and excessive cost. Default Balanced key, also Fast/High/Off. Verify views moving and still at low orbit, higher and globe, nadir and grazing, launch, ground. Metal paired inputs and repeats, Vulkan translation, quantitative grid and detail evidence. No global setting change. Coordinate separate 51-orbit-resolution, 51-orbit-grid and 51-space-stars owners. Provide candidate shader early and iterate on actual images. Atomic commit with matched visual comparisons under benchmarks/sky and tracking notes.",
+  "id" : "51-orbit-cloud",
+  "labels" : [
+    "M5",
+    "P0",
+    "task-51",
+    "task-30",
+    "task-04",
+    "task-23"
+  ],
+  "parentID" : "51-orbit-sky",
+  "status" : "todo",
+  "title" : "Give Earth cloud banks depth and remove grid patterns at orbital distances",
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
+}

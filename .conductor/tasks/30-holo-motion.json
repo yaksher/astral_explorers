@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T23:51:29.359Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Keep default projection and existing flight controls. Pan and zoom to new damage over positive simulation time, allow manual 3D orbit and return home. Validate matching geometry, appearance and inputs with integrated cameras. See tracker/30.md.",
+  "id" : "30-holo-motion",
+  "labels" : [
+    "M3",
+    "P0",
+    "task-30",
+    "task-14",
+    "task-32",
+    "task-23"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "inProgress",
+  "title" : "Inspect damage on a rotating hologram with smooth automatic focus",
+  "updatedAt" : "2026-12-31T23:51:29.361Z"
+}
