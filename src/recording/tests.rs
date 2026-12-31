@@ -818,7 +818,7 @@ fn check_model(saved: &Session, tape: &Recording, model: u32) -> Session {
     assert_eq!(&recording[20..24], &model.to_le_bytes());
     assert_eq!(&checkpoint[8..12], &recording[24..28]);
     assert_eq!(&Recording::decode(&recording).unwrap(), tape);
-    for old in [1_u32, 449, 450, 451, 452, 453, 454, 455, 456] {
+    for old in [1_u32, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458] {
         let mut stale = checkpoint.clone();
         stale[4..8].copy_from_slice(&old.to_le_bytes());
         assert_eq!(Session::from_snapshot(&stale).map(drop), Err(Error::Model));
