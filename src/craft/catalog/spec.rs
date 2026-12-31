@@ -99,7 +99,7 @@ fn save_code<'de, D: Deserializer<'de>>(input: D) -> Result<u16, D::Error> {
 mod burn;
 #[path = "intake.rs"]
 mod intake;
-pub use intake::PropInstallation;
+pub use intake::{AirClass, AirEnvelope, PropInstallation};
 #[path = "isp.rs"]
 mod isp;
 #[path = "nozzles.rs"]
@@ -200,7 +200,8 @@ pub struct Spec {
     #[serde(default)]
     pub airbreathing: bool,
     pub air_engine: Option<intake::AirEngine>,
-    /// Nominal inlet capacity or external demand in kg/s at sea level.
+    air_inlet: Option<intake::AirInlet>,
+    /// Rated inlet capacity or external demand in kg/s at the design point.
     /// Airbreathing engines with zero demand have integral inlets.
     #[serde(default)]
     pub intake_kg_s: f64,
@@ -416,11 +417,11 @@ impl Spec {
     }
 
     pub fn intake_fraction(&self, atm: f64) -> f64 {
-        // Scale the static mass flux with pressure, before Mach correction.
+        // The assembly report assumes still, oxygenated air at the requested pressure.
         if self.ion_kw > 0. && atm > 0. {
             0.
         } else if self.airbreathing {
-            atm.clamp(0., 1.)
+            self.static_air_fraction(atm)
         } else {
             1.
         }
@@ -636,6 +637,10 @@ impl Spec {
                 && (self.intake_kg_s == 0. || radial && self.wing_area == 0. && !self.runway_wheel)
                 && (self.airbreathing || self.air_engine.is_none() && self.air_draw_kg_s == 0.),
             "inlets need a radial module and external air demand needs an airbreathing engine",
+        )?;
+        require(
+            self.valid_air_installation(),
+            "air_engine and air_inlet must agree with external demand and inlet capacity",
         )?;
         if let Some(prop) = self.prop_installation() {
             require(

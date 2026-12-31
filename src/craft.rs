@@ -64,8 +64,8 @@ use std::f32::consts::TAU;
 
 pub(crate) use catalog::catalogue_stamp;
 pub use catalog::{
-    Part, PartCategory, Profile, PropInstallation, Spec, Undercarriage, load_parts, parts, stock,
-    stock_content_dir,
+    AirClass, AirEnvelope, Part, PartCategory, Profile, PropInstallation, Spec, Undercarriage,
+    load_parts, parts, stock, stock_content_dir,
 };
 #[cfg(test)]
 use stock::Radial;

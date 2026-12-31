@@ -306,6 +306,7 @@ height = 1.8
 width = 2.5
 dry = 1500
 airbreathing = true
+air_engine = "breeze"
 thrust = 120000
 isp = 10500
 label = "Breeze"
@@ -1402,6 +1403,7 @@ height = 1.04
 width = 0.57
 mount_depth = 0.57
 dry = 16
+air_inlet = "root"
 intake_kg_s = 38
 label = "Comet"
 title = "Comet root intake"
@@ -1420,6 +1422,7 @@ height = 2.45
 width = 1.12
 mount_depth = 1.12
 dry = 115
+air_inlet = "dorsal"
 intake_kg_s = 148.3
 label = "S-duct"
 title = "727 dorsal intake"
@@ -1428,6 +1431,160 @@ impact = 43700
 heat_limit = 980
 face_cd = 0.26
 side_cd = 0.43
+
+# Fictional high-speed hardware. These are installed design-point ratings.
+# All four engines need another power source to reach their operating Mach.
+[[parts]]
+name = "DartRamjet"
+code = 810
+profile = { shape = "engine" }
+height = 2.8
+width = 1.0
+dry = 340
+airbreathing = true
+air_engine = "dart"
+air_draw_kg_s = 120
+thrust = 72000
+isp = 2150
+label = "Dart"
+title = "Dart ramjet"
+kind = "Ramjet / 120 kg/s air"
+impact = 78200
+heat_limit = 1850
+face_cd = 0.18
+
+[[parts]]
+name = "LanceRamjet"
+code = 811
+profile = { shape = "engine" }
+height = 3.8
+width = 1.25
+dry = 690
+airbreathing = true
+air_engine = "lance"
+air_draw_kg_s = 250
+thrust = 165000
+isp = 2050
+label = "Lance"
+title = "Lance ramjet"
+kind = "Ramjet / 250 kg/s air"
+impact = 158700
+heat_limit = 2100
+face_cd = 0.18
+
+[[parts]]
+name = "ArrowScramjet"
+code = 812
+profile = { shape = "engine" }
+height = 3.25
+width = 1.0
+dry = 395
+airbreathing = true
+air_engine = "arrow"
+air_draw_kg_s = 150
+thrust = 66000
+isp = 1320
+label = "Arrow"
+title = "Arrow scramjet"
+kind = "Scramjet / 150 kg/s air"
+impact = 90850
+heat_limit = 2450
+face_cd = 0.18
+
+[[parts]]
+name = "MeteorScramjet"
+code = 813
+profile = { shape = "engine" }
+height = 4.4
+width = 1.25
+dry = 810
+airbreathing = true
+air_engine = "meteor"
+air_draw_kg_s = 300
+thrust = 120000
+isp = 980
+label = "Meteor"
+title = "Meteor scramjet"
+kind = "Scramjet / 300 kg/s air"
+impact = 186300
+heat_limit = 2750
+face_cd = 0.18
+
+[[parts]]
+name = "ConeInlet"
+code = 814
+profile = { shape = "module", radial = true }
+category = "aerodynamics"
+height = 1.5
+width = 0.8
+mount_depth = 0.8
+dry = 42
+air_inlet = "cone"
+intake_kg_s = 65
+label = "Cone inlet"
+title = "Cone ramjet intake"
+kind = "Ramjet intake / 65 kg/s"
+impact = 15960
+heat_limit = 1850
+face_cd = 0.10
+side_cd = 0.36
+
+[[parts]]
+name = "SpikeInlet"
+code = 815
+profile = { shape = "module", radial = true }
+category = "aerodynamics"
+height = 2.25
+width = 1.1
+mount_depth = 1.1
+dry = 87
+air_inlet = "spike"
+intake_kg_s = 140
+label = "Spike inlet"
+title = "Spike ramjet intake"
+kind = "Ramjet intake / 140 kg/s"
+impact = 33060
+heat_limit = 2100
+face_cd = 0.10
+side_cd = 0.36
+
+[[parts]]
+name = "RampInlet"
+code = 816
+profile = { shape = "module", radial = true }
+category = "aerodynamics"
+height = 1.8
+width = 1.0
+mount_depth = 1.0
+dry = 63
+air_inlet = "ramp"
+intake_kg_s = 80
+label = "Ramp inlet"
+title = "Ramp scramjet intake"
+kind = "Scramjet intake / 80 kg/s"
+impact = 23940
+heat_limit = 2450
+face_cd = 0.10
+side_cd = 0.36
+
+[[parts]]
+name = "WedgeInlet"
+code = 817
+profile = { shape = "module", radial = true }
+category = "aerodynamics"
+height = 2.6
+width = 1.4
+mount_depth = 1.4
+dry = 128
+air_inlet = "wedge"
+intake_kg_s = 160
+label = "Wedge inlet"
+title = "Wedge scramjet intake"
+kind = "Scramjet intake / 160 kg/s"
+impact = 48640
+heat_limit = 2750
+face_cd = 0.10
+side_cd = 0.36
 
 # Range equipment for the sandbox.
 [[parts]]
