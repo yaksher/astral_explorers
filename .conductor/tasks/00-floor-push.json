@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-0b1c58f2-be4",
   "createdAt" : "2026-12-31T19:34:02.775Z",
   "dependencies" : [
     "00-crash-push",
@@ -19,5 +20,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Publish corrected terrain and coherent replay versions",
-  "updatedAt" : "2026-12-31T19:59:50.844Z"
+  "updatedAt" : "2026-12-31T20:12:44.922Z"
 }
