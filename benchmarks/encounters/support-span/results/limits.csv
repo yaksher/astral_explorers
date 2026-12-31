@@ -1,0 +1,129 @@
+case,pieces,index,until,peak_m,peak_s,first50_s,v50_mps,first120_s,v120_mps,pair_new,pair_prior,sweep_new,sweep_supported
+quad20,1,0,0.25,1.25e-06,0.00146075,,,,,clear,clear,,
+quad20,1,0,0.5,5e-06,0.0029215,,,,,clear,clear,,
+quad20,1,0,0.8,1.2800000000000003e-05,0.0046744,,,,,clear,clear,,
+quad20,1,0,1.0,2e-05,0.005843,,,,,end,end,uniform+parallel+uniform-slide end,uniform+prior+supported+parallel+uniform-slide end
+quad20,2,0,0.25,3.125e-07,0.000730375,,,,,clear,clear,,
+quad20,2,0,0.5,1.25e-06,0.00146075,,,,,clear,clear,,
+quad20,2,0,0.8,3.2000000000000007e-06,0.0023372,,,,,clear,clear,,
+quad20,2,0,1.0,5e-06,0.0029215,,,,,end,end,uniform+parallel+uniform-slide end,uniform+prior+supported+parallel+uniform-slide end
+quad20,2,1,0.25,7.8125e-06,0.000730375,,,,,clear,clear,,
+quad20,2,1,0.5,1.1250000000000002e-05,0.00146075,,,,,clear,clear,,
+quad20,2,1,0.8,1.62e-05,0.0023372,,,,,clear,clear,,
+quad20,2,1,1.0,2e-05,0.0029215,,,,,end,end,uniform+parallel+uniform-slide end,uniform+prior+supported+parallel+uniform-slide end
+quad20,4,0,0.25,7.8125e-08,0.0003651875,,,,,clear,clear,,
+quad20,4,0,0.5,3.125e-07,0.000730375,,,,,clear,clear,,
+quad20,4,0,0.8,8.000000000000002e-07,0.0011686,,,,,clear,clear,,
+quad20,4,0,1.0,1.25e-06,0.00146075,,,,,end,end,uniform+parallel+uniform-slide end,uniform+prior+supported+parallel+uniform-slide end
+quad20,4,1,0.25,1.953125e-06,0.0003651875,,,,,clear,clear,,
+quad20,4,1,0.5,2.8125000000000006e-06,0.000730375,,,,,clear,clear,,
+quad20,4,1,0.8,4.05e-06,0.0011686,,,,,clear,clear,,
+quad20,4,1,1.0,5e-06,0.00146075,,,,,end,end,uniform+parallel+uniform-slide end,uniform+prior+supported+parallel+uniform-slide end
+quad20,4,2,0.25,6.3281250000000005e-06,0.0003651875,,,,,clear,clear,,
+quad20,4,2,0.5,7.8125e-06,0.000730375,,,,,clear,clear,,
+quad20,4,2,0.8,9.8e-06,0.0011685999999999997,,,,,clear,clear,,
+quad20,4,2,1.0,1.1250000000000002e-05,0.00146075,,,,,end,end,uniform+parallel+uniform-slide end,uniform+prior+supported+parallel+uniform-slide end
+quad20,4,3,0.25,1.3203125e-05,0.0003651875,,,,,clear,clear,,
+quad20,4,3,0.5,1.5312500000000003e-05,0.000730375,,,,,clear,clear,,
+quad20,4,3,0.8,1.805e-05,0.0011685999999999997,,,,,clear,clear,,
+quad20,4,3,1.0,2e-05,0.00146075,,,,,end,end,uniform+parallel+uniform-slide end,uniform+prior+supported+parallel+uniform-slide end
+quad200,1,0,0.25,1.25e-05,0.00146075,,,,,clear,clear,,
+quad200,1,0,0.5,5e-05,0.0029215,0.0029215,-0.034228991956186894,,,clear,clear,,
+quad200,1,0,0.8,0.00012800000000000002,0.0046744,0.0029215,-0.034228991956186894,0.004525968338377988,-0.05302732632151179,clear,clear,,
+quad200,1,0,1.0,0.0002,0.005843,0.0029215,-0.034228991956186894,0.004525968338377988,-0.05302732632151179,end,end,curved+parallel+curved-slide end,curved+prior+supported+aligned end
+quad200,2,0,0.25,3.125e-06,0.000730375,,,,,clear,clear,,
+quad200,2,0,0.5,1.25e-05,0.00146075,,,,,clear,clear,,
+quad200,2,0,0.8,3.2000000000000005e-05,0.0023372,,,,,clear,clear,,
+quad200,2,0,1.0,5e-05,0.0029215,0.0029215,-0.034228991956186894,,,end,end,uniform+parallel+uniform-slide end,uniform+prior+supported+parallel+uniform-slide end
+quad200,2,1,0.25,7.8125e-05,0.000730375,0.0,-0.034228991956186894,,,start,start,,
+quad200,2,1,0.5,0.00011250000000000001,0.00146075,0.0,-0.034228991956186894,,,start,start,,
+quad200,2,1,0.8,0.000162,0.0023372,0.0,-0.034228991956186894,0.0016044683383779875,-0.05302732632151179,start,start,,
+quad200,2,1,1.0,0.0002,0.0029215,0.0,-0.034228991956186894,0.0016044683383779875,-0.05302732632151179,start,start,uniform+simultaneous start,uniform+prior+supported end
+quad200,4,0,0.25,7.8125e-07,0.0003651875,,,,,clear,clear,,
+quad200,4,0,0.5,3.125e-06,0.000730375,,,,,clear,clear,,
+quad200,4,0,0.8,8.000000000000001e-06,0.0011686,,,,,clear,clear,,
+quad200,4,0,1.0,1.25e-05,0.00146075,,,,,end,end,uniform+parallel+uniform-slide end,uniform+prior+supported+parallel+uniform-slide end
+quad200,4,1,0.25,1.953125e-05,0.0003651875,,,,,clear,clear,,
+quad200,4,1,0.5,2.8125000000000003e-05,0.000730375,,,,,clear,clear,,
+quad200,4,1,0.8,4.05e-05,0.0011686,,,,,clear,clear,,
+quad200,4,1,1.0,5e-05,0.00146075,0.00146075,-0.034228991956186894,,,end,end,uniform+parallel+uniform-slide end,uniform+prior+supported+parallel+uniform-slide end
+quad200,4,2,0.25,6.328125000000001e-05,0.0003651875,0.0,-0.034228991956186894,,,start,start,,
+quad200,4,2,0.5,7.8125e-05,0.000730375,0.0,-0.034228991956186894,,,start,start,,
+quad200,4,2,0.8,9.799999999999998e-05,0.0011685999999999997,0.0,-0.034228991956186894,,,start,start,,
+quad200,4,2,1.0,0.00011250000000000001,0.00146075,0.0,-0.034228991956186894,,,start,start,uniform+simultaneous start,uniform+prior+supported end
+quad200,4,3,0.25,0.00013203125000000001,0.0003651875,0.0,-0.05134348793428034,0.00014371833837798753,-0.05302732632151179,start,start,,
+quad200,4,3,0.5,0.000153125,0.000730375,0.0,-0.05134348793428034,0.00014371833837798753,-0.05302732632151179,start,start,,
+quad200,4,3,0.8,0.0001805,0.0011685999999999997,0.0,-0.05134348793428034,0.00014371833837798753,-0.05302732632151179,start,start,,
+quad200,4,3,1.0,0.0002,0.00146075,0.0,-0.05134348793428034,0.00014371833837798753,-0.05302732632151179,start,start,uniform+simultaneous start,uniform+prior+supported end
+return20,1,0,0.25,1.125e-05,0.00146075,,,,,clear,clear,,
+return20,1,0,0.5,2e-05,0.0029215,,,,,clear,clear,,
+return20,1,0,0.8,2e-05,0.0029215,,,,,clear,clear,,
+return20,1,0,1.0,2e-05,0.0029215,,,,,clear,clear,uniform+parallel+uniform-slide clear,uniform+prior+supported+parallel+uniform-slide clear
+return20,2,0,0.25,3.828125000000001e-06,0.000730375,,,,,clear,clear,,
+return20,2,0,0.5,1.125e-05,0.00146075,,,,,clear,clear,,
+return20,2,0,0.8,1.8432000000000002e-05,0.0023372,,,,,clear,clear,,
+return20,2,0,1.0,2e-05,0.0029215,,,,,clear,clear,uniform+parallel+uniform-slide clear,uniform+prior+supported+parallel+uniform-slide clear
+return20,2,1,0.25,2e-05,0.0,,,,,clear,clear,,
+return20,2,1,0.5,2e-05,0.0,,,,,clear,clear,,
+return20,2,1,0.8,2e-05,0.0,,,,,clear,clear,,
+return20,2,1,1.0,2e-05,0.0,,,,,clear,clear,uniform+parallel+uniform-slide clear,uniform+prior+supported+parallel+uniform-slide clear
+return20,4,0,0.25,1.0986328125000001e-06,0.0003651875,,,,,clear,clear,,
+return20,4,0,0.5,3.828125000000001e-06,0.000730375,,,,,clear,clear,,
+return20,4,0,0.8,8.192000000000004e-06,0.0011686,,,,,clear,clear,,
+return20,4,0,1.0,1.125e-05,0.00146075,,,,,end,end,uniform+parallel+uniform-slide end,uniform+prior+supported+parallel+uniform-slide end
+return20,4,1,0.25,1.47705078125e-05,0.0003651875,,,,,clear,clear,,
+return20,4,1,0.5,1.7578125000000002e-05,0.000730375,,,,,clear,clear,,
+return20,4,1,0.8,1.9602000000000003e-05,0.0011686,,,,,clear,clear,,
+return20,4,1,1.0,2e-05,0.00146075,,,,,clear,clear,uniform+parallel+uniform-slide clear,uniform+prior+supported+parallel+uniform-slide clear
+return20,4,2,0.25,2e-05,0.0,,,,,clear,clear,,
+return20,4,2,0.5,2e-05,0.0,,,,,clear,clear,,
+return20,4,2,0.8,2e-05,0.0,,,,,clear,clear,,
+return20,4,2,1.0,2e-05,0.0,,,,,clear,clear,uniform+parallel+uniform-slide clear,uniform+prior+supported+parallel+uniform-slide clear
+return20,4,3,0.25,1.1250000000000002e-05,0.0,,,,,clear,clear,,
+return20,4,3,0.5,1.1250000000000002e-05,0.0,,,,,clear,clear,,
+return20,4,3,0.8,1.1250000000000002e-05,0.0,,,,,clear,clear,,
+return20,4,3,1.0,1.1250000000000002e-05,0.0,,,,,clear,clear,uniform+parallel+uniform-slide clear,uniform+prior+supported+parallel+uniform-slide clear
+return200,1,0,0.25,0.00011250000000000001,0.00146075,0.0008556875387635014,-0.09681420930159816,,,clear,clear,,
+return200,1,0,0.5,0.0002,0.0029215,0.0008556875387635014,-0.09681420930159816,0.0015344693587687564,-0.10070241510252254,clear,clear,,
+return200,1,0,0.8,0.0002,0.0029215,0.0008556875387635014,-0.09681420930159816,0.0015344693587687564,-0.10070241510252254,clear,clear,,
+return200,1,0,1.0,0.0002,0.0029215,0.0008556875387635014,-0.09681420930159816,0.0015344693587687564,-0.10070241510252254,clear,clear,uniform+parallel+uniform-slide clear,uniform+prior+supported+parallel+uniform-slide clear
+return200,2,0,0.25,3.828125e-05,0.000730375,,,,,clear,clear,,
+return200,2,0,0.5,0.00011250000000000001,0.00146075,0.0008556875387635014,-0.09681420930159816,,,clear,clear,,
+return200,2,0,0.8,0.00018432000000000002,0.0023372,0.0008556875387635014,-0.09681420930159816,0.0015344693587687564,-0.10070241510252254,clear,clear,,
+return200,2,0,1.0,0.0002,0.0029215,0.0008556875387635014,-0.09681420930159816,0.0015344693587687564,-0.10070241510252254,end,end,curved+parallel+curved-slide end,curved+prior+supported+parallel+curved-slide end
+return200,2,1,0.25,0.0002,0.0,0.0,-0.0,0.0,-0.0,clear,clear,,
+return200,2,1,0.5,0.0002,0.0,0.0,-0.0,0.0,-0.0,clear,clear,,
+return200,2,1,0.8,0.0002,0.0,0.0,-0.0,0.0,-0.0,clear,clear,,
+return200,2,1,1.0,0.0002,0.0,0.0,-0.0,0.0,-0.0,clear,clear,curved+parallel+curved-slide clear,curved+prior+supported+parallel+curved-slide clear
+return200,4,0,0.25,1.0986328125000001e-05,0.0003651875,,,,,clear,clear,,
+return200,4,0,0.5,3.828125e-05,0.000730375,,,,,clear,clear,,
+return200,4,0,0.8,8.192000000000003e-05,0.0011686,0.0008556875387635014,-0.09681420930159816,,,clear,clear,,
+return200,4,0,1.0,0.00011250000000000001,0.00146075,0.0008556875387635014,-0.09681420930159816,,,end,end,curved+parallel+curved-slide end,curved+prior+supported+aligned end
+return200,4,1,0.25,0.000147705078125,0.0003651875,0.0,-0.10268697586856068,7.37193587687563e-05,-0.10070241510252254,start,start,,
+return200,4,1,0.5,0.00017578125000000002,0.000730375,0.0,-0.10268697586856068,7.37193587687563e-05,-0.10070241510252254,start,start,,
+return200,4,1,0.8,0.00019602000000000004,0.0011686,0.0,-0.10268697586856068,7.37193587687563e-05,-0.10070241510252254,start,start,,
+return200,4,1,1.0,0.0002,0.00146075,0.0,-0.10268697586856068,7.37193587687563e-05,-0.10070241510252254,start,start,uniform+simultaneous start,uniform+prior+supported+cap retry
+return200,4,2,0.25,0.0002,0.0,0.0,-0.0,0.0,-0.0,clear,clear,,
+return200,4,2,0.5,0.0002,0.0,0.0,-0.0,0.0,-0.0,clear,clear,,
+return200,4,2,0.8,0.0002,0.0,0.0,-0.0,0.0,-0.0,clear,clear,,
+return200,4,2,1.0,0.0002,0.0,0.0,-0.0,0.0,-0.0,end,end,uniform+parallel+uniform-slide end,uniform+prior+supported+parallel+uniform-slide end
+return200,4,3,0.25,0.00011250000000000001,0.0,0.0,0.10268697586856068,,,clear,clear,,
+return200,4,3,0.5,0.00011250000000000001,0.0,0.0,0.10268697586856068,,,clear,clear,,
+return200,4,3,0.8,0.00011250000000000001,0.0,0.0,0.10268697586856068,,,clear,clear,,
+return200,4,3,1.0,0.00011250000000000001,0.0,0.0,0.10268697586856068,,,clear,clear,uniform+parallel+uniform-slide clear,uniform+prior+supported+parallel+uniform-slide clear
+fast,1,0,0.25,7.30375e-05,0.00146075,0.001,-0.05,,,start,start,,
+fast,1,0,0.5,0.000146075,0.0029215,0.001,-0.05,0.0024,-0.05,start,start,,
+fast,1,0,0.8,0.00023372000000000003,0.0046744,0.001,-0.05,0.0024,-0.05,start,start,,
+fast,1,0,1.0,0.00029215,0.005843,0.001,-0.05,0.0024,-0.05,start,start,uniform+simultaneous start,uniform+prior+supported+cap retry
+stress53,1,0,0.25,0.04114965245708252,0.0014606608640519159,2.759527853912366e-07,-0.006934957442637751,5.671376792886412e-05,-2.467801229895786,clear,clear,,
+stress53,1,0,0.5,0.14149092561064286,0.0029213217281038317,2.75952785391238e-07,-0.006934957442637814,5.671376792886412e-05,-2.467801229895786,clear,clear,,
+stress53,1,0,0.8,0.2915807775205527,0.004674114764966131,2.759527853912399e-07,-0.006934957442637899,5.671376792886412e-05,-2.467801229895786,clear,clear,,
+stress53,1,0,1.0,0.38206135920626677,0.0058426434562076635,2.7595278539123724e-07,-0.006934957442637779,5.671376792886412e-05,-2.467801229895786,end,end,curved+parallel+curved-slide end,curved+prior+supported+aligned end
+stress56,1,0,0.25,1.333194745898384,0.0014782294724079992,0.0,-4.304173337188466e-12,0.0,-4.304173337188466e-12,clear,clear,,
+stress56,1,0,0.5,1.406324207369001,0.0029564589448159984,0.0,-4.304173337188466e-12,0.0,-4.304173337188466e-12,clear,clear,,
+stress56,1,0,0.8,1.507104403376815,0.004730334311705598,0.0,-4.304173337188466e-12,0.0,-4.304173337188466e-12,clear,clear,,
+stress56,1,0,1.0,1.5580491116537107,0.005912917889631997,0.0,-4.304173337188466e-12,0.0,-4.304173337188466e-12,end,end,curved+parallel+curved-slide end,curved+prior+supported+aligned end
+stress58,1,0,0.25,0.1656639182509271,0.001192322432536086,0.0,12.026708655775142,0.0,12.026708655775142,clear,clear,,
+stress58,1,0,0.5,0.5424944496470157,0.002384644865072172,0.0,12.026708655775142,0.0,12.026708655775142,clear,clear,,
+stress58,1,0,0.8,0.9745583878733827,0.003815431784115475,0.0,12.026708655775142,0.0,12.026708655775142,clear,clear,,
+stress58,1,0,1.0,1.0794592157857064,0.00471808837789013,0.0,12.026708655775142,0.0,12.026708655775142,end,end,curved+parallel+curved-slide end,curved+prior+supported+parallel+curved-slide end

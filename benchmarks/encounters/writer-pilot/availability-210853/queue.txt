@@ -1,0 +1,11 @@
+2026-12-31T21:08:53.747+00:00 ['heavy process'] index_cpu 0.4
+2026-12-31T21:08:56.959+00:00 ['heavy process'] index_cpu 9.8
+2026-12-31T21:09:00.166+00:00 ['heavy process'] index_cpu 0.0
+2026-12-31T21:09:03.379+00:00 ['heavy process'] index_cpu 0.0
+2026-12-31T21:09:06.579+00:00 ['heavy process'] index_cpu 0.0
+2026-12-31T21:09:09.794+00:00 [] index_cpu 0.0
+2026-12-31T21:09:13.012+00:00 ['heavy process'] index_cpu 0.0
+2026-12-31T21:09:16.222+00:00 ['heavy process'] index_cpu 0.2
+2026-12-31T21:09:19.394+00:00 [] index_cpu 0.2
+2026-12-31T21:09:22.576+00:00 [] index_cpu 8.1
+2026-12-31T21:09:25.757+00:00 [] index_cpu 3.8

@@ -1,0 +1,22 @@
+gentle first Landed None, final tick 1502, status Crashed, unapplied [(2070, "Z"), (2160, "22%"), (2360, "X"), (2470, "S"), (2484, "-")]
+gentle restored from 1200
+gentle 4 events and replay match
+hard first Landed None, final tick 1502, status Crashed, unapplied [(1750, "X")]
+hard restored from 1200
+hard 4 events and replay match
+early first Landed None, final tick 1502, status Crashed, unapplied [(2070, "Z"), (2160, "22%"), (2360, "X"), (2460, "S"), (2474, "-")]
+early restored from 1200
+early 4 events and replay match
+revised first Landed Some(3466), final tick 3466, status Landed, unapplied []
+revised joint [Some(3), Some(13)] first_tick 2960
+revised restored from 1200
+revised restored from 1750
+revised 255 events and replay match
+flare2458 first Landed Some(3466), final tick 3466, status Landed, unapplied []
+flare2458 restored from 1200
+flare2458 restored from 1750
+flare2458 275 events and replay match
+flare2457 first Landed Some(3462), final tick 3462, status Landed, unapplied []
+flare2457 restored from 1200
+flare2457 restored from 1750
+flare2457 280 events and replay match

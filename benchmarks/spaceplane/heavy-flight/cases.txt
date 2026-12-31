@@ -1,0 +1,4 @@
+# name  design  last completed tick  commands after completed ticks
+gentle kite 3455 0:stability 0:Z 460:S 490:- 570:22% 650:gear 880:E 910:- 1140:Q 1174:- 1200:gear 1300:W 1368:- 2070:Z 2160:22% 2360:X 2470:S 2484:-
+hard kite 2965 0:stability 0:Z 460:S 490:- 570:22% 650:gear 880:E 910:- 1140:Q 1174:- 1200:gear 1300:W 1368:- 1750:X
+early kite 3455 0:stability 0:Z 460:S 490:- 570:22% 650:gear 880:E 910:- 1140:Q 1174:- 1200:gear 1300:W 1368:- 2070:Z 2160:22% 2360:X 2460:S 2474:-
