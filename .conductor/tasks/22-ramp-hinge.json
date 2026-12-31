@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-c6b9851b-7c4",
   "createdAt" : "2026-12-31T21:19:56.721Z",
   "dependencies" : [
     "22-mixed-intake",
@@ -20,5 +21,5 @@
   "parentID" : "22-air-power",
   "status" : "todo",
   "title" : "Check control-surface sampling when spooling power shortens a runway step",
-  "updatedAt" : "2026-12-31T21:19:56.724Z"
+  "updatedAt" : "2026-12-31T21:19:56.917Z"
 }
