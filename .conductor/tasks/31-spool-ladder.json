@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-bad4f3e6-463",
   "createdAt" : "2026-12-31T21:16:25.042Z",
   "dependencies" : [
     "00-gear-push",
@@ -21,5 +22,5 @@
   "parentID" : "22-air-power",
   "status" : "todo",
   "title" : "Diagnose the ten flight ladder failures on the new engine model",
-  "updatedAt" : "2026-12-31T21:16:25.044Z"
+  "updatedAt" : "2026-12-31T21:16:51.333Z"
 }
