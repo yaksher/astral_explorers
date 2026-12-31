@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-31T21:19:09.523Z",
+  "dependencies" : [
+    "30-eva-feet",
+    "32-eva-probes",
+    "23-visual-check",
+    "00-gear-push"
+  ],
+  "details" : "Follow up 30-eva-feet on its verified game paths. Reproduce and localize the residual 158 mm one-tick rear boot motion at the hull base. Try a deterministic local contact or release improvement within procedural rendering, retaining support on available faces, limiting foot slide, preserving swing clearance and reach on sharp seams, tip, taper and gap. Require a substantial reduction on the actual path with no worse penetration, supported error or new jumps elsewhere. Preserve 1,200 flat poses and high-quality existing climbing, ladder and deck shots, movement, commands, captures on repeated seeks, save/replay identity and camera independence. No changes to orbit, locomotion, head, body proportions, suit design, collision shapes or other pending approval. Verify measured before/after trajectory, matched close-up offscreen Metal frames and self-contained regressions. Keep rejected attempts offline. Report in tracker/30.md with links to 32/23, provide separate small delta for review after air integration.",
+  "id" : "30-eva-transition",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-23",
+    "task-30",
+    "task-32",
+    "T07"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Smooth the rear boot transition at abrupt changes in spacecraft shape",
+  "updatedAt" : "2026-12-31T21:19:09.525Z"
+}

@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-31T21:19:09.523Z",
+  "dependencies" : [
+    "23-crash-slices",
+    "23-stop-wait",
+    "23-writer-drift"
+  ],
+  "details" : "Offline feasibility only. Test whether a private, cancellable start of at most the next one ordinary 1× tick from the previous coherent writer can reduce changed-view gaps without publishing early, diluting player input or changing simulated work. Use the existing matched 23-crash-slices block costs and 60 Hz boundaries on their own revision only. Separately assess control feasibility on dry writer rows without mixing costs. Freeze the selection rule using only information available before starting, bound a no-input ideal first, then include checkpoint cost, carryover or waste and command invalidation at each slice and immediately before due. Preserve FIFO order and input boundaries for neutral, stage, pause, save, resume and reset. Include clustered slow requests, quiet and active player cases, no hidden tick advances, no duplicate feedback. Compare deadlines, input age, overwrite, total and discarded work, end drain and queue pressure vs immediate resumption. State what is observed vs modeled. Reject on unsafe cancellation, unbounded work or no material benefit. Document limitations and decision under benchmarks/encounters and tracker/23.md. No runtime activation, clocks, releases, new builds or held changes.",
+  "id" : "23-crash-lookahead",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-32",
+    "task-33",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Test whether unused time before the next physics tick can absorb crash work",
+  "updatedAt" : "2026-12-31T21:19:09.525Z"
+}
