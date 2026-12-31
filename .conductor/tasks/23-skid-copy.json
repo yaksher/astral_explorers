@@ -5,7 +5,7 @@
     "51-crater-floor",
     "23-crash-records"
   ],
-  "details" : "Measure actual Terrain and Journal clones, allocations and copied bytes under 525f8ccf on high edit counts. Distinguish per-request exposure from real deep copies, weak cache, retries, live snapshots, TER and high energy substrate. If meaningful, prototype an exact way to share unchanged data or avoid copies in fragment earthworks without invalidating cache, save, support, pending release or branched snapshots. Test 500/250 parked natural and common deadlines, fly, 8 km/s, slow controls and no-edit cases on 1/4 workers. No change to physics or scheduling. Separate instrumented and timing binaries. Keep patch offline pending approval. tracker/23.md and benchmarks/encounters.",
+  "details" : "Measure actual Terrain and Journal clones, allocations and copied bytes under 525f8ccf on high edit counts. Distinguish per-request exposure from real deep copies, weak cache, retries, live snapshots, TER and high energy substrate. If meaningful, prototype an exact way to share unchanged data or avoid copies in fragment earthworks without invalidating cache, save, support, pending release or branched snapshots. Test 500/250 parked natural and common deadlines, fly, 8 km/s, slow controls and no-edit cases on 1/4 workers. No change to physics or scheduling. Separate instrumented and timing binaries. Keep patch offline pending approval. tracker/23.md and benchmarks/encounters.\nAccepted untimed offline evidence only in 5f1f2d3a and 9e99325a. Verified all six pins and both failed idle checks in wt-b23749d4-cdc/dist/23-skid-copy. 93.83% fewer requested allocation bytes over the long natural schedules. No wall time measured. 23-skid-pilot owns timing. Remove local project folder from README during evidence integration before publishing.",
   "id" : "23-skid-copy",
   "labels" : [
     "M3",
@@ -20,7 +20,7 @@
     "T08"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Reduce dense crash terrain journal copy costs",
-  "updatedAt" : "2026-12-31T19:53:12.719Z"
+  "updatedAt" : "2026-12-31T19:55:09.416Z"
 }

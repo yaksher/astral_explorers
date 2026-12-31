@@ -8,7 +8,7 @@
     "32-eva-probes",
     "30-eva-feet"
   ],
-  "details" : "Integrate the reviewed EVA, editor evidence and aileron fixes on a single branch. Preserve probe a744dffc once. Apply f88fe832 as a reviewed delta with the absolute file URI in tracker/31.md replaced before commit by a portable evidence reference and a relative link to the reproduction instructions. Include 7f2771a3 and 60a729cf. Verify actual shared-surface poses, selected old replay and flat/curved native frames, complete workshop tests, wing and mid-throw replay, edited Wren, lunar walk, stock mission and no format or physics drift. No diagnostic hooks in the release. Record tracker/23.md and retain checks in dist. No push before approval.",
+  "details" : "Integrate the reviewed EVA, editor evidence and aileron fixes on a single branch. Preserve probe a744dffc once. Apply f88fe832 as a reviewed delta with the absolute file URI in tracker/31.md replaced before commit by a portable evidence reference and a relative link to the reproduction instructions. Include 7f2771a3 and 60a729cf. Verify actual shared-surface poses, selected old replay and flat/curved native frames, complete workshop tests, wing and mid-throw replay, edited Wren, lunar walk, stock mission and no format or physics drift. No diagnostic hooks in the release. Record tracker/23.md and retain checks in dist. No push before approval.\nAccepted combined e11ced0b on bcb2e0d8 for 00-visual-push. Independently checked all 176 SHA-256 entries f069af43 and replay/patch verification scripts under wt-85b8f8ef-49b/dist/23-visual-check. 25 EVA frames match, 8 prior saves identical, 289 active editor and 8 Wren flights passed, 5 tapes and 22 contact groups match. Preserve the sharp transition and capsule tip qualifications and the socket issue tracked by 14-skin-loads.",
   "id" : "23-visual-check",
   "labels" : [
     "M3",
@@ -26,7 +26,7 @@
     "T09"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Verify procedural EVA poses and control-surface edits together",
-  "updatedAt" : "2026-12-31T19:53:44.544Z"
+  "updatedAt" : "2026-12-31T19:55:09.416Z"
 }

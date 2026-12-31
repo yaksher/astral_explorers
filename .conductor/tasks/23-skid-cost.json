@@ -6,7 +6,7 @@
     "20-crater-coast",
     "23-crash-records"
   ],
-  "details" : "Use the verified dry-crater model. Measure bucket candidate visits, may_reach rejections, tile overflow and fallback, slope and bend work, journal snapshot/append cost separately from queries. Include parked 500 and 250 m/s at natural and common times, fly, small/ground and slow controls. If enough work is exposed, prototype conservative spatial filtering of sealed skid records with exact ascending contribution order and an uncached mutable tail. Test signed boundaries, edits extended without revision, branches/reload, wet and dry connections. Compare hashes and per-call work before any isolated timing. Keep the candidate offline pending review, with benchmarks/encounters and tracker/23.md evidence.",
+  "details" : "Use the verified dry-crater model. Measure bucket candidate visits, may_reach rejections, tile overflow and fallback, slope and bend work, journal snapshot/append cost separately from queries. Include parked 500 and 250 m/s at natural and common times, fly, small/ground and slow controls. If enough work is exposed, prototype conservative spatial filtering of sealed skid records with exact ascending contribution order and an uncached mutable tail. Test signed boundaries, edits extended without revision, branches/reload, wet and dry connections. Compare hashes and per-call work before any isolated timing. Keep the candidate offline pending review, with benchmarks/encounters and tracker/23.md evidence.\nAccepted bf95645d, c2741b2c and 227635ca as an offline screen only. 996 checksums f959c1c9 rechecked under wt-6cf107c9-af9/dist/23-skid-cost. 22.15% and 31.09% of dense visits avoidable on short natural schedules. Check natural 500 targets around 460 against any qualified 23-skid-pilot series before deciding on instrumenting cost.",
   "id" : "23-skid-cost",
   "labels" : [
     "M3",
@@ -21,7 +21,7 @@
     "T08"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Measure and reduce repeated terrain work under fragment tracks",
-  "updatedAt" : "2026-12-31T19:53:20.926Z"
+  "updatedAt" : "2026-12-31T19:55:09.416Z"
 }

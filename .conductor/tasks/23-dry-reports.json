@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-31T19:55:09.414Z",
+  "dependencies" : [
+    "23-tail-screen",
+    "23-skid-cost",
+    "23-skid-copy"
+  ],
+  "details" : "Offline records only. Assemble e4131853 (tail screen), 5f1f2d3a and 9e99325a (copy), bf95645d, c2741b2c and 227635ca (query counts). Use only these deltas. Before committing the applicable change replace the local project UUID and hardcoded checkout path in skid-copy/README.md with a portable instruction from that worker root. Preserve pristine patch bytes and all pinned IDs, model and 525f8ccf assumptions. Verify exact report deltas and table reproduction from retained logs where possible, permit only additive task logs and portable path fix. Record in tracker/23.md. No runtime changes, clocks, builds or push.",
+  "id" : "23-dry-reports",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "task-51",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Verify and collect the dry-terrain work measurements",
+  "updatedAt" : "2026-12-31T19:55:09.416Z"
+}
