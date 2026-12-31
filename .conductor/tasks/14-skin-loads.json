@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-91ac8c04-286",
   "createdAt" : "2026-12-31T19:10:36.845Z",
   "dependencies" : [
     "32-panel-flight",
@@ -22,5 +23,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Apply airframe loads at the socket selected in the hangar",
-  "updatedAt" : "2026-12-31T19:10:36.846Z"
+  "updatedAt" : "2026-12-31T19:33:46.267Z"
 }
