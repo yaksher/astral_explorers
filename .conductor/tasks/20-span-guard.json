@@ -5,7 +5,7 @@
     "21-impact-depth",
     "20-rest-pair"
   ],
-  "details" : "Private candidate study on the published dry terrain and EVA gameplay. Use the actual 27/29 branches at ticks 53 and 56 and opening shift at 58, plus independent controlled spans. Bound the entire accepted prefix of the curved loaded and slide deferrals including hard stops and interior return. Require a distinct safe retry if unproven. No repeated work at one epoch, altered impulse law, weakened slow controls or forced acceptance. Track the first unsafe span, both speeds, fly, low and high speed controls, repeated or truncated horizons, real recovery after two ticks, save and one/four worker parity. Quantify additional solver work. Stop the candidate if required retry cannot make progress, preserve failure. No timing, deployment or version edits. Evidence under benchmarks/encounters/span-guard and tracker/20.md with 21 and 23 links.",
+  "details" : "Private candidate study on the published dry terrain and EVA gameplay. Use the actual 27/29 branches at ticks 53 and 56 and opening shift at 58, plus independent controlled spans. Bound the entire accepted prefix of the curved loaded and slide deferrals including hard stops and interior return. Require a distinct safe retry if unproven. No repeated work at one epoch, altered impulse law, weakened slow controls or forced acceptance. Track the first unsafe span, both speeds, fly, low and high speed controls, repeated or truncated horizons, real recovery after two ticks, save and one/four worker parity. Quantify additional solver work. Stop the candidate if required retry cannot make progress, preserve failure. No timing, deployment or version edits. Evidence under benchmarks/encounters/span-guard and tracker/20.md with 21 and 23 links.\nAccepted cf83fe46 as negative evidence only. Both full parked trials failed after 32 retries on the first request and two high-speed tests failed. 64 analytic cases passed. At 56 the retry switched to uniform, at 58 the fresh hit still reached >1.08 m. The eleven saved pose checks passed in main. No activation. Preserve wt-e3df213a-60d/dist/20-span-guard including rejected pins.",
   "id" : "20-span-guard",
   "labels" : [
     "M3",
@@ -17,7 +17,7 @@
     "T07"
   ],
   "parentID" : "20",
-  "status" : "review",
+  "status" : "done",
   "title" : "Bound overlap before deferring a loaded contact to the step end",
-  "updatedAt" : "2026-12-31T20:50:11.927Z"
+  "updatedAt" : "2026-12-31T20:51:05.108Z"
 }
