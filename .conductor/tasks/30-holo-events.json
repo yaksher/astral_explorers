@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-16e1ec60-e84",
   "createdAt" : "2026-12-31T23:51:29.359Z",
   "dependencies" : [
 
@@ -16,5 +17,5 @@
   "parentID" : "30-holo-motion",
   "status" : "todo",
   "title" : "Track new damage and animate a stable focus with positive flight time",
-  "updatedAt" : "2026-12-31T23:51:29.361Z"
+  "updatedAt" : "2026-12-31T23:52:07.170Z"
 }
