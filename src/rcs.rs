@@ -3,7 +3,7 @@
 use super::{Flight, Pulse, Slots, Status, Vec3};
 use crate::{
     control::{Allocation, Jet, Mixer, Priority, Wrench},
-    craft::routing::Valves,
+    craft::routing::{ReactionValve, Valves},
 };
 
 #[cfg(test)]
@@ -15,7 +15,7 @@ thread_local! {
 #[derive(Debug, Default)]
 struct Workspace {
     jets: Vec<Jet>,
-    ports: Vec<(usize, f64)>,
+    ports: Vec<(usize, ReactionValve)>,
     newtons: Vec<f64>,
     mixer: Mixer,
 }
@@ -395,13 +395,13 @@ impl Flight {
         w.jets.clear();
         w.ports.clear();
         let mut shared_force = Vec3::ZERO;
-        routing.reaction_sites(row, |slot, shared, limit, cost| {
+        routing.reaction_sites(row, self.throttle, |slot, main, limit, cost, valve| {
             let (point, axis) = self.airframe.nozzle(row, slot);
-            if shared {
-                shared_force = shared_force + axis * (limit * self.throttle);
+            if main > 0. {
+                shared_force = shared_force + axis * main;
             }
             r.mask.insert(slot);
-            w.ports.push((slot, limit));
+            w.ports.push((slot, valve));
             w.jets
                 .push(Jet::new(point - props.center, axis, limit, cost));
         });
@@ -449,8 +449,8 @@ impl Flight {
             .mixer
             .allocate(&w.jets, demand, r.priority, supply, &mut w.newtons);
         r.fractions.resize(count, 0.);
-        for (&(slot, limit), &output) in w.ports.iter().zip(&w.newtons) {
-            r.fractions[slot] = (output / limit).clamp(0., 1.);
+        for (&(slot, valve), &output) in w.ports.iter().zip(&w.newtons) {
+            r.fractions[slot] = valve.fraction(output);
         }
         let burn = routing.live(
             row,

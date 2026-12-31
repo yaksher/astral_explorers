@@ -149,6 +149,29 @@ impl Valves<'_> {
     }
 }
 
+/// The mixer caps the column at its share of the ducts. Calibrate the
+/// valve separately: a partial demand may fit entirely through the inlet.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ReactionValve {
+    installed: f64,
+    // Axial speed divided by the full-power far wake speed.
+    disk: Option<f64>,
+}
+
+impl ReactionValve {
+    pub(crate) fn fraction(self, newtons: f64) -> f64 {
+        let x = (newtons / self.installed).clamp(0., 1.);
+        let Some(a) = self.disk else {
+            return x;
+        };
+        // The disk consumes P = T (V + sqrt(V² + 2T/(rho A))) / 2.
+        // Normalize by the same expression at installed thrust. The
+        // positive root avoids cancellation at high axial speed and
+        // reduces to x sqrt(x) at rest.
+        x * (a + (a * a + x * (1. - a * a)).sqrt()) / (1. + a)
+    }
+}
+
 impl Site {
     fn dry_at(&self, row: usize) -> f64 {
         if let Device::Fairing(at) = self.device
@@ -1379,8 +1402,16 @@ impl Routing {
     }
 
     /// Enumerate armed reaction jets once, in current physical order.
-    /// A circuit can deliver its full rate until an exact tank boundary.
-    pub(crate) fn reaction_sites(&self, row: usize, mut visit: impl FnMut(usize, bool, f64, f64)) {
+    /// Pass the slot, requested main thrust, force ceiling, fuel cost per
+    /// newton-second and inverse valve map. The ceiling uses a full set
+    /// of competing inlets. A disk's full-power cost is conservative at
+    /// partial power, and the live pulse reports its actual cost.
+    pub(crate) fn reaction_sites(
+        &self,
+        row: usize,
+        throttle: f64,
+        mut visit: impl FnMut(usize, f64, f64, f64, ReactionValve),
+    ) {
         let supplies = self.supply(row);
         let air = self.turbines.then(|| self.full_air(row, &supplies));
         for (slot, (id, site)) in self.connected(row).enumerate() {
@@ -1400,11 +1431,34 @@ impl Routing {
                 if isp == 0. {
                     continue;
                 }
+                let limit = max * delivery * (isp / vacuum);
+                let installed = max * flow * (isp / vacuum);
+                let disk = site.spec.prop_installation().map(|prop| {
+                    let air = self.inlet_air.expect("powered disk");
+                    let v = air.velocity.dot(site.axis).max(0.);
+                    let area = std::f64::consts::PI * (prop.diameter_m * 0.5).powi(2);
+                    v / (v * v + 2. * installed / (air.density * area)).sqrt()
+                });
+                let main = if !site.role.main() {
+                    0.
+                } else if disk.is_some() {
+                    site.spec
+                        .propeller(
+                            self.pressure_atm,
+                            self.inlet_air,
+                            site.axis,
+                            max * throttle / site.rated,
+                        )
+                        .thrust
+                } else {
+                    (installed * throttle).min(limit)
+                };
                 visit(
                     slot,
-                    site.role.main(),
-                    max * delivery * (isp / vacuum),
+                    main,
+                    limit,
                     (isp * G0).recip(),
+                    ReactionValve { installed, disk },
                 );
             }
         }
@@ -2172,7 +2226,7 @@ mod tests {
                 assert_eq!(burn.rates[source][component] > 0., supplied);
                 if source == 1 {
                     let mut armed = false;
-                    feed.reaction_sites(0, |_, _, _, _| armed = true);
+                    feed.reaction_sites(0, 0., |_, _, _, _, _| armed = true);
                     assert_eq!(armed, supplied);
                 }
             }
@@ -2236,7 +2290,7 @@ mod tests {
             let r = c.check();
             let mut feed = r.routing;
             let mut sites = Vec::new();
-            feed.reaction_sites(0, |slot, _, force, _| sites.push((slot, force)));
+            feed.reaction_sites(0, 0., |slot, _, force, _, _| sites.push((slot, force)));
             let cmd = Valves {
                 main: 0.,
                 reaction: &[0., 0., 0.6],
@@ -3179,12 +3233,15 @@ mod tests {
                 rating.isp * G0 * (r.mass / (r.mass - Tank.spec().fuel)).ln(),
             );
             let mut jets = 0;
-            r.routing.reaction_sites(0, |slot, main, thrust, cost| {
-                assert!(main && slot == 2);
-                close(thrust, force);
-                close(cost * thrust, 0.7 * curve.flow);
-                jets += 1;
-            });
+            r.routing
+                .reaction_sites(0, 0.5, |slot, main, thrust, cost, valve| {
+                    assert_eq!(slot, 2);
+                    close(main, 0.5 * force);
+                    close(valve.fraction(main), 0.5);
+                    close(thrust, force);
+                    close(cost * thrust, 0.7 * curve.flow);
+                    jets += 1;
+                });
             assert_eq!(jets, 1);
             let mut feed = r
                 .routing
