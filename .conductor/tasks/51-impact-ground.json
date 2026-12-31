@@ -4,7 +4,7 @@
   "dependencies" : [
     "00-air-push"
   ],
-  "details" : "Make a hovered or pinned Impact map card report the predicted surface at the event epoch. Include actual local height, slope, dry land versus liquid, and sampled elevation spread over a clearly labelled 10 m footprint. Limit to the centre plus eight offsets only on demand, use the current Terrain and rotating coordinates and handle bodies without ground. No promise of safe clearance. Own src/map_details.rs and minimal wiring to supply current terrain, separate from solo target. Test rotating hillside, coast, isolated dry crater, flooded bowl, terrain change while pinned and lunar site. Check text fits and snapshots/orbits unchanged. tracker/51.md.",
+  "details" : "Make a hovered or pinned Impact map card report the predicted surface at the event epoch. Include actual local height, slope, dry land versus liquid, and sampled elevation spread over a clearly labelled 10 m footprint. Limit to the centre plus eight offsets only on demand, use the current Terrain and rotating coordinates and handle bodies without ground. No promise of safe clearance. Own src/map_details.rs and minimal wiring to supply current terrain, separate from solo target. Test rotating hillside, coast, isolated dry crater, flooded bowl, terrain change while pinned and lunar site. Check text fits and snapshots/orbits unchanged. tracker/51.md.\nAccepted f7a22b7b90a182b527445cd4ba858901792a6025 for integration. 74 chart checks incl six new ones, one timing diagnostic ignored. Inspected native Earth and Moon cards and 13 hashes in wt-d865b804-655/dist/51-impact-ground. Nine samples over a 10 m footprint cannot exclude narrow hazards. Pinned forecast and flight bytes unchanged. No live-window or Vulkan check.",
   "id" : "51-impact-ground",
   "labels" : [
     "M5",
@@ -15,7 +15,7 @@
     "task-15"
   ],
   "parentID" : "23-field-play",
-  "status" : "review",
+  "status" : "done",
   "title" : "Show terrain at a predicted impact on the map",
-  "updatedAt" : "2026-12-31T22:28:34.732Z"
+  "updatedAt" : "2026-12-31T22:29:43.607Z"
 }
