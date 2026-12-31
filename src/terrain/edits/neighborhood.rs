@@ -62,7 +62,7 @@ impl Neighborhoods {
         self.0.fill(None);
     }
 
-    pub(super) fn depth(&mut self, journal: &Journal, body: Body, p: Vec3) -> Option<f64> {
+    pub(super) fn relief(&mut self, journal: &Journal, body: Body, p: Vec3) -> Option<Relief> {
         // Fall back for saturating cell indices, invalid positions or a
         // tiny negative coordinate that could round to -0 on a coarser grid.
         let safe = |x: f64| x.abs() <= 4e9 && (x >= 0. || x <= -1e-12);
@@ -82,7 +82,7 @@ impl Neighborhoods {
         for &id in tile.ids.get(..tile.count)? {
             journal.cuts[id as usize].sample(p, 0., &mut relief);
         }
-        Some(relief.depth + (relief.bed - relief.lip))
+        Some(relief)
     }
 }
 
@@ -101,7 +101,7 @@ mod tests {
     }
 
     fn check(t: &Terrain, body: Body, unit: Vec3) {
-        let d = t.relief(body, unit, 0.).0;
+        let d = t.relief(body, unit, 0.).lowering();
         for base in [0., -15., 200.] {
             assert_eq!(
                 t.edited_floor(body, unit, base).to_bits(),
@@ -131,8 +131,8 @@ mod tests {
                     let tile = Tile::gather(journal, body, cell(body, r, SIDE));
                     assert_eq!(&tile.ids[..tile.count], &[0, 3, 1, 4, 2]);
                     assert_eq!(
-                        pool.depth(journal, body, r).unwrap().to_bits(),
-                        t.relief(body, u, 0.).0.to_bits()
+                        pool.relief(journal, body, r).unwrap().lowering().to_bits(),
+                        t.relief(body, u, 0.).lowering().to_bits()
                     );
                     check(&t, body, u);
                     check(&t, Body::Moon, u);
@@ -164,7 +164,7 @@ mod tests {
                 let p = u * body.radius();
                 let tile = Tile::gather(journal, body, cell(body, p, SIDE));
                 assert_eq!(tile.count, n);
-                assert_eq!(pool.depth(journal, body, p).is_none(), n > CAP);
+                assert_eq!(pool.relief(journal, body, p).is_none(), n > CAP);
                 check(&t, body, u);
             }
         }
@@ -172,11 +172,11 @@ mod tests {
             check(&t, body, at(i as f64 / 10., 6.001));
         }
         assert!(
-            pool.depth(journal, body, Vec3::new(-1e-310, body.radius(), 0.))
+            pool.relief(journal, body, Vec3::new(-1e-310, body.radius(), 0.))
                 .is_none()
         );
         assert!(
-            pool.depth(journal, body, Vec3::new(1e12, body.radius(), 0.))
+            pool.relief(journal, body, Vec3::new(1e12, body.radius(), 0.))
                 .is_none()
         );
         let bytes = size_of::<[Neighborhoods; 2]>();

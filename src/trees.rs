@@ -274,7 +274,7 @@ mod tests {
             projection: 0.,
             min_facing: 1.,
             altitude: 0.,
-            clip: Visibility::new(Body::Earth, pos.len(), [1.; 2]),
+            clip: Visibility::new(Body::Earth, pos.len(), [1.; 2], 0.),
             angle: 0.01,
         };
         let mut near = Vec::new();
@@ -320,7 +320,7 @@ mod tests {
             projection: 0.,
             min_facing: 1.,
             altitude: 0.,
-            clip: Visibility::new(Body::Earth, pos.len(), [1.; 2]),
+            clip: Visibility::new(Body::Earth, pos.len(), [1.; 2], 0.),
             angle: 0.01,
         };
         // At this fixed root up is +Y and east is +X. Eight equispaced

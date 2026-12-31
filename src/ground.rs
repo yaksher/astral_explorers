@@ -4,6 +4,9 @@
 mod buildings;
 pub(super) use buildings::{BuildingPoint, WALL_SPEED_LIMIT, site_blocks, site_solids};
 #[cfg(test)]
+#[path = "ground/crater_coast.rs"]
+mod crater_coast;
+#[cfg(test)]
 #[path = "ground/drops.rs"]
 mod drops;
 #[cfg(test)]
@@ -361,9 +364,9 @@ impl Arc {
             - terrain.height(self.body, self.local.r.normalized(), self.time)
     }
 
-    // On ocean worlds the visible surface is never below sea level.
-    // Inside the requested band we already know that a close sweep is
-    // required. Save the exact floor sample for the contact patch.
+    // A point near sea level may require a close sweep. Even over a
+    // deep dry bowl, taking that path is conservative. The exact patch
+    // distinguishes water entry from contact with exposed ground.
     fn near_sea(self, range: f64) -> bool {
         self.body.has_ocean() && self.local.r.len() - self.body.radius() <= range
     }
@@ -3000,35 +3003,89 @@ mod tests {
             f.drop_test(if nose { std::f64::consts::PI } else { 0. }, speed);
             let before = f.clone();
             let dry = f.mass() - Part::Tank.spec().fuel - Part::Core.spec().fuel;
-            // The airframe takes a load immediately. The foot stays seated
-            // as the far end descends through several accepted intervals.
-            let far_height = |f: &Flight| {
+            // Use the surviving shell and its actual world arm. Both the
+            // length and the mass center can change as the tanks empty.
+            let far_end = |f: &Flight| {
                 let slot = if nose { 7 } else { 0 };
                 let (_, point) = f.ground.hulls[f.stages.len() - 1].release_site(slot);
-                f.center_altitude() + f.model_tip_offset().y + f.attitude.basis.world(point).y
+                let arm = f.model_tip_offset() + f.attitude.basis.world(point);
+                (f.center_altitude() + arm.y, arm)
             };
-            let mut last = far_height(&f);
+            let support = |f: &Flight| {
+                let props = f.airframe.properties(&f.stages);
+                f.sweep(props, Some(Vec3::ZERO)).gap(f.arc(), 0.)
+            };
+            let (mut last, mut arm) = far_end(&f);
+            let mut gap = support(&f);
             let mut rise = 0_f64;
             let mut blasts = 0;
+            let mut released = 0.;
             for tick in 1..=60 {
                 let to = f64::from(tick) / 60.;
-                f.step_to(to);
-                if f.time < to {
+                let dt = to - f.time;
+                let v = f.vertical_speed();
+                for _ in 0..2 {
                     f.step_to(to);
+                    let energy = f.encounters.release;
+                    assert!(energy.sink() >= -1e-6 && !f.encounters.limited);
+                    released += energy.released;
+                    assert!(released <= (before.mass() - f.mass()) * blast::BURST_J_PER_KG + 1e-5);
+                    if f.time == to {
+                        break;
+                    }
                 }
+                assert_eq!(f.time, to);
                 rise = rise.max(f.vertical_speed());
-                let now = far_height(&f);
-                // At 200 m/s the stack descends into its own crater
-                // while folding. The slower drops stay on intact pavement.
-                let excavated = speed == 200.;
-                assert_eq!(f.terrain.revision() > 0, excavated);
-                let max_drop = if excavated { 0.70 } else { 0.55 };
-                assert!(
-                    (now - last).abs() < max_drop && f.altitude() < 0.01,
-                    "{speed} m/s tick {tick} {} {}",
-                    now - last,
-                    f.altitude()
-                );
+                let (now, new_arm) = far_end(&f);
+                let motion = now - last;
+                let next = support(&f);
+                assert!(next >= -0.00005, "{speed} m/s tick {tick} buried {next}");
+                if speed == 200. {
+                    assert_eq!(f.terrain.revision(), 1);
+                    let arc = f.arc();
+                    let levels = f.terrain.levels(f.body, arc.local.r.normalized(), f.time);
+                    assert_eq!(levels.height, levels.floor);
+                    assert!(levels.floor < 0. && f.immersion().is_none());
+                    // On the first step measure the same folded hull against
+                    // the old pavement too. The change of datum is not flight.
+                    let change = if tick == 1 {
+                        let (hull, center) = f.geometry(f.airframe.properties(&f.stages));
+                        let old = hull.clearance(
+                            GroundPatch::level(f.body),
+                            arc.local.r,
+                            f.attitude.basis,
+                            center,
+                            f.gear_groups.view(f.gear),
+                        );
+                        let depth = -levels.floor;
+                        let opening = next - old;
+                        assert!(old < 0. && next > 0. && (opening - depth).abs() < 0.05 * depth);
+                        old - gap
+                    } else {
+                        next - gap
+                    };
+                    // Keep the original fold limit in the moving support
+                    // frame. Only actual closure can extend the descent.
+                    // Independently cap translation by endpoint speeds and
+                    // one tick of gravity, plus rotation and refolding.
+                    let travel = dt * (v.abs().max(f.vertical_speed().abs()) + 10. * dt);
+                    assert!((motion - change).abs() < 0.70);
+                    assert!(motion.abs() < 0.70 + (-change).clamp(0., travel));
+                    assert!(motion.abs() <= travel + (new_arm - arm).len());
+                    assert!(motion < dt * (0.5 + 10. * dt));
+                    match tick {
+                        1..=9 => assert!(next > 0. && next <= -levels.floor && change < 0.),
+                        10 | 16 => assert!(f.ground.touching && next.abs() < contact::SKIN),
+                        11..=15 => assert!(next < 0.02), // brief rebound after folding
+                        60 => assert!(next.abs() < contact::SKIN),
+                        _ => assert!(next.abs() < 0.001),
+                    }
+                } else {
+                    assert_eq!(f.terrain.revision(), 0);
+                    assert!(motion.abs() < 0.55 && f.altitude() < 0.01 && next.abs() < 0.01);
+                }
+                arm = new_arm;
+                gap = next;
                 if tick <= 3 {
                     assert!(last - now > 0.15);
                     assert!(f.vertical_speed() < -5. && f.vertical_speed() > -30.);

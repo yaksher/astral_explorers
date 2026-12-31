@@ -157,11 +157,7 @@ impl Terrain {
                 }
                 natural.floor
             };
-            let floor = self.edited_floor(body, fixed, base);
-            return Levels {
-                height: floor.max(0.),
-                floor,
-            };
+            return self.edited_levels(body, fixed, base);
         }
         let s = self.point(body, fixed);
         Levels {

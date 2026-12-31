@@ -1064,6 +1064,15 @@ KMR v18 file differs only in the model, catalogue stamp and final CRC.
 The 22 contact groups and all six guided event ticks matched, including
 touchdown on tick 123,469. See the [checkpoint and resume checks](../../tracker/33.md#wren-recordings-and-checkpoints).
 
+### Dry spaceport craters
+
+Models 459 and 460 change how [water reaches an impact bowl](../../src/terrain/edits/basins.rs).
+Previously an isolated bowl near the pad could fill to sea level.
+The five missions retain the tick counts, designs, commands and catalogue
+stamp of model 457. The [runway hop](../spaceplane/README.md#combined-survey-plane-acceptance)
+changes pitch inputs during rollout and stops one tick later. See the
+[recording checks](../../tracker/33.md#dry-crater-recordings-and-checkpoints).
+
 To check just the six recordings on the project Mac, use the
 [shared Cargo exports](../../AGENTS.md#share-cargo-build-artifacts) and
 set `OUT` to a fresh absolute directory outside the build cache.

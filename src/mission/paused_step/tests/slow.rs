@@ -340,13 +340,13 @@ fn slow_and_manual_saturn_match_through_both_interrupted_ticks() {
         (
             StrikeSpeed::Mps500,
             "saturn500",
-            (21, 0.35034975371799548),
+            (21, 0.3553770436753031),
             34,
         ),
         (
             StrikeSpeed::Mps250,
             "saturn250",
-            (40, 0.67652014103076130),
+            (41, 0.6932373686630887),
             46,
         ),
     ] {
