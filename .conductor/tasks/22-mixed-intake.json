@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-c6b9851b-7c4",
   "createdAt" : "2026-12-31T20:23:56.972Z",
   "dependencies" : [
     "22-spool",
@@ -19,5 +20,5 @@
   "parentID" : "22-air-power",
   "status" : "todo",
   "title" : "Verify shared inlet allocation and closed valves through separation",
-  "updatedAt" : "2026-12-31T20:23:56.975Z"
+  "updatedAt" : "2026-12-31T20:24:14.933Z"
 }
