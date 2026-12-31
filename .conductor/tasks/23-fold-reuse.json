@@ -21,7 +21,7 @@
     "T05"
   ],
   "parentID" : "23-runstead",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Reuse exact-size crush buffers when refreshing fragment snapshots",
-  "updatedAt" : "2026-12-31T21:40:28.890Z"
+  "updatedAt" : "2026-12-31T21:40:29.111Z"
 }
