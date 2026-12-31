@@ -143,7 +143,61 @@ fn adjust(limb: &mut Limb, step: Step, surface: &Surface<'_>) -> Plant {
     plant
 }
 
-pub(super) fn place(body: &mut [Joint], limbs: &mut [Limb], surface: &Surface<'_>) {
+// During a grip the anchor can switch faces while both boots remain on a
+// single panel. Look for an inset in front of the lip. A convex ridge also
+// drops away on both sides, but its two normals turn the other way.
+fn lip_weight(surface: &Surface<'_>) -> f64 {
+    match (surface(0., -0.035), surface(0., 0.035)) {
+        (Some((a, back)), Some((b, front))) => {
+            ((-a - b) / 0.020).clamp(0., 1.) * ((back.z - front.z) / 0.1).clamp(0., 1.)
+        }
+        _ => 0.,
+    }
+}
+
+fn seat_boot(limb: &mut Limb, weight: f64, surface: &Surface<'_>) {
+    let sole = limb.goal.origin - limb.goal.y * Hind.height();
+    let Some((y, normal)) = surface(sole.x, sole.z) else {
+        return;
+    };
+    // Anchor::advance in astronaut/grip.rs rolls the pilot about a point
+    // 34 cm off the hull. Measure the stride from there along the panel
+    // under this boot. Carry the swing on the same tangent to keep its lift.
+    let contact = P(sole.x, y, sole.z);
+    let tangent = P(0., -normal.z, normal.y).normalized();
+    let distance = tangent.dot(contact - Vec3::Y * 0.34);
+    let advance = (sole.z - distance).clamp(0., 0.12) * weight;
+    let delta = tangent * advance;
+    let [a, b] = Hind.lengths();
+    let span = (limb.goal.origin + delta - limb.root.origin).len();
+    if advance < 1e-6 || !((a - b).abs() + 1e-5..a + b - 1e-5).contains(&span) {
+        return;
+    }
+    // Do not carry a mark across a gap, a new face or an obstruction.
+    for p in [contact + delta * 0.5, contact + delta] {
+        let Some((h, n)) = surface(p.x, p.z) else {
+            return;
+        };
+        if (p.y - h).abs() > 1e-6 || n.dot(normal) < 0.999999 {
+            return;
+        }
+    }
+    let pad = Joint {
+        origin: sole + delta,
+        ..limb.goal
+    };
+    for p in [
+        pad.at(P(0., 0., 0.157)),
+        pad.at(P(-sole.x.signum() * 0.12, 0., 0.015)),
+    ] {
+        if surface(p.x, p.z).is_some_and(|(h, _)| h > p.y + 1e-6) {
+            return;
+        }
+    }
+    limb.goal.origin = limb.goal.origin + delta;
+}
+
+pub(super) fn place(gait: Gait, body: &mut [Joint], limbs: &mut [Limb], surface: &Surface<'_>) {
     let mut up = Vec3::Y;
     let mut level = 0.;
     let mut weight = 1.;
@@ -193,6 +247,11 @@ pub(super) fn place(body: &mut [Joint], limbs: &mut [Limb], surface: &Surface<'_
     for joint in body {
         carry(joint);
     }
+    let lip = if gait == Climb {
+        lip_weight(surface)
+    } else {
+        0.
+    };
     for (limb, reference) in limbs.iter_mut().zip(authored) {
         carry(&mut limb.root);
         let Some(step) = limb.step else {
@@ -205,6 +264,9 @@ pub(super) fn place(body: &mut [Joint], limbs: &mut [Limb], surface: &Surface<'_
             let (_, lift) = step.swing();
             let excess = limb.goal.origin.y - limb.root.origin.y + 0.055_f64.min(-reference.y);
             limb.goal.origin.y -= excess.max(0.).min(lift * step.clearance * 0.8);
+            if lip > 0. {
+                seat_boot(limb, lip, surface);
+            }
         }
         // Transport the authored flexion plane with the corrected span.
         // A fixed pole can pass through the wrist during a high swing and
@@ -401,6 +463,44 @@ mod tests {
     }
 
     #[test]
+    fn a_recess_cannot_pull_a_boot_across_a_gap_or_into_a_raised_toe_stop() {
+        let normal = P(0., 1., -0.25).normalized();
+        let face = |_: f64, z: f64| Some((z * 0.25, normal));
+        let start = P(0.17, -0.075, -0.30);
+        let boot = Limb {
+            root: Joint::new("", None, P(0.09, 0.16, -0.2)),
+            goal: tilt(Joint::new("", None, start + normal * Hind.height()), normal),
+            pole: Vec3::X,
+            pair: Hind,
+            mid: "",
+            step: None,
+        };
+        let seat = |surface: &Surface<'_>| {
+            let mut limb = boot;
+            seat_boot(&mut limb, 1., surface);
+            limb.goal.origin - boot.goal.origin
+        };
+        let moved = seat(&face);
+        assert!(moved.z > 0.08 && moved.dot(normal).abs() < 1e-9);
+        assert_eq!(
+            seat(&|x, z| if (-0.27..-0.23).contains(&z) {
+                None
+            } else {
+                face(x, z)
+            }),
+            Vec3::ZERO
+        );
+        assert_eq!(
+            seat(&|x, z| if z > -0.10 {
+                Some((0.04, Vec3::Y))
+            } else {
+                face(x, z)
+            }),
+            Vec3::ZERO
+        );
+    }
+
+    #[test]
     fn live_capsule_contacts_follow_the_taper_across_the_rim_without_camera_history() {
         use astral_explorers::{craft::Craft, flight::Body, pilot::Command, recording::Start};
         let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
@@ -419,6 +519,7 @@ mod tests {
             let mut largest = (0_f64, 0, "");
             let mut swing = 0_f64;
             let mut rear_step = 0_f64;
+            let mut base_step = 0_f64;
             let mut planted = [None::<Vec3>; 6];
             for tick in 1..=215 {
                 run.tick();
@@ -458,8 +559,19 @@ mod tests {
                         let stance = (s.phase < s.stance).then_some(hull);
                         if let (Some(prev), Some(p)) = (planted[n], stance) {
                             rear_step = rear_step.max((p - prev).len());
+                            if dir.z < 0. && tick <= 20 {
+                                base_step = base_step.max((p - prev).len());
+                            }
                         }
                         planted[n] = stance;
+                        if dir.z < 0. && (11..=18).contains(&tick) {
+                            let (y, normal) = probe(p.x, p.z).unwrap();
+                            assert!(p.y >= y - 1e-6);
+                            if stance.is_some() {
+                                assert!((p.y - y).abs() < 1e-6);
+                                assert!(actual.joints[LIMBS + 3 * n + 2].y.dot(normal) > 0.99999);
+                            }
+                        }
                     }
                     if let Some((h, _)) = probe(p.x, p.z) {
                         let gap = (h - p.y).abs();
@@ -496,7 +608,13 @@ mod tests {
             assert!(swing < 0.005);
             // A frame switch at the base and the narrow cap are the
             // hardest releases. Do not allow a knee flip or a snapping boot.
-            assert!(rear_step < 0.17 && largest.0 < 0.21);
+            if dir.z < 0. {
+                assert!(
+                    base_step < 0.06 && rear_step < 0.10,
+                    "{base_step} m, {rear_step} m"
+                );
+            }
+            assert!(rear_step < 0.15 && largest.0 < 0.21);
         }
     }
 }
