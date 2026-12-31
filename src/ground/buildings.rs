@@ -195,7 +195,6 @@ pub(in crate::flight) struct BuildingPoint {
     pub arm: Vec3,
     pub normal: Vec3,
     pub slot: usize,
-    pub leg: bool,
     pub drive: Vec3,
     pub penetration: f64,
 }
@@ -333,7 +332,6 @@ impl Hull {
                         arm,
                         normal: axes.local(p.normal),
                         slot: solid.slot,
-                        leg: solid.leg(),
                         drive: self.drive(index, arm + center, gear.at(solid.slot)),
                         penetration: p.penetration,
                     });

@@ -2,6 +2,11 @@
 //! keeps each sole parallel to the mounting ring. The renderer and
 //! the two collision paths consume the same linkage coordinates.
 
+use super::{PartPose, Vec3};
+#[path = "wheel_fold.rs"]
+pub(crate) mod wheel;
+pub use wheel::{FOLD_ANGLE, WheelLink};
+
 #[path = "flight/gear_groups.rs"]
 mod groups;
 pub(crate) use groups::GearGroups;
@@ -91,6 +96,19 @@ pub struct Linkage {
 impl Linkage {
     pub fn for_part(part: crate::craft::Part) -> Self {
         use crate::craft::Part;
+        if part.retractable_wheel() {
+            let spec = part.spec();
+            let wheel = WheelLink::new(spec);
+            // Enclose the entire sweep about the module centre. Both the
+            // peak rate and angular acceleration are below the leg's. Scale
+            // its point-motion bounds by the farthest corner from the pin.
+            let reach = (wheel.depth + wheel.inset).hypot(0.5 * f64::from(spec.width));
+            return Self {
+                scale: (reach / 1.515).max(1.),
+                swing_radius: wheel.offset() + reach,
+                ..Self::for_part(Part::Gear)
+            };
+        }
         let (hinge, radius, sole) = match part {
             Part::SurveyorLandingGear => (0.765, 1.98, 0.15),
             Part::EagleLandingGear => (2.515, 4.2563, 0.4572),
@@ -163,8 +181,8 @@ pub struct LegPose {
     pub(super) radial_speed: f64,
     pub(super) descent: f64,
     pub(super) rate: f64,
-    pub(super) wheel_shift: f64,
-    pub(super) wheel_speed: f64,
+    pub(super) wheel_angle: f64,
+    pub(super) wheel_rate: f64,
 }
 
 impl Gear {
@@ -425,20 +443,6 @@ impl Gear {
         })
     }
 
-    /// Sliding wheel cartridge stroke in metres. The loaded tread reaches
-    /// 1.15 m below the parent skin and parks 4 cm inside the bay.
-    const WHEEL_STROKE: f64 = 1.19;
-
-    /// Displacement along the mount's local +Z from the deployed geometry.
-    #[inline]
-    pub fn wheel_shift(self, part: crate::craft::Part) -> f64 {
-        if part == crate::craft::Part::SwiftGear {
-            Self::WHEEL_STROKE * (self.fraction() - 1.)
-        } else {
-            0.
-        }
-    }
-
     pub fn pose(self) -> LegPose {
         let (sin, cos, rate) = match self {
             Self::Missing | Self::Stowed => (0., 1., 0.),
@@ -463,8 +467,8 @@ impl Gear {
             depth: HINGE_DEPTH - up,
             radial_speed: rate * up,
             descent: rate * radial,
-            wheel_shift: self.wheel_shift(crate::craft::Part::SwiftGear),
-            wheel_speed: rate * (Self::WHEEL_STROKE / ARC),
+            wheel_angle: self.wheel_angle(),
+            wheel_rate: -rate * (FOLD_ANGLE / ARC),
             rate,
             sin,
             cos,

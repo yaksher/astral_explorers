@@ -1688,7 +1688,7 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let x = r.x + 14.;
     let size = 16. * ((r.w - 28.) / measured).min(1.);
     g.txt(x, y + 10., size, WHITE, BOLD, name);
-    let kind = if p == Part::SwiftGear {
+    let kind = if p.retractable_wheel() {
         &spec.kind
     } else if duct {
         "Air intake"

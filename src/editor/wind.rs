@@ -504,7 +504,7 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
 mod plane_tests {
     use super::*;
     #[test]
-    fn swift_gear_toggle_updates_drag_and_translation_without_rebuilding_the_jet() {
+    fn swift_gear_toggle_updates_drag_and_rotation_without_rebuilding_the_jet() {
         use crate::platform::{Frame, test_input};
         let mut e = Editor::plane_bench();
         e.replace(Craft::decode(include_str!("../../examples/sonic-jet.craft")).unwrap());
@@ -534,9 +534,10 @@ mod plane_tests {
                 for (i, v) in wind.instances.iter().enumerate() {
                     if v.part == Part::SwiftGear {
                         count += 1;
-                        let offset = &f.model.flex[i + 1][4..7];
-                        let distance = offset.iter().map(|x| x * x).sum::<f32>().sqrt();
-                        assert!((distance - if down { 0. } else { 1.19 }).abs() < 0.0001);
+                        let angle = 2. * f64::from(f.model.flex[i + 1][3]).acos();
+                        assert!(
+                            (angle - if down { 0. } else { 103_f64.to_radians() }).abs() < 0.0001
+                        );
                         let site = wind.tunnel.sites().nth(i).unwrap();
                         assert_eq!(site.force.len() > 0., down);
                         // At 10 km the recovery temperature only exceeds

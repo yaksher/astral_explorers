@@ -5,7 +5,7 @@ use super::{
     Attitude, Body, Deflection, Gear, LAND_HORIZONTAL, LAND_VERTICAL, PartPose, State, Vec3,
     gear::{
         DEPLOYED_DEPTH, DEPLOYED_RADIUS, GearGroups, GearView, HINGE_DEPTH, LegPose, Linkage,
-        SOLE_DROP, SOLE_HEIGHT,
+        SOLE_DROP, SOLE_HEIGHT, WheelLink,
     },
     impulse::{Field, Motion, friction, normal_step},
     rotation::Basis,
@@ -288,20 +288,54 @@ enum Link {
     Sole(Leg),
     Strut(Leg),
     Wheel,
+    Tyre,
+}
+
+impl Frame {
+    fn wheel_pivot(self) -> Vec3 {
+        WheelLink::new(self.kind.spec()).pivot(self.center, self.right, self.axis)
+    }
+
+    fn wheel_motion(self, pose: LegPose) -> PartPose {
+        WheelLink::new(self.kind.spec()).pose(
+            PartPose::IDENTITY,
+            self.center,
+            self.right,
+            self.axis,
+            pose.wheel_angle,
+        )
+    }
+
+    fn axle_arm(self, pose: LegPose) -> Vec3 {
+        let (sin, cos) = pose.wheel_angle.sin_cos();
+        (self.right.cross(self.axis) * cos - self.axis * sin)
+            * WheelLink::new(self.kind.spec()).length
+    }
 }
 
 impl Link {
-    fn shift(self, frame: Frame, pose: LegPose) -> Vec3 {
+    fn point(self, frame: Frame, pose: LegPose, at: Vec3) -> Vec3 {
         match self {
-            Self::Sole(leg) | Self::Strut(leg) => leg.shift(frame, pose),
-            Self::Wheel => frame.right.cross(frame.axis) * pose.wheel_shift,
+            Self::Sole(leg) | Self::Strut(leg) => at + leg.shift(frame, pose),
+            Self::Wheel | Self::Tyre if pose.wheel_angle == 0. => at,
+            Self::Wheel => frame.wheel_motion(pose).point(at),
+            // The rolling tyre is free on the axle. Keep the shoulder
+            // samples vertical as the carrier turns, avoiding a polygonal
+            // rise and fall of the loaded wheel on a flat runway.
+            Self::Tyre => {
+                let (sin, cos) = pose.wheel_angle.sin_cos();
+                at + (frame.right.cross(frame.axis) * (cos - 1.) - frame.axis * sin)
+                    * WheelLink::new(frame.kind.spec()).length
+            }
         }
     }
 
-    fn speed(self, frame: Frame, pose: LegPose) -> Vec3 {
+    fn speed(self, frame: Frame, pose: LegPose, at: Vec3) -> Vec3 {
         match self {
             Self::Sole(leg) | Self::Strut(leg) => leg.speed(frame, pose),
-            Self::Wheel => frame.right.cross(frame.axis) * pose.wheel_speed,
+            Self::Wheel | Self::Tyre if pose.wheel_rate == 0. => Vec3::ZERO,
+            Self::Wheel => frame.right.cross(at - frame.wheel_pivot()) * pose.wheel_rate,
+            Self::Tyre => frame.right.cross(frame.axle_arm(pose)) * pose.wheel_rate,
         }
     }
 }
@@ -386,6 +420,7 @@ pub(super) struct Solid {
 }
 
 pub(super) struct WheelBay {
+    pub inset: f64,
     pub host: Option<usize>,
     pub mouth: Vec3,
     pub out: Vec3,
@@ -554,10 +589,13 @@ impl Shape {
         let mut frame = self.frames[f.part];
         let mut site = *f;
         if let Some(leg) = site.gear {
-            site.at = site.at + leg.shift(frame, leg_pose);
+            site.at = leg.point(frame, leg_pose, site.at);
         }
         if let Some(&motion) = poses.get(f.part) {
             site.at = motion.point(site.at);
+            if matches!(site.gear, Some(Link::Wheel)) {
+                frame.center = motion.point(frame.center);
+            }
             frame.axis = motion.direction(frame.axis);
             frame.right = motion.direction(frame.right);
         }
@@ -607,7 +645,7 @@ impl Shape {
                 }
                 let drive = feature
                     .gear
-                    .map_or(Vec3::ZERO, |leg| leg.speed(frame, leg_pose));
+                    .map_or(Vec3::ZERO, |leg| leg.speed(frame, leg_pose, pos));
                 accept(pos - center, surface.normalized(), &feature, drive);
             }
         }
@@ -1048,7 +1086,7 @@ impl Hull {
                 Profile::Module { .. } if spec.runway_wheel => {
                     let half = spec.mount_depth * 0.5;
                     let wheels = spec.wheels();
-                    let slide = (v.part == Part::SwiftGear).then_some(Link::Wheel);
+                    let tyre = v.part.retractable_wheel().then_some(Link::Tyre);
                     let radius = wheels.radius;
                     let hub = half - radius;
                     let mid = h * 0.5;
@@ -1061,7 +1099,7 @@ impl Hull {
                                 radius.into(),
                                 radius.into(),
                             ),
-                            slide,
+                            tyre,
                             End::Fixed,
                             None,
                         );
@@ -1073,26 +1111,50 @@ impl Hull {
                                 add(
                                     [x + side * wheels.tread, -mid + radius * s, hub + radius * c],
                                     0.,
-                                    slide,
+                                    tyre,
                                     None,
                                 );
                             }
                         }
                     }
-                    let strut = f64::from(wheels.strut_half(spec.width));
-                    solid(
-                        Piece::cuboid(
-                            at(0., mid, (hub - half) * 0.5),
-                            frame.right,
-                            axis,
-                            Vec3::new(strut, strut, f64::from(half + hub) * 0.5),
-                        ),
-                        slide,
-                        End::Fixed,
-                        None,
-                    );
-                    for side in [-r, r] {
-                        add([side, -mid, -half], 0., slide, None);
+                    if tyre.is_some() {
+                        super::gear::wheel::metalwork(v.part.spec(), |p, size| {
+                            let local = |p: Vec3| [p.x as f32, p.y as f32 - mid, p.z as f32];
+                            solid(
+                                Piece::cuboid(vec3(pose.point(local(p))), frame.right, axis, size),
+                                Some(Link::Wheel),
+                                End::Fixed,
+                                None,
+                            );
+                            for x in [-size.x, size.x] {
+                                for y in [-size.y, size.y] {
+                                    for z in [-size.z, size.z] {
+                                        add(
+                                            local(p + Vec3::new(x, y, z)),
+                                            0.,
+                                            Some(Link::Wheel),
+                                            None,
+                                        );
+                                    }
+                                }
+                            }
+                        });
+                    } else {
+                        let strut = f64::from(wheels.strut_half(spec.width));
+                        solid(
+                            Piece::cuboid(
+                                at(0., mid, (hub - half) * 0.5),
+                                frame.right,
+                                axis,
+                                Vec3::new(strut, strut, f64::from(half + hub) * 0.5),
+                            ),
+                            None,
+                            End::Fixed,
+                            None,
+                        );
+                        for side in [-r, r] {
+                            add([side, -mid, -half], 0., None, None);
+                        }
                     }
                 }
                 Profile::Rail
@@ -1326,15 +1388,16 @@ impl Hull {
     }
 
     /// A recessed strut and its tyre share one physical bay. Only the
-    /// actual host of this copy may contain the retracted cartridge.
+    /// actual host of this copy may contain the folded assembly.
     pub fn wheel_bay(&self, solid: &Solid) -> Option<WheelBay> {
-        let Link::Wheel = solid.gear? else {
+        let (Link::Wheel | Link::Tyre) = solid.gear? else {
             return None;
         };
         let frame = self.shape.frames[solid.slot];
         let out = frame.right.cross(frame.axis).normalized();
         let mouth = frame.center - out * (0.5 * f64::from(frame.kind.spec().mount_depth));
         Some(WheelBay {
+            inset: WheelLink::new(frame.kind.spec()).inset,
             host: frame.host,
             mouth,
             out,
@@ -1386,7 +1449,7 @@ impl Hull {
             return match link {
                 Link::Sole(leg) => leg.sole(frame, pose),
                 Link::Strut(leg) => leg.strut(frame, pose),
-                Link::Wheel => solid.piece.translated(link.shift(frame, pose)),
+                Link::Wheel | Link::Tyre => solid.piece.deformed(frame.wheel_motion(pose)),
             };
         }
         solid.piece
@@ -1431,7 +1494,12 @@ impl Hull {
         let bend = self.pose(s.slot);
         let leg_pose = gear.pose();
         match link {
-            Link::Sole(_) | Link::Wheel => bend.direction(link.speed(frame, leg_pose)),
+            Link::Sole(_) | Link::Tyre => bend.direction(link.speed(frame, leg_pose, Vec3::ZERO)),
+            Link::Wheel => {
+                bend.direction(frame.right)
+                    .cross(at - bend.point(frame.wheel_pivot()))
+                    * leg_pose.wheel_rate
+            }
             Link::Strut(leg) => {
                 self.hinge_axis(s).cross(at - bend.point(leg.hinge(frame))) * leg_pose.rate
             }
@@ -2311,7 +2379,7 @@ impl Hull {
                 } else {
                     common
                 };
-                at = at + leg.shift(self.shape.frames[i], pose);
+                at = leg.point(self.shape.frames[i], pose, at);
             }
             let pose = self.poses.get(i);
             if let Some(m) = pose {
@@ -2628,92 +2696,103 @@ impl Hull {
         let mut count = 0;
         let mut slow = true;
         let mut driven = false;
-        let mut add =
-            |arm: Vec3, normal: Vec3, slot: usize, foot: bool, drive, building, fin, radius| {
-                let axis = motion.mode.axis(field.at(slot, arm + props.center));
-                let mut next = motion.point(arm, normal, slot, foot, axis, drive);
-                next.building = building;
-                next.rim_radius = radius;
-                let frame = self.shape.frames[slot];
-                // Sample only hull strikes above the landing allowance.
-                // Gear, buildings and sustained support keep their own laws.
-                if next.rebound > 0.
-                    && building.is_none()
-                    && !foot
-                    && !frame.kind.spec().runway_wheel
-                    && !frame.kind.natural()
-                {
-                    let site = position + basis.world(arm);
-                    let firmness = terrain.firmness(body, site, basis.world(normal), time);
-                    next.soil_share = 1. - firmness;
-                    next.rebound *= firmness;
+        let mut add = |arm: Vec3,
+                       normal: Vec3,
+                       slot: usize,
+                       link: Option<Link>,
+                       drive,
+                       building,
+                       fin,
+                       radius| {
+            let foot = link.is_some();
+            let axis = motion.mode.axis(field.at(slot, arm + props.center));
+            let mut next = motion.point(arm, normal, slot, foot, axis, drive);
+            next.building = building;
+            next.rim_radius = radius;
+            let frame = self.shape.frames[slot];
+            // Sample only hull strikes above the landing allowance.
+            // Gear, buildings and sustained support keep their own laws.
+            if next.rebound > 0.
+                && building.is_none()
+                && !foot
+                && !frame.kind.spec().runway_wheel
+                && !frame.kind.natural()
+            {
+                let site = position + basis.world(arm);
+                let firmness = terrain.firmness(body, site, basis.world(normal), time);
+                next.soil_share = 1. - firmness;
+                next.rebound *= firmness;
+            }
+            if self.damage[slot] == 100 {
+                next.rebound = 0.;
+            }
+            // A collapsed or inverted aircraft can strike the metalwork.
+            // Only the tread may roll or take a wheel brake setting.
+            if (frame.kind.spec().runway_wheel && !matches!(link, Some(Link::Wheel)))
+                || frame.kind == Part::LandingSkid
+            {
+                let pose = self.poses.get(slot).copied().unwrap_or(PartPose::IDENTITY);
+                let outward = pose.direction(frame.right.cross(frame.axis));
+                if outward.dot(normal) < -0.55 {
+                    let forward = pose.direction(frame.axis);
+                    next.roll = (forward - normal * forward.dot(normal)).normalized();
+                    let spec = frame.kind.spec();
+                    // A fixed runner slides along its rails but resists
+                    // lateral drift, including with the throttle closed.
+                    next.grip = if frame.kind == Part::LandingSkid {
+                        0.22
+                    } else if wheel_brake || spec.hub_nm > 0. {
+                        spec.wheels().braking
+                    } else if spec.undercarriage.is_none() && building.is_some() {
+                        0.022
+                    } else {
+                        spec.wheels().rolling
+                    };
+                    next.cushion = LAND_VERTICAL;
                 }
-                if self.damage[slot] == 100 {
-                    next.rebound = 0.;
+            }
+            if let Some(fin) = fin {
+                self.shape
+                    .yield_fin(&self.poses, &mut next, fin, &motion, crush);
+            }
+            if foot && view.at(slot).moving() {
+                driven = true;
+                // The return shoes slide outward. A locked foot
+                // would lever the vehicle over on its opposite leg.
+                if !view.at(slot).extending() {
+                    next.grip = 0.15;
                 }
-                if frame.kind.spec().runway_wheel || frame.kind == Part::LandingSkid {
-                    let pose = self.poses.get(slot).copied().unwrap_or(PartPose::IDENTITY);
-                    let outward = pose.direction(frame.right.cross(frame.axis));
-                    if outward.dot(normal) < -0.55 {
-                        let forward = pose.direction(frame.axis);
-                        next.roll = (forward - normal * forward.dot(normal)).normalized();
-                        let spec = frame.kind.spec();
-                        // A fixed runner slides along its rails but resists
-                        // lateral drift, including with the throttle closed.
-                        next.grip = if frame.kind == Part::LandingSkid {
-                            0.22
-                        } else if wheel_brake || spec.hub_nm > 0. {
-                            spec.wheels().braking
-                        } else if spec.undercarriage.is_none() && building.is_some() {
-                            0.022
-                        } else {
-                            spec.wheels().rolling
-                        };
-                        next.cushion = LAND_VERTICAL;
-                    }
-                }
-                if let Some(fin) = fin {
-                    self.shape
-                        .yield_fin(&self.poses, &mut next, fin, &motion, crush);
-                }
-                if foot && view.at(slot).moving() {
-                    driven = true;
-                    // The return shoes slide outward. A locked foot
-                    // would lever the vehicle over on its opposite leg.
-                    if !view.at(slot).extending() {
-                        next.grip = 0.15;
-                    }
-                }
-                let incoming = motion.at(arm, axis) + drive;
-                slow &= incoming.dot(incoming) < 0.25;
-                if let Some(old) = self.points.get_mut(count) {
+            }
+            let incoming = motion.at(arm, axis) + drive;
+            slow &= incoming.dot(incoming) < 0.25;
+            if let Some(old) = self.points.get_mut(count) {
+                if reuse {
+                    let delta = arm - old.arm;
+                    reuse = old.building == next.building
+                        && old.part == next.part
+                        && old.grip == next.grip
+                        && normal.dot(old.normal) > 0.99999
+                        && delta.dot(delta) < 0.00015_f64.powi(2);
                     if reuse {
-                        let delta = arm - old.arm;
-                        reuse = old.building == next.building
-                            && old.part == next.part
-                            && old.grip == next.grip
-                            && normal.dot(old.normal) > 0.99999
-                            && delta.dot(delta) < 0.00015_f64.powi(2);
-                        if reuse {
-                            next.push = old.push * ratio;
-                            let t = old.friction - normal * old.friction.dot(normal);
-                            next.friction =
-                                friction(t * ratio, Vec3::ZERO, normal, 0., next.grip * next.push);
-                        }
+                        next.push = old.push * ratio;
+                        let t = old.friction - normal * old.friction.dot(normal);
+                        next.friction =
+                            friction(t * ratio, Vec3::ZERO, normal, 0., next.grip * next.push);
                     }
-                    *old = next;
-                } else {
-                    self.points.push(next);
-                    reuse = false;
                 }
-                count += 1;
-            };
+                *old = next;
+            } else {
+                self.points.push(next);
+                reuse = false;
+            }
+            count += 1;
+        };
         if let Some(hit) = wall {
             add(
                 hit.arm,
                 hit.normal,
                 hit.slot,
-                false,
+                None,
                 Vec3::ZERO,
                 None,
                 None,
@@ -2731,7 +2810,7 @@ impl Hull {
                         arm,
                         n,
                         feature.part,
-                        feature.gear.is_some(),
+                        feature.gear,
                         drive,
                         None,
                         feature.fin,
@@ -2745,7 +2824,7 @@ impl Hull {
                 p.arm,
                 p.normal,
                 p.slot,
-                p.leg,
+                self.shape.solids[p.pair.solid].gear,
                 p.drive,
                 Some(p.pair),
                 self.shape.solids[p.pair.solid].fin,
@@ -3514,12 +3593,17 @@ mod tests {
                 .filter(|(_, s)| s.slot == slot)
             {
                 let at = |gear| hull.member_piece(solid, gear).bounds().0;
-                let delta = at(stroke) - at(Gear::Deployed);
-                assert!((delta + axis * 0.595).len() < 1e-8);
+                let hinge = frame.center - axis * 0.685;
+                let expected = hinge
+                    + (at(Gear::Deployed) - hinge).rotated(frame.right, 51.5_f64.to_radians());
+                assert!((at(stroke) - expected).len() < 1e-6);
                 assert!((at(stroke) - at(outward)).len() < 1e-12);
                 let drive = hull.drive(i, at(stroke), stroke);
-                let step = (at(stroke.after(1e-5)) - at(stroke)) * 1e5;
-                assert!((step - drive).len() < 1e-7 && drive.dot(axis) < 0.);
+                let step = (at(stroke.after(1e-5)) - at(outward.after(1e-5))) * 5e4;
+                assert!((step - drive).len() < 2e-6);
+                if matches!(solid.gear, Some(Link::Tyre)) {
+                    assert!(drive.dot(axis) < 0. && drive.dot(frame.axis) < 0.);
+                }
                 assert!((drive + hull.drive(i, at(outward), outward)).len() < 1e-12);
             }
             let mut reach = f64::NEG_INFINITY;
@@ -3530,7 +3614,27 @@ mod tests {
                         + 0.5 * f64::from(frame.kind.spec().mount_depth),
                 );
             }
-            assert!((reach + 0.04).abs() < 1e-6);
+            assert!(
+                reach < 0.,
+                "the folded strut must fit inside the skin, {reach}"
+            );
+            // A rolling tyre stays round at the ground. The deployment
+            // angle cannot quantize its lowest point to a shoulder sample.
+            for i in 0..=24 {
+                let gear = Gear::preview(0.1 * f64::from(i));
+                let (sin, cos) = gear.wheel_angle().sin_cos();
+                let expected = frame.center - axis * 0.685 + axis * (0.995 * cos + 0.265)
+                    - frame.axis * (0.995 * sin);
+                let bottom = hull
+                    .shape
+                    .features
+                    .iter()
+                    .filter(|s| s.part == slot && matches!(s.gear, Some(Link::Tyre)))
+                    .map(|s| hull.shape.posed(s, &[], gear.pose()).0.at)
+                    .max_by(|a, b| a.dot(axis).total_cmp(&b.dot(axis)))
+                    .unwrap();
+                assert!((bottom - expected).cross(frame.right).len() < 2e-6);
+            }
         }
         assert_eq!(wheels, 3);
         f.pos = f.pos + f.up() * 5000.;

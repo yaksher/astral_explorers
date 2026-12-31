@@ -2,7 +2,10 @@
 //! Positions are in body axes (+Y toward the nose), measured from the tip.
 use crate::{
     craft::{Hardware, Instance, Part, PropInstallation, Report, Slots, Spec},
-    flight::{Gear, PartCrush, PartPose, Stage, Vec3, gear::GearView},
+    flight::{
+        Gear, PartCrush, PartPose, Stage, Vec3,
+        gear::{GearView, WheelLink},
+    },
     inertia::{Inertia, Tensor},
     thermal::windward,
 };
@@ -734,7 +737,7 @@ impl Airframe {
                     seams.push(Seam(above, Face::new(i, fore, spec.face_cd)));
                 }
                 let profile = ProfileDrag::new(instance, &spec, rule.as_ref());
-                let wheel = part == crate::craft::Part::SwiftGear;
+                let wheel = part.retractable_wheel();
                 let (front, back) = if wheel {
                     // A recessed wheel has no permanent exposed end discs.
                     (0., 0.)
@@ -781,12 +784,7 @@ impl Airframe {
                     transfer: 0.021 / radius.sqrt(),
                     radius: diameter * 0.5,
                     gear_area: if wheel {
-                        // Isotropic effective area of the exposed tread and
-                        // fork. Drag and heating track the same eased stroke.
-                        let tyre = spec.wheels();
-                        let diameter = 2. * tyre.radius;
-                        let fork = (spec.mount_depth - diameter) * 2. * tyre.strut_half(spec.width);
-                        f64::from(0.7 * diameter * tyre.tread + 0.9 * fork)
+                        WheelLink::area(&spec, 0.)
                     } else if gear {
                         crate::flight::gear::Linkage::for_part(part).drag_area()
                     } else {
@@ -899,7 +897,7 @@ impl Airframe {
             site.transfer = 0.021 / r.sqrt();
         }
         // A rigid nose retains its integrated silhouette through a mount failure.
-        if site.part != crate::craft::Part::SwiftGear
+        if !site.part.retractable_wheel()
             && !matches!(spec.profile, crate::craft::Profile::Nose { .. })
         {
             site.side = spec.side_cd * length * (f64::from(a) + f64::from(b));
@@ -1588,17 +1586,39 @@ impl Airframe {
                 }
                 continue;
             }
-            let arm = site.center - props.center;
             let (gear, extension) = if site.gear_area > 0. && gears.mixed() {
                 let gear = gears.at(i);
                 (gear, gear.fraction())
             } else {
                 (common, extension)
             };
+            // Keep the load referenced to the same member for structure,
+            // but sample the velocity and pressure at the folded site.
+            let mut arm = site.center - props.center;
+            let mut pressure_shift = Vec3::ZERO;
+            let mut area = site.gear_area * extension;
+            if site.gear_area > 0. && site.part.retractable_wheel() && gear != Gear::Missing {
+                let angle = gear.wheel_angle();
+                let spec = site.part.spec();
+                area = WheelLink::area(spec, angle);
+                if area > 0. && angle != 0. {
+                    pressure_shift = WheelLink::new(spec)
+                        .pose(
+                            PartPose::IDENTITY,
+                            site.center,
+                            site.right,
+                            site.axis,
+                            angle,
+                        )
+                        .point(site.center)
+                        - site.center;
+                    arm = arm + pressure_shift;
+                }
+            }
             // A recessed wheel can have no exposed area. Check the
             // current end discs too, since deformation can open a seam.
             if site.side == 0.
-                && extension == 0.
+                && area == 0.
                 && site.gear_area > 0.
                 && gear != Gear::Missing
                 && site.fore == 0.
@@ -1646,7 +1666,12 @@ impl Airframe {
                 site.axis * signed
             };
             if site.gear_area > 0. && gear != Gear::Missing {
-                pressure = pressure + v * (site.gear_area * speed * extension);
+                let drag = if site.part.retractable_wheel() {
+                    area * speed
+                } else {
+                    site.gear_area * speed * extension
+                };
+                pressure = pressure + v * drag;
             }
             let (force, moment, lateral) = if !stack.sides.is_empty()
                 && let Some(shade) = exposure::shadow(stack, i, cross, cross_speed, along)
@@ -1692,6 +1717,8 @@ impl Airframe {
                     force: total,
                     torque: if site.shift_load() {
                         moment + (site.center - site.mass_center).cross(total)
+                    } else if pressure_shift != Vec3::ZERO {
+                        moment + pressure_shift.cross(total)
                     } else {
                         moment
                     },
@@ -2207,8 +2234,13 @@ mod tests {
                 for &i in &wheels {
                     let power = -sites[i].force.dot(flow.velocity);
                     assert_eq!(watts[i], power);
-                    assert_eq!(sites[i].torque, Vec3::ZERO);
-                    assert_eq!(power == 0., gear.fraction() == 0.);
+                    if gear == Gear::Deployed || gear.fraction() == 0. {
+                        assert_eq!(sites[i].torque, Vec3::ZERO);
+                    } else if power > 0. {
+                        assert!(sites[i].torque.len() > 0.);
+                    }
+                    let exposed = 0.995 * gear.wheel_angle().cos() - 0.11 + 0.265 > 0.;
+                    assert_eq!(power > 0., exposed);
                     if gear.fraction() == 0. {
                         assert_eq!(sites[i].force, Vec3::ZERO);
                     }
@@ -2224,12 +2256,16 @@ mod tests {
             };
             let up = sample(Gear::Stowed);
             assert_eq!(sample(Gear::Missing), up);
+            assert_eq!(sample(Gear::preview(0.1)), up);
             let half = sample(Gear::preview(1.2));
             let down = sample(Gear::Deployed);
             let area = (down - up) / (0.5 * flow.density * flow.velocity.dot(flow.velocity));
             eprintln!("M{mach:.2} gear drag area {area:.6} m²");
             assert!(area > 0.45 && area < 0.7);
-            assert!((half - 0.5 * (up + down)).abs() < 1e-7);
+            let hub = 0.995 * 51.5_f64.to_radians().cos() - 0.11;
+            let tread = 0.7 * 0.53 * 0.18;
+            let expected = (tread + 0.9 * (hub - 0.265) * 0.176) / (tread + 0.9 * 0.62 * 0.176);
+            assert!(((half - up) / (down - up) - expected).abs() < 1e-6);
         }
     }
 

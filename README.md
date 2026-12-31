@@ -139,7 +139,7 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 | Set thrust | Use Shift to raise throttle and Ctrl to lower it in flight or map view. I/K also adjust throttle in flights started without reaction thrusters or driven wheels. Drag the THR gauge, use Z for full thrust or X to cut thrust. |
 | Translate | On craft built with reaction or shared motors, R arms RCS. Hold I/K to move toward the nose/tail, J/L left/right or U/O along the local +Z/−Z axis. Y changes priority. |
 | [Drive a rover](#drive-on-rover-track) | With driven wheels and RCS off, hold I/K for forward/reverse and J/L to steer or pivot. Release the keys to brake. The HUD shows speed in cm/s. |
-| Stage and land | Space activates the highest numbered stage. Press again to work down to stage 0. G extends or retracts landing legs and Swift wheels. Free travel takes 2.4 seconds. Press again to reverse mid-stroke. |
+| Stage and land | Space activates the highest numbered stage. Press again to work down to stage 0. G extends or retracts landing legs and folding wheels. Free travel takes 2.4 seconds. Press again to reverse mid-stroke. |
 | Flight camera | Press V or click the camera mode below the top-right toolbar. Right-drag or hold the arrow keys to orbit. Scroll or hold +/− to zoom. Press C to reset to Auto. |
 | Part controls | Right-click a part on the pad or in external flight to use its controls and see live readings. Adjust an engine’s thrust or steering limits, set tank flow priority or fire a separator. Landing gear moves with its symmetry group. Scroll over the window to see more readings. |
 | Part windows | Drag the title to move the window or pin it to compare parts. Click away to dismiss an unpinned window. Use × or Esc to close a window. Windows close when their parts separate from your craft. |
@@ -559,9 +559,9 @@ Press **H** or click **Legs** to unfold the gear on the current assembly. **[** 
 
 The preview pauses at first contact. **Show limit** returns to that position. **Edit part** selects the obstructing copy with the Translate tool. **Esc** returns to the bay. This check uses the unloaded shape and leaves the design alone. In flight, a powered joint can move a foot, wheel or obstacle. The gear checks the remaining stroke in its current direction after each joint movement, stage separation or change to the contact shapes. A blocked actuator continues when its path clears. Elastic flex can still change the actual gap.
 
-Fit **Swift gear** to a fuselage for retractable runway wheels. Each wheel slides 1.19 m along its mount. The check assumes room for the bay inside its parent part and follows the tyre and strut past neighbouring parts and moving gear. A runway start requires full extension. A launch from the pad starts with the gear stowed. Try **G** in the wind tunnel to compare drag and heating with the wheels up and down. Fixed runway wheels stay extended.
+Fit **Swift gear** for a single runway wheel or **Condor gear** for a heavy twin. The axle swings through 103° about a bearing just inside the skin. Leave room towards the tail for the folded wheel. Rotate the mount 180° about its outward axis to fold towards the nose. The travel check assumes space inside the host and checks the tyre, axle and strut against neighbours and moving gear. Runway starts require full extension. Pad launches start with gear stowed. In the wind tunnel, **G** compares drag and heating with the wheels up and down. Fixed wheels stay extended.
 
-In the [wheel clearance example](examples/wheel-fit.craft) both end positions look clear. The tyre catches the top of the small tank at 0.862 s. Choose **Edit part** and move the tank farther out, then press **H** to check again. To see the first contact, run `cargo run -- --capture target/wheel.png bay --craft examples/wheel-fit.craft --legs 2.4`.
+In the [wheel clearance example](examples/wheel-fit.craft) the tyre clears the small tank at both ends of its travel but catches the inner wall at 0.659 s. Choose **Edit part** and move the tank farther out, then press **H** to check again. To see first contact, run `cargo run -- --capture target/wheel.png bay --craft examples/wheel-fit.craft --legs 2.4`.
 
 For a repeatable example use [this lander with a side tank](examples/gear-fit.craft). The feet stop 1.42 s into a 2.4 s stroke. Switch to stage 00 to see them clear the tank after separation. To render the contact, run `cargo run -- --capture target/legs.png bay --blocked-legs 2.4`.
 
@@ -695,7 +695,7 @@ On other worlds the switch to **Orbit** happens at 80% of the modeled atmosphere
 
 The **SAS** switch sits above the direction buttons in both views. Hover over a symbol to see its name. Green holds prograde or retrograde, pink holds normal or anti-normal and cyan holds radial out or in. These directions follow the selected speed reference. **UP** points along the local vertical even on a steep climb. Selecting a direction takes control from the mission pilot and leaves the throttle in your hands.
 
-The gear panel beside the altimeter shows gear position and travel, tilt and lateral speed in flight and on the map. Click **Gear** or press **G** to toggle the landing legs and Swift wheels.
+The gear panel beside the altimeter shows gear position and travel, tilt and lateral speed in flight and on the map. Click **Gear** or press **G** to toggle the landing legs and folding wheels.
 
 The white **Stability** button holds the current nose direction and roll in inertial space. The blue **Maneuver** button points along the selected node’s planned velocity change. It lights up when selected and follows edits to the plan. Fly the burn yourself. The last direction stays available after node time so you can finish the burn. If the selected burn becomes unavailable, SAS switches to Stability. A grey button indicates there’s no reachable burn with a direction.
 
