@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-31T20:23:56.972Z",
+  "dependencies" : [
+    "22-spool",
+    "22-release-air"
+  ],
+  "details" : "Reproduce two source review findings on 699a6380 with the 10fc0dd6 delta. Check a Reaction jet sharing a saturated duct with a fixed Main and the effect of losing then regaining inlet eligibility across a cut at zero external RCS supply. Fix confirmed failures in separate commits. Use achievable commanded force, fuel, inlet demand, settled and transient readings, repeated restore, valve closure, cold and hot, armed and unarmed controls, and pure rockets. Keep all earlier mixed and capped tests. Record evidence in tracker/22.md, relevant links and dist/22-mixed-intake. No changes to release models, saves, pilot guards or other flight behavior.",
+  "id" : "22-mixed-intake",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-22",
+    "task-23",
+    "task-33",
+    "T06",
+    "T09"
+  ],
+  "parentID" : "22-air-power",
+  "status" : "todo",
+  "title" : "Verify shared inlet allocation and closed valves through separation",
+  "updatedAt" : "2026-12-31T20:23:56.975Z"
+}
