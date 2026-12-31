@@ -5,7 +5,7 @@
     "23-eva-fold-check",
     "00-followups-push"
   ],
-  "details" : "Publish only accepted integration from 23-eva-fold-check after clean checkout and matching direct remote verification. Check branch scope, links, app signature, content and recordings. Preserve primary ticket tree through ordinary non-fast-forward merge and push reviewed commit to main. Verify remote and local match. See tracker/23.md.\nPost-freeze offline 20-rim-coast evidence also approved for inclusion with tracker/20.md only. Verify source stays exactly db2193e6.\nPublish only 492537450cf6531be957bba45b2bfb6ce3ef5c83 against 023a32e70eb0f1110790f0e70cd36ddefcec0ffd. Verify manifest a99516dd, release 3cca136f, signed executable 25498e09 and all original game and tracker inputs.",
+  "details" : "Publish only accepted integration from 23-eva-fold-check after clean checkout and matching direct remote verification. Check branch scope, links, app signature, content and recordings. Preserve primary ticket tree through ordinary non-fast-forward merge and push reviewed commit to main. Verify remote and local match. See tracker/23.md.\nPost-freeze offline 20-rim-coast evidence also approved for inclusion with tracker/20.md only. Verify source stays exactly db2193e6.\nPublish only 492537450cf6531be957bba45b2bfb6ce3ef5c83 against 023a32e70eb0f1110790f0e70cd36ddefcec0ffd. Verify manifest a99516dd, release 3cca136f, signed executable 25498e09 and all original game and tracker inputs.\nVerified origin/main 5d0ea4aca2ef5e4ca8d8e54d894496180b80ba9c, both parents 4311dfca and 49253745, source a4b220e4, preserved primary ticket tree f8e1ae03 and exact intended tree 61f4f45a. 23 non-ticket files, 349 audit and release files, 190 paired endpoints and 5,772 links. Limits per tracker/23.md.",
   "id" : "00-eva-fold-push",
   "labels" : [
     "M3",
@@ -19,7 +19,7 @@
     "task-32"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Publish verified EVA and fragment copy changes",
-  "updatedAt" : "2026-12-31T22:50:17.790Z"
+  "updatedAt" : "2026-12-31T22:50:34.223Z"
 }
