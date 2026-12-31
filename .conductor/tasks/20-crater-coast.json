@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Check 51-crater-floor via independent, adversarial landing and shore fixtures, before and after. Verify negative floor contact, water classification/forces, broadphase, slope, rotating seam and coast, save/restore, supported and fast bodies. Exercise 500/250 parked and flyby repro and log any behavior or work changes accurately. Coordinate tests with terrain owner. Separate regression and tracker/20.md. No authorization to change runtime or models.",
+  "details" : "Check 51-crater-floor via independent, adversarial landing and shore fixtures, before and after. Verify negative floor contact, water classification/forces, broadphase, slope, rotating seam and coast, save/restore, supported and fast bodies. Exercise 500/250 parked and flyby repro and log any behavior or work changes accurately. Coordinate tests with terrain owner. Separate regression and tracker/20.md. No authorization to change runtime or models.\nAccepted regression and investigation commits 9807b754, 565f9873 for use with 525f8ccf. Verified all 1,213 retained checksums in wt-90e808c5-73e/dist/20-crater-coast. Stock failed 7 of 8, repair passed 8 plus 43 adjacent and 147 ground checks. See benchmarks/encounters/crater-coast/README.md. Common-target 500 m/s pair 10/11 fails strict clearance by 65.3 nm and repeats 4,136 starts, tracked separately in 20-rest-pair. Ordinary 500 settles. Increased journal work under 23-skid-copy and 23-skid-cost. No timing claim.",
   "id" : "20-crater-coast",
   "labels" : [
     "M2",
@@ -18,7 +18,7 @@
     "T07"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Independently check dry crater floors, contact and ocean entry",
-  "updatedAt" : "2026-12-31T19:25:59.891Z"
+  "updatedAt" : "2026-12-31T19:28:25.854Z"
 }

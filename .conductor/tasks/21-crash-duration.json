@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Investigate spreading eligible fracture or fold work across physical ticks with explicit conserved residual state, immediate safety-critical contacts and no missed geometry or excessive behavioral change. Implement testable offline prototype and compare at equal simulated times. Show first hit, damage timing, mass/momentum/energy accounting, work peaks, topology and replay in both large impacts and small and slow controls. benchmarks/encounters and tracker/21.md. No activation.",
+  "details" : "Investigate spreading eligible fracture or fold work across physical ticks with explicit conserved residual state, immediate safety-critical contacts and no missed geometry or excessive behavioral change. Implement testable offline prototype and compare at equal simulated times. Show first hit, damage timing, mass/momentum/energy accounting, work peaks, topology and replay in both large impacts and small and slow controls. benchmarks/encounters and tracker/21.md. No activation.\nReviewed bc2d0b97 offline only. Both longer load curves rejected due to first-tick breakup changes and higher work at 250 m/s, including peak solves 727 → 1004/1250 at aligned epochs. Slow arm changes the 500 m/s outcome. 126 checks per arm, 22 controls exact with revised guard. All 3,077 entries of wt-289f7a3c-a74/dist/21-crash-duration/sha256.txt checked. No deployment. Investigate the stock support query separately in 21-impact-depth.",
   "id" : "21-crash-duration",
   "labels" : [
     "M2",
@@ -17,7 +17,7 @@
     "T05"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Trial finite-duration crash loads across physical ticks",
-  "updatedAt" : "2026-12-31T19:26:37.234Z"
+  "updatedAt" : "2026-12-31T19:28:25.854Z"
 }

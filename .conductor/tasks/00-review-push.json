@@ -6,7 +6,7 @@
     "23-builder-accept",
     "23-crash-records"
   ],
-  "details" : "After the Mac storage push, publish 63b6c8f4 test coverage and review matrix from tracker/23.md#workshop-acceptance-on-the-wren-release and 4e203e94 offline crash control exports. Verify unchanged runtime, clean integration, no private artifacts, correct remote and unchanged ticket tree. Only a normal push of the approved exact main tip after checks.",
+  "details" : "After the Mac storage push, publish 63b6c8f4 test coverage and review matrix from tracker/23.md#workshop-acceptance-on-the-wren-release and 4e203e94 offline crash control exports. Verify unchanged runtime, clean integration, no private artifacts, correct remote and unchanged ticket tree. Only a normal push of the approved exact main tip after checks.\nVerified 5bf58c3a (workshop) and 6cdd9327 (offline controls). Both merge trees preserve their first parent's tickets. Worker checked GitHub main 0c4bddf5 → 6cdd9327 after explicit fast-forward push, origin/main points there. Later local updates only in .conductor. No runtime change.",
   "id" : "00-review-push",
   "labels" : [
     "M3",
@@ -22,7 +22,7 @@
     "task-33"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Merge and push the validated workshop and crash reference checks",
-  "updatedAt" : "2026-12-31T19:26:19.761Z"
+  "updatedAt" : "2026-12-31T19:28:25.854Z"
 }
