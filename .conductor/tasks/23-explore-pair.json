@@ -1,0 +1,30 @@
+{
+  "createdAt" : "2026-12-31T22:44:30.997Z",
+  "dependencies" : [
+    "31-trail-rover",
+    "31-stance",
+    "31-moon-practice",
+    "31-rover-gates",
+    "51-impact-ground",
+    "32-solo-cue",
+    "32-rolling-alert"
+  ],
+  "details" : "On isolated published air source plus reports, assemble the seven approved changes in order via selective git cherry-pick -x of 66aa9b2c380a608e0c8e790d2f37ab65f004e528, d7650072948481131e7e7896b70490c721bb84e3, a0c31e008b64de220f94cae7771977e07dfd6c90, c6e380103dc77bfb45e9adae81c916595bdf54e5, 86c26261928b4cb172837e1a3765095a860e88ad, f7a22b7b90a182b527445cd4ba858901792a6025, 452c39404b6b8a90a3892a3d3e081fca68e7112e. Keep each atomic, no ticket changes. Resolve only straightforward additive overlaps, flag other conflicts. Check combined hangar, Trail and new editor legs with fuel toggles and saved copy, support query and brief zero-load alerts, slalom start/finish/reload, Moon practice and impact menu and key handling with old scenarios, original tapes and chart Impact/solo target. Add a targeted playable cross-feature regression if missing. Confirm unchanged flight physics, stamps, original examples and 21 picker items, isolated save and replay. Preserve tests and docs, verify local links. No packaging. Return tested commit series and concise tracker/23.md verification, reusable cases and evidence for 23-explore-flight after HUD publication.",
+  "id" : "23-explore-pair",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-21",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "task-51"
+  ],
+  "parentID" : "23-field-play",
+  "status" : "todo",
+  "title" : "Test the seven flight and editor changes together before release",
+  "updatedAt" : "2026-12-31T22:44:30.999Z"
+}

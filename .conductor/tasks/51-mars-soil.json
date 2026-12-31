@@ -4,7 +4,7 @@
   "dependencies" : [
     "00-air-push"
   ],
-  "details" : "Use existing texture and procedural data to create a distinct Mars-specific close surface in native/terrain.metal. Currently the detail function takes !home as lunar. Create fine directionally consistent wind ripples in sheltered plains and broken outcrop grain on slopes, blending with actual Mars color, terrain and polar ice. Planet-fixed, stable camera and block seams, filter by pixel footprint and fade with distance. Keep cut scars, night lighting and all non-Mars outputs intact. No geometry, simulation, atlas data, packet or external inputs. Paired low-angle, overhead, approach, seam, ice, far and non-Mars offscreen frames, replay and shared Vulkan shader translation/validation. Use the native test workflows. Document work budget and show paired images, no timing claims. tracker/51.md.",
+  "details" : "Use existing texture and procedural data to create a distinct Mars-specific close surface in native/terrain.metal. Currently the detail function takes !home as lunar. Create fine directionally consistent wind ripples in sheltered plains and broken outcrop grain on slopes, blending with actual Mars color, terrain and polar ice. Planet-fixed, stable camera and block seams, filter by pixel footprint and fade with distance. Keep cut scars, night lighting and all non-Mars outputs intact. No geometry, simulation, atlas data, packet or external inputs. Paired low-angle, overhead, approach, seam, ice, far and non-Mars offscreen frames, replay and shared Vulkan shader translation/validation. Use the native test workflows. Document work budget and show paired images, no timing claims. tracker/51.md.\nAccepted c23041203b81138af6e454b9f2fbcb41eff1b886. Confirmed bounded Mars-only material and close rock sampling. 385 evidence hashes verified including the corrected stable/ captures. 26 tests, 15 paired Metal views with exact controls, 72 Vulkan shader validations. No live timing or Vulkan image claim.",
   "id" : "51-mars-soil",
   "labels" : [
     "M5",
@@ -14,7 +14,7 @@
     "task-04"
   ],
   "parentID" : "23-field-play",
-  "status" : "review",
+  "status" : "done",
   "title" : "Give close Mars terrain wind ripples and exposed rock",
-  "updatedAt" : "2026-12-31T22:42:36.449Z"
+  "updatedAt" : "2026-12-31T22:44:30.999Z"
 }

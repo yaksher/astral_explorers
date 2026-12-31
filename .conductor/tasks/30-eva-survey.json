@@ -4,7 +4,7 @@
   "dependencies" : [
     "00-air-push"
   ],
-  "details" : "Implement a small optional geology activity using the deployed character. At rest on natural solid terrain log a site, move at least 15 m to take a second reading, return to the assigned hatch to file a concise report on boarding. Show body-fixed location, elevation, local slope, separation and next goal. Use actual nearest support at feet, not walking mode alone. No credit for vehicle, platform, pool, blackout, time or camera motion. Test local and lunar walks, rejection controls, save after first observation, replay/restore and one filing. Own src/astronaut/survey.rs, astronaut.rs, the EVA UI in instruments/crew.rs and narrowly necessary pilot command and serialization hooks. Keep information clear of bottom-right pilot damage UI, no changes to physical suit, art, dynamics or LAN play. Coordinate with lunar practice on disjoint recording hooks (tag 17 reserved for their start). Propose precise model/version consequences to main. No independent version edits, public deployment or catalogue work. tracker/30.md.\nCrew owns durable survey data including report after boarding. Agreed new payload-free LogSite command tag 43. Coordinate integration for KSS 55 and ALC 13, KMR format 18, no changes to KFS. Include validation for stale pods, transfers, retry copies and manual saves.",
+  "details" : "Implement a small optional geology activity using the deployed character. At rest on natural solid terrain log a site, move at least 15 m to take a second reading, return to the assigned hatch to file a concise report on boarding. Show body-fixed location, elevation, local slope, separation and next goal. Use actual nearest support at feet, not walking mode alone. No credit for vehicle, platform, pool, blackout, time or camera motion. Test local and lunar walks, rejection controls, save after first observation, replay/restore and one filing. Own src/astronaut/survey.rs, astronaut.rs, the EVA UI in instruments/crew.rs and narrowly necessary pilot command and serialization hooks. Keep information clear of bottom-right pilot damage UI, no changes to physical suit, art, dynamics or LAN play. Coordinate with lunar practice on disjoint recording hooks (tag 17 reserved for their start). Propose precise model/version consequences to main. No independent version edits, public deployment or catalogue work. tracker/30.md.\nCrew owns durable survey data including report after boarding. Agreed new payload-free LogSite command tag 43. Coordinate integration for KSS 55 and ALC 13, KMR format 18, no changes to KFS. Include validation for stale pods, transfers, retry copies and manual saves.\nAccepted 05eaed26cb4b76795ef59bcb7b2412ad509077f6 for coordinated version integration. Reviewed contact qualification, body-fixed separation, filed and incomplete states, reuse, fleet checks and command 43. 51 evidence hashes verified, 50 library and 14 desktop checks. Keep the first-reading save, board and replay checks on the new models. No public deployment of intermediate stamps.",
   "id" : "30-eva-survey",
   "labels" : [
     "M3",
@@ -16,7 +16,7 @@
     "task-23"
   ],
   "parentID" : "23-field-play",
-  "status" : "review",
+  "status" : "done",
   "title" : "Survey two real sites on foot and return the report to the hatch",
-  "updatedAt" : "2026-12-31T22:40:52.252Z"
+  "updatedAt" : "2026-12-31T22:44:30.999Z"
 }

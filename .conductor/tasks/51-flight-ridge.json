@@ -4,7 +4,7 @@
   "dependencies" : [
     "00-air-push"
   ],
-  "details" : "Create a recognizable low-altitude exploration route 4 to 10 km from the spaceport on dry upland away from stock flight paths and the runway. Use compact smoothly tapered asymmetric spurs, saddle and branching channels in src/terrain/vale.rs. Keep coast, dry-island proof, apron, mission, published flights and heights outside the footprint unchanged. Share the physical field across scalar, normal and mesh sampling with spacing fade and conservative derivative and range bounds in terrain.rs and ground as required. Verify map and overflight seams and edited craters, low pass and sloped contact, survey values, parked and stock flight controls, deterministic vectors, bounds and outside byte parity. Provide reproducible location and flying directions and matched pictures. No shader or model stamp edits. Return an isolated candidate for a physical model bump at separate integration. If old routes cannot be preserved, stop before activation and report. tracker/15.md.",
+  "details" : "Create a recognizable low-altitude exploration route 4 to 10 km from the spaceport on dry upland away from stock flight paths and the runway. Use compact smoothly tapered asymmetric spurs, saddle and branching channels in src/terrain/vale.rs. Keep coast, dry-island proof, apron, mission, published flights and heights outside the footprint unchanged. Share the physical field across scalar, normal and mesh sampling with spacing fade and conservative derivative and range bounds in terrain.rs and ground as required. Verify map and overflight seams and edited craters, low pass and sloped contact, survey values, parked and stock flight controls, deterministic vectors, bounds and outside byte parity. Provide reproducible location and flying directions and matched pictures. No shader or model stamp edits. Return an isolated candidate for a physical model bump at separate integration. If old routes cannot be preserved, stop before activation and report. tracker/15.md.\nAccepted f33fd74ce2696f8e33159532014a0bea7379f6e5 pending coordinated model bump. 77 hashes verified and physical slope, curvature and bounds reviewed. 102 library and 40 desktop checks plus Wren, Spear and parked controls. A Wren cleared the left pass by 65.3 m. Six replay digests and 25,440 exterior locations unchanged. See tracker/15 and benchmarks/terrain/split-ridge.",
   "id" : "51-flight-ridge",
   "labels" : [
     "M5",
@@ -15,7 +15,7 @@
     "task-31"
   ],
   "parentID" : "23-field-play",
-  "status" : "review",
+  "status" : "done",
   "title" : "Fly a ridge and branching gullies near the spaceport",
-  "updatedAt" : "2026-12-31T22:38:53.369Z"
+  "updatedAt" : "2026-12-31T22:44:30.999Z"
 }

@@ -4,7 +4,7 @@
   "dependencies" : [
     "00-air-push"
   ],
-  "details" : "Add an optional series of tangible solo objectives at the space center with briefings and durable completion records. Start a runway demonstration with an altitude goal, then a bound Earth orbit with periapsis above atmosphere and apoapsis inside sphere of influence, then a lander on the Moon. Make success criteria explicit and tied to committed flight on Return to Space Center. Offer acceptance, progress and retry without restricting sandbox parts or flights. Use real new launches and the suspended authoritative Session, no debug deployment, practice, networking, reverted attempts or stale restored credit. Keep progress per-world, exactly once and atomic with successful publication. Test acceptance, failure/retry, success, reopen, reset, interrupted save, old manual save and isolation. Own space_center.rs, world.rs, world_tests.rs, focused new contracts module and only KMW world-envelope changes. No KSS/KMR, global versions, physics, currency, crew, terrain or LAN changes. Discuss versioning with main before integration and preserve current worlds on disk. Stop if launch provenance unsafe. tracker/31.md.\nReserve KMW 29 and World/v29/model{STOCK_MODEL} for assignments. Keep v28 worlds separate and untouched. Include scoped update to Reset World confirmation in instruments.rs. Complete the first successful flight via real FIFO park.",
+  "details" : "Add an optional series of tangible solo objectives at the space center with briefings and durable completion records. Start a runway demonstration with an altitude goal, then a bound Earth orbit with periapsis above atmosphere and apoapsis inside sphere of influence, then a lander on the Moon. Make success criteria explicit and tied to committed flight on Return to Space Center. Offer acceptance, progress and retry without restricting sandbox parts or flights. Use real new launches and the suspended authoritative Session, no debug deployment, practice, networking, reverted attempts or stale restored credit. Keep progress per-world, exactly once and atomic with successful publication. Test acceptance, failure/retry, success, reopen, reset, interrupted save, old manual save and isolation. Own space_center.rs, world.rs, world_tests.rs, focused new contracts module and only KMW world-envelope changes. No KSS/KMR, global versions, physics, currency, crew, terrain or LAN changes. Discuss versioning with main before integration and preserve current worlds on disk. Stop if launch provenance unsafe. tracker/31.md.\nReserve KMW 29 and World/v29/model{STOCK_MODEL} for assignments. Keep v28 worlds separate and untouched. Include scoped update to Reset World confirmation in instruments.rs. Complete the first successful flight via real FIFO park.\nAccepted 569d428ad9a204edf90560e6446867984ddf7b32 for integration. Read-only review confirmed fresh departure identity, parked pilot isolation and suspended checkpoint grading with atomic world publication. 24 manifest files, 935 desktop checks passed, 60 ignored. FIFO retry and old manual save cases and separate guided orbit and lunar criteria passed. The guided pair used one flight. KMW 29 keeps v28 worlds separate.",
   "id" : "31-mission-board",
   "labels" : [
     "M3",
@@ -15,7 +15,7 @@
     "task-23"
   ],
   "parentID" : "23-field-play",
-  "status" : "review",
+  "status" : "done",
   "title" : "Take optional flight assignments at the space center",
-  "updatedAt" : "2026-12-31T22:37:39.830Z"
+  "updatedAt" : "2026-12-31T22:44:30.999Z"
 }

@@ -4,7 +4,7 @@
   "dependencies" : [
     "31-trail-rover"
   ],
-  "details" : "Reproduce 66aa9b2c Trail drive with EARTH IMPACT T−1 at 600 cm/s. Keep genuine orbital and airborne warnings. Gate only the generic Pilot coast readout in src/instruments/trajectory.rs after air and propeller instruments. Prefer hiding the irrelevant forecast on actual wheel support and letting the existing DRIVE and SURFACE readouts speak. Require current loaded tyre contact and no stale support. Use an additive pure read-only query in src/ground.rs and src/contact.rs if needed. No physics, save, prediction, map, time, camera, input or model changes. Avoid per-frame full terrain or hull scans on unrelated craft. Verify supported driving and braking with Trail, Survey and Wren taxi instruments, separation, jump, drop, unloading and real ballistic Moon and Earth arrivals, legacy ascent warnings, bytes and replay. Show before and after at 70/120%, update examples/trail-rover.md and tracker/32.md, link relevant verification logs. Preserve original rover evidence.",
+  "details" : "Reproduce 66aa9b2c Trail drive with EARTH IMPACT T−1 at 600 cm/s. Keep genuine orbital and airborne warnings. Gate only the generic Pilot coast readout in src/instruments/trajectory.rs after air and propeller instruments. Prefer hiding the irrelevant forecast on actual wheel support and letting the existing DRIVE and SURFACE readouts speak. Require current loaded tyre contact and no stale support. Use an additive pure read-only query in src/ground.rs and src/contact.rs if needed. No physics, save, prediction, map, time, camera, input or model changes. Avoid per-frame full terrain or hull scans on unrelated craft. Verify supported driving and braking with Trail, Survey and Wren taxi instruments, separation, jump, drop, unloading and real ballistic Moon and Earth arrivals, legacy ascent warnings, bytes and replay. Show before and after at 70/120%, update examples/trail-rover.md and tracker/32.md, link relevant verification logs. Preserve original rover evidence.\nAccepted d7650072948481131e7e7896b70490c721bb84e3 after Trail Rover. Reviewed current tread and active epoch requirement, Pilot-only guard after dedicated instruments. 38 hashes checked, 100 tests and two replay controls passed. All 593 full-speed samples suppress the prediction. Five zero-impulse stopping and turning ticks can still show it. Preserve warnings for unloaded vehicles.",
   "id" : "32-rolling-alert",
   "labels" : [
     "M3",
@@ -16,7 +16,7 @@
     "task-23"
   ],
   "parentID" : "23-field-play",
-  "status" : "review",
+  "status" : "done",
   "title" : "Suppress the false impact countdown on a supported rover",
-  "updatedAt" : "2026-12-31T22:42:33.486Z"
+  "updatedAt" : "2026-12-31T22:44:30.999Z"
 }
