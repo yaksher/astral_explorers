@@ -6,7 +6,7 @@
     "31-spool-ladder",
     "31-spear-rotation"
   ],
-  "details" : "On ef21a49a8f51f9d3f4b03acd3db73134aa58fbb4 with final 04610561 load ladder and e6f16280 catalogue, repeat 2cf658da’s three historical routes and single revised landing unchanged. Compare actual result rows, events, snapshots, first divergence, collision/crew and stop, replay and all reachable restores. Equal model numbers or KMR bytes alone are insufficient. Keep all historical results separate. Use one compact matched diagnostic from exact sources. No handling edits, aircraft changes, output overwrites or clocks. Add a small independent delta in benchmarks/spaceplane/kite-engine and tracker/31.md with pin hashes and limits. DM final results to air and main.",
+  "details" : "On ef21a49a8f51f9d3f4b03acd3db73134aa58fbb4 with final 04610561 load ladder and e6f16280 catalogue, repeat 2cf658da’s three historical routes and single revised landing unchanged. Compare actual result rows, events, snapshots, first divergence, collision/crew and stop, replay and all reachable restores. Equal model numbers or KMR bytes alone are insufficient. Keep all historical results separate. Use one compact matched diagnostic from exact sources. No handling edits, aircraft changes, output overwrites or clocks. Add a small independent delta in benchmarks/spaceplane/kite-engine and tracker/31.md with pin hashes and limits. DM final results to air and main.\nDisk hold released. 04610561 outcomes 3466, slight damage, −2 and −3 clean, KSS divergence at 2461. Complete the prepared matched observer, independently preserve and label each result. Coordinate 7b56ab0f link first.",
   "id" : "31-kite-final",
   "labels" : [
     "M3",
@@ -21,7 +21,7 @@
     "T07"
   ],
   "parentID" : "22-air-power",
-  "status" : "review",
+  "status" : "inProgress",
   "title" : "Verify final hinge timing on the loaded Kite flight",
-  "updatedAt" : "2026-12-31T21:44:12.105Z"
+  "updatedAt" : "2026-12-31T21:45:18.862Z"
 }
