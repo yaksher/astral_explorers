@@ -3,6 +3,8 @@ use astral_explorers::craft::{EngineDesign, Fairing, Instance, Part, Profile, Sp
 use astral_explorers::flight::gear::{HINGE_DEPTH, Linkage};
 use astral_explorers::flight::{Gear, PartCrush, PartPose, ShellSection, Vec3};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
+#[path = "air_duct_mesh.rs"]
+mod air_duct;
 #[path = "aircraft_mesh.rs"]
 mod aircraft_mesh;
 #[path = "airfoil_mesh.rs"]
@@ -142,12 +144,12 @@ pub(crate) fn each_bell(
         );
     };
     if !spec.model.is_empty() || spec.airbreathing {
-        add(
-            0.,
-            0.,
-            rim,
-            spec.width * if spec.airbreathing { 0.21 } else { 0.30 },
-        );
+        let radius = if spec.airbreathing {
+            air_duct::exit_radius(&spec)
+        } else {
+            spec.width * 0.30
+        };
+        add(0., 0., rim, radius);
     } else {
         match spec.profile {
             Profile::Engine { .. } => {
@@ -2871,6 +2873,11 @@ fn generate(
                     b.turboprop(0.5 * prop.diameter_m as f32, tag);
                 }
             }
+            Profile::Engine { .. }
+                if instance.exposed && spec.airbreathing && crate::air_power::high_speed(&spec) =>
+            {
+                b.combustor(part, r, rim);
+            }
             Profile::Engine { .. } if spec.airbreathing && instance.exposed => {
                 b.turbine(r, rim, part);
             }
@@ -2985,6 +2992,11 @@ fn generate(
             Profile::Rail => b.radial_decoupler(spec.width, h, spec.mount_depth),
             Profile::Module { .. } if part == Part::EagleCommand => b.eagle_cabin(h),
             Profile::Module { .. } if part.natural() => b.stone(r, h),
+            Profile::Module { .. }
+                if spec.intake_kg_s > 0. && crate::air_power::high_speed(&spec) =>
+            {
+                b.compression_inlet(part, r, h);
+            }
             Profile::Module { .. } if spec.intake_kg_s > 0. => b.intake(r, h, part == Part::SDuct),
             Profile::Module { .. } if part == Part::Slew => b.slew_housing(r, h),
             Profile::Module { .. } if part == Part::Elbow => b.elbow_housing(r, h),

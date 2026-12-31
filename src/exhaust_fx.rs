@@ -34,6 +34,7 @@ enum Flame {
     Storable,
     Turbine,
     Ion,
+    HotDuct,
 }
 
 impl Flame {
@@ -56,6 +57,7 @@ impl Flame {
             }
             Part::LMDE | Part::LMDPS | Part::LMAPS | Part::AJ10 => Self::Storable,
             p if p.spec().ion_kw > 0. => Self::Ion,
+            p if crate::air_power::high_speed(p.spec()) => Self::HotDuct,
             p if p.spec().airbreathing => Self::Turbine,
             p if p.jet() => Self::Storable,
             _ => Self::Kerosene,
@@ -77,6 +79,7 @@ impl Flame {
             Self::Solid => (62., 0.8),
             Self::Storable => (20., 0.18),
             Self::Turbine => return (12., 1., 0.),
+            Self::HotDuct => (17., 0.12),
             Self::Ion => return (12., 0., 0.),
         };
         let exit = exit_atm.unwrap_or(reference);
@@ -168,8 +171,16 @@ fn engine(
     {
         return;
     }
-    let power = (force / rated).min(1.).sqrt();
     let family = Flame::of(part, nozzle.solid);
+    // Map-relative thrust can be near 100% just before flameout.
+    // Scale the luminous duct by delivered newtons at design rating
+    // so the plume also fades when the local atmosphere thins out.
+    let reference = if family == Flame::HotDuct {
+        part.part.spec().thrust
+    } else {
+        rated
+    };
+    let power = (force / reference).min(1.).sqrt();
     let count = if part.part.motor() && part.part.spec().model.is_empty() {
         part.bell_centers().len().max(1)
     } else {
@@ -244,7 +255,7 @@ impl Emitter<'_> {
         let center = source - self.cam.eye;
         let axis = world(stream.axis);
         if let Some(ground) = self.ground
-            && !matches!(family, Flame::Ion | Flame::Turbine)
+            && !matches!(family, Flame::Ion | Flame::Turbine | Flame::HotDuct)
         {
             self.footprint.add(source, axis, source.y - ground, force);
         }
@@ -459,7 +470,10 @@ mod tests {
         let mut run = Start::Runway.run(&c).unwrap();
         assert!(capture(&run.sim).is_empty());
         run.command(Command::Throttle(1.));
-        run.tick();
+        assert!(capture(&run.sim).is_empty());
+        for _ in 0..90 {
+            run.tick();
+        }
         let plumes = capture(&run.sim);
         assert_eq!(plumes.len(), 1);
         assert_eq!(plumes[0].seed & 15, Flame::Turbine as u32);

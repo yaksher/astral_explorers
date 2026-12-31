@@ -22,6 +22,7 @@ const LOSS: usize = 5;
 // The compressor occupies the last slot.
 const ROTOR_BLADES: [u8; 3] = [2, 3, 4];
 const DRIVES: usize = ROTOR_BLADES.len() + 1;
+const STEADY: usize = 8;
 
 /// Accumulate power so opposing sources can share one voice without cancelling.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -87,6 +88,7 @@ pub struct Mix {
     pub fire: Channel,
     rotors: [Tone; ROTOR_BLADES.len()],
     pub turbine: Tone,
+    pub duct: Channel,
     pub jet: Channel,
     pub air: Channel,
     pub scrape: Channel,
@@ -124,7 +126,7 @@ impl Mix {
 #[derive(Default)]
 struct Controls {
     rocket: AtomicU64,
-    steady: [AtomicU64; 7],
+    steady: [AtomicU64; STEADY],
     aviation: [AtomicU64; DRIVES],
     hits: [AtomicU64; LOSS + 1],
     updated: AtomicBool,
@@ -136,7 +138,9 @@ impl Controls {
         // Channels need no shared epoch. Slew each independently, retaining
         // each pending hit until the callback consumes it exactly once.
         self.rocket.store(m.engine.word(), Ordering::Relaxed);
-        let levels = [m.fire, m.jet, m.air, m.scrape, m.drag, m.leak, m.spray];
+        let levels = [
+            m.fire, m.jet, m.air, m.scrape, m.drag, m.leak, m.spray, m.duct,
+        ];
         for (slot, level) in self.steady.iter().zip(levels) {
             slot.store(level.word(), Ordering::Relaxed);
         }
@@ -229,8 +233,8 @@ impl Ring {
 
 #[derive(Default)]
 struct Bed {
-    level: [Level; 7],
-    filter: [f32; 7],
+    level: [Level; STEADY],
+    filter: [f32; STEADY],
     rumble: f32,
     roar: f32,
     flutter: f32,
@@ -251,7 +255,7 @@ struct Bed {
 }
 
 impl Bed {
-    fn sample(&mut self, rng: &mut Noise, target: [Level; 7], frame: &mut [f32; 2]) {
+    fn sample(&mut self, rng: &mut Noise, target: [Level; STEADY], frame: &mut [f32; 2]) {
         // Flames on leaking tanks have their own uneven rush. They should
         // never start the rocket or change its apparent throttle.
         let gas = rng.next();
@@ -290,7 +294,10 @@ impl Bed {
         let sputter = follow(&mut self.sputter, (100. * surge).clamp(0., 1.), 0.0008);
         let spray = 1.28 * turbulence * (0.70 + 0.30 * sputter - 0.08 * drift)
             + 0.48 * follow(&mut self.spatter, rng.next(), 0.36) * sputter;
-        for (i, x) in [fire, jet, air, scrape, drag, leak, spray]
+        // No compressor or blade-pass tone in a ram combustor. Mix
+        // the deep jet core and a faster shear layer at the duct lip.
+        let duct = (1.58 * rumble + 0.65 * roar + 0.13 * turbulence) * (1. + 6. * gust);
+        for (i, x) in [fire, jet, air, scrape, drag, leak, spray, duct]
             .into_iter()
             .enumerate()
         {
@@ -506,7 +513,7 @@ impl Mixer {
             self.stale = 0;
         }
         // Let a held engine fade if rendering is suspended or minimized.
-        let mut target = [Level::default(); 7];
+        let mut target = [Level::default(); STEADY];
         let live = self.stale < STALL;
         if live {
             self.stale += output.len();
@@ -789,7 +796,7 @@ mod tests {
 
     #[test]
     fn continuous_voices_follow_levels_and_expire_on_stall() {
-        for i in 0..8 {
+        for i in 0..=STEADY {
             let mut mix = Mix::default();
             [
                 &mut mix.engine,
@@ -800,6 +807,7 @@ mod tests {
                 &mut mix.drag,
                 &mut mix.leak,
                 &mut mix.spray,
+                &mut mix.duct,
             ][i]
                 .add(1., 0., true);
             let mut mixer = Mixer::new(Arc::default());

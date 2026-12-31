@@ -49,7 +49,7 @@ inline float3 ejectaTangent(float3 n){
 // Rasterize just the entry faces of a tapered box. Its coordinates are
 // in exit radii, with X downstream. The fragment integrates a continuous
 // volume, even when looking up the bell or across a cluster.
-enum ExhaustFamily { Kero, Saturn, Merlin, VacuumMerlin, Hydrolox, Methalox, SolidMotor, Hypergolic, DryJet, Xenon };
+enum ExhaustFamily { Kero, Saturn, Merlin, VacuumMerlin, Hydrolox, Methalox, SolidMotor, Hypergolic, DryJet, Xenon, HotDuct };
 inline float exhaustSlope(uint family,float confinement,bool shock){
     if(family==Xenon)return .14f;
     if(family==DryJet)return .19f;
@@ -759,6 +759,11 @@ inline float4 exhaustLight(EffectRaster in,texture3d<float> noise){
         fire=float3(1.33f,.73f,.36f);
         shell=float3(.95f,.62f,.37f);
         intensity=1.28f;
+    }else if(family==HotDuct){
+        hot=float3(1.51f,1.41f,1.95f);
+        fire=float3(.43f,.39f,.93f);
+        shell=float3(.76f,.36f,.19f);
+        intensity=.39f;
     }else if(family==Hypergolic){
         hot=float3(1.67f,1.44f,1.16f);
         fire=float3(.94f,.47f,.22f);
@@ -817,8 +822,7 @@ inline float4 exhaustLight(EffectRaster in,texture3d<float> noise){
         float2 streak=q.yz+(.15f+mixIn*(.30f+.023f*x))*roll;
         float r=length(streak);
         if(turbine){
-            // The aircraft catalogue has dry turbines. A faint warm
-            // exit and transparent mixing wake, with no afterburner.
+            // Dry turbines have a faint warm exit and transparent mixing wake.
             float haze=exp2(-1.8f*r*r/(1.f+.19f*x))*(1.f-smoothstep(.02f,1.f,t));
             float gas=haze*ds*saturate(.55f+.67f*curl);
             radiance+=(float3(.88f,.34f,.12f)*exp2(-1.72f*x)*power+float3(.135f,.144f,.158f))*gas;

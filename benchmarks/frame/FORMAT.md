@@ -219,7 +219,9 @@ Scale gives the exit radius in metres. Air gives pressure
 confinement from 0 to 1, with lower values allowing wider expansion.
 The seed's low four bits select the family. Codes 0–9 are Kerosene,
 F1, Merlin, MerlinVac, Hydrogen, Methane, Solid, Storable, Turbine
-and Ion. [Packet generation](../../src/exhaust_fx.rs)
+and Ion. Code 10 is the luminous ramjet or scramjet exhaust. This uses
+the same v25 layout. Earlier readers reject family 10. Values 11–15
+remain invalid. [Packet generation](../../src/exhaust_fx.rs)
 
 A ground wash record (13) combines nearby jets on one hull into one
 thrust-weighted ground footprint. Scale gives the spread in metres,

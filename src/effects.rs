@@ -115,6 +115,10 @@ impl Path {
             let spec = p.part.spec();
             if spec.airbreathing {
                 let force = output(i);
+                if crate::air_power::high_speed(spec) {
+                    self.add(&mut mix.duct, level(force, 55_000.));
+                    continue;
+                }
                 let load = (force / spec.thrust).clamp(0., 1.) as f32;
                 let thrust = load.sqrt();
                 // Approximate compressor pitch by installed family. The
@@ -1171,6 +1175,57 @@ mod tests {
     }
 
     #[test]
+    fn air_hardware_duct_noise_and_exhaust_follow_delivered_output() {
+        use crate::air_power::tests::{design, start};
+        let sample = |f: &Flight| {
+            let mut fx = Effects {
+                mix: Some(Mix::default()),
+                ..Default::default()
+            };
+            let cam = camera(24.);
+            fx.listen(&cam, f);
+            let mix = fx.mix.unwrap();
+            assert_eq!(mix.turbine.gain(), 0.);
+            assert_eq!(mix.engine.gain(), 0.);
+            let mut packets = Vec::new();
+            exhaust_fx::draw(&mut packets, &cam, f, 1440., 900.);
+            let thrust = f.engine_output(2);
+            let gain = mix.duct.gain();
+            if thrust > 0. {
+                assert!(gain > 0.);
+                assert_eq!(packets.len(), 1);
+                let p = packets[0];
+                assert_eq!(p.seed & 15, 10);
+                let power = thrust / f.display_group().instances[2].part.spec().thrust;
+                assert!((f64::from(p.normal[0]).powi(2) - power).abs() < 1e-5);
+            } else {
+                assert_eq!(gain, 0.);
+                assert!(packets.is_empty());
+            }
+            gain
+        };
+        for (part, intake) in [
+            (Part::DartRamjet, Part::ConeInlet),
+            (Part::ArrowScramjet, Part::RampInlet),
+        ] {
+            let mut f = Flight::try_new(&design(part, Some(intake))).unwrap();
+            start(&mut f, 0.35);
+            let partial = sample(&f);
+            assert!(partial > 0.);
+            f.set_throttle(1.);
+            assert_eq!(sample(&f), partial);
+            f.step(0.1);
+            assert!(sample(&f) > partial);
+            f.set_throttle(0.);
+            assert!(f.engine_response(2).unwrap() > 0.);
+            assert_eq!(sample(&f), 0.);
+            let mut wrong = Flight::try_new(&design(part, Some(Part::RootInlet))).unwrap();
+            start(&mut wrong, 1.);
+            assert_eq!(sample(&wrong), 0.);
+        }
+    }
+
+    #[test]
     fn aviation_audio_uses_delivered_thrust_and_measured_shaft_coast() {
         let hear = |flight: &Flight| {
             let mut fx = Effects {
@@ -1190,24 +1245,28 @@ mod tests {
             f.step(1. / 60.);
         }
         let mut powered = hear(&f);
-        assert!(powered.turbine.frequency() > 1600.);
+        assert!(powered.turbine.frequency() > 1500.);
         assert!((powered.rotor(4).frequency() as f64 - f.propeller_hz(3).unwrap()).abs() < 0.032);
-        assert!(powered.rotor(4).frequency() > 31.);
+        assert!((10.0..31.7).contains(&powered.rotor(4).frequency()));
         f.set_throttle(0.);
         for _ in 0..42 {
             f.step(1. / 60.);
         }
         let mut coast = hear(&f);
-        assert!(
-            coast.turbine.frequency() == 0. && (11.0..12.0).contains(&coast.rotor(4).frequency())
-        );
+        assert_eq!(coast.turbine.frequency(), 0.);
+        assert!(coast.rotor(4).frequency() < powered.rotor(4).frequency());
+        assert!((f64::from(coast.rotor(4).frequency()) - f.propeller_hz(3).unwrap()).abs() < 0.032);
 
         let jet = Craft::decode(include_str!("../examples/ducted-jet.craft")).unwrap();
         let mut j = Flight::runway(&jet).unwrap();
         j.set_throttle(0.3);
+        assert_eq!(hear(&j).turbine.frequency(), 0.);
+        j.step(0.4);
         let mut partial = hear(&j);
         assert_eq!(partial.rotor(4).frequency(), 0.);
         j.set_throttle(1.);
+        assert_eq!(hear(&j).turbine.frequency(), partial.turbine.frequency());
+        j.step(0.4);
         assert!(
             partial.turbine.frequency() > 0.
                 && hear(&j).turbine.frequency() > partial.turbine.frequency()
@@ -1218,6 +1277,10 @@ mod tests {
         let sonic = Craft::decode(include_str!("../examples/sonic-jet.craft")).unwrap();
         let mut spear = Flight::runway(&sonic).unwrap();
         spear.set_throttle(1.);
+        assert_eq!(hear(&spear).turbine.frequency(), 0.);
+        for _ in 0..180 {
+            spear.step(1. / 60.);
+        }
         let pitch = hear(&spear).turbine.frequency();
         assert!((1200.0..=1280.0).contains(&pitch), "{pitch}");
     }

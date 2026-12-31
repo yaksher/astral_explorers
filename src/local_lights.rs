@@ -89,6 +89,7 @@ impl Source {
             7 => ([0.84, 0.43, 0.2], 12.),
             8 => ([0.18, 0.044, 0.009], 4.), // dry turbine
             9 => ([0.08, 0.27, 0.79], 5.),   // ion
+            10 => ([0.33, 0.27, 0.61], 8.),  // ramjet or scramjet
             _ => ([1.39, 0.44, 0.096], 21.),
         };
         let length = delta.len();
@@ -283,6 +284,19 @@ mod tests {
         assert_eq!(collect(&scene, &[burst]).records[0][2], flash);
         burst.direction = [1., 0., 0.];
         assert_eq!(collect(&scene, &[burst]).count, 0.);
+    }
+
+    #[test]
+    fn air_hardware_duct_light_fades_with_delivered_power() {
+        let mut plume = jet(0.);
+        plume.seed = 0xfeed_000a;
+        let full = Source::from_effect(&plume).unwrap();
+        assert!(full.rgb[2] > full.rgb[0]);
+        plume.normal[0] = 0.5;
+        let dim = Source::from_effect(&plume).unwrap();
+        assert_eq!(dim.range2 * 4., full.range2);
+        plume.normal[0] = 0.;
+        assert!(Source::from_effect(&plume).is_none());
     }
 
     #[test]
