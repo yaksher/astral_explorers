@@ -9,7 +9,7 @@ use crate::{
 use bincode::Options;
 use std::io::{self, BufWriter, Write};
 
-const TAG: &[u8; 4] = b"ALC\x0b";
+const TAG: &[u8; 4] = b"ALC\x0c";
 const HEADER: usize = 13;
 const TRAILER: usize = 4;
 pub(super) const MAX_BYTES: usize = 256 * 1024 * 1024;
@@ -419,6 +419,35 @@ mod tests {
     }
 
     #[test]
+    fn t10_checkpoint_resumes_cold_and_spooling_wren() {
+        let craft = Craft::decode(include_str!("../../examples/wren-trainer.craft")).unwrap();
+        let mut live = Session::new(&craft, Site::Apron).unwrap();
+        assert_eq!(live.world().engine_response(0), Some(0.));
+        let mut cold = decode(&encode(&live).unwrap()).unwrap();
+        for session in [&mut live, &mut cold] {
+            for cmd in [Command::Throttle(1.), Command::Stage] {
+                assert!(session.submit(0, edge(session, 0, cmd)));
+            }
+            for _ in 0..12 {
+                session.advance();
+            }
+            assert!(session.world().engine_output(0) > 0.);
+            let drive = session.world().engine_response(0).unwrap();
+            assert!(drive > 0. && drive < 1.);
+        }
+        let bytes = encode(&live).unwrap();
+        assert_same(&cold, &bytes);
+        let mut hot = decode(&bytes).unwrap();
+        assert_same(&hot, &bytes);
+        for session in [&mut live, &mut hot] {
+            for _ in 0..24 {
+                session.advance();
+            }
+        }
+        assert_same(&hot, &encode(&live).unwrap());
+    }
+
+    #[test]
     fn t10_checkpoint_rejects_corruption_and_invalid_authority() {
         let mut live = pair(&Craft::decode("KSP7 0 AaBaDa").unwrap());
         let bytes = encode(&live).unwrap();
@@ -426,9 +455,20 @@ mod tests {
         let mut corrupt = bytes.clone();
         corrupt[HEADER] ^= 0b1000_0000;
         assert!(decode(&corrupt).is_err());
-        assert_eq!(&bytes[..4], b"ALC\x0b");
-        // Flipping bit zero at offset three makes a validly checksummed v10 image.
-        for offset in [0, 3, 4, 8] {
+        assert_eq!(&bytes[..4], b"ALC\x0c");
+        for previous in [10, 11] {
+            let mut stale = bytes[..bytes.len() - TRAILER].to_vec();
+            stale[3] = previous;
+            stale.extend(checksum(&stale).to_le_bytes());
+            assert!(decode(&stale).is_err());
+        }
+        for previous in [461_u32, 462] {
+            let mut stale = bytes[..bytes.len() - TRAILER].to_vec();
+            stale[4..8].copy_from_slice(&previous.to_le_bytes());
+            stale.extend(checksum(&stale).to_le_bytes());
+            assert!(decode(&stale).is_err());
+        }
+        for offset in [0, 4, 8] {
             let mut incompatible = bytes[..bytes.len() - TRAILER].to_vec();
             incompatible[offset] ^= 1;
             incompatible.extend(checksum(&incompatible).to_le_bytes());
