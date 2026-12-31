@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-d8f71e31-a22",
   "createdAt" : "2026-12-31T20:40:21.006Z",
   "dependencies" : [
     "13-heavy-wheels",
@@ -23,5 +24,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Fly an editable loaded aircraft with retractable transport gear",
-  "updatedAt" : "2026-12-31T20:40:21.008Z"
+  "updatedAt" : "2026-12-31T20:40:38.138Z"
 }
