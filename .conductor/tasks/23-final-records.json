@@ -10,7 +10,7 @@
     "31-kite-final",
     "00-disk-objects"
   ],
-  "details" : "Extend 1916d9b30c9f38b5dfe240d8147130c2366f02b4 with the exact approved report deltas from 0ad6c665, 6957bfc3, 34a1c73f, 728a9ace then 0c321c1e, final 31-kite-final and the tracker/00.md-only cleanup record. Preserve the 133 + 178 + 52 existing files and historical Kite checks. Integrated reproductions must keep ef21a49a separate from 281eab45. Include no live source, task files, builds, clocks, deployment or user paths. Verify all supplied hashes, ordinary checkout inputs, additive logs, combined links, limitations and repeatable offline checks. Keep evidence in benchmarks and a small tracker/23.md verification, existing worktree, no large new output.\nUse only a396e9a6d8904ca929cfc9ac9a233354e285ed10 tracker/00.md addition from the disk worker, no cleanup scripts. Its offline verifier confirmed 35 hashes and both inventories.\nUse only f96a0632380d91a8345da265000e01d65d2d503a for final Kite. Keep the historical and current results distinct despite identical truncated input recordings. Verify from retained data without running flight.",
+  "details" : "Extend 1916d9b30c9f38b5dfe240d8147130c2366f02b4 with the exact approved report deltas from 0ad6c665, 6957bfc3, 34a1c73f, 728a9ace then 0c321c1e, final 31-kite-final and the tracker/00.md-only cleanup record. Preserve the 133 + 178 + 52 existing files and historical Kite checks. Integrated reproductions must keep ef21a49a separate from 281eab45. Include no live source, task files, builds, clocks, deployment or user paths. Verify all supplied hashes, ordinary checkout inputs, additive logs, combined links, limitations and repeatable offline checks. Keep evidence in benchmarks and a small tracker/23.md verification, existing worktree, no large new output.\nUse only a396e9a6d8904ca929cfc9ac9a233354e285ed10 tracker/00.md addition from the disk worker, no cleanup scripts. Its offline verifier confirmed 35 hashes and both inventories.\nUse only f96a0632380d91a8345da265000e01d65d2d503a for final Kite. Keep the historical and current results distinct despite identical truncated input recordings. Verify from retained data without running flight.\nAccepted 5e3d609a289be603c41311f039a0351f96703ede on 1916d9b3. Rechecked all seven original deltas for identical study blobs, modes and log additions. The 74 new files and earlier sets match, 5,474 local references verified. Keep wt-98f0f13a-ae8/dist/23-final-records 296 KiB de4c732a, reports 9b568620 and 1,541 inputs 03891020. Preserve both distinct Kite results and allocation caveats. Offline evidence only.",
   "id" : "23-final-records",
   "labels" : [
     "M3",
@@ -25,7 +25,7 @@
     "task-31"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Preserve the final flight and impact controls before publication",
-  "updatedAt" : "2026-12-31T21:56:58.810Z"
+  "updatedAt" : "2026-12-31T21:57:27.032Z"
 }
