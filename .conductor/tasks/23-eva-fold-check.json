@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-83e2c97e-a6d",
   "createdAt" : "2026-12-31T21:42:22.348Z",
   "dependencies" : [
     "00-followups-push",
@@ -25,5 +26,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Verify smoother EVA seam motion and fragment copies on the combined game",
-  "updatedAt" : "2026-12-31T21:55:49.875Z"
+  "updatedAt" : "2026-12-31T22:25:21.998Z"
 }
