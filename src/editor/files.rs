@@ -497,6 +497,170 @@ mod tests {
     }
 
     #[test]
+    fn desktop_titles_round_trip_through_the_native_library() {
+        check("titles", |lib, dir| {
+            let original = Craft::default();
+            let replacement = Craft::empty();
+            let mut titles = vec![
+                "Demo.",
+                "Demo..",
+                "Demo .v2",
+                "CONSOLE",
+                "COM01",
+                "COM10",
+                "LPT10",
+                "CONIN",
+                "CONOUT",
+                "demo.CON",
+                "xCON",
+                "COM1x",
+                "Pilot's #2",
+            ];
+            let longest = "W".repeat(MAX_NAME_CHARS);
+            titles.push(&longest);
+            let windows_only = [
+                "cOn",
+                "PrN.txt",
+                "Aux.tar.gz",
+                "nul..x",
+                "COM1 .v2",
+                "lPt9",
+                "COM0",
+                "LPT0",
+                "CoNiN$",
+                "conout$.x",
+                "Lab<",
+                "Lab>",
+                "Lab\"",
+                "Lab|",
+                "Lab?",
+                "Lab*",
+            ];
+            let too_long = "X".repeat(MAX_NAME_CHARS + 1);
+            let mut invalid = vec![
+                "", " ", ".hidden", " COM", "NUL ", "A/B", "A\\B", "A:B", "A\0B", "A\nB", "COM¹",
+                &too_long,
+            ];
+            if cfg!(windows) {
+                invalid.extend(windows_only);
+            } else {
+                titles.extend(windows_only);
+            }
+            for name in invalid {
+                assert!(
+                    matches!(lib.save(name, &original, true), Err(Other(_))),
+                    "{name:?}"
+                );
+                assert!(lib.load(name).is_err(), "{name:?}");
+            }
+            assert!(!dir.exists());
+            for &name in &titles {
+                lib.save(name, &original, false).unwrap();
+                assert_eq!(lib.save(name, &replacement, false), Err(Exists));
+                assert_eq!(lib.load(name).unwrap(), original);
+                lib.save(name, &replacement, true).unwrap();
+                assert_eq!(
+                    fs::read(dir.join(format!("{name}.craft"))).unwrap(),
+                    replacement.encode().as_bytes()
+                );
+            }
+            let reopened = Library::at(dir.to_owned());
+            titles.sort_by_key(|name| name.to_ascii_lowercase());
+            assert_eq!(reopened.names().unwrap(), titles);
+            for name in titles {
+                assert_eq!(reopened.load(name).unwrap(), replacement);
+            }
+        });
+    }
+
+    #[test]
+    fn interrupted_design_save_preserves_the_original_and_foreign_temporary() {
+        check("interrupted", |lib, dir| {
+            let original = Craft::default();
+            let replacement = Craft::empty();
+            let dest = dir.join("Flight.craft");
+            let tmp = dir.join(format!("Flight.craft.{}.tmp", std::process::id()));
+            lib.save("Flight", &original, false).unwrap();
+            let before = fs::read(&dest).unwrap();
+            fs::write(&tmp, b"partial").unwrap();
+            assert_eq!(
+                lib.save("Flight", &replacement, true),
+                Err(Other("Cannot create craft file"))
+            );
+            assert_eq!(fs::read(&dest).unwrap(), before);
+            assert_eq!(fs::read(&tmp).unwrap(), b"partial");
+            assert_eq!(lib.names().unwrap(), ["Flight"]);
+            assert_eq!(lib.load("Flight").unwrap(), original);
+            fs::remove_file(&tmp).unwrap();
+            lib.save("Flight", &replacement, true).unwrap();
+            assert!(!tmp.exists());
+            assert_eq!(lib.load("Flight").unwrap(), replacement);
+        });
+    }
+
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    fn desktop_library_and_scale_survive_relaunch() {
+        use crate::ui_scale::UiScale;
+        use std::{env, process};
+
+        // Run each launch with its own environment. Changing HOME or LOCALAPPDATA in
+        // this process could redirect unrelated tests running at the same time.
+        const CHILD: &str = "ASTRAL_TEST_STORAGE_HOME";
+        #[cfg(target_os = "macos")]
+        const DATA: &str = "Library/Application Support/Astral Explorers";
+        #[cfg(windows)]
+        const DATA: &str = "Astral Explorers";
+        let Some(home) = env::var_os(CHILD).map(PathBuf::from) else {
+            let root = env::temp_dir().join(format!("astral-storage-{}", process::id()));
+            fs::create_dir(&root).unwrap();
+            let name = "editor::files::tests::desktop_library_and_scale_survive_relaunch";
+            for expected in ["1 70\n", "1 120\n"] {
+                let status = process::Command::new(env::current_exe().unwrap())
+                    .args(["--exact", name])
+                    .env(CHILD, &root)
+                    .env("HOME", &root)
+                    .env("LOCALAPPDATA", &root)
+                    .env_remove("ASTRAL_EXPLORERS_UI_SCALE")
+                    .status()
+                    .unwrap();
+                assert!(status.success());
+                assert_eq!(
+                    fs::read_to_string(root.join(DATA).join("ui.settings")).unwrap(),
+                    expected
+                );
+            }
+            fs::remove_dir_all(root).unwrap();
+            return;
+        };
+        assert_eq!(home.parent(), Some(env::temp_dir().as_path()));
+        let dir = home.join(DATA);
+        assert_eq!(crate::platform::data_dir(), Some(dir.clone()));
+        let library = Library::default();
+        let craft = Craft::default();
+        if !dir.exists() {
+            assert_eq!(UiScale::startup(true).unwrap(), UiScale::default());
+            assert!(library.names().unwrap().is_empty());
+            library.save("Kestrel", &craft, false).unwrap();
+            UiScale::MIN.persist().unwrap();
+        } else {
+            assert_eq!(UiScale::startup(true).unwrap(), UiScale::MIN);
+            assert_eq!(UiScale::startup(false).unwrap(), UiScale::default());
+            assert_eq!(library.names().unwrap(), ["Kestrel"]);
+            assert_eq!(library.load("Kestrel").unwrap(), craft);
+            if dir.join("kestrel.craft").exists() {
+                assert_eq!(library.save("kestrel", &Craft::empty(), false), Err(Exists));
+                assert_eq!(library.load("kestrel").unwrap(), craft);
+            }
+            library.rename("Kestrel", "kestrel").unwrap();
+            assert_eq!(library.names().unwrap(), ["kestrel"]);
+            UiScale::MAX.persist().unwrap();
+            assert_eq!(fs::read(dir.join("ui.settings")).unwrap(), b"1 120\n");
+            assert_eq!(library.load("kestrel").unwrap(), craft);
+        }
+    }
+
+    #[test]
     fn saved_name_order_is_case_folded_with_exact_spelling_ties() {
         let expected = [
             "ALPHA", "Alpha", "alpha", "Aquila 2", "Beta", "beta", "Zulu",
