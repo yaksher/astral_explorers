@@ -1,0 +1,27 @@
+{
+  "createdAt" : "2026-12-31T20:40:21.006Z",
+  "dependencies" : [
+    "13-heavy-wheels",
+    "30-wheel-fold",
+    "31-load-ladder",
+    "14-skin-loads"
+  ],
+  "details" : "On c2b07ca5 build one plausible loaded aircraft with mirrored Condor mains and a compatible nose leg. Verify editable geometry, load distribution and static clearance. Use normal flight controls and the standard runway for takeoff, retraction, a turn, deployment, and a controlled approach. Compare gentle and hard touchdown branches from a shared approach if reachable. Record speed, sink, attitude, initial wheel and airframe contact, first damage and lost parts, stopping distance, crew, and replay/restore. Separate operational limits and invalid approaches from defects. Preserve the design, control schedule and repeatable evidence in benchmarks/spaceplane, and record in tracker/31.md with cross-links. No stock content, thresholds, engine, model or flight code edits.",
+  "id" : "31-heavy-flight",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-14",
+    "task-20",
+    "task-23",
+    "task-30",
+    "task-31",
+    "T05",
+    "T07"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Fly an editable loaded aircraft with retractable transport gear",
+  "updatedAt" : "2026-12-31T20:40:21.008Z"
+}

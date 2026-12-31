@@ -1,0 +1,20 @@
+{
+  "createdAt" : "2026-12-31T20:40:21.006Z",
+  "dependencies" : [
+    "20-support-span"
+  ],
+  "details" : "Test whether a slow initial witness on the uniform slide_end path hides a closing edge before a wider patch is selected. Two free coaxial T-22s in vacuum, one with transverse spin and one at rest, both orders, zero spin and an opening control, no ground or prior support. Compare independent finite-cap overlap with actual point velocities, first patch, resolved impulse and accepted pre-correction state. Distinguish supported live Flight::step_to behavior, forced cast and mathematical reference. Require real uniform branch reachability and delayed response beyond 120 µm before recommending any change. Stop if already handled or only a forced trajectory fails. No production changes or trials of held work. Record in benchmarks/encounters and tracker/20.md.",
+  "id" : "20-uniform-cap",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T05"
+  ],
+  "parentID" : "20",
+  "status" : "todo",
+  "title" : "Check the first moving rim in a rotating flush contact",
+  "updatedAt" : "2026-12-31T20:40:21.008Z"
+}
