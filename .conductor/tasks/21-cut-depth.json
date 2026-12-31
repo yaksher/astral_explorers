@@ -4,7 +4,7 @@
   "dependencies" : [
     "21-impact-depth"
   ],
-  "details" : "On the frozen dry 500 m/s model 457 observation at tick 56 identify when and why fragments 27/29 overlap by 1.464 m. Independently bound the solids before and after cuts, assess inherited embedding, accepted free advance, contact, ground, joint changes, separation, and pair selection. Follow subsequent re-entry, peak and recovery for at least two ticks after each peak. Check energy and pair limits, preserve pre/post pose fixtures, controls and thread parity. Compare to 250 m/s opening attached parts with >0.5 m inherited overlap. Separate the issue from early 11/29 ground translation. Deliver diagnostic evidence, limitations and proposed next step only in benchmarks/encounters and tracker/21.md with cross-links for 14/20/23.",
+  "details" : "On the frozen dry 500 m/s model 457 observation at tick 56 identify when and why fragments 27/29 overlap by 1.464 m. Independently bound the solids before and after cuts, assess inherited embedding, accepted free advance, contact, ground, joint changes, separation, and pair selection. Follow subsequent re-entry, peak and recovery for at least two ticks after each peak. Check energy and pair limits, preserve pre/post pose fixtures, controls and thread parity. Compare to 250 m/s opening attached parts with >0.5 m inherited overlap. Separate the issue from early 11/29 ground translation. Deliver diagnostic evidence, limitations and proposed next step only in benchmarks/encounters and tracker/21.md with cross-links for 14/20/23.\nAccepted a3dbd209 atop 73b15770. Actual 500 m/s cases hit slide_end on 53 and 58 and loaded on 56, a peak of 1.558 m before correction. Ground impulse and shifts separately confirmed. The 250 m/s 568.578 mm opening depth already existed before the cut. Retain wt-ad1cbea9-ac1/dist/21-cut-depth 52 entries 41760818 and saved poses ce82068c. Pair and ground candidate tests continue independently. No deployment.",
   "id" : "21-cut-depth",
   "labels" : [
     "M3",
@@ -17,7 +17,7 @@
     "T07"
   ],
   "parentID" : "21",
-  "status" : "review",
+  "status" : "done",
   "title" : "Trace the sustained overlap between fragments 27 and 29 after breakup",
-  "updatedAt" : "2026-12-31T20:33:02.957Z"
+  "updatedAt" : "2026-12-31T20:33:35.717Z"
 }

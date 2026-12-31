@@ -4,7 +4,7 @@
   "dependencies" : [
     "14-failure-reference"
   ],
-  "details" : "Exercise actual paired vehicles across the axial compression entry cutoff. Use centered caps, co-rotation and matched poses. Compare the ordinary production path to an isolated test bypassing only entry spin. Verify eligibility, actual spin, four witnesses, handoff and work and impulse for both bodies. Measure permanent set, jam and cuts through release and 125 ms later. Refine any discrepancy with the T04 checks, then match load history integrals and available work from the same initial state to attribute differences. Preserve all guards outside the test and stop if no irreversible differences. No gameplay edits. Report in benchmarks/encounters and tracker/14.md with related links.",
+  "details" : "Exercise actual paired vehicles across the axial compression entry cutoff. Use centered caps, co-rotation and matched poses. Compare the ordinary production path to an isolated test bypassing only entry spin. Verify eligibility, actual spin, four witnesses, handoff and work and impulse for both bodies. Measure permanent set, jam and cuts through release and 125 ms later. Refine any discrepancy with the T04 checks, then match load history integrals and available work from the same initial state to attribute differences. Preserve all guards outside the test and stop if no irreversible differences. No gameplay edits. Report in benchmarks/encounters and tracker/14.md with related links.\nAccepted the single 61d7f962 diagnostic over 86ebac06. At 1.8 m/s, 0.0201 rad/s, ordinary set ≈124 µm and isolated compression ≈280 µm. Larger rebound impulse under compression precedes the difference. Equal impulse, moment and budget histories reverse the ranking. No jam or cut. Coarse set error up to 4.59% despite <2% peak load and impulse. No threshold change. Retain wt-dee7eef1-bd7/dist/14-spin-entry, 40 files manifest 40cbbf6a.",
   "id" : "14-spin-entry",
   "labels" : [
     "M3",
@@ -17,7 +17,7 @@
     "T04"
   ],
   "parentID" : "14",
-  "status" : "review",
+  "status" : "done",
   "title" : "Test irreversible impact damage across the axial spin cutoff",
-  "updatedAt" : "2026-12-31T20:32:31.970Z"
+  "updatedAt" : "2026-12-31T20:33:35.717Z"
 }
