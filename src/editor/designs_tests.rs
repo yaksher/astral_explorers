@@ -705,6 +705,65 @@ fn trail_rover_loads_in_the_hangar_and_saves_edits_to_a_separate_copy() {
 }
 
 #[test]
+fn trail_support_preview_survives_save_as_and_matches_the_runway() {
+    in_library("trail-stance", |e| {
+        let mut plane = Editor::plane_bench();
+        std::mem::swap(&mut plane.library, &mut e.library);
+        *e = plane;
+        click(e, "Load");
+        click(e, "Examples");
+        enter(e, "Trail Rover");
+        let stock = e.craft.encode();
+        let preview = |e: &mut Editor, key: u8, loading: &str| {
+            hit(e, key as usize);
+            let frame = draw(e, test_input());
+            let has = |label: &str| frame.texts.iter().any(|t| t.text == label);
+            assert!(has("RUNWAY") && has("4/4 touching") && has("Inside"));
+            // Trail is battery powered. Neither preview should drain its cells.
+            assert!(has(&format!("{loading} 971 kg")));
+        };
+        preview(e, b'H', "Loaded");
+        preview(e, b'F', "Dry");
+        hit(e, 27);
+        click(e, "Save As");
+        enter(e, "Trail Test");
+        click(e, "New");
+        click(e, "Load");
+        enter(e, "Trail Test");
+        assert!(e.title.saved);
+        assert_eq!(e.craft.encode(), stock);
+        preview(e, b'H', "Loaded");
+        hit(e, 27);
+
+        let mut input = test_input();
+        input.hits[13] = 1;
+        let mut frame = Frame::default();
+        let Some(Destination::Flight(Departure::Runway)) =
+            e.draw(&mut Canvas::new(&mut frame, &input), 0.)
+        else {
+            panic!("Runway departure expected");
+        };
+        let mut m = crate::mission::Mission::depart(e, Departure::Runway, false).unwrap();
+        assert_eq!(m.run.sim.mass().round(), 971.);
+        m.advance(2.);
+        let mut forward = test_input();
+        forward.keys[b'I' as usize] = 1;
+        forward.dt = 0.1;
+        let mut pilot = Frame::default();
+        m.draw(
+            &mut Canvas::new(&mut pilot, &forward),
+            0.,
+            &mut None,
+            &mut Default::default(),
+        );
+        assert!(m.run.sim.wheel_supported());
+        assert_eq!(m.run.sim.wheel_drive_input(), [0, 1]);
+        assert!(pilot.texts.iter().any(|t| t.text == "DRIVE"));
+        assert!(!pilot.texts.iter().any(|t| t.text.contains("IMPACT")));
+    });
+}
+
+#[test]
 fn mercury_visitor_loads_the_orbital_docking_craft() {
     in_library("mercury-visitor", |e| {
         click(e, "Load");
