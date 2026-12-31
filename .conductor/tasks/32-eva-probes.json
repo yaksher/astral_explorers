@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Read-only pose queries for the live EVA rig, grounded on actual support geometry in a stable character frame with closest credible support and normals. Hull edges, irregular panels, moving/rotating grip and terrain fixtures. No movement/clock, orbital, save or collision response changes. Coordinate API early with 30-eva-feet. Tests, tracker/32.md.",
+  "details" : "Read-only pose queries for the live EVA rig, grounded on actual support geometry in a stable character frame with closest credible support and normals. Hull edges, irregular panels, moving/rotating grip and terrain fixtures. No movement/clock, orbital, save or collision response changes. Coordinate API early with 30-eva-feet. Tests, tracker/32.md.\nAccepted a744dffc for combined gait and release checks. All 41 tests passed on the verified binary. Retain wt-aa08f34d-219/dist/32-eva-probes with the six listed evidence files. Queries follow physical surfaces and exclude decorative-only parts.",
   "id" : "32-eva-probes",
   "labels" : [
     "M3",
@@ -15,7 +15,7 @@
     "T05"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Provide local surface contacts for the six EVA limbs",
-  "updatedAt" : "2026-12-31T19:02:01.174Z"
+  "updatedAt" : "2026-12-31T19:02:31.394Z"
 }
