@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-1f7cc360-cde",
   "createdAt" : "2026-12-31T22:17:34.173Z",
   "dependencies" : [
     "00-damage-push",
@@ -26,5 +27,5 @@
   "parentID" : "23-field-play",
   "status" : "todo",
   "title" : "Verify the new pilot, rover and design activities together",
-  "updatedAt" : "2026-12-31T22:56:15.691Z"
+  "updatedAt" : "2026-12-31T23:25:07.117Z"
 }
