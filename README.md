@@ -404,6 +404,8 @@ The altimeter strip shows displaced water in litres and buoyancy in kilonewtons.
 
 ## Drive on Rover Track
 
+For a crewed drive in your world, open **Plane Hangar → Load → Examples → [Trail Rover](examples/trail-rover.md)** and select **Runway**. Hold **I** for 6 m/s, then release to brake before turning with **J** or **L**. **K** reverses.
+
 For a rover built from stock parts, load the [survey rover](examples/survey-rover.md) in the Plane Hangar and select **Runway**. Keep **RCS** off and use **I/K** for travel and **J/L** for steering. This craft runs on the ordinary flight surface at about 1 cm/s.
 
 For a heavier rover, open **Ground → Rover wheels**. **Trail wheel** has a 0.92 m tyre and a 6 m/s drive. **Quarry wheel** trades speed for pulling power with a 1.56 m tyre and a 4 m/s drive. Fit matching pairs ahead of and behind the centre of mass, pointing down. Add a charged battery and a command unit. Release the drive keys to brake. Check **BAT** while driving, as a heavy load can drain a small battery quickly.

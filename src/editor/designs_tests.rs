@@ -628,6 +628,83 @@ fn wren_trainer_edits_survive_a_personal_save_without_changing_the_example() {
 }
 
 #[test]
+fn trail_rover_loads_in_the_hangar_and_saves_edits_to_a_separate_copy() {
+    use crate::ui_scale::UiScale;
+
+    in_library("trail", |e| {
+        let mut plane = Editor::plane_bench();
+        std::mem::swap(&mut plane.library, &mut e.library);
+        *e = plane;
+        let stock = Craft::decode(include_str!("../../examples/trail-rover.craft")).unwrap();
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            click(e, "Load");
+            click(e, "Examples");
+            let mut input = test_input();
+            input.text_edits[..5].copy_from_slice(b"trail");
+            let mut frame = Frame::default();
+            assert!(
+                e.draw(&mut Canvas::scaled(&mut frame, &input, scale), 0.)
+                    .is_none()
+            );
+            let label = frame
+                .texts
+                .iter()
+                .find(|t| t.text == "Trail Rover")
+                .unwrap();
+            let hint = frame
+                .texts
+                .iter()
+                .find(|t| t.text.contains("J L steer"))
+                .unwrap();
+            assert_eq!(label.color, MINT);
+            assert!(label.x + measure(&label.text, label.size, label.font) < hint.x);
+            assert!(hint.x + measure(&hint.text, hint.size, hint.font) < input.width);
+            let mut activate = test_input();
+            if scale == UiScale::MIN {
+                activate.mx = label.x + label.size;
+                activate.my = label.y + 0.5 * label.size;
+                activate.pressed = true;
+                activate.hits[DOUBLE_CLICK] = 1;
+            } else {
+                activate.hits[13] = 1;
+            }
+            assert!(
+                e.draw(&mut Canvas::scaled(&mut frame, &activate, scale), 0.)
+                    .is_none()
+            );
+            assert!(e.is_hangar() && e.dialog.is_none() && !e.title.saved);
+            assert_eq!(e.craft, stock);
+            assert_eq!(e.design_name(), "Trail Rover");
+            if scale == UiScale::MIN {
+                let camera = e
+                    .report
+                    .instances()
+                    .iter()
+                    .find(|p| p.part.spec().label.as_ref() == "Mastcam-Z")
+                    .unwrap();
+                e.remove(camera.index);
+                assert_ne!(e.craft, stock);
+                click(e, "Save As");
+                enter(e, "Local Trail");
+                assert_eq!(e.library.load("Local Trail").unwrap(), e.craft);
+            }
+        }
+        let mut input = test_input();
+        input.hits[13] = 1;
+        assert!(matches!(
+            e.draw(&mut Canvas::new(&mut Frame::default(), &input), 0.),
+            Some(Destination::Flight(Departure::Runway))
+        ));
+        click(e, "Load");
+        click(e, "Local Trail");
+        hit(e, 13);
+        assert!(e.title.saved && e.report.stages().is_ok());
+        assert_eq!(e.craft, e.library.load("Local Trail").unwrap());
+        assert_ne!(e.craft, stock);
+    });
+}
+
+#[test]
 fn mercury_visitor_loads_the_orbital_docking_craft() {
     in_library("mercury-visitor", |e| {
         click(e, "Load");
