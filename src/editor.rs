@@ -30,6 +30,8 @@ mod touch;
 mod ui_performance;
 mod weld;
 mod wind;
+#[cfg(test)]
+mod workshop_tests;
 use astral_explorers::craft::{self, Craft, Part, PlacementError, Profile, Report, Source};
 use astral_explorers::flight::{Body, G0};
 use placement::{Candidate, Tools};
