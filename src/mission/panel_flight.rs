@@ -95,11 +95,12 @@ fn separate_panels_in_flight() {
             .wall_seat()
             .map(f64::from);
         println!(
-            "mount {:?} F {:.2} N, generic fitting distance {:.4} m",
+            "mount {:?} F {:.2} N, seat error {:.8} m",
             link.slots,
             link.force.len(),
             (link.socket - Vec3::new(x, y, z)).len()
         );
+        assert!((link.socket - Vec3::new(x, y, z)).len() < 2e-5);
         assert!(!link.weld && link.strut.is_none() && link.damage == 0. && link.force.len() > 1.);
     }
     println!(

@@ -695,9 +695,6 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
         for copy in 0..ring.copies {
             let first = base + usize::from(copy) * ring.len();
             let parent = craft.host_slot(ring, copy);
-            let host = parts[parent].transform();
-            let spec = parts[parent].hardware();
-            let surface = spec.wall_at(ring.offset);
             let start = first + usize::from(ring.rail.is_some());
             let end = first + ring.len();
             let anchor = start + ring.anchor;
@@ -729,22 +726,35 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
                     false,
                 );
             }
-            let mut angle = f32::from(ring.degrees).to_radians();
-            // The second mirrored mount reflects in its own host's YZ plane.
-            // Only a radial array steps around the centre stack by copy.
-            if ring.mirror && copy == 1 && ring.socket.is_none() {
-                angle = -angle;
-            } else if ring.host < craft.stack.len() {
-                angle += std::f32::consts::TAU * f32::from(copy) / f32::from(ring.copies);
-            }
-            let (s, c) = angle.sin_cos();
+            let (socket, normal) =
+                if let Some((point, axes)) = craft.skin_frame(ring, copy, parts[parent]) {
+                    // Both are already in assembly space. An edited child can
+                    // move away from this anchor, adding a real bending arm.
+                    (point, axes[2])
+                } else {
+                    let host = parts[parent].transform();
+                    let surface = parts[parent].hardware().wall_at(ring.offset);
+                    let mut angle = f32::from(ring.degrees).to_radians();
+                    // The second mirrored mount reflects in its own host's YZ plane.
+                    // Only a radial array steps around the centre stack by copy.
+                    if ring.mirror && copy == 1 {
+                        angle = -angle;
+                    } else if ring.host < craft.stack.len() {
+                        angle += std::f32::consts::TAU * f32::from(copy) / f32::from(ring.copies);
+                    }
+                    let (s, c) = angle.sin_cos();
+                    (
+                        host.point(surface.point(s, c)),
+                        host.normal(surface.axes(s, c)[2]),
+                    )
+                };
             let wall = if ring.rail.is_some() { first } else { anchor };
             attach(
                 wall,
                 parent,
                 (
-                    vector(host.normal(surface.axes(s, c)[2])),
-                    vector(host.point(surface.point(s, c))),
+                    vector(normal),
+                    vector(socket),
                     if ring.rail.is_some() {
                         FITTING
                     } else {
@@ -2245,6 +2255,10 @@ impl Structure {
 #[cfg(test)]
 #[path = "ladder.rs"]
 mod ladder;
+
+#[cfg(test)]
+#[path = "skin_loads.rs"]
+mod skin_loads;
 
 #[cfg(test)]
 mod tests {
