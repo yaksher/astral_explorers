@@ -15,7 +15,7 @@
     "task-44"
   ],
   "parentID" : "21-erasure",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Use accepted per-side impact work and retire stale collision contacts",
-  "updatedAt" : "2026-12-31T23:05:58.304Z"
+  "updatedAt" : "2026-12-31T23:05:59.443Z"
 }
