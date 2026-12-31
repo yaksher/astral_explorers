@@ -167,6 +167,8 @@ fn wren_takes_off_before_the_end_of_the_strip_and_climbs() {
         f.mass(),
         90. - f.tilt()
     );
+    let start = f.time;
+    assert_eq!(f.propeller_output(0).unwrap().shaft_kw, 0.);
     s.command(Command::Throttle(1.));
     let mut airborne = false;
     let mut peak_bank = 0_f64;
@@ -179,7 +181,23 @@ fn wren_takes_off_before_the_end_of_the_strip_and_climbs() {
         assert!(!f.sas() && f.crew_strain() == 0.);
         assert_eq!(f.stress.damage, 0.);
         assert!(f.impact_damage().iter().all(|&d| d == 0));
-        assert!(f.propeller_output(0).unwrap().shaft_kw > 125.);
+        let shaft_kw = f.propeller_output(0).unwrap().shaft_kw;
+        if tick <= 30 {
+            // The 140 kW piston engine starts cold. At low Mach its only
+            // derating during the 0.20 s exponential rise is air density.
+            let elapsed = f.time - start;
+            assert!((elapsed - f64::from(tick) / 60.).abs() < 1e-8);
+            let air = f.air_data().unwrap();
+            assert!(air.mach < 0.24);
+            let expected = 140. * (1. - (-elapsed / 0.20).exp()) * (air.density / 1.225).min(1.);
+            assert!(
+                (shaft_kw - expected).abs() < 1e-6,
+                "{elapsed} s: {shaft_kw} kW, expected {expected}"
+            );
+        }
+        if tick >= 30 {
+            assert!(shaft_kw > 125.);
+        }
         // A panel can flag on the initial 2 mm drop onto the wheels,
         // when vertical motion still dominates the relative airflow.
         assert!(!f.panels_stalled() || f.horizontal_speed() < 2.);
