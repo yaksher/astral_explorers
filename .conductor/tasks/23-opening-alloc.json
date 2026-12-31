@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T21:08:27.125Z",
+  "dependencies" : [
+    "23-copy-targets"
+  ],
+  "details" : "Use the 6b190fb2 and 23-skid-copy evidence on corrected dry 525f8ccf. Instrument an isolated test build with mutually exclusive per-site allocator counters, including worker threads, for snapshots, advance and retry reset, floor prediction, sweep/proxies, response, terrain and unattributed work. Separate accepted vs discarded trials, calls, growth, requested bytes, reusable capacity and peak retention. Account for all calls into the first 181 natural and common parked targets at 500 and 250 m/s. Compare target groups selected by trials and casts, plus 500 targets 0/31/32/39 and 250 targets 0/1/64/65/80. Include one and four workers. If a single reusable scratch site accounts for ≥20% of the opening peak group allocation calls or requested bytes at both worker counts, prototype capacity reuse there only. Otherwise record the negative result and stop. Require ≥50% site reduction and net whole-step improvement with bounded retained capacity, identical work, epochs, ordered events, state and TER at both worker counts plus fly, slow and 8 km/s controls. No result caching, held scheduling work, repeated temperature-vector/delayed-copy trials, actual timing or game activation. Retain portable counters, code and checks in benchmarks/encounters, tracker/23.md and relevant logs.",
+  "id" : "23-opening-alloc",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-14",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T05"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Locate repeated allocations in the initial Saturn V collision",
+  "updatedAt" : "2026-12-31T21:08:27.128Z"
+}

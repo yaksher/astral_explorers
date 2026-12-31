@@ -15,7 +15,7 @@
     "task-33"
   ],
   "parentID" : "23-runstead",
-  "status" : "blocked",
+  "status" : "inProgress",
   "title" : "Quantify crash time lost during simulation and desktop handoff",
-  "updatedAt" : "2026-12-31T20:51:05.108Z"
+  "updatedAt" : "2026-12-31T21:08:27.128Z"
 }

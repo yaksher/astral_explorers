@@ -1,0 +1,25 @@
+{
+  "createdAt" : "2026-12-31T21:08:27.125Z",
+  "dependencies" : [
+    "21-impact-shift",
+    "21-cut-depth",
+    "20-projected-hit"
+  ],
+  "details" : "Use ordinary dry 500 at a3dbd209 seq 4404 to determine whether preventing new material intrusion is possible before ground displacement and before acceptance. First replay from synchronized unmodified states. Follow the same actual material points on both bodies against the selected and full beds, separate edits, inherited depth, fresh ingress and discontinuous projection. Use the neighboring shapes as constraints in an offline displacement feasibility check. Test 27 alone, then 27/29 subject to existing per-body 100 mm budgets. Bound actual swept shapes against all neighbors, verify work, negative and separating rows, previous gap and residual for two recovery ticks. Reject any unbounded claim, hidden burial or transferred overlap, new net work, duplicate impulses or added retries. If impossible or inconclusive identify earliest relevant ingress and stop, never clip or force. Verify timeline against 53/4078 and 61/4552, original dry 250 parked and restored slow 2679. The rejected projected-hit pilot is a separate control only. Prefer archived evidence, preserve one/four parity and only private observer builds if necessary. No game changes, new timings, tolerance changes, orbit changes or activation. Record in benchmarks/encounters and tracker/21.md, link 20/23.",
+  "id" : "21-floor-feasible",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-14",
+    "task-15",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T03",
+    "T05"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Check ground and neighbor clearance together before a late terrain correction",
+  "updatedAt" : "2026-12-31T21:08:27.128Z"
+}

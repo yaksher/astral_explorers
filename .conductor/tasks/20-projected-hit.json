@@ -5,7 +5,7 @@
     "20-span-guard",
     "21-impact-shift"
   ],
-  "details" : "Isolate the positive-time moving pair hit on 27/29 in the rejected cf83fe46 tick 58 trial. Compare the predicted poses with actual motion when replay stops at the hit time. From identical seq 19 and seq 20 starts record both bodies, old and fresh rows, ground and pair impulses and corrections, terrain state before/after every shift, and true overlap before acceptance. Use a disappearing hit and a shallow stock correction as controls. Check shortened intervals and independent geometry, paired worker counts and restore. Separate a stale constraint from an earlier physical overlap. Document the smallest safe intervention if supported. Preserve the rejected status, current game behavior, orbital motion and held studies. No activation, tuning, clock or production edits. Portable diagnostic and tracker/20.md with links to trackers 21 and 23.",
+  "details" : "Isolate the positive-time moving pair hit on 27/29 in the rejected cf83fe46 tick 58 trial. Compare the predicted poses with actual motion when replay stops at the hit time. From identical seq 19 and seq 20 starts record both bodies, old and fresh rows, ground and pair impulses and corrections, terrain state before/after every shift, and true overlap before acceptance. Use a disappearing hit and a shallow stock correction as controls. Check shortened intervals and independent geometry, paired worker counts and restore. Separate a stale constraint from an earlier physical overlap. Document the smallest safe intervention if supported. Preserve the rejected status, current game behavior, orbital motion and held studies. No activation, tuning, clock or production edits. Portable diagnostic and tracker/20.md with links to trackers 21 and 23.\nAccepted 9b6da432 evidence over cf83fe46. Reproduced 5 tables and 6 tests with exact packet 420d8cfe. Prior shortened 500 trial, 1.151422 m projected before acceptance crossed ≥44.449 mm clearance. Updated depth the next step came too late. No activation, stock replay separate.",
   "id" : "20-projected-hit",
   "labels" : [
     "M2",
@@ -17,7 +17,7 @@
     "T07"
   ],
   "parentID" : "20",
-  "status" : "review",
+  "status" : "done",
   "title" : "Trace the first fresh hit across a shortened ground step",
-  "updatedAt" : "2026-12-31T21:07:47.112Z"
+  "updatedAt" : "2026-12-31T21:08:27.128Z"
 }

@@ -4,7 +4,7 @@
   "dependencies" : [
     "20-support-span"
   ],
-  "details" : "Reproduce the uniform coaxial T-22 witness with one spinning body on f34db77e. In an isolated experiment test the existing four-point patch at the present epoch before deferring a slow center. Require real zero-time contact and a true closing row. Use the unchanged impulse solver exactly once, then advance normally. Preserve strictly opening, gapped and slow control cases. Reject any duplicate impulse, premature contact, energy or momentum defect, new retries or missed deep approach. Check rotating signs, ownership, 45 degree transverse spin, split, restore and full-tick controls, the continuous rim bound before correction and published pose. Stop at an identified unsafe outcome. Preserve a reproducible trial in benchmarks/encounters and tracker/20.md, link 21/23. No activation, live timing or held studies.",
+  "details" : "Reproduce the uniform coaxial T-22 witness with one spinning body on f34db77e. In an isolated experiment test the existing four-point patch at the present epoch before deferring a slow center. Require real zero-time contact and a true closing row. Use the unchanged impulse solver exactly once, then advance normally. Preserve strictly opening, gapped and slow control cases. Reject any duplicate impulse, premature contact, energy or momentum defect, new retries or missed deep approach. Check rotating signs, ownership, 45 degree transverse spin, split, restore and full-tick controls, the continuous rim bound before correction and published pose. Stop at an identified unsafe outcome. Preserve a reproducible trial in benchmarks/encounters and tracker/20.md, link 21/23. No activation, live timing or held studies.\nAccepted as a rejected experiment at 5df28bab. Both raw worker exports and 4 reducer tests confirmed, 28 of 56 selected runs above 120 µm, 88 controls match apart from the charged cast. Diagonal minimum still −0.127238 m/s despite four stationary samples. Keep offline.",
   "id" : "20-cap-patch",
   "labels" : [
     "M2",
@@ -15,7 +15,7 @@
     "T05"
   ],
   "parentID" : "20",
-  "status" : "review",
+  "status" : "done",
   "title" : "Test the first closing point on otherwise stationary flush faces",
-  "updatedAt" : "2026-12-31T21:04:14.872Z"
+  "updatedAt" : "2026-12-31T21:08:27.128Z"
 }
