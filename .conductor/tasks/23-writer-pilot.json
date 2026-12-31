@@ -4,7 +4,7 @@
   "dependencies" : [
     "23-writer-drift"
   ],
-  "details" : "Use the parity-verified dry writer study and frozen order when the shared machine is quiet and explicitly cleared. Separate wall and simulated time, solve, publish, exchange, consume and reset. Keep all captures, control and observer effects, exact event comparisons, host preflight and postflight and tested pin identities, and report any invalid screen. No change to game scheduling or clock, no competing clocks. Record in benchmarks/encounters and tracker/23.md.\nCheckpoint 08491f6a. Availability reached 31.691 s quiet but all four idle samples were below 85%. No lock acquired, 0/34 timed launches. Result f380af7b covers 44 controls and simulated shortfalls only. Keep wt-5ebeb147-cb8/dist/{23-writer-drift,23-writer-pilot} intact. Wait for sustained quiet and a fresh exclusive grant before any clocks.\nSecond availability record b2562063. Verified 48 samples, eight interrupted by other work and one by indexing. Longest quiet stretch 28.521 s, no reservation or timed launches. Existing result f380af7b unchanged. Keep the original qualification on hold for a genuinely quiet opportunity. Preserve all inputs and logs.",
+  "details" : "Use the parity-verified dry writer study and frozen order when the shared machine is quiet and explicitly cleared. Separate wall and simulated time, solve, publish, exchange, consume and reset. Keep all captures, control and observer effects, exact event comparisons, host preflight and postflight and tested pin identities, and report any invalid screen. No change to game scheduling or clock, no competing clocks. Record in benchmarks/encounters and tracker/23.md.\nCheckpoint 08491f6a. Availability reached 31.691 s quiet but all four idle samples were below 85%. No lock acquired, 0/34 timed launches. Result f380af7b covers 44 controls and simulated shortfalls only. Keep wt-5ebeb147-cb8/dist/{23-writer-drift,23-writer-pilot} intact. Wait for sustained quiet and a fresh exclusive grant before any clocks.\nSecond availability record b2562063. Verified 48 samples, eight interrupted by other work and one by indexing. Longest quiet stretch 28.521 s, no reservation or timed launches. Existing result f380af7b unchanged. Keep the original qualification on hold for a genuinely quiet opportunity. Preserve all inputs and logs.\nThird availability checkpoint 600d1c4c on b2562063. First five samples flagged outside load. All 11 readings including shutdown preserved, 7 high. Verified 3 hashes, exact raw log fbd060fe and archived controls. Logger stopped after targeted termination, no reservation or timed launches. Preserve dist/23-writer-pilot and dist/23-writer-drift in wt-5ebeb147-cb8. Keep blocked pending genuinely sustained idle conditions. Require bounded logger shutdown next time.",
   "id" : "23-writer-pilot",
   "labels" : [
     "M3",
@@ -15,7 +15,7 @@
     "task-33"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "blocked",
   "title" : "Quantify crash time lost during simulation and desktop handoff",
-  "updatedAt" : "2026-12-31T21:10:32.615Z"
+  "updatedAt" : "2026-12-31T21:11:02.063Z"
 }
