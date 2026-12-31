@@ -7,7 +7,7 @@
     "31-load-ladder",
     "14-air-strength"
   ],
-  "details" : "Integrate approved aircraft changes over the corrected terrain model. Recheck the direct and reflected 4-wheel rigs, Swift and Condor folding and stock Spear fit, loaded takeoffs, normal flight, bank / pitch / yaw stress, gentle and hard touchdowns and Wren 30–40 m/s impacts with replay, controls, detached body accounting, both Saturn speeds and high-speed ground and small craft. Check for changed collider encoding, save and replay semantics. Own coordinated model/format bumps if needed, fresh recordings, mission and full suite, native captures, separate verified Mac package and linked tracker/23.md evidence. No publication until review.",
+  "details" : "Integrate approved aircraft changes over the corrected terrain model. Recheck the direct and reflected 4-wheel rigs, Swift and Condor folding and stock Spear fit, loaded takeoffs, normal flight, bank / pitch / yaw stress, gentle and hard touchdowns and Wren 30–40 m/s impacts with replay, controls, detached body accounting, both Saturn speeds and high-speed ground and small craft. Check for changed collider encoding, save and replay semantics. Own coordinated model/format bumps if needed, fresh recordings, mission and full suite, native captures, separate verified Mac package and linked tracker/23.md evidence. No publication until review. Link::Tyre is serialized through Solid.gear and Hull into Debris, while Link::Wheel now denotes nonrolling metalwork. Bump the save version and both model IDs, check LAN checkpoint versions for affected layouts and test detached gear on restore. No migrations.",
   "id" : "23-gear-check",
   "labels" : [
     "M3",
@@ -29,5 +29,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Verify heavy gear, mirrored mounts and airframe failure in flight",
-  "updatedAt" : "2026-12-31T19:07:44.888Z"
+  "updatedAt" : "2026-12-31T19:09:02.416Z"
 }
