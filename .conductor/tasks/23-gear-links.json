@@ -5,7 +5,7 @@
     "00-contact-push",
     "23-gear-check"
   ],
-  "details" : "Integrate the approved gear branch into the published study archive in isolation. Retain all tracker entries, preserve the assigned ticket tree, verify every gameplay and recording file against the exact approved package, earlier benchmark trees against a15481b3 and all merged logs and links. No new gameplay edits, builds, timings or push. Use tracker/23.md for release verification.",
+  "details" : "Integrate the approved gear branch into the published study archive in isolation. Retain all tracker entries, preserve the assigned ticket tree, verify every gameplay and recording file against the exact approved package, earlier benchmark trees against a15481b3 and all merged logs and links. No new gameplay edits, builds, timings or push. Use tracker/23.md for release verification.\nResolve the seven historical heading links separately after the exact merge with tracker-only destination edits, verified against the relevant published revisions. Record any unresolvable reference. Keep the report note in a separate commit.",
   "id" : "23-gear-links",
   "labels" : [
     "M3",
@@ -21,5 +21,5 @@
   "parentID" : "23-runstead",
   "status" : "inProgress",
   "title" : "Check the combined wheel release against the published study archive",
-  "updatedAt" : "2026-12-31T20:52:20.163Z"
+  "updatedAt" : "2026-12-31T20:55:25.395Z"
 }

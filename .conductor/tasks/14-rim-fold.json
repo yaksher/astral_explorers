@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T20:55:25.393Z",
+  "dependencies" : [
+    "14-attachment-depth"
+  ],
+  "details" : "Use the 3c51eba0 FiveF1 and S-IC witnesses to establish whether the physical, irreversible deformation already recorded at the shoulder could account for the overlap in its collision shapes. Follow the same material around the rim through the first threshold crossing, accumulated deformation and last pre-cut state at both speeds. Separate instantaneous relative displacement from rest, plastic flow, elastic deflection, onset of wear and rigid pose. Independently bound the residual after crediting only supported permanent shortening, including tilt and sign around the circumference. Keep intact material and openings, both part inertias, cut ownership, released geometry, energy and impulse accounting explicit. If the existing history cannot support such a profile, identify the first missing term and stop. No arbitrary shaving, retuning, post-cut position edits, game activation, clocks or broad rebuilds. Record a portable check and decision in benchmarks/encounters and tracker/14.md, with links to 20/21.",
+  "id" : "14-rim-fold",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-14",
+    "task-20",
+    "task-21",
+    "task-23",
+    "T03",
+    "T05"
+  ],
+  "parentID" : "14",
+  "status" : "todo",
+  "title" : "Separate permanent joint folding from transient tank overlap",
+  "updatedAt" : "2026-12-31T20:55:25.395Z"
+}

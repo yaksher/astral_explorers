@@ -4,7 +4,7 @@
   "dependencies" : [
     "21-cut-depth"
   ],
-  "details" : "Trace the 250 m/s F-1 / S-IC pair on the dry 525f8ccf controls from 4.739 µm initial overlap to the last clear or shallow state and 568.578 mm before the cut at 0.025868984058 s. Across each accepted structural substep, identify damage, geometry, re-seating, fold, ground correction and topology sequence, with both the actual collision shapes and an independent conservative measure. Distinguish rigid proxy, shape expansion on damage, intentional crushing or material travel, movement before joint removal, and interbody release. Preserve both sides of the transfer, prior and subsequent two ticks, mass and impulse ledger, first failure and depth spike, worker count parity and 500 m/s comparison. Identify the narrowest physical guard if justified. Offline evidence and focused reproduction only. No activation, threshold changes, new timings or prior held work. Record in benchmarks/encounters/attachment-depth and tracker/14.md with related links.",
+  "details" : "Trace the 250 m/s F-1 / S-IC pair on the dry 525f8ccf controls from 4.739 µm initial overlap to the last clear or shallow state and 568.578 mm before the cut at 0.025868984058 s. Across each accepted structural substep, identify damage, geometry, re-seating, fold, ground correction and topology sequence, with both the actual collision shapes and an independent conservative measure. Distinguish rigid proxy, shape expansion on damage, intentional crushing or material travel, movement before joint removal, and interbody release. Preserve both sides of the transfer, prior and subsequent two ticks, mass and impulse ledger, first failure and depth spike, worker count parity and 500 m/s comparison. Identify the narrowest physical guard if justified. Offline evidence and focused reproduction only. No activation, threshold changes, new timings or prior held work. Record in benchmarks/encounters/attachment-depth and tracker/14.md with related links.\nAccepted 3c51eba0. Verified all 54 retained hashes, six reproduced tables and four checks. In dry model 457 the 300 mm threshold is crossed before the joint opens in both cases. At 250 m/s the cut inherits 568.578 mm. The two finer local break tests differ by 14.77 mm and the earlier refined intervals stop on other joints. No justification for event localization alone. Preserve wt-ad1cbea9-ac1/dist/14-attachment-depth 9f1a4459.",
   "id" : "14-attachment-depth",
   "labels" : [
     "M3",
@@ -18,7 +18,7 @@
     "T07"
   ],
   "parentID" : "14",
-  "status" : "review",
+  "status" : "done",
   "title" : "Identify the first excessive overlap before a tank joint breaks",
-  "updatedAt" : "2026-12-31T20:54:31.424Z"
+  "updatedAt" : "2026-12-31T20:55:25.395Z"
 }
