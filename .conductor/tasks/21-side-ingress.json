@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-4b4edb39-82e",
   "createdAt" : "2026-12-31T21:15:25.238Z",
   "dependencies" : [
     "21-floor-feasible"
@@ -19,5 +20,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Distinguish new ground intrusion from a rotating material point on a buried tank",
-  "updatedAt" : "2026-12-31T21:15:25.240Z"
+  "updatedAt" : "2026-12-31T21:25:24.598Z"
 }
