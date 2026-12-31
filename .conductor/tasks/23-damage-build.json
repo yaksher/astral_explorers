@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-edbf348d-ba6",
   "createdAt" : "2026-12-31T22:17:34.173Z",
   "dependencies" : [
     "00-eva-fold-push",
@@ -18,5 +19,5 @@
   "parentID" : "30-damage-display",
   "status" : "todo",
   "title" : "Integrate the verified holographic damage instrument into a signed game",
-  "updatedAt" : "2026-12-31T22:50:34.223Z"
+  "updatedAt" : "2026-12-31T23:04:01.376Z"
 }
