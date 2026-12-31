@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Read-only preflight for user-requested regular main pushes. Check git origin, local/remote base, clean worktree, push readiness and hazards for release sequence. No edits, no push on this preflight. Report verified hashes and blockers to main. Actual pushes require reviewed commits and separate integration assignments.",
+  "details" : "Read-only preflight for user-requested regular main pushes. Check git origin, local/remote base, clean worktree, push readiness and hazards for release sequence. No edits, no push on this preflight. Report verified hashes and blockers to main. Actual pushes require reviewed commits and separate integration assignments.\nVerified clean local main with prior GitHub main e786fb05, only Conductor ticket changes. Readable SSH origin, no push attempts in preflight. Pin and verify the exact reviewed SHA on each regular non-force push.",
   "id" : "00-publish-route",
   "labels" : [
     "M0",
@@ -13,7 +13,7 @@
     "task-23"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Check upstream main and prepare incremental publishing",
-  "updatedAt" : "2026-12-31T18:50:00.203Z"
+  "updatedAt" : "2026-12-31T18:50:45.648Z"
 }

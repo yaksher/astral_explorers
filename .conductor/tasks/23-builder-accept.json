@@ -1,0 +1,23 @@
+{
+  "createdAt" : "2026-12-31T18:50:45.647Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Audit outstanding bounded workshop, support, structural editor and power reviews against their exact ticket requirements and current game, including the accepted Wren suite. Distinguish completed items from ones requiring actual input, visuals or platform tests. Produce a compact traceable matrix and targeted missing regressions if needed, tracker/23.md and link affected logs. No runtime changes or duplicate flight/panel checks.",
+  "id" : "23-builder-accept",
+  "labels" : [
+    "M3",
+    "P2",
+    "task-23",
+    "task-13",
+    "task-30",
+    "task-31",
+    "task-33",
+    "T03",
+    "T09"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Recheck existing builder and support evidence against the current release",
+  "updatedAt" : "2026-12-31T18:50:45.648Z"
+}

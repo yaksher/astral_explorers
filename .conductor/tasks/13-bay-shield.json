@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T18:50:45.647Z",
+  "dependencies" : [
+
+  ],
+  "details" : "Fill remaining 13-bays acceptance gaps. Verify exposure, drag and heating along matched trajectories and after a save/reload using actual bay door control. Cover payload children, staging, door travel and clearance checks as relevant. Add focused regression and tracker/13.md. Isolate and propose fixes if material gaps. No sweeping model changes.",
+  "id" : "13-bay-shield",
+  "labels" : [
+    "M2",
+    "P2",
+    "task-13",
+    "task-22",
+    "task-31",
+    "task-33",
+    "T06",
+    "T09"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Compare the same payload with open and closed bay doors in flight",
+  "updatedAt" : "2026-12-31T18:50:45.648Z"
+}
