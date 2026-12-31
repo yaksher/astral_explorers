@@ -30,6 +30,23 @@ fn failure(f: &Flight) -> f64 {
     t
 }
 
+fn same_cut_state(f: &Flight, other: &Flight) {
+    assert_eq!(f.time, other.time);
+    assert_eq!(f.status, other.status);
+    assert_eq!(f.grounded(), other.grounded());
+    assert_eq!(f.throttle, other.throttle);
+    assert_eq!(f.has_control(), other.has_control());
+    assert_eq!(f.load_g, other.load_g);
+    assert_eq!(f.events(), other.events());
+    assert_eq!(f.engine_response(2), other.engine_response(2));
+    assert_eq!(f.propellants(1), other.propellants(1));
+    assert_eq!(f.part_heat(2), other.part_heat(2));
+    assert_eq!(f.electricity().charge, other.electricity().charge);
+    assert!((f.pos - other.pos).len() < 1e-7);
+    assert!((f.vel - other.vel).len() < 1e-9);
+    assert!((f.angular_velocity() - other.angular_velocity()).len() < 1e-9);
+}
+
 #[test]
 fn spool_early_thermal_cut_on_stand_in_flight_and_after_release() {
     for after in [0.006, 0.0001] {
@@ -69,22 +86,8 @@ fn spool_early_thermal_cut_on_stand_in_flight_and_after_release() {
                 bincode::deserialize(&bincode::serialize(&split).unwrap()).unwrap();
             split.step_to(CONTROL_DT);
             restored.step_to(CONTROL_DT);
-            for other in [&split, &restored] {
-                assert_eq!(f.time, other.time);
-                assert_eq!(f.status, other.status);
-                assert_eq!(f.grounded(), other.grounded());
-                assert_eq!(f.throttle, other.throttle);
-                assert_eq!(f.has_control(), other.has_control());
-                assert_eq!(f.load_g, other.load_g);
-                assert_eq!(f.events(), other.events());
-                assert_eq!(f.engine_response(2), other.engine_response(2));
-                assert_eq!(f.propellants(1), other.propellants(1));
-                assert_eq!(f.part_heat(2), other.part_heat(2));
-                assert_eq!(f.electricity().charge, other.electricity().charge);
-                assert!((f.pos - other.pos).len() < 1e-7);
-                assert!((f.vel - other.vel).len() < 1e-9);
-                assert!((f.angular_velocity() - other.angular_velocity()).len() < 1e-9);
-            }
+            same_cut_state(&f, &split);
+            same_cut_state(&f, &restored);
             assert_eq!(
                 f.status,
                 if stand {
@@ -375,5 +378,103 @@ fn spool_structural_jam_and_severance_truncate_the_same_pulse_on_both_hulls() {
             impulse - rating.thrust * exact,
             fuel - flow * exact
         );
+    }
+}
+
+fn supported_cut(thermal: bool, offset: i16, cold: bool) -> Flight {
+    let mut craft = Craft::empty();
+    for p in [Part::Capsule, Part::Fuselage, Part::HF120] {
+        craft.insert(p, craft.stack_len()).unwrap();
+    }
+    let mut pose = craft.pose(2).unwrap();
+    pose.offset[0] = offset;
+    craft.set_pose(2, pose).unwrap();
+    let mut f = Flight::try_new(&craft).unwrap();
+    f.launch();
+    if !cold {
+        f.step(30.);
+        assert!(f.grounded() && f.engine_response(2).unwrap() > 1. - 1e-12);
+    }
+    if thermal {
+        f.thermal.seed(
+            2,
+            PartHeat::uniform(0.9 * Part::HF120.spec().heat_limit, 1. - 0.006 / 32.),
+        );
+    } else {
+        // Leave just the final six milliseconds of LF on the stand.
+        let (burn, _) = f.motor_pulse(0, false, 0.006);
+        f.layout.routing.consume(&burn, burn.duration - 0.006);
+        f.layout.routing.update(0, &mut f.stages[0]);
+        f.seat_on_pad();
+        f.refresh_pressure();
+    }
+    f
+}
+
+fn check_supported_cut(thermal: bool, cold: bool) {
+    let mut f = supported_cut(thermal, 0, cold);
+    let mut split = f.clone();
+    let (pulse, _) = split.motor_pulse(0, false, CONTROL_DT);
+    assert_eq!(pulse.ramping, cold);
+    let initial = f.propellants(1).unwrap()[0];
+    let now = f.time;
+    let end = now + CONTROL_DT;
+    f.step_to(end);
+    let event = if thermal {
+        failure(&f)
+    } else {
+        now + pulse.duration
+    };
+    assert!((event - now - 0.006).abs() < 1e-5);
+    split.step_to(event);
+    assert_eq!(split.engine_output(2), 0.);
+    let mut restored: Flight = bincode::deserialize(&bincode::serialize(&split).unwrap()).unwrap();
+    for until in [end, end + CONTROL_DT] {
+        f.step_to(until);
+        split.step_to(until);
+        restored.step_to(until);
+        println!(
+            "deck thermal={thermal} cold={cold} dt={} remaining={:?} uninterrupted={:?} split={:?} pos_err={} velocity_err={}",
+            event - now,
+            f.propellants(1),
+            f.status,
+            split.status,
+            (f.pos - split.pos).len(),
+            (f.vel - split.vel).len()
+        );
+        assert_eq!(split.status, Status::Landed);
+        assert_eq!(f.thrust_delta_v, Vec3::ZERO);
+        let remaining = f.propellants(1).unwrap()[0];
+        assert_eq!(remaining == 0., !thermal);
+        assert!((initial - remaining - pulse.flow * (event - now)).abs() < 1e-10);
+        same_cut_state(&f, &split);
+        same_cut_state(&f, &restored);
+    }
+}
+
+#[test]
+fn spool_supported_steady_heat_cut() {
+    check_supported_cut(true, false);
+}
+
+#[test]
+fn spool_supported_last_drop_of_fuel() {
+    check_supported_cut(false, false);
+    check_supported_cut(false, true);
+}
+
+#[test]
+fn spool_supported_cut_still_requires_idle_controls_and_a_balanced_hull() {
+    for thermal in [true, false] {
+        for offset in [0, 70] {
+            let mut f = supported_cut(thermal, offset, false);
+            if offset == 0 {
+                f.steer(0.5, 0., 0.);
+            }
+            f.step(CONTROL_DT);
+            assert_eq!(f.engine_output(2), 0.);
+            assert_eq!(f.status, Status::Flying);
+            assert!(!f.grounded());
+        }
     }
 }

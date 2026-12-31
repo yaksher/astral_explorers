@@ -2440,6 +2440,7 @@ impl Flight {
             .commit_steering(&mut self.airframe, props, command, until - self.time);
         self.spend(e, 0., until - self.time);
         self.crew.advance(EARTH_G / G0, until - self.time);
+        let air_cutoff = !pulse.drives.is_empty() && until >= self.time + pulse.duration;
         self.consume(pulse, until - self.time);
         self.time = until;
         self.seat_on_pad();
@@ -2447,7 +2448,7 @@ impl Flight {
             self.apply_failures(&burned);
             self.record_failures(&burned);
         }
-        Ok(!burned.is_empty())
+        Ok(air_cutoff || !burned.is_empty())
     }
     /// One entry for each body pair that began an impact in the latest
     /// advance. Read this on the simulation writer before the next step.
@@ -2838,12 +2839,12 @@ impl Flight {
                         break;
                     }
                     Ok(true)
-                        if pulse.ramping
+                        if !pulse.drives.is_empty()
                             && self.time < target
                             && contact.is_none()
                             && self.open_releases() == 0 =>
                     {
-                        // A thermal cutoff can leave the deck carrying an
+                        // Loss of fuel or a heat failure can leave an
                         // inert hull. Apply the same eligibility checks as
                         // a fresh step at this epoch, before any free fall.
                         if self.ground.on_pad() {
