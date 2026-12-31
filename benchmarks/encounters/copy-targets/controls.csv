@@ -1,0 +1,11 @@
+workers,case,calls,query_visits,edit_requested,state_work_time_sha256,trials_targets,trials_cutoff,trials_tied,casts_targets,casts_cutoff,casts_tied
+1,natural-slow,480,,,01fb1dedcfc4f0ad0878a7c5a5d547be60d5d879dd3229f48f42bfcc207cb2bb,0 1 2 3 4,0,480,0 1 2 3 4,0,480
+1,pair-slow,10,0,,4e72928b493981a3234d9e73c26b84dbd54b03b9ac509c5b759981b989fe09c4,1,16,9,0,4,1
+1,tank-slow,10,0,,766e649872122287580c41d9282c25ccc51edfeeb46fdf4c4d8bef75a0134dcd,0,2,1,0,2,1
+1,ground-slow,4,0,,f2b0feb5c8dce00127d2956bcea9cd6e4ad1116f71f5d45353ceb46c2feddf44,1,0,4,1,0,4
+1,ground-landing,120,0,,9656c4965c137c168364553831de28791bbda98cca919d587ff137ca90c86c0f,1 2,0,120,1 2,0,120
+4,natural-slow,480,,,01fb1dedcfc4f0ad0878a7c5a5d547be60d5d879dd3229f48f42bfcc207cb2bb,0 1 2 3 4,0,480,0 1 2 3 4,0,480
+4,pair-slow,10,0,,4e72928b493981a3234d9e73c26b84dbd54b03b9ac509c5b759981b989fe09c4,1,16,9,0,4,1
+4,tank-slow,10,0,,766e649872122287580c41d9282c25ccc51edfeeb46fdf4c4d8bef75a0134dcd,0,2,1,0,2,1
+4,ground-slow,4,0,,f2b0feb5c8dce00127d2956bcea9cd6e4ad1116f71f5d45353ceb46c2feddf44,1,0,4,1,0,4
+4,ground-landing,120,0,,9656c4965c137c168364553831de28791bbda98cca919d587ff137ca90c86c0f,1 2,0,120,1 2,0,120

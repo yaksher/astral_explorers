@@ -1,0 +1,273 @@
+workers,scenario,phase,busy,query,k,common,ticks,positive,common_saved,query_saved,busy_saved,busy_query_count,all_query_count
+1,common-250,all,trials,visits,18,0,,0,0,11993224,154984,177556,33232657
+1,common-250,all,casts,visits,18,0,,0,0,11993224,32652,67312,33232657
+1,common-250,all,trials,avoid,18,0,,0,0,10226616,154984,128,13849325
+1,common-250,all,casts,avoid,18,0,,0,0,10226616,32652,0,13849325
+1,common-250,first181,trials,visits,2,0,,0,0,34172,9932,22753,1286260
+1,common-250,first181,casts,visits,2,0,,0,0,34172,1168,1514,1286260
+1,common-250,first181,trials,avoid,2,0,,0,0,175720,9932,0,127207
+1,common-250,first181,casts,avoid,2,0,,0,0,175720,1168,0,127207
+1,common-250,opening,trials,visits,1,0,,0,0,0,1168,798,41576
+1,common-250,opening,casts,visits,1,0,,0,0,0,1168,798,41576
+1,common-250,opening,trials,avoid,1,1,0,0,1168,1168,1168,0,0
+1,common-250,opening,casts,avoid,1,1,0,0,1168,1168,1168,0,0
+1,common-250,middle,trials,visits,6,0,,0,0,4911088,55424,98261,28123499
+1,common-250,middle,casts,visits,6,0,,0,0,4911088,31908,47698,28123499
+1,common-250,middle,trials,avoid,6,0,,0,0,4386752,55424,0,12400272
+1,common-250,middle,casts,avoid,6,0,,0,0,4386752,31908,0,12400272
+1,common-250,late,trials,visits,12,7,610 614 615 616 617 619 736,7,7128432,11681624,12215744,579374,5067582
+1,common-250,late,casts,visits,12,4,601 603 610 611,0,3453056,11681624,10352432,540634,5067582
+1,common-250,late,trials,avoid,12,6,610 614 615 616 617 619,6,6039416,10961584,12215744,302151,1449053
+1,common-250,late,casts,avoid,12,5,601 603 607 610 611,0,3908688,10961584,10352432,328108,1449053
+1,common-500,all,trials,visits,18,1,373,1,728320,12782716,2028684,2463301,187648630
+1,common-500,all,casts,visits,18,0,,0,0,12782716,844308,953945,187648630
+1,common-500,all,trials,avoid,18,0,,0,0,20802852,2028684,402392,63712851
+1,common-500,all,casts,avoid,18,0,,0,0,20802852,844308,11032,63712851
+1,common-500,first181,trials,visits,2,0,,0,0,295500,380672,363555,8149712
+1,common-500,first181,casts,visits,2,0,,0,0,295500,367056,431691,8149712
+1,common-500,first181,trials,avoid,2,0,,0,0,295500,380672,1232,1597803
+1,common-500,first181,casts,avoid,2,0,,0,0,295500,367056,6961,1597803
+1,common-500,opening,trials,visits,1,0,,0,0,144600,222456,192110,2345322
+1,common-500,opening,casts,visits,1,0,,0,0,144600,222456,192110,2345322
+1,common-500,opening,trials,avoid,1,0,,0,0,284084,222456,235,72616
+1,common-500,opening,casts,avoid,1,0,,0,0,284084,222456,235,72616
+1,common-500,middle,trials,visits,6,0,,0,0,4897256,1174892,1593517,82790391
+1,common-500,middle,casts,visits,6,0,,0,0,4897256,630836,963504,82790391
+1,common-500,middle,trials,avoid,6,0,,0,0,4897256,1174892,426266,26489833
+1,common-500,middle,casts,avoid,6,0,,0,0,4897256,630836,277863,26489833
+1,common-500,late,trials,visits,12,0,,0,0,8925040,3350584,3697363,102512917
+1,common-500,late,casts,visits,12,0,,0,0,8925040,8542880,3080685,102512917
+1,common-500,late,trials,avoid,12,0,,0,0,15121396,3350584,1075657,37150402
+1,common-500,late,casts,avoid,12,0,,0,0,15121396,8542880,1015988,37150402
+1,common-fly,all,trials,visits,18,0,,0,0,461824,1136,3951,1513645
+1,common-fly,all,casts,visits,18,0,,0,0,461824,1232,2968,1513645
+1,common-fly,all,trials,avoid,18,0,,0,0,390384,1136,0,666623
+1,common-fly,all,casts,avoid,18,0,,0,0,390384,1232,0,666623
+1,common-fly,first181,trials,visits,2,2,0 1,0,0,0,0,0,0
+1,common-fly,first181,casts,visits,2,2,0 1,0,0,0,0,0,0
+1,common-fly,first181,trials,avoid,2,2,0 1,0,0,0,0,0,0
+1,common-fly,first181,casts,avoid,2,2,0 1,0,0,0,0,0,0
+1,common-fly,opening,trials,visits,1,1,0,0,0,0,0,0,0
+1,common-fly,opening,casts,visits,1,1,0,0,0,0,0,0,0
+1,common-fly,opening,trials,avoid,1,1,0,0,0,0,0,0,0
+1,common-fly,opening,casts,avoid,1,1,0,0,0,0,0,0,0
+1,common-fly,middle,trials,visits,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+1,common-fly,middle,casts,visits,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+1,common-fly,middle,trials,avoid,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+1,common-fly,middle,casts,avoid,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+1,common-fly,late,trials,visits,12,0,,0,0,262360,1128,1467,1513645
+1,common-fly,late,casts,visits,12,0,,0,0,262360,1280,1487,1513645
+1,common-fly,late,trials,avoid,12,0,,0,0,262360,1128,0,666623
+1,common-fly,late,casts,avoid,12,0,,0,0,262360,1280,0,666623
+1,common-fly,clean,trials,visits,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+1,common-fly,clean,casts,visits,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+1,common-fly,clean,trials,avoid,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+1,common-fly,clean,casts,avoid,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+1,common-fly,first1200,trials,visits,12,0,,0,0,316224,1128,1467,1199989
+1,common-fly,first1200,casts,visits,12,0,,0,0,316224,1280,1487,1199989
+1,common-fly,first1200,trials,avoid,12,0,,0,0,262360,1128,0,545565
+1,common-fly,first1200,casts,avoid,12,0,,0,0,262360,1280,0,545565
+1,natural-250,all,trials,visits,18,1,391,1,306340,11042624,704836,962860,61014363
+1,natural-250,all,casts,visits,18,2,391 463,2,832200,11042624,2914184,1611047,61014363
+1,natural-250,all,trials,avoid,18,2,363 391,2,582572,9186376,704836,355602,18115593
+1,natural-250,all,casts,avoid,18,1,391,1,306340,9186376,2914184,605872,18115593
+1,natural-250,first181,trials,visits,2,0,,0,0,148032,744,3930,1962746
+1,natural-250,first181,casts,visits,2,0,,0,0,148032,1168,1514,1962746
+1,natural-250,first181,trials,avoid,2,0,,0,0,148032,744,0,260025
+1,natural-250,first181,casts,avoid,2,0,,0,0,148032,1168,0,260025
+1,natural-250,opening,trials,visits,1,0,,0,0,0,1168,798,40928
+1,natural-250,opening,casts,visits,1,0,,0,0,0,1168,798,40928
+1,natural-250,opening,trials,avoid,1,1,0,0,1168,1168,1168,0,0
+1,natural-250,opening,casts,avoid,1,1,0,0,1168,1168,1168,0,0
+1,natural-250,middle,trials,visits,6,0,,0,0,3383928,595588,813434,39122661
+1,natural-250,middle,casts,visits,6,0,,0,0,3383928,833944,839284,39122661
+1,natural-250,middle,trials,avoid,6,0,,0,0,3261504,595588,343005,14519890
+1,natural-250,middle,casts,avoid,6,0,,0,0,3261504,833944,303701,14519890
+1,natural-250,late,trials,visits,12,1,691,1,1330228,10906000,13780452,1411991,21850774
+1,natural-250,late,casts,visits,12,1,691,1,1330228,10906000,27443624,1331389,21850774
+1,natural-250,late,trials,avoid,12,4,688 691 692 713,4,3942544,11706092,13780452,358089,3595703
+1,natural-250,late,casts,avoid,12,4,688 691 692 700,4,5285468,11706092,27443624,342956,3595703
+1,natural-500,all,trials,visits,18,0,,0,0,38464680,2914856,1715380,128789716
+1,natural-500,all,casts,visits,18,0,,0,0,38464680,813920,1177397,128789716
+1,natural-500,all,trials,avoid,18,0,,0,0,37995488,2914856,133557,85754578
+1,natural-500,all,casts,avoid,18,0,,0,0,37995488,813920,69927,85754578
+1,natural-500,first181,trials,visits,2,1,39,1,129256,245144,276660,397438,5272908
+1,natural-500,first181,casts,visits,2,0,,0,0,245144,93216,160463,5272908
+1,natural-500,first181,trials,avoid,2,1,39,1,129256,245144,276660,27954,291356
+1,natural-500,first181,casts,avoid,2,0,,0,0,245144,93216,297,291356
+1,natural-500,opening,trials,visits,1,0,,0,0,115888,147404,148950,2590497
+1,natural-500,opening,casts,visits,1,0,,0,0,115888,536,3856,2590497
+1,natural-500,opening,trials,avoid,1,0,,0,0,115888,147404,70,176207
+1,natural-500,opening,casts,avoid,1,0,,0,0,115888,536,0,176207
+1,natural-500,middle,trials,visits,6,0,,0,0,12654736,2595556,350529,118210880
+1,natural-500,middle,casts,visits,6,0,,0,0,12654736,1642368,343292,118210880
+1,natural-500,middle,trials,avoid,6,0,,0,0,12654736,2595556,25100,83526550
+1,natural-500,middle,casts,avoid,6,0,,0,0,12654736,1642368,43755,83526550
+1,natural-500,late,trials,visits,12,0,,0,0,37499152,30681444,203447,7988339
+1,natural-500,late,casts,visits,12,0,,0,0,37499152,16375284,415478,7988339
+1,natural-500,late,trials,avoid,12,0,,0,0,43454680,30681444,60616,2051821
+1,natural-500,late,casts,avoid,12,0,,0,0,43454680,16375284,89120,2051821
+1,natural-fly,all,trials,visits,18,0,,0,0,1253320,214520,29700,8861672
+1,natural-fly,all,casts,visits,18,0,,0,0,1253320,12336,3861,8861672
+1,natural-fly,all,trials,avoid,18,0,,0,0,1253320,214520,2628,1597865
+1,natural-fly,all,casts,avoid,18,0,,0,0,1253320,12336,0,1597865
+1,natural-fly,first181,trials,visits,2,2,0 1,0,0,0,0,0,0
+1,natural-fly,first181,casts,visits,2,2,0 1,0,0,0,0,0,0
+1,natural-fly,first181,trials,avoid,2,2,0 1,0,0,0,0,0,0
+1,natural-fly,first181,casts,avoid,2,2,0 1,0,0,0,0,0,0
+1,natural-fly,opening,trials,visits,1,1,0,0,0,0,0,0,0
+1,natural-fly,opening,casts,visits,1,1,0,0,0,0,0,0,0
+1,natural-fly,opening,trials,avoid,1,1,0,0,0,0,0,0,0
+1,natural-fly,opening,casts,avoid,1,1,0,0,0,0,0,0,0
+1,natural-fly,middle,trials,visits,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+1,natural-fly,middle,casts,visits,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+1,natural-fly,middle,trials,avoid,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+1,natural-fly,middle,casts,avoid,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+1,natural-fly,late,trials,visits,12,0,,0,0,1109216,28112,9803,8861672
+1,natural-fly,late,casts,visits,12,0,,0,0,1109216,12600,3852,8861672
+1,natural-fly,late,trials,avoid,12,0,,0,0,1069720,28112,0,1597865
+1,natural-fly,late,casts,avoid,12,0,,0,0,1069720,12600,0,1597865
+1,natural-fly,clean,trials,visits,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+1,natural-fly,clean,casts,visits,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+1,natural-fly,clean,trials,avoid,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+1,natural-fly,clean,casts,avoid,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+1,natural-fly,first1200,trials,visits,12,0,,0,0,174880,28112,9803,3233122
+1,natural-fly,first1200,casts,visits,12,0,,0,0,174880,12600,3852,3233122
+1,natural-fly,first1200,trials,avoid,12,0,,0,0,174880,28112,0,620397
+1,natural-fly,first1200,casts,avoid,12,0,,0,0,174880,12600,0,620397
+4,common-250,all,trials,visits,18,0,,0,0,11993224,154984,222668,35880114
+4,common-250,all,casts,visits,18,0,,0,0,11993224,32652,69731,35880114
+4,common-250,all,trials,avoid,18,0,,0,0,10142344,154984,512,14910187
+4,common-250,all,casts,avoid,18,0,,0,0,10142344,32652,0,14910187
+4,common-250,first181,trials,visits,2,0,,0,0,36548,9932,25006,1465874
+4,common-250,first181,casts,visits,2,0,,0,0,36548,1168,1547,1465874
+4,common-250,first181,trials,avoid,2,0,,0,0,183688,9932,0,135751
+4,common-250,first181,casts,avoid,2,0,,0,0,183688,1168,0,135751
+4,common-250,opening,trials,visits,1,0,,0,0,0,1168,798,41402
+4,common-250,opening,casts,visits,1,0,,0,0,0,1168,798,41402
+4,common-250,opening,trials,avoid,1,1,0,0,1168,1168,1168,0,0
+4,common-250,opening,casts,avoid,1,1,0,0,1168,1168,1168,0,0
+4,common-250,middle,trials,visits,6,0,,0,0,4911088,55424,112940,30243879
+4,common-250,middle,casts,visits,6,0,,0,0,4911088,31908,49317,30243879
+4,common-250,middle,trials,avoid,6,0,,0,0,4386752,55424,0,13222010
+4,common-250,middle,casts,avoid,6,0,,0,0,4386752,31908,0,13222010
+4,common-250,late,trials,visits,12,7,610 614 615 616 617 619 736,7,7128432,11693136,12215744,722422,5594833
+4,common-250,late,casts,visits,12,3,601 610 611,0,2455960,11693136,10352432,586751,5594833
+4,common-250,late,trials,avoid,12,6,610 614 615 616 617 619,6,6039416,11503688,12215744,382531,1688177
+4,common-250,late,casts,avoid,12,5,601 603 605 610 611,0,4450792,11503688,10352432,355073,1688177
+4,common-500,all,trials,visits,18,1,373,1,728320,13837640,2028684,2682112,197245705
+4,common-500,all,casts,visits,18,0,,0,0,13837640,844308,1021169,197245705
+4,common-500,all,trials,avoid,18,0,,0,0,20753696,2028684,442757,67051322
+4,common-500,all,casts,avoid,18,0,,0,0,20753696,844308,11032,67051322
+4,common-500,first181,trials,visits,2,0,,0,0,295500,380672,403784,8771052
+4,common-500,first181,casts,visits,2,0,,0,0,295500,367056,465027,8771052
+4,common-500,first181,trials,avoid,2,0,,0,0,295500,380672,1232,1734154
+4,common-500,first181,casts,avoid,2,0,,0,0,295500,367056,6961,1734154
+4,common-500,opening,trials,visits,1,0,,0,0,144600,222456,213304,2502849
+4,common-500,opening,casts,visits,1,0,,0,0,144600,222456,213304,2502849
+4,common-500,opening,trials,avoid,1,0,,0,0,284084,222456,235,75886
+4,common-500,opening,casts,avoid,1,0,,0,0,284084,222456,235,75886
+4,common-500,middle,trials,visits,6,0,,0,0,4897256,1174892,1778857,89223679
+4,common-500,middle,casts,visits,6,0,,0,0,4897256,630836,1104976,89223679
+4,common-500,middle,trials,avoid,6,0,,0,0,4897256,1174892,481249,28537350
+4,common-500,middle,casts,avoid,6,0,,0,0,4897256,630836,320603,28537350
+4,common-500,late,trials,visits,12,0,,0,0,8925040,3350584,3940257,105519177
+4,common-500,late,casts,visits,12,0,,0,0,8925040,8542880,3379762,105519177
+4,common-500,late,trials,avoid,12,0,,0,0,15121396,3350584,1146192,38438086
+4,common-500,late,casts,avoid,12,0,,0,0,15121396,8542880,1122647,38438086
+4,common-fly,all,trials,visits,18,0,,0,0,461824,1136,3969,1641733
+4,common-fly,all,casts,visits,18,0,,0,0,461824,1232,2986,1641733
+4,common-fly,all,trials,avoid,18,0,,0,0,390384,1136,0,716529
+4,common-fly,all,casts,avoid,18,0,,0,0,390384,1232,0,716529
+4,common-fly,first181,trials,visits,2,2,0 1,0,0,0,0,0,0
+4,common-fly,first181,casts,visits,2,2,0 1,0,0,0,0,0,0
+4,common-fly,first181,trials,avoid,2,2,0 1,0,0,0,0,0,0
+4,common-fly,first181,casts,avoid,2,2,0 1,0,0,0,0,0,0
+4,common-fly,opening,trials,visits,1,1,0,0,0,0,0,0,0
+4,common-fly,opening,casts,visits,1,1,0,0,0,0,0,0,0
+4,common-fly,opening,trials,avoid,1,1,0,0,0,0,0,0,0
+4,common-fly,opening,casts,avoid,1,1,0,0,0,0,0,0,0
+4,common-fly,middle,trials,visits,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+4,common-fly,middle,casts,visits,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+4,common-fly,middle,trials,avoid,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+4,common-fly,middle,casts,avoid,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+4,common-fly,late,trials,visits,12,0,,0,0,264768,1128,1486,1641733
+4,common-fly,late,casts,visits,12,0,,0,0,264768,1280,1508,1641733
+4,common-fly,late,trials,avoid,12,0,,0,0,264768,1128,0,716529
+4,common-fly,late,casts,avoid,12,0,,0,0,264768,1280,0,716529
+4,common-fly,clean,trials,visits,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+4,common-fly,clean,casts,visits,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+4,common-fly,clean,trials,avoid,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+4,common-fly,clean,casts,avoid,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+4,common-fly,first1200,trials,visits,12,0,,0,0,316224,1128,1486,1328077
+4,common-fly,first1200,casts,visits,12,0,,0,0,316224,1280,1508,1328077
+4,common-fly,first1200,trials,avoid,12,0,,0,0,316224,1128,0,595471
+4,common-fly,first1200,casts,avoid,12,0,,0,0,316224,1280,0,595471
+4,natural-250,all,trials,visits,18,1,391,1,306340,10516764,704836,1019194,65414921
+4,natural-250,all,casts,visits,18,1,391,1,306340,10516764,2914184,1749102,65414921
+4,natural-250,all,trials,avoid,18,2,363 391,2,582572,9314140,704836,377518,19475619
+4,natural-250,all,casts,avoid,18,1,391,1,306340,9314140,2914184,655668,19475619
+4,natural-250,first181,trials,visits,2,0,,0,0,148032,744,3937,2027204
+4,natural-250,first181,casts,visits,2,0,,0,0,148032,1168,1538,2027204
+4,natural-250,first181,trials,avoid,2,0,,0,0,148032,744,0,266457
+4,natural-250,first181,casts,avoid,2,0,,0,0,148032,1168,0,266457
+4,natural-250,opening,trials,visits,1,0,,0,0,0,1168,798,41500
+4,natural-250,opening,casts,visits,1,0,,0,0,0,1168,798,41500
+4,natural-250,opening,trials,avoid,1,1,0,0,1168,1168,1168,0,0
+4,natural-250,opening,casts,avoid,1,1,0,0,1168,1168,1168,0,0
+4,natural-250,middle,trials,visits,6,0,,0,0,3383928,595588,864837,41998693
+4,natural-250,middle,casts,visits,6,0,,0,0,3383928,833944,875345,41998693
+4,natural-250,middle,trials,avoid,6,0,,0,0,3201572,595588,364604,15571389
+4,natural-250,middle,casts,avoid,6,0,,0,0,3201572,833944,316652,15571389
+4,natural-250,late,trials,visits,12,1,691,1,1330228,10906000,13780452,1631324,23374728
+4,natural-250,late,casts,visits,12,1,691,1,1330228,10906000,27443624,1518829,23374728
+4,natural-250,late,trials,avoid,12,4,688 691 692 713,4,3942544,11706092,13780452,418138,3904230
+4,natural-250,late,casts,avoid,12,4,688 691 692 700,4,5285468,11706092,27443624,397820,3904230
+4,natural-500,all,trials,visits,18,0,,0,0,38799988,2914856,1887420,136069095
+4,natural-500,all,casts,visits,18,0,,0,0,38799988,813920,1268430,136069095
+4,natural-500,all,trials,avoid,18,0,,0,0,37995488,2914856,146050,89827834
+4,natural-500,all,casts,avoid,18,0,,0,0,37995488,813920,70110,89827834
+4,natural-500,first181,trials,visits,2,1,39,1,129256,245144,276660,427615,5742569
+4,natural-500,first181,casts,visits,2,0,,0,0,245144,93216,177540,5742569
+4,natural-500,first181,trials,avoid,2,1,39,1,129256,245144,276660,28038,314556
+4,natural-500,first181,casts,avoid,2,0,,0,0,245144,93216,297,314556
+4,natural-500,opening,trials,visits,1,0,,0,0,115888,147404,158908,2768113
+4,natural-500,opening,casts,visits,1,0,,0,0,115888,536,3856,2768113
+4,natural-500,opening,trials,avoid,1,0,,0,0,115888,147404,70,177359
+4,natural-500,opening,casts,avoid,1,0,,0,0,115888,536,0,177359
+4,natural-500,middle,trials,visits,6,0,,0,0,12645208,2595556,415811,125147237
+4,natural-500,middle,casts,visits,6,0,,0,0,12645208,1642368,389605,125147237
+4,natural-500,middle,trials,avoid,6,0,,0,0,12645208,2595556,37790,87531595
+4,natural-500,middle,casts,avoid,6,0,,0,0,12645208,1642368,50076,87531595
+4,natural-500,late,trials,visits,12,0,,0,0,37499152,30681444,222289,8153745
+4,natural-500,late,casts,visits,12,0,,0,0,37499152,16375284,415478,8153745
+4,natural-500,late,trials,avoid,12,0,,0,0,43454680,30681444,66070,2118880
+4,natural-500,late,casts,avoid,12,0,,0,0,43454680,16375284,89120,2118880
+4,natural-fly,all,trials,visits,18,0,,0,0,1253320,214520,31701,8916345
+4,natural-fly,all,casts,visits,18,0,,0,0,1253320,12336,4453,8916345
+4,natural-fly,all,trials,avoid,18,0,,0,0,1253320,214520,2741,1599525
+4,natural-fly,all,casts,avoid,18,0,,0,0,1253320,12336,0,1599525
+4,natural-fly,first181,trials,visits,2,2,0 1,0,0,0,0,0,0
+4,natural-fly,first181,casts,visits,2,2,0 1,0,0,0,0,0,0
+4,natural-fly,first181,trials,avoid,2,2,0 1,0,0,0,0,0,0
+4,natural-fly,first181,casts,avoid,2,2,0 1,0,0,0,0,0,0
+4,natural-fly,opening,trials,visits,1,1,0,0,0,0,0,0,0
+4,natural-fly,opening,casts,visits,1,1,0,0,0,0,0,0,0
+4,natural-fly,opening,trials,avoid,1,1,0,0,0,0,0,0,0
+4,natural-fly,opening,casts,avoid,1,1,0,0,0,0,0,0,0
+4,natural-fly,middle,trials,visits,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+4,natural-fly,middle,casts,visits,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+4,natural-fly,middle,trials,avoid,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+4,natural-fly,middle,casts,avoid,6,6,60 61 62 63 64 65,0,0,0,0,0,0
+4,natural-fly,late,trials,visits,12,0,,0,0,1109216,28112,10329,8916345
+4,natural-fly,late,casts,visits,12,0,,0,0,1109216,12600,4444,8916345
+4,natural-fly,late,trials,avoid,12,0,,0,0,1069720,28112,0,1599525
+4,natural-fly,late,casts,avoid,12,0,,0,0,1069720,12600,0,1599525
+4,natural-fly,clean,trials,visits,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+4,natural-fly,clean,casts,visits,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+4,natural-fly,clean,trials,avoid,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+4,natural-fly,clean,casts,avoid,6,6,0 1 2 3 4 5,0,0,0,0,0,0
+4,natural-fly,first1200,trials,visits,12,0,,0,0,174880,28112,10329,3287795
+4,natural-fly,first1200,casts,visits,12,0,,0,0,174880,12600,4444,3287795
+4,natural-fly,first1200,trials,avoid,12,0,,0,0,174880,28112,0,622057
+4,natural-fly,first1200,casts,avoid,12,0,,0,0,174880,12600,0,622057
