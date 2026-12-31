@@ -730,7 +730,11 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
                 );
             }
             let mut angle = f32::from(ring.degrees).to_radians();
-            if ring.host < craft.stack.len() {
+            // The second mirrored mount reflects in its own host's YZ plane.
+            // Only a radial array steps around the centre stack by copy.
+            if ring.mirror && copy == 1 && ring.socket.is_none() {
+                angle = -angle;
+            } else if ring.host < craft.stack.len() {
                 angle += std::f32::consts::TAU * f32::from(copy) / f32::from(ring.copies);
             }
             let (s, c) = angle.sin_cos();
@@ -2996,6 +3000,79 @@ mod tests {
         assert_eq!(cuts.components(), &[0b11000]);
         assert_eq!(frame.detach_failed(&mut report, 0, &cuts), 2);
         assert_eq!(report.instances().len(), 3);
+    }
+
+    #[test]
+    fn wall_joints_match_the_installed_seats_after_mirroring_and_rotation() {
+        fn check(c: &Craft, part: Part, copies: usize, gap: f64) {
+            let report = c.check();
+            let parts = report.instances();
+            let mut seen = 0;
+            for joint in joints(c, &report) {
+                let child = parts[joint.child];
+                if child.part != part || joint.strut_length > 0. {
+                    continue;
+                }
+                seen += 1;
+                // Derive both quantities from the installed copy. Rails
+                // sit flush. The barrel leaves 1 cm behind fixed gear.
+                let normal = vector(child.direction([0., 0., 1.]));
+                let seat = vector(child.wall_seat()) - normal * gap;
+                assert!((joint.socket - seat).len() < 2e-5, "{joint:?}, {seat:?}");
+                assert!((joint.normal - normal).len() < 2e-5);
+            }
+            assert_eq!(seen, copies);
+        }
+
+        let stock = Craft::decode(include_str!("../examples/wren-trainer.craft")).unwrap();
+        check(&stock, Part::CaravanGear, 3, 0.01);
+        for degrees in [37, 157, 203, 323] {
+            let mut center = Craft::empty();
+            center.insert(Part::Core, 0).unwrap();
+            center.rotate(0, false).unwrap();
+            center.tilt(0, [9, -12, 17]).unwrap();
+            let (mut pair, rail) = center
+                .placed(
+                    Source::New(Part::Radial),
+                    Placement::Mirror {
+                        host: 0,
+                        degrees,
+                        offset: 13,
+                    },
+                    false,
+                )
+                .unwrap();
+            check(&pair, Part::Radial, 2, 0.);
+            let original = pair.clone();
+            let left = degrees % 180 > 90;
+            pair.rotate(rail, left).unwrap();
+            check(&pair, Part::Radial, 2, 0.);
+            pair.rotate(rail, !left).unwrap();
+            assert_eq!(pair, original);
+            check(&pair.split_ring(rail).unwrap().0, Part::Radial, 2, 0.);
+            for copies in [2, 3, 4] {
+                let mut radial = center.clone();
+                radial.attach(Part::Radial, 0, degrees, 13, copies).unwrap();
+                check(&radial, Part::Radial, copies as usize, 0.);
+            }
+        }
+
+        let mut c = Craft::empty();
+        c.insert(Part::Core, 0).unwrap();
+        let (mut c, tank) = c
+            .placed(
+                Source::New(Part::Tank),
+                Placement::Mirror {
+                    host: 0,
+                    degrees: 65,
+                    offset: 0,
+                },
+                false,
+            )
+            .unwrap();
+        c.attach(Part::Radial, tank, 30, 0, 2).unwrap();
+        c.tilt(tank, [7, 16, -9]).unwrap();
+        check(&c, Part::Radial, 2, 0.);
     }
 
     #[test]
