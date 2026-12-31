@@ -2611,28 +2611,9 @@ impl Flight {
         self.advance_forces(step, warp_band, false);
     }
 
-    fn advance_forces(&mut self, step: VehicleStep<'_>, warp_band: Option<usize>, paired: bool) {
-        let rebound = matches!(step, VehicleStep::Rebound(_));
-        let (mut target, contact, mut sweep_end) = match step {
-            VehicleStep::Free(t) => (t, None, None),
-            VehicleStep::Sweep(end) | VehicleStep::Rebound(end) => (*end, None, Some(end)),
-            VehicleStep::Contact(t, load) => (t, Some(load), None),
-        };
-        let long = target - self.time > CONTROL_DT + 1e-9;
-        // A restrained stack can wait on the rotating apron while another
-        // pilot flies. The solo pad clock is still parked in Flight::step.
-        if self.status == Status::Pad {
-            self.gear_groups.advance(&mut self.gear, target - self.time);
-            self.time = target;
-            self.seat_on_pad();
-            return;
-        }
-        self.ground.hulls[self.stages.len() - 1].begin_motion();
-        let bodies = self.debris.len();
-        let burning = self.open_releases();
-        if self.ground.on_pad() && contact.is_none() {
-            self.try_park_on_deck();
-        }
+    // An already parked body and an inert stack handed to the deck
+    // partway through a step must advance the same remaining interval.
+    fn advance_parked(&mut self, target: f64) -> bool {
         if self.ground.stationary().is_some() {
             while self.time < target {
                 let e = self.electricity();
@@ -2661,8 +2642,36 @@ impl Flight {
                 }
             }
             if self.time >= target || self.ground.stationary().is_some() {
-                return;
+                return true;
             }
+        }
+        false
+    }
+
+    fn advance_forces(&mut self, step: VehicleStep<'_>, warp_band: Option<usize>, paired: bool) {
+        let rebound = matches!(step, VehicleStep::Rebound(_));
+        let (mut target, contact, mut sweep_end) = match step {
+            VehicleStep::Free(t) => (t, None, None),
+            VehicleStep::Sweep(end) | VehicleStep::Rebound(end) => (*end, None, Some(end)),
+            VehicleStep::Contact(t, load) => (t, Some(load), None),
+        };
+        let long = target - self.time > CONTROL_DT + 1e-9;
+        // A restrained stack can wait on the rotating apron while another
+        // pilot flies. The solo pad clock is still parked in Flight::step.
+        if self.status == Status::Pad {
+            self.gear_groups.advance(&mut self.gear, target - self.time);
+            self.time = target;
+            self.seat_on_pad();
+            return;
+        }
+        self.ground.hulls[self.stages.len() - 1].begin_motion();
+        let bodies = self.debris.len();
+        let burning = self.open_releases();
+        if self.ground.on_pad() && contact.is_none() {
+            self.try_park_on_deck();
+        }
+        if self.advance_parked(target) {
+            return;
         }
         self.refresh_pressure();
         // Reuse the chosen valves and guidance when a limit is known
@@ -2825,6 +2834,22 @@ impl Flight {
                             || self.open_releases() > burning =>
                     {
                         break;
+                    }
+                    Ok(true)
+                        if pulse.ramping
+                            && self.time < target
+                            && contact.is_none()
+                            && self.open_releases() == 0 =>
+                    {
+                        // A thermal cutoff can leave the deck carrying an
+                        // inert hull. Apply the same eligibility checks as
+                        // a fresh step at this epoch, before any free fall.
+                        if self.ground.on_pad() {
+                            self.try_park_on_deck();
+                            if self.advance_parked(target) {
+                                return;
+                            }
+                        }
                     }
                     Ok(_) => {}
                 }
