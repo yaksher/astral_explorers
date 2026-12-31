@@ -1,0 +1,26 @@
+{
+  "createdAt" : "2026-12-31T19:10:36.845Z",
+  "dependencies" : [
+    "32-panel-flight",
+    "14-air-strength"
+  ],
+  "details" : "The independent panel flight measured 0.6739 m between a separate Aileron seat and the generic load point. Reproduce on current reviewed mounts and use the actual picked skin seat and normal in the structural joint for socket mounts when justified. Verify mirrored, rotated, offset and parent/child cases, unchanged physical radial fittings and no double transform. Check a panel and an off-centre heavy fitting under ordinary and extreme input, KMR and KSS persistence, control trials and unaffected baseline. Keep the mirror correction separate, coordinate with 14-air-strength. If a change proves unsafe, supply bounded evidence and leave the intervention offline. See tracker/14.md, tracker/32.md and benchmarks/spaceplane/panels/.",
+  "id" : "14-skin-loads",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-13",
+    "task-14",
+    "task-21",
+    "task-31",
+    "task-32",
+    "task-33",
+    "task-42",
+    "T03",
+    "T07"
+  ],
+  "parentID" : "23-runstead",
+  "status" : "todo",
+  "title" : "Apply airframe loads at the socket selected in the hangar",
+  "updatedAt" : "2026-12-31T19:10:36.846Z"
+}
