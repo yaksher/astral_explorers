@@ -4,7 +4,7 @@
   "dependencies" : [
     "00-air-push"
   ],
-  "details" : "Implement a separate solo Scenarios entry for a brief, controllable final lunar descent using the lander near the real surveyed Lune site. Give the player a meaningful burn, attitude and gear decision with a brief initial cue and restart. Use ordinary flight and terrain. Prefer the established practice start flow, deterministic placement, isolated saves, no cached user snapshots or long mission fast-forward on click. Own lunar setup in src/flight/ and Start integration in recording.rs, main_menu/scenarios.rs and dedicated practice wiring. Coordinate with main before any format change, reserve additive start tag only, no shared version edits, old inputs must replay. Demonstrate a documented good landing and a failed no-burn case with actual inputs, pause, retry, restore and recording replay. Keep the guided Moon and both existing impacts unchanged. No orbital or controller retuning. tracker/31.md.",
+  "details" : "Implement a separate solo Scenarios entry for a brief, controllable final lunar descent using the lander near the real surveyed Lune site. Give the player a meaningful burn, attitude and gear decision with a brief initial cue and restart. Use ordinary flight and terrain. Prefer the established practice start flow, deterministic placement, isolated saves, no cached user snapshots or long mission fast-forward on click. Own lunar setup in src/flight/ and Start integration in recording.rs, main_menu/scenarios.rs and dedicated practice wiring. Coordinate with main before any format change, reserve additive start tag only, no shared version edits, old inputs must replay. Demonstrate a documented good landing and a failed no-burn case with actual inputs, pause, retry, restore and recording replay. Keep the guided Moon and both existing impacts unchanged. No orbital or controller retuning. tracker/31.md.\nReserve KMR Start::MoonLanding tag 17 and distinct practice save slot. Document the tag in FORMAT.md. Preserve existing controls and memory of selected practice craft.",
   "id" : "31-moon-practice",
   "labels" : [
     "M3",
@@ -18,5 +18,5 @@
   "parentID" : "23-field-play",
   "status" : "inProgress",
   "title" : "Start a short playable manual landing above the surveyed Moon",
-  "updatedAt" : "2026-12-31T22:08:59.866Z"
+  "updatedAt" : "2026-12-31T22:17:34.176Z"
 }

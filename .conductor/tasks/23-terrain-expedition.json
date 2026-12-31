@@ -1,0 +1,28 @@
+{
+  "createdAt" : "2026-12-31T22:17:34.173Z",
+  "dependencies" : [
+    "00-explore-push",
+    "51-ground-cover",
+    "51-mars-soil",
+    "51-flight-ridge",
+    "30-eva-survey",
+    "31-mission-board"
+  ],
+  "details" : "Bring accepted near-surface rendering, Mars, local ridge, field survey and world assignments together. Coordinate one version change for accepted state changes only, fresh isolated slots and recordings, untouched prior saves. Recheck dry craters, landing, slope, high-speed contacts, performance work counters, both camera paths and the documented flight routes. Check goals and two-site progress on real save and resume, KSS/KMW/KMR/KFS/ALC and server including reject paths, multiplayer isolation, no orbital changes. Paired native evidence, accepted shaders, tested signed game, pilot instructions and tracker/23.md.",
+  "id" : "23-terrain-expedition",
+  "labels" : [
+    "M5",
+    "P1",
+    "task-23",
+    "task-15",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "task-51"
+  ],
+  "parentID" : "23-field-play",
+  "status" : "todo",
+  "title" : "Verify the new landscapes, optional goals and EVA surveys on one model",
+  "updatedAt" : "2026-12-31T22:17:34.176Z"
+}

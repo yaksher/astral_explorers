@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T22:17:34.173Z",
+  "dependencies" : [
+    "23-explore-flight"
+  ],
+  "details" : "Check the approved 23-explore-flight branch and publication scope. Verify app, examples, links, user control paths and old recordings. Guarded no-ff merge and single ordinary push. Verify remote and ticket tree, tracker/23.md.",
+  "id" : "00-explore-push",
+  "labels" : [
+    "M3",
+    "P1",
+    "task-00",
+    "task-23",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-51"
+  ],
+  "parentID" : "23-field-play",
+  "status" : "todo",
+  "title" : "Publish verified practice scenarios and new instruments",
+  "updatedAt" : "2026-12-31T22:17:34.176Z"
+}
