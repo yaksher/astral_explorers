@@ -1,0 +1,234 @@
+diff --git a/src/flight.rs b/src/flight.rs
+index 8786da57..1813093b 100644
+--- a/src/flight.rs
++++ b/src/flight.rs
+@@ -2448,13 +2448,40 @@ impl Flight {
+         }
+     }
+     fn advance_to(&mut self, target: f64, warp_band: Option<usize>) {
+-        if let Some(pool) = debris::workers(&self.debris) {
+-            pool.install(|| self.advance_interval(target, warp_band));
+-        } else {
+-            self.advance_interval(target, warp_band);
+-        }
++        crate::gate::finish(self.advance_sliced(
++            target,
++            warp_band,
++            &mut crate::gate::Budget::full(),
++        ));
++    }
++
++    // Test that each worker is available between slices, concurrently.
++    pub fn check_pool(&self) -> usize {
++        let Some(pool) = debris::workers(&self.debris) else {
++            return 0;
++        };
++        let barrier = std::sync::Barrier::new(pool.current_num_threads());
++        pool.broadcast(|_| {
++            barrier.wait();
++        })
++        .len()
++    }
++
++    pub(crate) async fn advance_sliced(
++        &mut self,
++        target: f64,
++        warp_band: Option<usize>,
++        budget: &mut crate::gate::Budget,
++    ) {
++        let pool = debris::workers(&self.debris);
++        crate::gate::install(pool, self.advance_interval(target, warp_band, budget)).await;
+     }
+-    fn advance_interval(&mut self, target: f64, warp_band: Option<usize>) {
++    async fn advance_interval(
++        &mut self,
++        target: f64,
++        warp_band: Option<usize>,
++        budget: &mut crate::gate::Budget,
++    ) {
+         self.encounters = EncounterStats::default();
+         self.contacts.starts.clear();
+         if !target.is_finite() || target <= self.time || self.waiting_on_pad() {
+@@ -2495,7 +2522,8 @@ impl Flight {
+                         && self.rupture_count() == active)
+             {
+                 let mut work = std::mem::take(&mut self.contacts);
+-                work.advance(self, end, warp_band, active, firing);
++                work.advance(self, end, warp_band, active, firing, budget)
++                    .await;
+                 self.contacts = work;
+             }
+             let elapsed = self.time - start;
+diff --git a/src/intercraft.rs b/src/intercraft.rs
+index 81f9f2c5..3d659313 100644
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -3947,14 +3947,17 @@ impl Workspace {
+         let count = self.starts.len();
+         let stats = self.stats;
+         self.trial = self.spare.take();
+-        self.propagate(
++        // A privately reserved pilot is already at target. Do not
++        // yield until the solver has restored the complete roster.
++        crate::gate::finish(self.propagate(
+             &mut next,
+             target,
+             None,
+             0,
+             false,
+             !world.emitters.is_empty(),
+-        );
++            &mut crate::gate::Budget::full(),
++        ));
+         self.reserved = None;
+         self.spare = self.trial.take();
+         let complete = next.time == target && !self.stats.limited;
+@@ -3973,13 +3976,14 @@ impl Workspace {
+         complete
+     }
+
+-    pub fn advance(
++    pub async fn advance(
+         &mut self,
+         world: &mut Flight,
+         target: f64,
+         warp: Option<usize>,
+         burning: usize,
+         firing: bool,
++        grant: &mut crate::gate::Budget,
+     ) {
+         // Several tank pulses can divide one requested interval. Preserve
+         // the accepted contacts and charge them to the same warp budget.
+@@ -3988,11 +3992,12 @@ impl Workspace {
+         {
+             self.first_push = None;
+         }
+-        self.propagate(world, target, warp, burning, true, firing);
++        self.propagate(world, target, warp, burning, true, firing, grant)
++            .await;
+         world.encounters = self.stats;
+     }
+
+-    fn propagate(
++    async fn propagate(
+         &mut self,
+         world: &mut Flight,
+         target: f64,
+@@ -4000,6 +4005,7 @@ impl Workspace {
+         burning: usize,
+         mut allow_apart: bool,
+         firing: bool,
++        grant: &mut crate::gate::Budget,
+     ) {
+         use intercept::Screen;
+         let began = world.time;
+@@ -4034,7 +4040,18 @@ impl Workspace {
+             world.time
+         };
+         let mut passive = 0;
++        let mut refinements = self.stats.refinements;
+         while world.time < target {
++            // All preceding trial jobs have joined. Keep the whole solver,
++            // including retry limits and private scratch, on this future.
++            grant
++                .before(
++                    world,
++                    self.stats.refinements > refinements,
++                    !self.loaded.is_empty() || !self.pressures.is_empty(),
++                )
++                .await;
++            refinements = self.stats.refinements;
+             // The old ray ends at a fracture, including cuts accepted
+             // by a compression step or a private sweep of just the pieces.
+             if firing && world.debris.len() != pieces {
+@@ -6735,7 +6752,15 @@ mod tests {
+                 assert_eq!(f.fuel_fraction(), alone.fuel_fraction());
+             } else {
+                 let mut ordinary = Workspace::default();
+-                ordinary.propagate(&mut shared, CONTROL_DT, None, 0, false, false);
++                crate::gate::finish(ordinary.propagate(
++                    &mut shared,
++                    CONTROL_DT,
++                    None,
++                    0,
++                    false,
++                    false,
++                    &mut crate::gate::Budget::full(),
++                ));
+                 // The piloted tank ruptures at the second contact.
+                 // Apply the same post-contact pulse as Flight::step.
+                 if shared.rupturing() {
+diff --git a/src/lib.rs b/src/lib.rs
+index 08e4b324..b334cfec 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -24,6 +24,8 @@ pub mod encounter;
+ pub mod epoch;
+ pub mod facilities;
+ pub mod flight;
++#[path = "../benchmarks/encounters/slices/gate.rs"]
++pub mod gate;
+ mod inertia;
+ pub mod pilot;
+ pub mod recording;
+diff --git a/src/pilot.rs b/src/pilot.rs
+index 324d64de..1ba6affd 100644
+--- a/src/pilot.rs
++++ b/src/pilot.rs
+@@ -799,6 +799,21 @@ impl Run {
+         rate_override: Option<f64>,
+         step_limit: f64,
+         wake: f64,
++    ) -> bool {
++        crate::gate::finish(self.tick_sliced::<ADDITIONAL>(
++            rate_override,
++            step_limit,
++            wake,
++            &mut crate::gate::Budget::full(),
++        ))
++    }
++
++    pub(crate) async fn tick_sliced<const ADDITIONAL: bool>(
++        &mut self,
++        rate_override: Option<f64>,
++        step_limit: f64,
++        wake: f64,
++        grant: &mut crate::gate::Budget,
+     ) -> bool {
+         if let Some((_, ticks)) = &mut self.stop {
+             *ticks -= 1;
+@@ -878,7 +893,7 @@ impl Run {
+         if mode == WarpMode::Time && rate > 1. {
+             f.time_warp_to(stop, rate);
+         } else {
+-            f.step_to(stop);
++            f.advance_sliced(stop, None, grant).await;
+         }
+         let boundary = self.computer.finish_step(f) || ADDITIONAL && f.time >= wake;
+         let reason = if f.encounters.limited {
+diff --git a/src/recording.rs b/src/recording.rs
+index 464cef27..1cd69384 100644
+--- a/src/recording.rs
++++ b/src/recording.rs
+@@ -292,6 +292,10 @@ impl Session {
+     /// Advance one running step. A true return value tells a real-time
+     /// driver to end catch-up. A parked session consumes no tick.
+     pub fn tick(&mut self) -> bool {
++        crate::gate::finish(self.tick_sliced(&mut crate::gate::Budget::full()))
++    }
++
++    pub(crate) async fn tick_sliced(&mut self, grant: &mut crate::gate::Budget) -> bool {
+         if !self.run.running() {
+             return true;
+         }
+@@ -302,7 +306,9 @@ impl Session {
+                 log.ticks += 1;
+             }
+         }
+-        self.run.tick()
++        self.run
++            .tick_sliced::<false>(None, f64::INFINITY, f64::INFINITY, grant)
++            .await
+     }
+
+     /// In recorded sessions only rate decisions enter the log, never the timing samples.
