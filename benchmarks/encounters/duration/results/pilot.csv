@@ -1,0 +1,43 @@
+arm,case,changed,first,reference,trial,fields
+stock,pair-bulk,0,,,,
+stock,pair-clear,0,,,,
+stock,pair-glance,0,,,,
+stock,pair-head,0,,,,
+stock,pair-mirror,0,,,,
+stock,pair-opposed,0,,,,
+stock,pair-preset,0,,,,
+stock,pair-slow,0,,,,
+stock,pair-warp,0,,,,
+stock,tank-clear,0,,,,
+stock,tank-glance,0,,,,
+stock,tank-head,0,,,,
+stock,tank-opposed,0,,,,
+stock,tank-slow,0,,,,
+mild,pair-bulk,9,1,4b00d05f75d79a71,53c5cdec3aa10843,bodies candidates casts end_s requested_s start_s starts state total trials
+mild,pair-clear,0,,,,
+mild,pair-glance,9,1,23aec97f1ab39fad,6e103b69b3a0ebc0,candidates casts end_s requested_s start_s starts state total trials
+mild,pair-head,9,1,d9ece8727fe91b11,be02e26745ef9bd8,bodies candidates casts end_s requested_s start_s starts state total trials
+mild,pair-mirror,9,1,4aca531edf878cce,86ab675fe3a48fe5,candidates casts end_s requested_s start_s starts state total trials
+mild,pair-opposed,10,0,6790921fb56370df,778b95028bd0f6f1,bodies candidates casts starts state total trials
+mild,pair-preset,11,479,22e9e0cc582da876,37348acb14f2b2a7,bodies candidates casts refinements starts state total trials
+mild,pair-slow,0,,,,
+mild,pair-warp,9,1,774cdadb388ce0dc,fef4e3e0aec58797,bodies candidates casts end_s refinements requested_s start_s starts state total trials
+mild,tank-clear,0,,,,
+mild,tank-glance,0,,,,
+mild,tank-head,0,,,,
+mild,tank-opposed,0,,,,
+mild,tank-slow,0,,,,
+slow,pair-bulk,9,1,4b00d05f75d79a71,cd3e914dbda803e8,bodies candidates casts end_s refinements requested_s start_s starts state total trials
+slow,pair-clear,0,,,,
+slow,pair-glance,9,1,23aec97f1ab39fad,3f13262ae74b120b,candidates casts end_s refinements requested_s start_s starts state total trials
+slow,pair-head,9,1,d9ece8727fe91b11,e39e471c4354e8b1,bodies candidates casts end_s refinements requested_s start_s starts state total trials
+slow,pair-mirror,9,1,4aca531edf878cce,6a30192dad2ab70d,candidates casts end_s refinements requested_s start_s starts state total trials
+slow,pair-opposed,10,0,6790921fb56370df,0457db23cf511f88,bodies candidates casts end_s requested_s start_s starts state total trials
+slow,pair-preset,11,479,22e9e0cc582da876,40e4292d84e0a069,bodies candidates casts refinements starts state total trials
+slow,pair-slow,0,,,,
+slow,pair-warp,9,1,774cdadb388ce0dc,76d73b307e994cf2,bodies candidates casts end_s refinements requested_s start_s starts state total trials
+slow,tank-clear,0,,,,
+slow,tank-glance,0,,,,
+slow,tank-head,0,,,,
+slow,tank-opposed,0,,,,
+slow,tank-slow,0,,,,

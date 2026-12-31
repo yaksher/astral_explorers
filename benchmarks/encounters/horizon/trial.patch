@@ -1,0 +1,122 @@
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -4041,7 +4041,17 @@
+             world.time
+         };
+         let mut passive = 0;
++        // Offline experiment. History is local to this propagation only.
++        let mut previous_floor = false;
++        let mut retrying = false;
++        let mut mixed = false;
+         while world.time < target {
++            // A restart, compression or simultaneous solve consumes the history.
++            let prior = std::mem::take(&mut previous_floor);
++            let retried = std::mem::take(&mut retrying);
++            let mut changes = std::mem::take(&mut mixed);
++            let mut full = false;
++            let revision = world.terrain.revision();
+             // The old ray ends at a fracture, including cuts accepted
+             // by a compression step or a private sweep of just the pieces.
+             if firing && world.debris.len() != pieces {
+@@ -4286,7 +4296,9 @@
+                 // repeated floor strike can reject a sweep before all
+                 // the loose parts have reached the trial endpoint.
+                 let check = self.stats.refinements > 0;
++                let before = self.stats.refinements;
+                 let mut probe = self.advance_trial(world, &mut trial, step, warp, check);
++                changes |= self.stats.refinements != before;
+                 let floor = probe.is_err();
+                 eprintln!("B {} {}", trial.time, crate::horizon::counts());
+                 let dt = trial.time - start;
+@@ -4308,6 +4320,7 @@
+                 if trial.debris.len() != count && dt > 1e-6 {
+                     self.stats.refinements += 1;
+                     self.trial = Some(trial);
++                    mixed = true;
+                     eprintln!("R roster {}", dt * 0.5);
+                     limit = dt * 0.5;
+                     continue;
+@@ -4329,6 +4342,22 @@
+                             self.stats.refinements += 1;
+                             let kind = if floor { "floor" } else if probe.is_err() { "rebound" } else { "sweep" };
+                             eprintln!("R {kind} {shorter}");
++                            if floor && !changes && !long && warp.is_none()
++                                && self.reserved.is_none() && !linked && count >= 16
++                                && !world.companions.is_empty()
++                            {
++                                // Multi-ship probe_floor visits newest first. Higher
++                                // slots completed and lower speculative jobs were restored.
++                                let i = trial.debris.iter().rposition(|p| p.time < trial.time).unwrap();
++                                let d = &world.debris[i];
++                                let origin = d.body.center(start);
++                                let v = d.vel - origin.v - d.body.surface_velocity(d.pos - origin.r);
++                                if v.len() >= 10. {
++                                    previous_floor = prior;
++                                    retrying = true;
++                                }
++                            }
++                            mixed = !retrying;
+                             // A real ground strike can be closer than the
+                             // simultaneous-contact tolerance. Retry it if
+                             // the clock can represent a strictly shorter step.
+@@ -4348,6 +4377,7 @@
+                         }
+                         Ok(t) => {
+                             if t >= dt {
++                                full = true;
+                                 eprintln!("F");
+                                 let first = trial.companions.len();
+                                 let carried =
+@@ -4476,12 +4506,23 @@
+                 && !self.pairs.is_empty()
+                 && advanced > 0.
+                 && advanced < SMALL;
++            previous_floor = retried && !changes && full && advanced > 0.
++                && impacts == world.collision_count && count == world.debris.len()
++                && revision == world.terrain.revision();
+             limit = if grow_from_prefix && advanced * 2. < MIN_CHORD {
+                 (advanced * 2.).max(prefix_floor)
+             } else if tiny && short {
+                 (advanced * 4.).max(SMALL)
+             } else if advanced < SHORT_IMPACT && !self.pairs.is_empty() {
+-                (advanced * 4.).max((0.25 * limit).clamp(MIN_CHORD, CONTROL_DT / 12.))
++                let minimum = (0.25 * limit).clamp(MIN_CHORD, CONTROL_DT / 12.);
++                let old = (advanced * 4.).max(minimum);
++                if previous_floor && prior && old > minimum {
++                    let next = (advanced * 2.).max(minimum);
++                    eprintln!("K {} {old} {next}", world.time);
++                    next
++                } else {
++                    old
++                }
+             } else {
+                 2.
+             };
+--- a/examples/saturn_crash.rs
++++ b/examples/saturn_crash.rs
+@@ -90,6 +90,8 @@
+     Ok(())
+ }
+
++#[path = "../dist/23-crash-horizon/markers.rs"]
++mod markers;
+ fn main() -> Result<(), &'static str> {
+     let mut args = env::args().skip(1).peekable();
+     let trace = args.next_if(|s| s == "--trace").is_some();
+@@ -125,6 +127,8 @@
+         _ => return Err(USAGE),
+     };
+
++    let mut markers = std::io::BufWriter::new(
++        std::fs::File::create_new(env::var_os("CRASH_MARKERS").unwrap()).unwrap());
+     let initial = flight.time;
+     let mut total = 0.;
+     let mut peak = 0.;
+@@ -160,6 +164,7 @@
+             "{mode} {value} tick {tick} from {before} to {} s {work:?}",
+             flight.time
+         );
++        markers::write(&mut markers, tick, before, &flight);
+         total += ms;
+         if ms > peak {
+             peak = ms;

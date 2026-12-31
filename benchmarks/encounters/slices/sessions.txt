@@ -1,0 +1,4 @@
+Mps500 tick=32 threads=1 pending=1569 bytes=3608 fifo=128 replay=2164 save=157808 follow=8 reset=ok
+Mps250 tick=100 threads=1 pending=1435 bytes=3608 fifo=128 replay=2164 save=177965 follow=8 reset=ok
+Mps500 tick=32 threads=4 pending=1569 bytes=3608 fifo=128 replay=2164 save=157808 follow=8 reset=ok
+Mps250 tick=100 threads=4 pending=1435 bytes=3608 fifo=128 replay=2164 save=177965 follow=8 reset=ok

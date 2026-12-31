@@ -1,0 +1,205 @@
+diff --git a/examples/saturn_crash.rs b/examples/saturn_crash.rs
+index 56a04463..d47a302d 100644
+--- a/examples/saturn_crash.rs
++++ b/examples/saturn_crash.rs
+@@ -11,7 +11,6 @@ use astral_explorers::{
+ use std::{
+     env,
+     hash::{DefaultHasher, Hash, Hasher},
+-    time::Instant,
+ };
+
+ const DT: f64 = 1. / 60.;
+@@ -143,9 +142,15 @@ fn main() -> Result<(), &'static str> {
+             flight.steer(1., 0., 0.);
+         }
+         let before = flight.time;
+-        let start = Instant::now();
++        eprintln!("T {tick} {before} {}", astral_explorers::horizon::counts());
+         flight.step(DT);
+-        let ms = start.elapsed().as_secs_f64() * 1000.;
++        let ms = 0.0_f64;
++        for c in flight.collision_starts() {
++            eprintln!("H {} {} {} {:?} {:?} {}", c.time, c.bodies[0], c.bodies[1],
++                c.parts[0], c.parts[1], c.closing_speed);
++        }
++        eprintln!("U {} {:016x} {} {}", flight.time, digest(&flight),
++            flight.encounters.limited, astral_explorers::horizon::counts());
+         let work = flight.encounters;
+         // An impact can end the tick early. All bodies must reach that instant.
+         assert!(
+diff --git a/src/debris.rs b/src/debris.rs
+index 693d09e2..e809fc98 100644
+--- a/src/debris.rs
++++ b/src/debris.rs
+@@ -1067,6 +1067,7 @@ impl Debris {
+         if target <= self.time {
+             return;
+         }
++        crate::horizon::JOBS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+         let Motion::Free(coast) = self.motion else {
+             self.follow_support(target);
+             return;
+@@ -1076,6 +1077,7 @@ impl Debris {
+         let burning = self.open_releases();
+         while arc.time < target {
+             let start = arc.time;
++            crate::horizon::SEGMENTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+             let terrain = terrain.for_contact(self.high_energy(arc));
+             let rim =
+                 self.hull
+@@ -1633,6 +1635,10 @@ impl Flight {
+             if let Some(i) = stop {
+                 let piece = &self.debris[i];
+                 if participants.contains(first + i) && piece.ground_onset() > start.time {
++                    let source = &start.debris[i];
++                    let origin = source.body.center(start.time);
++                    let v = source.vel - origin.v - source.body.surface_velocity(source.pos - origin.r);
++                    eprintln!("W {i} {}", v.len());
+                     return Err(piece.time - start.time);
+                 }
+                 return Ok(Some(piece.time));
+diff --git a/src/intercraft.rs b/src/intercraft.rs
+index 81f9f2c5..a851ec29 100644
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -2512,6 +2512,7 @@ impl Workspace {
+             }
+         }
+         if ground < end.time {
++            eprintln!("G");
+             return Err(ground - start.time);
+         }
+         self.reset_proxies(start);
+@@ -3843,7 +3844,11 @@ impl Workspace {
+                 // The pilot and participating companions already stopped
+                 // at their first ground impulse in advance_loaded.
+                 debug_assert!(sweep || !self.participants.contains(0));
+-                trial.probe_floor(world, &self.participants)?
++                let result = trial.probe_floor(world, &self.participants)?;
++                if let Some(earlier) = result {
++                    eprintln!("E {earlier}");
++                }
++                result
+             } else {
+                 trial.advance_debris(until, Some(world))
+             };
+@@ -3958,6 +3963,7 @@ impl Workspace {
+         self.reserved = None;
+         self.spare = self.trial.take();
+         let complete = next.time == target && !self.stats.limited;
++        eprintln!("X {complete}");
+         if complete {
+             std::mem::swap(world, &mut next);
+         } else {
+@@ -4003,6 +4009,7 @@ impl Workspace {
+     ) {
+         use intercept::Screen;
+         let began = world.time;
++        eprintln!("P {began} {target} {} {} {}", self.reserved.is_some(), warp.is_some(), world.companions.len());
+         let pieces = world.debris.len();
+         let initial_hits = world.collision_count;
+         let long = target - world.time > CONTROL_DT + 1e-9;
+@@ -4053,6 +4060,7 @@ impl Workspace {
+                 break;
+             }
+             if let Some(pulse) = world.compression.take() {
++                eprintln!("C");
+                 phase = Phase::Free;
+                 if self.compress(world, pulse, target) {
+                     continue;
+@@ -4169,6 +4177,7 @@ impl Workspace {
+                 phase = Phase::Free;
+                 self.reset_proxies(world);
+                 if self.simultaneous(world, world, 0.) {
++                    eprintln!("S");
+                     self.resolve(world, 0., false);
+                     phase = Phase::Supported;
+                     continue;
+@@ -4263,6 +4272,8 @@ impl Workspace {
+                     break;
+                 }
+                 self.stats.trials += 1;
++                eprintln!("A {start} {until} {limit} {count} {impacts} {} {} {}",
++                    self.pairs.len(), world.terrain.revision(), crate::horizon::counts());
+                 // A candidate involving the pilot must use the same
+                 // pre-cut geometry on the trial and any shorter replay.
+                 let step = if rebound {
+@@ -4276,6 +4287,8 @@ impl Workspace {
+                 // the loose parts have reached the trial endpoint.
+                 let check = self.stats.refinements > 0;
+                 let mut probe = self.advance_trial(world, &mut trial, step, warp, check);
++                let floor = probe.is_err();
++                eprintln!("B {} {}", trial.time, crate::horizon::counts());
+                 let dt = trial.time - start;
+                 if rebound
+                     && probe.is_ok()
+@@ -4295,6 +4308,7 @@ impl Workspace {
+                 if trial.debris.len() != count && dt > 1e-6 {
+                     self.stats.refinements += 1;
+                     self.trial = Some(trial);
++                    eprintln!("R roster {}", dt * 0.5);
+                     limit = dt * 0.5;
+                     continue;
+                 }
+@@ -4313,6 +4327,8 @@ impl Workspace {
+                     }) {
+                         Err(shorter) => {
+                             self.stats.refinements += 1;
++                            let kind = if floor { "floor" } else if probe.is_err() { "rebound" } else { "sweep" };
++                            eprintln!("R {kind} {shorter}");
+                             // A real ground strike can be closer than the
+                             // simultaneous-contact tolerance. Retry it if
+                             // the clock can represent a strictly shorter step.
+@@ -4332,6 +4348,7 @@ impl Workspace {
+                         }
+                         Ok(t) => {
+                             if t >= dt {
++                                eprintln!("F");
+                                 let first = trial.companions.len();
+                                 let carried =
+                                     Self::accept_motion(world, &mut trial, true, previous);
+@@ -4340,6 +4357,7 @@ impl Workspace {
+                                 }
+                             } else if start + t > start {
+                                 self.trial = Some(trial);
++                                eprintln!("D {t}");
+                                 let mut end = start + t;
+                                 let step = self.pair_step(world, &mut end);
+                                 self.forward(world, step, warp);
+@@ -4386,6 +4404,7 @@ impl Workspace {
+                                 self.resolve(world, world.time - start, t >= dt);
+                                 if world.time == start {
+                                     debug_assert!(phase != Phase::Supported);
++                                    eprintln!("Z");
+                                     phase = Phase::Supported;
+                                     self.trial = Some(trial);
+                                     if warp.is_some() && impacts != world.collision_count {
+@@ -4466,6 +4485,9 @@ impl Workspace {
+             } else {
+                 2.
+             };
++            eprintln!("N {} {limit} {tiny} {short} {grow_from_prefix} {} {} {} {} {}",
++                world.time, self.pairs.len(), world.debris.len(), world.collision_count,
++                world.terrain.revision(), crate::horizon::counts());
+             short = tiny;
+             phase = next_phase;
+             if phase == Phase::Free || count != world.debris.len() {
+diff --git a/src/lib.rs b/src/lib.rs
+index 08e4b324..31921756 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -38,3 +38,13 @@ mod thermal;
+ #[path = "../examples/common/thread_clock.rs"]
+ mod thread_clock;
+ pub mod touch_joystick;
++
++// Private, clock-free counts. Read only at joined points in a single flight.
++pub mod horizon {
++    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
++    pub static JOBS: AtomicUsize = AtomicUsize::new(0);
++    pub static SEGMENTS: AtomicUsize = AtomicUsize::new(0);
++    pub fn counts() -> String {
++        format!("{} {}", JOBS.load(Relaxed), SEGMENTS.load(Relaxed))
++    }
++}
