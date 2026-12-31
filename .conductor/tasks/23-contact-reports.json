@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-e9853993-3ff",
   "createdAt" : "2026-12-31T20:17:16.467Z",
   "dependencies" : [
     "00-floor-push",
@@ -28,5 +29,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Collect the dry contact, damage and desktop pacing evidence",
-  "updatedAt" : "2026-12-31T20:17:16.470Z"
+  "updatedAt" : "2026-12-31T20:17:23.134Z"
 }
