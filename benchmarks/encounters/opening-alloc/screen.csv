@@ -1,0 +1,11 @@
+case,measure,one,one_total,four,four_total,qualified,next_scope,next_one,next_four
+natural-500,requests,10966,26539,11680,30708,True,contact.apply_wear,3672,4164
+natural-500,bytes,2226728,10660665,2429776,11501361,True,ground.advance_path,1528120,1776520
+common-500,requests,10541,26518,11280,30673,True,contact.apply_wear,3404,4046
+common-500,bytes,2081072,8843248,2277184,9637828,True,ground.advance_path,1733096,1960888
+natural-250,requests,882,4597,912,4960,False,contact.apply_wear,772,777
+natural-250,bytes,297160,3819568,303688,3874948,False,contact.apply_wear,581528,584520
+common-250,requests,2008,6951,2109,7678,True,contact.apply_wear,1221,1275
+common-250,bytes,551072,4819649,570520,4927865,False,contact.apply_wear,762668,775352
+combined,requests,24397,64605,25981,74019,True,contact.apply_wear,9069,10262
+combined,bytes,5156032,28143130,5581168,29942002,False,ground.advance_path,4002736,4495856

@@ -1,0 +1,87 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -5,5 +5,5 @@
+ // their storage. The constructor makes missing fields a compile error.
+ macro_rules! reuse_clone {
+-    ($name:ident { $($field:ident),+ $(,)? }) => {
++    ($name:ident { $($field:ident $(=> $copy:ident)?),+ $(,)? }) => {
+         impl Clone for $name {
+             fn clone(&self) -> Self {
+@@ -11,7 +11,13 @@
+             }
+             fn clone_from(&mut self, source: &Self) {
+-                $(self.$field.clone_from(&source.$field);)+
++                $(reuse_clone!(@copy self source $field $($copy)?);)+
+             }
+         }
++    };
++    (@copy $dst:ident $src:ident $field:ident) => {
++        $dst.$field.clone_from(&$src.$field)
++    };
++    (@copy $dst:ident $src:ident $field:ident $copy:ident) => {
++        $dst.$field.$copy(&$src.$field)
+     };
+ }
+--- a/src/debris.rs
++++ b/src/debris.rs
+@@ -130,5 +130,5 @@
+     frame,
+     loss,
+-    crush,
++    crush => copy_fragment,
+     thermal,
+     feedback,
+--- a/src/crumple.rs
++++ b/src/crumple.rs
+@@ -422,5 +422,51 @@
+ }
+
++#[test]
++fn fragment_snapshot_reuses_only_exact_capacity() {
++    let mut src = Crush::default();
++    let mut dst = Crush::default();
++    // A later attempt can grow, shrink, empty or replace the same fragment.
++    for n in [1, 1, 2, 23, 23, 2, 0, 0, 70, 70, 3] {
++        src.travel.resize(n, Fold::default());
++        src.forming = Slots::all(n);
++        if n > 0 {
++            src.travel[n - 1].floor_paid = 7;
++        }
++        let before = bincode::serialize(&src).unwrap();
++        let fits = dst.travel.capacity() == n && n > 0;
++        let addr = dst.travel.as_ptr();
++        dst.copy_fragment(&src);
++        assert_eq!(dst.travel.capacity(), n);
++        if fits {
++            assert_eq!(addr, dst.travel.as_ptr());
++        }
++        assert_eq!(bincode::serialize(&dst).unwrap(), before);
++        if n > 0 {
++            assert_ne!(src.travel.as_ptr(), dst.travel.as_ptr());
++            dst.travel[0].floor_spent = 42;
++            dst.forming.remove(n - 1);
++            assert_eq!(bincode::serialize(&src).unwrap(), before);
++            // Discard the attempted deformation and restore the prior snapshot.
++            dst.copy_fragment(&src);
++            assert_eq!(bincode::serialize(&dst).unwrap(), before);
++            src.travel[n - 1].floor_paid = 1;
++            src.forming.clear();
++            assert_eq!(bincode::serialize(&dst).unwrap(), before);
++        }
++    }
++}
++
+ impl Crush {
++    // A fragment trial often overwrites a buffer of exactly this size.
++    // Match a fresh clone's capacity even as the roster changes.
++    pub(in crate::flight) fn copy_fragment(&mut self, source: &Self) {
++        if !source.travel.is_empty() && self.travel.capacity() == source.travel.len() {
++            self.travel.clone_from(&source.travel);
++            self.forming = source.forming.clone();
++        } else {
++            self.clone_from(source);
++        }
++    }
++
+     // Both corners and subsequent hits draw from one finite reservoir.
+     // Absorb small hits even when the contact hull stays unchanged.
