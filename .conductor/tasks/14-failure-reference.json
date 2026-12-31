@@ -1,0 +1,22 @@
+{
+  "createdAt" : "2026-12-31T19:46:11.764Z",
+  "dependencies" : [
+    "14-transient",
+    "14-stack-compression"
+  ],
+  "details" : "Compare the coupled response and production finite pulse with a separate unreduced transient reference for localized impacts outside gentle head-on contact. Include a changed payload, different load location, redundant load paths and reversed ordering. Use at least two durations with the same impulse. Anchor against the T03 free-fall, localized, yield, first jam, permanent set and separate failed seam controls. Report local reactions and material transitions, bulk motion, linear/angular impulse and energy through first failure, with reference convergence and reproducible error bounds. Retain negative controls and identify the first source of any disagreement. Independent validation only, no gameplay edits, equipment thresholds or model changes. See design/validation.md#t03--builder-stiffness-and-failure, tracker/14.md#evidence-and-gaps, tracker/21.md and benchmarks/encounters.",
+  "id" : "14-failure-reference",
+  "labels" : [
+    "M1",
+    "P1",
+    "task-14",
+    "task-21",
+    "task-23",
+    "W1",
+    "T03"
+  ],
+  "parentID" : "14",
+  "status" : "todo",
+  "title" : "Trace first jam and fracture under equal-impulse loads",
+  "updatedAt" : "2026-12-31T19:46:11.766Z"
+}
