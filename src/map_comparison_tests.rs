@@ -373,3 +373,238 @@ fn solo_comparison_full_map_keeps_the_same_snapshot_at_both_ui_scales() {
         assert!(before == frozen(&game.mission().run));
     }
 }
+
+#[test]
+fn solo_cue_rechecks_each_publication_and_tracks_a_pass_without_refreshing_the_chart() {
+    let s = fleet();
+    let roster = Roster::local(Some(&s));
+    let mut f = s.run().sim.clone();
+    let mut chart = view();
+    draw(&mut chart, &s, &f, &test_input());
+    select(&mut chart, &s, &f, 1);
+    let other = f.ships().nth(1).unwrap().sample();
+    f.vel = other.vel + Vec3::X * 5.;
+    // At the closest point the whole 5 m/s is transverse.
+    for (x, range, closing, drift) in [(4., 5., 4., 3.), (0., 3., 0., 5.), (-4., 5., -4., 3.)] {
+        f.pos = other.pos - Vec3::new(x, 3., 0.);
+        let (name, m) = chart.solo_target(&f, roster).unwrap();
+        assert_eq!(name, "Scout");
+        assert_eq!(m.range, range);
+        assert!((m.closing - closing).abs() < 1e-9 && (m.drift - drift).abs() < 1e-9);
+    }
+    assert!(f.target_sample().is_none());
+    f.pos = other.pos;
+    assert!(chart.solo_target(&f, roster).is_none());
+    f.pos = other.pos - Vec3::X;
+    f.vel = other.vel + Vec3::X * 0.01;
+    assert!((chart.solo_target(&f, roster).unwrap().1.closing - 0.01).abs() < 1e-9);
+    f.time += 1.;
+    assert!(chart.solo_target(&f, roster).is_none());
+    f.time = other.time;
+    f.body = Body::Moon;
+    assert!(chart.solo_target(&f, roster).is_none());
+    f.body = other.body;
+    f.vel.z = f64::NAN;
+    assert!(chart.solo_target(&f, roster).is_none());
+    f.vel = other.vel;
+    f.status = Status::Crashed;
+    assert!(chart.solo_target(&f, roster).is_none());
+    f.status = Status::Flying;
+    f.focus_ship(1).unwrap();
+    f.status = Status::Crashed;
+    f.focus_ship(1).unwrap();
+    assert!(chart.solo_target(&f, roster).is_none());
+
+    for edit in [Edit::Pilot(1), Edit::Delete(1)] {
+        let mut next = (*s).clone();
+        next.edit(edit).unwrap();
+        let next = Arc::new(next);
+        assert!(
+            chart
+                .solo_target(&next.run().sim, Roster::local(Some(&next)))
+                .is_none()
+        );
+    }
+    let f = &s.run().sim;
+    assert!(
+        chart
+            .solo_target(
+                f,
+                Roster::Lan {
+                    pilot: 0,
+                    fragments: 0,
+                    ships: &[]
+                }
+            )
+            .is_none()
+    );
+    assert!(
+        chart
+            .solo_target(
+                f,
+                Roster::Local {
+                    names: s.vessels(),
+                    world: None
+                }
+            )
+            .is_none()
+    );
+    chart.comparison.as_mut().unwrap().slot = 0;
+    assert!(chart.solo_target(f, roster).is_none());
+    chart.comparison.as_mut().unwrap().slot = usize::MAX;
+    assert!(chart.solo_target(f, roster).is_none());
+}
+
+fn pilot_labels(game: &mut Game, input: &Input) -> Vec<String> {
+    let mut frame = Frame::default();
+    game.render(input, &mut frame);
+    frame.texts[..frame.active_labels]
+        .iter()
+        .map(|t| t.text.clone())
+        .collect()
+}
+
+fn pick_ship(game: &mut Game, input: &Input, scale: UiScale, slot: usize) {
+    pilot_labels(game, input);
+    let p = marker(&game.mission().chart, slot);
+    let factor = Canvas::layout_scale(input, scale);
+    let mut pick = input.clone();
+    (pick.mx, pick.my) = (p.0 * factor, p.1 * factor);
+    pick.pressed = true;
+    assert!(pilot_labels(game, &pick).iter().any(|t| t == "CLEAR"));
+    assert_eq!(game.mission().chart.comparison.as_ref().unwrap().slot, slot);
+}
+
+fn record_cue(game: &mut Game, input: &Input, stem: &str) {
+    if let Some(dir) = std::env::var_os("ASTRAL_SOLO_CUE_FRAMES") {
+        let path = std::path::Path::new(&dir).join(format!("{stem}.kfr"));
+        std::fs::write(path, test_record(game, input).encode().unwrap()).unwrap();
+    }
+}
+
+const COCKPITS: [(UiScale, f32, f32, &str); 4] = [
+    (UiScale::MIN, 1340., 850., "pilot-70"),
+    (UiScale::MAX, 1340., 850., "pilot-120"),
+    (UiScale::MIN, 960., 720., "narrow-70"),
+    (UiScale::MAX, 960., 720., "narrow-120"),
+];
+
+fn cockpit(s: &Arc<Session>, scale: UiScale, width: f32, height: f32) -> (Game, Input) {
+    let mut game = Game {
+        ui_scale: scale,
+        ..Default::default()
+    };
+    game.world.parked = Some(s.clone());
+    let mut m = game.world.pilot(0, false).unwrap();
+    m.view = View::Map;
+    m.chart = view();
+    game.screen = Screen::Flight(Box::new(m));
+    (
+        game,
+        Input {
+            width,
+            height,
+            dt: 0.,
+            ..test_input()
+        },
+    )
+}
+
+#[test]
+fn solo_cue_switches_and_clears_from_the_map_and_leaves_flight_saves_identical() {
+    let s = fleet();
+    for (scale, width, height, label) in COCKPITS {
+        let (mut game, input) = cockpit(&s, scale, width, height);
+        let factor = Canvas::layout_scale(&input, scale);
+        let mut key = input.clone();
+        key.hits[b'M' as usize] = 1;
+        let mut button = input.clone();
+        (button.mx, button.my) = (width - 213. * factor, 25. * factor);
+        button.pressed = true;
+        pick_ship(&mut game, &input, scale, 1);
+        let in_frame = width == 960.;
+        if in_frame {
+            game.mission().camera.set_view("orbital", 0.1).unwrap();
+        }
+        let labels = pilot_labels(&mut game, &key);
+        let lens = if in_frame { "IN FRAME" } else { "OFFSCREEN" };
+        assert!(
+            labels.iter().any(|t| t == lens),
+            "expected {lens} in {label}"
+        );
+        for expected in ["Scout", "RANGE", "CLOSING", "DRIFT", "BRG", "ELEV"] {
+            assert!(
+                labels.iter().any(|t| t == expected),
+                "missing {expected} in {label}"
+            );
+        }
+        assert!(game.mission().run.sim.target_sample().is_none());
+        assert!(game.mission().chart.target().is_none());
+        record_cue(&mut game, &input, label);
+        pilot_labels(&mut game, &button);
+        pick_ship(&mut game, &input, scale, 2);
+        pilot_labels(&mut game, &button);
+        let labels = pilot_labels(&mut game, &input);
+        assert!(labels.iter().any(|t| t == "Relay"));
+        assert!(!labels.iter().any(|t| t == "Scout"));
+        let with_target = game.mission().solo_cue_save();
+        pilot_labels(&mut game, &key);
+        let clear = map_pass::clear_button(width / factor);
+        let mut click = input.clone();
+        (click.mx, click.my) = (clear.cx() * factor, clear.cy() * factor);
+        click.pressed = true;
+        pilot_labels(&mut game, &click);
+        let labels = pilot_labels(&mut game, &key);
+        assert!(!labels.iter().any(|t| t == "BRG" || t == "Relay"));
+        assert!(game.mission().chart.comparison.is_none());
+        assert!(with_target == game.mission().solo_cue_save(), "{label}");
+    }
+}
+
+#[test]
+fn solo_cue_yields_to_the_live_port_sight_then_returns_when_closed() {
+    use astral_explorers::flight::DockState;
+    let mut s = Session::new(Craft::solar_station(), Start::Orbit(Body::Earth)).unwrap();
+    s.command(Command::Suspend(true));
+    s.edit(Edit::Name("Harbor".into())).unwrap();
+    s.edit(Edit::Launch {
+        name: "Visitor".into(),
+        craft: Box::new(Craft::station_visitor()),
+        orbit: Some(Body::Earth),
+        boarding: false,
+    })
+    .unwrap();
+    s.edit(Edit::Launch {
+        name: "Relay".into(),
+        craft: Box::new(Craft::decode("KSP7 0 PaBaDa").unwrap()),
+        orbit: Some(Body::Earth),
+        boarding: false,
+    })
+    .unwrap();
+    s.edit(Edit::Pilot(2)).unwrap();
+    let s = Arc::new(s);
+    for (scale, width, height, label) in COCKPITS {
+        let (mut game, input) = cockpit(&s, scale, width, height);
+        pick_ship(&mut game, &input, scale, 2);
+        game.mission().view = View::Pilot;
+        for intent in [DockState::Closed, DockState::Armed, DockState::Closed] {
+            assert!(game.mission().run.sim.dock_command(intent));
+            let labels = pilot_labels(&mut game, &input);
+            let armed = intent == DockState::Armed;
+            for text in ["Harbor", "PORT GAP", "PORT CLOSED"] {
+                assert_eq!(labels.iter().any(|t| t == text), armed, "{text} in {label}");
+            }
+            for text in ["Relay", "BRG"] {
+                assert_eq!(
+                    labels.iter().any(|t| t == text),
+                    !armed,
+                    "{text} in {label}"
+                );
+            }
+            assert!(game.mission().run.sim.target_sample().is_none());
+            if armed && label == "pilot-120" {
+                record_cue(&mut game, &input, "port");
+            }
+        }
+    }
+}

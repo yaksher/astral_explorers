@@ -2639,8 +2639,7 @@ impl Mission {
         self.clock(g);
         self.altimeter(g);
         if self.view == View::Pilot {
-            let names = self.origin.as_deref().map_or(&[][..], |s| s.vessels());
-            target::draw(g, &self.run.sim, names);
+            target::draw(g, self);
         }
         self.landing_instruments(g, enabled);
         self.stages(g, enabled);

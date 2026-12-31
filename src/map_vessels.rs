@@ -2,6 +2,7 @@
 use super::*;
 use astral_explorers::{
     craft::Instance,
+    flight::RelativeMotion,
     pilot::multiplayer::Ship,
     recording::{Session, Vessel},
 };
@@ -72,6 +73,51 @@ impl Comparison {
 }
 
 impl Chart {
+    /// Read the current mass centres, never a point on the forecast. The
+    /// cockpit can stay open while ships lose power or cross a patch boundary.
+    pub(crate) fn solo_target<'a>(
+        &self,
+        f: &Flight,
+        roster: Roster<'a>,
+    ) -> Option<(&'a str, RelativeMotion)> {
+        let c = self.comparison.as_ref()?;
+        let name = c.name(roster)?;
+        if c.slot == 0 || !roster.can_compare(f) || !f.has_control() {
+            return None;
+        }
+        let ship = c.ship(f)?;
+        let own = f.sample();
+        let other = ship.sample();
+        if own.body != other.body
+            || own.time != other.time
+            || !own.time.is_finite()
+            || !ship.has_control()
+        {
+            return None;
+        }
+
+        // Both samples use Earth-inertial axes. Subtract the common orbital
+        // motion in f64 before projecting along and across the sight line.
+        let offset = other.pos - own.pos;
+        let range = offset.len();
+        if !range.is_finite() || range < 1e-6 {
+            return None;
+        }
+        let bearing = offset * range.recip();
+        let velocity = own.vel - other.vel;
+        let closing = velocity.dot(bearing);
+        let drift = velocity.cross(bearing).len();
+        (closing.is_finite() && drift.is_finite()).then_some((
+            name,
+            RelativeMotion {
+                range,
+                bearing,
+                closing,
+                drift,
+            },
+        ))
+    }
+
     pub(super) fn map_target(&self, f: &Flight) -> Option<Sample> {
         self.comparison
             .as_ref()
