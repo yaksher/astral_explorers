@@ -1,0 +1,361 @@
+--- a/src/terrain/edits.rs
++++ b/src/terrain/edits.rs
+@@ -6,10 +6,13 @@
+ 
+ mod basins;
+ mod neighborhood;
++mod pages;
+ mod patch;
+ mod sweep;
+ #[cfg(test)]
+ mod sweep_tests;
++
++use pages::Cuts;
+ 
+ const CELL: f64 = 64.;
+ const SHORE: f64 = 8.;
+@@ -343,7 +346,7 @@
+ }
+ 
+ impl Bucket {
+-    fn push(&mut self, cuts: &[Cut]) {
++    fn push(&mut self, cuts: &Cuts) {
+         self.ids.push(cuts.len() as u16);
+         // The last MERGE_WINDOW records in this bucket include every
+         // stroke in the journal that can still be extended.
+@@ -374,14 +377,14 @@
+ #[derive(Default, Debug, Clone)]
+ struct Grid {
+     size: f64,
+-    cells: HashMap<[i32; 4], Bucket>,
++    cells: HashMap<[i32; 4], Arc<Bucket>>,
+     slope: [f64; Body::ALL.len()],
+     depth: [f64; Body::ALL.len()],
+ }
+ 
+ #[derive(Default, Debug, Clone)]
+ struct Journal {
+-    cuts: Vec<Cut>,
++    cuts: Cuts,
+     // Created on the first skid. This second index contains every
+     // excavation except troughs, so it never has a child of its own.
+     // Extending a stroke leaves it shared across terrain snapshots.
+@@ -452,7 +455,7 @@
+         for i in x..=u {
+             for j in y..=v {
+                 for k in z..=w {
+-                    let cell = grid.cells.entry([body, i, j, k]).or_default();
++                    let cell = Arc::make_mut(grid.cells.entry([body, i, j, k]).or_default());
+                     cell.push(&self.cuts);
+                     // Manual: |smooth'| <= 1.5 / 0.75, |q'| <= 2 / radius.
+                     // Impact: |bowl'| < 1.55 and |rim'| <= 0.28 * 1.5 / 0.32.
+@@ -503,8 +506,9 @@
+ /// Both tails matter when reverting, branching or loading a different save
+ /// with the same number of edits. The shared prefix needs no invalidation.
+ pub struct Changes<'a> {
+-    removed: &'a [Cut],
+-    added: &'a [Cut],
++    removed: &'a Cuts,
++    added: &'a Cuts,
++    common: usize,
+ }
+ 
+ impl Changes<'_> {
+@@ -522,11 +526,15 @@
+         } else {
+             extent
+         };
+-        self.removed.iter().chain(self.added).any(|cut| {
+-            cut.body == body
+-                && spacing < 2. * cut.radius
+-                && cut.distance2(p) <= (cut.extent() + extent).powi(2)
+-        })
++        self.removed
++            .iter()
++            .skip(self.common)
++            .chain(self.added.iter().skip(self.common))
++            .any(|cut| {
++                cut.body == body
++                    && spacing < 2. * cut.radius
++                    && cut.distance2(p) <= (cut.extent() + extent).powi(2)
++            })
+     }
+ }
+ 
+@@ -570,8 +578,10 @@
+         }
+     }
+ 
+-    fn cuts(&self) -> &[Cut] {
+-        self.0.as_ref().map_or(&[], |journal| &journal.cuts)
++    fn cuts(&self) -> &Cuts {
++        self.0
++            .as_ref()
++            .map_or(&pages::EMPTY, |journal| &journal.cuts)
+     }
+ 
+     /// Record count within this history. Compare snapshots for change
+@@ -641,11 +651,12 @@
+         let common = if self.same_snapshot(old) {
+             before.len()
+         } else {
+-            before.iter().zip(after).take_while(|(a, b)| a == b).count()
++            before.common(after)
+         };
+         Changes {
+-            removed: &before[common..],
+-            added: &after[common..],
++            removed: before,
++            added: after,
++            common,
+         }
+     }
+ 
+@@ -706,7 +717,8 @@
+         }
+         // The latest contacts may interleave as several pieces slide at
+         // once. Bound the search independently of the journal length.
+-        for (i, &old) in self.cuts().iter().enumerate().rev().take(MERGE_WINDOW) {
++        for i in (0..self.revision()).rev().take(MERGE_WINDOW) {
++            let old = self.cuts()[i];
+             let Some(merged) = old.extend(cut) else {
+                 continue;
+             };
+@@ -773,7 +785,7 @@
+         body: Body,
+         up: Vec3,
+         reach: f64,
+-        bound: impl Fn(&Bucket, &[Cut]) -> f64,
++        bound: impl Fn(&Bucket, &Cuts) -> f64,
+     ) -> f64 {
+         let Some(journal) = &self.0 else {
+             return 0.;
+@@ -1056,7 +1068,7 @@
+         let mut data = Vec::with_capacity(8 + RECORD * self.revision() + ENDPOINT * troughs);
+         data.extend_from_slice(HEADER);
+         data.extend_from_slice(&(self.revision() as u32).to_le_bytes());
+-        for cut in self.cuts() {
++        for cut in self.cuts().iter() {
+             data.push(cut.body as u8);
+             for value in [
+                 cut.center.x,
+@@ -1096,7 +1108,6 @@
+             return Ok(terrain);
+         }
+         let mut journal = Journal::default();
+-        journal.cuts.reserve_exact(n);
+         for _ in 0..n {
+             let record = rest.split_off(..RECORD).ok_or(EditError::Format)?;
+             let body = Body::from_id(record[0]).ok_or(EditError::Format)?;
+--- a/src/terrain/edits/basins.rs
++++ b/src/terrain/edits/basins.rs
+@@ -85,7 +85,7 @@
+                 for i in x..=u {
+                     for j in y..=v {
+                         for k in z..=w {
+-                            if grid.cells.get(&[body, i, j, k]).is_some_and(&mut visit) {
++                            if grid.cells.get(&[body, i, j, k]).is_some_and(|b| visit(b)) {
+                                 return true;
+                             }
+                         }
+@@ -149,8 +149,9 @@
+         let mut pending = vec![cut];
+         while let Some(wet) = pending.pop() {
+             wet.visit(&self.grids, |i| {
+-                let next = &mut self.cuts[i];
+-                if !next.flooded && wet.connects(*next) {
++                let cut = self.cuts[i];
++                if !cut.flooded && wet.connects(cut) {
++                    let next = &mut self.cuts[i];
+                     next.flooded = true;
+                     flood_substrate(&mut self.substrate, i, *next);
+                     self.dry_count -= 1;
+--- /dev/null
++++ b/src/terrain/edits/pages.rs
+@@ -0,0 +1,175 @@
++//! Persistent cut order. Each full page has exactly PAGE elements. A
++//! refitted segment or newly wet basin can still change an older page.
++use super::{Arc, Cut};
++use std::ops::{Index, IndexMut};
++
++const PAGE: usize = 64;
++
++#[derive(Default, Debug, PartialEq)]
++struct Page(Vec<Cut>);
++
++impl Clone for Page {
++    fn clone(&self) -> Self {
++        // A shared tail is often followed by several new marks in this commit.
++        let mut cuts = Vec::with_capacity(PAGE.min(self.0.len() + super::MERGE_WINDOW));
++        cuts.extend_from_slice(&self.0);
++        Self(cuts)
++    }
++}
++
++#[derive(Default, Clone, Debug, PartialEq)]
++pub(super) struct Cuts {
++    pages: Vec<Arc<Page>>,
++    len: usize,
++}
++
++pub(super) static EMPTY: Cuts = Cuts {
++    pages: Vec::new(),
++    len: 0,
++};
++
++impl Cuts {
++    pub(super) fn is_empty(&self) -> bool {
++        self.len == 0
++    }
++
++    pub(super) fn len(&self) -> usize {
++        self.len
++    }
++
++    pub(super) fn push(&mut self, cut: Cut) {
++        if self.len.is_multiple_of(PAGE) {
++            self.pages.push(Arc::default());
++        }
++        Arc::make_mut(self.pages.last_mut().unwrap()).0.push(cut);
++        self.len += 1;
++    }
++
++    pub(super) fn iter(&self) -> impl DoubleEndedIterator<Item = &Cut> + ExactSizeIterator + Clone {
++        (0..self.len).map(|i| &self[i])
++    }
++
++    // Skip a page only when its allocation is identical. Never skip a
++    // changed page just because a later page still shares its allocation.
++    pub(super) fn common(&self, other: &Self) -> usize {
++        let mut prefix = 0;
++        for (a, b) in self.pages.iter().zip(&other.pages) {
++            if Arc::ptr_eq(a, b) {
++                prefix += a.0.len();
++            } else {
++                let n = a.0.iter().zip(&b.0).take_while(|(x, y)| x == y).count();
++                prefix += n;
++                if n < PAGE {
++                    break;
++                }
++            }
++        }
++        prefix
++    }
++}
++
++impl Index<usize> for Cuts {
++    type Output = Cut;
++    fn index(&self, i: usize) -> &Cut {
++        &self.pages[i / PAGE].0[i % PAGE]
++    }
++}
++
++impl IndexMut<usize> for Cuts {
++    fn index_mut(&mut self, i: usize) -> &mut Cut {
++        &mut Arc::make_mut(&mut self.pages[i / PAGE]).0[i % PAGE]
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::{
++        flight::{Body, Vec3},
++        terrain::Terrain,
++    };
++
++    const EARTH: Body = Body::Earth;
++
++    fn at(x: f64, z: f64) -> Vec3 {
++        Vec3::new(x, EARTH.radius(), z).normalized()
++    }
++
++    fn fill(t: &mut Terrain, n: usize) {
++        for i in 0..n {
++            t.crater(EARTH, at(-500. + i as f64, 150.), 1.).unwrap();
++        }
++    }
++
++    #[test]
++    fn shared_pages_survive_a_cross_page_refit_and_divergent_append() {
++        let mut t = Terrain::default();
++        fill(&mut t, 2 * PAGE - 1);
++        t.trough(EARTH, at(10., 0.), at(13., 0.), 0.5, 0.08)
++            .unwrap();
++        fill(&mut t, 1);
++        let old = t.clone();
++        let restored = Terrain::decode(&t.encode()).unwrap();
++        let p = at(16., 0.);
++        assert_eq!(t.fixed_levels(EARTH, p).floor, 0.);
++        t.trough(EARTH, at(13., 0.), at(18., 0.), 0.5, 0.08)
++            .unwrap();
++        assert_eq!(old.revision(), t.revision());
++        let shared = |i: usize| Arc::ptr_eq(&t.cuts().pages[i], &old.cuts().pages[i]);
++        assert!(shared(0) && !shared(1) && shared(2));
++        assert!(t.fixed_levels(EARTH, p).floor < 0.);
++        for other in [&old, &restored] {
++            assert_eq!(other.fixed_levels(EARTH, p).floor, 0.);
++            assert!(t.changes_since(other).affects(EARTH, p, 0.));
++            assert!(other.changes_since(&t).affects(EARTH, p, 0.));
++        }
++        assert!(old.for_contact(true).same_snapshot(t.for_contact(true)));
++        let mut branch = old.clone();
++        branch.crater(EARTH, at(900., 120.), 3.).unwrap();
++        t.crater(EARTH, at(810., 110.), 3.).unwrap();
++        assert_eq!(branch.revision(), t.revision());
++        assert!(!Arc::ptr_eq(&branch.cuts().pages[2], &t.cuts().pages[2]));
++        let cells = |t: &Terrain| t.0.as_ref().unwrap().grids[0].cells.clone();
++        let now = cells(&t);
++        for (key, bucket) in cells(&old) {
++            assert!(Arc::ptr_eq(&bucket, &now[&key]));
++        }
++        assert_eq!(old.encode(), restored.encode());
++        for terrain in [&old, &branch, &t] {
++            let copy = Terrain::decode(&terrain.encode()).unwrap();
++            assert_eq!(terrain.cuts(), copy.cuts());
++            assert_eq!(
++                terrain.for_contact(true).cuts(),
++                copy.for_contact(true).cuts()
++            );
++        }
++    }
++
++    #[test]
++    fn late_flood_changes_earlier_pages_of_both_views_without_touching_the_branch() {
++        let mut t = Terrain::default();
++        let p = at(-21., -5.);
++        t.crater(EARTH, p, 3.).unwrap();
++        t.trough(EARTH, at(-20., -5.), at(20., -5.), 0.5, 0.08)
++            .unwrap();
++        fill(&mut t, 3 * PAGE);
++        let dry = t.clone();
++        t.excavate(EARTH, at(20., -5.), 2., 0.1).unwrap();
++        let loaded = Terrain::decode(&t.encode()).unwrap();
++        for high in [false, true] {
++            let before = dry.for_contact(high);
++            let after = t.for_contact(high);
++            assert!(!before.cuts()[0].flooded && after.cuts()[0].flooded);
++            assert!(after.changes_since(before).affects(EARTH, p, 0.));
++            assert_eq!(after.cuts(), loaded.for_contact(high).cuts());
++            assert_eq!(
++                before.fixed_levels(EARTH, p).floor,
++                after.fixed_levels(EARTH, p).floor
++            );
++            assert_ne!(
++                before.fixed_levels(EARTH, p).height,
++                after.fixed_levels(EARTH, p).height
++            );
++        }
++    }
++}
+--- a/src/terrain/edits/sweep_tests.rs
++++ b/src/terrain/edits/sweep_tests.rs
+@@ -347,7 +347,7 @@
+         // intra-cell index so every cut in a queried cell gets visited.
+         for grid in &mut std::sync::Arc::make_mut(full.0.as_mut().unwrap()).grids {
+             for bucket in grid.cells.values_mut() {
+-                bucket.blocks.clear();
++                std::sync::Arc::make_mut(bucket).blocks.clear();
+             }
+         }
+         let count = |t: &Terrain| {
