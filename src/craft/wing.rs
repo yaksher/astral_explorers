@@ -89,6 +89,10 @@ impl Wing {
     pub fn sweep_offset(self) -> f64 {
         self.span() * f64::from(self.sweep_deg).to_radians().tan()
     }
+    /// Aft displacement per metre along the span at the trailing edge.
+    pub(crate) fn trailing_slope(self) -> f64 {
+        (self.sweep_offset() + 0.5 * (self.tip() - self.root())) / self.span()
+    }
     pub fn area(self) -> f64 {
         self.span() * (self.root() + self.tip()) * 0.5
     }

@@ -1,0 +1,69 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -347,6 +347,10 @@
+             platform::run("Astral Explorers", 1440, 900, move |i, f| game.render(i, f))
+         }
+         #[cfg(feature = "civilian-profile")]
++        Some("--capture-workshop") => {
++            return editor::workshop_tests::capture(args);
++        }
++        #[cfg(feature = "civilian-profile")]
+         Some("--profile-civilian") => {
+             let case = args.next();
+             if args.next().is_some() {
+--- a/src/editor.rs
++++ b/src/editor.rs
+@@ -30,8 +30,8 @@
+ mod ui_performance;
+ mod weld;
+ mod wind;
+-#[cfg(test)]
+-mod workshop_tests;
++#[cfg(any(test, feature = "civilian-profile"))]
++pub(crate) mod workshop_tests;
+ use astral_explorers::craft::{self, Craft, Part, PlacementError, Profile, Report, Source};
+ use astral_explorers::flight::{Body, G0};
+ use placement::{Candidate, Tools};
+--- a/src/editor/workshop_tests.rs
++++ b/src/editor/workshop_tests.rs
+@@ -467,3 +467,40 @@
+         }
+     }
+ }
++
++// The Metal host only runs on the main thread. Keep the native pass
++// outside libtest so the font atlas is populated by the real renderer.
++#[cfg(feature = "civilian-profile")]
++pub(crate) fn capture(mut args: impl Iterator<Item = String>) -> Result<(), &'static str> {
++    let (Some(room), Some(name), Some(path), None) =
++        (args.next(), args.next(), args.next(), args.next())
++    else {
++        return Err("Expected --capture-workshop bay|hangar VIEW OUTPUT.png");
++    };
++    if !matches!(room.as_str(), "bay" | "hangar") {
++        return Err("Expected bay or hangar");
++    }
++    if !matches!(
++        name.as_str(),
++        "cones"
++            | "stock"
++            | "diameters"
++            | "matched"
++            | "tanks"
++            | "base"
++            | "structural"
++            | "preview"
++            | "removal"
++            | "wings"
++            | "linked"
++            | "weld"
++            | "blocked"
++    ) {
++        return Err("Unknown workshop view");
++    }
++    platform::screenshot(&path, 1340, 850, |input, frame| {
++        *frame = run(input, room == "hangar", &name).expect("known workshop view");
++    })
++    .then_some(())
++    .ok_or("Workshop capture failed")
++}

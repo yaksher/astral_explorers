@@ -266,8 +266,9 @@ pub(crate) fn animate(
     turn: Vec3,
     load: f64,
     flex: Option<&mut Vec<MemberPose>>,
+    surface: Option<&motion::Surface<'_>>,
 ) -> Animation {
-    let mut sample = motion::skeleton(gait, phase, true, support);
+    let mut sample = motion::sample(gait, phase, true, support, surface);
     let rest = bind();
     // A portrait is a head camera with a fixed shoulder frame, even
     // when the trunk is folded flat against the climbing surface.
@@ -396,7 +397,15 @@ mod tests {
         for (gait, _, _) in CLIPS {
             let phase = 0.317;
             let sample = pose(gait, phase);
-            let animated = animate(gait, phase, Support::Plane, Vec3::ZERO, 0., Some(&mut flex));
+            let animated = animate(
+                gait,
+                phase,
+                Support::Plane,
+                Vec3::ZERO,
+                0.,
+                Some(&mut flex),
+                None,
+            );
             let first = animated.members.start as usize;
             assert_eq!(flex[first][7] as usize, sample.joints.len());
             let members = &flex[first + 1..animated.members.end as usize];
@@ -430,6 +439,56 @@ mod tests {
             }
         }
         assert!(used[motion::LIMBS..].iter().all(|&v| v));
+    }
+
+    #[test]
+    fn boots_and_both_pairs_of_gloves_clear_a_sloping_surface_in_the_live_skin() {
+        let normal = Vec3::new(-0.12, 1., 0.075).normalized();
+        let slope = |x, z| Some((0.12 * x - 0.075 * z, normal));
+        let mut hull = Hull::default();
+        let suit = install(&mut hull);
+        let mut clearances = [f64::INFINITY; 6];
+        for frame in 0..12 {
+            let mut flex = Vec::new();
+            animate(
+                Gait::Climb,
+                frame as f64 / 12.,
+                Support::Plane,
+                Vec3::ZERO,
+                0.,
+                Some(&mut flex),
+                Some(&slope),
+            );
+            for &index in &hull.indices[suit.body.start as usize..suit.body.end as usize] {
+                let v = &hull.vertices[index as usize];
+                let slot = v.slot as usize;
+                if !(motion::LIMBS..motion::DIGITS).contains(&slot)
+                    || (slot - motion::LIMBS) % 3 != 2
+                {
+                    continue;
+                }
+                let [x, y, z] = v.pos.map(f64::from);
+                let p = Vec3::new(x, y, z);
+                let gap = |i: usize| {
+                    let [x, y, z, w, a, b, c, _] = flex[i + 1].map(f64::from);
+                    let u = Vec3::new(x, y, z);
+                    (p + u.cross(u.cross(p) + p * w) * 2. + Vec3::new(a, b, c)).dot(normal)
+                };
+                let mut d = gap(slot);
+                if v.part == BLEND {
+                    let weight = f64::from(v.logical >> 16) / 65535.;
+                    d += weight * (gap((v.logical & 65535) as usize) - d);
+                }
+                let limb = (slot - motion::LIMBS) / 3;
+                clearances[limb] = clearances[limb].min(d);
+            }
+        }
+        // The tessellated pad has a rounded underside just above the
+        // ideal plane. The small gloves use the same mesh at 75% scale.
+        assert!(
+            clearances.iter().all(|g| (-1e-6..0.0005).contains(g)),
+            "{clearances:?}"
+        );
     }
 
     #[test]

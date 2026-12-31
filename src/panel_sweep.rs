@@ -3,7 +3,7 @@
 use super::{ControlSurface, Gear, Vec3, contact::Hull};
 use crate::{
     airframe::MAX_THROW,
-    craft::{Instance, Wing},
+    craft::{Instance, Part, Wing, WingControl},
     encounter::{self, Piece, Sweep},
 };
 
@@ -41,18 +41,18 @@ impl PanelClearance {
             let hinge = ControlSurface::on_pad(slot, part);
             if hinge.aileron {
                 for strip in aileron(*part) {
-                    check.trace(&hull, hinge, strip);
+                    check.trace(&hull, parts, hinge, strip);
                 }
             } else {
                 for solid in hull.solids().iter().filter(|s| s.slot == slot) {
-                    check.trace(&hull, hinge, hull.member_piece(solid, Gear::Stowed));
+                    check.trace(&hull, parts, hinge, hull.member_piece(solid, Gear::Stowed));
                 }
             }
         }
         Some(check)
     }
 
-    fn trace(&mut self, hull: &Hull, hinge: ControlSurface, strip: Piece) {
+    fn trace(&mut self, hull: &Hull, parts: &[Instance], hinge: ControlSurface, strip: Piece) {
         let (origin, axis) = hinge.hinge();
         let (at, radius) = strip.bounds();
         // At one radian per second both point speed and acceleration are
@@ -78,6 +78,16 @@ impl PanelClearance {
             if (other.support(n * -1.) - strip.support(n)).dot(n) >= -1e-5 {
                 continue;
             }
+            // The six contact boxes step past a tapered or swept edge.
+            // Only discard them if the entire moving blade stays aft of
+            // the actual fixed wing. Other neighbours still get checked.
+            if parts[hinge.slot]
+                .wing
+                .is_some_and(|w| w.preset == Part::Aileron)
+                && clears_trailing_edge(parts[solid.slot], strip, origin, axis)
+            {
+                continue;
+            }
             for (limit, sign) in self.limits.iter_mut().zip([-1., 1.]) {
                 let end = limit.map_or(MAX_THROW, |h| h.radians);
                 if end > 0.
@@ -93,6 +103,28 @@ impl PanelClearance {
             }
         }
     }
+}
+
+fn clears_trailing_edge(host: Instance, strip: Piece, pivot: Vec3, axis: Vec3) -> bool {
+    let Some(wing) = host.wing.filter(|w| w.control == WingControl::Fixed) else {
+        return false;
+    };
+    let vec = |[x, y, z]: [f32; 3]| Vec3::new(x.into(), y.into(), z.into());
+    let chord = vec(host.direction([0., 1., 0.]));
+    let span = vec(host.direction([0., 0., 1.]));
+    let edge = vec(host.center()) - chord * (0.5 * wing.root()) - span * (0.5 * wing.span());
+    let normal = (chord + span * wing.trailing_slope()).normalized();
+
+    // Project each rotating offset on the inward edge normal. Its axial
+    // term stays fixed. The other two terms multiply cos and ±sin. For
+    // either 15° throw cos is positive, so the hypotenuse of the two
+    // upper bounds covers every intermediate angle, even on a skew mount.
+    let extent = |d: Vec3| (strip.support(d.normalized()) - pivot).dot(d);
+    let axial = axis * normal.dot(axis);
+    let side = normal.cross(axis);
+    let forward = extent(normal - axial).max(0.);
+    let reach = extent(axial) + forward.hypot(extent(side).max(extent(side * -1.)));
+    (edge - pivot).dot(normal) > reach + 1e-5
 }
 
 // Restrict the neutral contact envelope to the moving trailing edge.

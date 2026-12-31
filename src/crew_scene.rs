@@ -417,7 +417,23 @@ fn character(
         gx * 0.17,
         if eyes == Look::Curious { 0.06 } else { 0. },
     );
-    let pose = vehicle::yaktoron::animate(gait, phase, support, turn, load, flex);
+    // Only the world suit uses terrain and hull contacts. The portrait
+    // shares its rig but has a fixed camera and shoulder frame.
+    let patch = if flex.is_some() && support == Support::Plane {
+        f.eva_support()
+    } else {
+        None
+    };
+    let probe = |x, z| patch.as_ref()?.sample(x, z);
+    let pose = vehicle::yaktoron::animate(
+        gait,
+        phase,
+        support,
+        turn,
+        load,
+        flex,
+        patch.as_ref().map(|_| &probe as &_),
+    );
     let costume = &rig.suit;
     stance.draw(draws, &costume.body);
     let body = draws.last_mut().unwrap();
@@ -463,6 +479,54 @@ mod tests {
         pilot::{Command, Run},
         recording::Start,
     };
+
+    #[test]
+    fn climbing_skin_is_identical_across_cameras_and_replay() {
+        use astral_explorers::recording::Session;
+        let mut session = Session::recorded(
+            Craft::decode("KSP7 0 AaBaDa").unwrap(),
+            Start::Orbit(Body::Earth),
+        )
+        .unwrap();
+        session.command(Command::Eva);
+        session.command(Command::Grip);
+        session.command(Command::SuitSticks(Vec3::Z));
+        for _ in 0..120 {
+            session.tick();
+        }
+        let tape = session.recording().unwrap();
+        let out = std::env::var_os("ASTRAL_EVA_FRAMES").map(std::path::PathBuf::from);
+        for tick in [25, 76, 120] {
+            let (mut m, _) = crate::Mission::replay_at(tape, tick).unwrap();
+            let snapshot = bincode::serialize(&m.run.sim).unwrap();
+            m.camera.set_view("free", 2.35).unwrap();
+            let mut game = crate::Game {
+                screen: crate::Screen::Flight(Box::new(m)),
+                ..Default::default()
+            };
+            let mut input = platform::test_input();
+            input.dt = 0.;
+            input.width = 1440.;
+            input.height = 900.;
+            input.right_pressed = true;
+            input.right_down = true;
+            input.mx = 990.;
+            input.my = 470.;
+            let rear = platform::test_record(&mut game, &input);
+            input.right_pressed = false;
+            input.mx = 680.;
+            input.my = 336.;
+            let side = platform::test_record(&mut game, &input);
+            assert_ne!(rear.draws, side.draws);
+            assert!(rear.poses.len() >= 48);
+            assert_eq!(rear.poses, side.poses);
+            assert!(snapshot == bincode::serialize(&game.mission().run.sim).unwrap());
+            if let Some(dir) = &out {
+                std::fs::write(dir.join(format!("side-{tick}.kfr")), side.encode().unwrap())
+                    .unwrap();
+            }
+        }
+    }
 
     #[test]
     fn pilot_portrait_reuses_the_rig_and_updates_live_face_and_suit_poses() {
