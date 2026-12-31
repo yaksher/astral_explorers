@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-058292ea-c67",
   "createdAt" : "2026-12-31T19:21:57.903Z",
   "dependencies" : [
     "51-crater-floor",
@@ -19,5 +20,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Trace two debris pieces repeatedly colliding after a Saturn V breakup",
-  "updatedAt" : "2026-12-31T19:21:57.905Z"
+  "updatedAt" : "2026-12-31T19:29:45.262Z"
 }
