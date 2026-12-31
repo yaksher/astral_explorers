@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Own presentation consumer paths only on the destruction feature worktree. Ensure destroyed victims leave no lingering rendered or pickable disk or ghost geometry, plume, HUD health, crew, navigator marker or pressure-specific reason. Keep surviving parts and genuine pressure, debris and rocks accurate. Coordinate terminal queries and removal events with lead. Use existing short-lived cosmetic impact effects if suitable, never add simulated debris. Regression fixtures and paired offscreen Metal images showing before and after intact disc loss, partial collapse, surviving debris and terminal case. Keep separate from active 30-damage-display edits, plan for later signed display integration. Record tracker/30.md.",
+  "details" : "Own presentation consumer paths only on the destruction feature worktree. Ensure destroyed victims leave no lingering rendered or pickable disk or ghost geometry, plume, HUD health, crew, navigator marker or pressure-specific reason. Keep surviving parts and genuine pressure, debris and rocks accurate. Coordinate terminal queries and removal events with lead. Use existing short-lived cosmetic impact effects if suitable, never add simulated debris. Regression fixtures and paired offscreen Metal images showing before and after intact disc loss, partial collapse, surviving debris and terminal case. Keep separate from active 30-damage-display edits, plan for later signed display integration. Record tracker/30.md.\nReviewed the shared rendering and picking changes including src/mission/erasure.rs and src/platform/erasure_capture.rs for the lead’s single commit. v5 pin 05f9efc7 passed 9 focused tests, camera export and 118 related controls. Checked matched 0.2 s Metal close views at 250 m/s, 5318→4742 triangles, no striped disk, and unchanged 3 and 15 m/s controls. Confirmed all 156 file hashes ac972196 under wt-f745b677-cc5/dist/30-erasure, 293 MiB. Preserve tracker/30.md HUD port and terminal guidance for 23-erasure-build.",
   "id" : "30-erasure",
   "labels" : [
     "M3",
@@ -15,7 +15,7 @@
     "task-32"
   ],
   "parentID" : "21-erasure",
-  "status" : "review",
+  "status" : "done",
   "title" : "Clear destroyed hardware from flight rendering, picking and instruments",
-  "updatedAt" : "2026-12-31T23:38:52.865Z"
+  "updatedAt" : "2026-12-31T23:39:15.849Z"
 }
