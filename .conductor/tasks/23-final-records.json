@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-aeddf7d8-32d",
   "createdAt" : "2026-12-31T21:42:22.348Z",
   "dependencies" : [
     "23-extended-evidence",
@@ -26,5 +27,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Preserve the final flight and impact controls before publication",
-  "updatedAt" : "2026-12-31T21:49:41.380Z"
+  "updatedAt" : "2026-12-31T21:49:41.649Z"
 }
