@@ -103,9 +103,17 @@ they do not estimate a discrete GPU frame rate.
 
 ## Combined Survey Plane acceptance
 
+For the cold engines see the [Dove Jet departure and short hop](dove.md)
+and [Caravan Pusher departure and landing checks](caravan.md). Both use
+the original flight limits. The Dove now peaks on tick 531 of the hop.
+
+### Instant-power reference
+
+The following results and capture tick describe the earlier aircraft.
+Use the [temporary recorder path](dove.md#reproduce) for a new check.
+
 ```sh
 cargo test --frozen --bin astral-explorers platform::survey_acceptance -- --nocapture
-cargo run --frozen --no-default-features --example short_hop -- benchmarks/spaceplane/short-hop.kmr
 cargo run --release --frozen -- --capture target/survey-hangar.png hangar
 cargo run --release --frozen -- --capture target/survey-runway.png runway
 cargo run --release --frozen -- --capture target/survey-hop.png recording benchmarks/spaceplane/short-hop.kmr --tick 438
