@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Run the SDL 3.4.22 checks with MSVC on Windows and native Vulkan on a discrete x86-64 GPU. The Linux software run, Windows GNU cross-build and MoltenVK replay cover different paths.\n\nRecord OS, loaded libraries, GPU, driver, feature set and display. Check layout, guards, BGRA orientation, 1× and 4× capture and replay, synchronization, 3456 × 2234 offscreen and native presentation. Exercise resize, real focus changes, relative pointer release, minimize and restore, audio and frame timing. List any untested combinations.\n\ntracker/04.md#linuxwindows-vulkan-port · native/vulkan/README.md#reproduce-on-linux-and-windows · design/validation.md (T08)",
+  "details" : "Run the SDL 3.4.22 checks with MSVC on Windows and native Vulkan on a discrete x86-64 GPU. The Linux software run, Windows GNU cross-build and MoltenVK replay cover different paths.\n\nRecord OS, loaded libraries, GPU, driver, feature set and display. Check layout, guards, BGRA orientation, 1× and 4× capture and replay, synchronization, 3456 × 2234 offscreen and native presentation. Exercise resize, real focus changes, relative pointer release, minimize and restore, audio and frame timing. List any untested combinations.\n\ntracker/04.md#linuxwindows-vulkan-port · native/vulkan/README.md#reproduce-on-linux-and-windows · design/validation.md (T08)\n\nDec 31 hardware check. Host is Darwin arm64, with no connected Conductor peers. Await a native Windows/MSVC host and a discrete x86-64 Vulkan GPU for the remaining checks. Prior software, cross-build and translation results remain separate.",
   "id" : "04",
   "labels" : [
     "M0",
@@ -16,7 +16,7 @@
     "easy",
     "Astra-6.2"
   ],
-  "status" : "todo",
+  "status" : "blocked",
   "title" : "Complete native Vulkan qualification on Windows and a discrete GPU",
-  "updatedAt" : "2026-12-27T06:42:19.595Z"
+  "updatedAt" : "2026-12-31T20:45:17.912Z"
 }
