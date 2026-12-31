@@ -3,13 +3,107 @@
 //! A symmetry copy has its own slot even when it shares an edit ID.
 use super::{Gear, GearView, LINK_ACCELERATION, LINK_SPEED, SECONDS};
 use crate::{
-    craft::{Craft, Report, structure::Structure},
+    airframe::Airframe,
+    craft::{Craft, Group, Report, structure::Structure},
     encounter::{self, Piece, Sweep},
     flight::{
         PartPose, Vec3,
-        contact::{Hull, Solid, WheelBay},
+        contact::{Hull, SKIN, Solid, WheelBay},
     },
 };
+
+/// Unloaded, extended landing geometry for one stage. The editor checks
+/// travel separately before offering this static, level-ground view.
+pub struct GearFootprint {
+    pub center: Vec3,
+    pub mass: f64,
+    /// Opposite gravity in assembly axes, including any runway seating pitch.
+    pub up: Vec3,
+    /// Slot, foot or tyre within that slot, and site in assembly metres.
+    pub contacts: Vec<(usize, u8, Vec3)>,
+    /// Lowest stations on gear above the plane, for hollow map markers only.
+    pub raised: Vec<Vec3>,
+    pub units: usize,
+    /// Another part at or below the gear contact band.
+    pub obstruction: Option<usize>,
+}
+
+impl GearFootprint {
+    pub fn deployed(group: &Group, runway: bool, dry: bool) -> Option<Self> {
+        let parts = &group.instances;
+        let units = parts
+            .iter()
+            .map(|v| {
+                let spec = v.part.spec();
+                if v.part.gear() {
+                    4
+                } else if spec.runway_wheel {
+                    1 + usize::from(spec.wheels().twin)
+                } else {
+                    0
+                }
+            })
+            .sum();
+        if units == 0 {
+            return None;
+        }
+        // Use the flight first moments, including tapered tanks, wings,
+        // propellers and fairings. A pad row can differ from ignition.
+        let loads = (0..parts.len()).map(|i| {
+            if dry {
+                0.
+            } else {
+                group.stage.propellant_mass(i)
+            }
+        });
+        let props = Airframe::fragment(parts).moments(0, loads);
+        let hull = Hull::new(parts);
+        let up = if runway {
+            let (s, c) = hull.runway_pitch(props.center).sin_cos();
+            Vec3::new(0., s, c)
+        } else {
+            Vec3::Y
+        };
+        let mut sites = Vec::new();
+        let mut lowest = f64::INFINITY;
+        let other = hull.deployed_sites(up, |slot, unit, at| {
+            lowest = lowest.min(up.dot(at));
+            sites.push((slot, unit, at));
+        });
+        let obstruction = other.filter(|&(_, h)| h <= lowest + SKIN);
+        if let Some((_, height)) = obstruction {
+            lowest = lowest.min(height);
+        }
+        // Hull emits one sole or tyre at a time. Keep its entire grounded
+        // patch, or a single marker at its low point if it cannot bear load.
+        let mut contacts = Vec::new();
+        let mut raised = Vec::new();
+        for unit in sites.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)) {
+            let before = contacts.len();
+            let mut low = unit[0].2;
+            for &site in unit {
+                let height = up.dot(site.2);
+                if height <= lowest + SKIN {
+                    contacts.push(site);
+                } else if height < up.dot(low) {
+                    low = site.2;
+                }
+            }
+            if contacts.len() == before {
+                raised.push(low);
+            }
+        }
+        Some(Self {
+            center: props.center,
+            mass: props.mass,
+            up,
+            contacts,
+            raised,
+            units,
+            obstruction: obstruction.map(|(slot, _)| slot),
+        })
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct Clearance {

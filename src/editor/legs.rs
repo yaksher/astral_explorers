@@ -8,6 +8,7 @@ use astral_explorers::{
         gear::{Clearance, Linkage, SECONDS, Travel},
     },
 };
+mod stance;
 
 pub(super) fn icon(g: &mut Canvas, x: f32, y: f32, r: f32) {
     for sign in [-1., 1.] {
@@ -107,6 +108,9 @@ pub(super) struct Preview {
     instances: Vec<Instance>,
     size: StackSize,
     check: Option<Clearance>,
+    fixed: bool,
+    footprint: Option<stance::Stance>,
+    dry: bool,
     seconds: f64,
     motion: Motion,
     playing: bool,
@@ -119,9 +123,9 @@ impl Editor {
             .report
             .instances()
             .iter()
-            .any(|v| v.part.deployable_gear())
+            .any(|v| v.part.gear() || v.part.spec().runway_wheel)
         {
-            return Err("Fit a gear ring or retractable wheel to preview travel");
+            return Err("Fit a landing gear ring or wheels to inspect support");
         }
         self.legs = Some(Box::new(Preview::new(
             &self.craft,
@@ -176,6 +180,9 @@ impl Preview {
             instances: Vec::new(),
             size: StackSize::default(),
             check: None,
+            fixed: false,
+            footprint: None,
+            dry: false,
             seconds: 0.,
             motion: Motion::Out,
             playing: false,
@@ -197,6 +204,9 @@ impl Preview {
     fn load(&mut self, craft: &Craft, report: &Report) {
         let group = self.layout(report);
         self.check = Clearance::check(craft, report, self.stage);
+        self.fixed =
+            self.check.is_none() && group.instances.iter().any(|v| v.part.spec().runway_wheel);
+        self.footprint = None;
         self.instances.clone_from(&group.instances);
         self.size = group.size;
         self.paths.clear();
@@ -243,7 +253,7 @@ impl Preview {
         rails(g);
         icon(g, 39., 32., 23.);
         g.txt(74., 10., 18., WHITE, BOLD, "LANDING GEAR");
-        g.txt(75., 34., 12., STEEL, MONO, "ASSEMBLY   /   TRAVEL TEST");
+        g.txt(75., 34., 12., STEEL, MONO, "ASSEMBLY   /   GEAR TEST");
         let x = g.w * 0.5;
         let prev = rect(x - 114., 13., 37., 37.);
         let next = rect(x + 77., 13., 37., 37.);
@@ -278,12 +288,13 @@ impl Preview {
             MONO,
             format_args!("{} PARTS", self.instances.len()),
         );
-        if key(
-            g,
-            rect(g.w - 295., 11., 95., 41.),
-            "P   Paths",
-            self.show_paths,
-        ) || g.hit(b'P')
+        if self.check.is_some()
+            && (key(
+                g,
+                rect(g.w - 295., 11., 95., 41.),
+                "P   Paths",
+                self.show_paths,
+            ) || g.hit(b'P'))
         {
             self.show_paths = !self.show_paths;
         }
@@ -302,7 +313,11 @@ impl Preview {
             12.,
             STEEL,
             MONO,
-            "Space   Play / pause     G   Reverse     [ ]   Stage",
+            if self.fixed {
+                "F   Dry tanks     [ ]   Stage"
+            } else {
+                "Space   Play / pause     G   Reverse     [ ]   Stage"
+            },
         );
         key(
             g,
@@ -317,6 +332,11 @@ impl Preview {
         let left = r.x + 15.;
         let right = r.right() - 15.;
         let y = r.y;
+        if self.fixed {
+            g.txt(left, y + 14., 16., WHITE, BOLD, "Fixed wheels");
+            g.txt(left, y + 40., 13., STEEL, NORMAL, "No extension needed");
+            return Action::Stay;
+        }
         let Some(check) = self.check else {
             g.txt(
                 left,
@@ -466,6 +486,11 @@ impl Preview {
         );
         g.txt(left, y + 122., 11., STEEL, MONO, "STOWED");
         g.right(right, y + 122., 11., STEEL, MONO, "2.4 s");
+        if !matches!(check.travel, Travel::Clear) {
+            g.center(r.cx(), y + 122., 11., color, MONO, "NO FOOTPRINT");
+        } else if self.seconds < SECONDS {
+            g.center(r.cx(), y + 122., 11., STEEL, MONO, "EXTEND FOR BALANCE");
+        }
         if check.wheels > 0 && matches!(check.travel, Travel::Clear) {
             g.txt(
                 left,
@@ -566,7 +591,33 @@ impl Preview {
             self.advance(f64::from(g.i.dt.min(0.1)));
         }
         let action = self.controls(g, panel);
-        if !g.over(panel) && !self.scrubbing {
+        let mut mask = panel;
+        if self.fixed
+            || (self.seconds == SECONDS
+                && matches!(self.check.map(|c| c.travel), Some(Travel::Clear)))
+        {
+            let card = rect(
+                panel.x,
+                panel.y - stance::HEIGHT - 8.,
+                panel.w,
+                stance::HEIGHT,
+            );
+            if g.clicked(stance::fuel_button(card)) || g.hit(b'F') {
+                self.dry = !self.dry;
+                self.footprint = None;
+            }
+            // Bake once per layout and loading, independent of the camera
+            // and the number of times the player reverses the stroke.
+            if self.footprint.is_none() {
+                self.footprint =
+                    stance::Stance::new(self.layout(report), self.orbit.horizontal, self.dry);
+            }
+            if let Some(footprint) = &self.footprint {
+                footprint.draw(g, card, self.dry);
+                mask = rect(panel.x, card.y, panel.w, panel.bottom() - card.y);
+            }
+        }
+        if !g.over(mask) && !self.scrubbing {
             self.orbit.update_bay(g, bay, false);
         }
         g.scene(0, bay, time);
@@ -587,7 +638,7 @@ impl Preview {
         );
         if self.show_paths {
             let inset = bay.inset(5.);
-            let mask = panel.inset(-4.);
+            let mask = mask.inset(-4.);
             for path in &self.paths {
                 path.draw(g, &camera, inset, mask, self.limit());
             }

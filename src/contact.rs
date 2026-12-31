@@ -2042,6 +2042,50 @@ impl Hull {
             .map(|(frame, &loss)| (frame.kind, loss))
     }
 
+    /// Read-only assembly inspection on a flat plane. Terrain sites are
+    /// baked deployed, including each sole corner and tyre shoulder. Return
+    /// the lowest other feature so e.g. a bell cannot masquerade as a foot.
+    pub(super) fn deployed_sites(
+        &self,
+        up: Vec3,
+        mut support: impl FnMut(usize, u8, Vec3),
+    ) -> Option<(usize, f64)> {
+        let mut other = None;
+        for site in &self.shape.features {
+            let frame = self.shape.frames[site.part];
+            let spec = frame.kind.spec();
+            let out = frame.right.cross(frame.axis);
+            let offset = site.at - frame.center;
+            let unit = match site.gear {
+                Some(Link::Sole(leg)) if frame.axis.dot(up) > 0. => {
+                    // Only the underside of the shoe, never its pin or top.
+                    let pin = leg.pin(frame, Gear::Deployed.pose());
+                    ((site.at - pin).dot(frame.axis) < -SOLE_DROP).then_some(leg.0)
+                }
+                // As in the rolling contact law, reject inverted wheels
+                // and folding forks. Fixed strut points lie on the mount.
+                Some(Link::Tyre) | None
+                    if spec.runway_wheel
+                        && out.dot(up) < -0.55
+                        && offset.dot(out) > -0.5 * f64::from(spec.mount_depth) + 1e-6 =>
+                {
+                    Some(u8::from(spec.wheels().twin && offset.dot(frame.right) > 0.))
+                }
+                _ => None,
+            };
+            if let Some(unit) = unit {
+                support(site.part, unit, site.at);
+            } else {
+                // A circular rim reaches below its centre when tilted.
+                let height = up.dot(site.at) - site.radius * up.cross(frame.axis).len();
+                if other.is_none_or(|(_, low)| height < low) {
+                    other = Some((site.part, height));
+                }
+            }
+        }
+        other
+    }
+
     /// Conservative extent about a moving mass center, for both gear poses.
     pub fn radius(&self, center: Vec3) -> f64 {
         self.extent + self.growth + (self.midpoint - center).len()
