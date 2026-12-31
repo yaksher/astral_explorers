@@ -11,7 +11,7 @@
     "20-uniform-cap",
     "23-stop-wait"
   ],
-  "details" : "On the integrated game base, add the reviewed 14-spin-entry, 21-cut-depth, 14-attachment-depth, 21-impact-shift, 20-support-span, 20-span-guard, 20-uniform-cap and 23-stop-wait evidence. Preserve all failed results, pre/post projection distinctions, real and synthetic clocks and limits, and only reviewed additions to affected logs. Use the checked-in earlier studies for reproduction instructions where possible. Verify original reports, inputs and pins against a manifest, replay representative portable checks, and verify links in the combined tree including the published prior 133 files. No runtime, scheduling, scripts in live use, recordings, activation or build changes. Record in tracker/23.md.\nInclude b2562063 only for the second writer availability log. Verify its 48 samples and 28.521 s quiet span. No series launched. Reviewed delta IDs now include ddd4bc10, cf83fe46, a3dbd209, 61d7f962, f8faf4b2, and 5a3c8a92 f8e112ad e0746035. Do not import 57520f6c or any local source preparation commits.",
+  "details" : "On the integrated game base, add the reviewed 14-spin-entry, 21-cut-depth, 14-attachment-depth, 21-impact-shift, 20-support-span, 20-span-guard, 20-uniform-cap and 23-stop-wait evidence. Preserve all failed results, pre/post projection distinctions, real and synthetic clocks and limits, and only reviewed additions to affected logs. Use the checked-in earlier studies for reproduction instructions where possible. Verify original reports, inputs and pins against a manifest, replay representative portable checks, and verify links in the combined tree including the published prior 133 files. No runtime, scheduling, scripts in live use, recordings, activation or build changes. Record in tracker/23.md.\nInclude b2562063 only for the second writer availability log. Verify its 48 samples and 28.521 s quiet span. No series launched. Reviewed delta IDs now include ddd4bc10, cf83fe46, a3dbd209, 61d7f962, f8faf4b2, and 5a3c8a92 f8e112ad e0746035. Do not import 57520f6c or any local source preparation commits.\nUse 4b9b816b directly after ddd4bc10 for uniform-cap. Recheck its 22 steps and 44 casts. Describe the 156.223 µm still published after the short hit separately from its 3.637 mm pre-response maximum on a longer request.",
   "id" : "23-contact-followups",
   "labels" : [
     "M3",
@@ -30,5 +30,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Integrate the contact, load and crash scheduling follow-up studies",
-  "updatedAt" : "2026-12-31T20:51:05.108Z"
+  "updatedAt" : "2026-12-31T20:53:43.623Z"
 }

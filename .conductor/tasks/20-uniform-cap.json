@@ -4,7 +4,7 @@
   "dependencies" : [
     "20-support-span"
   ],
-  "details" : "Test whether a slow initial witness on the uniform slide_end path hides a closing edge before a wider patch is selected. Two free coaxial T-22s in vacuum, one with transverse spin and one at rest, both orders, zero spin and an opening control, no ground or prior support. Compare independent finite-cap overlap with actual point velocities, first patch, resolved impulse and accepted pre-correction state. Distinguish supported live Flight::step_to behavior, forced cast and mathematical reference. Require real uniform branch reachability and delayed response beyond 120 µm before recommending any change. Stop if already handled or only a forced trajectory fails. No production changes or trials of held work. Record in benchmarks/encounters and tracker/20.md.",
+  "details" : "Test whether a slow initial witness on the uniform slide_end path hides a closing edge before a wider patch is selected. Two free coaxial T-22s in vacuum, one with transverse spin and one at rest, both orders, zero spin and an opening control, no ground or prior support. Compare independent finite-cap overlap with actual point velocities, first patch, resolved impulse and accepted pre-correction state. Distinguish supported live Flight::step_to behavior, forced cast and mathematical reference. Require real uniform branch reachability and delayed response beyond 120 µm before recommending any change. Stop if already handled or only a forced trajectory fails. No production changes or trials of held work. Record in benchmarks/encounters and tracker/20.md.\nAccepted 4b9b816b on ddd4bc10. Main checked portable and raw reductions, matching 22 live steps, 44 forced casts, 12 finite-cap overlaps and 16 impulse balances. At 5.843 ms 3.637 mm depth before response and at 250 µs 156.223 µm after response. No projection or prior support. Preserve wt-f5c4d0a2-648/dist/20-uniform-cap e13ca80d. 20-cap-patch owns the isolated treatment.",
   "id" : "20-uniform-cap",
   "labels" : [
     "M3",
@@ -15,7 +15,7 @@
     "T05"
   ],
   "parentID" : "20",
-  "status" : "review",
+  "status" : "done",
   "title" : "Check the first moving rim in a rotating flush contact",
-  "updatedAt" : "2026-12-31T20:53:20.433Z"
+  "updatedAt" : "2026-12-31T20:53:43.623Z"
 }
