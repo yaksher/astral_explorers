@@ -1,0 +1,19 @@
+{
+  "createdAt" : "2026-12-31T21:37:47.680Z",
+  "dependencies" : [
+    "00-shared-target",
+    "00-tmp-artifacts"
+  ],
+  "details" : "User explicitly requests project disk cleanup. On this host check for abandoned loose, reproducible compiler intermediates exclusively at /Users/yaksher/Desktop/projects/astral_explorers/target/debug/build/astral-explorers/<16 lowercase hex>/out/astral_explorers-<same hash>.<unit>.<salt>.rcgu.o (and exact equivalent crate binaries only after review). Never cargo clean, remove directories, sweep a target or delete cache, fingerprints, source, latest build output, current linked/debug dependencies, increments, release, play, evidence, user files or dist. Allow only old superseded single-link regular files with verified newer builds, owned by user on expected filesystem and no symlink traversal. Preserve all active files and anything referenced by installed/pinned executables esp Mach-O N_OSO/dSYM debug maps, any recorded references or ambiguous outputs. Inventory before and after, show counts, actual df and verification, record in tracker/00.md on the isolated branch with no absolute private paths. No new game build or timing. Get main's review of bounded inventory before deleting.",
+  "id" : "00-disk-objects",
+  "labels" : [
+    "M0",
+    "P0",
+    "task-00",
+    "task-04",
+    "W6"
+  ],
+  "status" : "todo",
+  "title" : "Reclaim obsolete Rust object files after checking debug symbol references",
+  "updatedAt" : "2026-12-31T21:37:47.682Z"
+}
