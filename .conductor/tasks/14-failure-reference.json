@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-a55ffa12-b67",
   "createdAt" : "2026-12-31T19:46:11.764Z",
   "dependencies" : [
     "14-transient",
@@ -18,5 +19,5 @@
   "parentID" : "14",
   "status" : "todo",
   "title" : "Trace first jam and fracture under equal-impulse loads",
-  "updatedAt" : "2026-12-31T19:46:11.766Z"
+  "updatedAt" : "2026-12-31T19:46:15.734Z"
 }
