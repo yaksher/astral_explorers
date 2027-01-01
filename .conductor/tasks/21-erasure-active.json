@@ -17,7 +17,7 @@
     "task-44"
   ],
   "parentID" : "21-erasure",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Commit destruction on active and inactive ships at accepted topology boundaries",
-  "updatedAt" : "2026-12-31T23:05:31.997Z"
+  "updatedAt" : "2027-01-01T00:36:59.417Z"
 }
