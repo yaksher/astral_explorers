@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-b7308d14-437",
   "createdAt" : "2026-12-31T23:51:29.359Z",
   "dependencies" : [
     "51-orbit-cloud",
@@ -19,5 +20,5 @@
   "parentID" : "51-orbit-sky",
   "status" : "inProgress",
   "title" : "Combine the orbital sky changes and check the player views",
-  "updatedAt" : "2027-01-01T00:22:33.797Z"
+  "updatedAt" : "2027-01-01T00:22:38.359Z"
 }
