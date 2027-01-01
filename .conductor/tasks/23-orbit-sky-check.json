@@ -7,7 +7,7 @@
     "51-orbit-resolution",
     "51-orbit-grid"
   ],
-  "details" : "Combine approved cloud and star improvements with retained grid checks. Verify matched 180 km and wider orbit in motion, body and camera seam crossings, ground, atmosphere, moon, low sun, ring, planet nights, quality and cost bounds on both graphics paths. Provide paired images and diagnostics in tracker/23.md, reject unhelpful experiments.\nReviewed branches on 44179c80 equivalent. Use b5324d6c then 2996a3d0, 2a655f78, a311ecd2 and 76ebb3ad. Keep signed release separate in 23-views-build.",
+  "details" : "Combine approved cloud and star improvements with retained grid checks. Verify matched 180 km and wider orbit in motion, body and camera seam crossings, ground, atmosphere, moon, low sun, ring, planet nights, quality and cost bounds on both graphics paths. Provide paired images and diagnostics in tracker/23.md, reject unhelpful experiments.\nReviewed branches on 44179c80 equivalent. Use b5324d6c then 2996a3d0, 2a655f78, a311ecd2 and 76ebb3ad. Keep signed release separate in 23-views-build.\nReviewed c0359e34 with runtime 0d29724e. Verified six shader sources and 312 retained hashes d44f473a. Matched 40 replays, 4 repeats and 38 neutral star frames per path. See tracker/23.md for matched views and performance limitations.",
   "id" : "23-orbit-sky-check",
   "labels" : [
     "M5",
@@ -18,7 +18,7 @@
     "task-23"
   ],
   "parentID" : "51-orbit-sky",
-  "status" : "review",
+  "status" : "done",
   "title" : "Combine the orbital sky changes and check the player views",
-  "updatedAt" : "2027-01-01T00:30:04.610Z"
+  "updatedAt" : "2027-01-01T00:30:28.325Z"
 }

@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Resolve flat, noisy and visibly gridded clouds and the disjoint bright skybox. Verify matched orbital and ground views in both render paths, retain native visual proof and player guide in tracker/51.md.",
+  "details" : "Resolve flat, noisy and visibly gridded clouds and the disjoint bright skybox. Verify matched orbital and ground views in both render paths, retain native visual proof and player guide in tracker/51.md.\nAccepted at c0359e34. Balanced and High reduce grid peaks on both backends. Fast retains the grid. Grazing edges are softer, and a 160 degree view crowds the center. Signed release and player instructions in 23-views-build.",
   "id" : "51-orbit-sky",
   "labels" : [
     "M5",
@@ -14,7 +14,7 @@
     "task-23"
   ],
   "parentID" : "23-runstead",
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Improve low-orbit clouds and make the space sky seamless",
-  "updatedAt" : "2026-12-31T23:51:29.361Z"
+  "updatedAt" : "2027-01-01T00:30:28.325Z"
 }
