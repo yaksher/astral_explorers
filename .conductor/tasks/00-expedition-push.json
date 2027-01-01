@@ -3,7 +3,7 @@
   "dependencies" : [
     "00-expedition-merge"
   ],
-  "details" : "After local integration, verify the approved main merge, release, history, versions and current remote. Perform a normal push of the approved commit only when remote publication is authorized. Confirm remote after push. See tracker/23.md.\nLocal merge 446bbe83 verified. Await user confirmation for remote publication, already requested. No remote actions here. Local builds may continue.",
+  "details" : "User authorized publication of the reviewed expedition and visual releases to GitHub main. Check previously approved local merge 446bbe83bb4eb470af2173a90ea0132263b44e69 against approved candidate 3cb8fe91 and base 0d54a4b1. Check signed b54ce982 release and tracker/23.md. Publish exactly the approved expedition merge to origin refs/heads/main by normal fast-forward push. Confirm exact remote result. Leave newer local tickets, experimental branches and all releases alone.",
   "id" : "00-expedition-push",
   "labels" : [
     "M5",
@@ -18,7 +18,7 @@
     "task-51"
   ],
   "parentID" : "23-field-play",
-  "status" : "blocked",
+  "status" : "inProgress",
   "title" : "Publish the verified surface exploration update",
-  "updatedAt" : "2027-01-01T00:27:18.846Z"
+  "updatedAt" : "2027-01-01T00:35:31.030Z"
 }
