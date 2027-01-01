@@ -4,7 +4,7 @@
     "23-views-build",
     "00-expedition-push"
   ],
-  "details" : "After main approval verify exact candidate, source, local app, graphics changes, docs and releases, then guarded ordinary main merge and push. Preserve canonical ticket tree. See tracker/23.md.\nUser authorized pushing this verified release as it clears review. Keep local experimental destruction changes out. Verify expedition remote first, push the exact approved visual merge to origin refs/heads/main, then confirm remote SHA. No other ref changes.",
+  "details" : "After main approval verify exact candidate, source, local app, graphics changes, docs and releases, then guarded ordinary main merge and push. Preserve canonical ticket tree. See tracker/23.md.\nUser authorized pushing this verified release as it clears review. Keep local experimental destruction changes out. Verify expedition remote first, push the exact approved visual merge to origin refs/heads/main, then confirm remote SHA. No other ref changes.\nApproved candidate 185e29f4ce6e8e46beedce2660c674122b44deae on 243c66c6, runtime 1c581c79, after published 446bbe83.",
   "id" : "00-views-push",
   "labels" : [
     "M3",
@@ -15,7 +15,7 @@
     "task-51"
   ],
   "parentID" : "23-runstead",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Publish the verified hologram and sky changes",
-  "updatedAt" : "2027-01-01T00:35:31.030Z"
+  "updatedAt" : "2027-01-01T00:41:17.808Z"
 }
