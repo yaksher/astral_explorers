@@ -3,7 +3,7 @@
   "dependencies" : [
     "00-expedition-merge"
   ],
-  "details" : "After local integration, verify the approved main merge, release, history, versions and current remote. Perform a normal push of the approved commit only when remote publication is authorized. Confirm remote after push. See tracker/23.md.",
+  "details" : "After local integration, verify the approved main merge, release, history, versions and current remote. Perform a normal push of the approved commit only when remote publication is authorized. Confirm remote after push. See tracker/23.md.\nLocal merge 446bbe83 verified. Await user confirmation for remote publication, already requested. No remote actions here. Local builds may continue.",
   "id" : "00-expedition-push",
   "labels" : [
     "M5",
@@ -18,7 +18,7 @@
     "task-51"
   ],
   "parentID" : "23-field-play",
-  "status" : "todo",
+  "status" : "blocked",
   "title" : "Publish the verified surface exploration update",
-  "updatedAt" : "2027-01-01T00:25:13.284Z"
+  "updatedAt" : "2027-01-01T00:27:18.846Z"
 }
