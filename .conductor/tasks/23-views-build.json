@@ -6,7 +6,7 @@
     "23-orbit-sky-check",
     "00-expedition-merge"
   ],
-  "details" : "Integrate reviewed visual improvements on latest approved game after expedition. Coordinate release order with the destruction lead. Preserve current save versions, camera behavior, developer options, targets, data panel behavior, menu quality, mission, gameplay, native Metal captures and Vulkan translations. Provide signed app, paired proof and tracker/23.md.\nThe local expedition merge is sufficient for independent assembly. Include any intervening approved changes and coordinate release order. No network or push in the build.\nAssemble on local 446bbe83 game with the six approved picks through c0359e34, bfa3d961 and 8f1fd472. Keep expedition Mars terrain and new sample projection together. No experimental destruction. Preserve distinct signed package in dist/23-views-build.",
+  "details" : "Integrate reviewed visual improvements on latest approved game after expedition. Coordinate release order with the destruction lead. Preserve current save versions, camera behavior, developer options, targets, data panel behavior, menu quality, mission, gameplay, native Metal captures and Vulkan translations. Provide signed app, paired proof and tracker/23.md.\nThe local expedition merge is sufficient for independent assembly. Include any intervening approved changes and coordinate release order. No network or push in the build.\nAssemble on local 446bbe83 game with the six approved picks through c0359e34, bfa3d961 and 8f1fd472. Keep expedition Mars terrain and new sample projection together. No experimental destruction. Preserve distinct signed package in dist/23-views-build.\nApproved 185e29f4 (1c581c79 runtime) for release. Verified app signature and arm64 9991f97d, ZIP 315faa6f, 210 exact files with modes, 207 intact resources, 306 verification hashes ec546cfe, 2,456 enabled tests. Both production patch IDs match the earlier reviews. Preserve the entire wt-13b50cff-fa0/dist/23-views-build/ directory (1,074,116 KiB), including Player Guide.md, signed app, ZIP, verification, previews, proofs and archive. No crash physics change.",
   "id" : "23-views-build",
   "labels" : [
     "M3",
@@ -18,7 +18,7 @@
     "task-32"
   ],
   "parentID" : "23-runstead",
-  "status" : "review",
+  "status" : "done",
   "title" : "Verify and sign the interactive hologram and improved orbital sky",
-  "updatedAt" : "2027-01-01T00:40:56.054Z"
+  "updatedAt" : "2027-01-01T00:41:01.881Z"
 }
