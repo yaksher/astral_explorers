@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-ec926d9d-a4a",
   "createdAt" : "2026-12-31T23:51:29.359Z",
   "dependencies" : [
     "30-holo-camera",
@@ -18,5 +19,5 @@
   "parentID" : "30-holo-motion",
   "status" : "inProgress",
   "title" : "Verify camera isolation and simulated-time focus in the hologram",
-  "updatedAt" : "2027-01-01T00:11:10.481Z"
+  "updatedAt" : "2027-01-01T00:11:29.495Z"
 }
