@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-faff112f-b11",
   "createdAt" : "2026-12-31T23:51:29.359Z",
   "dependencies" : [
     "23-views-build",
@@ -17,5 +18,5 @@
   "parentID" : "23-runstead",
   "status" : "inProgress",
   "title" : "Publish the verified hologram and sky changes",
-  "updatedAt" : "2027-01-01T00:41:17.808Z"
+  "updatedAt" : "2027-01-01T00:41:21.701Z"
 }
