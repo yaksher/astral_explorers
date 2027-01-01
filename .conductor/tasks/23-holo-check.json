@@ -16,7 +16,7 @@
     "task-23"
   ],
   "parentID" : "30-holo-motion",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Verify camera isolation and simulated-time focus in the hologram",
-  "updatedAt" : "2026-12-31T23:51:29.361Z"
+  "updatedAt" : "2027-01-01T00:11:10.481Z"
 }
