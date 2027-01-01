@@ -394,6 +394,26 @@ int main(void){ @autoreleasepool {
          "    float reverse=cloudWeather(bodyAxes(dir,turn),6.f,globe,later).r;"
          "    float day=cloudWeather(dir,6.f,globe,cloudWind(1.f/48.f)).r;"
          "    out[(10*size.y+id.y)*size.x+id.x]=float4(still,follow,reverse,day)-start;"
+         // Look straight down from low orbit. Flip the Sun between east
+         // and west at 30 degrees elevation without moving the weather.
+         "    float orbitalRadius=valeRadius+180.f;"
+         "    AirPath nadir=airPath(orbitalRadius*dir,-dir,.0025f,180.f);"
+         "    CloudLight eastLit=marchClouds(nadir,-dir,sun,.0025f,-orbitalRadius,noise,globe,cloudWind(0.f),CloudsBalanced);"
+         "    CloudLight westLit=marchClouds(nadir,-dir,dir-sun,.0025f,-orbitalRadius,noise,globe,cloudWind(0.f),CloudsBalanced);"
+         "    out[(11*size.y+id.y)*size.x+id.x]=float4(eastLit.direct,westLit.direct,eastLit.transmission,westLit.transmission);"
+         // The target slant at 2 km altitude stretches a texel fivefold.
+         // Sweep half a texel across the long axis of the footprint.
+         "    float3 eye=orbitalRadius*dir;"
+         "    float tangent=(valeRadius+2.f)*sqrt(.96f)/orbitalRadius;"
+         "    float3 look=tangent*east-sqrt(1.f-tangent*tangent)*dir;"
+         "    float3 up=normalize(cross(look,cross(dir,look)));"
+         "    float4 across=0.f;"
+         "    for(int j=0;j<3;++j){"
+         "        float3 ray=normalize(look+.00125f*(float(j)-1.f)*up);"
+         "        AirPath path=airPath(eye,ray,.0025f,180.f);"
+         "        across[j]=marchClouds(path,ray,sun,.0025f,dot(eye,ray),noise,globe,cloudWind(0.f),CloudsBalanced).transmission;"
+         "    }"
+         "    out[(12*size.y+id.y)*size.x+id.x]=across;"
          "}"];
     id<MTLLibrary> lib=[gpu newLibraryWithSource:source options:nil error:&err];
     if(!lib){NSLog(@"%@",err);return 1;}
@@ -407,7 +427,7 @@ int main(void){ @autoreleasepool {
                                        options:MTLResourceStorageModeShared];
     id<MTLBuffer> iceSamples=[gpu newBufferWithLength:directions*iceViews*sizeof(simd_float4)
                                              options:MTLResourceStorageModeShared];
-    int ground=2*(total+ascent)+11*weatherCount;
+    int ground=2*(total+ascent)+13*weatherCount;
     id<MTLBuffer> output=[gpu newBufferWithLength:(ground+10*weatherCount)*sizeof(simd_float4) options:MTLResourceStorageModeShared];
     MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR16Float width:256 height:128 mipmapped:NO];
     desc.usage=MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite;
@@ -830,6 +850,41 @@ int main(void){ @autoreleasepool {
            widths.x,widths.y,counts.x/(32*weatherCount),counts.y/(32*weatherCount));
     assert(widths.x>5.&&widths.y>3.5&&widths.y<widths.x);
     assert(counts.x>32*weatherCount*.15&&counts.x<32*weatherCount*.35);
+    // Compare direct light only on thick columns. Divide out opacity so
+    // holes in a white sheet cannot supply the contrast of a shaded bank.
+    double meanDirect=0.,squared=0.,turn=0.;
+    int thick=0;
+    for(int i=0;i<weatherCount;i++){
+        simd_float4 s=weather[11*weatherCount+i];
+        assert(s.z==s.w&&s.z>=0.f&&s.z<=1.f);
+        if(s.z>.15f)continue;
+        double a=s.x/(1.-s.z), b=s.y/(1.-s.z);
+        meanDirect+=a;
+        squared+=a*a;
+        turn+=(a-b)*(a-b);
+        thick++;
+    }
+    assert(thick>weatherCount/12);
+    meanDirect/=thick;
+    double contrast=sqrt(squared/thick-meanDirect*meanDirect), reversal=sqrt(turn/thick);
+    printf("Balanced nadir, %d thick columns, mean direct %.4f, deviation %.4f, sun reversal RMS %.4f\n",
+           thick,meanDirect,contrast,reversal);
+    assert(contrast>.08&&reversal>.04);
+    // Bound shimmer at grazing incidence, retaining contrast so a
+    // uniform or missing low deck cannot satisfy the pan check.
+    double meanT=0.,meanT2=0.,pan=0.;
+    for(int i=0;i<weatherCount;i++){
+        simd_float4 s=weather[12*weatherCount+i];
+        for(int j=0;j<3;j++)assert(s[j]>=0.f&&s[j]<=1.f);
+        meanT+=s.y/weatherCount;
+        meanT2+=s.y*s.y/weatherCount;
+        double error=s.y-.5*(s.x+s.z);
+        pan+=error*error/weatherCount;
+    }
+    double slantContrast=sqrt(meanT2-meanT*meanT);
+    printf("Balanced slant, mean transmission %.4f, deviation %.4f, half-texel pan RMS %.4f\n",
+           meanT,slantContrast,sqrt(pan));
+    assert(slantContrast>.30&&sqrt(pan)<.10);
     simd_double2 shadow={0};
     for(int i=0;i<weatherCount;i++){
         simd_float4 s=weather[9*weatherCount+i];
