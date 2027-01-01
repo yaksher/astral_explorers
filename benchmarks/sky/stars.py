@@ -42,19 +42,21 @@ def visits(width, height, fov):
     focal = height / (2 * math.tan(math.radians(fov / 2)))
     scale = np.clip(math.sqrt(height / 900), 1., 2.)
 
-    def reach(distance):
-        support = np.minimum(3 * scale, .04 * distance)
-        return np.hypot(.31, 41 * support / (distance - support))
-
-    # A closed interval of length L crosses at most ceil(L)+1 cells.
-    bound = (math.ceil(2 * reach(focal)) + 1)**3
+    # Maximise .34 q + disk sqrt(1-q²), q the absolute ray component.
+    # At least one q >= 1/sqrt(3). Its maximum may be at this endpoint.
+    disk = 40.31 * min(.04, 3 * scale / focal)
+    peak = math.hypot(.34, disk)
+    major = peak if .34 / peak >= 1 / math.sqrt(3) else .34 / math.sqrt(3) + disk * math.sqrt(2/3)
+    bound = (math.ceil(2 * peak) + 1)**2 * (math.ceil(2 * major) + 1)
     counts = np.zeros(bound + 1, dtype=np.int64)
     for start in range(0, height, 64):
         y, x = np.mgrid[start:min(start + 64, height), :width]
         rays = np.stack((x + .5 - width / 2, height / 2 - y - .5, np.full(x.shape, focal)), -1)
         distance = np.linalg.norm(rays, axis=-1, keepdims=True)
-        point = (rays @ axes(17, 22)) * (40 / distance)
-        half = reach(distance)
+        direction = (rays @ axes(17, 22)) / distance
+        point = direction * 40
+        radius = 40.31 * np.minimum(.04, 3 * scale / distance)
+        half = .34 * abs(direction) + radius * np.sqrt(np.maximum(0, 1 - direction**2))
         cells = np.floor(point + half) - np.floor(point - half) + 1
         counts += np.bincount(cells.prod(axis=-1).astype(int).ravel(), minlength=bound + 1)
     mean = counts @ np.arange(bound + 1) / counts.sum()

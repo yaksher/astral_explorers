@@ -128,25 +128,49 @@ lens at yaw 17° and pitch 22°. Each visit computes a seed and checks shell
 membership. Only points inside the projected footprint need a Gaussian.
 These are CPU counts from the loop limits, independent of GPU timing.
 
+Each entry shows the first spherical search (`b5324d6c`) followed by the
+tighter per-axis search. The original blue background used a different
+algorithm. The new search trades one scalar square root for three
+component square roots. Fewer visited cells alone do not establish a
+speedup.
+
 | Drawable | Vertical lens | Mean | p99 | Peak | Bound |
 |---|---:|---:|---:|---:|---:|
-| 1440 × 900 | 20° | 4.291 | 8 | 8 | 8 |
-| 1440 × 900 | 60° | 4.721 | 8 | 8 | 8 |
-| 1440 × 900 | 160° | 8.127 | 48 | 125 | 125 |
-| 3456 × 2234 | 20° | 4.251 | 8 | 8 | 8 |
-| 3456 × 2234 | 60° | 4.435 | 8 | 8 | 8 |
-| 3456 × 2234 | 160° | 5.796 | 18 | 64 | 64 |
+| 1440 × 900 | 20° | 4.291 → 2.763 | 8 → 8 | 8 → 8 | 8 → 8 |
+| 1440 × 900 | 60° | 4.721 → 3.687 | 8 → 8 | 8 → 8 | 8 → 8 |
+| 1440 × 900 | 160° | 8.127 → 6.906 | 48 → 36 | 125 → 80 | 125 → 100 |
+| 3456 × 2234 | 20° | 4.251 → 2.600 | 8 → 8 | 8 → 8 | 8 → 8 |
+| 3456 × 2234 | 60° | 4.435 → 3.150 | 8 → 8 | 8 → 8 | 8 → 8 |
+| 3456 × 2234 | 160° | 5.796 → 4.828 | 18 → 18 | 64 → 48 | 64 → 48 |
 
-For screen ray length R in pixels, the support S is at most 4% of R.
-Normalizing a displaced screen ray moves its tip by at most S/(R−S).
-Shell radii lie within 0.31 of 40, so a conservative distance bound is
-`b = hypot(0.31, 41 S/(R−S))`. The radial and angular terms combine via
-the chord identity for squared distance. Each axis visits at most
-`ceil(2 b) + 1` cells. Even at minimum resolution this gives at most
-5³ = 125 visits. At fixed height and field of view the maximum occurs
-at the optical axis, where R equals the focal length. The actual 60°
-Earth orbit packets gave means of 4.719 and 4.443 at ordinary and panel
-resolution with peaks of eight.
+Let R be the screen ray length and S the filter support in pixels, at
+most 4% of R. The old search used the same half-width
+`hypot(0.31, 41 S/(R−S))` along all axes. A star within S makes an
+angle θ to the ray with `sin θ ≤ S/R`, since the distance from the
+screen sample to the line through that star is at most S. Shell radii
+lie between √1576 and √1624. The component along the ray therefore lies
+between `√1576 √(1−0.04²)` and √1624, within 0.34 of 40. The transverse
+component has length at most `D = 40.31 S/R`. Projecting both onto each
+coordinate axis gives the conservative half-width
+`b = 0.34 q + D √(1−q²)` for absolute unit ray component q.
+
+Each axis visits at most `ceil(2 b) + 1` cells. The largest D occurs at
+the optical axis. The unconstrained maximum of b is `hypot(0.34, D)`,
+but at least one q is ≥ 1/√3. On that axis at 160°, b is at most
+1.441 for 900 rows or 0.987 for 2234 rows, limiting the product to
+5 × 5 × 4 or 4 × 4 × 3. The general bound at smaller sizes remains
+5³ = 125. The actual 60° Earth orbit packets averaged 3.699 and 3.161
+cells at ordinary and panel resolution, both peaking at eight.
+
+The tighter search kept all 46 Metal and 37 MoltenVK PNGs byte-identical
+to the first search on their respective backends. Metal used the same
+frame renderer with the concatenated candidate shader supplied at load
+time. Vulkan used a fresh play build. Both include the 29 neutral views.
+To repeat the additional 160° pan, use `f = 384 / tan(80°)`, pitch 22°
+and yaw `17° + atan(i / (8 f))` in the 768² neutral view for i = 0…8.
+Both Metal searches agreed exactly throughout. All three runs matched the
+reference within one code. The largest single step in the central
+128 × 128 pixels was 13/255. The crowded centre at 160° is unchanged.
 
 These checks cover offscreen images on one Mac. Window presentation,
 other Vulkan drivers, GPU cost and full T08 qualification remain open.

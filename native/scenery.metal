@@ -49,11 +49,10 @@ inline float3 stars(float3 dir,float3 forward,float focal,float height){
     float range=focal/depth;
     float scale=clamp(sqrt(height/900.f),1.f,2.f);
     float support=min(3.f*scale,.04f*range);
-    // Normalizing two screen rays at most 'support' apart can move their
-    // tips by at most support/(range-support). Include the shell thickness
-    // in quadrature. Usually only one or two cells per axis can contribute.
-    float span=(radius+1.f)*support/(range-support);
-    float reach=sqrt(.31f*.31f+span*span);
+    // The angle to a contributing point has sine <= support/range <= .04.
+    // Along dir the shell therefore spans [sqrt(1576)*cos(angle),sqrt(1624)]
+    // within .34 of radius. Project the perpendicular disk onto each axis.
+    float3 reach=.34f*abs(dir)+(40.31f*support/range)*sqrt(max(0.f,1.f-dir*dir));
     int3 lo=int3(floor(p-reach)),hi=int3(floor(p+reach));
     float3 color=0.f;
     for(int z=lo.z;z<=hi.z;++z)
