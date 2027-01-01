@@ -1,0 +1,62 @@
+diff --git a/native/host.m b/native/host.m
+index 104526e2..111cc1c4 100644
+--- a/native/host.m
++++ b/native/host.m
+@@ -22,6 +22,7 @@
+ #include "portrait.h"
+ #include "terrain_maps.h"
+ #include "sky_cache.h"
++#include "../benchmarks/sky/orbit-resolution/probe.h"
+
+ // Decode into the caller's checked, tightly packed top-to-bottom RGBA page.
+ bool kl_flag_png(const uint8_t *bytes, size_t length, uint8_t *out, uint32_t width, uint32_t height) {
+@@ -734,7 +735,8 @@ -(BOOL)setup:(id<MTLDevice>)device shader:(NSString*)code cb:(Callback)cb host:(
+ // detail, stars, the vehicle and the UI still use the full drawable.
+ -(BOOL)encodeSky:(id<MTLCommandBuffer>)cmd target:(id<MTLTexture>)target packet:(const Packet*)p {
+     double scale=MIN(.5,1152./MAX(target.width,target.height));
+-    NSUInteger w=ceil(target.width*scale),h=ceil(target.height*scale);
++    uint32_t w=ceil(target.width*scale),h=ceil(target.height*scale);
++    orbit_probe(p->scene,(uint32_t)target.width,(uint32_t)target.height,&w,&h);
+     if(_skyView.width!=w||_skyView.height!=h){
+         // The dimensions of the first texture identify the whole set.
+         id<MTLTexture> view=skyTexture(_device,MTLPixelFormatRGBA16Float,w,h);
+@@ -1512,7 +1514,18 @@ bool kl_run_with_assets(void *ctx,Callback callback,const char *title,Surface *s
+         if(!device){NSLog(@"No Metal device available");return false;}
+         NSUInteger samples=[device supportsTextureSampleCount:4]?4:1;
+         Renderer *renderer=[Renderer new];
+-        if(![renderer setup:device shader:[NSString stringWithUTF8String:assets->shader] cb:callback host:ctx samples:samples]
++        NSString *code=[NSString stringWithUTF8String:assets->shader];
++        // Diagnostic only. Keep the stock ray cone while increasing sky density.
++        const char *rows=getenv("ASTRAL_SKY_FOOTPRINT_ROWS");
++        if(rows){
++            NSString *needle=@"float pixel=(s[1]/size.y)/";
++            if(mode!=ReplayOutput || (strcmp(rows,"450") && strcmp(rows,"745")) ||
++               [code componentsSeparatedByString:needle].count!=2)return false;
++            code=[code stringByReplacingOccurrencesOfString:needle withString:
++                [NSString stringWithFormat:@"float pixel=(s[1]/%s.f)/",rows]];
++            fprintf(stderr,"fixed footprint rows %s\n",rows);
++        }
++        if(![renderer setup:device shader:code cb:callback host:ctx samples:samples]
+            || ![renderer loadTerrain:assets])return false;
+         // Fixed-frame comparisons measure a full render on every iteration.
+         renderer->_forceSky=mode==ReplayOutput;
+diff --git a/native/vulkan/host.c b/native/vulkan/host.c
+index cc448e10..89411e7b 100644
+--- a/native/vulkan/host.c
++++ b/native/vulkan/host.c
+@@ -14,6 +14,7 @@
+ #include "bridge.h"
+ #include "../terrain_maps.h"
+ #include "../sky_cache.h"
++#include "../../benchmarks/sky/orbit-resolution/probe.h"
+ #include "address_input.h"
+ #include "key_edges.h"
+ #include "packed_upload.h"
+@@ -691,6 +692,7 @@ static bool init_empty_sky_experiment(Renderer *r,bool certified){
+ #endif
+ static bool sky(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p) {
+     float f=fminf(.5f,1152.f/fmaxf(r->width,r->height));uint32_t w=(uint32_t)ceilf(r->width*f),h=(uint32_t)ceilf(r->height*f);
++    orbit_probe(p->scene,r->width,r->height,&w,&h);
+     if(r->sky_w!=w||r->sky_h!=h){
+         for(int i=SKY;i<=SKY_CLOUD;i++){release_texture(r,&r->tex[i]);r->tex[i]=field(r,SDL_GPU_TEXTURETYPE_2D,w,h,1,1);if(!r->tex[i])return false;}
+         r->sky_w=w;r->sky_h=h;r->sky_valid=false;

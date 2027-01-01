@@ -39,6 +39,43 @@ inline int cloudQuality(constant float* s){
     return int(s[chartView(s)?30:18]);
 }
 
+// Keep the same textures and nominal cone width in orbit. Concentrate
+// rays near the visible Earth to break up 2x2 and 3x3 screen blocks.
+// Fade in above the atmosphere and out for small, distant map discs.
+inline float skyFocus(constant float* s){
+    if(airStyle(s)!=WorldEarth || cloudQuality(s)<CloudsBalanced)return 0.f;
+    if(!chartView(s) && (s[2]!=1.f || airKey(s)!=int(s[10])))return 0.f;
+    float radius=airRadius(s);
+    if(radius<=0.f)return 0.f;
+    float height=chartView(s)?length(airCenter(s))-radius:s[12];
+    return smoothstep(70000.f,150000.f,height)*(1.f-smoothstep(2.f*radius,5.f*radius,height));
+}
+
+// In each axis u = q / (1 + sqrt(1 + a*q*q)), q = 2*u / (1 - a*u*u).
+// Normalize to the view edges. At zero focus this is the identity.
+inline float2 skyLens(float2 q,float a){
+    return q/(1.f+sqrt(1.f+a*q*q));
+}
+inline float2 skyProjection(float2 uv,constant float* s,float a,bool fromField){
+    float2 view=float2(s[0],s[1]);
+    bool map=chartView(s);
+    float2 pivot=map?float2(s[16],s[17]):float2(s[32],s[33]);
+    // In flight, local down projected onto the camera's right and up axes.
+    if(!map)pivot+=float2(-s[27],s[30])*view*.27f;
+    pivot=clamp(pivot,.1f*view,.9f*view);
+    float f=max(.28f*max(view.x,view.y),.53f*(map?s[18]:s[34]));
+    float2 lo=skyLens(-pivot/f,a);
+    float2 span=skyLens((view-pivot)/f,a)-lo;
+    if(fromField){
+        float2 u=lo+uv*span;
+        return (2.f*u*f/(1.f-a*u*u)+pivot)/view;
+    }
+    return (skyLens((saturate(uv)*view-pivot)/f,a)-lo)/span;
+}
+inline float2 skyUV(float2 uv,constant float* s,float focus){
+    return focus>0.f?skyProjection(uv,s,focus,false):uv;
+}
+
 // The receiver is relative to Earth's centre in metres, in camera axes
 // on the map and local axes in flight. The map Sun is already inertial.
 inline float surfaceCloudShadow(float3 hit,float footprint,constant float* s,
@@ -160,6 +197,8 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
 #endif
     float2 size=float2(sky.get_width(),sky.get_height());
     float2 p=(float2(gid)+.5f)*float2(s[0],s[1])/size;
+    float focus=skyFocus(s);
+    if(focus>0.f)p=skyProjection((float2(gid)+.5f)/size,s,focus,true)*float2(s[0],s[1]);
     float3 eye=-airCenter(s),ray,sun;
     float3x3 basis;
     if(!chartView(s)){
