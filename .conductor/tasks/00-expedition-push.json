@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-a1c8e2a4-96f",
   "createdAt" : "2026-12-31T22:17:34.173Z",
   "dependencies" : [
     "00-expedition-merge"
@@ -20,5 +21,5 @@
   "parentID" : "23-field-play",
   "status" : "inProgress",
   "title" : "Publish the verified surface exploration update",
-  "updatedAt" : "2027-01-01T00:35:31.030Z"
+  "updatedAt" : "2027-01-01T00:35:46.035Z"
 }
