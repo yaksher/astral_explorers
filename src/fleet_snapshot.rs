@@ -53,6 +53,7 @@ pub(crate) fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<Flight,
         if ship.stages.is_empty()
             || ship.stages.len() > ship.layout.groups.len()
             || ship.time != time
+            || !ship.valid_survey()
             || !ship.pos.len().is_finite()
             || !ship.vel.len().is_finite()
         {

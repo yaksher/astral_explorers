@@ -83,7 +83,7 @@ fn installed_lan_join_checks_the_imported_joint_model() {
     let (model, _) = crate::recording::model_and_catalogue(&craft, &crate::recording::Start::Pad);
     assert_eq!(&bytes[..4], &model.to_le_bytes());
     assert!(wire::design(&bytes).is_ok());
-    for stale in [model - 1, 461, 462] {
+    for stale in [model - 1, 461, 462, 463, 464] {
         bytes[..4].copy_from_slice(&stale.to_le_bytes());
         assert!(wire::design(&bytes).is_err());
     }

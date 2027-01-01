@@ -11,6 +11,9 @@ use std::{
 };
 #[path = "landscape/eclipse.rs"]
 mod eclipse;
+#[path = "landscape/surface.rs"]
+mod surface;
+use surface::SurfaceFootprint;
 #[path = "trees.rs"]
 mod trees;
 pub use trees::Tree;
@@ -156,6 +159,8 @@ const GRID_SCRATCH_LIMIT: usize = 256;
 type SampleGrid = [(Vec3, Surface); GRID_SIDE * GRID_SIDE];
 
 struct GridScratch<'a> {
+    #[cfg(test)]
+    generated: usize,
     sampler: MeshSampler<'a>,
     body: Body,
     // A draw-local slab keeps sample payloads out of the hash table and
@@ -166,6 +171,8 @@ struct GridScratch<'a> {
 impl<'a> GridScratch<'a> {
     fn new(terrain: &'a Terrain, body: Body) -> Self {
         Self {
+            #[cfg(test)]
+            generated: 0,
             sampler: terrain.mesh_sampler(body),
             body,
             grids: Default::default(),
@@ -174,6 +181,10 @@ impl<'a> GridScratch<'a> {
     }
 
     fn sample(&mut self, tile: Tile, width: f64) -> SampleGrid {
+        #[cfg(test)]
+        {
+            self.generated += 1;
+        }
         // The ghost rings of same-face neighbors at the same level
         // overlap by exactly three rows/columns. Dyadic coordinates,
         // normalization and spacing are identical. No cross-level or
@@ -341,6 +352,8 @@ pub struct Instances {
 
 #[derive(Default)]
 pub struct Landscape {
+    #[cfg(test)]
+    generated: usize,
     pub trees: Instances,
     pub vertices: Vec<Vertex>,
     cache: [TileCache<Patch>; BODIES],
@@ -369,6 +382,19 @@ struct GridStream {
     remaining: Option<usize>,
     level: Vec<Tile>,
     next: Vec<Tile>,
+}
+
+// The local footprint is valid only for this body, view and cache preparation.
+#[derive(Clone, Copy)]
+struct Levels<'a> {
+    complete: u8,
+    surface: Option<&'a SurfaceFootprint>,
+}
+impl Levels<'_> {
+    const ALL: Self = Self {
+        complete: u8::MAX,
+        surface: None,
+    };
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1012,6 +1038,12 @@ impl Landscape {
             x: 0,
             y: 0,
         });
+        let surface = self
+            .stream
+            .remaining
+            .as_mut()
+            .filter(|_| !view.map)
+            .and_then(|left| observer.prepare_surface(cache, left, self.frame));
         let streamed_level = self
             .stream
             .remaining
@@ -1021,17 +1053,31 @@ impl Landscape {
             let trees =
                 (body.style() == TerrainStyle::Earth && !view.map).then_some(&mut self.trees);
             if let Some(level) = streamed_level {
-                observer.visit::<true>(cache, self.frame, tile, level, &mut self.vertices, trees);
+                observer.visit::<true>(
+                    cache,
+                    self.frame,
+                    tile,
+                    Levels {
+                        complete: level,
+                        surface: surface.as_ref(),
+                    },
+                    &mut self.vertices,
+                    trees,
+                );
             } else {
                 observer.visit::<false>(
                     cache,
                     self.frame,
                     tile,
-                    u8::MAX,
+                    Levels::ALL,
                     &mut self.vertices,
                     trees,
                 );
             }
+        }
+        #[cfg(test)]
+        if let Some(scratch) = observer.samples.into_inner() {
+            self.generated += scratch.generated;
         }
     }
 }
@@ -1270,8 +1316,8 @@ impl Observer<'_> {
         false
     }
 
-    // Only expose complete levels. Falling back on a per-tile basis would
-    // break the shared-edge morph when just one neighbour misses the cache.
+    // Only complete levels can use the ordinary edge morph. Close flight
+    // stitches the boundary of its finer region onto that complete level.
     fn prepare_grids(
         &self,
         cache: &mut TileCache<Patch>,
@@ -1320,7 +1366,7 @@ impl Observer<'_> {
         cache: &mut TileCache<Patch>,
         frame: u64,
         tile: Tile,
-        max_level: u8,
+        levels: Levels<'_>,
         out: &mut Vec<Vertex>,
         mut trees: Option<&mut Instances>,
     ) {
@@ -1352,7 +1398,7 @@ impl Observer<'_> {
             }
         }
 
-        if tile.level < max_level
+        if tile.level < levels.complete
             && if PREPARED {
                 patch.prepared & GRID_SPLIT != 0
             } else {
@@ -1373,25 +1419,38 @@ impl Observer<'_> {
             };
             for (i, child) in children.into_iter().enumerate() {
                 if mask & (1 << i) != 0 {
-                    self.visit::<PREPARED>(
-                        cache,
-                        frame,
-                        child,
-                        max_level,
-                        out,
-                        trees.as_deref_mut(),
-                    );
+                    self.visit::<PREPARED>(cache, frame, child, levels, out, trees.as_deref_mut());
                 }
             }
             return;
         }
 
         let patch = &cache[&tile];
-        let offset = tile.offset();
         let parent = (tile.level > 0).then(|| &cache[&tile.parent()]);
-        if !self.visible_leaf(patch, parent, tile) {
+        let surface = levels
+            .surface
+            .filter(|area| tile.level == levels.complete && area.splits(tile, patch));
+        if surface.is_none() && !self.visible_leaf(patch, parent, tile) {
             return;
         }
+        let start = out.len();
+        self.write_grid(tile, patch, parent, out);
+        if let Some(area) = surface {
+            let grid = out[start..].try_into().expect("one terrain grid");
+            out.truncate(start);
+            area.emit(self, cache, tile, &grid, out);
+        }
+    }
+
+    fn write_grid(
+        &mut self,
+        tile: Tile,
+        patch: &Patch,
+        parent: Option<&Patch>,
+        out: &mut Vec<Vertex>,
+    ) {
+        let size = tile.size();
+        let offset = tile.offset();
         // The distance varies by at most sqrt(1/2) tile widths from
         // the centre. At a split the parent is still full resolution
         // (2.65 + .71), its children fully collapsed (2*(2.65 - .71)).
@@ -1530,7 +1589,7 @@ impl Observer<'_> {
 mod tests {
     use super::*;
 
-    fn view() -> View {
+    pub(super) fn view() -> View {
         View {
             axes: [Vec3::X, Vec3::Z, Vec3::Y * -1.],
             size: [1440., 900.],
@@ -1583,12 +1642,12 @@ mod tests {
                 let width = body.radius() * tile.size();
                 cache.insert(tile.parent(), observer.generate(tile.parent(), 2. * width));
                 let mut merged = Vec::new();
-                observer.visit::<false>(&mut cache, 1, tile, u8::MAX, &mut merged, None);
+                observer.visit::<false>(&mut cache, 1, tile, Levels::ALL, &mut merged, None);
                 assert_eq!(merged.len(), COUNT, "{body:?} level {level}");
                 let mut separate = Vec::new();
                 for child in tile.children() {
                     separate.clear();
-                    observer.visit::<false>(&mut cache, 1, child, u8::MAX, &mut separate, None);
+                    observer.visit::<false>(&mut cache, 1, child, Levels::ALL, &mut separate, None);
                     assert_eq!(separate.len(), COUNT, "{body:?} level {level} child");
                     for (i, vertex) in separate.iter().enumerate() {
                         let idx = child.offset() + (i / ROW / 2) * ROW + i % ROW / 2;
@@ -2599,6 +2658,44 @@ mod tests {
     }
 
     #[test]
+    fn split_ridge_map_and_overflight_join_at_the_edited_corner() {
+        let body = Body::Earth;
+        // Dyadic coordinates on the +Y cube face, on the northeast
+        // shoulder. Four tiles meet at this post in both views.
+        let up = Vec3::new(7. / 8192., 1., 6. / 8192.).normalized();
+        let east = up.clockwise().normalized();
+        let mut cut = Terrain::default();
+        cut.excavate(body, up, 24., 3.).unwrap();
+        let mut mesh = Landscape::default();
+        for map in [false, true] {
+            let mut view = view();
+            view.map = map;
+            view.axes = [east, up.cross(east), up * -1.];
+            for terrain in [&Terrain::default(), &cut] {
+                let h = terrain.height(body, up, 0.);
+                for offset in [-0.01, 0.01] {
+                    let eye = up * (body.radius() + h + 80.) + east * offset;
+                    mesh.begin();
+                    mesh.draw(terrain, body, eye, &view);
+                    let mut copies = 0;
+                    for post in &mesh.vertices {
+                        let [x, y, z] = post.view.map(f64::from);
+                        if (x + offset).abs() < 1e-4 && y.abs() < 1e-4 {
+                            assert!((z - 80.).abs() < 1e-4);
+                            copies += 1;
+                        }
+                    }
+                    assert_eq!(copies, 4);
+                    for dx in [-0.002, 0., 0.002] {
+                        assert!(covers(&mesh.vertices, [dx, 0.]));
+                        assert!(covers(&mesh.vertices, [0., dx]));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn distant_craters_and_troughs_keep_local_detail_in_flight_and_map() {
         use astral_explorers::{craft::Craft, flight::Flight};
         let body = Body::Earth;
@@ -2856,3 +2953,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "landscape/surface_tests.rs"]
+mod surface_tests;

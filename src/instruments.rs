@@ -497,6 +497,9 @@ impl Mission {
     pub(super) fn over_flight_controls(&self, g: &Canvas) -> bool {
         g.over(rect(0., 0., 260., 82.))
             || self.run.sim.eva().is_some() && g.over(crew::chute_key())
+            || self.view == View::Pilot
+                && g.over(crew::survey_bounds())
+                && crew::survey_visible(&self.run.sim)
             || self.run.sim.under_canopy() && g.over(rect(0., 146., 271., 50.))
             || g.over(rect(g.w - 264., 0., 264., 52.))
             || g.over(camera_key(g.w))
@@ -975,7 +978,7 @@ impl Mission {
                 14.,
                 WHITE,
                 NORMAL,
-                "terrain edits and elapsed time from the solo world.",
+                "terrain edits, elapsed time and mission records.",
             );
             g.center(
                 r.cx(),

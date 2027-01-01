@@ -33,6 +33,32 @@ fn fragments(rows: &mut Vec<Row>, pieces: &[Debris], delete: bool) {
     }));
 }
 
+// Small flight patches use the same instrument primitives as the campus.
+fn badge(g: &mut Canvas, x: f32, y: f32, mission: usize, ink: draw::Color) {
+    use draw::*;
+    g.circle(x, y, 34., INK);
+    g.ring(x, y, 33., 1.5, ink);
+    match mission {
+        0 => {
+            g.line((x - 20., y + 12.), (x + 19., y + 12.), 2., ink);
+            g.line((x - 16., y + 6.), (x + 18., y - 10.), 4., ink);
+            g.triangle((x - 4., y + 1.), (x - 15., y - 12.), (x + 6., y - 4.), ink);
+            g.line((x - 16., y + 6.), (x - 21., y - 1.), 3., ink);
+        }
+        1 => {
+            g.circle(x, y, 12., ink);
+            g.ring(x, y, 22., 1.5, ink);
+            g.circle(x + 15.6, y - 15.6, 4.5, GOLD);
+        }
+        _ => {
+            g.circle(x, y, 21., ink);
+            for (dx, dy, radius) in [(-8., 6., 6.), (10., 2., 4.), (0., -10., 3.)] {
+                g.circle(x + dx, y + dy, radius, mix(INK, ink, 0.6));
+            }
+        }
+    }
+}
+
 impl Game {
     fn rows(&self) -> Vec<Row> {
         let mut rows = Vec::new();
@@ -116,6 +142,7 @@ impl Game {
     }
 
     pub(super) fn home(&mut self) {
+        self.world.briefing = None;
         self.center.home();
         self.screen = Screen::Center;
     }
@@ -174,8 +201,22 @@ impl Game {
     }
 
     pub(super) fn poll_world(&mut self) {
+        let completed = self.world.missions.completed();
+        let attempts = self.world.missions.attempts();
         match self.world.poll() {
-            Ok(true) if matches!(self.screen, Screen::Flight(_)) => self.home(),
+            Ok(true) if matches!(self.screen, Screen::Flight(_)) => {
+                self.home();
+                if self.world.missions.completed() > completed {
+                    self.center.notify(match completed {
+                        0 => "Runway climb complete. Earth orbit is available in Missions.",
+                        1 => "Earth orbit complete. Moon landing is available in Missions.",
+                        _ => "Moon landing complete. View all three records in Missions.",
+                    });
+                } else if self.world.missions.attempts() > attempts {
+                    self.center
+                        .notify("Goal missed. Open Missions to review the flight and retry.");
+                }
+            }
             Ok(true) => {
                 if let Some(action) = self.after_tracking_save.take()
                     && let Err(why) = self.choose(action)
@@ -185,6 +226,9 @@ impl Game {
             }
             Err(e) => {
                 self.after_tracking_save = None;
+                if self.world.briefing.take().is_some() {
+                    self.center.pause = None;
+                }
                 self.notify(e);
             }
             _ => {}
@@ -282,7 +326,15 @@ impl Game {
         let action = self
             .center
             .draw(g, pad.design_name(), &rows, seat, world, clock);
-        if self.center.pause.is_some() {
+        if let Some(selected) = self.world.briefing {
+            // The campus handles Esc and suppresses camera gestures and
+            // underlying controls exactly as it does for the pause menu.
+            if self.center.pause.is_some() {
+                self.mission_board(g, selected);
+            } else {
+                self.world.briefing = None;
+            }
+        } else if self.center.pause.is_some() {
             self.center_pause(g, world.map_or(0, |(_, count)| count));
         } else if !self.center.tracking
             && !self.center.free_cam.enabled()
@@ -295,8 +347,28 @@ impl Game {
                 16.,
                 draw::WHITE,
                 draw::BOLD,
-                center::fit(self.world.name(), g.w - 700., 16., draw::BOLD),
+                center::fit(self.world.name(), g.w - 1020., 16., draw::BOLD),
             );
+            let log = &self.world.missions;
+            g.right(
+                g.w - 380.,
+                28.,
+                14.,
+                draw::MUTED,
+                draw::MONO,
+                format_args!("{} / 3 complete", log.completed()),
+            );
+            if (draw::key(
+                g,
+                draw::rect(g.w - 360., 19., 168., 36.),
+                "Missions   M",
+                log.active(),
+            ) || g.hit(b'M'))
+                && action.is_none()
+            {
+                self.world.briefing = Some(log.completed().min(2));
+                self.center.pause = Some(pause::Tab::Session);
+            }
         }
         let slot = if g.f.scene[2] == 2. { 30 } else { 18 };
         g.f.scene[slot] = self.clouds as u8 as f32;
@@ -304,6 +376,287 @@ impl Game {
             && let Err(why) = self.choose(action)
         {
             self.center.notify(why)
+        }
+    }
+
+    fn mission_board(&mut self, g: &mut Canvas, selected: usize) {
+        use draw::*;
+        g.fill(rect(0., 0., g.w, g.h), 0x040c15a8);
+        // Let the briefing use more of a small window at low HUD scales.
+        // Keep pointer, glyph and geometry coordinates in the same space.
+        let factor = (g.w / 1250.).min(g.h / 790.).clamp(0.75, 1.5);
+        let (scale, mx, my) = (g.scale, g.mx, g.my);
+        g.scale *= factor;
+        g.mx /= factor;
+        g.my /= factor;
+        let r = rect(
+            (g.w / factor - 1090.) / 2.,
+            (g.h / factor - 574.) / 2.,
+            1090.,
+            574.,
+        );
+        self.briefing_panel(g, r, selected);
+        (g.scale, g.mx, g.my) = (scale, mx, my);
+    }
+
+    fn briefing_panel(&mut self, g: &mut Canvas, r: draw::Rect, mut selected: usize) {
+        use draw::*;
+        const GREEN: Color = 0xa3f0b8ff;
+        const NAMES: [&str; 3] = ["Runway climb", "Earth orbit", "Moon landing"];
+        let log = &self.world.missions;
+        let next = log.completed();
+        panel(g, r);
+        let x = r.x + 28.;
+        let y = r.y + 24.;
+        let right = r.right() - 28.;
+        g.txt(x, y, 25., WHITE, BOLD, "MISSIONS");
+        g.txt(
+            x + 188.,
+            y + 6.,
+            16.,
+            MUTED,
+            BOLD,
+            center::fit(self.world.name(), 440., 16., BOLD),
+        );
+        g.right(
+            right - 222.,
+            y + 6.,
+            16.,
+            GREEN,
+            MONO,
+            format_args!("{next} / 3 complete"),
+        );
+        if key(
+            g,
+            rect(right - 198., y - 5., 198., 42.),
+            "Space Center    Esc",
+            false,
+        ) || g.hit(b'M')
+        {
+            self.center.pause = None;
+            self.world.briefing = None;
+            return;
+        }
+
+        if g.i.hits[platform::UP] != 0 {
+            selected = (selected + 2) % 3;
+        } else if g.i.hits[platform::DOWN] != 0 {
+            selected = (selected + 1) % 3;
+        }
+        let row = |i: usize| rect(x, y + 62. + i as f32 * 123., 330., 112.);
+        if let Some(index) = (0..NAMES.len()).find(|&i| g.hit(b'1' + i as u8) || g.clicked(row(i)))
+        {
+            selected = index;
+        }
+        for (i, name) in NAMES.iter().enumerate() {
+            let area = row(i);
+            let (status, ink) = if i < next {
+                ("COMPLETE", GREEN)
+            } else if i > next {
+                ("UPCOMING", MUTED)
+            } else if log.active() {
+                ("ACTIVE", GOLD)
+            } else {
+                ("AVAILABLE", BLUE)
+            };
+            let rim = if selected == i {
+                GOLD
+            } else if g.over(area) {
+                WHITE
+            } else {
+                INK
+            };
+            bevel(g, area, 5., rim, rim);
+            let fill = if selected == i {
+                0x2b404fff
+            } else {
+                0x18242dff
+            };
+            bevel(g, area.inset(2.), 4., fill, 0x121c24ff);
+            badge(g, area.x + 51., area.cy(), i, ink);
+            g.txt(area.x + 104., area.y + 26., 21., WHITE, BOLD, name);
+            g.txt(
+                area.x + 105.,
+                area.y + 64.,
+                15.,
+                ink,
+                MONO,
+                format_args!("{}  /  {status}", i + 1),
+            );
+        }
+        self.world.briefing = Some(selected);
+        g.txt(
+            x,
+            y + 448.,
+            16.,
+            MUTED,
+            NORMAL,
+            "Use 1, 2 or 3 to read a briefing.",
+        );
+        g.txt(
+            x,
+            y + 484.,
+            16.,
+            WHITE,
+            BOLD,
+            "All sandbox flights stay available.",
+        );
+
+        let body = rect(x + 350., y + 62., right - x - 350., 454.);
+        well(g, body);
+        let left = body.x + 26.;
+        let top = body.y + 22.;
+        let (goal, condition, advice, tip) = match selected {
+            0 => (
+                "Take off from the runway on Earth.",
+                "Stay airborne at least 100 m above the ground.",
+                "In Plane Hangar, load the Wren Trainer example.",
+                "Press Z for full power and leave the controls centred.",
+            ),
+            1 => (
+                "Reach a bound Earth orbit with periapsis above 150 km.",
+                "Keep apoapsis inside Earth's sphere of influence.",
+                "Launch the Saturn V example with Pilot on.",
+                "Return during the 185 km orbit, before the transfer burn.",
+            ),
+            _ => (
+                "Fly from Earth and touch down safely on the Moon.",
+                "Keep the craft landed when you leave the flight.",
+                "Launch another Saturn V and leave Pilot on.",
+                "Use time warp on the coast. Wait for the lander to settle.",
+            ),
+        };
+        g.txt(left, top, 26., WHITE, BOLD, NAMES[selected]);
+        g.txt(left, top + 50., 19., WHITE, NORMAL, goal);
+        g.txt(left, top + 79., 19., WHITE, NORMAL, condition);
+        g.txt(left, top + 128., 15., BLUE, BOLD, "SUGGESTED FLIGHT");
+        g.txt(left, top + 156., 17., WHITE, NORMAL, advice);
+        g.txt(left, top + 181., 17., WHITE, NORMAL, tip);
+        g.fill(rect(left, top + 224., body.w - 52., 1.), 0x3e505aff);
+        g.txt(
+            left,
+            top + 246.,
+            17.,
+            GOLD,
+            BOLD,
+            "Choose Return to Space Center while the goal is met.",
+        );
+        g.txt(
+            left,
+            top + 274.,
+            16.,
+            MUTED,
+            NORMAL,
+            "Only new solo launches count. Debug and loaded flights are excluded.",
+        );
+
+        if let Some(record) = log.receipt(selected) {
+            g.txt(left, top + 332., 16., GREEN, BOLD, "MISSION COMPLETE");
+            g.txt(
+                left,
+                top + 360.,
+                20.,
+                WHITE,
+                BOLD,
+                center::fit(&record.craft, body.w - 52., 20., BOLD),
+            );
+            let t = record.seconds;
+            g.txt(
+                left,
+                top + 394.,
+                16.,
+                MUTED,
+                MONO,
+                format_args!(
+                    "Flight {}    /    {}h {:02}m {:02}s",
+                    record.flights,
+                    t / 3600,
+                    t / 60 % 60,
+                    t % 60
+                ),
+            );
+        } else if selected > next {
+            g.txt(
+                left,
+                top + 364.,
+                18.,
+                MUTED,
+                BOLD,
+                format_args!("Complete {} first.", NAMES[selected - 1]),
+            );
+        } else {
+            let active = log.active();
+            let (status, label) = if !active {
+                (
+                    "Accept before launching. Reset World clears this log.",
+                    "Accept mission    Enter",
+                )
+            } else if let Some(why) = log.last_miss() {
+                (
+                    why,
+                    if selected == 0 {
+                        "Retry in Plane Hangar    Enter"
+                    } else {
+                        "Retry in VAB    Enter"
+                    },
+                )
+            } else {
+                (
+                    "Mission active. Launch when you are ready.",
+                    if selected == 0 {
+                        "Open Plane Hangar    Enter"
+                    } else {
+                        "Open VAB    Enter"
+                    },
+                )
+            };
+            g.txt(
+                left,
+                top + 323.,
+                16.,
+                if log.last_miss().is_some() {
+                    GOLD
+                } else {
+                    WHITE
+                },
+                BOLD,
+                status,
+            );
+            if active && log.attempts() > 0 {
+                g.txt(
+                    left,
+                    top + 361.,
+                    16.,
+                    WHITE,
+                    MONO,
+                    format_args!("Attempts   {}", log.attempts()),
+                );
+                if selected == 0 {
+                    g.txt(
+                        left,
+                        top + 390.,
+                        14.,
+                        MUTED,
+                        NORMAL,
+                        "Runway full? Clear it in Tracking Station.",
+                    );
+                }
+            }
+            if key(
+                g,
+                rect(body.right() - 297., top + 360., 271., 50.),
+                label,
+                true,
+            ) || g.hit(13)
+            {
+                if active {
+                    self.center.pause = None;
+                    self.world.briefing = None;
+                    self.open_bench(selected == 0);
+                } else if let Err(why) = self.world.accept(selected) {
+                    self.center.notify(why);
+                }
+            }
         }
     }
 

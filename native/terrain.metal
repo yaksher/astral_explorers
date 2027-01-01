@@ -46,7 +46,22 @@ inline float2 grainLayer(texture3d<float> ground,float3 uv,float lod){
     if(lod>=3.4f)return 0.f;
     return (ground.sample(ss,uv,level(lod)).rg-.5f)*(1.f-smoothstep(1.6f,3.4f,lod));
 }
-inline float3 detail(float3 soil,float3 p,float3 block,float aa,bool lunar,float scar,
+// Cycles per metre in rotating coordinates. Every component has an
+// integral cycle count across both a 32 m fold and a 512 m eye block.
+constant float3 marsWind=float3(.75f,-.5f,2.25f);
+
+struct MarsSoil {
+    float coverage, slope;
+    float3 tangentSun;
+};
+
+// Two intersecting fracture sets. Retain broad faces between the cuts.
+inline float marsRock(float2 face,float aa){
+    float joint=min(abs(face.x),abs(face.y)+.014f);
+    return .67f*smoothstep(0.f,.068f+.4f*aa,joint)+.33f*smoothstep(-.1f,.1f,face.y);
+}
+
+inline float3 detail(float3 soil,float3 p,float3 block,float aa,bool rocky,float scar,MarsSoil mars,
                      float3 normal,float3 ray,float3 sun,texture3d<float> noise){
     float lod=log2(max(.0001f,aa)*float(noise.get_width()));
     // Vary the color and shape of fields across blocks. These two scales
@@ -79,7 +94,7 @@ inline float3 detail(float3 soil,float3 p,float3 block,float aa,bool lunar,float
                 +dot(scrub,float2(.17f,.21f));
     float speck=dot(clump,float2(.115f,.15f))+grain;
     float3 color;
-    if(lunar){
+    if(rocky){
         // Dark basaltic patches with a dusting of pale crushed rock.
         color=soil+float3(.37f,.37f,.39f)*mottle+speck;
     }else{
@@ -88,6 +103,32 @@ inline float3 detail(float3 soil,float3 p,float3 block,float aa,bool lunar,float
         color=soil+float3(.16f,.29f,.12f)*mottle+float3(.21f,.09f,.026f)*dry;
         color+=float3(.92f,1.f,.67f)*speck;
     }
+    if(mars.coverage>0.f){
+        // Broad bends in the wind field, with short breaks where the
+        // coarser grains meet. The lee side darkens away from the sun.
+        float cycles=dot(shortP,marsWind)+3.1f*field.x+1.8f*patch.y+.5f*scrub.x;
+        float angle=2.f*fract(cycles);
+        float ridge=cospi(angle);
+        float flank=sinpi(angle)*dot(mars.tangentSun,normalize(marsWind));
+        float ripple=(.075f*ridge+.18f*flank)*(1.f+.53f*ridge)-.02f;
+        float sand=smoothstep(-.24f,.12f,patch.x+.64f*scrub.y+.12f);
+        ripple*=sand*(1.f-smoothstep(.038f,.11f,aa));
+        float3 dust=soil*(.96f+.51f*mottle+ripple)+float3(1.f,.72f,.48f)*speck;
+
+        float exposed=smoothstep(.06f,.17f,mars.slope+.13f*patch.x+.07f*scrub.y);
+        float rock=0.f;
+        if(exposed>0.f && aa<.14f){
+            // A second clump sample up to 5 cm sunward shades the faces.
+            // Offset the original UV so the first lookup stays unchanged.
+            float3 stepSun=.05f*turnGrain(turnGrain(mars.tangentSun).zxy);
+            float2 ahead=grainLayer(noise,r/32.f+stepSun/32.f,lod-1.7f);
+            float height=marsRock(clump+.38f*scrub,aa);
+            float rise=marsRock(ahead+.38f*scrub,aa)-height;
+            rock=(.20f*(height-.65f)-.52f*rise)*(1.f-smoothstep(.035f,.14f,aa));
+        }
+        float3 stone=soil*float3(.77f,.82f,.90f)*(1.f+.64f*mottle+rock)+speck;
+        color=mix(color,mix(dust,stone,exposed),mars.coverage);
+    }
     if(scar>0.f){
         // Scar is 1 at the origin, 1/3 on the crest and 0 at 1.5 radii.
         // Break up the fine deposits beyond the lip in body-fixed space.
@@ -95,8 +136,8 @@ inline float3 detail(float3 soil,float3 p,float3 block,float aa,bool lunar,float
         float band=scar+scatter*(1.f-.68f*smoothstep(.11f,.34f,scar));
         float lip=1.f-smoothstep(.012f,.12f,abs(band-1.f/3.f));
         float wall=smoothstep(.38f,.69f,band);
-        float3 rock=lunar?soil:float3(.445f,.335f,.24f);
-        float3 dust=lunar?.70f*rock:float3(.33f,.24f,.16f);
+        float3 rock=rocky?soil:float3(.445f,.335f,.24f);
+        float3 dust=rocky?.70f*rock:float3(.33f,.24f,.16f);
         float3 debris=mix(dust,rock,smoothstep(.14f,.31f,band))*(1.f-.68f*wall);
         debris+=lip*(.38f*rock+.11f)+(.48f*patch.y+.29f*scrub.x+1.48f*speck)*float3(1.f,.94f,.85f);
         float blanket=smoothstep(0.f,.09f,scar)*smoothstep(-.04f,.17f,band);
@@ -908,8 +949,8 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             }else if(body==WorldMars){
                 // Let TES brightness pick out irregular ice within the
                 // polar belts. Bright equatorial dust stays ochre.
-                float cap=smoothstep(.90f,.98f,abs(up.z))*smoothstep(.62f,.95f,tone);
-                soil=minerals(body,mix(value,tone,.85f),cap);
+                ice=smoothstep(.90f,.98f,abs(up.z))*smoothstep(.62f,.95f,tone);
+                soil=minerals(body,mix(value,tone,.85f),ice);
             }else if(body==WorldMercury){
                 soil=minerals(body,mix(value,tone,.74f),.18f*in.land.z);
             }else if(body==WorldEnceladus){
@@ -1013,7 +1054,21 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         // position. Fine grain still uses the precise CPU-reduced origin.
         float3 eye=readAxis(s,20)+float3(0,s[8]+s[9],0);
         float3 block=round((bodyAxes(flightBasis(s)*eye,spin)-readAxis(s,84))/512.f);
-        soil=detail(soil,fixed,block,aa,!home,scar,normal,ray,sun,ground);
+        MarsSoil mars={0.f,0.f,float3(0.f)};
+        // The explicit family check lets glslang drop both Mars branches
+        // from the specialized Earth and Moon shaders.
+        if((terrainFamily==0 || terrainFamily==3) && body==WorldMars && distance<360.f && aa<.24f){
+            // Measure slope in the local camera frame. Rotate only the
+            // tangent component of sunlight into the grain's body axes.
+            float frost=mapped?ice:in.land.z;
+            mars.coverage=(1.f-frost)*(1.f-smoothstep(0.f,.035f,scar))*smoothstep(0.f,.14f,lit)
+                         *(1.f-smoothstep(120.f,360.f,distance))*(1.f-smoothstep(.09f,.24f,aa));
+            mars.slope=length(cross(normal,normalize(eye+delta)));
+            float3 tangent=sun-normal*lit;
+            mars.tangentSun=bodyAxes(readAxis(s,43)*tangent.x+readAxis(s,46)*tangent.y
+                                    +readAxis(s,49)*tangent.z,spin);
+        }
+        soil=detail(soil,fixed,block,aa,!home,scar,mars,normal,ray,sun,ground);
         if(site){
             // A missing launch deck leaves the other facilities in place.
             float3 siteEye=readAxis(s,84)+block*512.f-float3(0,s[9],0);

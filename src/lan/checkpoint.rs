@@ -9,7 +9,7 @@ use crate::{
 use bincode::Options;
 use std::io::{self, BufWriter, Write};
 
-const TAG: &[u8; 4] = b"ALC\x0c";
+const TAG: &[u8; 4] = b"ALC\x0d";
 const HEADER: usize = 13;
 const TRAILER: usize = 4;
 pub(super) const MAX_BYTES: usize = 256 * 1024 * 1024;
@@ -455,14 +455,14 @@ mod tests {
         let mut corrupt = bytes.clone();
         corrupt[HEADER] ^= 0b1000_0000;
         assert!(decode(&corrupt).is_err());
-        assert_eq!(&bytes[..4], b"ALC\x0c");
-        for previous in [10, 11] {
+        assert_eq!(&bytes[..4], b"ALC\x0d");
+        for previous in [10, 11, 12] {
             let mut stale = bytes[..bytes.len() - TRAILER].to_vec();
             stale[3] = previous;
             stale.extend(checksum(&stale).to_le_bytes());
             assert!(decode(&stale).is_err());
         }
-        for previous in [461_u32, 462] {
+        for previous in [461_u32, 462, 463, 464] {
             let mut stale = bytes[..bytes.len() - TRAILER].to_vec();
             stale[4..8].copy_from_slice(&previous.to_le_bytes());
             stale.extend(checksum(&stale).to_le_bytes());

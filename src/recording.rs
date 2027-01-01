@@ -28,8 +28,8 @@ const UNITS: &[u8; 12] = b"m |kg|s |rad";
 const RATE: u32 = 60;
 // Increment both for shared physics or control changes.
 /// Also namespaces desktop save families so incompatible checkpoints stay intact.
-pub const STOCK_MODEL: u32 = 463;
-pub(crate) const IMPORTED_MODEL: u32 = 464;
+pub const STOCK_MODEL: u32 = 465;
+pub(crate) const IMPORTED_MODEL: u32 = 466;
 const MAX_TICKS: u32 = RATE * 60 * 60 * 24;
 const MAX_DESIGN: usize = Craft::MAX_SAVE_BYTES;
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -695,6 +695,7 @@ pub(crate) fn write_input(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
             | Command::SuitPace(_)
             | Command::Jump
             | Command::SuitChute
+            | Command::LogSite
     ) {
         return Err(Error::Command);
     }

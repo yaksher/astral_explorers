@@ -925,6 +925,10 @@ pub(crate) mod civilian_cpu_profile;
 #[path = "../benchmarks/spaceplane/acceptance.rs"]
 mod survey_acceptance;
 
+#[cfg(test)]
+#[path = "../benchmarks/frame/mars-soil/views.rs"]
+mod mars_soil;
+
 #[test]
 fn future_capture_output_aliases_are_recognized() {
     use std::fs;

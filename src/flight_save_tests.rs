@@ -261,3 +261,26 @@ fn airbreathing_examples_resume_a_manual_save_during_light_off() {
         assert_eq!(s.snapshot().unwrap(), restored.snapshot().unwrap());
     }
 }
+
+#[test]
+fn eva_survey_manual_save_resumes_at_the_first_site() {
+    use astral_explorers::flight::astronaut::{FieldSurvey, SiteCheck};
+    let mut s = Session::new(Craft::decode("KSP7 0 AaBaDa").unwrap(), Start::Pad).unwrap();
+    s.command(Command::Eva);
+    for (direction, ticks) in [(Vec3::Y * -1., 220), (Vec3::X, 600), (Vec3::ZERO, 1)] {
+        s.command(Command::SuitSticks(direction));
+        for _ in 0..ticks {
+            s.tick();
+        }
+    }
+    s.command(Command::LogSite);
+    let survey = s.run().sim.field_survey().copied();
+    assert!(matches!(survey, Some(FieldSurvey::First { .. })));
+    s.command(Command::Suspend(true));
+    let display = Display::capture(&Mission::from_run(s.run().clone()));
+    let (mut restored, _) = decode(&encode(&s, &display).unwrap()).unwrap();
+    restored.command(Command::Suspend(false));
+    restored.command(Command::LogSite);
+    assert_eq!(restored.run().sim.field_survey().copied(), survey);
+    assert_eq!(restored.run().sim.survey_site().0, SiteCheck::Walk);
+}

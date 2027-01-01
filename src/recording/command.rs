@@ -90,6 +90,7 @@ pub(super) fn encode(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
         SuitPace(pace) => out.extend([40, pace as u8]),
         Jump => out.push(41),
         SuitChute => out.push(42),
+        LogSite => out.push(43),
         CancelWarp => out.push(1),
         ResumeNode => out.push(2),
         Pause => out.push(3),
@@ -199,6 +200,7 @@ pub(super) fn decode(r: &mut Reader<'_>) -> Result<Command> {
         }),
         41 => Command::Jump,
         42 => Command::SuitChute,
+        43 => Command::LogSite,
         33 => Command::ReducePhysics(r.byte()? as usize),
         35 => Command::Dock(match r.byte()? {
             0 => crate::flight::DockState::Closed,

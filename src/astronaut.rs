@@ -11,6 +11,9 @@ mod probes;
 pub use probes::EvaSupport;
 #[path = "astronaut/surface.rs"]
 mod surface;
+#[path = "astronaut/survey.rs"]
+mod survey;
+pub use survey::{FieldSurvey, Reading, SITE_SPACING, SiteCheck};
 
 pub const PILOT: &str = "Jedidiah Yakman";
 pub const ARM_LENGTH: f64 = 6.5;
@@ -452,6 +455,7 @@ impl Flight {
                 + suit.angular_momentum()
                 + r.cross(dv) * (ship_mass * ratio);
         }
+        self.finish_survey();
         self.crew.outside = None;
     }
 
@@ -553,6 +557,9 @@ impl Flight {
             } else {
                 let spin = self.attitude.basis.world(self.angular_velocity());
                 eva.walk(self, hatch, self.time - start, input);
+                if self.crew.survey.is_some() && (input.x != 0. || input.z != 0.) {
+                    self.survey_step(&eva, start);
+                }
                 let up = self.walk_up();
                 let ship = self.crew.supported.as_mut().unwrap();
                 ship.time = self.time;
@@ -989,10 +996,30 @@ mod tests {
             leap.step_suit(Vec3::ZERO);
         }
         assert_eq!(leap.eva().unwrap().motion, Motion::Walking);
-        for _ in 0..50 {
+        // Walk clear of the landing platform and survey two lunar sites.
+        for _ in 0..120 {
             f.step_suit(Vec3::Z);
         }
-        for _ in 0..50 {
+        f.step_suit(Vec3::ZERO);
+        assert_eq!(f.survey_site().0, SiteCheck::Log);
+        f.log_site();
+        let first = f.field_survey().copied();
+        for _ in 0..60 {
+            f.step_suit(Vec3::ZERO);
+        }
+        f.log_site();
+        assert_eq!(first, f.field_survey().copied());
+        for _ in 0..520 {
+            f.step_suit(Vec3::Z);
+        }
+        f.step_suit(Vec3::ZERO);
+        f.log_site();
+        let Some(FieldSurvey::Ready([a, b])) = f.field_survey().copied() else {
+            panic!("{:?} {:?}", f.field_survey(), f.survey_site());
+        };
+        assert_eq!(a.body, Body::Moon);
+        assert!((15. ..17.).contains(&a.separation(b)));
+        for _ in 0..640 {
             f.step_suit(Vec3::Z * -1.);
         }
         // Stop the trot before boosting straight up past the wide
@@ -1010,6 +1037,7 @@ mod tests {
         assert!(f.eva().unwrap().on_rail(), "{:?} {:?}", f.eva(), f.hatch());
         assert!(f.can_board());
         f.board();
+        assert_eq!(f.field_survey(), Some(&FieldSurvey::Filed([a, b])));
         f.step(CONTROL_DT);
         assert_eq!(f.mass(), mass);
         assert!(f.altitude().abs() < 1e-4);

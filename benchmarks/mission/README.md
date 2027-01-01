@@ -1121,3 +1121,19 @@ the same controller stopped at 1,533. The temporary pre-integration
 run peaked at 531 and stopped at 1,535. Run the [six recording checks](#dry-spaceport-craters)
 on this checkout. [Integration notes](../../tracker/23.md#airbreather-recordings-and-checkpoints)
 include the old-layout rejection tests.
+
+### Surface expeditions
+
+Models 465 and 466 add [Split Ridge](../terrain/split-ridge/README.md) to
+Earth and let an EVA pilot log two sites. The optional mission board uses
+[World v29](FLIGHT.md#solo-world). KSS v55 and ALC v13 store the new crew
+layout. KMR v18 keeps Moon landing start 17 separate from site command 43.
+The catalogue CRC-32 remains `1788ed30`.
+
+The [six recording commands](#dry-spaceport-craters) produced identical
+files twice. Relative to model 463 only the model and trailing CRC changed.
+All 22 contact groups matched. The three stage cuts occurred at ticks
+9,111, 41,719 and 59,128, Moon entry at 61,302, descent ignition at 83,577
+and touchdown at 123,469. The Dove hop peaked at tick 533.
+[Combined checks](../../tracker/23.md#signed-surface-expeditions) include
+the independent survey command stream.

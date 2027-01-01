@@ -2,7 +2,9 @@
 use super::*;
 use flight::{
     Flight,
-    astronaut::{BOARD_SPEED, Motion, PILOT, Pace, REACH},
+    astronaut::{
+        BOARD_SPEED, FieldSurvey, Motion, PILOT, Pace, REACH, Reading, SITE_SPACING, SiteCheck,
+    },
 };
 
 // Keep the controls in place when telemetry or warnings expand above them.
@@ -28,7 +30,15 @@ pub(super) fn pilot(g: &mut Canvas, mission: &mut Mission, top: f32) {
         top + 18.,
         if f.blacked_out() { RED } else { LAMP },
     );
-    g.txt(x + 129., top + 11., 10., SILVER, BOLD, "PILOT");
+    let filed = match f.field_survey() {
+        Some(FieldSurvey::Filed([a, b])) => Some((a.body.name(), a.separation(*b))),
+        _ => None,
+    };
+    if filed.is_some() {
+        g.txt(x + 129., top + 11., 10., MINT, BOLD, "FILED");
+    } else {
+        g.txt(x + 129., top + 11., 10., SILVER, BOLD, "PILOT");
+    }
     g.right(
         g.w - 11.,
         top + 10.,
@@ -53,6 +63,16 @@ pub(super) fn pilot(g: &mut Canvas, mission: &mut Mission, top: f32) {
         let (hint, color) = if mission.paused() {
             ("EVA paused", SILVER)
         } else if f.eva_available() {
+            if let Some((body, distance)) = filed {
+                g.center(
+                    x + 174.,
+                    top + 82.,
+                    11.,
+                    MINT,
+                    MONO,
+                    format_args!("{body}  {distance:.1} m"),
+                );
+            }
             if key(g, eva, "EVA", false) {
                 mission.command(Command::Eva);
             }
@@ -238,6 +258,17 @@ pub(super) fn outside(g: &mut Canvas, mission: &mut Mission) {
     }
     let enabled = !paused && !blackout && !mission.replaying && mission.view == View::Pilot;
     let arm = airborne && recovery(g, f, enabled);
+    let survey_command = if mission.view == View::Pilot
+        && !mission.hud.help
+        && !blackout
+        && !f.eva_lost()
+        && mission.network.is_none()
+        && survey_visible(f)
+    {
+        survey(g, f, enabled, paused)
+    } else {
+        None
+    };
     let r = rect(g.w * 0.5 - 275., g.h - 114., 550., 93.);
     g.rounded(r, 9., 0x10171ef6);
     g.rounded(r.inset(2.), 8., 0x222f3bff);
@@ -266,7 +297,11 @@ pub(super) fn outside(g: &mut Canvas, mission: &mut Mission) {
     } else if blackout {
         ("", "Blackout    /    Controls locked")
     } else if ready {
-        ("B", "Board")
+        if matches!(f.field_survey(), Some(FieldSurvey::Ready(_))) {
+            ("B", "Board and file survey")
+        } else {
+            ("B", "Board")
+        }
     } else {
         match eva.motion {
             Motion::AccessArm => (steer, "Walk to the hatch"),
@@ -362,6 +397,8 @@ pub(super) fn outside(g: &mut Canvas, mission: &mut Mission) {
     );
     if arm {
         mission.command(Command::SuitChute);
+    } else if let Some(command) = survey_command {
+        mission.command(command);
     }
 }
 
@@ -373,4 +410,274 @@ fn astronaut_flare_prompt_accounts_for_clearance_and_sink_rate() {
     assert!(!flare_due(9., -10.));
     assert!(!flare_due(1., 0.));
     assert!(!flare_due(1., 1.));
+}
+
+// Stay in the portrait column. The chute and canopy clock own this space
+// in flight, so the survey returns when the astronaut reaches a support.
+pub(super) fn survey_bounds() -> Rect {
+    rect(-6., 100., 277., 163.)
+}
+
+pub(super) fn survey_visible(f: &Flight) -> bool {
+    f.eva().is_some_and(|e| {
+        e.motion == Motion::Walking
+            || matches!(
+                e.motion,
+                Motion::Gripping | Motion::Climbing | Motion::AccessArm
+            ) && matches!(f.field_survey(), Some(FieldSurvey::Ready(_)))
+    })
+}
+
+fn location(g: &mut Canvas, y: f32, prefix: &str, site: Reading) {
+    let (lat, lon) = site.coordinates();
+    let north = if lat < -0.000005 { "S" } else { "N" };
+    let east = if lon < -0.000005 { "W" } else { "E" };
+    g.txt(
+        16.,
+        y,
+        14.,
+        WHITE,
+        MONO,
+        format_args!("{prefix}{:.5} {north}  {:.5} {east}", lat.abs(), lon.abs()),
+    );
+}
+
+fn survey(g: &mut Canvas, f: &Flight, enabled: bool, paused: bool) -> Option<Command> {
+    let r = survey_bounds();
+    let y = r.y;
+    let (check, here) = f.survey_site();
+    let notebook = f.field_survey();
+    let second = matches!(notebook, Some(FieldSurvey::First { .. }));
+    let action = rect(10., y + 119., 249., 34.);
+    panel(g, r);
+    g.txt(14., y + 10., 13., AMBER, BOLD, "FIELD SURVEY");
+    g.right(255., y + 10., 13., SILVER, BOLD, f.body.name());
+    well(g, rect(10., y + 33., 249., 51.));
+    if let Some(FieldSurvey::Ready([a, b])) = notebook {
+        location(g, y + 39., "A  ", *a);
+        location(g, y + 60., "B  ", *b);
+        g.txt(
+            14.,
+            y + 92.,
+            13.,
+            MINT,
+            BOLD,
+            format_args!("Sites {:.1} m apart", a.separation(*b)),
+        );
+        g.right(
+            255.,
+            y + 92.,
+            13.,
+            SILVER,
+            MONO,
+            format_args!("{:+.1} m rise", b.elevation - a.elevation),
+        );
+    } else if let Some(site) = here {
+        location(g, y + 39., "", site);
+        g.txt(
+            16.,
+            y + 61.,
+            13.,
+            MINT,
+            MONO,
+            format_args!("Elev {:+.1} m", site.elevation),
+        );
+        g.right(
+            251.,
+            y + 61.,
+            13.,
+            SILVER,
+            MONO,
+            format_args!("Slope {:.1} deg", site.slope),
+        );
+        if let Some(FieldSurvey::First { site: a, walked }) = notebook {
+            // Round down before the threshold so 14.99 never reads as ready.
+            let apart = a.separation(site);
+            let progress = apart.min(*walked) / SITE_SPACING;
+            g.txt(14., y + 91., 13., WHITE, BOLD, "From A");
+            g.right(
+                255.,
+                y + 91.,
+                13.,
+                MINT,
+                MONO,
+                format_args!("{:.1} / {SITE_SPACING:.0} m", (apart * 10.).floor() / 10.),
+            );
+            g.fill(rect(14., y + 110., 241., 3.), NIGHT);
+            g.fill(rect(14., y + 110., 241. * progress as f32, 3.), MINT);
+        } else {
+            g.txt(
+                14.,
+                y + 92.,
+                13.,
+                SILVER,
+                NORMAL,
+                format_args!("Two sites at least {SITE_SPACING:.0} m apart"),
+            );
+        }
+    } else {
+        let reason = match check {
+            SiteCheck::Paved => "Step off the pavement",
+            SiteCheck::Water => "Leave the water",
+            SiteCheck::NoHatch => "Assigned hatch lost",
+            _ => "Step off the structure",
+        };
+        g.txt(16., y + 40., 14., WHITE, BOLD, reason);
+        g.txt(
+            16.,
+            y + 61.,
+            13.,
+            SILVER,
+            NORMAL,
+            "Readings need dry, natural ground",
+        );
+        g.txt(
+            14.,
+            y + 92.,
+            13.,
+            MINT,
+            BOLD,
+            if second {
+                "Site A logged"
+            } else {
+                "Two sites, one walk"
+            },
+        );
+    }
+    let hint = if paused {
+        "P    Resume"
+    } else if check == SiteCheck::NoHatch {
+        "Cannot file a report"
+    } else if check == SiteCheck::Return && f.can_board() {
+        if enabled {
+            return key(g, action, "B    BOARD AND FILE", true).then_some(Command::Board);
+        }
+        "Ready to file"
+    } else if check == SiteCheck::Return {
+        "Return to the hatch to file"
+    } else if check == SiteCheck::Log && enabled {
+        let title = if second {
+            "L    LOG SITE B"
+        } else {
+            "L    LOG SITE A"
+        };
+        return key(g, action, title, true).then_some(Command::LogSite);
+    } else if check == SiteCheck::Moving {
+        "Stop to take a reading"
+    } else if check == SiteCheck::Walk {
+        if let (Some(FieldSurvey::First { site, walked }), Some(here)) = (notebook, here)
+            && site.separation(here) >= SITE_SPACING
+        {
+            well(g, action);
+            let left = ((SITE_SPACING - walked) * 10.).ceil() / 10.;
+            g.center(
+                action.cx(),
+                action.cy() - 8.,
+                13.,
+                SILVER,
+                BOLD,
+                format_args!("Walk {left:.1} m more on dry ground"),
+            );
+            return None;
+        }
+        "Walk at least 15 m from site A"
+    } else if !enabled {
+        "Survey playback"
+    } else {
+        "Find dry ground"
+    };
+    well(g, action);
+    g.center(action.cx(), action.cy() - 8., 13., SILVER, BOLD, hint);
+    None
+}
+
+#[test]
+fn survey_keys_and_pointer_follow_the_same_walk_at_both_scales() {
+    use crate::{
+        platform::{Frame, test_input},
+        ui_scale::UiScale,
+    };
+    use astral_explorers::{
+        craft::Craft,
+        flight::Vec3,
+        recording::{Session, Start},
+    };
+    let mut walk = Session::recorded(Craft::decode("KSP7 0 AaBaDa").unwrap(), Start::Pad).unwrap();
+    let steps = |s: &mut Session, direction, count| {
+        s.command(Command::SuitSticks(direction));
+        for _ in 0..count {
+            s.tick();
+        }
+        s.command(Command::SuitSticks(Vec3::ZERO));
+        s.tick();
+    };
+    walk.command(Command::Eva);
+    steps(&mut walk, Vec3::Y * -1., 220);
+    steps(&mut walk, Vec3::X, 600);
+    let a = walk.run().clone();
+    walk.tick();
+    walk.command(Command::LogSite);
+    let mut idle = Mission::from_run(walk.run().clone());
+    for zoom in [1.2, 2.4] {
+        idle.camera.set_view("free", zoom).unwrap();
+        idle.advance(0.25);
+        idle.command(Command::LogSite);
+        assert_eq!(idle.run.sim.field_survey(), walk.run().sim.field_survey());
+    }
+    steps(&mut walk, Vec3::X, 520);
+    let b = walk.run().clone();
+    walk.tick();
+    walk.command(Command::LogSite);
+    steps(&mut walk, Vec3::X * -1., 1120);
+    steps(&mut walk, Vec3::Y, 220);
+    let hatch = walk.run().clone();
+    walk.tick();
+    walk.command(Command::Board);
+    assert!(matches!(
+        walk.run().sim.field_survey(),
+        Some(FieldSurvey::Filed(_))
+    ));
+    if let Some(path) = std::env::var_os("ASTRAL_SURVEY_TAPE") {
+        std::fs::write(path, walk.recording().unwrap().encode().unwrap()).unwrap();
+    }
+    for scale in [UiScale::MIN, UiScale::MAX] {
+        for (run, command, next, label) in [
+            (&a, b'L', &b, "L    LOG SITE A"),
+            (&b, b'L', &hatch, "L    LOG SITE B"),
+            (&hatch, b'B', walk.run(), "B    BOARD AND FILE"),
+        ] {
+            let mut input = test_input();
+            input.width = 1050.;
+            input.height = 680.;
+            let factor = Canvas::layout_scale(&input, scale);
+            input.mx = factor * 135.;
+            input.my = factor * 236.;
+            let mut frame = Frame::default();
+            let mut m = Mission::from_run(run.clone());
+            let mut g = Canvas::scaled(&mut frame, &input, scale);
+            m.draw_instruments(&mut g);
+            assert!(g.f.texts[..g.text_count].iter().any(|t| t.text == label));
+            assert_eq!(run.sim.field_survey(), m.run.sim.field_survey());
+            input.pressed = true;
+            let mut g = Canvas::scaled(&mut frame, &input, scale);
+            assert!(m.flight_control_pressed(&g));
+            m.draw_instruments(&mut g);
+            let mut keyboard = Mission::from_run(run.clone());
+            input.pressed = false;
+            input.hits[command as usize] = 1;
+            keyboard.keys(&Canvas::scaled(&mut frame, &input, scale));
+            assert_eq!(m.run.sim.field_survey(), keyboard.run.sim.field_survey());
+            assert_eq!(m.run.sim.eva(), keyboard.run.sim.eva());
+            assert_eq!(
+                std::mem::discriminant(m.run.sim.field_survey().unwrap()),
+                std::mem::discriminant(next.sim.field_survey().unwrap())
+            );
+        }
+        let mut mission = Mission::from_run(walk.run().clone());
+        let mut frame = Frame::default();
+        let input = test_input();
+        let mut g = Canvas::scaled(&mut frame, &input, scale);
+        mission.draw_instruments(&mut g);
+        assert!(g.f.texts[..g.text_count].iter().any(|t| t.text == "FILED"));
+    }
 }

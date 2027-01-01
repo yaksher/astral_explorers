@@ -356,3 +356,99 @@ fn a_last_dry_stroke_can_reach_water_when_the_journal_is_full() {
         assert_eq!((dry.height, wet.height), (wet.floor, 0.));
     }
 }
+
+#[test]
+fn split_ridge_low_pass_and_first_contact_on_the_bank() {
+    // Fly northeast up the left branch wall. Compare a clear pass and
+    // a lower one that meets the slope in the first control tick.
+    let left = (Vec3::X - Vec3::Z).normalized();
+    let site = (Vec3::new(5000., EARTH_RADIUS, 5000.) + left * 680.).normalized();
+    let mut ground = Terrain::default();
+    for edited in [false, true] {
+        if edited {
+            ground.crater(EARTH, site, 16.).unwrap();
+        }
+        let survey = ground.survey(EARTH, site, 0.);
+        assert!(survey.normal.dot(left) < -0.45);
+        let mut f = capsule(ground.clone(), site, survey.surface.height + 2., 0.);
+        f.vel = f.vel + left * 75.;
+        let props = f.airframe.properties(&f.stages);
+        let sweep = f.sweep(props, Some(Vec3::ZERO));
+        for clear in [true, false] {
+            let mut start = f.arc();
+            if !clear {
+                // Adjust altitude for the tilted keel. The commanded
+                // clearance is measured along the terrain normal.
+                for _ in 0..3 {
+                    let dh = (0.25 - sweep.gap(start, 0.)) / survey.normal.dot(site);
+                    start.local.r = start.local.r + site * dh;
+                }
+            }
+            let sample = |t| {
+                let mut a = start;
+                a.time = t;
+                a.local.r = start.local.r + start.local.v * t;
+                a
+            };
+            let gap = |t| sweep.gap(sample(t), t);
+            let dt = 1. / 60.;
+            assert!(gap(0.) > 0. && (gap(dt) > 0.) == clear);
+            let (at, event) = sweep
+                .advance(start, sample(dt), |t| Ok(sample(t)), &mut None)
+                .unwrap();
+            if clear {
+                assert_eq!((event, at.time), (None, dt));
+            } else {
+                let (mut lo, mut hi) = (0., dt);
+                for _ in 0..32 {
+                    let mid = (lo + hi) * 0.5;
+                    if gap(mid) > 0. {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                assert_eq!(event, Some(Boundary::Ground));
+                assert!((at.time - hi).abs() < 1e-8 && gap(at.time).abs() < 1e-6);
+            }
+        }
+    }
+}
+
+#[test]
+fn wren_flies_the_lower_split_ridge_pass() {
+    // Start in flight, 900 m short of the saddle, to isolate the route
+    // from runway inputs. Use the unchanged aircraft and control clock.
+    let craft = Craft::decode(include_str!("../../examples/wren-trainer.craft")).unwrap();
+    let mut f = Flight::runway(&craft).unwrap();
+    let along = (Vec3::X + Vec3::Z).normalized();
+    let left = (Vec3::X - Vec3::Z).normalized();
+    let center = Vec3::new(5000., EARTH_RADIUS, 5000.);
+    let up = (center - along * 900. + left * 390.).normalized();
+    let right = along.cross(up).normalized();
+    let forward = up.cross(right);
+    f.pos = up * (EARTH_RADIUS + 760.);
+    f.vel = EARTH.surface_velocity(f.pos) + forward * 43. + up * 4.;
+    f.attitude.basis = rotation::Basis {
+        nose: forward,
+        right,
+    }
+    .turn(right * 9_f64.to_radians());
+    f.attitude
+        .match_surface_spin(EARTH, f.airframe.properties(&f.stages).inertia);
+    f.set_throttle(1.);
+    let mut live = Session::unrecorded(Run::new(f));
+    let mut low = f64::INFINITY;
+    let mut distance = -900.;
+    for _ in 0..(36 * 60) {
+        live.tick();
+        let f = &live.run().sim;
+        let offset = EARTH.rotation().carry(f.up(), -f.time) * EARTH_RADIUS - center;
+        distance = offset.dot(along);
+        low = low.min(f.altitude());
+        assert_eq!(f.status, Status::Flying);
+        assert!((offset.dot(left) - 390.).abs() < 80. && f.parts_lost == 0);
+    }
+    eprintln!("Wren beyond saddle {distance:.1} m, minimum clearance {low:.1} m");
+    assert!(distance > 400. && (20. ..130.).contains(&low));
+}

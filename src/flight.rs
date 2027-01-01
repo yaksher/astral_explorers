@@ -1023,6 +1023,8 @@ struct Crew {
     // Physical hardware ID, independent of the compact slot after a cut.
     pod: Option<usize>,
     outside: Option<astronaut::Eva>,
+    // Only pilots who have taken a reading need a field notebook.
+    survey: Option<Box<astronaut::FieldSurvey>>,
     // A gripped suit rides its support. A free one joins the contact group.
     #[serde(skip)]
     supported: Option<Box<Flight>>,
@@ -1033,6 +1035,7 @@ struct Crew {
 reuse_clone!(Crew {
     pod,
     outside,
+    survey,
     supported,
     strain,
     blackout

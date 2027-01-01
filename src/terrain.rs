@@ -413,7 +413,14 @@ pub(crate) fn vale_bounds(fixed: Vec3, reach: f64) -> (f64, f64) {
     // Bound the smooth bands by second derivatives (noise Hessian
     // norm <= 30 / scale²), with room for the varying stencil normal.
     let weight = smooth(APRON, 6300., site + reach);
-    (rate * weight + shore + coast_rate, 0.1 + 5. * weight)
+    // Split Ridge adds no creases. Its height Hessian is bounded
+    // by 0.021/m. Include the one-metre normal stencil and projection
+    // only when the swept footprint can reach the ridge.
+    let mut bend = 0.1 + 5. * weight;
+    if vale::near_split_ridge(p, reach) {
+        bend += 0.1;
+    }
+    (rate * weight + shore + coast_rate, bend)
 }
 
 /// Test the five sampling paths separately when a corner is near the
