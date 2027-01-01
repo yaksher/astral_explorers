@@ -1,4 +1,5 @@
 {
+  "assignee" : "worker-d254a580-dcc",
   "createdAt" : "2027-01-01T00:25:13.282Z",
   "dependencies" : [
     "23-terrain-expedition"
@@ -20,5 +21,5 @@
   "parentID" : "23-field-play",
   "status" : "inProgress",
   "title" : "Integrate the signed surface update on local main",
-  "updatedAt" : "2027-01-01T00:25:30.818Z"
+  "updatedAt" : "2027-01-01T00:25:48.156Z"
 }
