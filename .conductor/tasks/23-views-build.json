@@ -5,7 +5,7 @@
     "23-orbit-sky-check",
     "00-expedition-merge"
   ],
-  "details" : "Integrate reviewed visual improvements on latest approved game after expedition. Coordinate release order with the destruction lead. Preserve current save versions, camera behavior, developer options, targets, data panel behavior, menu quality, mission, gameplay, native Metal captures and Vulkan translations. Provide signed app, paired proof and tracker/23.md.\nThe local expedition merge is sufficient for independent assembly. Include any intervening approved changes and coordinate release order. No network or push in the build.",
+  "details" : "Integrate reviewed visual improvements on latest approved game after expedition. Coordinate release order with the destruction lead. Preserve current save versions, camera behavior, developer options, targets, data panel behavior, menu quality, mission, gameplay, native Metal captures and Vulkan translations. Provide signed app, paired proof and tracker/23.md.\nThe local expedition merge is sufficient for independent assembly. Include any intervening approved changes and coordinate release order. No network or push in the build.\nAssemble on local 446bbe83 game with the six approved picks through c0359e34, bfa3d961 and 8f1fd472. Keep expedition Mars terrain and new sample projection together. No experimental destruction. Preserve distinct signed package in dist/23-views-build.",
   "id" : "23-views-build",
   "labels" : [
     "M3",
@@ -17,7 +17,7 @@
     "task-32"
   ],
   "parentID" : "23-runstead",
-  "status" : "todo",
+  "status" : "inProgress",
   "title" : "Verify and sign the interactive hologram and improved orbital sky",
-  "updatedAt" : "2027-01-01T00:25:13.284Z"
+  "updatedAt" : "2027-01-01T00:31:01.481Z"
 }
