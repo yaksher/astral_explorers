@@ -6,7 +6,7 @@
     "30-holo-projection",
     "30-holo-events"
   ],
-  "details" : "Review the joint change independently with the released HUD. Test through the actual UI, moving and stationary, over a true damage event, with a symmetric craft and clipped view, pause, pilot switches and DATA. Verify matched default and reset projection, KSS and recordings unaffected. Include compact Metal previews and tracker/23.md.",
+  "details" : "Review the joint change independently with the released HUD. Test through the actual UI, moving and stationary, over a true damage event, with a symmetric craft and clipped view, pause, pilot switches and DATA. Verify matched default and reset projection, KSS and recordings unaffected. Include compact Metal previews and tracker/23.md.\nAccepted c383cd2e == bfa3d961 outside tickets plus 8f1fd472. Matched all 52 entries eade8791. Offscreen Metal, six focused HUD checks incl 32 m/s pause, reset and real pilot switches. Integrate original bfa3d961 once, then 8f1fd472.",
   "id" : "23-holo-check",
   "labels" : [
     "M3",
@@ -17,7 +17,7 @@
     "task-23"
   ],
   "parentID" : "30-holo-motion",
-  "status" : "review",
+  "status" : "done",
   "title" : "Verify camera isolation and simulated-time focus in the hologram",
-  "updatedAt" : "2027-01-01T00:21:13.060Z"
+  "updatedAt" : "2027-01-01T00:22:15.940Z"
 }

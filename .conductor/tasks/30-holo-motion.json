@@ -3,7 +3,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Keep default projection and existing flight controls. Pan and zoom to new damage over positive simulation time, allow manual 3D orbit and return home. Validate matching geometry, appearance and inputs with integrated cameras. See tracker/30.md.",
+  "details" : "Keep default projection and existing flight controls. Pan and zoom to new damage over positive simulation time, allow manual 3D orbit and return home. Validate matching geometry, appearance and inputs with integrated cameras. See tracker/30.md.\nAccepted jointly at bfa3d961 with independent coverage 8f1fd472. Signed combined release is tracked in 23-views-build.",
   "id" : "30-holo-motion",
   "labels" : [
     "M3",
@@ -14,7 +14,7 @@
     "task-23"
   ],
   "parentID" : "23-runstead",
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Inspect damage on a rotating hologram with smooth automatic focus",
-  "updatedAt" : "2026-12-31T23:51:29.361Z"
+  "updatedAt" : "2027-01-01T00:22:15.940Z"
 }

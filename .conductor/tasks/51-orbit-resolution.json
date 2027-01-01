@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Own a separate isolated host/reconstruction trial only. Inspect native/host.m, native/vulkan/host.c and sky reconstruction. Both appear limited to 1152 long edge at half resolution. Reproduce on equivalent actual frame packets at ordinary and panel sizes. Determine how much the resolution cap and upscale contribute vs volume grid. Try bounded footprint-aware improvement for Earth low orbit Balanced/High and both renderers, avoid blanket pixel cost or breaking adaptive steps, preserve ground, Off, cache consistency and shader parity. No changes to clouds.metal or scenery.metal. Coordinate with 51-orbit-cloud promptly, send their team empirical advice. Only recommend shipping if visible and justified. Document resource costs and limits without timing claims. Matched native proof, tracker/04.md and tests.",
+  "details" : "Own a separate isolated host/reconstruction trial only. Inspect native/host.m, native/vulkan/host.c and sky reconstruction. Both appear limited to 1152 long edge at half resolution. Reproduce on equivalent actual frame packets at ordinary and panel sizes. Determine how much the resolution cap and upscale contribute vs volume grid. Try bounded footprint-aware improvement for Earth low orbit Balanced/High and both renderers, avoid blanket pixel cost or breaking adaptive steps, preserve ground, Off, cache consistency and shader parity. No changes to clouds.metal or scenery.metal. Coordinate with 51-orbit-cloud promptly, send their team empirical advice. Only recommend shipping if visible and justified. Document resource costs and limits without timing claims. Matched native proof, tracker/04.md and tests.\nAccepted a311ecd2 for combined checks only, use ±0.24 texel reconstruction, no tilt. Preserve existing Fast budget, report off-axis residuals and tradeoff at the edge. Actual combined replay in 23-orbit-sky-check.",
   "id" : "51-orbit-resolution",
   "labels" : [
     "M5",
@@ -15,7 +15,7 @@
     "task-23"
   ],
   "parentID" : "51-orbit-sky",
-  "status" : "review",
+  "status" : "done",
   "title" : "Check reconstruction quality and sky resolution from low orbit",
-  "updatedAt" : "2027-01-01T00:21:56.562Z"
+  "updatedAt" : "2027-01-01T00:22:15.940Z"
 }
