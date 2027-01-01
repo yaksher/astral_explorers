@@ -29,22 +29,61 @@ inline float3 truss(float3 c,float2 p,float w,float period,float aa){
     c=mix(c,edge,band(u-.88f*w,w*.035f,aa));
     return mix(c,edge*.45f,band(u-1.12f*w,w*.024f,aa));
 }
-inline float3 stars(float2 p,float brightness){
-    float t=noise2(float2(p.x*.0027f,(p.y+.47f*p.x)*.006f)+5.f);
-    float3 c=float3(.015f,.026f,.055f)+float3(.042f,.064f,.087f)*t*t;
-    for(int i=0;i<3;i++){
-        float n=10.f+float(i)*21.f;
-        float2 cell=floor(p/n),q=fract(p/n)-.5f;
-        float a=hash2(cell+float(i)*87.f);
-        // A whole cell shares the intensity. Skip position, tint and
-        // falloff where the smoothstep below is exactly zero.
-        if(a<=.74f)continue;
-        float2 d=(q-.74f*(float2(hash2(cell+14.f),hash2(cell-4.f))-.5f))*n;
-        float r=.31f+.27f*float(i),dist=dot(d,d);
-        float intensity=(.17f+.27f*float(i))*smoothstep(.74f,1.f,a);
-        c+=mix(float3(.63f,.8f,1.f),float3(1,.88f,.71f),hash2(cell+47.f))*brightness*intensity*(exp2(-dist/(r*r))+.11f*exp2(-dist*.14f));
+// One jittered point per unit cube, keeping only a thin spherical shell.
+// Both the cell and the radius test are independent of the eye and lens.
+inline uint starSeed(int3 cell){
+    uint3 c=uint3(cell);
+    uint h=c.x*0x8da6b343u^c.y*0xd8163841u^c.z*0xcb1ab31fu^0x92e91dabu;
+    h=(h^(h>>16))*0x7feb352du;
+    h=(h^(h>>15))*0x846ca68bu;
+    return h^(h>>16);
+}
+
+inline float3 stars(float3 dir,float3 forward,float focal,float height){
+    // Work in drawable pixels. Project points back through the actual lens
+    // so that even at the corners of a wide view the cores remain round.
+    const float radius=40.f;
+    float3 p=radius*dir;
+    float depth=dot(dir,forward);
+    if(depth<=0.f||focal<=0.f)return 0.f;
+    float range=focal/depth;
+    float scale=clamp(sqrt(height/900.f),1.f,2.f);
+    float support=min(3.f*scale,.04f*range);
+    // Normalizing two screen rays at most 'support' apart can move their
+    // tips by at most support/(range-support). Include the shell thickness
+    // in quadrature. Usually only one or two cells per axis can contribute.
+    float span=(radius+1.f)*support/(range-support);
+    float reach=sqrt(.31f*.31f+span*span);
+    int3 lo=int3(floor(p-reach)),hi=int3(floor(p+reach));
+    float3 color=0.f;
+    for(int z=lo.z;z<=hi.z;++z)
+    for(int y=lo.y;y<=hi.y;++y)
+    for(int x=lo.x;x<=hi.x;++x){
+        int3 cell=int3(x,y,z);
+        uint h=starSeed(cell);
+        float3 jitter=(float3(uint3(h,h>>10,h>>20)&1023u)+.5f)/1024.f;
+        float3 star=float3(cell)+jitter;
+        if(abs(dot(star,star)-radius*radius)>24.f)continue;
+        float3 delta=star-p;
+        float3 projected=delta-dir*(dot(delta,forward)/depth);
+        float k=focal/dot(star,forward);
+        float d2=dot(projected,projected)*k*k;
+        if(d2>=support*support)continue;
+        // Many faint pinpoints, a few larger bright stars. A pixel-sized
+        // minimum filter keeps a moving star visible between sample centres.
+        uint light=(h^(h>>13))*0x9e3779b9u;
+        float power=float(light>>16)/65535.f;
+        power*=power;
+        power*=power*power;
+        float sigma=scale*(.56f+.26f*power);
+        float core=exp(-.5f*d2/(sigma*sigma));
+        float tint=float(light&65535u)/65535.f;
+        float3 rgb=mix(float3(.74f,.85f,1.f),float3(1.f,.84f,.67f),tint);
+        rgb+=.13f*(1.f-abs(2.f*tint-1.f));
+        color+=rgb*(.09f+.97f*power)*core*(1.f-smoothstep(.72f,1.f,d2/(support*support)));
     }
-    return c;
+    // Reduce the contribution of unresolved stars in very wide lenses.
+    return color*saturate(range/(360.f*scale));
 }
 
 // Distances to the three far faces of an axis-aligned box. The inner
@@ -241,16 +280,15 @@ inline float3 ringPole(constant float* s){
     float angle=2.f*fract(-s[87]);
     return float3(0,-sin(angle),cos(angle));
 }
-inline float3 ringFrame(float3 ray,constant float* s){
+inline float3 inertialDirection(float3 ray,constant float* s){
     if(chartView(s))return ray;
     float3x3 basis=flightBasis(s);
     return basis*ray;
 }
-// Use the actual ray to a fragment, independent of the star dome's
-// magnification. Distances and the camera-relative centre are in radii.
+// Distances and the camera-relative centre are in radii.
 inline float3 rings(float3 background,float3 ray,float depth,constant float* s){
     if(s[87]>=0.f)return background;
-    float3 dir=ringFrame(ray,s);
+    float3 dir=inertialDirection(ray,s);
     float3 center=float3(s[88],s[89],s[90]);
     float3 pole=ringPole(s);
     float slope=dot(dir,pole);
@@ -261,7 +299,7 @@ inline float3 rings(float3 background,float3 ray,float depth,constant float* s){
     float width=clamp(t/(s[chartView(s)?18:34]*abs(slope)),.00003f,.5f);
     float4 dust=ringDust(int(-s[87]),hit,width);
     if(dust.a<=0.f)return background;
-    float3 sun=ringFrame(chartSun(s),s);
+    float3 sun=inertialDirection(chartSun(s),s);
     // The penumbra widens with distance behind the planet. Include the
     // projected pixel footprint when the rings are seen nearly edge-on.
     float behind=-dot(hit,sun);
@@ -276,8 +314,8 @@ inline float3 rings(float3 background,float3 ray,float depth,constant float* s){
 }
 inline float ringShadow(float3 ray,float depth,float pixel,constant float* s){
     float3 pole=ringPole(s);
-    float3 sun=ringFrame(chartSun(s),s);
-    float3 p=ringFrame(ray,s)*(depth/s[91])-float3(s[88],s[89],s[90]);
+    float3 sun=inertialDirection(chartSun(s),s);
+    float3 p=inertialDirection(ray,s)*(depth/s[91])-float3(s[88],s[89],s[90]);
     float slope=dot(sun,pole);
     float day=dot(p,sun);
     if(abs(slope)<.0001f||day<=0.f)return 1.f;
@@ -301,33 +339,29 @@ inline float ringShadow(float3 ray,float depth,float pixel,constant float* s){
     return mix(1.f,direct,.94f*smoothstep(0.f,.16f,day));
 }
 
-float3 flightSky(float3 dir,constant float* s,SkyLight air){
+float3 flightSky(float3 dir,float pixel,constant float* s,SkyLight air){
     float3 space=0.f;
-    bool inAir=airKey(s)==int(s[10]);
+    bool inAir=airKey(s)==int(s[10])&&airDepth(s)>0.f;
     float height=inAir?s[12]/airDepth(s):1.f;
     if(height>.23f){
-        float3 view=flightBasis(s)*dir;
-        float2 dome=view.xy*rsqrt(1.f+abs(view.z));
-        float intensity=1.28f*smoothstep(.23f,.53f,height);
-        space=stars(dome*1360.f+copysign(1521.f,view.z),intensity);
+        float3 forward=float3(s[23],s[24],s[25]);
+        space=stars(inertialDirection(dir,s),inertialDirection(forward,s),s[34]/pixel,s[1]/pixel)
+             *smoothstep(.23f,.53f,height);
     }
     float d=length(dir-float3(s[39],s[40],s[41]));
     space+=airStyle(s)==WorldSun ? corona(dir,s) : float3(1.f,.929f,.718f)*(.31f/(1.f+501.f*d*d));
     return throughAir(rings(space,dir,1.e20f,s),air);
 }
 
-inline float3 chartSky(float2 p,constant float* s,SkyLight air){
+inline float3 chartSky(float2 p,float pixel,constant float* s,SkyLight air){
     if(airKey(s)<0)return float3(.024f,.035f,.055f); // isolated terrain capture
     float3 view=float3(p.x-s[16],s[17]-p.y,s[18]);
-    float3 sky=chartBasis(s)*normalize(float3(view.xy,min(view.z,.9f*s[1])));
-    float2 dome=sky.xy*rsqrt(1.f+abs(sky.z));
-    float3 space=stars(dome*1360.f+copysign(1521.f,sky.z),1.08f);
-    space+=corona(normalize(view),s);
-    if(s[87]<0.f){
-        float3x3 basis=chartBasis(s);
-        float3 ray=normalize(view);
-        space=rings(space,basis*ray,1.e20f,s);
-    }
+    float3x3 basis=chartBasis(s);
+    float3 ray=normalize(view);
+    float3 sky=basis*ray;
+    float3 space=stars(sky,float3(s[25],s[26],s[27]),s[18]/pixel,s[1]/pixel);
+    space+=corona(ray,s);
+    space=rings(space,sky,1.e20f,s);
     float range=length(airCenter(s));
     return throughAir(space,air,smoothstep(0.f,.003f*airRadius(s),range-airRadius(s)));
 }
@@ -336,13 +370,13 @@ float3 scenery(float2 p,constant float* s,SkyLight air){
    float2 size=max(float2(s[5],s[6]),float2(1));
    float2 uv=(p-float2(s[3],s[4]))/size;
    float aa=max(.00025f,abs(dfdy(uv.y)));
+   float pixel=max(.00001f,abs(dfdy(p.y)));
    if(any(uv<0.f)||any(uv>1.f))return float3(.043f,.056f,.072f);
    if(!chartView(s)){
        float3 eye=float3(s[20],s[21],s[22]);
        float3 dir=flightRay(p,s);
-       float pixel=aa*size.y/s[34];
-       if(s[2]<.5f)return saturate(hangar(eye,dir,pixel,s[42]));
-       return saturate(flightSky(dir,s,air));
+       if(s[2]<.5f)return saturate(hangar(eye,dir,aa*size.y/s[34],s[42]));
+       return saturate(flightSky(dir,pixel,s,air));
    }
-   return chartSky(p,s,air);
+   return chartSky(p,pixel,s,air);
 }
