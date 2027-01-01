@@ -1,7 +1,8 @@
 {
   "createdAt" : "2026-12-31T23:51:29.359Z",
   "dependencies" : [
-    "23-views-build"
+    "23-views-build",
+    "00-expedition-push"
   ],
   "details" : "After main approval verify exact candidate, source, local app, graphics changes, docs and releases, then guarded ordinary main merge and push. Preserve canonical ticket tree. See tracker/23.md.",
   "id" : "00-views-push",
@@ -16,5 +17,5 @@
   "parentID" : "23-runstead",
   "status" : "todo",
   "title" : "Publish the verified hologram and sky changes",
-  "updatedAt" : "2026-12-31T23:51:29.361Z"
+  "updatedAt" : "2027-01-01T00:25:13.284Z"
 }

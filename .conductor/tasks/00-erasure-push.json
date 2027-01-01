@@ -1,7 +1,8 @@
 {
   "createdAt" : "2026-12-31T23:05:14.652Z",
   "dependencies" : [
-    "23-erasure-build"
+    "23-erasure-build",
+    "00-expedition-push"
   ],
   "details" : "Only after main explicit reviewed handoff. Verify previous published game, primary ancestry, approved diff and retained signed app, ordinary reviewed main merge with first-parent ticket tree preserved. Confirm normal remote fast-forward and leave releases intact.",
   "id" : "00-erasure-push",
@@ -15,5 +16,5 @@
   "parentID" : "21-erasure",
   "status" : "todo",
   "title" : "Publish the verified extreme impact and collapse changes",
-  "updatedAt" : "2026-12-31T23:05:14.655Z"
+  "updatedAt" : "2027-01-01T00:25:13.284Z"
 }

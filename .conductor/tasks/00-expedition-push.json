@@ -1,9 +1,9 @@
 {
   "createdAt" : "2026-12-31T22:17:34.173Z",
   "dependencies" : [
-    "23-terrain-expedition"
+    "00-expedition-merge"
   ],
-  "details" : "Check exact approved surface release, gameplay examples, signed package, versions and preserved histories. Publish to main by normal guarded merge and one explicit push. Verify remote before and after, see tracker/23.md.",
+  "details" : "After local integration, verify the approved main merge, release, history, versions and current remote. Perform a normal push of the approved commit only when remote publication is authorized. Confirm remote after push. See tracker/23.md.",
   "id" : "00-expedition-push",
   "labels" : [
     "M5",
@@ -20,5 +20,5 @@
   "parentID" : "23-field-play",
   "status" : "todo",
   "title" : "Publish the verified surface exploration update",
-  "updatedAt" : "2026-12-31T22:17:34.176Z"
+  "updatedAt" : "2027-01-01T00:25:13.284Z"
 }

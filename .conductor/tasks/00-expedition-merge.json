@@ -1,0 +1,24 @@
+{
+  "createdAt" : "2027-01-01T00:25:13.282Z",
+  "dependencies" : [
+    "23-terrain-expedition"
+  ],
+  "details" : "Local portion of 00-expedition-push. Verify clean first parent, ancestry, signed b54ce982 release, 3cb8fe91 evidence and tracker/23.md. Guarded merge of 3cb8fe91 only, preserve first-parent .conductor exactly. Confirm equality to 3cb8fe91 everywhere else, report SHA. No network or publication.",
+  "id" : "00-expedition-merge",
+  "labels" : [
+    "M5",
+    "P1",
+    "task-00",
+    "task-23",
+    "task-15",
+    "task-30",
+    "task-31",
+    "task-32",
+    "task-33",
+    "task-51"
+  ],
+  "parentID" : "23-field-play",
+  "status" : "todo",
+  "title" : "Integrate the signed surface update on local main",
+  "updatedAt" : "2027-01-01T00:25:13.284Z"
+}
