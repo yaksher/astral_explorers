@@ -3,7 +3,7 @@
   "dependencies" : [
     "00-air-push"
   ],
-  "details" : "User requests more feature and gameplay progress in parallel. Build independently usable activities, design and navigation aids, and terrain improvements. Validate on current air release and integrate in reviewed batches after retained work. Preserve the Moon, existing scenarios and sandbox. Record acceptance and signed builds in tracker/23.md.",
+  "details" : "User requests more feature and gameplay progress in parallel. Build independently usable activities, design and navigation aids, and terrain improvements. Validate on current air release and integrate in reviewed batches after retained work. Preserve the Moon, existing scenarios and sandbox. Record acceptance and signed builds in tracker/23.md.\nReviewed and published through 446bbe83. See signed build b54ce982 and 3cb8fe91 verification in tracker/23.md.",
   "id" : "23-field-play",
   "labels" : [
     "M3",
@@ -15,7 +15,7 @@
     "task-51"
   ],
   "parentID" : "23-runstead",
-  "status" : "inProgress",
+  "status" : "done",
   "title" : "Expand surface exploration, practice flights and vehicle design",
-  "updatedAt" : "2026-12-31T22:11:48.791Z"
+  "updatedAt" : "2027-01-01T00:37:28.871Z"
 }

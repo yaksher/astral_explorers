@@ -4,7 +4,7 @@
   "dependencies" : [
 
   ],
-  "details" : "Lead the single shared destruction implementation. Own flight.rs, ground.rs, new module, lifecycle API, integration, crew/control, feedback and all shared build pins. Set interface with collaborators first. Consume stable paid IDs exactly once per body, post-blow and after advancing actual folds, never on speculative/retried ticks. Nonroot loss compacts survivors, updates fuel, pilots, live command and stages. Slot-zero loss hands off other islands before becoming a nonphysical, unselectable terminal record with a distinct reason. Coordinate debris retirement, graph removal, saves, marker and UI. Preserve regular crash/pressure/meteor behavior. Account expelled mass, cargo, momentum and energy, no material creation. Integrate and test collaborator modules on an isolated current-source branch. Demonstrate violent real separator loss, complete collapse first and non-destructive gentler cases. Add tracker/21.md record, design rationale and linked tests. No public version edits or publication.",
+  "details" : "Lead the single shared destruction implementation. Own flight.rs, ground.rs, new module, lifecycle API, integration, crew/control, feedback and all shared build pins. Set interface with collaborators first. Consume stable paid IDs exactly once per body, post-blow and after advancing actual folds, never on speculative/retried ticks. Nonroot loss compacts survivors, updates fuel, pilots, live command and stages. Slot-zero loss hands off other islands before becoming a nonphysical, unselectable terminal record with a distinct reason. Coordinate debris retirement, graph removal, saves, marker and UI. Preserve regular crash/pressure/meteor behavior. Account expelled mass, cargo, momentum and energy, no material creation. Integrate and test collaborator modules on an isolated current-source branch. Demonstrate violent real separator loss, complete collapse first and non-destructive gentler cases. Add tracker/21.md record, design rationale and linked tests. No public version edits or publication.\nReproducible checkpoint only a8bb18c9 on 63ada6b0. Preserve wt-f745b677-cc5/dist/21-erasure-active/ and all adjacent erasure records, v10/ source 3653f609. 95 focused library and 21 desktop checks passed. One ignored export. No release clearance. Before integration, distinguish accepted paths from trials and verify earliest material touch in the folded rim sweep when endpoint tangent crosses SKIN and after a withdrawn touch. v9z measured 30.079 / 12.132 mm before correction. Check continuity on each side of the tilt/normal cutoff, preserve 0.5 m/s and 50 µm limits and verify neighboring cases. See tracker/21.md. No model changes or publishing. Keeping this separate from visual release.",
   "id" : "21-erasure-active",
   "labels" : [
     "M2",
@@ -17,7 +17,7 @@
     "task-44"
   ],
   "parentID" : "21-erasure",
-  "status" : "review",
+  "status" : "blocked",
   "title" : "Commit destruction on active and inactive ships at accepted topology boundaries",
-  "updatedAt" : "2027-01-01T00:36:59.417Z"
+  "updatedAt" : "2027-01-01T00:37:28.871Z"
 }
