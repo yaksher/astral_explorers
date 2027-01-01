@@ -277,7 +277,7 @@ inline float3 waterLight(float3 pigment,float3 q,float3 p,float3 view,float3 nor
     float2 edge=min(uv,1.f-uv);
     float inside=smoothstep(0.f,.12f,min(edge.x,edge.y))*(1.f-smoothstep(.12f,1.8f,aa));
     float3 skylight=mix(float3(.61f,.79f,.92f),float3(.135f,.34f,.53f),sqrt(saturate(bounce.y)));
-    float3 reflected=mix(skylight*skylight,sky.sample(mirror,uv,level(0.f)).rgb,inside);
+    float3 reflected=mix(skylight*skylight,sky.sample(mirror,skyUV(uv,s,skyFocus(s)),level(0.f)).rgb,inside);
     if(s[90]>0.f && dot(nearHull,nearHull)<1600.f){
         // The nearby stack occludes part of the reflected sky. Use a
         // tapered shadow in the water instead of another geometry pass.
@@ -1154,10 +1154,11 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     }
     if(localAir||length(center)<distance){
         float2 uv=in.uv/in.view.z;
+        float focus=skyFocus(s);
         float eyeHeight=primary?s[12]*.001f:max(0.f,length(center)-airRadius(s))*.001f;
         float hitHeight=max(0.f,length(hit)-airRadius(s))*.001f;
         SkyLight air=!localAir ? sampleBackdrop(uv,sky,skyCloud,s)
-                    : home ? sampleSurface(uv,sky,surface,distance,eyeHeight,hitHeight)
+                    : home ? sampleSurface(skyUV(uv,s,focus),sky,surface,distance,eyeHeight,hitHeight,focus)
                     : sampleHaze(uv,surface,distance,eyeHeight,airDepth(s));
         soil=throughAir(soil,air);
     }

@@ -9,14 +9,23 @@ vertex Raster bgVertex(uint vid [[vertex_id]]) {
     return {float4(uv*float2(2,-2)+float2(-1,1),0,1),uv,float4(1)};
 }
 constexpr sampler skyFilter(coord::normalized,filter::linear,address::clamp_to_edge);
-inline SkyLight sampleSky(float2 uv,texture2d<float> sky,texture2d<float> skyCloud){
-    float4 field=sky.sample(skyFilter,uv,level(0.f));
-    return {field.rgb,exp(-rayleigh*field.a)*skyCloud.sample(skyFilter,uv,level(0.f)).r};
+// Straddle the interpolation knots in both axes with a symmetric pair.
+// Apply the same footprint to radiance, column mass and cloud transmission.
+inline float4 readSky(float2 uv,texture2d<float> field,float focus){
+    if(focus<=0.f)return field.sample(skyFilter,uv,level(0.f));
+    float2 delta=(.24f*focus)/float2(field.get_width(),field.get_height());
+    return .5f*(field.sample(skyFilter,uv-delta,level(0.f))
+               +field.sample(skyFilter,uv+delta,level(0.f)));
+}
+inline SkyLight sampleSky(float2 uv,texture2d<float> sky,texture2d<float> skyCloud,float focus=0.f){
+    float4 field=readSky(uv,sky,focus);
+    return {field.rgb,exp(-rayleigh*field.a)*readSky(uv,skyCloud,focus).r};
 }
 
 inline SkyLight sampleBackdrop(float2 uv,texture2d<float> sky,texture2d<float> skyCloud,
                                constant float* s){
-    SkyLight air=sampleSky(uv,sky,skyCloud);
+    float focus=skyFocus(s);
+    SkyLight air=sampleSky(skyUV(uv,s,focus),sky,skyCloud,focus);
     float depth=airDepth(s),radius=airRadius(s);
     if(depth<=0.f || radius<=0.f)return air;
     bool map=chartView(s);
@@ -65,9 +74,8 @@ inline SkyLight surfaceAir(float mass,float4 light,float distance,float eye,floa
     return {haze,transmission*light.a};
 }
 inline SkyLight sampleSurface(float2 uv,texture2d<float> sky,texture2d<float> surface,
-                              float distance,float eye,float hit){
-    return surfaceAir(sky.sample(skyFilter,uv,level(0.f)).a,
-                      surface.sample(skyFilter,uv,level(0.f)),distance,eye,hit);
+                              float distance,float eye,float hit,float focus=0.f){
+    return surfaceAir(readSky(uv,sky,focus).a,readSky(uv,surface,focus),distance,eye,hit);
 }
 inline SkyLight sampleHaze(float2 uv,texture2d<float> surface,float distance,float eyeHeight,float depth){
     float4 column=surface.sample(skyFilter,uv,level(0.f));

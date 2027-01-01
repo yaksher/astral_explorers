@@ -66,6 +66,12 @@ inline float3 cyclone(float3 n,float3 pole,float strength,float falloff){
 inline float weatherNoise(float3 p){
     return cloudNoise(fract(p/64.f),64);
 }
+// Reflect about the normal (2,3,4) to turn the lattice away from the
+// planet axes without changing wavelengths. Stretch the fronts separately.
+inline float3 cloudBasis(float3 p){
+    float3 axis=float3(2,3,4);
+    return p-axis*((2.f/29.f)*dot(p,axis));
+}
 // Match terrain::noise and terrain::climate at the weather texel centres.
 // Only the startup bake evaluates the seeded terrain lattice.
 inline float climateNoise(float3 p,uint seed){
@@ -129,8 +135,8 @@ inline WeatherSystem weatherSystem(float3 n){
 }
 // Tile length and lateral displacement in km. Scale the low cloud
 // coordinates only. The same volume supplies cirrus, water and exhaust.
-constant float cloudPeriod=124.f;
-constant float cloudWarp=82.f;
+constant float cloudPeriod=231.f;
+constant float cloudWarp=108.f;
 // Earth altitudes in km. The shell bounds every local cumulus column.
 constant float cloudFloor=.95f;
 constant float cloudLift=1.75f;
@@ -150,12 +156,12 @@ kernel void bakeWeather(texturecube<float,access::write> globe [[texture(0)]],
     float feed=weatherNoise(q*5.8f-4.f);
     float front=1.f-smoothstep(.012f,.072f+.105f*feed,abs(band));
     float shield=1.f-smoothstep(.036f,.19f,abs(band-.064f));
-    float ribs=weatherNoise(strip*float3(10.f,10.f,49.f)+2.f);
+    float ribs=weatherNoise(cloudBasis(strip*float3(10.f,10.f,49.f))+2.f);
     float marine=weatherNoise(q*7.2f+9.f);
     float bank=weatherNoise(q*float3(9.f,9.f,20.f)+7.f);
-    float showers=weatherNoise(q*float3(21.f,21.f,53.f)+6.f);
-    float comb=weatherNoise(strip*float3(29.f,29.f,98.f)-16.f);
-    float cells=weatherNoise(n*21.f-11.f);
+    float showers=weatherNoise(cloudBasis(q*float3(21.f,21.f,53.f))+6.f);
+    float comb=weatherNoise(cloudBasis((strip*float3(29.f,29.f,98.f)).zxy)-16.f);
+    float cells=weatherNoise(cloudBasis(n.yzx)*21.f-11.f);
     // Broken convection follows a narrow convergence zone. The subtropics
     // stay clearer between it and the storm tracks.
     float latitude=abs(n.z);
@@ -165,18 +171,18 @@ kernel void bakeWeather(texturecube<float,access::write> globe [[texture(0)]],
     float convection=smoothstep(.27f,.73f,bank+.65f*(cells-.5f));
     float tropics=equator*(.012f+.276f*convection);
     float storm=front*(.128f+.185f*feed+.28f*(ribs-.5f))
-               +shield*(.121f+.34f*(marine-.5f))+.18f*(comb-.5f);
+               +shield*(.121f+.34f*(marine-.5f))+(.075f+.12f*shield)*(comb-.5f);
     float deck=smoothstep(.40f,.79f,latitude)*(1.f-smoothstep(.88f,1.f,latitude));
     float humidity=.409f+.057f*deck+.17f*(marine-.5f)+.15f*(bank-.5f)
-                  +.145f*(cells-.5f)+.162f*(showers-.5f)+storm+tropics;
+                  +.186f*(cells-.5f)+.123f*(showers-.5f)+storm+tropics;
     // Red travels with the air. Green is the minimum local cloud base,
     // blue carries surface moisture, alpha supplies local displacement.
     float3 p=n*valeRadius;
     float coast=earthCoast(n);
     float base=2.62f*smoothstep(0.f,.68f,coast+.23f);
-    float moisture=climateMoisture(n,coast)+.078f*climateNoise(p/174.f,131);
-    float flow=.76f*climateNoise(p/51.f,331)+.24f*climateNoise(p/312.f,73);
-    humidity+=.084f*climateNoise(p/105.f,189);
+    float moisture=climateMoisture(n,coast)+.078f*climateNoise(cloudBasis(p.yzx)/174.f,131);
+    float flow=.58f*climateNoise(cloudBasis(p)/84.f,331)+.42f*climateNoise(p/312.f,73);
+    humidity+=.061f*climateNoise(cloudBasis(p.zxy)/129.f,189);
     globe.write(saturate(float4(humidity,(base-cloudFloor)/cloudLift,.5f+2.f*moisture,.5f+.5f*flow)),gid.xy,gid.z);
 }
 
@@ -238,7 +244,7 @@ inline CloudWind cloudWind(float phase){
 }
 inline float4 cloudWeather(float3 p,float lod,texturecube<float> weather,CloudWind wind){
     float3 n=normalize(p);
-    float mip=max(0.f,lod-4.f);
+    float mip=max(0.f,lod-3.1f);
     float4 ground=weather.sample(weatherSampler,n,level(mip));
     // Sample the dominant wind first. Only the transition zone needs
     // both fields. Mixing coverage avoids stretching across longitudes.
@@ -270,6 +276,9 @@ inline float cloudLayer(float h,float4 weather){
     float2 column=cloudColumn(weather);
     return (h-column.x)/column.y;
 }
+inline float unresolvedBanks(float lod){
+    return smoothstep(1.85f,4.55f,lod);
+}
 inline float cloudDensity(float3 p,float h,float lod,texture3d<float> noise,float4 weather,bool detail){
     float layer=cloudLayer(h,weather);
     if(layer<=0.f||layer>=1.f)return 0.f;
@@ -277,28 +286,45 @@ inline float cloudDensity(float3 p,float h,float lod,texture3d<float> noise,floa
     // Once a sky texel spans a bank of billows, use fractional coverage
     // from humidity. Thresholding the last few mip texels aliases the tile
     // into a very visible grid on a distant globe.
-    float distant=smoothstep(1.97f,4.5f,lod);
-    float cover=smoothstep(.29f,.96f,weather.r);
-    float average=.74f*cover*cover*envelope;
+    float distant=unresolvedBanks(lod);
+    float cover=smoothstep(.305f,.93f,weather.r);
+    float average=.98f*cover*cover*envelope;
     if(distant>=1.f)return average;
     float2 d=(weather.ba-.5f)*cloudWarp;
-    float3 shapePos=(2.f*(p+p.yzx)-p.zxy)/3.f+float3(d,.64f*d.x-.76f*d.y);
+    // Bend the repeating volume continuously around the globe. The local
+    // weather then displaces the banks and their smaller folds together.
+    float3 warp=p+(.28f/valeRadius)*(p.yzx*p.zxy);
+    float3 shapePos=(2.f*(warp+warp.yzx)-warp.zxy)/3.f+float3(d,.64f*d.x-.76f*d.y);
     float2 shape=noise.sample(cloudSampler,shapePos/cloudPeriod,level(lod)).rg;
-    // Individual billows gather within broad banks. A low, level base
-    // gives way to rounded crowns as the column narrows with height.
-    float crown=max(0.f,layer-.18f);
-    float taper=mix(1.12f,.54f,smoothstep(.28f,.72f,shape.r));
-    float density=1.2f*(weather.r-.5f)+.84f*(shape.r-.5f)+.94f*(shape.g-.5f)
-                 +.048f-taper*crown*crown;
-    if(density<=0.f)return distant*average;
+    float crown=max(0.f,layer-.13f);
+    float taper=mix(.99f,.46f,smoothstep(.29f,.74f,shape.g));
+    float density=1.45f*(weather.r-.5f)+.99f*(shape.r-.5f)+.81f*(shape.g-.5f)
+                 +.053f-taper*crown*crown;
+    // Widen the threshold as the footprint grows. Retain clear gaps
+    // while a bank occupies only part of the sky texel.
+    float broad=smoothstep(.35f,2.65f,lod);
+    float spread=.108f*broad;
+    if(density<=-spread)return distant*average;
     if(detail){
-        // Eight times the frequency requires three coarser mip levels.
-        float2 erosion=noise.sample(cloudSampler,p*(8.f/cloudPeriod),level(lod+3.f)).rg;
-        density-=max(0.f,.42f-.36f*erosion.g-.25f*erosion.r);
+        // Offset by the local shape to vary the spacing of the folds.
+        // The finer scale needs log2(8.75) more mip levels.
+        float3 folds=cloudBasis(p)+float3(d.y,-d.x,d.x*.51f+d.y*.38f)*.36f;
+        folds+=float3(shape-.5f,shape.g-shape.r)*6.f;
+        float2 billow=noise.sample(cloudSampler,folds*(8.75f/cloudPeriod),level(lod+3.13f)).rg;
+        density-=max(0.f,.148f+(.39f+.26f*layer)*(.80f-.86f*billow.g-.75f*billow.r));
     }else{
-        density-=.098f;
+        density-=.14f;
     }
-    return mix(saturate(6.2f*density)*envelope,average,distant);
+    float resolved=mix(saturate(6.2f*density),smoothstep(-spread,.16f+spread,density),broad);
+    return mix(resolved*envelope,average,distant);
+}
+
+// The sunward point can be in a different column, especially on a
+// displaced edge. Skip all of its texture reads once outside the shell.
+inline float sunwardDensity(float3 q,float lod,texture3d<float> noise,texturecube<float> weather,CloudWind wind){
+    float h=cloudHeight(q);
+    if(h<=0.f||h>=1.f)return 0.f;
+    return cloudDensity(q,h,lod,noise,cloudWeather(q,lod,weather,wind),true);
 }
 
 // A ray may encounter both sides of the shell, start inside the layer,
@@ -325,7 +351,7 @@ inline CloudLight marchClouds(AirPath path,float3 ray,float3 sun,float pixel,
     bool high=quality==CloudsHigh, fast=quality==CloudsFast;
     float spacing=high?.125f:(fast?.48f:.19f);
     float limit=high?.35f:(fast?.85f:.44f);
-    float filterWidth=high?.035f:(fast?.72f:.105f);
+    float filterWidth=high?.035f:(fast?.57f:.105f);
     // The tangent chord is over 420 km on Earth. Advance to the
     // clipped endpoint explicitly, including the final fractional step.
     while(t<end){
@@ -341,17 +367,24 @@ inline CloudLight marchClouds(AirPath path,float3 ray,float3 sun,float pixel,
         float ds=next-t;
         float mid=t+.5f*ds;
         t=next;
-        // Filter by the ray cone, independent of the final step length.
-        // Preserve close detail and approach the full pixel footprint
-        // used by ground shadows as individual billows disappear.
+        // A texel projected onto the shell stretches by 1/cos(incidence).
+        // Limit the additional width near tangency to about one bank.
+        // Keep the close ascent and underside on the original narrow cone.
+        float stretch=cloudTop/max(abs(mid),.071f*cloudTop);
         float cone=max(.6f*radius,radius-cloudPeriod/float(noise.get_width()));
+        float slant=smoothstep(2.f,6.f,stretch)*smoothstep(.4f,1.1f,radius);
+        cone+=min(22.f,(stretch-1.f)*mix(cone,radius,slant))*smoothstep(.45f,1.34f,radius);
         float lod=log2(max(filterWidth,cone)*float(noise.get_width())/cloudPeriod);
         float3 p=path.closest+mid*ray;
         float h=cloudHeight(p);
         float4 coverage=cloudWeather(p,lod,weather,wind);
-        float density=cloudDensity(p,h,lod,noise,coverage,!fast);
+        float density=cloudDensity(p,h,lod,noise,coverage,true);
+        // A grazing ray spends longer in the shell. Once the sample
+        // represents fractional coverage, compensate for that extra path
+        // or small unresolved gaps fill in as solid white stripes.
+        density*=mix(1.f,1.f/stretch,max(slant,unresolvedBanks(lod)));
         if(density<=0.f)continue;
-        // Reuse broad weather coverage across the sun probes. Fast
+        // Follow the displaced bank at each sunward sample. Fast
         // estimates overlying mass locally. Balanced samples the core.
         float layer=cloudLayer(h,coverage);
         float shadow=density*(1.f-layer);
@@ -360,11 +393,12 @@ inline CloudLight marchClouds(AirPath path,float3 ray,float3 sun,float pixel,
             for(int j=0;j<3;++j){
                 float width=.36f*float(1<<j);
                 float3 q=p+sun*(1.5f*width-.36f);
-                shadow+=width*cloudDensity(q,cloudHeight(q),max(lod,float(j)),noise,coverage,false);
+                shadow+=width*sunwardDensity(q,max(lod,float(j)-2.f),noise,weather,wind);
             }
         }else if(!fast){
-            float3 q=p+.72f*sun;
-            shadow=.3f*shadow+1.55f*cloudDensity(q,cloudHeight(q),max(lod,1.f),noise,coverage,false);
+            float offset=.64f+.8f*(1.f-saturate(dot(p,sun)/cloudTop));
+            float3 q=p+offset*sun;
+            shadow=.37f*shadow+1.33f*sunwardDensity(q,max(lod,-1.f),noise,weather,wind);
         }
         float weight=through*(1.f-exp(-3.4f*density*ds));
         through-=weight;
@@ -376,9 +410,9 @@ inline CloudLight marchClouds(AirPath path,float3 ray,float3 sun,float pixel,
         if(mid>=inner)weight*=path.skyFraction;
         else cloud.foreground=through;
         // Give the thicker undersides less direct light than the crowns.
-        float sunlit=.44f+.56f*smoothstep(.1f,.69f,layer);
-        cloud.direct+=weight*sunlit*exp(-2.7f*shadow);
-        cloud.ambient+=weight*(.11f+.24f*layer);
+        float sunlit=.33f+.77f*smoothstep(.18f,.85f,layer);
+        cloud.direct+=weight*sunlit*exp(-2.94f*shadow);
+        cloud.ambient+=weight*(.105f+.23f*layer);
         cloud.distance+=weight*mid;
         cloud.transmission-=weight;
         if(through<.01f)break;

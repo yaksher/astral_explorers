@@ -168,7 +168,9 @@ vertex TreeRaster billboardVertex(uint vid [[vertex_id]],uint index [[instance_i
 inline float3 treeColor(TreeRaster in,float3 paint,constant float *s,texture2d<float> sky,
                         texture2d<float> surface,texture3d<float> noise,texturecube<float> weather){
     float height=s[12]*.001f;
-    SkyLight air=sampleSurface(in.air.xy/in.air.z,sky,surface,in.air.z,height,height);
+    float focus=skyFocus(s);
+    float2 uv=skyUV(in.air.xy/in.air.z,s,focus);
+    SkyLight air=sampleSurface(uv,sky,surface,in.air.z,height,height,focus);
     float day=in.daylight.w;
     if(airStyle(s)==WorldEarth&&day>.28f){
         float visible=surfaceCloudShadow(in.daylight.xyz,0.f,s,noise,weather);

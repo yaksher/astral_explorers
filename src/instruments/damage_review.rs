@@ -7,7 +7,7 @@ use crate::{
 };
 use astral_explorers::{
     craft::Craft,
-    flight::{AttachmentLoad, Flight, PartPose, Vec3},
+    flight::{AttachmentLoad, PartPose, Vec3},
     recording::Session,
 };
 
@@ -57,17 +57,23 @@ fn saved(m: &Mission) -> Vec<u8> {
     s.snapshot().unwrap()
 }
 
-// Use the miniature's fitted camera only. Recover the viewport from the
-// emitted glass and put each anchor through its own member pose.
-fn socket(f: &Flight, scale: UiScale, frame: &mut Frame, load: &AttachmentLoad) -> (f32, f32) {
+fn glass(frame: &Frame) -> Rect {
     let corners = frame
         .vertices
         .windows(3)
         .find(|v| v[0].color == 0x081820f5 && v[2].color == 0x0a2634ef)
         .expect("instrument glass");
     let (a, b) = (&corners[0], &corners[2]);
+    rect(a.x, a.y, b.x - a.x, b.y - a.y)
+}
+
+// Recover the viewport from the emitted glass and put each anchor through
+// its own member pose, including while the miniature is turned or zoomed.
+fn socket(m: &Mission, scale: UiScale, frame: &mut Frame, load: &AttachmentLoad) -> (f32, f32) {
+    let f = &m.run.sim;
     let s = scale.factor();
-    let bounds = rect(a.x / s, a.y / s, (b.x - a.x) / s, (b.y - a.y) / s);
+    let field = glass(frame);
+    let bounds = rect(field.x / s, field.y / s, field.w / s, field.h / s);
     let [p, q] = load.strut.unwrap_or([load.socket; 2]);
     let [i, j] = load.slots;
     let point = |slot, v| {
@@ -81,13 +87,14 @@ fn socket(f: &Flight, scale: UiScale, frame: &mut Frame, load: &AttachmentLoad) 
     let before = frame.vertices.len();
     let input = test_input();
     let mut g = Canvas::scaled(frame, &input, scale);
-    let projection = damage_shape::draw(
+    let projection = damage_shape::draw_camera(
         &mut g,
         f,
-        bounds.inset(9.),
+        bounds,
         |_| None,
         &f.attachment_loads().collect::<Vec<_>>(),
         &mut Default::default(),
+        m.hud.inspection.camera,
     );
     g.f.vertices.truncate(before);
     let (x, y) = projection.project(joint);
@@ -118,7 +125,7 @@ fn loaded_mount_and_residual_wear_follow_the_physical_copy() {
             assert_eq!(find(&frame, &name).color, ink);
             assert_eq!(find(&frame, state).color, ink);
             assert!(ratio(&peak) >= 0.75 && (ratio(&peak) >= 1.) == (design == SIDE));
-            let (x, y) = socket(f, scale, &mut frame, &peak);
+            let (x, y) = socket(&m, scale, &mut frame, &peak);
             let white = frame
                 .vertices
                 .chunks_exact(3)
@@ -150,7 +157,7 @@ fn loaded_mount_and_residual_wear_follow_the_physical_copy() {
                 eprintln!("unloaded live {:.5} wear {:.5}", ratio(&load), load.damage);
                 assert!(ratio(&load) < 0.75 && load.damage >= peak.damage && peak.damage > 0.);
                 let mut unloaded = draw(&mut m, scale, test_input());
-                let (mx, my) = socket(&m.run.sim, scale, &mut unloaded, &load);
+                let (mx, my) = socket(&m, scale, &mut unloaded, &load);
                 draw(
                     &mut m,
                     scale,
@@ -202,7 +209,7 @@ fn pointer_picks_the_posed_strut_or_weld_without_data() {
                     }
                 })
                 .unwrap();
-            let (mx, my) = socket(f, scale, &mut frame, &a);
+            let (mx, my) = socket(&m, scale, &mut frame, &a);
             let [i, j] = a.slots;
             let name = format!("{kind} {}-{}", i + 1, j + 1);
             eprintln!("picked {name} {scale:?} at ({mx:.2}, {my:.2})");
@@ -373,3 +380,6 @@ fn hiding_the_cards_releases_their_area_for_camera_drags() {
         }
     }
 }
+
+#[path = "damage_camera_tests.rs"]
+mod camera;

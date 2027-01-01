@@ -14,6 +14,8 @@ mod air;
 mod crew;
 #[path = "instruments/damage.rs"]
 mod damage;
+#[path = "instruments/damage_focus.rs"]
+mod damage_focus;
 #[path = "instruments/damage_shape.rs"]
 mod damage_shape;
 #[path = "instruments/forces.rs"]
@@ -284,6 +286,14 @@ pub(super) struct Instruments {
     pub(super) parts: parts::Inspector,
 }
 impl Instruments {
+    pub(super) fn release_inspection(&mut self) {
+        self.inspection.cancel_drag();
+    }
+
+    pub(super) fn hide_inspection(&mut self) {
+        self.inspection.hide();
+    }
+
     pub(super) fn flags(&self) -> u8 {
         u8::from(self.help)
             | u8::from(self.data) << 1
@@ -1729,7 +1739,6 @@ impl Mission {
         panel(g, rect(x, y, 252., 51.));
         let button = rect(x + 7., y + 7., 55., 32.);
         if g.clicked(button) || self.instrument_shortcuts(g) && g.hit(b'0') {
-            self.hud.inspection = Default::default();
             self.hud.data = !self.hud.data;
         }
         key(g, button, "DATA", self.hud.data);
@@ -2099,10 +2108,11 @@ impl Mission {
             if let Some((readings, layout)) = self.instrument_stack(g, top) {
                 let shortcuts = self.instrument_shortcuts(g);
                 let lease = self.pilot_file_lease();
-                self.hud
+                let fold = self
+                    .hud
                     .inspection
                     .draw(g, f, &readings, layout, shortcuts, lease);
-                if readings.foldable && (g.clicked(layout.header()) || shortcuts && g.hit(b';')) {
+                if readings.foldable && (fold || shortcuts && g.hit(b';')) {
                     self.hud.folded = !self.hud.folded;
                 }
                 if self.hud.data {

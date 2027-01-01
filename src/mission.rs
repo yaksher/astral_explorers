@@ -436,6 +436,7 @@ impl Mission {
         self.chart.camera.cancel_drag();
         self.chart.dismiss_node_controls();
         self.hud.parts.cancel_drag();
+        self.hud.release_inspection();
     }
 
     fn set_menu(&mut self, open: bool) {
@@ -455,6 +456,7 @@ impl Mission {
         self.chart.camera.cancel_drag();
         self.chart.dismiss_node_controls();
         self.hud.parts.cancel_drag();
+        self.hud.release_inspection();
     }
     pub(crate) fn capture_graphics(&mut self) {
         self.capture_menu(true);
@@ -961,6 +963,9 @@ impl Mission {
         }
         self.keys(g);
         self.sync_touch();
+        if self.view != View::Pilot || self.free_cam.enabled() || self.run.sim.eva().is_some() {
+            self.hud.hide_inspection();
+        }
         // A click on Close or Cancel must reach the menu the pilot
         // actually saw, even if the worker just finished a replacement.
         if !g.i.pressed || self.files.notice != crate::checkpoint_jobs::Notice::Loading {
