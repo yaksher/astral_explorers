@@ -1,8 +1,10 @@
 //! An orthographic instrument view of the active hardware. The pilot mesh
 //! already knows the neutral shape, damage, motion tags and hinge transforms.
 //! Sample it in slot order, retaining only a small envelope per moving piece.
+use super::damage::{Focus, Target};
 use crate::{
     draw::{Canvas, Color, Rect, alpha, load_path, mix},
+    platform::Vertex,
     spatial::Model,
     vehicle,
 };
@@ -10,6 +12,9 @@ use astral_explorers::{
     craft::{Instance, Part},
     flight::{AttachmentLoad, Flight, PartPose, Vec3},
 };
+
+#[path = "damage_clip.rs"]
+mod clip;
 
 type Point = (f32, f32);
 
@@ -28,10 +33,61 @@ fn vector([x, y, z]: [f32; 3]) -> Vec3 {
     Vec3::new(x.into(), y.into(), z.into())
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct Camera {
+    pub yaw: f64,
+    pub pitch: f64,
+    pub focus: Option<Focus>,
+}
+
+// Keep only the framing when a damaged part leaves the current topology.
+// Fractions of the glass survive a resize and cannot refer to a reused slot.
+struct Framing {
+    dx: f64,
+    dy: f64,
+    zoom: f64,
+}
+
+// Rotate in the instrument frame. Positive yaw pulls the near side right,
+// positive pitch pulls it down. Preserve the original arithmetic at rest.
+#[derive(Clone, Copy)]
+enum View {
+    Fixed,
+    Turned { yaw: (f64, f64), pitch: (f64, f64) },
+}
+
+impl View {
+    fn new(camera: Camera) -> Self {
+        if camera.yaw == 0. && camera.pitch == 0. {
+            Self::Fixed
+        } else {
+            Self::Turned {
+                yaw: camera.yaw.sin_cos(),
+                pitch: camera.pitch.sin_cos(),
+            }
+        }
+    }
+
+    fn apply(self, point: Vec3) -> Vec3 {
+        let p = view(point);
+        let Self::Turned {
+            yaw: (sy, cy),
+            pitch: (sp, cp),
+        } = self
+        else {
+            return p;
+        };
+        let z = cy * p.z - sy * p.x;
+        Vec3::new(cy * p.x + sy * p.z, cp * p.y + sp * z, cp * z - sp * p.y)
+    }
+}
+
 pub(super) struct Projection {
+    view: View,
     center: Vec3,
     origin: Point,
     scale: f64,
+    glass: Rect,
 }
 
 impl Projection {
@@ -41,7 +97,81 @@ impl Projection {
     }
 
     pub(super) fn project(&self, p: Vec3) -> Point {
-        self.screen(view(p))
+        self.screen(self.view.apply(p))
+    }
+
+    pub(super) fn depth(&self, p: Vec3) -> f64 {
+        self.view.apply(p).z
+    }
+
+    pub(super) fn contains(&self, (x, y): Point) -> bool {
+        self.glass.has(x, y)
+    }
+
+    pub(super) fn clip(&self, g: &mut Canvas, start: usize, scratch: &mut Scratch) {
+        clip::triangles(g, start, self.glass, &mut scratch.clipped);
+    }
+
+    fn focus(&mut self, focus: Focus, f: &Flight, links: &[AttachmentLoad], scratch: &mut Scratch) {
+        if focus.amount <= 0. || self.scale <= 0. {
+            return;
+        }
+        let width = f64::from(self.glass.w) / self.scale;
+        let height = f64::from(self.glass.h) / self.scale;
+        let (target, zoom) = match focus.target {
+            Target::Lost => {
+                let Some(last) = &scratch.framing else { return };
+                (
+                    self.center + Vec3::new(last.dx * width, last.dy * height, 0.),
+                    last.zoom,
+                )
+            }
+            Target::Joint(index) => {
+                let Some(link) = links.get(index) else { return };
+                let (joint, _) =
+                    load_path::geometry(link.into(), f.display_group(), f.part_poses());
+                (self.view.apply(joint), 2.5)
+            }
+            Target::Part(slot) => {
+                let Some(part) = f.display_group().instances.get(slot) else {
+                    return;
+                };
+                let pose = f
+                    .part_poses()
+                    .get(slot)
+                    .copied()
+                    .unwrap_or(PartPose::IDENTITY);
+                let mut part_fit = Extent::default();
+                for piece in scratch.pieces.iter().filter(|p| p.slot == slot) {
+                    // The four cardinal samples include every screen extremum.
+                    for i in [0, 4, 8, 12] {
+                        part_fit.include(piece.points[i]);
+                    }
+                }
+                if part_fit.0.is_none() {
+                    fit_mount(&mut part_fit, part, pose, self.view);
+                }
+                part_fit.rotor(part, pose, self.view);
+                let (lo, hi) = part_fit.0.unwrap();
+                let size = hi - lo;
+                // Leave some neighboring structure visible around the failure.
+                let zoom = (width / size.x.max(1e-9)).min(height / size.y.max(1e-9));
+                ((lo + hi) * 0.5, (0.72 * zoom).clamp(1.25, 3.))
+            }
+        };
+        if !matches!(focus.target, Target::Lost) {
+            scratch.framing = Some(Framing {
+                dx: (target.x - self.center.x) / width,
+                dy: (target.y - self.center.y) / height,
+                zoom,
+            });
+        }
+        // Interpolate in screen space. Simply lerping the world center as
+        // scale grows would initially push an edge target *away* from center.
+        let t = focus.amount.clamp(0., 1.);
+        let factor = 1. + (zoom - 1.) * t;
+        self.center = target + (self.center - target) * ((1. - t) / factor);
+        self.scale *= factor;
     }
 }
 
@@ -57,23 +187,41 @@ impl Extent {
 
     // A fast blade crossing a screen extremum must not make the entire
     // airframe pulse. Fit the full swept disk about the posed bearing.
-    fn rotor(&mut self, part: &Instance, pose: PartPose) {
+    fn rotor(&mut self, part: &Instance, pose: PartPose, view: View) {
         if !vehicle::has_rotor(part) {
             return;
         }
         let prop = part.part.spec().prop_installation().unwrap();
         let mount = part.transform();
-        let hub = view(pose.point(vector(mount.point([0., -prop.depth, 0.]))));
-        let axis = view(pose.direction(vector(mount.direction([0., 1., 0.])))).normalized();
-        let radius = |d: f64| {
-            0.5 * prop.diameter_m * (1. - d * d).max(0.).sqrt() + f64::from(prop.half) * d.abs()
+        let hub = view.apply(pose.point(vector(mount.point([0., -prop.depth, 0.]))));
+        let direction = |d| view.apply(pose.direction(vector(mount.direction(d))));
+        let axis = direction([0., 1., 0.]);
+        let reach = if matches!(view, View::Fixed) {
+            let axis = axis.normalized();
+            let radius = |d: f64| {
+                0.5 * prop.diameter_m * (1. - d * d).max(0.).sqrt() + f64::from(prop.half) * d.abs()
+            };
+            Vec3::new(radius(axis.x), radius(axis.y), radius(axis.z))
+        } else {
+            // The original quarter-view coefficients are rounded. Project
+            // both radial axes to keep the complete disk even nearly edge-on.
+            let u = direction([1., 0., 0.]);
+            let v = direction([0., 0., 1.]);
+            let radius = |a: f64, b: f64, d: f64| {
+                0.5 * prop.diameter_m * a.hypot(b) + f64::from(prop.half) * d.abs()
+            };
+            Vec3::new(
+                radius(u.x, v.x, axis.x),
+                radius(u.y, v.y, axis.y),
+                radius(u.z, v.z, axis.z),
+            )
         };
-        let reach = Vec3::new(radius(axis.x), radius(axis.y), radius(axis.z));
         self.include(hub - reach);
         self.include(hub + reach);
     }
 
-    fn fit(&self, bounds: Rect) -> Projection {
+    fn fit(&self, field: Rect, view: View) -> Projection {
+        let bounds = field.inset(9.);
         let (lo, hi) = self.0.unwrap_or_default();
         let size = hi - lo;
         // Keep the halo inside the instrument glass, including in compact mode.
@@ -81,9 +229,11 @@ impl Extent {
             .min(f64::from(bounds.h - 3.) / size.y.max(1e-9))
             .max(0.);
         Projection {
+            view,
             center: (lo + hi) * 0.5,
             origin: (bounds.cx(), bounds.cy()),
             scale,
+            glass: field.inset(1.),
         }
     }
 }
@@ -160,13 +310,13 @@ fn add_piece(
 // A readout can be drawn without a pilot scene (including a newly emptied
 // frame). Keep a reference for its sites. Don't draw boxes or borrow a
 // previous ship's mesh while the actual hardware is unavailable.
-fn fit_mount(extent: &mut Extent, part: &Instance, pose: PartPose) {
+fn fit_mount(extent: &mut Extent, part: &Instance, pose: PartPose, view: View) {
     let transform = part.transform();
     for x in [-0.5, 0.5] {
         for y in [0., -part.height()] {
             for z in [-0.5, 0.5] {
                 let p = transform.point([x * part.width(), y, z * part.wall_depth()]);
-                extent.include(view(pose.point(vector(p))));
+                extent.include(view.apply(pose.point(vector(p))));
             }
         }
     }
@@ -199,7 +349,13 @@ fn sample_limit(count: usize) -> usize {
     (16_384 / count.max(1)).clamp(16, 768)
 }
 
-fn collect(model: &Model, f: &Flight, links: &[AttachmentLoad], pieces: &mut Vec<Piece>) -> Extent {
+fn collect(
+    model: &Model,
+    f: &Flight,
+    links: &[AttachmentLoad],
+    pieces: &mut Vec<Piece>,
+    view: View,
+) -> Extent {
     let group = f.display_group();
     let poses = f.part_poses();
     let count = group.instances.len();
@@ -218,7 +374,7 @@ fn collect(model: &Model, f: &Flight, links: &[AttachmentLoad], pieces: &mut Vec
     let limit = sample_limit(count);
     for (slot, part) in group.instances.iter().enumerate() {
         let pose = poses.get(slot).copied().unwrap_or(PartPose::IDENTITY);
-        extent.rotor(part, pose);
+        extent.rotor(part, pose, view);
         // A convex outer rim bridges a dent between two round collars.
         // Trace the actual inset vertices as a second, much fainter rim.
         let fold = f
@@ -250,7 +406,7 @@ fn collect(model: &Model, f: &Flight, links: &[AttachmentLoad], pieces: &mut Vec
             });
         let start = pieces.len();
         let mut offer = |tag, point| {
-            let p = view(point);
+            let p = view.apply(point);
             extent.include(p);
             add_piece(pieces, start, tag, slot, p, &axes);
         };
@@ -284,7 +440,7 @@ fn collect(model: &Model, f: &Flight, links: &[AttachmentLoad], pieces: &mut Vec
                 }
             }
         } else {
-            fit_mount(&mut extent, part, pose);
+            fit_mount(&mut extent, part, pose, view);
         }
         for piece in &mut pieces[start..] {
             piece.depth = piece.points[..RIM].iter().map(|p| p.z).sum::<f64>() / RIM as f64;
@@ -296,7 +452,7 @@ fn collect(model: &Model, f: &Flight, links: &[AttachmentLoad], pieces: &mut Vec
     for load in links {
         let (joint, [a, b]) = load_path::geometry(load.into(), group, poses);
         for point in [joint, a, b] {
-            extent.include(view(point));
+            extent.include(view.apply(point));
         }
     }
     // Keep ordinary flights allocation-free after warmup. Release excess
@@ -385,6 +541,15 @@ fn paint(
 ) {
     let points = &piece.points;
     let projected = points.map(|p| projection.screen(p));
+    // Cull entire pieces outside the magnified view, including the widest glow.
+    let visible = projection.glass.inset(-1.3);
+    if projected[0].0 < visible.x
+        || projected[8].0 > visible.right()
+        || projected[4].1 < visible.y
+        || projected[12].1 > visible.bottom()
+    {
+        return;
+    }
     let extent = (projected[0].0 - projected[8].0).max(projected[4].1 - projected[12].1);
     let lit = accent.unwrap_or(0x91f4ffff);
     if piece.tag == FOLD {
@@ -468,8 +633,11 @@ fn paint(
 pub(super) struct Scratch {
     pieces: Vec<Piece>,
     surface: Surface,
+    clipped: Vec<Vertex>,
+    framing: Option<Framing>,
 }
 
+#[cfg(test)]
 pub(super) fn draw(
     g: &mut Canvas,
     f: &Flight,
@@ -478,12 +646,41 @@ pub(super) fn draw(
     links: &[AttachmentLoad],
     scratch: &mut Scratch,
 ) -> Projection {
-    let Scratch { pieces, surface } = scratch;
-    let extent = collect(&g.f.model, f, links, pieces);
-    let projection = extent.fit(bounds);
+    draw_camera(
+        g,
+        f,
+        bounds.inset(-9.),
+        accent,
+        links,
+        scratch,
+        Camera::default(),
+    )
+}
+
+pub(super) fn draw_camera(
+    g: &mut Canvas,
+    f: &Flight,
+    field: Rect,
+    accent: impl Fn(usize) -> Option<Color>,
+    links: &[AttachmentLoad],
+    scratch: &mut Scratch,
+    camera: Camera,
+) -> Projection {
+    let view = View::new(camera);
+    let extent = collect(&g.f.model, f, links, &mut scratch.pieces, view);
+    let mut projection = extent.fit(field, view);
     if projection.scale == 0. {
         return projection;
     }
+    if let Some(focus) = camera.focus {
+        projection.focus(focus, f, links, scratch);
+    } else {
+        scratch.framing = None;
+    }
+    let start = g.f.vertices.len();
+    let Scratch {
+        pieces, surface, ..
+    } = scratch;
     let (lo, hi) = extent.0.unwrap_or_default();
     let detail = match pieces.len() {
         0..=60 => 1,
@@ -501,6 +698,9 @@ pub(super) fn draw(
             accent(piece.slot),
             0.71 + 0.29 * depth as f32,
         );
+    }
+    if camera.focus.is_some() {
+        projection.clip(g, start, scratch);
     }
     projection
 }
@@ -562,6 +762,207 @@ mod tests {
             "{count} slots, {} hardware indices, {samples} posed samples",
             ids.len() + heads.len()
         );
+    }
+
+    fn turned() -> Camera {
+        Camera {
+            yaw: 1.13,
+            pitch: -0.61,
+            focus: None,
+        }
+    }
+
+    #[test]
+    fn quarter_view_is_exact_and_rear_depth_reverses() {
+        let fixed = View::new(Camera::default());
+        let camera = turned();
+        let oblique = View::new(camera);
+        let rear = View::new(Camera {
+            yaw: std::f64::consts::PI,
+            ..Camera::default()
+        });
+        for p in [Vec3::X, Vec3::Y, Vec3::Z, Vec3::new(-4.5, 7., 0.023)] {
+            let q = view(p);
+            assert_eq!(fixed.apply(p), q);
+            let expected = q
+                .rotated(Vec3::Y, camera.yaw)
+                .rotated(Vec3::X, -camera.pitch);
+            assert!((oblique.apply(p) - expected).len() < 1e-12);
+            assert!((rear.apply(p) - Vec3::new(-q.x, q.y, -q.z)).len() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn turned_rotor_encloses_the_sweep_of_a_displaced_bearing() {
+        let craft = Craft::decode(include_str!("../../examples/wren-trainer.craft")).unwrap();
+        let f = Flight::try_new(&craft).unwrap();
+        let part = f
+            .display_group()
+            .instances
+            .iter()
+            .find(|v| vehicle::has_rotor(v))
+            .unwrap();
+        let mount = part.transform();
+        let prop = part.part.spec().prop_installation().unwrap();
+        let pose = PartPose::IDENTITY
+            .rotated_about(Vec3::X, Vec3::Z, 0.23)
+            .translated(Vec3::new(0.9, 0.4, -0.1));
+        let turn = View::new(turned());
+        let mut swept = Extent::default();
+        swept.rotor(part, pose, turn);
+        let (lo, hi) = swept.0.unwrap();
+        let hub = pose.point(vector(mount.point([0., -prop.depth, 0.])));
+        assert!(((lo + hi) * 0.5 - turn.apply(hub)).len() < 1e-12);
+        let mut sampled = Extent::default();
+        for i in 0..720 {
+            let (s, c) = (std::f64::consts::TAU * i as f64 / 720.).sin_cos();
+            let r = prop.diameter_m as f32 * 0.5;
+            for z in [-prop.half, prop.half] {
+                let pos = mount.point([r * c as f32, z - prop.depth, r * s as f32]);
+                sampled.include(turn.apply(pose.point(vector(pos))));
+            }
+        }
+        let (a, b) = sampled.0.unwrap();
+        assert!((a - lo).len() < 0.00003 && (b - hi).len() < 0.00003);
+    }
+
+    #[test]
+    fn off_axis_focus_follows_a_socket_to_center_and_releases_across_resize() {
+        let craft = Craft::decode(&format!("KSP7 0 Aa{}Da", "Ba".repeat(128))).unwrap();
+        let f = Flight::try_new(&craft).unwrap();
+        let links: Vec<_> = f.attachment_loads().collect();
+        assert_eq!(links.len(), 129);
+        let socket =
+            |i: usize| load_path::geometry((&links[i]).into(), f.display_group(), f.part_poses()).0;
+        let camera = turned();
+        let field = rect(311., 83., 232., 116.);
+        let mut frame = Frame::default();
+        for size in [1., 0.5] {
+            let mut input = test_input();
+            input.width *= size;
+            input.height *= size;
+            for scale in [UiScale::MIN, UiScale::MAX] {
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                scene(&mut g, &f);
+                let mut scratch = Scratch::default();
+                let mut render = |g: &mut Canvas, area, focus| {
+                    let start = g.f.vertices.len();
+                    let p = draw_camera(
+                        g,
+                        &f,
+                        area,
+                        |_| None,
+                        &links,
+                        &mut scratch,
+                        Camera { focus, ..camera },
+                    );
+                    let vertices = &g.f.vertices[start..];
+                    assert!(!vertices.is_empty());
+                    assert!(
+                        vertices
+                            .iter()
+                            .all(|v| area.has(v.x / g.scale, v.y / g.scale))
+                    );
+                    g.f.vertices.truncate(start);
+                    p
+                };
+                let fit = render(&mut g, field, None);
+                for link in &links {
+                    let (joint, [a, b]) =
+                        load_path::geometry(link.into(), f.display_group(), f.part_poses());
+                    for site in [joint, a, b] {
+                        let ref_site = view(site)
+                            .rotated(Vec3::Y, camera.yaw)
+                            .rotated(Vec3::X, -camera.pitch);
+                        assert!((fit.depth(site) - ref_site.z).abs() < 1e-10);
+                        assert_eq!(fit.project(site), fit.screen(ref_site));
+                        assert!(fit.contains(fit.project(site)));
+                    }
+                }
+                let first = socket(0);
+                let far = socket(links.len() - 1);
+                let (x, y) = fit.project(first);
+                let focused = |amount| {
+                    Some(Focus {
+                        target: Target::Joint(0),
+                        amount,
+                    })
+                };
+                for amount in [0., 0.25, 0.5, 1.] {
+                    let p = render(&mut g, field, focused(amount));
+                    let (u, v) = p.project(first);
+                    let t = amount as f32;
+                    assert!((u - (x + t * (field.cx() - x))).abs() < 0.0001);
+                    assert!((v - (y + t * (field.cy() - y))).abs() < 0.0001);
+                    assert!((p.scale / fit.scale - (1. + 1.5 * amount)).abs() < 1e-12);
+                    if amount == 1. {
+                        assert!(!p.contains(p.project(far)));
+                    }
+                }
+                let lost = |amount| {
+                    Some(Focus {
+                        target: Target::Lost,
+                        amount,
+                    })
+                };
+                let hold = render(&mut g, field, lost(1.));
+                assert_eq!(hold.project(first), fit.origin);
+                let resized = rect(5., 2., 194., 85.);
+                let release = render(&mut g, resized, lost(0.5));
+                let returned = render(&mut g, resized, None);
+                let (u, v) = release.screen(returned.center);
+                let pan =
+                    |delta: f32, old: f32, new: f32| 0.5 * 2.5 * delta * (new - 2.) / (old - 2.);
+                assert!(
+                    (u - resized.cx() - pan(field.cx() - x, field.w, resized.w)).abs() < 0.0001
+                );
+                assert!(
+                    (v - resized.cy() - pan(field.cy() - y, field.h, resized.h)).abs() < 0.0001
+                );
+                assert_eq!(render(&mut g, resized, lost(1.)).scale, returned.scale);
+            }
+        }
+    }
+
+    #[test]
+    fn edge_clip_intersects_the_stroke_and_keeps_existing_paint_order() {
+        let mut frame = Frame::default();
+        for size in [1., 0.5] {
+            let mut input = test_input();
+            input.width *= size;
+            input.height *= size;
+            for scale in [UiScale::MIN, UiScale::MAX] {
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                let field = rect(9., 4., 42., 42.);
+                let projection = Extent::default().fit(field, View::Fixed);
+                let mut scratch = Scratch::default();
+                g.fill(rect(90., 20., 15., 25.), 1);
+                let start = g.f.vertices.len();
+                g.triangle((0., 10.), (20., 10.), (20., 30.), 2);
+                g.line((-50., 29.), (90., 29.), 2.6, 3);
+                g.ring(50., 44., 7., 1.1, 4);
+                g.circle(60., 26., 4., 5);
+                projection.clip(&mut g, start, &mut scratch);
+                assert_eq!(g.f.vertices[start - 1].color, 1);
+                let v = &g.f.vertices[start..];
+                assert!(v.iter().all(|p| field.has(p.x / g.scale, p.y / g.scale)));
+                assert!(v.iter().map(|p| p.color).is_sorted());
+                assert_eq!(v.last().unwrap().color, 4);
+                let area = |color| {
+                    v.as_chunks::<3>()
+                        .0
+                        .iter()
+                        .filter(|tri| tri[0].color == color)
+                        .map(|[a, b, c]| {
+                            ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)).abs() * 0.5
+                        })
+                        .sum::<f32>()
+                        / g.scale.powi(2)
+                };
+                assert!((area(2) - 150.).abs() < 0.001);
+                assert!((area(3) - 40. * 2.6).abs() < 0.001);
+            }
+        }
     }
 
     #[test]
@@ -639,7 +1040,7 @@ mod tests {
                     pieces.capacity() * size_of::<Piece>(),
                     vertices.len()
                 );
-                let extent = collect(&g.f.model, &f, &links, pieces);
+                let extent = collect(&g.f.model, &f, &links, pieces, View::Fixed);
                 let (lo, hi) = extent.0.unwrap();
                 let (x, y) = projection.screen((lo + hi) * 0.5);
                 assert_eq!((x, y), (area.cx(), area.cy()));
@@ -678,7 +1079,7 @@ mod tests {
             let ([body, heads], _) = g.f.model.pilot_hardware(f).unwrap();
             assert!(!heads.is_empty());
             assert!(body.iter().max().unwrap() < heads.iter().min().unwrap());
-            collect(&g.f.model, f, &[], &mut pieces);
+            collect(&g.f.model, f, &[], &mut pieces, View::Fixed);
             let slot = f
                 .display_group()
                 .instances
@@ -730,7 +1131,7 @@ mod tests {
         scene(&mut g, &f);
         let ([_, heads], _) = g.f.model.pilot_hardware(&f).unwrap();
         assert!(heads.is_empty());
-        collect(&g.f.model, &f, &[], &mut pieces);
+        collect(&g.f.model, &f, &[], &mut pieces, View::Fixed);
         assert!(pieces.iter().all(|p| p.tag & PLATE == 0));
     }
 
@@ -743,7 +1144,7 @@ mod tests {
         let mut g = Canvas::new(&mut frame, &input);
         let mut pieces = Vec::new();
         scene(&mut g, &f);
-        collect(&g.f.model, &f, &[], &mut pieces);
+        collect(&g.f.model, &f, &[], &mut pieces, View::Fixed);
         let span = |pieces: &[Piece]| {
             let nose = pieces.iter().find(|p| p.slot == 0).unwrap();
             let y = view(Vec3::Y);
@@ -758,7 +1159,7 @@ mod tests {
         assert!(f.part_crush()[0].axial > 0.);
         assert!(g.f.model.pilot_hardware(&f).is_none());
         scene(&mut g, &f);
-        collect(&g.f.model, &f, &[], &mut pieces);
+        collect(&g.f.model, &f, &[], &mut pieces, View::Fixed);
         assert!(span(&pieces) < before);
     }
 
@@ -771,7 +1172,7 @@ mod tests {
         let mut g = Canvas::new(&mut frame, &input);
         let mut pieces = Vec::new();
         scene(&mut g, &f);
-        collect(&g.f.model, &f, &[], &mut pieces);
+        collect(&g.f.model, &f, &[], &mut pieces, View::Fixed);
         let initial = f.display_group().instances.len();
         assert!(pieces.iter().any(|p| p.slot == initial - 1));
         while f.display_group().instances.len() == initial {
@@ -780,7 +1181,7 @@ mod tests {
         assert!(!f.debris().is_empty());
         assert!(g.f.model.pilot_hardware(&f).is_none());
         scene(&mut g, &f);
-        collect(&g.f.model, &f, &[], &mut pieces);
+        collect(&g.f.model, &f, &[], &mut pieces, View::Fixed);
         let active = f.display_group().instances.len();
         assert_eq!(pieces.iter().map(|p| p.slot).max(), Some(active - 1));
     }
@@ -844,8 +1245,32 @@ mod tests {
         let mut g = Canvas::new(&mut frame, &input);
         let legs = |g: &mut Canvas, f: &Flight| {
             scene(g, f);
+            let mut scratch = Scratch::default();
+            let camera = Camera {
+                focus: Some(Focus {
+                    target: Target::Part(4),
+                    amount: 1.,
+                }),
+                ..turned()
+            };
+            let field = rect(50., 28., 232., 109.);
+            let p = draw_camera(g, f, field, |_| None, &[], &mut scratch, camera);
+            let mut fittings = Extent::default();
+            assert!(
+                scratch
+                    .pieces
+                    .windows(2)
+                    .all(|pair| pair[0].depth <= pair[1].depth)
+            );
+            for piece in scratch.pieces.iter().filter(|p| p.slot == 4) {
+                for point in piece.points {
+                    fittings.include(point);
+                }
+            }
+            let (lo, hi) = fittings.0.unwrap();
+            assert_eq!(p.screen((lo + hi) * 0.5), (field.cx(), field.cy()));
             let mut pieces = Vec::new();
-            collect(&g.f.model, f, &[], &mut pieces);
+            collect(&g.f.model, f, &[], &mut pieces, View::Fixed);
             let mut legs: Vec<_> = pieces
                 .into_iter()
                 .filter(|p| p.slot == 4 && p.tag != 0)

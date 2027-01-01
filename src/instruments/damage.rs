@@ -10,6 +10,20 @@ const ROW: f32 = 19.;
 pub(super) const ALERT: f32 = 24.;
 type Point = (f32, f32);
 
+/// Resolved against this draw only. A missing site has no selectable slot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Target {
+    Part(usize),
+    Joint(usize),
+    Lost,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Focus {
+    pub target: Target,
+    pub amount: f64,
+}
+
 fn hue(ratio: f64) -> Color {
     if ratio >= 1. {
         RED
@@ -120,6 +134,25 @@ impl Layout {
         rect(self.glass.x, self.glass.y, self.glass.w, 25.)
     }
 
+    fn reset(self) -> Rect {
+        rect(self.glass.x + 146., self.glass.y, 42., 25.)
+    }
+
+    fn bar(self) -> Rect {
+        let h = if self.glass.h < 165. { 23. } else { 39. };
+        rect(self.glass.x + 6., self.glass.bottom() - h - 3., 232., h)
+    }
+
+    fn field(self) -> Rect {
+        let top = self.header().bottom();
+        rect(
+            self.glass.x + 6.,
+            top,
+            232.,
+            self.bar().y - self.glass.y - 26.,
+        )
+    }
+
     pub(super) fn new(width: f32, bottom: f32, limit: f32, r: &Readings, fracture: bool) -> Self {
         let room = bottom - limit;
         let rows = r.faults.len().min(if room < 315. { 1 } else { 3 });
@@ -200,10 +233,21 @@ fn fault(f: &Flight, slot: usize) -> (Cow<'static, str>, Color) {
 #[derive(Default)]
 pub(super) struct Inspection {
     shape: damage_shape::Scratch,
+    pub(super) camera: damage_shape::Camera,
+    tracker: damage_focus::Tracker,
+    grab: Option<Grab>,
     links: Vec<AttachmentLoad>,
     revision: (u64, Option<(usize, u64)>),
     selected: Option<usize>,
     first: usize,
+}
+
+// Defer the click until release. Hold the socket seen at press time even
+// while the display moves, but never carry it through a topology change.
+struct Grab {
+    at: Point,
+    socket: Option<usize>,
+    turning: bool,
 }
 
 fn glass(g: &mut Canvas, field: Rect) {
@@ -306,6 +350,51 @@ fn geometry(f: &Flight, p: &damage_shape::Projection, a: &AttachmentLoad) -> (Po
 }
 
 impl Inspection {
+    pub(super) fn cancel_drag(&mut self) {
+        self.grab = None;
+    }
+
+    pub(super) fn hide(&mut self) {
+        self.cancel_drag();
+        self.tracker.reset();
+        self.camera.focus = None;
+    }
+
+    fn adjusted(&self) -> bool {
+        self.camera.yaw != 0. || self.camera.pitch != 0. || self.camera.focus.is_some()
+    }
+
+    fn turn(&mut self, g: &Canvas, field: Rect) -> bool {
+        let i = g.i;
+        if i.pressed || i.right_pressed || i.focus_lost || !i.down && !i.released {
+            self.cancel_drag();
+        }
+        let Some(grab) = &mut self.grab else {
+            return false;
+        };
+        // A captured drag can cross another HUD card, which may mask the
+        // canvas pointer. Keep taking motion from the device until release.
+        let dx = i.mx - grab.at.0;
+        let dy = i.my - grab.at.1;
+        grab.turning |= dx.hypot(dy) >= (4. * g.scale).max(2.);
+        let turning = grab.turning;
+        if turning {
+            use std::f64::consts::{FRAC_PI_2, PI, TAU};
+            let radians = PI / f64::from(field.w * g.scale * 0.75);
+            self.camera.yaw = (self.camera.yaw + f64::from(dx) * radians) % TAU;
+            self.camera.pitch =
+                (self.camera.pitch + f64::from(dy) * radians).clamp(-FRAC_PI_2, FRAC_PI_2);
+            grab.at = (i.mx, i.my);
+        } else if i.released && g.over(field) {
+            self.selected = grab.socket;
+        }
+        if i.released {
+            self.cancel_drag();
+        }
+        turning
+    }
+
+    /// Returns whether the fold control in the header was clicked.
     pub(super) fn draw(
         &mut self,
         g: &mut Canvas,
@@ -314,8 +403,37 @@ impl Inspection {
         layout: Layout,
         shortcuts: bool,
         lease: Option<(usize, u64)>,
-    ) {
+    ) -> bool {
         let instrument = layout.glass;
+        let revision = (f.topology_revision(), lease);
+        if self.revision != revision {
+            if self.revision.1 != lease {
+                self.camera = Default::default();
+            }
+            self.revision = revision;
+            self.selected = None;
+            self.first = 0;
+            self.cancel_drag();
+        }
+        self.links.clear();
+        let links = f.attachment_loads();
+        if self.links.capacity() > 512 && self.links.capacity() > 4 * links.len() {
+            self.links.shrink_to(links.len());
+        }
+        self.links.extend(links);
+        let field = layout.field();
+        let reset = !r.folded && self.adjusted() && g.clicked(layout.reset());
+        if reset {
+            self.camera = Default::default();
+            self.tracker.reset_view();
+        }
+        if r.folded {
+            self.cancel_drag();
+        }
+        let turning = self.turn(g, field);
+        // Keep observing the folded, healthy ship. Damage forces it open,
+        // and that first damaged publication needs a clean baseline.
+        self.camera.focus = self.tracker.update(f, &self.links, lease, turning || reset);
         if r.folded {
             let header = layout.header();
             g.rounded(header, 4., 0x10161def);
@@ -329,30 +447,10 @@ impl Inspection {
                 BOLD,
                 "+  SHOW",
             );
-            return;
+            return g.clicked(header);
         }
-        let revision = (f.topology_revision(), lease);
-        if self.revision != revision {
-            self.revision = revision;
-            self.selected = None;
-            self.first = 0;
-        }
-        self.links.clear();
-        let links = f.attachment_loads();
-        if self.links.capacity() > 512 && self.links.capacity() > 4 * links.len() {
-            self.links.shrink_to(links.len());
-        }
-        self.links.extend(links);
         let x = instrument.x;
-        let compact = instrument.h < 165.;
-        let bar_height = if compact { 23. } else { 39. };
-        let bar = rect(
-            x + 6.,
-            instrument.bottom() - bar_height - 3.,
-            232.,
-            bar_height,
-        );
-        let field = rect(x + 6., instrument.y + 25., 232., bar.y - instrument.y - 26.);
+        let bar = layout.bar();
         let mut body = instrument;
         body.h = layout.telemetry.y - 2. - body.y;
         bevel(g, body, 4., 0x324952ed, 0x101920ed);
@@ -383,20 +481,45 @@ impl Inspection {
         } else {
             g.txt(x + 29., body.y + 6., 11., WHITE, BOLD, "STRUCTURE");
         }
+        let adjusted = self.adjusted();
+        if adjusted {
+            let button = layout.reset();
+            let hot = g.over(button);
+            g.rounded(
+                button.inset(2.),
+                3.,
+                if hot { 0x386576ff } else { 0x142934ff },
+            );
+            g.center(
+                button.cx(),
+                body.y + 6.,
+                10.,
+                if hot { WHITE } else { ICE },
+                BOLD,
+                "RESET",
+            );
+        }
+        let (right, top, size) = if adjusted {
+            (x + 239., body.y + 6., 10.)
+        } else {
+            (x + 231., body.y + 5., 12.)
+        };
         if f.parts_lost > 0 {
             g.right(
-                x + 231.,
-                body.y + 5.,
-                12.,
+                right,
+                top,
+                size,
                 RED,
                 MONO,
                 format_args!("{} LOST", f.parts_lost),
             );
+        } else if !adjusted && g.over(field) && !g.i.down && !g.i.right_down {
+            g.right(x + 234., body.y + 6., 10., ICE, BOLD, "DRAG TO TURN");
         } else {
             g.right(
-                x + 231.,
-                body.y + 5.,
-                12.,
+                right,
+                top,
+                size,
                 ICE,
                 MONO,
                 format_args!(
@@ -417,7 +540,7 @@ impl Inspection {
         }
         if ratio >= WARNING {
             g.center(
-                x + 137.,
+                x + if adjusted { 128. } else { 137. },
                 body.y + 6.,
                 10.,
                 hue(ratio),
@@ -426,10 +549,10 @@ impl Inspection {
             );
         }
         glass(g, field);
-        let projection = damage_shape::draw(
+        let projection = damage_shape::draw_camera(
             g,
             f,
-            field.inset(9.),
+            field,
             |i| {
                 if f.overheated(i) || f.impact_damage().get(i) == Some(&100) {
                     Some(RED)
@@ -447,26 +570,38 @@ impl Inspection {
             },
             &self.links,
             &mut self.shape,
+            self.camera,
         );
 
-        let hover = g
-            .over(field)
+        let hover = (g.over(field) && !turning)
             .then(|| {
                 self.links
                     .iter()
                     .enumerate()
                     .filter_map(|(i, a)| {
-                        let ((x, y), _) = geometry(f, &projection, a);
+                        let (joint, _) =
+                            load_path::geometry(a.into(), f.display_group(), f.part_poses());
+                        let (x, y) = projection.project(joint);
                         let d = (x - g.mx).powi(2) + (y - g.my).powi(2);
-                        (d < 9. * 9.).then_some((i, d))
+                        (d < 9. * 9. && projection.contains((x, y)))
+                            .then(|| (i, d, projection.depth(joint)))
                     })
-                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .min_by(|a, b| a.1.total_cmp(&b.1).then_with(|| b.2.total_cmp(&a.2)))
                     .map(|v| v.0)
             })
             .flatten();
         let n = self.links.len();
-        if g.clicked(field) {
-            self.selected = hover;
+        if g.clicked(field) && !g.i.right_down && !g.i.right_pressed {
+            if g.i.down && !g.i.released {
+                self.grab = Some(Grab {
+                    at: (g.i.mx, g.i.my),
+                    socket: hover,
+                    turning: false,
+                });
+            } else {
+                // AppKit can deliver both edges in the same frame.
+                self.selected = hover;
+            }
         }
         if shortcuts && g.hit(b'[') || g.clicked(bar) && g.mx < bar.cx() {
             self.selected = self.selected.unwrap_or(n).checked_sub(1);
@@ -474,7 +609,15 @@ impl Inspection {
             let next = self.selected.map_or(0, |i| i + 1);
             self.selected = (next < n).then_some(next);
         }
-        let focus = hover.or(self.selected).or_else(|| peak.map(|p| p.0));
+        let joint = match self.camera.focus.map(|f| f.target) {
+            Some(Target::Joint(index)) => Some(index),
+            _ => None,
+        };
+        let focus = hover
+            .or(self.selected)
+            .or(joint)
+            .or_else(|| peak.map(|p| p.0));
+        let start = g.f.vertices.len();
         for alerts in [false, true] {
             for (i, a) in self.links.iter().enumerate() {
                 if attention(a) != alerts || Some(i) == focus {
@@ -484,15 +627,22 @@ impl Inspection {
                 mark(g, a, p, ends, false);
             }
         }
-        if let Some(a) = focus.and_then(|i| self.links.get(i)) {
+        let reading = focus.and_then(|i| self.links.get(i));
+        if let Some(a) = reading {
             let (p, ends) = geometry(f, &projection, a);
             mark(
                 g,
                 a,
                 p,
                 ends,
-                hover.is_some() || self.selected.is_some() || a.utilization() >= WARNING,
+                hover.is_some()
+                    || self.selected.is_some()
+                    || joint.is_some()
+                    || a.utilization() >= WARNING,
             );
+        }
+        projection.clip(g, start, &mut self.shape);
+        if let Some(a) = reading {
             detail(g, bar, a, f);
         } else {
             g.center(bar.cx(), bar.cy() - 7., 11., SILVER, BOLD, "NO CONNECTIONS");
@@ -525,6 +675,7 @@ impl Inspection {
             }
             y += ROW;
         }
+        g.clicked(layout.header()) && !reset
     }
 }
 
