@@ -15,7 +15,7 @@
     "task-23"
   ],
   "parentID" : "51-orbit-sky",
-  "status" : "inProgress",
+  "status" : "review",
   "title" : "Replace skybox discontinuities and remove the ground-like background glow",
-  "updatedAt" : "2026-12-31T23:51:54.219Z"
+  "updatedAt" : "2027-01-01T00:16:16.526Z"
 }
