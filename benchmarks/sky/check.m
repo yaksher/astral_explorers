@@ -116,7 +116,13 @@ int main(void){ @autoreleasepool {
          // Measure the undisturbed grain with fixed light and view directions.
          "inline float3 grain(float3 soil,float3 p,float3 block,float aa,bool lunar,texture3d<float> noise){"
          "    float3 up=float3(0,1,0);"
-         "    return detail(soil,p,block,aa,lunar,0.f,up,-up,up,noise);"
+         "    MarsSoil mars={0.f,0.f,float3(0.f)};"
+         "    return detail(soil,p,block,aa,lunar,0.f,mars,up,-up,up,noise);"
+         "}"
+         "inline float3 martian(float3 p,float3 block,float slope,texture3d<float> noise){"
+         "    float3 up=float3(0,1,0);"
+         "    MarsSoil mars={1.f,slope,float3(.22f,0.f,.68f)};"
+         "    return detail(float3(.8f,.38f,.18f),p,block,.012f,true,0.f,mars,up,-up,up,noise);"
          "}"
          "kernel void probeGround(texture3d<float> noise [[texture(0)]],device float4* out [[buffer(0)]],"
          "                        uint2 id [[thread_position_in_grid]],uint2 size [[threads_per_grid]]){"
@@ -136,6 +142,16 @@ int main(void){ @autoreleasepool {
          "    error.w=dot(near-same,near-same);"
          "    out[id.y*size.x+id.x]=error;"
          "    uint i=id.y*size.x+id.x;"
+         // Probe both plains and slopes at fractional positions. A short
+         // step in the wind direction should cross more ridges on sand.
+         "    float3 site=p+float3(.155f,.233f,.747f);"
+         "    float slope=id.y<3?0.f:.25f;"
+         "    float3 start=martian(site,block,slope,noise);"
+         "    float3 wrap=martian(site-512.f*axis,block+axis,slope,noise)-start;"
+         "    float3 wind=.15f*normalize(float3(marsWind.x,0,marsWind.z));"
+         "    float3 along=martian(site+wind,block,slope,noise)-start;"
+         "    float3 crosswind=martian(site+float3(wind.z,0,-wind.x),block,slope,noise)-start;"
+         "    out[9*size.x*size.y+i]=float4(dot(wrap,wrap),dot(along,along),dot(crosswind,crosswind),start.r);"
          "    float2 uv=fract(float2(i)*float2(.75487767f,.56984029f))-.5f;"
          "    float4 footprint=float4(.008f,.055f,.38f,2.65f);"
          "    for(uint j=0;j<8;++j){"
@@ -392,7 +408,7 @@ int main(void){ @autoreleasepool {
     id<MTLBuffer> iceSamples=[gpu newBufferWithLength:directions*iceViews*sizeof(simd_float4)
                                              options:MTLResourceStorageModeShared];
     int ground=2*(total+ascent)+11*weatherCount;
-    id<MTLBuffer> output=[gpu newBufferWithLength:(ground+9*weatherCount)*sizeof(simd_float4) options:MTLResourceStorageModeShared];
+    id<MTLBuffer> output=[gpu newBufferWithLength:(ground+10*weatherCount)*sizeof(simd_float4) options:MTLResourceStorageModeShared];
     MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR16Float width:256 height:128 mipmapped:NO];
     desc.usage=MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite;
     id<MTLTexture> table=[gpu newTextureWithDescriptor:desc];
@@ -663,6 +679,15 @@ int main(void){ @autoreleasepool {
         double ratio=2.*d.y/(d.x+d.z), drift=sqrt(d.w/3.);
         printf("%s %c, 512 m / controls %.3f, wrap RMS %.6f\n",axis<3?"Earth":"Moon",'X'+axis%3,ratio,drift);
         assert(d.y>.001&&ratio>.8&&drift<.001);
+    }
+    for(int axis=0;axis<axes;axis++){
+        simd_double4 d={0};
+        for(int i=0;i<azimuths;i++)
+            d+=__builtin_convertvector(result[ground+9*weatherCount+axis*azimuths+i],simd_double4)/azimuths;
+        double drift=sqrt(d.x/3.), ratio=sqrt(d.y/d.z);
+        printf("Mars %s %c, wrap RMS %.6f, along / crosswind RMS %.3f, mean red %.3f\n",
+               axis<3?"plain":"slope",'X'+axis%3,drift,ratio,d.w);
+        assert(drift<.001 && d.z>.001 && (axis<3 ? ratio>1.4 : ratio<1.35));
     }
     // Measure local alignment on one patch at a time. Averaging over
     // distant sites with different grid orientations hides the artifact.

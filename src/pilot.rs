@@ -130,6 +130,7 @@ pub enum Command {
     Eva,
     BrakeSuit,
     SuitChute,
+    LogSite,
     Grip,
     Jump,
     /// Explicit intent makes retries harmless across a change of topology.
@@ -495,6 +496,7 @@ impl Run {
                     return;
                 }
                 SuitChute if !self.paused() => return self.sim.pull_chute(),
+                LogSite if !self.paused() => return self.sim.log_site(),
                 Board if !self.paused() && self.sim.can_board() => {
                     self.end_warp(WarpStop::Pilot);
                     self.sim.board();
@@ -608,7 +610,7 @@ impl Run {
                     self.sim.disembark(false);
                 }
             }
-            Board | BrakeSuit | Grip | Jump | SuitChute => {}
+            Board | BrakeSuit | Grip | Jump | SuitChute | LogSite => {}
             _ if self.paused() || !self.sim.has_control() => return,
             Throttle(0.) => {
                 self.cancel_node(WarpStop::Pilot);

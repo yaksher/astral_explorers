@@ -9,41 +9,72 @@ use astral_explorers::{
 use std::{
     fs, io,
     path::Path,
-    sync::{Arc, mpsc},
+    sync::{Arc, Weak, mpsc},
 };
 
 type Parked = Option<Arc<Session>>;
+#[path = "contracts.rs"]
+mod contracts;
 #[path = "station_time.rs"]
 mod station_time;
 
-const MAGIC: &[u8; 4] = b"KMW\x1c";
-const LIMIT: usize = recording::MAX_SNAPSHOT_BYTES + MAGIC.len();
+const MAGIC: &[u8; 4] = b"KMW\x1d";
+const LIMIT: usize = recording::MAX_SNAPSHOT_BYTES + MAGIC.len() + 2 + contracts::MAX_BYTES;
+
+#[derive(Default)]
+struct Generation {
+    parked: Parked,
+    missions: contracts::Log,
+}
+
+impl Generation {
+    fn encode(&self) -> io::Result<Vec<u8>> {
+        let mut bytes = MAGIC.to_vec();
+        let log = self.missions.encode()?;
+        bytes.extend((log.len() as u16).to_le_bytes());
+        bytes.extend(log);
+        if let Some(s) = &self.parked {
+            bytes.extend(s.snapshot().map_err(|_| invalid())?);
+        }
+        Ok(bytes)
+    }
+}
 
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "Invalid persistent world")
 }
 
 // Reset publishes an empty generation. The manual save stays independent.
-fn decode(bytes: &[u8]) -> io::Result<Parked> {
+fn decode(bytes: &[u8]) -> io::Result<Generation> {
     let data = bytes.strip_prefix(MAGIC).ok_or_else(invalid)?;
-    if data.is_empty() {
-        return Ok(None);
-    }
-    let s = Session::from_snapshot(data).map_err(|_| invalid())?;
-    if s.practice_craft().is_some() || !s.run().sim.can_edit_fleet() {
+    let (size, data) = data.split_first_chunk::<2>().ok_or_else(invalid)?;
+    let size = usize::from(u16::from_le_bytes(*size));
+    if size > contracts::MAX_BYTES {
         return Err(invalid());
     }
-    Ok(Some(Arc::new(s)))
+    let (log, data) = data.split_at_checked(size).ok_or_else(invalid)?;
+    let missions = contracts::Log::decode(log)?;
+    let parked = if data.is_empty() {
+        // A player can accept the first assignment before the first launch.
+        if missions.completed() != 0 || missions.attempts() != 0 {
+            return Err(invalid());
+        }
+        None
+    } else {
+        let s = Session::from_snapshot(data).map_err(|_| invalid())?;
+        if s.practice_craft().is_some() || !s.run().sim.can_edit_fleet() {
+            return Err(invalid());
+        }
+        Some(Arc::new(s))
+    };
+    Ok(Generation { parked, missions })
 }
-fn publish(dir: &Path, session: Parked) -> io::Result<Parked> {
-    let mut bytes = MAGIC.to_vec();
-    if let Some(s) = &session {
-        bytes.extend(s.snapshot().map_err(|_| invalid())?);
-    }
+fn publish(dir: &Path, next: Generation) -> io::Result<Generation> {
+    let bytes = next.encode()?;
     CheckpointStore::open(dir)?.publish(LIMIT, &bytes, |b| decode(b).map(drop))?;
-    Ok(session)
+    Ok(next)
 }
-fn restore(dir: &Path) -> io::Result<Parked> {
+fn restore(dir: &Path) -> io::Result<Generation> {
     CheckpointStore::open_existing(dir)?
         .restore(LIMIT, decode)
         .map(|(_, world)| world)
@@ -67,20 +98,26 @@ fn present(dir: &Path) -> io::Result<bool> {
     Ok(dir.join("0.kms").try_exists()? || dir.join("1.kms").try_exists()?)
 }
 
-fn create(dir: &Path) -> io::Result<Parked> {
+fn create(dir: &Path) -> io::Result<Generation> {
     let mut store = CheckpointStore::open(dir)?;
     // Recheck under the writer lock. Even a damaged slot is never a new world.
     if present(dir)? {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
-    store.publish(LIMIT, MAGIC, |b| decode(b).map(drop))?;
-    Ok(None)
+    let empty = Generation::default();
+    store.publish(LIMIT, &empty.encode()?, |b| decode(b).map(drop))?;
+    Ok(empty)
 }
 
 pub(crate) struct World {
     pub parked: Parked,
+    pub missions: contracts::Log,
+    pub briefing: Option<usize>,
+    // A private launch capability. A manual save can reproduce every byte
+    // of the session, but it cannot restore this allocation's identity.
+    attempt: Weak<Session>,
     tracking_clock: Option<station_time::Clock>,
-    files: Files<Parked>,
+    files: Files<Generation>,
     pub persistent: bool,
     name: String,
 }
@@ -88,9 +125,12 @@ impl Default for World {
     fn default() -> Self {
         Self {
             parked: None,
+            missions: Default::default(),
+            briefing: None,
+            attempt: Weak::new(),
             tracking_clock: None,
             files: Files::new(format!(
-                "World/v28/model{}",
+                "World/v29/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
             persistent: false,
@@ -205,8 +245,10 @@ impl World {
         let saving = self.files.notice == Notice::Saving;
         if let Some(change) = self.files.poll() {
             match change {
-                Ok(parked) => {
-                    self.parked = parked;
+                Ok(next) => {
+                    self.parked = next.parked;
+                    self.missions = next.missions;
+                    self.attempt = Weak::new();
                     self.files.notice = Notice::Ready;
                     return Ok(saving);
                 }
@@ -220,7 +262,7 @@ impl World {
         Ok(false)
     }
     pub fn depart(
-        &self,
+        &mut self,
         editor: &Editor,
         from: Departure,
         realtime: bool,
@@ -238,6 +280,7 @@ impl World {
             Departure::Runway => Start::Runway,
             _ => Mission::pad_start(editor),
         };
+        let eligible = realtime && self.persistent && self.missions.eligible(&start);
         let next = if let Some(parked) = &self.parked {
             let mut s = (**parked).clone();
             let craft = Box::new(editor.craft.clone());
@@ -261,7 +304,14 @@ impl World {
             s.edit(Edit::Name(name))?;
             s
         };
-        self.fly(Arc::new(next), realtime, false)
+        let origin = Arc::new(next);
+        let flight = self.fly(origin.clone(), realtime, false)?;
+        self.attempt = if eligible {
+            Arc::downgrade(&origin)
+        } else {
+            Weak::new()
+        };
+        Ok(flight)
     }
     fn edited(&self, change: Edit) -> Result<Arc<Session>, &'static str> {
         let mut s = (**self.parked.as_ref().ok_or("Empty world")?).clone();
@@ -277,14 +327,44 @@ impl World {
         Ok(())
     }
     pub fn save(&mut self, next: Parked) {
+        let missions = if next.is_none() {
+            contracts::Log::default()
+        } else {
+            self.missions.clone()
+        };
+        self.commit(Generation {
+            parked: next,
+            missions,
+        });
+    }
+    fn commit(&mut self, next: Generation) {
         if self.persistent {
             self.files
                 .start(Notice::Saving, move |dir, _| publish(dir, next));
         } else {
-            self.parked = next
+            self.parked = next.parked;
+            self.missions = next.missions;
         }
     }
+    pub fn accept(&mut self, index: usize) -> Result<(), &'static str> {
+        if !self.persistent || self.busy() || self.tracking_clock.is_some() {
+            return Err("Wait for the world save to finish");
+        }
+        let mut missions = self.missions.clone();
+        missions.accept(index)?;
+        self.commit(Generation {
+            parked: self.parked.clone(),
+            missions,
+        });
+        Ok(())
+    }
     pub fn park(&mut self, flight: &Mission) -> Result<(), &'static str> {
+        if self.busy() {
+            return Err("Wait for the world save to finish");
+        }
+        if flight.network.is_some() {
+            return Err("Multiplayer flights stay with the host");
+        }
         if flight.in_scenario() {
             return Err("Practice flights stay separate from the fleet");
         }
@@ -292,13 +372,30 @@ impl World {
             if !self.persistent {
                 return Err("World storage is closed");
             }
+            let mut missions = self.missions.clone();
+            let eligible = !flight.resumed
+                && self.attempt.upgrade().is_some_and(|origin| {
+                    flight
+                        .origin
+                        .as_ref()
+                        .is_some_and(|s| Arc::ptr_eq(s, &origin))
+                });
             let (send, receive) = mpsc::sync_channel(1);
             worker.send(Writer::Checkpoint(send));
             self.files.start(Notice::Saving, move |dir, _| {
                 let saved = receive
                     .recv()
                     .map_err(|_| io::Error::other("Flight ended"))??;
-                publish(dir, Some(saved))
+                if eligible {
+                    missions.record(&saved)?;
+                }
+                publish(
+                    dir,
+                    Generation {
+                        parked: Some(saved),
+                        missions,
+                    },
+                )
             });
         } else {
             let s = flight.origin.as_ref().ok_or("No flight in progress")?;

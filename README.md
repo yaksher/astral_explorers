@@ -84,7 +84,9 @@ Choose **Scenarios → Saturn V impact** to drop one stock lunar launcher onto a
 
 In a practice flight, choose **Esc → Restart Scenario** to retry from the starting conditions. After loading a flight, **Revert to Start** returns to the saved instant. Each practice activity has its own save, separate from every solo world.
 
-The solo world and manual flight saves store fleet snapshots. Loading resumes at the saved instant. Save directories are specific to the format and simulation model. [Current save locations and checkpoint details](benchmarks/mission/FLIGHT.md)
+At the space center, press **M** for [optional solo missions](benchmarks/mission/FLIGHT.md#optional-solo-missions). Try the runway climb with the Wren Trainer. Return to the space center while airborne at least 100 m above the ground to record the result. Missions and EVA field surveys are independent.
+
+This build starts fresh worlds and manual flights in separate folders. Earlier saves remain on disk for the build that created them. The solo world and manual flight saves store fleet snapshots. Loading resumes at the saved instant. Save directories are specific to the format and simulation model. [Current save locations and checkpoint details](benchmarks/mission/FLIGHT.md)
 
 - **Revert to Launch** retries from this launch. On a resumed or loaded flight, **Revert to Start** returns to the point where you took control or loaded the save.
 - **Revert to VAB** discards the current flight's changes, including any new launch. The previous world and your design stay available.
@@ -167,6 +169,7 @@ Jedidiah is a purple Yaktoron with three eyes, two antennae and four arms. His l
 
 - **Boarding**. Every crewed command module has a hatch. Capsules use forward hatches. Wren, Swift, Dove and ATR cabins have port-side doors. Select **Manual boarding** below **Launch** in the bay to start outside. Press **B** at the assigned module's hatch to board. Click **EVA** to step outside through the same hatch.
 - **On foot**. Use **WASD** to trot on the lower arms and feet. Hold **Shift** while moving to gallop on all six limbs, or **Option** (**Alt**) to walk slowly.
+- **Field survey**. Step off the pavement onto dry ground and stop. Press **L** or click **Log site A** to record your location, elevation and slope. Walk at least **15 m** on dry ground and stop at least 15 m from A to log B. Return to your hatch and press **B** or click **Board and file**. The pilot panel confirms the report. You can save mid-walk. Boarding with only one reading ends that attempt.
 - **Jump** with **Space**. A running start carries you farther and higher. In midair, hold **Shift** for upward jet thrust or **Ctrl** for downward thrust. Use **WASD** with the jets to steer. Release to coast. Press **G** to catch a reachable surface.
 - **Uncontrolled flight**. A conscious pilot waves all four arms and kicks during a fast unpowered descent in air or a rapid tumble in vacuum. The camera holds the horizon during a tumble. The pilot steadies when firing the pack or taking hold of the wing.
 - **Launch pad ladder**. Hold **Ctrl** at the hatch to descend. At its foot, hold **Shift** without moving to start up. Use **W/S** or **Shift/Ctrl** on the ladder.
@@ -681,6 +684,12 @@ At the space center or in flight, press **Esc → Debug → Free Cam**, then clo
 - Starting speed follows your zoom. You travel about a quarter of the visible height at the original focus each second. Scroll or hold **+** or **−** to adjust it. Hold **Shift** for 10× speed or **Ctrl** for one tenth. For a crash site, press **1** for 1 m/s. **2**, **3** and **4** set 1 km/s, 1,000 km/s and 1 AU/s.
 - **M** shows or hides craft and celestial orbits without moving the camera. In this map, **J** releases the mouse and opens **Jump**. Pick a world, use **[** or **]** to cycle through them, or choose **System** for the whole solar system. Each jump frames the destination and resets speed for its scale.
 - On a touchscreen, drag to look and hold the bottom buttons to fly, roll or change speed. Choose **Exit Free Cam** to return to the usual view.
+
+## Fly Split Ridge
+
+The [fork in the ridge](benchmarks/terrain/split-ridge/README.md) is 5 km east and 5 km south of the space center. Leave the runway heading east. Circle over the port until you can clear both shoulders at 1,200 m above sea level, then turn southeast. Approach from the northwest and follow the gully left of the middle spur for the lower pass, or take the higher right branch. The saddles are about 810 and 840 m above sea level. Watch the altimeter for clearance above the rising ground.
+
+To scout with [Free Cam](#fly-the-debug-camera), press **C** at the space center to reset the view before you enter. Hold **↑** for about 0.2 seconds to level the view, then **→** for about 2.4 seconds to face southeast. Press **2** for 1 km/s. Hold **X** for about a second to rise, then **W** for five seconds. Hold **Ctrl** to slow down at the fork. Drag to aim into either branch.
 
 ## Read the instruments
 

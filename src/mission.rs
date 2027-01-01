@@ -729,6 +729,10 @@ impl Mission {
                 self.command(Command::SuitChute);
                 return;
             }
+            if g.hit(b'L') && !self.hud.help {
+                self.command(Command::LogSite);
+                return;
+            }
             if g.hit(b'B') {
                 self.command(Command::Board);
                 return;

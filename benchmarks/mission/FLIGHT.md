@@ -15,7 +15,7 @@ in the flight directory. Formation, slow and fast approaches share the
 rendezvous slot. Docking and station docking have their own slots.
 **Revert to VAB** leaves the current bay design and the previously
 parked world intact.
-The **Home** manual slot lives in `Flight/v44/model463` under the game’s data
+The **Home** manual slot lives in `Flight/v44/model465` under the game’s data
 directory. On macOS this is `~/Library/Application Support/Astral Explorers`.
 On iOS the game uses the app container’s Application Support directory
 under `Astral Explorers`. Both flight and world slots use the current
@@ -26,7 +26,7 @@ disk. Use **New World** to create a slot for the current model.
 
 **New World** publishes an empty world before opening the space center.
 **Load World** lists worlds with a checkpoint for the current model.
-**Home** uses `World/v28/model463`. Other worlds use a `world-<name>`
+**Home** uses `World/v29/model465`. Other worlds use a `world-<name>`
 subdirectory in each of the world and manual flight directories. For
 example, the world **Horizon** keeps its fleet and its manual save in
 separate `world-Horizon` folders. A failed load keeps the active
@@ -40,10 +40,38 @@ or taking control also saves the new world time. The storage thread
 publishes before replacing the live world. Failure leaves the previous
 world and any active flight intact.
 
-**Reset World** writes an empty generation. Manual saves, design files,
-other worlds and rover runs stay independent. Both World v28 and Flight
-v44 use new directories. Earlier saves remain in place and this build
-does not load them.
+**Reset World** writes an empty generation, clearing the fleet and the
+mission log. Manual saves, design files, other worlds and rover runs
+stay independent. World v28 directories remain untouched on disk.
+
+### Optional solo missions
+
+At the space center choose **Missions** or press **M**. Click a mission
+or use **1–3** or the arrow keys to read a briefing. Press **Enter** to
+accept the next mission, then **Enter** again to open its assembly room.
+Use any design. All parts and sandbox flights stay available.
+
+1. **Runway climb.** Take off from the runway on Earth. In the Plane
+   Hangar try **Load → Examples → Wren Trainer**. Press **Z** for full
+   power and keep the controls centred. Return while airborne at least
+   100 m above the ground.
+2. **Earth orbit.** Launch a new craft from the pad or runway. Return
+   in a bound Earth orbit with periapsis above 150 km and apoapsis
+   inside Earth's sphere of influence. Try Saturn V with **Pilot** on.
+   Return in the 185 km parking orbit before the transfer burn.
+3. **Moon landing.** Launch again from Earth and return with your craft
+   safely landed on the Moon. The [guided Saturn V flight](../../README.md#try-the-guided-lunar-flight)
+   can complete the full descent.
+
+Use **Esc → Return to Space Center** while the goal is met. Each
+successful world save records the result for that launch. Open
+**Missions** again to review the craft, attempt number and flight time
+or to retry a missed goal with a new launch. If the runway is occupied,
+use the tracking station to move or delete the parked aircraft.
+Reverting discards the abandoned flight. Loading a manual save ends
+eligibility for that attempt and leaves the world's mission log intact.
+Piloting an existing craft, debug deployments, scenarios and multiplayer
+cannot earn credit.
 
 ## Fast startup and recovery
 
@@ -69,7 +97,7 @@ storage thread handles file I/O, validates the snapshot and starts the
 replacement flight writer on load. The main thread installs the new
 mission at a frame boundary.
 
-A [KSS v54 snapshot](../../src/recording/snapshot.rs) captures the fleet,
+A [KSS v55 snapshot](../../src/recording/snapshot.rs) captures the fleet,
 debris, terrain edits, mission clock, warp setting, pilot and vessel roster.
 It preserves solver state, gimbal and hinge angles, damage, stores, sleeping pilot programs and any
 EVA in progress. Each craft retains its automatic speed reference between
@@ -97,19 +125,32 @@ KMS v1 starts with the four bytes `KMS\x01` and a little-endian u64
 generation. The payload follows. A little-endian u32 CRC-32 over all
 preceding bytes ends the file.
 
-- [World v28 (KMW)](../../src/world.rs) contains `KMW\x1c` followed directly by
-  a KSS snapshot. A reset contains only the four-byte tag. Deleting the
-  last craft retains the simulation, including terrain, time and debris.
+- [World v29 (KMW)](../../src/world.rs) contains `KMW\x1d`, a little-endian
+  u16 byte count, the [mission log](../../src/contracts.rs) encoded with
+  bincode default options (up to 256 bytes) and an optional KSS snapshot.
+  A reset has an empty log and no snapshot. The first mission can be
+  accepted before a craft exists. Deleting the last craft retains the
+  simulation, including terrain, time and debris, and all mission records.
 - [Manual flight (KFS v44)](../../src/flight_save.rs) contains `KFS\x2c` followed
   by two blobs in order, the KSS snapshot and the display. Each blob starts
   with its own little-endian u32 byte count.
 
-### KSS v54
+### KSS v55
+
+Each crew can carry a [field survey](../../src/astronaut/survey.rs).
+An unfinished walk saves site A and the distance walked on dry ground.
+A complete pair records both sites and whether the pilot has filed them.
+Each reading keeps its body, rotating surface direction, elevation and slope.
+If the assigned pod is lost, a surviving walker keeps the readings and can
+still move, but cannot add distance or file the report. LAN checkpoints
+use ALC v13 for the same crew layout. The site command is solo only.
+
+#### KSS v54
 
 Each airbreathing engine stores its normalized drive as an additional
 64-bit float alongside the governor state. This includes engines on
-released stages. [LAN checkpoints](../../src/lan/checkpoint.rs) use
-ALC v12 for the same data. A cold engine starts at zero and a running
+released stages. ALC v12 introduced the same data in
+[LAN checkpoints](../../src/lan/checkpoint.rs). A cold engine starts at zero and a running
 engine resumes at the saved drive, even during spool-down.
 
 #### KSS v53
@@ -157,8 +198,8 @@ Each aerodynamic side stores forward and reverse wake thresholds and two directi
 
 | Field | Encoding |
 |---|---|
-| Magic and version | Four bytes `KSS\x36` |
-| Simulation model | Little-endian u32, [model ID](FORMAT.md#layout) 463 for stock or 464 with imported hardware |
+| Magic and version | Four bytes `KSS\x37` |
+| Simulation model | Little-endian u32, [model ID](FORMAT.md#layout) 465 for stock or 466 with imported hardware |
 | Catalogue stamp | Little-endian u32, stock manifest CRC-32 combined by XOR with the local manifest CRC-32 if imported parts are in use |
 | Practice design | Little-endian u32 byte count followed by UTF-8 craft text up to 512 KiB. Practice flights retain the launch design. Other flights use zero bytes. |
 | Suspended state | `(Run, Vec<Vessel>)` encoded with bincode 1.3 `DefaultOptions::new()`, little-endian with variable-length integers |
@@ -209,7 +250,7 @@ the same restore function the game uses at startup and prints the first
 restore, 15 more samples and their median. The timings exclude fleet
 creation, saving, renderer startup and drawing. To profile an existing
 nonempty world, set
-`ASTRAL_WORLD_COPY` to a directory containing its World v28 slot files.
+`ASTRAL_WORLD_COPY` to a directory containing its World v29 slot files.
 
 ## Live flight timing
 

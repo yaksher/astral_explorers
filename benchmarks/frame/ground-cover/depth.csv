@@ -1,0 +1,9 @@
+angle_deg,scene,variant,first_patches,near_rays,misses,errors_over_1m,median_error_m,p95_error_m,max_error_m,visible_edges,unmatched
+1.2,stand,before,8,1781,1781,1781,inf,inf,inf,0,0
+1.2,stand,after,56,1781,0,0,0.001,0.004,0.018,38,0
+1.2,impact,before,9,1728,1728,1728,inf,inf,inf,0,0
+1.2,impact,after,115,1728,0,0,0.0,0.0,0.0,361,0
+0.35,stand,before,5,1781,1781,1781,inf,inf,inf,0,0
+0.35,stand,after,56,1781,0,0,0.001,0.004,0.018,38,0
+0.35,impact,before,5,1728,1728,1728,inf,inf,inf,0,0
+0.35,impact,after,115,1728,0,0,0.0,0.0,0.0,361,0

@@ -330,6 +330,11 @@ fn contact_range(body: Body, radius: f64, terrain: &Terrain) -> f64 {
 // Envelope of metres of relief per metre of travel. The noise
 // interpolant has |∇noise| <= 3√3 / wavelength. For Earth this gives
 // < 3.2 for relief, plus < 2.1 and < 4.4 for coast and apron blends.
+// In Split Ridge the relief is <=2474 m and its coast-weighted
+// slope <=4.63 before the plateau P = smoothstep(t). Its final grade
+// is <=4.63 P + 2.474 t(1-t)(1 + 5.97 t), since the transition is
+// >=6000 m wide with width gradient <=3900 * 5.2 / 3400. This is <7
+// (split at t=0.8, t²(1-t) <=4/27). The new spurs add <2.7 m/m.
 // On Moon allow eight crater contributions at each of four scales.
 // Separate the ground-height bound from changes in the footprint.
 pub(super) fn terrain_slope(body: Body) -> f64 {

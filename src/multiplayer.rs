@@ -626,6 +626,7 @@ impl Session {
                 | Command::BrakeSuit
                 | Command::Jump
                 | Command::SuitChute
+                | Command::LogSite
                 | Command::Grip
                 | Command::SuitSticks(_)
                 | Command::SuitPace(_)

@@ -677,8 +677,9 @@ fn all_commands_have_bounded_unambiguous_records() {
         SuitPace(crate::flight::astronaut::Pace::Gallop),
         Jump,
         SuitChute,
+        LogSite,
     ];
-    for (tag, cmd) in (0..=26).chain(33..=42).zip(&commands) {
+    for (tag, cmd) in (0..=26).chain(33..=43).zip(&commands) {
         let mut raw = Vec::new();
         command::encode(&mut raw, cmd).unwrap();
         assert_eq!(raw[0], tag);
@@ -721,6 +722,8 @@ fn all_commands_have_bounded_unambiguous_records() {
     assert!(read_input(&[41]).is_err());
     assert!(write_input(&mut Vec::new(), &SuitChute).is_err());
     assert!(read_input(&[42]).is_err());
+    assert!(write_input(&mut Vec::new(), &LogSite).is_err());
+    assert!(read_input(&[43]).is_err());
     assert!(command::decode(&mut Reader(&[40, 3])).is_err());
 }
 
@@ -818,8 +821,8 @@ fn check_model(saved: &Session, tape: &Recording, model: u32) -> Session {
     assert_eq!(&recording[20..24], &model.to_le_bytes());
     assert_eq!(&checkpoint[8..12], &recording[24..28]);
     assert_eq!(&Recording::decode(&recording).unwrap(), tape);
-    assert_eq!(&checkpoint[..4], b"KSS\x36");
-    for previous in [52, 53] {
+    assert_eq!(&checkpoint[..4], b"KSS\x37");
+    for previous in [52, 53, 54] {
         let mut wrong_layout = checkpoint.clone();
         wrong_layout[3] = previous;
         assert_eq!(
@@ -828,7 +831,7 @@ fn check_model(saved: &Session, tape: &Recording, model: u32) -> Session {
         );
     }
     for old in [
-        1_u32, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462,
+        1_u32, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464,
     ] {
         let mut stale = checkpoint.clone();
         stale[4..8].copy_from_slice(&old.to_le_bytes());
